@@ -1285,7 +1285,7 @@ describe("AiChat", () => {
     await waitFor(() => expect(activity.at(-1)).toBe("waiting"));
   });
 
-  it("folds a closing floating card into foldTarget, and brings it back whole when reopened mid-fold (#Q4563)", async () => {
+  it("closes a floating card with a plain fade, and brings it back whole when reopened mid-close (#Q4568)", async () => {
     const animations: Array<{
       keyframes: Keyframe[];
       onfinish: (() => void) | null;
@@ -1301,7 +1301,7 @@ describe("AiChat", () => {
       const { view } = await mount(
         () => {},
         {
-          foldTarget: () => view.getByRole("button", { name: "Ask" }),
+          closeTarget: () => view.getByRole("button", { name: "Ask" }),
         },
         FloatLayout,
       );
@@ -1309,32 +1309,35 @@ describe("AiChat", () => {
 
       fireEvent.click(view.getByRole("button", { name: "Close" }));
       expect(view.getByTestId("open-state").textContent).toBe("false");
-      // Still drawn while it folds, out of reach of a click or a reader.
+      // Still drawn while it closes, out of reach of a click or a reader.
       const card = view.getByTestId("ai-chat-float");
-      expect(card.hasAttribute("data-folding")).toBe(true);
+      expect(card.hasAttribute("data-closing")).toBe(true);
       expect(card.hasAttribute("inert")).toBe(true);
-      // The focus follows the card into the button it folds into.
+      // The focus goes to the app's button, where the chat opens again.
       expect(document.activeElement).toBe(
         view.getByRole("button", { name: "Ask" }),
       );
       expect(animate).toHaveBeenCalledTimes(1);
-      const last = animations[0]!.keyframes.at(-1)!;
-      expect(String(last.transform)).toContain("scale(0.04, 0.04)");
-      expect(last.opacity).toBe(0);
+      // A fade in place, not a fold: no narrowing, no flight to the button.
+      const [first, last] = animations[0]!.keyframes;
+      expect(first!.opacity).toBe(1);
+      expect(last!.opacity).toBe(0);
+      expect(String(last!.transform)).toContain("scale(0.97)");
+      expect(String(last!.transform)).not.toMatch(/scale\([^)]*,/);
 
       animations[0]!.onfinish?.();
       await waitFor(() =>
         expect(view.queryByTestId("ai-chat-float")).toBeNull(),
       );
 
-      // Reopened before the fold ends: the fold is cancelled, the card stays.
+      // Reopened before the close ends: it is cancelled, the card stays.
       fireEvent.click(view.getByRole("button", { name: "Ask" }));
       await view.findByTestId("ai-chat-float");
       fireEvent.click(view.getByRole("button", { name: "Close" }));
       fireEvent.click(view.getByRole("button", { name: "Ask" }));
       await waitFor(() => expect(animations[1]!.cancel).toHaveBeenCalled());
       expect(
-        view.getByTestId("ai-chat-float").hasAttribute("data-folding"),
+        view.getByTestId("ai-chat-float").hasAttribute("data-closing"),
       ).toBe(false);
       // A fresh panel: the composer takes the focus, as on any open.
       await waitFor(() =>
@@ -1344,15 +1347,77 @@ describe("AiChat", () => {
       );
 
       // From full screen it closes at once.
+      animate.mockClear();
       fireEvent.click(view.getByTestId("ai-chat-maximize"));
       const dialog = await view.findByTestId("ai-chat-fullscreen");
+      animate.mockClear();
       fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
       await waitFor(() =>
         expect(view.queryByTestId("ai-chat-fullscreen")).toBeNull(),
       );
       expect(view.queryByTestId("ai-chat-float")).toBeNull();
-      expect(animate).toHaveBeenCalledTimes(2);
+      expect(animate).not.toHaveBeenCalled();
     } finally {
+      delete (HTMLElement.prototype as any).animate;
+    }
+  });
+
+  it("grows to full screen from the card, and back, as one surface (#Q4568)", async () => {
+    const keyframes: Keyframe[][] = [];
+    const animate = vi.fn((frames: Keyframe[]) => {
+      keyframes.push(frames);
+      return { onfinish: null, cancel: vi.fn() };
+    });
+    (HTMLElement.prototype as any).animate = animate;
+    // jsdom lays nothing out: every box is the same, and not empty.
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 480, height: 640 }) as DOMRect;
+    try {
+      const { view } = await mount(() => {}, {}, FloatLayout);
+      await view.findByTestId("ai-chat-float");
+
+      fireEvent.click(view.getByTestId("ai-chat-maximize"));
+      const dialog = await view.findByTestId("ai-chat-fullscreen");
+      await waitFor(() => expect(animate).toHaveBeenCalledTimes(1));
+      // From the card's box to the dialog's own: ends on no transform.
+      expect(String(keyframes[0]![0]!.transform)).toContain("translate(");
+      expect(keyframes[0]!.at(-1)!.transform).toBe("none");
+
+      fireEvent.click(within(dialog).getByTestId("ai-chat-maximize"));
+      await view.findByTestId("ai-chat-float");
+      await waitFor(() => expect(animate).toHaveBeenCalledTimes(2));
+      expect(keyframes[1]!.at(-1)!.transform).toBe("none");
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = rect;
+      delete (HTMLElement.prototype as any).animate;
+    }
+  });
+
+  it("moves at once under reduced motion (#Q4568)", async () => {
+    const animate = vi.fn(() => ({ onfinish: null, cancel: vi.fn() }));
+    (HTMLElement.prototype as any).animate = animate;
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as any;
+    try {
+      const { view } = await mount(() => {}, {}, FloatLayout);
+      await view.findByTestId("ai-chat-float");
+      fireEvent.click(view.getByTestId("ai-chat-maximize"));
+      const dialog = await view.findByTestId("ai-chat-fullscreen");
+      fireEvent.click(within(dialog).getByTestId("ai-chat-maximize"));
+      await view.findByTestId("ai-chat-float");
+      fireEvent.click(view.getByRole("button", { name: "Close" }));
+      await waitFor(() =>
+        expect(view.queryByTestId("ai-chat-float")).toBeNull(),
+      );
+      expect(animate).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = matchMedia;
       delete (HTMLElement.prototype as any).animate;
     }
   });

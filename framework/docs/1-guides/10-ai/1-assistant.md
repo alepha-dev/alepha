@@ -367,7 +367,8 @@ const InvoicePage = (props: InvoicePageProps) => {
   turns it off everywhere.
 - The header's full screen button, between minimize and close, opens the conversation in a dialog
   that fills the screen but for a small margin; its button again, Escape or the backdrop brings it
-  back where it was.
+  back where it was. A floating card grows into the dialog and shrinks back from it, at once under
+  reduced motion.
 - Every icon button of the header (history, new conversation, minimize, full screen, close) is
   named by a tooltip. `<AiChatHeaderButton label="..." />` gives one of your `headerActions` the
   same look and tooltip.
@@ -375,9 +376,9 @@ const InvoicePage = (props: InvoicePageProps) => {
   panel opens again. An app whose own header has a button for the chat can drop the minimize
   button and its pill with `minimizable={false}`, and let that button say what the closed chat is
   doing: `onActivityChange` reports `idle`, `running`, `waiting` (an action to approve) or `unread`
-  (a turn ended while the panel was closed). `foldTarget={() => element}` folds a closing floating
-  card into that button, so the reader sees where it went; there is no fold under reduced motion or
-  from full screen.
+  (a turn ended while the panel was closed). A floating card fades out as it closes (at once under
+  reduced motion, or from full screen), and `closeTarget={() => element}` gives that button the
+  focus the card had.
 - A run of consecutive tool calls reads as one line ("Used 3 tools", or the words of the
   `toolSummary` prop) that opens on every step, and names only the call in flight while one runs.
   `<AiChatToolTrace />` is that line, for a thread an app draws itself.

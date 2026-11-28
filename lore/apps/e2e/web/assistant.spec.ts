@@ -210,7 +210,7 @@ test.describe("the assistant", () => {
     });
   });
 
-  test("closing keeps Lore answering: the card folds into the chat button, which shows the turn, then the answer (#Q4563)", async ({
+  test("closing keeps Lore answering: the card fades out, and the chat button shows the turn, then the answer (#Q4563, #Q4568)", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -244,7 +244,7 @@ test.describe("the assistant", () => {
     await composer.fill("What is open?");
     await composer.press("Enter");
 
-    // Closed mid-turn: the card folds away, no pill is left, and the
+    // Closed mid-turn: the card fades away, no pill is left, and the
     // header's button turns its ring while Lore answers.
     await header.getByRole("button", { name: "Close" }).click();
     await expect(card).toHaveCount(0);
