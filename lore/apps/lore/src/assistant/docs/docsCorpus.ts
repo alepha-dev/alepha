@@ -2261,13 +2261,13 @@ export const docsCorpus: DocsSection[] = [
     guide: "Assistant",
     section: "Opening it",
     url: "https://alepha.dev/lore/docs/agents-assistant#opening-it",
-    text: 'Click the chat button, **Talk to Lore**, in a project\'s header. Lore opens in\na card over the page\'s bottom corner, and the page under it stays usable, so a\nlink in a reply opens the page beside the conversation. Drag the card by its\nheader to move it out of the way (a double click puts it back in its corner), or\nexpand it to full screen: the card grows to fill the screen, and shrinks back.\nClosing it fades it out without stopping Lore: an answer on its way keeps coming, the button shows that Lore is\nstill working, then that an answer is waiting, and reopening shows the\nconversation where it was. Reopen an earlier conversation from its history\nmenu.\n\n**It knows the page you are on.** On a quest, an epic, a folio or a use case,\n"this quest", "this epic" or "this use case" means the one in front of you:\n"what is missing in this use case?" needs no number. The empty chat offers a\nfew questions that fit the page.\n\nThe assistant is offered on project pages only: Home and your account have\nnone. It does not need Chat turned on.',
+    text: 'Click the chat button, **Talk to Lore**, in a project\'s header. Lore opens in\na card over the page\'s bottom corner, and the page under it stays usable, so a\nlink in a reply opens the page beside the conversation. Drag the card by its\nheader to move it out of the way (a double click puts it back in its corner), or\nexpand it to full screen: the card grows to fill the screen, and shrinks back.\nClosing it fades it out without stopping Lore: an answer on its way keeps coming, the button shows that Lore is\nstill working, then that an answer is waiting, and reopening shows the\nconversation where it was. Reopen an earlier conversation from its history\nmenu.\n\n**It knows the page you are on.** On a quest, an epic, a folio, a use case or\nan error, "this quest", "this epic", "this use case" or "this error" means the\none in front of you: "what is missing in this use case?" needs no number. The empty chat offers a\nfew questions that fit the page.\n\nThe assistant is offered on project pages only: Home and your account have\nnone. It does not need Chat turned on.',
   },
   {
     guide: "Assistant",
     section: "In a chat room",
     url: "https://alepha.dev/lore/docs/agents-assistant#in-a-chat-room",
-    text: "In a project with [Chat](/lore/docs/project-chat) on, write `@lore` and your\nquestion in any room: Lore answers there, for everyone in the room to read.\nThere it reads the room's recent messages rather than the page you are on.",
+    text: "In a project with [Chat](/lore/docs/project-chat) on, write `@lore` and your\nquestion in any room: Lore answers there, for everyone in the room to read.\nThere it reads the room's recent messages rather than the page you are on,\nand an error a member has not trusted yet stays closed to it: it says how many\ntimes the error was seen and when, and that someone has to trust it first.",
   },
   {
     guide: "Assistant",

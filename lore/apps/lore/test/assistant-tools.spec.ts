@@ -55,6 +55,7 @@ const READ_SET = [
   "monitor_list",
   "monitor_get",
   "error_list",
+  "error_get",
   "job_list",
   "job_get",
   "deploy_status",

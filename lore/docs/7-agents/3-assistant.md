@@ -21,9 +21,9 @@ still working, then that an answer is waiting, and reopening shows the
 conversation where it was. Reopen an earlier conversation from its history
 menu.
 
-**It knows the page you are on.** On a quest, an epic, a folio or a use case,
-"this quest", "this epic" or "this use case" means the one in front of you:
-"what is missing in this use case?" needs no number. The empty chat offers a
+**It knows the page you are on.** On a quest, an epic, a folio, a use case or
+an error, "this quest", "this epic", "this use case" or "this error" means the
+one in front of you: "what is missing in this use case?" needs no number. The empty chat offers a
 few questions that fit the page.
 
 The assistant is offered on project pages only: Home and your account have
@@ -33,7 +33,9 @@ none. It does not need Chat turned on.
 
 In a project with [Chat](/lore/docs/project-chat) on, write `@lore` and your
 question in any room: Lore answers there, for everyone in the room to read.
-There it reads the room's recent messages rather than the page you are on.
+There it reads the room's recent messages rather than the page you are on,
+and an error a member has not trusted yet stays closed to it: it says how many
+times the error was seen and when, and that someone has to trust it first.
 
 ## What it can do
 
