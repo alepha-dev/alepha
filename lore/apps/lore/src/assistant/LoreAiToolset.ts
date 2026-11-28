@@ -57,7 +57,7 @@ import { LoreAiDocsController } from "./LoreAiDocsController.ts";
  * runs the tool as the turn's user, and the action's gate decides.
  *
  * Declaration order is what the vendor sees, and it stays stable so the
- * vendor caches it. Twenty-five read tools and eighteen writes: the eight
+ * vendor caches it. Twenty-six read tools and eighteen writes: the eight
  * operations reads (#Q4235) went past the ~25 a small model handles, on
  * purpose, since an agent asked to watch the house had nothing to watch it
  * with, and #Q4297 added eight writes, deletes among them, each behind its
@@ -138,7 +138,6 @@ export class LoreAiToolset {
     epic_update: LoreAiToolset.LATER,
     error_comment_add: LoreAiToolset.LATER,
     error_forward: LoreAiToolset.LATER,
-    error_get: LoreAiToolset.LATER,
     error_resolve: LoreAiToolset.LATER,
     event_catalog: LoreAiToolset.LATER,
     event_list: LoreAiToolset.LATER,
@@ -443,6 +442,14 @@ export class LoreAiToolset {
         tool: errorTools.error_list,
         permissions: ["error:read"],
         gate: errorController.listProjectErrors,
+      },
+      {
+        // One error whole, by id (#Q4565): "this error" on its page, which
+        // `error_list` may never reach. Refused on an untrusted group, as
+        // the list hides one, with what Lore counted of it.
+        tool: errorTools.error_get,
+        permissions: ["error:read"],
+        gate: errorController.getProjectError,
       },
       {
         tool: jobTools.job_list,

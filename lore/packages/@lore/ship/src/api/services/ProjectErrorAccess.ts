@@ -60,6 +60,12 @@ export class ProjectErrorAccess {
    * An agent acts on a trusted group only (#Q4233): its text comes from an
    * ingest open to anyone, so a member reads it first. A refusal, never a
    * redacted row.
+   *
+   * The refusal says what Lore itself counted and decided (#Q4565): status,
+   * origin, count, first and last seen, flagged `awaitingTrust`, so an
+   * assistant asked about "this error" can say what it is and that it waits
+   * for a member, rather than act as if it did not exist. Never the error's
+   * name, message, stack or URL: those are the untrusted part.
    */
   public async assertAgentMayRead(
     row: ProjectError,
@@ -67,8 +73,15 @@ export class ProjectErrorAccess {
   ): Promise<void> {
     if (row.trustedAt) return;
     if (await this.isAgent(user)) {
+      const counted = [
+        `status ${row.status ?? "open"}`,
+        `origin ${row.origin ?? "client"}`,
+        `seen ${row.count ?? 1} time(s)`,
+        `first seen ${row.firstSeenAt}`,
+        `last seen ${row.lastSeenAt}`,
+      ].join(", ");
       throw new ForbiddenError(
-        `Error ${row.id} is not trusted yet: a member reads and trusts it before an agent acts on it`,
+        `Error ${row.id} is not trusted yet (awaitingTrust): a member reads and trusts it on its page before an agent acts on it. What Lore counted, none of it written by the application: ${counted}.`,
       );
     }
   }
