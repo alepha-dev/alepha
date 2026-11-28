@@ -47,20 +47,31 @@ const scriptAssistant = async (
     if (!calls.some((call) => call.action in scripted)) {
       return route.continue();
     }
-    const response = await route.fetch();
-    const results = (await response.json()) as Array<Record<string, unknown>>;
-    await route.fulfill({
-      response,
-      json: results.map((result, index) =>
-        calls[index].action in scripted
-          ? {
-              action: calls[index].action,
-              status: 200,
-              data: scripted[calls[index].action],
-            }
-          : result,
-      ),
-    });
+    // A batch still in flight when the test ends (a reply's references load
+    // as it renders, #Q4569) finds its response disposed: nothing is left
+    // to answer, so it ends quietly rather than failing a finished test.
+    let response: Awaited<ReturnType<Route["fetch"]>>;
+    let results: Array<Record<string, unknown>>;
+    try {
+      response = await route.fetch();
+      results = (await response.json()) as Array<Record<string, unknown>>;
+    } catch {
+      return;
+    }
+    await route
+      .fulfill({
+        response,
+        json: results.map((result, index) =>
+          calls[index].action in scripted
+            ? {
+                action: calls[index].action,
+                status: 200,
+                data: scripted[calls[index].action],
+              }
+            : result,
+        ),
+      })
+      .catch(() => {});
   });
   await page.route("**/api/ai/chat", async (route) => {
     sent.push(route.request().postDataJSON());

@@ -648,6 +648,26 @@ describe("AiChat", () => {
     expect(view.getByText(/nowhere/).closest("a")).toBeNull();
   });
 
+  it("renders the reply through renderContent, in place of the markdown", async () => {
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "See [[#Q12]]." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        renderContent: (content) => (
+          <span data-testid="custom-reply">{content.toUpperCase()}</span>
+        ),
+      },
+    );
+    await say("which?");
+    const reply = await view.findByTestId("custom-reply");
+    expect(reply.textContent).toBe("SEE [[#Q12]].");
+  });
+
   it("starts from a suggestion, names tool steps through toolLabel, and sends on Enter", async () => {
     const { links, view } = await mount(
       (l) => {
