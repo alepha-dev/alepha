@@ -14,14 +14,7 @@ import {
   AssistantSuggestionRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import {
-  AppWindow,
-  Bug,
-  Layers,
-  Package,
-  Rocket,
-  Workflow,
-} from "lucide-react";
+import { AppWindow, Bug, Layers, Package, Rocket } from "lucide-react";
 
 import { currentErrorCountAtom } from "../atoms/currentErrorCountAtom.ts";
 import { currentInstanceAtom } from "../atoms/currentInstanceAtom.ts";
@@ -93,16 +86,11 @@ export class DeployShell {
         activeOn: (name) =>
           name === "projectStacks" || name === "projectStackEnvironment",
       },
-      {
-        // The connected repository's GitHub workflows (#Q4366): baseline
-        // Ship, the page says when the project is not connected.
-        route: "projectWorkflows",
-        permission: "app:read",
-        labelKey: "project.menu.workflows",
-        icon: Workflow,
-        group: "ops",
-        order: 18,
-      },
+      // No Workflows entry for now (#Q4566, the owner's call): the page
+      // (`projectWorkflows`, #Q4366), its API, tools and command stay, and
+      // only this link went. It comes back as `route: "projectWorkflows"`,
+      // `permission: "app:read"`, `labelKey: "project.menu.workflows"`,
+      // `icon: Workflow` (lucide), `group: "ops"`, `order: 18`.
       {
         // Under the `deploy` option (#Q3631): an artifact is a build pushed
         // TO BE DEPLOYED, so a project that does not deploy has no use for

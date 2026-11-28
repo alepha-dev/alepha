@@ -705,7 +705,7 @@ export const docsCorpus: DocsSection[] = [
     guide: "GitHub",
     section: "Workflows",
     url: "https://alepha.dev/lore/docs/project-github#workflows",
-    text: "The **Workflows** page, under Ship, lists the repository's workflows that\ndeclare `workflow_dispatch`, each with **Run**. Run opens a form built from\nthe workflow's inputs, with the branch or tag to run it on. Below, the recent\nruns show their outcome and who started them from Lore, with **Re-run**,\n**Re-run failed jobs** and **Cancel**.\n\nStarting, re-running and cancelling need the `deploy:workflow` permission,\nheld by the owner and the Admin rank. Each one is written to the project's\nActivity with who asked and, for a run, its inputs. An agent job can never\nstart, re-run or cancel a workflow through Lore.",
+    text: "The **Workflows** page lists the repository's workflows that declare\n`workflow_dispatch`, each with **Run**. It is not in the project's sidebar for\nnow: list the workflows from the command line (`lore workflow list`). Run opens a form built from\nthe workflow's inputs, with the branch or tag to run it on. Below, the recent\nruns show their outcome and who started them from Lore, with **Re-run**,\n**Re-run failed jobs** and **Cancel**.\n\nStarting, re-running and cancelling need the `deploy:workflow` permission,\nheld by the owner and the Admin rank. Each one is written to the project's\nActivity with who asked and, for a run, its inputs. An agent job can never\nstart, re-run or cancel a workflow through Lore.",
   },
   {
     guide: "GitHub",

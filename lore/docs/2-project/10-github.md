@@ -88,8 +88,9 @@ failing** can read the failing checks and propose a fix.
 
 ## Workflows
 
-The **Workflows** page, under Ship, lists the repository's workflows that
-declare `workflow_dispatch`, each with **Run**. Run opens a form built from
+The **Workflows** page lists the repository's workflows that declare
+`workflow_dispatch`, each with **Run**. It is not in the project's sidebar for
+now: list the workflows from the command line (`lore workflow list`). Run opens a form built from
 the workflow's inputs, with the branch or tag to run it on. Below, the recent
 runs show their outcome and who started them from Lore, with **Re-run**,
 **Re-run failed jobs** and **Cancel**.
