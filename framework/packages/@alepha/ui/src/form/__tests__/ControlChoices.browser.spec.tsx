@@ -158,4 +158,46 @@ describe("Control choices", () => {
     const plain = await mount(<Probe />);
     expect(segmented(plain)).not.toContain("h-7");
   });
+
+  it("draws a segmented field of icons named by tooltips, solid, named and hooked from inputProps (#Q4567)", async () => {
+    const Probe = () => {
+      const form = useForm({
+        schema: z.object({ kind: z.enum(["bug", "idea"]) }),
+        initialValues: { kind: "bug" as const },
+        handler: () => {},
+      });
+      return (
+        <Control
+          input={form.input.kind}
+          label=""
+          segmented
+          segmentedVariant="solid"
+          triggerClassName="w-auto"
+          inputProps={{ "aria-label": "Kind", "data-testid": "kind" }}
+          items={[
+            {
+              value: "bug",
+              label: "Bug",
+              icon: <svg data-icon="bug" />,
+              tooltip: "A bug",
+            },
+            { value: "idea", label: "Idea", icon: <svg data-icon="idea" /> },
+          ]}
+        />
+      );
+    };
+    const ui = await mount(<Probe />);
+    const group = ui.getByTestId("kind");
+    expect(group.getAttribute("aria-label")).toBe("Kind");
+    expect(group.className.split(/\s+/)).toContain("bg-background");
+    expect(group.className.split(/\s+/)).toContain("w-auto");
+    expect(group.className.split(/\s+/)).not.toContain("w-full");
+    expect(ui.container.querySelector("label")).toBeNull();
+    const [bug, idea] = screen.getAllByRole("radio");
+    // With a tooltip: the icon alone, named by it.
+    expect(bug!.getAttribute("aria-label")).toBe("A bug");
+    expect(bug!.textContent).toBe("");
+    // Without: the icon beside its label, as before.
+    expect(idea!.textContent).toBe("Idea");
+  });
 });
