@@ -47,6 +47,12 @@ export interface ControlSelectProps {
    */
   segmented?: boolean;
   /**
+   * The segmented control's look (`Segmented`'s `variant`): `subtle`, the
+   * default, or `solid`, a field's own background, for a control sitting
+   * on a band of chrome.
+   */
+  segmentedVariant?: "subtle" | "solid";
+  /**
    * Render a multi-choice field (an array schema) as a group of checkboxes,
    * every option visible: for a handful of fixed choices (days of the week,
    * device types), where a select would hide what is ticked. Each checkbox
@@ -351,9 +357,8 @@ export const ControlSelect = (props: ControlSelectProps) => {
             redeclares two attributes that `HTMLAttributes` also has, with
             narrower types (`defaultValue` is string-only, `onChange` takes a
             value rather than an event), so a blanket spread neither typechecks
-            nor is safe. A segmented field also renders every option as visible
-            text, so it is the one branch that is not nameless without a label.
-            Name it with `label` if it needs one. */}
+            nor is safe. Its `aria-label` and `data-testid` are passed below,
+            one by one: a group of icon segments has no visible label. */}
         <Segmented
           value={value != null ? String(value) : undefined}
           onChange={(v) => setValue(coerce(v))}
@@ -361,11 +366,24 @@ export const ControlSelect = (props: ControlSelectProps) => {
           options={data.slice(0, 10).map((o) => ({
             value: optValue(o),
             label: segmentedLabel(o),
+            ...(typeof o !== "string" && o.tooltip
+              ? { tooltip: o.tooltip }
+              : {}),
           }))}
           // The field's size, in `Segmented`'s scale: `default` is its `md`,
           // which lines up with a default `Button`, as the trigger does.
           size={props.size === "default" || !props.size ? "md" : props.size}
+          variant={props.segmentedVariant}
           fullWidth
+          className={props.triggerClassName}
+          // The two attributes of `triggerProps` a group takes as they are:
+          // its name, for a field with no visible label, and a test hook.
+          aria-label={props.triggerProps?.["aria-label"]}
+          data-testid={
+            (props.triggerProps as Record<string, unknown> | undefined)?.[
+              "data-testid"
+            ] as string | undefined
+          }
         />
       </FormField>
     );
@@ -529,6 +547,12 @@ export type SelectOption =
        */
       icon?: ReactNode;
       /**
+       * A segment's accessible name and tooltip, drawn as an icon button's
+       * is. Given with an `icon`, the segment shows the icon alone: the
+       * tooltip says what the label would have. Read by `segmented` only.
+       */
+      tooltip?: string;
+      /**
        * When true, the row is non-interactive: can't be selected if
        * not selected, can't be deselected if selected. Useful for
        * default/mandatory entries (e.g. the base "user" role).
@@ -580,6 +604,10 @@ const segmentedLabel = (o: SelectOption): ReactNode => {
   }
   if (!o.icon) {
     return o.label;
+  }
+  // Named by its tooltip, the segment is the icon alone.
+  if (o.tooltip) {
+    return o.icon;
   }
   return (
     <span className="inline-flex items-center gap-1.5">

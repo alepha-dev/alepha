@@ -459,8 +459,31 @@ describe("ProjectFeedback - loading more at the end of the list", () => {
         ).toContain("feedback.filter.rejected"),
       { timeout: 2000 },
     );
-    const band = filter.parentElement as HTMLElement;
+    // `Control`'s field wraps it (#Q4567), and draws no label.
+    const band = filter.closest(".h-14") as HTMLElement;
     expect(band.querySelector("label")).toBeNull();
+  });
+
+  it("keeps the status filter mounted across a switch, so its thumb slides (#Q4567)", async ({
+    expect,
+  }) => {
+    const alepha = await mount();
+    const rendered = view(alepha);
+    const filter = await rendered.findByTestId("feedback-status-filter");
+    await act(async () =>
+      fireEvent.click(
+        within(filter).getByRole("radio", { name: "feedback.filter.accepted" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        within(filter)
+          .getByRole("radio", { name: "feedback.filter.accepted" })
+          .getAttribute("aria-checked"),
+      ).toBe("true"),
+    );
+    // The same element: a remount would paint the thumb in place.
+    expect(rendered.getByTestId("feedback-status-filter")).toBe(filter);
   });
 
   it("spaces the header band: 32px controls, 12px padding, 6px between the icon buttons (#Q4449, #Q4508)", async ({
@@ -469,7 +492,10 @@ describe("ProjectFeedback - loading more at the end of the list", () => {
     const alepha = await mount();
     const rendered = view(alepha);
     const trigger = await rendered.findByTestId("feedback-status-filter");
-    const band = trigger.parentElement as HTMLElement;
+    // The band holds the filter, inside `Control`'s field (#Q4567).
+    const band = rendered.getByTestId("feedback-header-actions")
+      .parentElement as HTMLElement;
+    expect(band.contains(trigger)).toBe(true);
     // (56 - 32) / 2 = 12: `px-3` is the inset above, below and to the left
     // of a 32px control. The +, robot and bell are a group of their own,
     // half that apart: `gap-1.5`, 6px (#Q4508).
