@@ -18,7 +18,7 @@ import {
   assistantActivityAtom,
   assistantOpenAtom,
 } from "./assistantOpenAtom.ts";
-import AssistantReplyLink from "./AssistantReplyLink.tsx";
+import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
@@ -125,10 +125,14 @@ const AssistantPanel = () => {
       confirmCards={assistantConfirmCards}
       invalidates={refresh.invalidates}
       onToolsRan={refresh.onToolsRan}
-      renderLink={(link) => (
-        <AssistantReplyLink href={link.href}>
-          {link.children}
-        </AssistantReplyLink>
+      // A reply reads as a chat message does (#Q4569): references are
+      // links with their hover card, through `LoreViewer`.
+      renderContent={(content) => (
+        <AssistantReply
+          content={content}
+          projectId={project.id}
+          projectSlug={project.slug}
+        />
       )}
     />
   );
