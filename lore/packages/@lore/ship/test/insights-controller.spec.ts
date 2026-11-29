@@ -178,6 +178,12 @@ interface TestContext {
   fakeProvider: FakeProvider;
 }
 
+/**
+ * The UTC hour the spec's clock is pinned to (#Q4573): far from midnight, so
+ * a seed an hour back is still today, whenever the suite runs.
+ */
+const PINNED_UTC_HOUR = 12;
+
 const setup = async (): Promise<TestContext> => {
   const alepha = Alepha.create({
     env: {
@@ -197,11 +203,23 @@ const setup = async (): Promise<TestContext> => {
 
   const probe = alepha.inject(Probe);
   const dateTime = alepha.inject(DateTimeProvider);
-  await alepha.start();
 
   // Freeze before anything reads the clock, so the fixtures and the controller
-  // cannot disagree about what day it is.
+  // cannot disagree about what day it is, at midday UTC (#Q4573): the seeds
+  // reach up to an hour back, and a "today" window read just after midnight
+  // lost the views that fell on yesterday. Moved before the start, while no
+  // timer exists for `travel` to fire.
   dateTime.pause();
+  const wall = new Date(dateTime.nowMillis());
+  const noon = Date.UTC(
+    wall.getUTCFullYear(),
+    wall.getUTCMonth(),
+    wall.getUTCDate(),
+    PINNED_UTC_HOUR,
+  );
+  const ahead = (noon - wall.getTime() + 86_400_000) % 86_400_000;
+  await dateTime.travel(ahead, "milliseconds");
+  await alepha.start();
 
   return {
     alepha,
