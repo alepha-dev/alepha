@@ -547,36 +547,66 @@
   transform: rotate(-4.5deg) translate(3px, 2px);
 }
 
-.eco-leaf-sweep {
+/* Each leaf flies in (the group), then turns in the wind (`.eco-leaf-wind`,
+   driven by `useLeafWind`), about the point it is held by. */
+.eco-leaf-sweep,
+.eco-wind-sweep {
   transform-origin: 44px 214px;
-  animation:
-    eco-leaf-in-sweep 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both,
-    eco-leaf-sway-sweep 6.4s ease-in-out 1.3s infinite;
+}
+
+.eco-leaf-crown,
+.eco-wind-crown {
+  transform-origin: 150px 108px;
+}
+
+.eco-leaf-right,
+.eco-wind-right {
+  transform-origin: 216px 148px;
+}
+
+.eco-leaf-left,
+.eco-wind-left {
+  transform-origin: 42px 178px;
+}
+
+.eco-leaf-sweep {
+  animation: eco-leaf-in-sweep 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
 }
 
 .eco-leaf-crown {
-  transform-origin: 150px 108px;
-  animation:
-    eco-leaf-in-crown 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both,
-    eco-leaf-sway-crown 7.2s ease-in-out 1.15s infinite;
+  animation: eco-leaf-in-crown 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both;
 }
 
 .eco-leaf-right {
-  transform-origin: 216px 148px;
-  animation:
-    eco-leaf-in-right 0.98s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both,
-    eco-leaf-sway-right 6.8s ease-in-out 1.25s infinite;
+  animation: eco-leaf-in-right 0.98s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
 }
 
 .eco-leaf-left {
-  transform-origin: 42px 178px;
-  animation:
-    eco-leaf-in-left 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both,
-    eco-leaf-sway-left 5.6s ease-in-out 1.2s infinite;
+  animation: eco-leaf-in-left 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+/* A leaf lies on the ones painted before it: a short, soft shadow. */
+.eco-leaf-wind {
+  filter: drop-shadow(0 1.6px 2.2px rgba(6, 30, 24, 0.42));
+  will-change: transform;
 }
 
 .eco-leaf-vein {
   animation: eco-leaf-shimmer 5.2s ease-in-out 1.2s infinite;
+}
+
+/* The veins come up once the leaves have met. */
+.eco-leaf-veins {
+  animation: eco-leaf-veins-in 1.4s ease-out 0.9s both;
+}
+
+@keyframes eco-leaf-veins-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes eco-leaf-in-crown {
@@ -623,46 +653,6 @@
   }
 }
 
-@keyframes eco-leaf-sway-sweep {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(1.7deg);
-  }
-}
-
-@keyframes eco-leaf-sway-crown {
-  0%,
-  100% {
-    transform: rotate(0deg) translateY(0);
-  }
-  50% {
-    transform: rotate(1.1deg) translateY(-1.5px);
-  }
-}
-
-@keyframes eco-leaf-sway-right {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-1.3deg);
-  }
-}
-
-@keyframes eco-leaf-sway-left {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-2.2deg);
-  }
-}
-
 @keyframes eco-leaf-shimmer {
   0%,
   100% {
@@ -675,6 +665,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .eco-leaf-group,
+  .eco-leaf-veins,
   .eco-leaf-vein {
     animation: none !important;
     transition: none !important;
@@ -1663,11 +1654,11 @@
   animation: eco-suite-hero-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* The wordmark: inscriptional capitals, widely spaced, every letter in the
-   leaf logo's two tones: a bright leaf over the dark teal body, split along
-   the curve of a leaf's edge as the leaf crosses the A. One gradient per letter (each
-   span paints its own box), never one across the word. The same colours in
-   both themes, like the logo itself. */
+/* The wordmark: inscriptional capitals, widely spaced, every letter made of
+   what the logo is made of: its teal body, in two tones, with leaves laid
+   across it. Each letter has its own leaves (`wordmarkTexture`, set inline
+   as the span's background), never one picture across the word. The same
+   colours in both themes, like the logo itself. */
 .eco-suite-hero-title {
   margin: 0;
   font-family: "Marcellus", "Optima", "Candara", serif;
@@ -1683,31 +1674,32 @@
   filter: drop-shadow(1px 0 0 #0e2b22) drop-shadow(-1px 0 0 #0e2b22)
     drop-shadow(0 1px 0 #0e2b22) drop-shadow(0 -1px 0 #0e2b22)
     drop-shadow(0 4px 10px rgba(14, 43, 34, 0.25));
-  animation: eco-suite-hero-rise 0.9s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .eco-suite-hero-title span {
-  /* The leaf, over the teal body of the letter: the split is the edge of an
-     ellipse anchored at the top-left corner, so it bows out like the edge of
-     a leaf rather than running straight. A fainter arc inside it is the vein. */
-  background-image:
-    radial-gradient(
-      125% 95% at 0% 0%,
-      transparent 0 52%,
-      rgba(214, 255, 196, 0.35) 53%,
-      transparent 55%
-    ),
-    radial-gradient(
-      125% 95% at 0% 0%,
-      #6fd35a 0%,
-      #49b63b 45%,
-      #2d913b 70%,
-      transparent 70.5%
-    ),
-    linear-gradient(160deg, #2d6f4d 0%, #1d524a 100%);
+  /* A box of its own, one em tall, so the texture is laid out in the
+     letter's frame and the letter can move on its own. */
+  display: inline-block;
+  background-color: #2d913b;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  /* After the leaves of the logo have met, the letters come up in turn. */
+  animation: eco-suite-hero-letter 0.95s calc(0.22s + var(--letter, 0) * 0.07s)
+    cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes eco-suite-hero-letter {
+  from {
+    opacity: 0;
+    transform: translateY(0.22em) rotate(-3deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 [data-theme="dark"] .eco-suite-hero-title {
@@ -1727,7 +1719,7 @@
   line-height: 1.6;
   text-transform: uppercase;
   color: var(--color-text);
-  animation: eco-suite-hero-rise 0.9s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: eco-suite-hero-rise 0.9s 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes eco-suite-hero-rise {
@@ -1743,7 +1735,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .eco-suite-hero-logo,
-  .eco-suite-hero-title,
+  .eco-suite-hero-title span,
   .eco-suite-hero-lead {
     animation: none;
   }
