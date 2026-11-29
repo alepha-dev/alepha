@@ -245,6 +245,18 @@ export class AppInstanceCommand {
         })
         .optional(),
       ...AppInstanceCommand.HOST_FLAG,
+      "persona-mode": z
+        .enum(["off", "agents", "public"])
+        .describe(
+          "Who may sign in as this copy's personas: off, agents (Lore's tickets only) or public (cards on the login page too). Takes effect at the next deploy.",
+        )
+        .optional(),
+      "confirm-production": z
+        .boolean()
+        .describe(
+          "Confirm a persona mode other than off on an env named production.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -269,17 +281,23 @@ export class AppInstanceCommand {
           ...(flags["new-env"] === undefined ? {} : { env: flags["new-env"] }),
           ...(flags.url === undefined ? {} : { url: flags.url }),
           ...(host === undefined ? {} : { hostId: host === "0" ? null : host }),
+          ...(flags["persona-mode"] === undefined
+            ? {}
+            : { personaMode: flags["persona-mode"] }),
         };
         const changed = Object.keys(body);
         if (changed.length === 0) {
           throw new UsageError(
-            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host or --host-id.",
+            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id or --persona-mode.",
           );
         }
 
         const updated = await this.appApi.updateApp({
           params: { projectId, app: flags.app, env: flags.env },
-          body,
+          body: {
+            ...body,
+            ...(flags["confirm-production"] ? { confirmProduction: true } : {}),
+          },
         });
 
         this.render.written(

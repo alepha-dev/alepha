@@ -11,6 +11,11 @@
 
 export { appInstances } from "../api/entities/appInstances.ts";
 export { appSecrets } from "../api/entities/appSecrets.ts";
+export { LORE_MANAGED_SECRET_KEYS } from "../api/schemas/loreManagedSecretKeys.ts";
+export {
+  type PersonaMode,
+  personaModeSchema,
+} from "../api/schemas/personaModeSchema.ts";
 export { artifacts } from "../api/entities/artifacts.ts";
 export { commitQuestSets } from "../api/entities/commitQuestSets.ts";
 export { projectErrors } from "../api/entities/projectErrors.ts";

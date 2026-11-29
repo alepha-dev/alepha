@@ -2582,6 +2582,7 @@ export default {
     "Impossible de lire l\u2019environnement de cette copie.",
   "app.environment.empty":
     "Rien de défini pour l\u2019instant. Cette copie se déploie très bien sans variable.",
+  "app.environment.managed": "Géré par Lore",
   "app.environment.encrypted": "Valeur chiffrée",
   "app.environment.setByMachine": "définie par la machine",
   "app.environment.masked": "commence par $1",
@@ -2776,6 +2777,23 @@ export default {
   "app.settings.domains.save": "Enregistrer",
   "app.settings.domains.saved":
     "Domaines enregistrés : déployez pour les appliquer",
+  "app.settings.personas.title": "Connexion par persona",
+  "app.settings.personas.description":
+    "Qui peut se connecter sous les personas de cette copie, sans mot de passe : les agents de Lore, « Ouvrir en tant que » et la fixture Playwright par un ticket à courte durée, ou tout le monde depuis une carte de la page de connexion.",
+  "app.settings.personas.label": "Accès",
+  "app.settings.personas.nextDeploy":
+    "Prend effet au prochain déploiement : la clé et le mode voyagent avec l'environnement de la copie.",
+  "app.settings.personas.mode.off": "Désactivé",
+  "app.settings.personas.mode.agents": "Agents seulement",
+  "app.settings.personas.mode.public": "Démo publique",
+  "app.settings.personas.unprotected":
+    "Cette copie n'est pas protégée : quiconque atteint sa page de connexion peut se connecter sous n'importe laquelle de ses personas.",
+  "app.settings.personas.protect": "Protéger l'app",
+  "app.settings.personas.confirm.title":
+    "Activer la connexion par persona en production ?",
+  "app.settings.personas.confirm.description":
+    "$1 est une copie de production. Quiconque détient un ticket, ou atteint sa page de connexion en mode démo publique, se connecte sous ses personas sans mot de passe.",
+  "app.settings.personas.confirm.action": "L'activer",
   "app.settings.host.title": "Hôte",
   "app.settings.host.description":
     "Où cette copie est déployée. Le choisir est un fait à propos de la copie ; y déployer viendra plus tard.",

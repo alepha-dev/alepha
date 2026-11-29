@@ -2,6 +2,7 @@ import { projects } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
+import { personaModeSchema } from "../schemas/personaModeSchema.ts";
 import { appInstances } from "./appInstances.ts";
 
 /**
@@ -135,6 +136,12 @@ export const deployments = $entity({
      * rather than by a person.
      */
     createdBy: z.uuid().optional(),
+    /**
+     * The copy's persona mode when this deployment was queued (#Q4596): what
+     * its secret set carried. A ticket is refused until the live deployment
+     * shipped a mode other than `off`. Absent on every deployment before it.
+     */
+    personaMode: personaModeSchema.optional(),
     /**
      * The host command a Bay deploy rode on, for a copy that is a member of
      * a stack (#Q2695): its status follows that command instead of a run in

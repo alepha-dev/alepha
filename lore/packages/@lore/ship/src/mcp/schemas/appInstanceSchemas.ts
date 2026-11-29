@@ -118,6 +118,18 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .describe(
       "Where this copy deploys to. Must be a host LENT to this project (see the project's hosts); anything else is a 404, because a project cannot learn about hosts it was never given. `null` clears it, omit to leave it alone.",
     ),
+  personaMode: z
+    .enum(["off", "agents", "public"])
+    .optional()
+    .describe(
+      "Who may sign in as this copy's personas: `off` (nobody, the default), `agents` (Lore's tickets: Open as, agents, the Playwright fixture) or `public` (tickets, and a card per persona on the copy's login page). Takes effect at the next deploy. `off` deletes the copy's persona key; turning it on again mints a new one.",
+    ),
+  confirmProduction: z
+    .boolean()
+    .optional()
+    .describe(
+      "Required, true, to turn a persona mode other than `off` on for an env named `production`.",
+    ),
 });
 
 export const appInstanceUpdateResultSchema = appInstanceSchema;

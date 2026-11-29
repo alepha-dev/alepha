@@ -127,6 +127,12 @@ export const appInstanceResourceSchema = appInstances.schema
         active: z.boolean(),
       })
       .optional(),
+    /**
+     * Present when the copy is protected (#Q4615): its secret set holds
+     * `SITE_GATE_PASSWORD`. Carries the username when Lore wrote it; never the
+     * password.
+     */
+    siteGate: z.object({ username: z.string().optional() }).optional(),
   });
 
 export type AppInstanceResource = Infer<typeof appInstanceResourceSchema>;

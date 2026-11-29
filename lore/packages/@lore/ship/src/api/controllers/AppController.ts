@@ -15,6 +15,7 @@ import { $repository } from "alepha/orm";
 import { $action, BadRequestError, okSchema } from "alepha/server";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
+import { appSecrets } from "../entities/appSecrets.ts";
 import { type Sigil, sigils } from "../entities/sigils.ts";
 import { stackEnvironments } from "../entities/stackEnvironments.ts";
 import { stacks } from "../entities/stacks.ts";
@@ -22,6 +23,8 @@ import {
   type AppInstanceResource,
   appInstanceResourceSchema,
 } from "../schemas/appInstanceResourceSchema.ts";
+import { personaModeSchema } from "../schemas/personaModeSchema.ts";
+import { AppPersonaModeService } from "../services/AppPersonaModeService.ts";
 import { AppService } from "../services/AppService.ts";
 import { ArtifactService } from "../services/ArtifactService.ts";
 import { BayRemovalService } from "../services/BayRemovalService.ts";
@@ -62,6 +65,8 @@ export class AppController {
   protected hosts = $repository(hosts);
   protected stackEnvironments = $repository(stackEnvironments);
   protected stacks = $repository(stacks);
+  protected secretRows = $repository(appSecrets);
+  protected personaModes = $inject(AppPersonaModeService);
   protected security = $inject(ProjectSecurityService);
   protected service = $inject(AppService);
   protected builds = $inject(DeployedBuildService);
@@ -297,6 +302,16 @@ export class AppController {
          * (#Q3796).
          */
         domains: z.array(z.string().max(253)).max(20).nullable().optional(),
+        /**
+         * Who may sign in as this copy's personas (#Q4596). Takes effect at
+         * the next deploy.
+         */
+        personaMode: personaModeSchema.optional(),
+        /**
+         * Required to turn a mode other than `off` on for an env named
+         * `production`.
+         */
+        confirmProduction: z.boolean().optional(),
       }),
       response: appInstanceResourceSchema,
     },
@@ -327,6 +342,12 @@ export class AppController {
       }
       if (body.domains !== undefined) {
         instance = await this.service.setDomains(instance, body.domains);
+      }
+      if (body.personaMode !== undefined) {
+        instance = await this.personaModes.setMode(instance, body.personaMode, {
+          confirmProduction: body.confirmProduction,
+          updatedBy: user?.id,
+        });
       }
 
       await this.audits.app.logSuccess("update", {
@@ -679,6 +700,7 @@ export class AppController {
       stackSummaries,
       monitors,
       behind,
+      gateRows,
     ] = await Promise.all([
       sigilIds.length
         ? this.sigils.findMany({ where: { id: { inArray: sigilIds } } })
@@ -695,7 +717,22 @@ export class AppController {
         rows[0]?.projectId as number,
         rows.map((row) => row.id),
       ),
+      // Whether each copy is protected (#Q4596, #Q4615): its site gate rows,
+      // in one read for every row.
+      this.secretRows.findMany({
+        where: {
+          instanceId: { inArray: rows.map((row) => row.id) },
+          key: { inArray: ["SITE_GATE_USERNAME", "SITE_GATE_PASSWORD"] },
+        },
+      }),
     ]);
+    const gates = new Map<string, { username?: string; password: boolean }>();
+    for (const secret of gateRows) {
+      const gate = gates.get(secret.instanceId) ?? { password: false };
+      if (secret.key === "SITE_GATE_PASSWORD") gate.password = true;
+      else if (secret.value) gate.username = secret.value;
+      gates.set(secret.instanceId, gate);
+    }
 
     const bySigil = new Map(sigilRows.map((row) => [row.id, row]));
     const byHost = new Map(hostRows.map((row) => [row.id, row]));
@@ -712,8 +749,12 @@ export class AppController {
       );
       const monitor = monitors.get(row.id);
       const count = behind.get(row.id);
+      const gate = gates.get(row.id);
       return {
         ...resource,
+        ...(gate?.password
+          ? { siteGate: gate.username ? { username: gate.username } : {} }
+          : {}),
         ...(monitor ? { monitor } : {}),
         ...(count === undefined ? {} : { behind: count }),
       };
@@ -832,6 +873,8 @@ export class AppController {
       // The name the host knows this copy by, which a renamed project no
       // longer spells: shown so `project1-…` under `project2` reads as expected.
       resourceName: instance.resourceName,
+      personaMode: AppPersonaModeService.modeOf(instance),
+      ...(instance.personaModeConfirmed ? { personaModeConfirmed: true } : {}),
       ...(sigil
         ? {
             sigil: {

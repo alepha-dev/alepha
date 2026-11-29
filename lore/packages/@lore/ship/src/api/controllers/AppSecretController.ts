@@ -1,7 +1,12 @@
 import { $ownsProject } from "@lore/core/api";
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
-import { $action, NotFoundError, okSchema } from "alepha/server";
+import {
+  $action,
+  BadRequestError,
+  NotFoundError,
+  okSchema,
+} from "alepha/server";
 
 import { appInstances } from "../entities/appInstances.ts";
 import type { AppSecret } from "../entities/appSecrets.ts";
@@ -180,6 +185,13 @@ export class AppSecretController {
     },
     handler: async ({ params }) => {
       await this.assertInstance(params.projectId, params.instanceId);
+      // A managed row goes with the control that wrote it (#Q4596): deleting
+      // the persona key here would leave the mode on and every ticket refused.
+      if (AppSecretService.managed(params.key)) {
+        throw new BadRequestError(
+          `${params.key.toUpperCase()} is managed by Lore: turn off the setting that writes it, on the copy's Settings tab, rather than deleting it here.`,
+        );
+      }
       const removed = await this.secrets.remove(params.instanceId, params.key);
       if (!removed) {
         throw new NotFoundError(
@@ -202,6 +214,7 @@ export class AppSecretController {
       updatedAt: row.updatedAt,
       updatedBy: row.updatedBy,
       kind: row.value == null ? ("secret" as const) : ("variable" as const),
+      ...(AppSecretService.managed(row.key) ? { managed: true } : {}),
     };
   }
 

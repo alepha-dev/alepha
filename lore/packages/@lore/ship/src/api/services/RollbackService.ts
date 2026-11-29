@@ -268,6 +268,11 @@ export class RollbackService {
         ? {}
         : { dirty: plan.deployment.dirty }),
       versionId: plan.deployment.versionId,
+      // The version keeps the bindings it shipped with, its persona rows
+      // included, so the target's mode is what runs (#Q4596).
+      ...(plan.deployment.personaMode
+        ? { personaMode: plan.deployment.personaMode }
+        : {}),
       status: "running",
     });
 

@@ -2,6 +2,7 @@ import { projects, users, hosts } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
+import { personaModeSchema } from "../schemas/personaModeSchema.ts";
 import { sigils } from "./sigils.ts";
 import { stackEnvironments } from "./stackEnvironments.ts";
 
@@ -253,6 +254,22 @@ export const appInstances = $entity({
      * for it.
      */
     ephemeral: db.default(z.boolean(), false),
+    /**
+     * Who may sign in as this copy's personas (#Q4596): absent reads as
+     * `off`. Optional and without a `db.default`, so the column goes in with
+     * a plain `ALTER TABLE ... ADD COLUMN` on a table with children.
+     *
+     * Taking effect at the next deploy: the key and the mode travel as
+     * Lore-managed rows of the copy's secret set, and each deployment records
+     * the mode it shipped with (`deployments.personaMode`).
+     */
+    personaMode: personaModeSchema.optional(),
+    /**
+     * Set when a mode other than `off` was confirmed on an env named
+     * `production`, cleared with the mode. A copy that is not production
+     * never needs it.
+     */
+    personaModeConfirmed: z.boolean().optional(),
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id),
     /**
      * The stack environment this copy is a member of, when it is one:

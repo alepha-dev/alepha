@@ -35,4 +35,9 @@ export const appSecretResourceSchema = appSecrets.schema
      * otherwise.
      */
     kind: z.enum(["secret", "variable"]),
+    /**
+     * Written by Lore itself (#Q4596): the persona mode, its key and
+     * snapshot, the site gate's credential. Shown, marked, never editable.
+     */
+    managed: z.boolean().optional(),
   });
