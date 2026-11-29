@@ -196,9 +196,11 @@ export class HostJobService {
    * the spec it pulls.
    */
   public lane(job: Pick<HostJob, "kind" | "input">): "read" | "write" {
-    return job.kind === "agent" && job.input.source?.mode === "write"
-      ? "write"
-      : "read";
+    if (job.kind !== "agent") return "read";
+    // Named on the job since #Q4586: a work job with no repository behind
+    // it (source `none`) still changes code and runs the checks.
+    if (job.input.lane) return job.input.lane;
+    return job.input.source?.mode === "write" ? "write" : "read";
   }
 
   /**
@@ -240,9 +242,12 @@ export class HostJobService {
       orderBy: [{ column: "queuedAt", direction: "asc" }],
       limit: 50,
     });
+    // A workspace a running job that changes code holds, by its lane
+    // (#Q4586): a work job with no source holds its own as much as one that
+    // writes on a worktree.
     const held = new Set(
       running
-        .filter((job) => job.input.source?.mode === "write")
+        .filter((job) => this.lane(job) === "write")
         .map((job) => `${job.projectId}/${job.input.workspace ?? ""}`),
     );
     for (const next of queued) {
@@ -263,7 +268,7 @@ export class HostJobService {
         continue;
       }
       free[lane] -= 1;
-      if (next.input.source?.mode === "write") held.add(workspace);
+      if (this.lane(next) === "write") held.add(workspace);
       try {
         const command = await this.commands.enqueue(
           host,
@@ -347,7 +352,22 @@ export class HostJobService {
       prompt: input.prompt ?? "",
       timeoutSeconds: input.timeoutSeconds,
       ...(github ? { github } : {}),
+      // Only to a Bay that claims by it (#Q4586): an older one refuses the
+      // field, and sorts the job by its source.
+      ...((await this.lanesNamed(job)) ? { lane: this.lane(job) } : {}),
     };
+  }
+
+  /**
+   * Whether the job's host claims a job in the lane its spec names.
+   */
+  protected async lanesNamed(job: HostJob): Promise<boolean> {
+    const [host] = await this.hosts.findMany({
+      where: { id: { eq: job.hostId } },
+      columns: ["id", "jobsLanes"],
+      limit: 1,
+    });
+    return host?.jobsLanes === true;
   }
 
   /**

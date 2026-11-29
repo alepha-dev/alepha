@@ -81,6 +81,8 @@ export class HostInventoryService {
     const result = frame.jobs?.result === true;
     // Whether it runs a job with the GitHub token its spec carries (#Q4365).
     const githubTokens = frame.jobs?.githubTokens === true;
+    // Whether it claims a job in the lane its spec names (#Q4586).
+    const lanesNamed = frame.jobs?.lanes === true;
     // How many jobs it runs at once, and runs now (#Q4249).
     const maxJobs = frame.jobs?.maxJobs ?? null;
     // How many of the jobs that change no code it runs beside them (#Q4525).
@@ -95,6 +97,7 @@ export class HostInventoryService {
       (host.jobsSources ?? false) !== sources ||
       (host.jobsResult ?? false) !== result ||
       (host.jobsGitHubTokens ?? false) !== githubTokens ||
+      (host.jobsLanes ?? false) !== lanesNamed ||
       (host.jobsMaxJobs ?? null) !== maxJobs ||
       (host.jobsMaxReadJobs ?? null) !== maxReadJobs ||
       (host.jobsRunning ?? null) !== running ||
@@ -104,6 +107,7 @@ export class HostInventoryService {
         jobsSources: sources,
         jobsResult: result,
         jobsGitHubTokens: githubTokens,
+        jobsLanes: lanesNamed,
         jobsMaxJobs: maxJobs,
         jobsMaxReadJobs: maxReadJobs,
         jobsRunning: running,

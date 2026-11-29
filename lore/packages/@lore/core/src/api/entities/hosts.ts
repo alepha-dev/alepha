@@ -239,6 +239,11 @@ export const hosts = $entity({
      */
     jobsGitHubTokens: z.boolean().optional(),
     /**
+     * Whether the machine's Bay claims a job in the lane its spec names
+     * (#Q4586), from its inventory: the spec carries `lane` only then.
+     */
+    jobsLanes: z.boolean().optional(),
+    /**
      * The Unix user its jobs run as, from its inventory (#Q4254): empty when
      * the machine reported and named none (no `bay config jobs --user`),
      * absent when it never reported. The Tools section tells those apart.

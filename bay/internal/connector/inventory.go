@@ -61,6 +61,10 @@ type InventoryJobs struct {
 	// user's gh sign-in, only to a bay that says so, since an older one
 	// refuses a spec with a field it does not know.
 	GitHubTokens bool `json:"githubTokens,omitempty"`
+	// Lanes is true on a bay that claims a job in the lane its spec names
+	// (#Q4586), so Lore and Bay count a job that changes code with no
+	// source the same way. Lore sends `lane` only to a bay that says so.
+	Lanes bool `json:"lanes,omitempty"`
 }
 
 /*

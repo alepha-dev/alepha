@@ -189,6 +189,15 @@ export class AgentJobService {
         workspace,
         prompt,
         source,
+        // A write source always runs in the write lane; any other job in
+        // the lane its caller names (#Q4586), else what it asked for.
+        lane:
+          source.mode === "write"
+            ? "write"
+            : (request.lane ??
+              ((request.source?.mode ?? request.defaultSource) === "write"
+                ? "write"
+                : "read")),
         ...(request.output ? { output: request.output } : {}),
         ...(request.session
           ? { session: request.session }

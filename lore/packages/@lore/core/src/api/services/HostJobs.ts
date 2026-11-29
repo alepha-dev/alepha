@@ -81,6 +81,11 @@ export interface HostJobInput {
    */
   source?: HostJobSource;
   /**
+   * The lane it runs in (#Q4586): `write` for a job that changes code,
+   * whatever its source. Absent, the source decides.
+   */
+  lane?: "read" | "write";
+  /**
    * `json` for a job whose answer is read when it ends (#Q4250): the CLI
    * prints one JSON result instead of its stream.
    */

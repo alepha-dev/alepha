@@ -78,6 +78,12 @@ export interface AgentJobRequest {
    */
   defaultSource?: "read" | "write";
   /**
+   * The lane the job runs in on its host (#Q4586): `write` for a job that
+   * changes code, whatever its source, `read` for one that does not.
+   * Absent, the source asked for decides (`source`, else `defaultSource`).
+   */
+  lane?: "read" | "write";
+  /**
    * A chat agent's turn (#Q4250): the CLI's JSON result, and the
    * conversation it starts or resumes.
    */

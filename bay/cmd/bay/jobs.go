@@ -851,8 +851,13 @@ const (
 	jobLaneRead  = "read"
 )
 
-// lane is the lane a spec's job runs in.
+// lane is the lane a spec's job runs in: the one Lore names (#Q4586), so a
+// job that changes code with no repository behind it (source none) is still
+// a write job, as Lore counted it; else a write source's.
 func (s jobSpec) lane() string {
+	if s.Kind == "agent" && s.Lane != "" {
+		return s.Lane
+	}
 	if s.Kind == "agent" && s.Source != nil && s.Source.Mode == "write" {
 		return jobLaneWrite
 	}
@@ -950,7 +955,7 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 	}
 	// Sources says this bay prepares a job's source (#Q4245): Lore sends a
 	// read or write job to no bay that does not say so.
-	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true,
+	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true,
 		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit()}
 	// What the jobs user has, read again when older than ten minutes: a
 	// version command per tool is cheap, but not on every inventory.

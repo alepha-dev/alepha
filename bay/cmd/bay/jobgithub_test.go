@@ -299,3 +299,40 @@ func TestJobCredentialWriteFollowsNoLink(t *testing.T) {
 		}
 	})
 }
+
+// A spec may name its lane (#Q4586): a job that changes code with no source
+// is still a write job, and a spec without one falls back to its source.
+func TestJobSpecLane(t *testing.T) {
+	w := newJobWorld(t)
+	write := map[string]any{"mode": "write", "repository": "https://github.com/acme/app", "branch": "lore/q12"}
+	lane := func(overrides map[string]any) string {
+		t.Helper()
+		spec, err := parseJobSpec(w.agentSpec(overrides), w.sink.URL)
+		if err != nil {
+			t.Fatalf("refused: %v", err)
+		}
+		return spec.lane()
+	}
+	if got := lane(map[string]any{"lane": "write"}); got != jobLaneWrite {
+		t.Errorf("a work job with no source: lane %q, want write", got)
+	}
+	if got := lane(map[string]any{"lane": "read"}); got != jobLaneRead {
+		t.Errorf("a triage naming read: lane %q, want read", got)
+	}
+	if got := lane(map[string]any{"source": write}); got != jobLaneWrite {
+		t.Errorf("a write source and no lane: lane %q, want write", got)
+	}
+	if got := lane(nil); got != jobLaneRead {
+		t.Errorf("no source and no lane: lane %q, want read", got)
+	}
+	if _, err := parseJobSpec(w.agentSpec(map[string]any{"lane": "fast"}), w.sink.URL); err == nil {
+		t.Error("an unknown lane was accepted")
+	}
+	if _, err := parseJobSpec(w.agentSpec(map[string]any{"lane": "read", "source": write}), w.sink.URL); err == nil {
+		t.Error("a write source in the read lane was accepted")
+	}
+	raw, _ := json.Marshal(map[string]any{"kind": "check", "agent": "claude", "timeoutSeconds": 60, "lane": "read"})
+	if _, err := parseJobSpec(raw, w.sink.URL); err == nil {
+		t.Error("a check with a lane was accepted")
+	}
+}

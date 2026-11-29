@@ -60,6 +60,11 @@ type jobSpec struct {
 	// for the job's repository, its expiry and the App's bot. Absent, the
 	// job uses the jobs user's own gh login, as before (jobgithub.go).
 	GitHub *jobGitHub `json:"github,omitempty"`
+	// Lane is the lane Lore runs the job in (#Q4586): `write` for a job
+	// that changes code, whatever its source, `read` for one that does not.
+	// Lore sends it to a bay whose inventory says `lanes`; absent, the
+	// source decides (lane).
+	Lane string `json:"lane,omitempty"`
 }
 
 // jobSession is a run's conversation: a uuid Lore minted, new until a job that
@@ -171,11 +176,17 @@ func (spec jobSpec) validate(sink string) error {
 		if spec.GitHub != nil && spec.Source.mode() == sourceNone {
 			return errors.New("a job with no source carries no GitHub token")
 		}
+		if spec.Lane != "" && spec.Lane != jobLaneWrite && spec.Lane != jobLaneRead {
+			return fmt.Errorf("unknown lane %q: this bay runs %s and %s jobs", spec.Lane, jobLaneWrite, jobLaneRead)
+		}
+		if spec.Lane == jobLaneRead && spec.Source.mode() == sourceWrite {
+			return errors.New("a job with a write source runs in the write lane")
+		}
 	case jobKindCheck:
 		// A check asks its fixed question with nothing in reach: no
 		// workspace, no key, no MCP server, no prompt of Lore's.
-		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil {
-			return errors.New("a check carries no workspace, source, key, MCP URL or prompt")
+		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil || spec.Lane != "" {
+			return errors.New("a check carries no workspace, source, key, MCP URL, prompt or lane")
 		}
 		if spec.TimeoutSeconds < minJobTimeoutSeconds || spec.TimeoutSeconds > maxCheckTimeout {
 			return fmt.Errorf("a check's timeoutSeconds %d is outside %d to %d", spec.TimeoutSeconds, minJobTimeoutSeconds, maxCheckTimeout)
