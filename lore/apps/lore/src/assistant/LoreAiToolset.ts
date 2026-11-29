@@ -38,6 +38,7 @@ import { $inject, Alepha } from "alepha";
 import type { ToolPrimitive } from "alepha/mcp";
 import type { ActionPrimitive } from "alepha/server";
 
+import { LoreAgentMemoryController } from "./LoreAgentMemoryController.ts";
 import { LoreAiDocsController } from "./LoreAiDocsController.ts";
 
 /**
@@ -605,12 +606,22 @@ export class LoreAiToolset {
   }
 
   /**
+   * A project agent's own memory write (#Q4612): known to `$ai`, never in
+   * the tables, so `@lore` is never offered it and no agent declares it.
+   * `LoreChatResponder` adds it to an agent's run.
+   */
+  public get memory(): ActionPrimitive<any> {
+    return this.alepha.inject(LoreAgentMemoryController).memory_update;
+  }
+
+  /**
    * Every tool, in declaration order: what `$ai({ tools })` takes.
    */
   public get tools(): Array<ToolPrimitive<any> | ActionPrimitive<any>> {
     // Every run is in a project since the assistant answers in a chat room
-    // (#Q3942): there is no off-project table any more.
-    return this.projectScoped.map((entry) => entry.tool);
+    // (#Q3942): there is no off-project table any more. The memory write
+    // last, so the tools before it keep the order the vendor caches.
+    return [...this.projectScoped.map((entry) => entry.tool), this.memory];
   }
 
   /**
@@ -618,11 +629,13 @@ export class LoreAiToolset {
    * `confirm`. A write waits only when its entry says `confirm` (a delete,
    * a release's publish, a feedback into another project, a prompt's run):
    * the others are reversible and stay in the project, and asking twice
-   * for what the member's own message asked was a click for nothing. A
-   * read keeps `$ai`'s own rule, and a name the toolset does not know
-   * waits.
+   * for what the member's own message asked was a click for nothing. An
+   * agent's memory never waits (#Q4612). A read keeps `$ai`'s own rule,
+   * and a name the toolset does not know waits.
    */
   public needsConfirmation(tool: { name: string; method: string }): boolean {
+    // An agent's own memory (#Q4612): written on its own, by design.
+    if (tool.name === this.memory.name) return false;
     const write = this.writes.find((entry) => this.nameOf(entry) === tool.name);
     if (write) return write.confirm === true;
     const read = this.inProject.find(
@@ -681,6 +694,7 @@ export class LoreAiToolset {
     folio_update: "#F",
     feedback_accept: "#P",
     feedback_reject: "#P",
+    memory_update: "#F",
   };
 
   /**

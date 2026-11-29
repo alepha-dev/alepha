@@ -86,7 +86,10 @@ is offered every tool, as `@lore` is.
   mentions it may use: a tool of a capability the project has off, or one
   that member's rank does not allow, is left out for that run, whatever the
   list says.
-- A write the agent declares still waits on its card.
+- A write the agent declares runs as `@lore`'s does: at once, or on its
+  card for a delete, a publish, a feedback or a prompt's run.
+- Its memory write, `memory_update`, is always there: it is not a tool to
+  pick (see [Its memory](#its-memory)).
 
 ## Choosing a model
 
@@ -127,6 +130,34 @@ Each member has a conversation of their own with each agent in each room, so
 
 When the assistant is off for your Lore, no agent answers, `@lore` included:
 the settings page still lists and edits them, and says so.
+
+## Its memory
+
+Each agent remembers between conversations. Its memory is a folio named after
+it, in the project's **agents** folder, created with the agent: Jarvis's is
+**agents/Jarvis**. The folder wears a small robot in the folio tree, and the
+**Memory** link on the agent's row in **Settings ▸ Members ▸ Agents** opens the
+folio.
+
+- **It is read every time.** Whatever the folio says goes to the model with
+  the agent's playbook, in every conversation, in every room.
+- **The agent writes it on its own.** Tell `@jarvis` "I prefer short
+  answers", or ask it to remember something, and it rewrites its memory with
+  no card to approve. The folio's history shows each change, who asked and
+  when, and you can read, edit or roll it back as any folio.
+- **It stays short.** A memory holds 8,000 characters at most. Past that,
+  the agent compacts it, merging and dropping what matters least, rather
+  than adding to it.
+- **It reaches that folio and no other.** The agent reads and writes its
+  memory as the member who mentioned it, with Remember on: a member who may
+  read folios here gets an agent that remembers, one who may also write them
+  gets an agent that can change what it remembers.
+- **Deleting the agent keeps the folio.** Delete it from the folio tree if
+  you no longer want it. An agent whose folio was deleted starts a new one
+  the next time it remembers something.
+
+Only a project's own agents have a memory: `@lore` starts every conversation
+from its own guide and what the room says.
 
 ## What an agent can read
 

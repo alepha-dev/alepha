@@ -8,6 +8,7 @@ import { ChatRoomController } from "./controllers/ChatRoomController.ts";
 import { ChatSocketController } from "./controllers/ChatSocketController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
 import { ChatAgentBudgetService } from "./services/ChatAgentBudgetService.ts";
+import { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 import { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
 import { ChatAgentService } from "./services/ChatAgentService.ts";
 import { ChatAudience } from "./services/ChatAudience.ts";
@@ -57,6 +58,7 @@ export const LoreChatApi = $module({
     ChatMentionNotifier,
     ChatTyping,
     ChatResponderRegistry,
+    ChatAgentMemory,
     ChatAgentService,
     ChatAgentBudgetService,
     ChatAgentRunner,
@@ -92,6 +94,7 @@ export {
   type ChatAgentBudgetResource,
   chatAgentBudgetResourceSchema,
 } from "./schemas/chatAgentBudgetResourceSchema.ts";
+export { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 export { ChatAgentService } from "./services/ChatAgentService.ts";
 export {
   type ChatAgentBody,

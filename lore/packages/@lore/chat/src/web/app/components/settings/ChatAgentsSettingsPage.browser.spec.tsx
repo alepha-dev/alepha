@@ -11,6 +11,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { AlephaReactRouter } from "alepha/react/router";
 import { ValidationError } from "alepha/server";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
@@ -103,6 +104,7 @@ describe("Settings > Chat > Agents", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n);
     await alepha.start();
@@ -134,6 +136,22 @@ describe("Settings > Chat > Agents", () => {
     ]);
     expect(rows[0]!.textContent).toContain("built-in");
     expect(rows[1]!.textContent).toContain("claude-haiku-5-5");
+  });
+
+  it("links an agent's memory folio from its row (#Q4612)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.items = [
+      LORE,
+      { ...JARVIS, memoryFolioId: crypto.randomUUID(), memoryFolioShortId: 12 },
+    ];
+    await mount();
+
+    const links = screen.getAllByTestId("chat-agent-memory");
+    // `@lore` has none: only the project's own agents remember.
+    expect(links).toHaveLength(1);
+    expect(links[0]!.textContent).toBe("Memory");
+    expect(links[0]!.getAttribute("href")).toMatch(/\/folios\/12$/);
   });
 
   it("shows the project's AI budget for agents and what it spent (#Q4237)", async ({

@@ -134,13 +134,17 @@ describe("the assistant's read tools", () => {
     const { alepha } = await boot();
     const toolset = alepha.inject(LoreAiToolset);
     const assistant = alepha.inject(LoreAiAssistant).assistant;
+    // A project agent's memory write last (#Q4612): known to `$ai`,
+    // offered only to an agent's run.
     expect(assistant.definitions.map((tool) => tool.name)).toEqual([
       ...READ_SET,
       ...WRITE_SET,
+      "memory_update",
     ]);
     expect(toolset.tools.map((tool) => tool.name)).toEqual([
       ...READ_SET,
       ...WRITE_SET,
+      "memory_update",
     ]);
     await alepha.stop();
   });

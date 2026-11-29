@@ -1,0 +1,1 @@
+ALTER TABLE `chat_agents` ADD `memory_folio_id` text;

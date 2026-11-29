@@ -38,6 +38,8 @@ const LABELLED = new Set([
   "feedback_reject",
   "dashboard_card_add",
   "dashboard_card_update",
+  // A project agent's own memory (#Q4612).
+  "memory_update",
 ]);
 
 /**

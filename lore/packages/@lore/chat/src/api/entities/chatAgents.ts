@@ -53,6 +53,16 @@ export const chatAgents = $entity({
      * never a rebuild of a table that has children.
      */
     tools: z.array(z.text({ maxLength: 100 })).optional(),
+    /**
+     * The folio it remembers in (#Q4612), in the project's `agents`
+     * directory: read into every run, rewritten by its `memory_update`.
+     * Folios are Remember's, so no foreign key: a folio deleted since reads
+     * as no memory, and the next run creates another. Deleting the agent
+     * leaves the folio.
+     *
+     * ⚠️ Nullable with no default, as `tools`: an `ADD COLUMN`.
+     */
+    memoryFolioId: z.uuid().optional(),
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),

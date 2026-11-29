@@ -8,6 +8,8 @@ import {
   AlephaApiAi,
 } from "alepha/api/ai";
 
+import { LoreAgentMemory } from "./LoreAgentMemory.ts";
+import { LoreAgentMemoryController } from "./LoreAgentMemoryController.ts";
 import { LoreAiAssistant } from "./LoreAiAssistant.ts";
 import { LoreAiAudits } from "./LoreAiAudits.ts";
 import { LoreAiBudget } from "./LoreAiBudget.ts";
@@ -22,6 +24,8 @@ import { LoreAiToolAccess } from "./LoreAiToolAccess.ts";
 import { LoreAiToolset } from "./LoreAiToolset.ts";
 import { LoreChatResponder } from "./LoreChatResponder.ts";
 
+export { LoreAgentMemory } from "./LoreAgentMemory.ts";
+export { LoreAgentMemoryController } from "./LoreAgentMemoryController.ts";
 export { LoreAiAssistant } from "./LoreAiAssistant.ts";
 export { LoreAiAudits } from "./LoreAiAudits.ts";
 export { LoreAiContext } from "./LoreAiContext.ts";
@@ -74,6 +78,10 @@ export const LoreAssistant = $module({
     LoreAiContext,
     LoreAiPrompt,
     LoreAiDocsController,
+    // A project chat agent's memory (#Q4612): its folio, whatever the
+    // switch, since an agent is saved with AI off too.
+    LoreAgentMemory,
+    LoreAgentMemoryController,
     LoreAiToolset,
     LoreAiToolAccess,
     LoreAiAssistant,

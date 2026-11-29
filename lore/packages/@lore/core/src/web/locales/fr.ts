@@ -1369,6 +1369,7 @@ export default {
   "chat.agents.delete": "Supprimer",
   "chat.agents.builtin": "intégré",
   "chat.agents.defaultModel": "modèle par défaut",
+  "chat.agents.memory": "Mémoire",
   "chat.agents.by": "par $1",
   "chat.agents.toolCount.one": "$1 outil",
   "chat.agents.toolCount.other": "$1 outils",
@@ -5638,6 +5639,8 @@ export default {
     "Modification d'une carte du tableau de bord",
   "assistant.tool.dashboard_card_update.done":
     "Carte du tableau de bord modifiée",
+  "assistant.tool.memory_update.running": "Mise à jour de sa mémoire",
+  "assistant.tool.memory_update.done": "Mémoire mise à jour",
   "assistant.confirm.feedback_submit": "Déposer ce retour ?",
   "assistant.confirm.project": "Dans",
   "assistant.confirm.elsewhere": "(pas le projet affiché)",

@@ -138,9 +138,10 @@ describe("the tools a chat agent declares", () => {
     await ctx.ask("@berry any news?");
 
     expect(berry.tools).toEqual(["quest_get", "quest_list"]);
-    // The assistant's own order, so the vendor caches one stable prefix.
-    expect(ctx.sent(0)).toEqual(["quest_list", "quest_get"]);
-    // Two definitions and the system prompt, against 27k for the toolset.
+    // The assistant's own order, so the vendor caches one stable prefix,
+    // then the agent's own memory write (#Q4612).
+    expect(ctx.sent(0)).toEqual(["quest_list", "quest_get", "memory_update"]);
+    // Three definitions and the system prompt, against 27k for the toolset.
     expect(ctx.ai.prefixes[0]).toBeLessThan(8_000);
   });
 
@@ -191,7 +192,8 @@ describe("the tools a chat agent declares", () => {
     expect(results.some((it) => it.content.includes(AI_TURN_WRAP_UP))).toBe(
       false,
     );
-    expect(ctx.ai.requests.every((it) => it.tools?.length === 2)).toBe(true);
+    // The two it declares, and its memory write (#Q4612).
+    expect(ctx.ai.requests.every((it) => it.tools?.length === 3)).toBe(true);
   });
 
   it("never offers a declared tool the member may not be offered", async ({
@@ -335,7 +337,11 @@ describe("the tools a chat agent declares", () => {
     await ctx.alepha.inject(ChatAgentRunner).settled();
 
     // The approved call ran, and the resumed call was sent the same two.
-    expect(ctx.sent(1)).toEqual(["quest_list", "quest_delete"]);
+    expect(ctx.sent(1)).toEqual([
+      "quest_list",
+      "quest_delete",
+      "memory_update",
+    ]);
     expect(await ctx.answer()).toMatchObject({
       body: "Deleted.",
       agentRun: {
