@@ -70,7 +70,9 @@ const ProjectKanbanPage = () => {
   // The board's shape while the first read is in flight, never a blank
   // page under the tabs.
   if (!project || !quests) {
-    return <KanbanBoardSkeleton />;
+    return (
+      <KanbanBoardSkeleton canManageColumns={kanbanApi.addKanbanColumn.can()} />
+    );
   }
 
   return (
