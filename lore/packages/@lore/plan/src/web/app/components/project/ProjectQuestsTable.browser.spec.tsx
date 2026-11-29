@@ -623,6 +623,22 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       ).toBe("To do");
     });
 
+    it("marks an on-hold row with a pause sign, not a dot (#Q4613)", async () => {
+      const held = {
+        ...questOf(2, "Waiting"),
+        heldAt: "2026-09-02T10:00:00.000Z",
+        metadata: { ...questOf(2, "Waiting").metadata, status: "on_hold" },
+      } as QuestResource;
+      const { view } = await mount([questOf(1, "Existing quest"), held]);
+
+      const mark = await view.findByTestId("quest-status-dot-2");
+      expect(mark.getAttribute("aria-label")).toBe("On hold");
+      // Two bars, told apart from every round dot without its colour.
+      expect(mark.children).toHaveLength(2);
+      expect(mark.className).not.toContain("rounded-full");
+      expect(view.getByTestId("quest-status-dot-1").children).toHaveLength(0);
+    });
+
     it("says the status in a Tooltip on hover, not in a native title (#Q4588)", async () => {
       const { view } = await mount([questOf(1, "Existing quest")]);
 

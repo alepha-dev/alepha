@@ -1038,23 +1038,27 @@ const ProjectQuestsTable = () => {
         columns={{
           status: {
             label: tr("board.table.status"),
-            className: "pl-4",
+            // The mark sits under the middle of its header (#Q4613).
+            align: "center",
             cell: (quest: QuestResource) => {
               // A draft is a dashed ring rather than a dot (#E178): the
               // dashed circle its chip wears, so it does not read as a
-              // to-do quest in monochrome. Its label shows in a Tooltip on
+              // to-do quest in monochrome. On hold is a pause sign, two bars
+              // (#Q4613), so it reads as stopped rather than as an error, and
+              // without its colour. Its label shows in a Tooltip on
               // hover (#Q4588), never the browser's native title, and is the
-              // dot's accessible name (`role="img"`, which `aria-label` needs
+              // mark's accessible name (`role="img"`, which `aria-label` needs
               // to be allowed on a span).
+              const status = quest.metadata.status;
               const colors: Record<QuestStatus, string> = {
-                draft: "border-2 border-dashed border-violet-500",
-                todo: "bg-blue-500",
-                in_progress: "bg-orange-500",
-                on_hold: "bg-danger",
-                completed: "bg-green-500",
-                shelved: "bg-muted-foreground/50",
+                draft: "rounded-full border-2 border-dashed border-violet-500",
+                todo: "rounded-full bg-blue-500",
+                in_progress: "rounded-full bg-orange-500",
+                on_hold: "justify-between",
+                completed: "rounded-full bg-green-500",
+                shelved: "rounded-full bg-muted-foreground/50",
               };
-              const label = tr(QUEST_STATUS_LABEL_KEYS[quest.metadata.status]);
+              const label = tr(QUEST_STATUS_LABEL_KEYS[status]);
               return (
                 <Tooltip>
                   <TooltipTrigger
@@ -1063,8 +1067,15 @@ const ProjectQuestsTable = () => {
                         role="img"
                         aria-label={label}
                         data-testid={`quest-status-dot-${quest.shortId}`}
-                        className={`inline-block size-2.5 rounded-full ${colors[quest.metadata.status]}`}
-                      />
+                        className={`inline-flex size-2.5 align-middle ${colors[status]}`}
+                      >
+                        {status === "on_hold" && (
+                          <>
+                            <span className="bg-danger h-full w-[3px] rounded-[1px]" />
+                            <span className="bg-danger h-full w-[3px] rounded-[1px]" />
+                          </>
+                        )}
+                      </span>
                     }
                   />
                   <TooltipContent>{label}</TooltipContent>
