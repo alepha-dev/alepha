@@ -108,7 +108,6 @@ export class AppRouter {
       this.blogPost,
       this.changelog,
       this.m,
-      this.frameworkDocs,
       this.bayDocs,
       this.loreDocs,
       this.github404,
@@ -247,37 +246,6 @@ export class AppRouter {
       return this.loadDoc("", params.slug);
     },
     head: (args) => this.docHead(args),
-    errorHandler: (error) => {
-      if (isHttpError(error, 404)) {
-        return <NotFound />;
-      }
-    },
-  });
-
-  /**
-   * `/framework/docs/:slug` alias of `/docs/:slug`, pointing its canonical tag
-   * at `/docs/:slug` so existing rankings stay consolidated on `/docs/:slug`.
-   */
-  frameworkDocs = $page({
-    sidebar: true,
-    path: "/framework/docs/:slug",
-    component: Docs,
-    schema: {
-      params: z.object({
-        slug: z.text(),
-      }),
-    },
-    static: {
-      entries: docsOf("").map((it) => ({
-        params: { slug: it.slug },
-        label: it.name,
-      })),
-    },
-    loader: async ({ params }) => this.loadDoc("", params.slug),
-    head: (args) => ({
-      ...this.docHead(args),
-      canonical: `${this.env.PUBLIC_URL}/docs/${args.slug}`,
-    }),
     errorHandler: (error) => {
       if (isHttpError(error, 404)) {
         return <NotFound />;
