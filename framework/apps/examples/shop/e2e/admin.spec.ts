@@ -422,13 +422,13 @@ test.describe("order management", () => {
 });
 
 test.describe("delivery management", () => {
-  test("lists the zones as tabs and their rates", async ({ page }) => {
+  test("lists the zones as a segmented choice and their rates", async ({ page }) => {
     await signInAsAdmin(page);
     await page.goto("/admin/livraison");
 
-    await expect(page.getByRole("tab", { name: /France/ })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /France/ })).toBeVisible();
     await expect(
-      page.getByRole("tab", { name: /Union européenne/ }),
+      page.getByRole("radio", { name: /Union européenne/ }),
     ).toBeVisible();
     await expect(
       page.getByRole("cell", { name: /Colissimo suivi/ }),
@@ -440,7 +440,7 @@ test.describe("delivery management", () => {
     await signInAsAdmin(page);
     await page.goto("/admin/livraison");
 
-    await page.getByRole("tab", { name: /Union européenne/ }).click();
+    await page.getByRole("radio", { name: /Union européenne/ }).click();
     await expect(
       page.getByRole("cell", { name: /Standard Europe/ }),
     ).toBeVisible();
