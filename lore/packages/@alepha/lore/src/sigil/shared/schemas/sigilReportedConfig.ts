@@ -1,5 +1,10 @@
 import { type Infer, z } from "alepha";
 
+import {
+  sigilNormalizeReportedRoles,
+  sigilReportedRoles,
+} from "./sigilReportedRoles.ts";
+
 /**
  * The longest a single excluded-path glob may be, and how many of them fit.
  *
@@ -76,6 +81,14 @@ export const sigilReportedConfig = z.object({
    * otherwise invisible to everyone but whoever can read the app's env.
    */
   reportOutsideProduction: z.boolean(),
+  /**
+   * The roles the app declares, per realm: what a persona's role is picked
+   * from on the sink. Optional, and it stays optional: an older app sends
+   * none, which reads as "this copy has not told us", never as "no roles".
+   * Bounded by {@link sigilNormalizeReportedRoles}, which drops an over-cap
+   * or malformed list on its own and keeps the rest of the config.
+   */
+  roles: sigilReportedRoles.optional(),
 });
 
 export type SigilReportedConfig = Infer<typeof sigilReportedConfig>;
@@ -138,11 +151,17 @@ export const sigilNormalizeReportedConfig = (
     return undefined;
   }
 
+  // Dropped alone, never refusing the rest: a role list is the newest and the
+  // largest field here, and a copy whose roles overflow a cap still has
+  // trackers worth showing.
+  const roles = sigilNormalizeReportedRoles(raw.roles);
+
   return {
     trackers,
     feedback: raw.feedback,
     feedbackButton: raw.feedbackButton,
     feedbackButtonExcludedPaths: paths as string[],
     reportOutsideProduction: raw.reportOutsideProduction,
+    ...(roles ? { roles } : {}),
   };
 };

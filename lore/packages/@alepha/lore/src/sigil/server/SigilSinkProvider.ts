@@ -2,6 +2,7 @@ import { $env, $hook, $inject, Alepha } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
+import { SecurityProvider } from "alepha/security";
 import { HttpClient } from "alepha/server";
 
 import type { SigilConfig } from "../shared/schemas/sigilConfig.ts";
@@ -13,6 +14,7 @@ import {
   type SigilReportedConfig,
   sigilNormalizeReportedConfig,
 } from "../shared/schemas/sigilReportedConfig.ts";
+import type { SigilReportedRoles } from "../shared/schemas/sigilReportedRoles.ts";
 import {
   type SigilClientConfig,
   sigilClientAtom,
@@ -388,7 +390,29 @@ export class SigilSinkProvider {
       feedbackButton: config?.feedbackButton ?? "bottom-right",
       feedbackButtonExcludedPaths: config?.feedbackButtonExcludedPaths ?? [],
       reportOutsideProduction: config?.reportOutsideProduction ?? false,
+      roles: this.reportedRoles(),
     });
+  }
+
+  /**
+   * The app's roles, realm by realm, read from `SecurityProvider`.
+   *
+   * Only when the app registered it: `has` looks without creating, so an app
+   * with no `alepha/security` reports an empty list rather than gaining a
+   * security provider because its observer asked. No role is invented, and a
+   * role's permissions never leave the app: a name and a description are what
+   * a persona picker needs, and nothing more.
+   */
+  protected reportedRoles(): SigilReportedRoles {
+    if (!this.alepha.has(SecurityProvider)) return [];
+    const security = this.alepha.inject(SecurityProvider);
+    return security.getRealms().map((realm) => ({
+      realm: realm.name,
+      roles: security.getRoles(realm.name).map((role) => ({
+        name: role.name,
+        ...(role.description ? { description: role.description } : {}),
+      })),
+    }));
   }
 
   /**
