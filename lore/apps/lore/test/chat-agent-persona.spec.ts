@@ -6,6 +6,7 @@ import {
   ChatRoomService,
 } from "@lore/chat/api";
 import { createTestProject } from "@lore/core/testing";
+import { createTestQuest } from "@lore/plan/testing";
 import {
   type AiChatRequest,
   type AiEvent,
@@ -161,19 +162,20 @@ describe("a project's chat agent in a room", () => {
       prePrompt: "File what you find.",
       model: "claude-haiku-5-5",
     });
+    const quest = await createTestQuest(ctx.alepha, ctx.project);
     ctx.ai.script([
       {
         type: "tool_call",
         id: "call-1",
-        name: "quest_create",
-        input: { project: ctx.project.id, title: "From Jarvis", area: "web" },
+        name: "quest_delete",
+        input: { project: ctx.project.id, shortId: quest.shortId },
       },
     ]);
-    await ctx.ask("@jarvis file it");
+    await ctx.ask("@jarvis delete it");
     const [paused] = await ctx.answers();
     expect(paused).toMatchObject({
       agentId: jarvis.id,
-      agentRun: { status: "paused", tool: "quest_create" },
+      agentRun: { status: "paused", tool: "quest_delete" },
     });
 
     // Renamed while it waits: the resume is still the same agent.
@@ -184,7 +186,7 @@ describe("a project's chat agent in a room", () => {
       },
       { user: ctx.owner.user },
     );
-    ctx.ai.script([{ type: "text", text: "Filed." }]);
+    ctx.ai.script([{ type: "text", text: "Deleted." }]);
     await ctx.messages.decideChatAgentCall.fetch(
       {
         params: {
@@ -203,7 +205,7 @@ describe("a project's chat agent in a room", () => {
     expect(resumed.system).toContain("File what you find.");
     expect((await ctx.answers())[0]).toMatchObject({
       id: paused!.id,
-      body: "Filed.",
+      body: "Deleted.",
       agentRun: { status: "done" },
     });
   });

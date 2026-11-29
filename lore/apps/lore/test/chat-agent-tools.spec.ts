@@ -305,28 +305,22 @@ describe("the tools a chat agent declares", () => {
     expect,
   }) => {
     const ctx = await boot();
-    await ctx.create(["quest_create", "quest_list"]);
+    await ctx.create(["quest_delete", "quest_list"]);
     ctx.ai.script([
       {
         type: "tool_call",
         id: "c1",
-        name: "quest_create",
-        input: {
-          project: ctx.project.id,
-          title: "From Berry",
-          description: "Filed from the room.",
-          area: "web",
-          priority: "medium",
-        },
+        name: "quest_delete",
+        input: { project: ctx.project.id, shortId: ctx.waiting.shortId },
       },
     ]);
-    const paused = await ctx.ask("@berry file it");
+    const paused = await ctx.ask("@berry delete it");
     expect(paused?.agentRun).toMatchObject({
       status: "paused",
-      tool: "quest_create",
+      tool: "quest_delete",
     });
 
-    ctx.ai.script([{ type: "text", text: "Filed." }]);
+    ctx.ai.script([{ type: "text", text: "Deleted." }]);
     await ctx.messages.decideChatAgentCall.fetch(
       {
         params: {
@@ -341,12 +335,12 @@ describe("the tools a chat agent declares", () => {
     await ctx.alepha.inject(ChatAgentRunner).settled();
 
     // The approved call ran, and the resumed call was sent the same two.
-    expect(ctx.sent(1)).toEqual(["quest_list", "quest_create"]);
+    expect(ctx.sent(1)).toEqual(["quest_list", "quest_delete"]);
     expect(await ctx.answer()).toMatchObject({
-      body: "Filed.",
+      body: "Deleted.",
       agentRun: {
         status: "done",
-        tools: [{ name: "quest_create", state: "done" }],
+        tools: [{ name: "quest_delete", state: "done" }],
       },
     });
   });

@@ -284,6 +284,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   tools={row.tools}
                   label={props.toolLabel}
                   summary={props.toolSummary}
+                  renderContent={props.renderContent}
                 />
               ) : (
                 <AiChatMessage
@@ -394,6 +395,7 @@ const groupToolRuns = (
       add(item.id, {
         name: item.name ?? "",
         state: item.denied ? "denied" : item.isError ? "failed" : "done",
+        ...(item.summary ? { summary: item.summary } : {}),
       });
     } else {
       rows.push({ kind: "message", item });

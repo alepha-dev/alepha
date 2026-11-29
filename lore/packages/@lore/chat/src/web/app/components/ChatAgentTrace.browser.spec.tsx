@@ -21,7 +21,10 @@ describe("ChatAgentTrace", () => {
     alepha = undefined;
   });
 
-  const mount = async (tools: ChatAgentTraceProps["tools"]) => {
+  const mount = async (
+    tools: ChatAgentTraceProps["tools"],
+    renderContent?: ChatAgentTraceProps["renderContent"],
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaReact)
@@ -32,7 +35,11 @@ describe("ChatAgentTrace", () => {
     await alepha.inject(I18nProvider).setLang("en");
     render(
       <AlephaContext.Provider value={alepha}>
-        <ChatAgentTrace tools={tools} label={(name) => name} />
+        <ChatAgentTrace
+          tools={tools}
+          label={(name) => name}
+          renderContent={renderContent}
+        />
       </AlephaContext.Provider>,
     );
     return screen.getByTestId("chat-agent-trace").textContent;
@@ -57,5 +64,24 @@ describe("ChatAgentTrace", () => {
     ]);
 
     expect(text).toContain("Read the project, changed 1 quest");
+  });
+
+  it("links what each write wrote under the summary, folded (#Q4611)", async ({
+    expect,
+  }) => {
+    await mount(
+      [
+        { name: "quest_get", state: "done" },
+        { name: "quest_create", state: "done", summary: "#Q12" },
+        { name: "folio_update", state: "failed" },
+      ],
+      (summary) => <a href="/acme/quests/12">{summary}</a>,
+    );
+
+    const lines = screen.getAllByTestId("ai-chat-tool-done-line");
+    expect(lines.map((line) => line.textContent)).toEqual(["quest_create#Q12"]);
+    expect(lines[0]!.querySelector("a")?.getAttribute("href")).toBe(
+      "/acme/quests/12",
+    );
   });
 });

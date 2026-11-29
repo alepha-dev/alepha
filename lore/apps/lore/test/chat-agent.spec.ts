@@ -10,6 +10,7 @@ import {
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";
+import { createTestQuest } from "@lore/plan/testing";
 import { AI_CALL_DENIED } from "alepha/ai";
 import { AiConversationService, type AiStreamEvent } from "alepha/api/ai";
 import { RankService } from "alepha/api/organizations";
@@ -313,7 +314,7 @@ describe("@lore in a chat room", () => {
     expect(toolsOf(1).length).toBeLessThan(toolsOf(0).length);
   });
 
-  it("pauses a write for its mentioner alone, and answers one run at a time", async ({
+  it("files a quest at once, with no card, and its trace names what it wrote (#Q4611)", async ({
     expect,
   }) => {
     const ctx = await boot();
@@ -322,15 +323,49 @@ describe("@lore in a chat room", () => {
         type: "tool_call",
         id: "call-1",
         name: "quest_create",
-        input: { project: ctx.project.id, title: "From chat", area: "web" },
+        input: {
+          project: ctx.project.id,
+          title: "From chat",
+          area: "web",
+          priority: "low",
+          description: "Asked in the room.",
+        },
       },
     ]);
+    ctx.ai.script([{ type: "text", text: "Filed." }]);
     await ctx.send(ctx.owner.user, "@lore file a quest");
+    await ctx.runner.settled();
+    const [done] = await ctx.answers();
+    expect(done?.body).toBe("Filed.");
+    expect(done?.agentRun?.status).toBe("done");
+    expect(done?.agentRun?.tools).toEqual([
+      {
+        name: "quest_create",
+        state: "done",
+        summary: expect.stringMatching(/^#Q\d+$/),
+      },
+    ]);
+  });
+
+  it("pauses a delete for its mentioner alone, and answers one run at a time", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const quest = await createTestQuest(ctx.alepha, ctx.project);
+    ctx.ai.script([
+      {
+        type: "tool_call",
+        id: "call-1",
+        name: "quest_delete",
+        input: { project: ctx.project.id, shortId: quest.shortId },
+      },
+    ]);
+    await ctx.send(ctx.owner.user, "@lore delete that quest");
     await ctx.runner.settled();
     const [paused] = await ctx.answers();
     expect(paused?.agentRun).toMatchObject({
       status: "paused",
-      tool: "quest_create",
+      tool: "quest_delete",
     });
 
     // A second mention while it waits is told so, and starts nothing.
@@ -355,12 +390,12 @@ describe("@lore in a chat room", () => {
     expect(refused).toBeInstanceOf(HttpError);
     expect((refused as HttpError).status).toBe(403);
 
-    ctx.ai.script([{ type: "text", text: "Filed." }]);
+    ctx.ai.script([{ type: "text", text: "Deleted." }]);
     await decide(ctx.owner.user);
     await ctx.runner.settled();
     const done = (await ctx.answers()).find((it) => it.id === paused!.id);
     expect(done).toMatchObject({
-      body: "Filed.",
+      body: "Deleted.",
       agentRun: { status: "done" },
     });
   });

@@ -191,6 +191,19 @@ export interface AiPrimitiveOptions {
   confirm?: (tool: { name: string; method: string }) => boolean;
 
   /**
+   * What a call that succeeded wrote, as a short line.
+   *
+   * A client shows it after the call's label ("Created an invoice
+   * INV-12"), so a write that ran without a confirmation still says what
+   * it wrote, in markdown the client renders as it renders a reply. Read
+   * from the call's name, its input and its result as the model reads it
+   * (serialized, and cut at `maxResultLength`). Return undefined for no
+   * line. It rides on the turn's `message` event of the result, and is not
+   * stored.
+   */
+  summarize?: (call: AiCallSummaryInput) => string | undefined;
+
+  /**
    * Model calls per turn. The tool results read by the last one tell the
    * model to answer, as when `turnTokens` is near, so a turn that uses
    * every call ends with an answer; a call the last one still asks for is
@@ -367,6 +380,10 @@ export type AiTurnEvent =
       message: AiMessage;
       usage?: AiUsage;
       model?: string;
+      /**
+       * On a tool result: `summarize`'s line for the call, when it gave one.
+       */
+      summary?: string;
     }
   | {
       type: "tool_call";
@@ -377,6 +394,18 @@ export type AiTurnEvent =
   | ({ type: "confirm" } & Omit<AiPendingCall, "kind">)
   | ({ type: "client_tool" } & Omit<AiPendingCall, "kind">)
   | { type: "end"; reason: AiEndReason | "paused" };
+
+/**
+ * What `summarize` reads of a call that succeeded.
+ */
+export interface AiCallSummaryInput {
+  name: string;
+  input: Record<string, unknown>;
+  /**
+   * The result as the model reads it: JSON for a structured result.
+   */
+  content: string;
+}
 
 /**
  * What one `stream()` has called so far: the first call id of each tool and
@@ -729,7 +758,7 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
     }
 
     messages.push(result);
-    yield { type: "message", message: result };
+    yield { type: "message", message: result, ...this.summaryOf(call, result) };
     return yield* this.runCalls(
       messages,
       open.slice(1),
@@ -785,16 +814,19 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
         name: call.name,
         input: call.input,
       };
+      const repeat = this.repeated(call, ledger);
       const result =
-        this.repeated(call, ledger) ??
+        repeat ??
         (tool
           ? await this.runAction(tool, call, user, signal)
           : this.toolError(call, `Unknown tool '${call.name}'.`));
+      // A repeat ran nothing, so it says nothing was done.
+      const summary = repeat ? {} : this.summaryOf(call, result);
       if (note && index === calls.length - 1) {
         result.content = `${result.content}\n\n${note}`;
       }
       messages.push(result);
-      yield { type: "message", message: result };
+      yield { type: "message", message: result, ...summary };
     }
     return "done";
   }
@@ -1017,6 +1049,32 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
       typeof result === "string" ? result : JSON.stringify(result ?? null);
     const cap = this.options.maxResultLength ?? 32 * 1024;
     return text.length > cap ? `${text.slice(0, cap)}...[truncated]` : text;
+  }
+
+  /**
+   * `summarize`'s line for a call that succeeded, as a spread for its
+   * `message` event: nothing for a failed call, or when the hook throws.
+   */
+  protected summaryOf(
+    call: AiToolCall,
+    result: AiToolMessage,
+  ): { summary?: string } {
+    if (!this.options.summarize || result.isError) {
+      return {};
+    }
+    try {
+      const summary = this.options.summarize({
+        name: call.name,
+        input:
+          call.input && typeof call.input === "object"
+            ? (call.input as Record<string, unknown>)
+            : {},
+        content: result.content,
+      });
+      return summary ? { summary } : {};
+    } catch {
+      return {};
+    }
   }
 
   protected needsConfirmation(tool: AiTool): boolean {

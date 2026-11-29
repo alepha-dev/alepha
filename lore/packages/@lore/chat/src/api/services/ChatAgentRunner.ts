@@ -315,8 +315,13 @@ export class ChatAgentRunner {
             last.state === "running"
           ) {
             last.state = event.state;
+            if (event.summary) last.summary = event.summary;
           } else {
-            tools.push({ name: event.name, state: event.state });
+            tools.push({
+              name: event.name,
+              state: event.state,
+              ...(event.summary ? { summary: event.summary } : {}),
+            });
           }
           if (event.state === "failed") {
             toolError = event.declined ? undefined : event.error;

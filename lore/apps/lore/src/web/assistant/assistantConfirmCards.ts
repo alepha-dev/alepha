@@ -6,17 +6,11 @@ import AssistantWriteCard, {
 } from "./AssistantWriteCard.tsx";
 
 /**
- * The write tools, each with its own card (#Q3210).
+ * The writes that wait on Lore's own card (#Q3210). Since #Q4611 the
+ * reversible writes in the project run at once, and a delete, a publish
+ * or a prompt's run waits on `AiChat`'s generic card.
  */
-const WRITE_TOOLS: AssistantWriteTool[] = [
-  "quest_create",
-  "quest_comment_add",
-  "quest_update",
-  "quest_complete",
-  "folio_create",
-  "folio_update",
-  "feedback_submit",
-];
+const WRITE_TOOLS: AssistantWriteTool[] = ["feedback_submit"];
 
 /**
  * Lore's confirmation card per write tool, by tool name: `AiChat`'s

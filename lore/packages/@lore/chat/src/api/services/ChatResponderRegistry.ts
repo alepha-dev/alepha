@@ -240,6 +240,11 @@ export type ChatAgentEvent =
        * The call failed because the mentioner declined it on its card.
        */
       declined?: boolean;
+      /**
+       * What a call that succeeded wrote, as a reference (`#Q12`, #Q4611):
+       * the answer's done line.
+       */
+      summary?: string;
     }
   | { type: "confirm"; callId: string; name: string; input: unknown }
   | { type: "error"; message: string }

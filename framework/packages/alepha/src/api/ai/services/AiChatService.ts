@@ -269,6 +269,10 @@ export class AiChatService {
               ...(event.message.isError
                 ? { message: event.message.content.slice(0, 200) }
                 : {}),
+              // What it did, in the assistant's own words (`summarize`).
+              ...(event.summary
+                ? { summary: event.summary.slice(0, 500) }
+                : {}),
             };
           }
         } else if (event.type === "text") {

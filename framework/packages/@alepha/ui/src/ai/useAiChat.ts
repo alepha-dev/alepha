@@ -159,6 +159,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
               denied: Boolean(
                 event.callId && deniedRef.current.has(event.callId),
               ),
+              ...(event.summary ? { summary: event.summary } : {}),
             });
           } else if (event.type === "confirm") {
             setPending({
@@ -395,6 +396,12 @@ export interface AiChatItem {
    * session only; a stored conversation does not keep it.
    */
   cut?: boolean;
+  /**
+   * A `tool` line's summary of what it did (`$ai`'s `summarize`). Known for
+   * a call made in this session only; a stored conversation does not keep
+   * it.
+   */
+  summary?: string;
 }
 
 /**
