@@ -36,8 +36,12 @@
 .eco-header {
   height: 54px;
   background: rgba(var(--color-bg-rgb), 0.82);
-  backdrop-filter: blur(16px);
+  /* The prefixed one FIRST. Written after, the production minifier reads it
+     as the declaration that wins and drops the standard one, and only Safari
+     reads `-webkit-backdrop-filter`: the built site had no blur in Chrome or
+     Firefox, with the page showing through the bar, while dev had it. */
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--color-border);
   position: relative;
   z-index: 40;
@@ -2644,8 +2648,10 @@
     z-index: 39;
     height: 48px;
     background: rgba(var(--color-bg-rgb), 0.86);
-    backdrop-filter: blur(16px);
+    /* Prefixed first, as on `.eco-header`: the other order loses the blur
+       in the built site. */
     -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--color-border);
     opacity: 0;
     transform: translateY(-100%);
