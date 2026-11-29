@@ -35,6 +35,20 @@ export const requirementCoverageSchema = z.object({
     personasWithoutPassingUseCase: z.array(
       z.object({ number: z.integer(), name: z.string() }),
     ),
+    /**
+     * Personas whose Alepha role (or realm) their app copy does not report
+     * (#Q4598): an old free-text value, or a role removed since. Optional,
+     * so an older client reads a response without it.
+     */
+    personasWithUnknownRole: z
+      .array(
+        z.object({
+          number: z.integer(),
+          name: z.string(),
+          alephaRole: z.string().optional(),
+        }),
+      )
+      .optional(),
     epicsWithoutUseCase: z.array(
       z.object({ id: z.integer(), number: z.integer(), title: z.string() }),
     ),

@@ -17,6 +17,7 @@ import { PersonaResourceKind } from "./resources/PersonaResourceKind.ts";
 import { RequirementResourceKind } from "./resources/RequirementResourceKind.ts";
 import { UseCaseResourceKind } from "./resources/UseCaseResourceKind.ts";
 import { PersonaInsightService } from "./services/PersonaInsightService.ts";
+import { PersonaRoleService } from "./services/PersonaRoleService.ts";
 import { RequirementCoverageService } from "./services/RequirementCoverageService.ts";
 import { RequirementMetricService } from "./services/RequirementMetricService.ts";
 import { RequirementsAttentionSources } from "./services/RequirementsAttentionSources.ts";
@@ -59,6 +60,7 @@ export const LorePlanRequirementsApi = $module({
   services: [
     // Every bucket of the package, at boot, and who reads each.
     RequirementsBuckets,
+    PersonaRoleService,
     RequirementsFileAccess,
     RunService,
     RequirementsPromptService,
@@ -117,4 +119,5 @@ export { RequirementsDashboardMetrics } from "./services/RequirementsDashboardMe
 export { PersonaInsightService } from "./services/PersonaInsightService.ts";
 export { RequirementMetricService } from "./services/RequirementMetricService.ts";
 export { RequirementsPromptController } from "./controllers/RequirementsPromptController.ts";
+export { PersonaRoleService } from "./services/PersonaRoleService.ts";
 export { RequirementsBuckets } from "./services/RequirementsBuckets.ts";

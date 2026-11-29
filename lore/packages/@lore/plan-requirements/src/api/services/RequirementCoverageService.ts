@@ -23,6 +23,7 @@ import type {
   RequirementImpact,
 } from "../schemas/requirementCoverageSchema.ts";
 import type { RequirementResource } from "../schemas/requirementResourceSchema.ts";
+import { PersonaRoleService } from "./PersonaRoleService.ts";
 import { RequirementService } from "./RequirementService.ts";
 import { UseCaseService } from "./UseCaseService.ts";
 
@@ -36,6 +37,7 @@ export class RequirementCoverageService {
   protected readonly useCases = $repository(useCases);
   protected readonly criteria = $repository(useCaseCriteria);
   protected readonly personas = $repository(personas);
+  protected readonly personaRoles = $inject(PersonaRoleService);
   protected readonly epics = $repository(epics);
   protected readonly quests = $repository(quests);
   protected readonly releases = $repository(releases);
@@ -142,6 +144,7 @@ export class RequirementCoverageService {
       ).map((it) => Number(it.fromId)),
     );
     const technical = new Set(marked.map((it) => it.epicId));
+    const unknownRole = await this.personaRoles.unknown(projectId, people);
     return {
       release:
         release && release.projectId === projectId
@@ -164,6 +167,7 @@ export class RequirementCoverageService {
         personasWithoutPassingUseCase: people
           .filter((it) => !passing.has(it.id))
           .map((it) => ({ number: it.number, name: it.name })),
+        personasWithUnknownRole: unknownRole,
         epicsWithoutUseCase: epicRows
           .filter((it) => !covered.has(it.id) && !technical.has(it.id))
           .map((it) => ({ id: it.id, number: it.number, title: it.title })),

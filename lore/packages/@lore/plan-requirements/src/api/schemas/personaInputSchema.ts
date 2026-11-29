@@ -16,6 +16,8 @@ export const personaInputSchema = personas.schema
     goals: true,
     frustrations: true,
     alephaRole: true,
+    realm: true,
+    attributes: true,
     demoAccount: true,
     demoSeed: true,
     environmentApp: true,

@@ -35,7 +35,20 @@ const personaFieldsSchema = personaInputSchema.extend({
     .string()
     .max(120)
     .describe(
-      "The `$role` or service account this persona plays in the app. Free text.",
+      "The `$role` this persona plays in the app, one role. Once its app copy (`environmentApp` / `environmentEnv`) has reported its roles through its sigil, it must be one of them (an unknown role is refused); before that it is free text.",
+    )
+    .optional(),
+  realm: z
+    .string()
+    .max(64)
+    .describe(
+      "The realm the persona signs into, one its app copy reports. Omit for the app's default realm.",
+    )
+    .optional(),
+  attributes: z
+    .record(z.string().max(64), z.string().max(256))
+    .describe(
+      "A small key/value record handed to the app's `onPersona` hook when the persona signs in (at most 20 keys). Replaces the record.",
     )
     .optional(),
   demoAccount: z
@@ -87,6 +100,8 @@ export const personaListResultSchema = z.object({
       name: true,
       role: true,
       alephaRole: true,
+      realm: true,
+      roleProblem: true,
       environmentApp: true,
       environmentEnv: true,
     }),

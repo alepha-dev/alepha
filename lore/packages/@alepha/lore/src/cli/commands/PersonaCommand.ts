@@ -86,7 +86,20 @@ export class PersonaCommand {
       .optional(),
     "alepha-role": z
       .text({
-        description: "The $role or service account they play in the app.",
+        description:
+          "The $role they play in the app: one their app copy reports, once it has reported its roles.",
+      })
+      .optional(),
+    realm: z
+      .text({
+        description:
+          "The realm they sign into, one their app copy reports. Empty clears it.",
+      })
+      .optional(),
+    attributes: z
+      .text({
+        description:
+          "What the app's onPersona hook receives: key=value pairs, comma-separated, at most 20. Replaces the record; empty clears it.",
       })
       .optional(),
     "demo-account": z
@@ -106,6 +119,27 @@ export class PersonaCommand {
       .optional(),
   };
 
+  /**
+   * `plan=pro, team=north` as a record. A pair with no `=` is refused rather
+   * than read as an empty value.
+   */
+  protected attributesOf(raw: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const pair of raw
+      .split(",")
+      .map((it) => it.trim())
+      .filter(Boolean)) {
+      const eq = pair.indexOf("=");
+      if (eq <= 0) {
+        throw new UsageError(
+          `--attributes takes key=value pairs, comma-separated: '${pair}' has no '='.`,
+        );
+      }
+      out[pair.slice(0, eq).trim()] = pair.slice(eq + 1).trim();
+    }
+    return out;
+  }
+
   protected bodyOf(flags: Record<string, unknown>) {
     const text = (key: string) =>
       typeof flags[key] === "string" ? (flags[key] as string) : undefined;
@@ -121,6 +155,10 @@ export class PersonaCommand {
         : {}),
       ...(text("alepha-role") !== undefined
         ? { alephaRole: text("alepha-role") }
+        : {}),
+      ...(text("realm") !== undefined ? { realm: text("realm") } : {}),
+      ...(text("attributes") !== undefined
+        ? { attributes: this.attributesOf(text("attributes") ?? "") }
         : {}),
       ...(text("demo-account") !== undefined
         ? { demoAccount: text("demo-account") }
@@ -206,6 +244,8 @@ export class PersonaCommand {
             ["kind", persona.kind],
             ["role", persona.role],
             ["alepha role", persona.alephaRole],
+            ["realm", persona.realm],
+            ["signs in as", persona.signInEmail],
             ["demo account", persona.demoAccount],
             ["demo seed", persona.demoSeed],
             [
