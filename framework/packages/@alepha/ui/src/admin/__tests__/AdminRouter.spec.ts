@@ -69,7 +69,7 @@ describe("AdminRouter", () => {
       .map((page) => ({ path: page.options.path, name: page.name }));
   };
 
-  it("mounts the shell and its fifteen pages", async () => {
+  it("mounts the shell and its sixteen pages", async () => {
     const pages = await mount();
 
     expect(pages).toEqual(
@@ -90,6 +90,7 @@ describe("AdminRouter", () => {
         { path: "/webhooks", name: "webhooks" },
         { path: "/webhooks/:endpointId", name: "webhookDetail" },
         { path: "/analytics", name: "analytics" },
+        { path: "/ai", name: "ai" },
       ]),
     );
   });
@@ -114,6 +115,7 @@ describe("AdminRouter", () => {
       [router.webhooks, ["admin:webhook:read"]],
       [router.webhookDetail, ["admin:webhook:read"]],
       [router.analytics, ["admin:analytics:read"]],
+      [router.ai, ["admin:ai:read"]],
     ];
 
     for (const [page, permissions] of expected) {
@@ -300,6 +302,7 @@ describe("AdminRouter", () => {
       router.webhooks,
       router.webhookDetail,
       router.analytics,
+      router.ai,
     ];
 
     for (const page of pages) {
@@ -418,7 +421,7 @@ describe("AdminRouter", () => {
     const adminPages = alepha
       .primitives($page)
       .filter((page) => page.options.parent === admin.layout);
-    expect(adminPages).toHaveLength(15);
+    expect(adminPages).toHaveLength(16);
     for (const page of adminPages) {
       expect(titleOf(page)).toMatch(/^Admin - \S/);
     }

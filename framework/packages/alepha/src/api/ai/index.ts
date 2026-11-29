@@ -3,15 +3,18 @@ import { AlephaAi } from "alepha/ai";
 import { AlephaApiJobs } from "alepha/api/jobs";
 import { AlephaApiParameters } from "alepha/api/parameters";
 
+import { AdminAiController } from "./controllers/AdminAiController.ts";
 import { AiController } from "./controllers/AiController.ts";
 import { AiJobs } from "./jobs/AiJobs.ts";
 import { AiBudgetService } from "./services/AiBudgetService.ts";
 import { AiChatService } from "./services/AiChatService.ts";
 import { AiConversationService } from "./services/AiConversationService.ts";
 import { AiSettings } from "./services/AiSettings.ts";
+import { AiUsageService } from "./services/AiUsageService.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+export * from "./controllers/AdminAiController.ts";
 export * from "./controllers/AiController.ts";
 export * from "./entities/aiConversationEntity.ts";
 export * from "./entities/aiMessageEntity.ts";
@@ -26,10 +29,13 @@ export * from "./schemas/aiPageContextSchema.ts";
 export * from "./schemas/aiPendingCallSchema.ts";
 export * from "./schemas/aiResumeBodySchema.ts";
 export * from "./schemas/aiStreamEventSchema.ts";
+export * from "./schemas/aiUsageQuerySchema.ts";
+export * from "./schemas/aiUsageSchema.ts";
 export * from "./services/AiBudgetService.ts";
 export * from "./services/AiChatService.ts";
 export * from "./services/AiConversationService.ts";
 export * from "./services/AiSettings.ts";
+export * from "./services/AiUsageService.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -87,5 +93,7 @@ export const AlephaApiAi = $module({
     AiChatService,
     AiJobs,
     AiController,
+    AiUsageService,
+    AdminAiController,
   ],
 });
