@@ -71,7 +71,54 @@ const PersonaAside = (props: PersonaAsideProps) => {
       ? [
           {
             label: tr("requirements.persona.field.alephaRole"),
-            value: <AlephaRoleValue role={persona.alephaRole} />,
+            value: (
+              <div className="flex flex-col gap-1">
+                <AlephaRoleValue role={persona.alephaRole} />
+                {/* A role the copy does not run (#Q4598). */}
+                {persona.roleProblem ? (
+                  <span
+                    data-testid="persona-role-problem"
+                    className="text-warning text-xs"
+                  >
+                    {tr(
+                      persona.roleProblem === "realm"
+                        ? "requirements.persona.roleProblem.realm"
+                        : "requirements.persona.roleProblem.role",
+                    )}
+                  </span>
+                ) : null}
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(persona.realm
+      ? [
+          {
+            label: tr("requirements.persona.field.realm"),
+            value: persona.realm,
+          },
+        ]
+      : []),
+    ...(persona.signInEmail
+      ? [
+          {
+            label: tr("requirements.persona.aside.signInEmail"),
+            copy: persona.signInEmail,
+          },
+        ]
+      : []),
+    ...(persona.attributes && Object.keys(persona.attributes).length > 0
+      ? [
+          {
+            label: tr("requirements.persona.field.attributes"),
+            value: (
+              <ul className="flex flex-col gap-0.5 font-mono text-xs">
+                {Object.entries(persona.attributes).map(([key, value]) => (
+                  <li key={key}>{`${key}=${value}`}</li>
+                ))}
+              </ul>
+            ),
           },
         ]
       : []),
@@ -173,7 +220,11 @@ const PersonaAside = (props: PersonaAsideProps) => {
       avatar={false}
       header={
         <div className="flex items-center gap-3">
-          <PersonaAvatar name={persona.name} className="size-12" />
+          <PersonaAvatar
+            name={persona.name}
+            fileId={persona.avatarFileId}
+            className="size-12"
+          />
           {/* Name and role wrap rather than truncate: the panel is the one
               place the whole role is read. */}
           <div className="min-w-0 flex-1">

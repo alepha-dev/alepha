@@ -94,6 +94,16 @@ const CoverageGaps = (props: CoverageGapsProps) => {
       })),
     },
     {
+      // A role the persona's copy does not run (#Q4598).
+      key: "roles",
+      title: tr("requirements.trace.gap.roles"),
+      items: (gaps.personasWithUnknownRole ?? []).map((it) => ({
+        kind: "persona" as const,
+        number: it.number,
+        title: it.alephaRole ? `${it.name} (${it.alephaRole})` : it.name,
+      })),
+    },
+    {
       key: "epics",
       title: tr("requirements.trace.gap.epics"),
       items: gaps.epicsWithoutUseCase.map((it) => ({

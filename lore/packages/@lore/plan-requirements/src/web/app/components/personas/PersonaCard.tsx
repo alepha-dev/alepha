@@ -64,7 +64,11 @@ const PersonaCard = (props: PersonaCardProps) => {
     >
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex items-start gap-3">
-          <PersonaAvatar name={persona.name} className="size-10" />
+          <PersonaAvatar
+            name={persona.name}
+            fileId={persona.avatarFileId}
+            className="size-10"
+          />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className="text-muted-foreground font-mono text-xs">

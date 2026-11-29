@@ -4202,6 +4202,25 @@ export default {
   "requirements.persona.emptyFilter.title": "Aucun persona de ce type",
   "requirements.persona.emptyFilter.description":
     "Choisissez un autre type, ou affichez-les tous.",
+  "requirements.trace.gap.roles":
+    "Personas dont le rôle n’existe pas sur leur copie",
+  "requirements.persona.roleProblem.role":
+    "Ce rôle n’est pas déclaré par cette copie. Choisissez l’un de ses rôles.",
+  "requirements.persona.roleProblem.realm":
+    "Ce royaume n’est pas déclaré par cette copie. Choisissez l’un de ses royaumes.",
+  "requirements.persona.field.realm": "Royaume",
+  "requirements.persona.field.realm.helper":
+    "Le royaume dans lequel la persona se connecte, parmi ceux que déclare la copie de l’app.",
+  "requirements.persona.field.alephaRole.picked":
+    "Le rôle que joue la persona, parmi ceux que la copie de l’app déclare par son sigil.",
+  "requirements.persona.field.alephaRole.unreported":
+    "Cette copie n’a pas encore déclaré ses rôles (une app plus ancienne, ou personne ne l’a visitée depuis son déploiement) : le rôle reste du texte libre pour l’instant.",
+  "requirements.persona.field.attributes": "Attributs",
+  "requirements.persona.field.attributes.helper":
+    "Transmis à l’app quand la persona se connecte : une paire clé=valeur par ligne, 20 au plus.",
+  "requirements.persona.aside.signInEmail": "Se connecte en tant que",
+  "requirements.persona.avatar.upload": "Téléverser une image",
+  "requirements.persona.avatar.remove": "Retirer",
   "requirements.persona.field.alephaRole": "Rôle Alepha",
   "requirements.persona.field.alephaRole.helper":
     "Le $role ou le compte de service que ce persona joue dans l’application.",

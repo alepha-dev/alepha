@@ -46,6 +46,25 @@ export const personas = $entity({
     /**
      * An e-mail or a login, never a password: Lore handles no credential.
      */
+    /**
+     * The realm the persona signs into (#Q4598), from those its copy
+     * reported; preset when the copy reports one. Absent: the app's default.
+     */
+    realm: z.string().max(64).optional(),
+    /**
+     * The persona's picture (#Q4598): a file of the `persona-avatars` bucket,
+     * and a short hash of its bytes, which names the public URL a public
+     * demo copy's login cards load (#Q4605), so a new picture is a new URL.
+     */
+    avatarFileId: z.uuid().optional(),
+    avatarHash: z.string().max(64).optional(),
+    /**
+     * A small key/value record handed to the app's `onPersona` hook
+     * (#Q4598): at most 20 keys, keys of 64 and values of 256 characters,
+     * so the snapshot a public demo carries stays under its cap. Optional,
+     * so an older row reads as none.
+     */
+    attributes: z.record(z.string().max(64), z.string().max(256)).optional(),
     demoAccount: z.string().max(200).optional(),
     /**
      * A path in the app's repository: the seed that creates the account.

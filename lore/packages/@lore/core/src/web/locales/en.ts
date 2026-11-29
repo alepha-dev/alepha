@@ -4174,6 +4174,25 @@ export default {
   "requirements.persona.emptyFilter.title": "No persona of this kind",
   "requirements.persona.emptyFilter.description":
     "Pick another kind, or show them all.",
+  "requirements.trace.gap.roles":
+    "Personas with a role their copy does not run",
+  "requirements.persona.roleProblem.role":
+    "Not a role this copy reports. Pick one of its roles.",
+  "requirements.persona.roleProblem.realm":
+    "Not a realm this copy reports. Pick one of its realms.",
+  "requirements.persona.field.realm": "Realm",
+  "requirements.persona.field.realm.helper":
+    "The realm the persona signs into, among those the app copy reports.",
+  "requirements.persona.field.alephaRole.picked":
+    "The role the persona plays, among those the app copy reports through its sigil.",
+  "requirements.persona.field.alephaRole.unreported":
+    "This copy has not reported its roles yet (an older app, or nobody has visited it since its deploy), so the role is free text for now.",
+  "requirements.persona.field.attributes": "Attributes",
+  "requirements.persona.field.attributes.helper":
+    "Handed to the app when the persona signs in: one key=value per line, at most 20.",
+  "requirements.persona.aside.signInEmail": "Signs in as",
+  "requirements.persona.avatar.upload": "Upload a picture",
+  "requirements.persona.avatar.remove": "Remove",
   "requirements.persona.field.alephaRole": "Alepha role",
   "requirements.persona.field.alephaRole.helper":
     "The $role or service account this persona plays in the app.",

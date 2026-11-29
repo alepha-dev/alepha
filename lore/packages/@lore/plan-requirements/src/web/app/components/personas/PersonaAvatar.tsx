@@ -1,7 +1,12 @@
-import { Avatar, AvatarFallback, cn } from "@alepha/ui";
+import { Avatar, AvatarFallback, AvatarImage, cn } from "@alepha/ui";
 
 export interface PersonaAvatarProps {
   name: string;
+  /**
+   * The uploaded picture's file (#Q4598). The initials stay underneath,
+   * shown while it loads and when it does not.
+   */
+  fileId?: string;
   className?: string;
 }
 
@@ -45,6 +50,9 @@ const initialsOf = (name: string): string => {
  */
 const PersonaAvatar = (props: PersonaAvatarProps) => (
   <Avatar className={cn("size-6", props.className)} title={props.name}>
+    {props.fileId ? (
+      <AvatarImage src={`/api/files/${props.fileId}`} alt={props.name} />
+    ) : null}
     <AvatarFallback
       className={cn("text-[10px] font-semibold", hueOf(props.name))}
     >

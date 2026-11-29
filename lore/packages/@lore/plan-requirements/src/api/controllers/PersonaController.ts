@@ -1,16 +1,31 @@
 import { $ownsProject, BestEffort, LoreAudits } from "@lore/core/api";
-import type { Project } from "@lore/core/schemas";
+import { type Project, projects } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject, z } from "alepha";
 import { $repository, $sequence } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
-import { $action, NotFoundError, okSchema } from "alepha/server";
+import {
+  $action,
+  BadRequestError,
+  NotFoundError,
+  okSchema,
+} from "alepha/server";
 
 import { type Persona, personas } from "../entities/personas.ts";
-import { personaInputSchema } from "../schemas/personaInputSchema.ts";
+import { PersonaEmail } from "../schemas/PersonaEmail.ts";
+import {
+  type PersonaInput,
+  personaInputSchema,
+} from "../schemas/personaInputSchema.ts";
 import { personaKindSchema } from "../schemas/personaKindSchema.ts";
-import { personaResourceSchema } from "../schemas/personaResourceSchema.ts";
+import {
+  type PersonaResource,
+  personaResourceSchema,
+} from "../schemas/personaResourceSchema.ts";
+import { personaRoleChoicesSchema } from "../schemas/personaRoleChoicesSchema.ts";
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
+import { PersonaRoleService } from "../services/PersonaRoleService.ts";
+import { RequirementsBuckets } from "../services/RequirementsBuckets.ts";
 import { RequirementsCommentService } from "../services/RequirementsCommentService.ts";
 
 /**
@@ -26,6 +41,14 @@ export class PersonaController {
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly comments = $inject(RequirementsCommentService);
   protected readonly bestEffort = $inject(BestEffort);
+  protected readonly roles = $inject(PersonaRoleService);
+  protected readonly buckets = $inject(RequirementsBuckets);
+  protected readonly projects = $repository(projects);
+
+  /**
+   * At most this many attributes on a persona (#Q4598).
+   */
+  public static readonly MAX_ATTRIBUTES = 20;
 
   /**
    * The per-project number. ⚠️ `$sequence` keys its counter on this
@@ -86,13 +109,16 @@ export class PersonaController {
       response: z.array(personaResourceSchema),
     },
     handler: async ({ params, query }) =>
-      await this.personas.findMany({
-        where: {
-          projectId: { eq: params.projectId },
-          ...(query.kind ? { kind: { eq: query.kind } } : {}),
-        },
-        orderBy: [{ column: "number", direction: "asc" }],
-      }),
+      await this.toResources(
+        params.projectId,
+        await this.personas.findMany({
+          where: {
+            projectId: { eq: params.projectId },
+            ...(query.kind ? { kind: { eq: query.kind } } : {}),
+          },
+          orderBy: [{ column: "number", direction: "asc" }],
+        }),
+      ),
   });
 
   getPersonaByNumber = $action({
@@ -104,7 +130,31 @@ export class PersonaController {
       response: personaResourceSchema,
     },
     handler: async ({ params }) =>
-      await this.byNumber(params.projectId, params.number),
+      (
+        await this.toResources(params.projectId, [
+          await this.byNumber(params.projectId, params.number),
+        ])
+      )[0],
+  });
+
+  /**
+   * The roles a persona on this copy may play (#Q4598): what the copy
+   * reported through its sigil, realm by realm, or `reported: false`.
+   */
+  getPersonaRoleChoices = $action({
+    method: "GET",
+    path: "/getPersonaRoleChoices/:projectId",
+    use: [this.ownsProject("persona:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        app: z.string().max(120).optional(),
+        env: z.string().max(120).optional(),
+      }),
+      response: personaRoleChoicesSchema,
+    },
+    handler: async ({ params, query }) =>
+      await this.roles.choices(params.projectId, query.app, query.env),
   });
 
   createPersona = $action({
@@ -117,14 +167,17 @@ export class PersonaController {
       response: personaResourceSchema,
     },
     handler: async ({ params, body, user }) => {
+      const input = this.clean(body);
+      await this.roles.assert(params.projectId, input);
       const number = await this.personaNumber.next(String(params.projectId));
       const persona = await this.personas.create({
-        ...body,
+        ...input,
+        name: body.name,
         projectId: params.projectId,
         number,
       });
       await this.log("create", persona, user);
-      return persona;
+      return (await this.toResources(params.projectId, [persona]))[0];
     },
   });
 
@@ -138,9 +191,88 @@ export class PersonaController {
       response: personaResourceSchema,
     },
     handler: async ({ params, body, user }) => {
-      const persona = await this.personas.updateById(params.id, body);
+      const before = this.owned.get<Persona>();
+      const input = this.clean(body);
+      // Checked as it will be stored: an update naming only the copy is
+      // checked against the role it already has.
+      await this.roles.assert(before.projectId, { ...before, ...input });
+      const persona = await this.personas.updateById(params.id, input);
       await this.log("update", persona, user);
-      return persona;
+      return (await this.toResources(persona.projectId, [persona]))[0];
+    },
+  });
+
+  /**
+   * Upload a persona's picture (#Q4598): an image of at most 2 MB, stored in
+   * the `persona-avatars` bucket, with a short hash of its bytes that names
+   * its public URL on a public demo copy (#Q4605).
+   */
+  uploadPersonaAvatar = $action({
+    method: "POST",
+    path: "/uploadPersonaAvatar/:id",
+    use: [this.ownsPersonaForWrite("persona:write")],
+    schema: {
+      params: z.object({ id: z.integer() }),
+      body: z.object({
+        file: z.file({
+          maxBytes: RequirementsBuckets.AVATAR_MAX_SIZE_MB * 1024 * 1024,
+        }),
+      }),
+      response: personaResourceSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const before = this.owned.get<Persona>();
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(body.file.type)) {
+        throw new BadRequestError(
+          "An avatar is a PNG, JPEG, WebP or GIF image.",
+        );
+      }
+      const bytes = new Uint8Array(await body.file.arrayBuffer());
+      const digest = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", bytes),
+      );
+      const hash = Array.from(digest.slice(0, 8), (it) =>
+        it.toString(16).padStart(2, "0"),
+      ).join("");
+      const file = await this.buckets.avatars.upload(body.file, { user });
+      const persona = await this.personas.updateById(params.id, {
+        avatarFileId: file.id,
+        avatarHash: hash,
+      });
+      if (before.avatarFileId) {
+        await this.bestEffort.run("uploadPersonaAvatar: old file", () =>
+          this.buckets.avatars.delete(before.avatarFileId as string),
+        );
+      }
+      await this.log("update", persona, user);
+      return (await this.toResources(persona.projectId, [persona]))[0];
+    },
+  });
+
+  /**
+   * Remove a persona's picture: its cards fall back to initials.
+   */
+  deletePersonaAvatar = $action({
+    method: "POST",
+    path: "/deletePersonaAvatar/:id",
+    use: [this.ownsPersonaForWrite("persona:write")],
+    schema: {
+      params: z.object({ id: z.integer() }),
+      response: personaResourceSchema,
+    },
+    handler: async ({ params, user }) => {
+      const before = this.owned.get<Persona>();
+      const persona = await this.personas.updateById(params.id, {
+        avatarFileId: null,
+        avatarHash: null,
+      } as never);
+      if (before.avatarFileId) {
+        await this.bestEffort.run("deletePersonaAvatar: file", () =>
+          this.buckets.avatars.delete(before.avatarFileId as string),
+        );
+      }
+      await this.log("update", persona, user);
+      return (await this.toResources(persona.projectId, [persona]))[0];
     },
   });
 
@@ -222,6 +354,69 @@ export class PersonaController {
       return comment;
     },
   });
+
+  /**
+   * The input as it is stored: blanks dropped, attributes bounded.
+   */
+  protected clean<T extends PersonaInput>(input: T): T {
+    const attributes = input.attributes;
+    if (
+      attributes &&
+      Object.keys(attributes).length > PersonaController.MAX_ATTRIBUTES
+    ) {
+      throw new BadRequestError(
+        `A persona carries at most ${PersonaController.MAX_ATTRIBUTES} attributes: the snapshot a public demo copy carries has a size cap.`,
+      );
+    }
+    for (const key of Object.keys(attributes ?? {})) {
+      if (!key.trim()) {
+        throw new BadRequestError("An attribute's name cannot be blank.");
+      }
+    }
+    return {
+      ...input,
+      ...(input.realm === "" ? { realm: null } : {}),
+      ...(input.alephaRole === "" ? { alephaRole: null } : {}),
+    } as T;
+  }
+
+  /**
+   * The rows as a reader sees them: whether each role matches its copy, and
+   * the e-mail each signs in with. One read of choices per copy, never one
+   * per persona.
+   */
+  public async toResources(
+    projectId: number,
+    rows: Persona[],
+  ): Promise<PersonaResource[]> {
+    const project = await this.projects.findById(projectId);
+    const slug = project?.slug || `project-${projectId}`;
+    const choices = new Map<
+      string,
+      Awaited<ReturnType<PersonaRoleService["choices"]>>
+    >();
+    const out: PersonaResource[] = [];
+    for (const row of rows) {
+      const key = `${row.environmentApp ?? ""}/${row.environmentEnv ?? ""}`;
+      let found = choices.get(key);
+      if (!found) {
+        found = await this.roles.choices(
+          projectId,
+          row.environmentApp,
+          row.environmentEnv,
+        );
+        choices.set(key, found);
+      }
+      const problem = this.roles.problem(row, found);
+      const { deletedAt: _deleted, ...rest } = row;
+      out.push({
+        ...rest,
+        ...(problem ? { roleProblem: problem } : {}),
+        signInEmail: PersonaEmail.of(row, slug),
+      });
+    }
+    return out;
+  }
 
   /**
    * A live persona of the project by its number, or a 404.

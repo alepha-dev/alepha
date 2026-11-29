@@ -56,6 +56,8 @@ export class PersonaTools {
           name: it.name,
           role: it.role,
           alephaRole: it.alephaRole,
+          realm: it.realm,
+          roleProblem: it.roleProblem,
           environmentApp: it.environmentApp,
           environmentEnv: it.environmentEnv,
         })),
