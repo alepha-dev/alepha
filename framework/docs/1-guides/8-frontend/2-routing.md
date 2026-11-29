@@ -139,6 +139,8 @@ A page's head is merged over the global `$head()` and over the heads of the layo
 
 A global `titleSeparator` chains the titles of every level, deepest first: with `$head({ title: "App", titleSeparator: " | " })`, a layout titled "Docs" and its child titled "Intro" give `Intro | Docs | App`. A page that sets only `title` also gives that title to an `og:title` or `twitter:title` that came from a `title` above it. One set on purpose, through `og: { title }`, `twitter: { title }` or a `meta` entry, is left as it is.
 
+`twitter:card` is `summary_large_image` for a head with an `image` and `summary` for one without. A page that names no image keeps the card of the head above it, so a site that declares an image gets the large card on every page, not only on those repeating the image.
+
 `bodyAttributes` belong to the page that sets them: a client navigation to a page without them removes them, as a full load would. For `class`, only the class names the head added are removed, so one set by another script (a theme's `dark`) stays.
 
 A data block (any script whose `type` is not JavaScript) cannot close its `<script>` element with a value from a loader: a JSON block (`application/json`, `application/ld+json`, `importmap`, `speculationrules`) is written with `<` as a JSON escape, and any other gets a backslash inside `</script`, and inside a `<!--` that a `<script` follows. An executable inline script is written as given.
