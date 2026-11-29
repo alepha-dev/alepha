@@ -76,9 +76,22 @@ export class AppInstanceTools {
         params.project,
         params.project_name,
       );
-      return await this.apps.getApp({
+      const instance = await this.apps.getApp({
         params: { projectId, app: params.app, env: params.env },
       });
+      if (!params.revealSiteGate) return instance;
+      const gate = await this.apps.getAppProtection({
+        params: { projectId, app: params.app, env: params.env },
+      });
+      return gate.protected && gate.password
+        ? {
+            ...instance,
+            siteGateCredential: {
+              username: gate.username ?? "",
+              password: gate.password,
+            },
+          }
+        : instance;
     },
   });
 
@@ -113,7 +126,7 @@ export class AppInstanceTools {
   app_instance_update = $tool({
     title: "Update an app instance",
     description:
-      'Rename either half, pin the address, point the copy at a host, or set who may sign in as its personas (`personaMode`). Every field is optional and an omitted one is left alone; `url: ""` clears the pinned address and `hostId: null` clears the deploy target. ⚠️ Both names are the URL, so renaming either MOVES the page — but not the deployed key, which carries the project slug and not these names, so nothing has to be redeployed or rotated. The host must be one lent to this project. Needs `app:manage`.',
+      'Rename either half, pin the address, point the copy at a host, or set who may sign in as its personas (`personaMode`), or protect the copy behind HTTP basic auth (`siteGate`, which takes effect at the next deploy; `siteGate: true` with no password generates a new one, so it also rotates it). Every field is optional and an omitted one is left alone; `url: ""` clears the pinned address and `hostId: null` clears the deploy target. ⚠️ Both names are the URL, so renaming either MOVES the page — but not the deployed key, which carries the project slug and not these names, so nothing has to be redeployed or rotated. The host must be one lent to this project. Needs `app:manage`.',
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: appInstanceUpdateParamsSchema,
@@ -124,7 +137,9 @@ export class AppInstanceTools {
         params.project,
         params.project_name,
       );
-      return await this.apps.updateApp({
+      // The other changes first: one refused leaves the gate as it was,
+      // rather than on with a generated password nobody was shown.
+      const updated = await this.apps.updateApp({
         params: { projectId, app: params.app, env: params.env },
         body: {
           ...(params.newApp === undefined ? {} : { app: params.newApp }),
@@ -139,6 +154,35 @@ export class AppInstanceTools {
             : { confirmProduction: params.confirmProduction }),
         },
       });
+      // The pair as it is now: a rename above moved it.
+      const pair = { projectId, app: updated.app, env: updated.env };
+      let siteGateCredential:
+        | { username: string; password: string }
+        | undefined;
+      if (params.siteGate === true) {
+        const made = await this.apps.protectApp({
+          params: pair,
+          body: {
+            ...(params.siteGateUsername === undefined
+              ? {}
+              : { username: params.siteGateUsername }),
+            ...(params.siteGatePassword === undefined
+              ? {}
+              : { password: params.siteGatePassword }),
+          },
+        });
+        siteGateCredential = {
+          username: made.username,
+          password: made.password,
+        };
+      } else if (params.siteGate === false) {
+        await this.apps.unprotectApp({ params: pair });
+      }
+      if (params.siteGate !== undefined) {
+        const read = await this.apps.getApp({ params: pair });
+        return siteGateCredential ? { ...read, siteGateCredential } : read;
+      }
+      return updated;
     },
   });
 

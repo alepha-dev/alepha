@@ -10,6 +10,7 @@ import AppSettingsDomains from "./AppSettingsDomains.tsx";
 import AppSettingsHost from "./AppSettingsHost.tsx";
 import AppSettingsMonitor from "./AppSettingsMonitor.tsx";
 import AppSettingsPersonas from "./AppSettingsPersonas.tsx";
+import AppSettingsProtect from "./AppSettingsProtect.tsx";
 import AppSettingsRename from "./AppSettingsRename.tsx";
 import AppSettingsSigil from "./AppSettingsSigil.tsx";
 import AppSettingsSigilFeatures from "./AppSettingsSigilFeatures.tsx";
@@ -87,6 +88,9 @@ const AppSettings = () => {
 
       {/* Persona sign-in (#Q4596), keyed for the draft reason above. */}
       <AppSettingsPersonas key={`personas-${instance.id}`} />
+
+      {/* Protect the app (#Q4615), the anchor the persona warning links to. */}
+      <AppSettingsProtect key={`protect-${instance.id}`} />
 
       <AppSettingsDelete />
     </PageOutline>

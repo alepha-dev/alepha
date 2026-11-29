@@ -317,6 +317,30 @@ export class AppSecretService {
   }
 
   /**
+   * A managed row's value, opened (#Q4615): the site gate's credential, for
+   * a caller holding `app:manage`. ⚠️ The third method that decrypts, beside
+   * {@link open} and {@link openGenerated}, and only for a name Lore manages:
+   * never a value a person typed on the Environment tab.
+   */
+  public async openManaged(
+    instanceId: string,
+    key: string,
+  ): Promise<string | undefined> {
+    if (!AppSecretService.managed(key)) {
+      throw new BadRequestError(`${key} is not a name Lore manages.`);
+    }
+    const row = await this.find(instanceId, key.trim().toUpperCase());
+    if (!row) return undefined;
+    try {
+      return await this.seal.open(row.valueSealed, AppSecretService.PURPOSE);
+    } catch {
+      throw new BadRequestError(
+        `The stored value for ${row.key} could not be opened; set it again to re-seal it.`,
+      );
+    }
+  }
+
+  /**
    * The write {@link set} and {@link setManaged} share; `managed` is what
    * lets a managed name past {@link assertKey}.
    */

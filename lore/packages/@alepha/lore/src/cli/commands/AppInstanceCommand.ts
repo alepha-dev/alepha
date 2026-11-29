@@ -128,19 +128,34 @@ export class AppInstanceCommand {
     flags: z.object({
       ...AppInstanceCommand.PROJECT_FLAG,
       ...AppInstanceCommand.PAIR_FLAGS,
+      "reveal-site-gate": z
+        .boolean()
+        .describe(
+          "Also print the copy's site gate credential, when it is protected: what a script sends as x-site-gate: <username>:<password>. Needs app:manage.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
         const { projectId } = await this.projects.named(flags.project, context);
+        const pair = { projectId, app: flags.app, env: flags.env };
 
-        const instance = await this.appApi.getApp({
-          params: { projectId, app: flags.app, env: flags.env },
-        });
+        const instance = await this.appApi.getApp({ params: pair });
+        const gate = flags["reveal-site-gate"]
+          ? await this.appApi.getAppProtection({ params: pair })
+          : undefined;
+        const siteGateCredential =
+          gate?.protected && gate.password
+            ? { username: gate.username ?? "", password: gate.password }
+            : undefined;
 
         if (flags.output === "json") {
-          this.render.json(print, instance);
+          this.render.json(
+            print,
+            siteGateCredential ? { ...instance, siteGateCredential } : instance,
+          );
           return;
         }
 
@@ -151,6 +166,19 @@ export class AppInstanceCommand {
             ["Url", instance.url],
             ["Sigil", instance.sigilId],
             ["Host", instance.hostId],
+            ["Persona sign-in", instance.personaMode],
+            [
+              "Protected",
+              instance.siteGate
+                ? (instance.siteGate.username ?? "yes")
+                : undefined,
+            ],
+            [
+              "Site gate",
+              siteGateCredential
+                ? `${siteGateCredential.username}:${siteGateCredential.password}`
+                : undefined,
+            ],
           ],
         });
       });
@@ -251,6 +279,24 @@ export class AppInstanceCommand {
           "Who may sign in as this copy's personas: off, agents (Lore's tickets only) or public (cards on the login page too). Takes effect at the next deploy.",
         )
         .optional(),
+      "site-gate": z
+        .enum(["on", "off"])
+        .describe(
+          "Protect the app: on puts the whole copy behind HTTP basic auth, off removes it. Takes effect at the next deploy.",
+        )
+        .optional(),
+      "site-gate-username": z
+        .text({
+          description:
+            "With --site-gate on: the username, the project slug by default.",
+        })
+        .optional(),
+      "site-gate-password": z
+        .text({
+          description:
+            "With --site-gate on: the password, at least 12 characters. Omit it and Lore generates one, printed once.",
+        })
+        .optional(),
       "confirm-production": z
         .boolean()
         .describe(
@@ -285,26 +331,56 @@ export class AppInstanceCommand {
             ? {}
             : { personaMode: flags["persona-mode"] }),
         };
-        const changed = Object.keys(body);
+        const changed = [
+          ...Object.keys(body),
+          ...(flags["site-gate"] ? ["siteGate"] : []),
+        ];
         if (changed.length === 0) {
           throw new UsageError(
-            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id or --persona-mode.",
+            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id, --persona-mode or --site-gate.",
           );
         }
 
-        const updated = await this.appApi.updateApp({
+        // The other changes first: one refused leaves the gate as it was,
+        // rather than on with a generated password nobody was shown.
+        let updated = await this.appApi.updateApp({
           params: { projectId, app: flags.app, env: flags.env },
           body: {
             ...body,
             ...(flags["confirm-production"] ? { confirmProduction: true } : {}),
           },
         });
+        const pair = { projectId, app: updated.app, env: updated.env };
+        let credential: { username: string; password: string } | undefined;
+        if (flags["site-gate"] === "on") {
+          const made = await this.appApi.protectApp({
+            params: pair,
+            body: {
+              ...(flags["site-gate-username"] === undefined
+                ? {}
+                : { username: flags["site-gate-username"] }),
+              ...(flags["site-gate-password"] === undefined
+                ? {}
+                : { password: flags["site-gate-password"] }),
+            },
+          });
+          credential = { username: made.username, password: made.password };
+        } else if (flags["site-gate"] === "off") {
+          await this.appApi.unprotectApp({ params: pair });
+        }
+        if (flags["site-gate"]) {
+          updated = await this.appApi.getApp({ params: pair });
+        }
 
         this.render.written(
           print,
           flags.output,
-          updated,
-          `Updated ${updated.app}/${updated.env}: ${changed.join(", ")}`,
+          credential ? { ...updated, siteGateCredential: credential } : updated,
+          `Updated ${updated.app}/${updated.env}: ${changed.join(", ")}${
+            credential
+              ? `. Site gate: ${credential.username}:${credential.password} (takes effect at the next deploy)`
+              : ""
+          }`,
         );
       });
     },

@@ -30,6 +30,7 @@ import { UptimeJobs } from "./jobs/UptimeJobs.ts";
 import { UptimeRetentionJobs } from "./jobs/UptimeRetentionJobs.ts";
 import { AppHealthMetric } from "./services/AppHealthMetric.ts";
 import { AppPersonaModeService } from "./services/AppPersonaModeService.ts";
+import { AppProtectionService } from "./services/AppProtectionService.ts";
 import { AppSecretService } from "./services/AppSecretService.ts";
 import { AppService } from "./services/AppService.ts";
 import { ArtifactDetailService } from "./services/ArtifactDetailService.ts";
@@ -192,6 +193,7 @@ export const LoreShipApi = $module({
     // the deploy, and never read back by any endpoint.
     AppSecretService,
     AppPersonaModeService,
+    AppProtectionService,
     // Stacks: apps and services deployed together from one compose.yml
     // (#E79). The one write path for stacks, their environments, routes,
     // revisions and members.
@@ -311,6 +313,7 @@ export { WorkflowService } from "./services/WorkflowService.ts";
 export { StackTargets } from "./services/StackTargets.ts";
 export { StackVariableService } from "./services/StackVariableService.ts";
 export { AppPersonaModeService } from "./services/AppPersonaModeService.ts";
+export { AppProtectionService } from "./services/AppProtectionService.ts";
 export { AppSecretService } from "./services/AppSecretService.ts";
 export { AppService } from "./services/AppService.ts";
 export { ArtifactDetailService } from "./services/ArtifactDetailService.ts";

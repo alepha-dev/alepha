@@ -2793,6 +2793,40 @@ export default {
   "app.settings.personas.confirm.description":
     "$1 is a production copy. Anyone holding a ticket, or reaching its login page in public demo mode, signs in as its personas with no password.",
   "app.settings.personas.confirm.action": "Turn it on",
+  "app.settings.protect.title": "Protect the app",
+  "app.settings.protect.description":
+    "Put the whole copy behind a username and a password (HTTP basic auth), for a staging or a private demo. Lore's agents and Open as still reach it through a persona ticket, with no password.",
+  "app.settings.protect.label": "Protect",
+  "app.settings.protect.help":
+    "Leave the password empty and Lore generates one, shown once. A typed one is at least 12 characters.",
+  "app.settings.protect.username": "Username",
+  "app.settings.protect.password": "Password",
+  "app.settings.protect.passwordPlaceholder": "Generated when empty",
+  "app.settings.protect.action": "Protect the app",
+  "app.settings.protect.on": "Protected",
+  "app.settings.protect.onAs":
+    "Visitors sign in as $1. A script sends x-site-gate: <username>:<password>.",
+  "app.settings.protect.reveal": "Show password",
+  "app.settings.protect.regenerate": "New password",
+  "app.settings.protect.off.title": "Remove the protection?",
+  "app.settings.protect.off.description":
+    "At the next deploy, anyone reaching this copy's address sees it with no password.",
+  "app.settings.protect.off.action": "Remove protection",
+  "app.settings.protect.saved":
+    "Protection saved: it takes effect at the next deploy",
+  "app.settings.protect.removed":
+    "Protection removed: it takes effect at the next deploy",
+  "app.settings.protect.reveal.title": "Site credential",
+  "app.settings.protect.reveal.copy": "Copy",
+  "app.settings.protect.reveal.done": "Done",
+  "app.settings.protect.reveal.copied": "Copied",
+  "app.settings.protect.nextDeploy": "Takes effect at the next deploy",
+  "app.settings.protect.nextDeploy.help":
+    "The credential travels with the copy's environment: a change reaches the running app when it is deployed again.",
+  "app.settings.protect.cloudflare":
+    "On Cloudflare the gate covers what the worker serves: the files of the build's public folder (bundles, images and prerendered pages) stay public.",
+  "app.settings.protect.redeploy": "Redeploy now",
+  "app.settings.protect.redeployed": "Redeploy queued",
   "app.settings.host.title": "Host",
   "app.settings.host.description":
     "Where this copy deploys to. Selecting one is a fact about the copy; deploying through it arrives later.",

@@ -31,6 +31,18 @@ const appInstanceSchema = appInstanceResourceSchema.pick({
   url: true,
   sigil: true,
   host: true,
+  personaMode: true,
+  siteGate: true,
+});
+
+/**
+ * A copy's site gate credential, opened (#Q4615): what a script sends as
+ * `x-site-gate: <username>:<password>`. Only for a caller holding
+ * `app:manage`, and only when asked.
+ */
+const siteGateCredentialSchema = z.object({
+  username: z.string(),
+  password: z.string(),
 });
 
 // -----------------------------------------------------------------------------
@@ -55,9 +67,17 @@ export const appInstanceListResultSchema = z.object({
 export const appInstanceGetParamsSchema = projectParamsSchema.extend({
   app: appNameSchema.describe(`Which app. ${APP_RULE}`),
   env: appNameSchema.describe(`Which copy of it. ${APP_RULE}`),
+  revealSiteGate: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also answer the copy's site gate credential (`siteGateCredential`), when it is protected: what a script sends as `x-site-gate: <username>:<password>`. Needs `app:manage`. Agents reach a protected copy through `persona_signin_url` instead, with no password.",
+    ),
 });
 
-export const appInstanceGetResultSchema = appInstanceSchema;
+export const appInstanceGetResultSchema = appInstanceSchema.extend({
+  siteGateCredential: siteGateCredentialSchema.optional(),
+});
 
 // -----------------------------------------------------------------------------
 // app_instance_create
@@ -130,9 +150,31 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .describe(
       "Required, true, to turn a persona mode other than `off` on for an env named `production`.",
     ),
+  siteGate: z
+    .boolean()
+    .optional()
+    .describe(
+      "Protect the app: `true` puts the whole copy behind HTTP basic auth (the site gate), `false` removes it. Takes effect at the next deploy. On Cloudflare the gate covers what the worker serves; bundles, images and prerendered pages stay public.",
+    ),
+  siteGateUsername: z
+    .string()
+    .max(64)
+    .optional()
+    .describe(
+      "With `siteGate: true`: the username, the project slug by default.",
+    ),
+  siteGatePassword: z
+    .string()
+    .max(200)
+    .optional()
+    .describe(
+      "With `siteGate: true`: the password, at least 12 characters. Omit it and Lore generates one, answered once in `siteGateCredential`.",
+    ),
 });
 
-export const appInstanceUpdateResultSchema = appInstanceSchema;
+export const appInstanceUpdateResultSchema = appInstanceSchema.extend({
+  siteGateCredential: siteGateCredentialSchema.optional(),
+});
 
 // -----------------------------------------------------------------------------
 // app_instance_delete
