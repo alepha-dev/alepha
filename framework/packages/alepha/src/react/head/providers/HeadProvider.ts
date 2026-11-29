@@ -96,7 +96,7 @@ export class HeadProvider {
       // merge quadratic in the number of global head sources.
       Object.assign(head, resolved, {
         meta: this.replaceMeta(this.retitleMeta(head.meta ?? [], resolved), [
-          ...meta,
+          ...this.withoutFallbackCard(head.meta ?? [], meta),
           ...(resolved.meta ?? []),
         ]),
         link: this.replaceLinks(head.link ?? [], [
@@ -332,7 +332,7 @@ export class HeadProvider {
         head.bodyAttributes,
       ),
       meta: this.replaceMeta(this.retitleMeta(state.head.meta ?? [], head), [
-        ...meta,
+        ...this.withoutFallbackCard(state.head.meta ?? [], meta),
         ...(head.meta ?? []),
       ]),
       link: this.replaceLinks(state.head.link ?? [], [
@@ -374,6 +374,23 @@ export class HeadProvider {
   protected metaKey(meta: HeadMeta): string | undefined {
     const key = meta.property ?? meta.name;
     return key === undefined ? undefined : `${key}\n${meta.media ?? ""}`;
+  }
+
+  /**
+   * Drop the `twitter:card` a head got as a fallback when a head before it
+   * already carries one. A page that sets a title and a description names no
+   * image, so the expander can only guess `summary` for it; replacing the
+   * site's `summary_large_image` with that guess shrank every page's preview
+   * to a thumbnail while its `twitter:image` was still the large one.
+   */
+  protected withoutFallbackCard(
+    inherited: HeadMeta[],
+    meta: HeadMeta[],
+  ): HeadMeta[] {
+    if (!inherited.some((it) => it.name === "twitter:card")) {
+      return meta;
+    }
+    return meta.filter((it) => !this.seoExpander.isFallbackCard(it));
   }
 
   /**
@@ -506,7 +523,10 @@ export class HeadProvider {
     const { meta, link } = this.seoExpander.expand(head);
     state.head.meta = this.replaceMeta(
       this.retitleMeta(state.head.meta ?? [], head),
-      [...meta, ...(head.meta ?? [])],
+      [
+        ...this.withoutFallbackCard(state.head.meta ?? [], meta),
+        ...(head.meta ?? []),
+      ],
     );
     state.head.link = this.replaceLinks(state.head.link ?? [], [
       ...link,

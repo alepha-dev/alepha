@@ -55,6 +55,43 @@ describe("HeadProvider page head merge", () => {
     expect(contents(head, "robots")).toEqual(["noindex"]);
   });
 
+  it("keeps the site's large card on a page that names no image", () => {
+    const head = fill(
+      [{ title: "Site", image: "https://example.com/og.png" }],
+      [{ title: "Page", description: "About the page" }],
+    );
+
+    expect(contents(head, "twitter:card")).toEqual(["summary_large_image"]);
+    expect(contents(head, "twitter:title")).toEqual(["Page"]);
+  });
+
+  it("keeps a card the site set by hand on a page that names no image", () => {
+    const head = fill(
+      [{ title: "Site", twitter: { card: "player" } }],
+      [{ title: "Page", description: "About the page" }],
+    );
+
+    expect(contents(head, "twitter:card")).toEqual(["player"]);
+  });
+
+  it("lets a page choose its own card", () => {
+    const head = fill(
+      [{ title: "Site", image: "https://example.com/og.png" }],
+      [{ title: "Page", twitter: { card: "summary" } }],
+    );
+
+    expect(contents(head, "twitter:card")).toEqual(["summary"]);
+  });
+
+  it("falls back to a summary card when no head names an image", () => {
+    const head = fill(
+      [{ title: "Site", description: "Tagline" }],
+      [{ title: "Page", description: "About the page" }],
+    );
+
+    expect(contents(head, "twitter:card")).toEqual(["summary"]);
+  });
+
   it("keeps one tag per key when an afterPages head sets SEO fields", () => {
     const head = fill([{ title: "Site", description: "Tagline" }], [], () => ({
       title: "Late",

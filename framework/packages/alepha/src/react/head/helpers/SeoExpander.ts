@@ -9,6 +9,12 @@ import type { Head, HeadMeta } from "../interfaces/Head.ts";
  * - `<meta property="og:*">` OpenGraph tags
  * - `<meta name="twitter:*">` Twitter Card tags
  *
+ * `twitter:card` is `summary_large_image` for a head with an image and
+ * `summary` for one without, unless `twitter.card` says. The `summary` of a
+ * head with no image is a fallback (see `isFallbackCard`): it yields to the
+ * card of a head before it, so a page that sets a title and a description
+ * keeps the large card its site declared.
+ *
  * A head that sets nothing but `title` expands to nothing. A social title
  * written from `title` is remembered as derived (see `isDerivedTitle`), so a
  * later head's title can replace it; one set through `og.title` or
@@ -53,6 +59,20 @@ export class SeoExpander {
     const next = { ...meta, content: title };
     this.derivedTitles.add(next);
     return next;
+  }
+
+  /**
+   * The `twitter:card` tags this expander wrote as `summary` only because
+   * the head they come from names no image and no card of its own.
+   */
+  protected readonly fallbackCards = new WeakSet<HeadMeta>();
+
+  /**
+   * Whether a `twitter:card` is the fallback of a head with no image: a
+   * guess, which must not replace the card a head before it decided on.
+   */
+  public isFallbackCard(meta: HeadMeta): boolean {
+    return this.fallbackCards.has(meta);
   }
 
   public expand(head: Head): {
@@ -149,12 +169,16 @@ export class SeoExpander {
     const twitterImage = head.twitter?.image ?? head.image;
 
     if (head.twitter?.card || twitterTitle || twitterImage) {
-      meta.push({
+      const tag: HeadMeta = {
         name: "twitter:card",
         content:
           head.twitter?.card ??
           (twitterImage ? "summary_large_image" : "summary"),
-      });
+      };
+      if (!head.twitter?.card && !twitterImage) {
+        this.fallbackCards.add(tag);
+      }
+      meta.push(tag);
     }
     if (head.url) {
       meta.push({ name: "twitter:url", content: head.url });
