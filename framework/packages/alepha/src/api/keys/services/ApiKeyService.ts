@@ -438,6 +438,11 @@ export class ApiKeyService {
    * its realm, then its permission scope) bounds `permissions`. Pass it
    * whenever there is one: the controller passes `request.user`. Without it
    * the ceiling is `roles` alone, which is right only for trusted code.
+   * @param options.expiryNotice - `false` for a key that must never mail its
+   * owner the expiry notice: a short-lived key minted by code, which expires
+   * by design and is never rotated by hand. It is created with the notice
+   * marked as sent, so {@link notifyExpiring} never selects it. A rotation
+   * clears the marker, as for any key: the rotated key gets its notice.
    */
   public async create(options: {
     userId: string;
@@ -453,6 +458,10 @@ export class ApiKeyService {
      * `createApiKeyBodySchema.ipAllowlist`, and its `TRUST_PROXY` warning.
      */
     ipAllowlist?: string[];
+    /**
+     * Whether the owner is told before the key expires. Defaults to `true`.
+     */
+    expiryNotice?: boolean;
     caller?: Pick<UserAccount, "roles" | "permissionScope"> & {
       realm?: string;
     };
@@ -477,6 +486,9 @@ export class ApiKeyService {
       permissions,
       ipAllowlist,
       expiresAt: expiresAt?.toISOString(),
+      ...(options.expiryNotice === false
+        ? { expiryNoticeSentAt: this.dateTimeProvider.nowISOString() }
+        : {}),
     });
 
     this.log.info("API key created", {

@@ -1,7 +1,8 @@
 import { Alepha } from "alepha";
+import { ApiKeyService, apiKeyEntity } from "alepha/api/keys";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { beforeEach, describe, it } from "vitest";
@@ -12,6 +13,11 @@ import {
   McpProjectScope,
 } from "../src/api/index.ts";
 import type { JobKey } from "../src/schemas/index.ts";
+import { CoreTestEntities, createTestProject } from "../src/testing/index.ts";
+
+class ApiKeyRows {
+  keys = $repository(apiKeyEntity);
+}
 
 /**
  * The pins of a job key (#Q3995), checked server side: another quest,
@@ -44,6 +50,8 @@ describe("JobKeyService", () => {
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     alepha.with(LoreCoreApi);
+    alepha.inject(CoreTestEntities);
+    alepha.inject(ApiKeyRows);
     await alepha.start();
     keys = alepha.inject(JobKeyService);
   });
@@ -106,6 +114,39 @@ describe("JobKeyService", () => {
     expect(() =>
       keys.check(one, "quest_create", { feedback_shortId: 5 }),
     ).toThrow("reaches feedback 4 only");
+  });
+
+  it("mints a key that never gets the expiry notice, unlike a member's own key (#Q4578)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha, { title: "Acme" });
+    const apiKeys = alepha.inject(ApiKeyService);
+    const rows = alepha.inject(ApiKeyRows).keys;
+    const jobId = crypto.randomUUID();
+    await keys.mint(
+      {
+        id: jobId,
+        projectId: project.id,
+        kind: "agent",
+        status: "running",
+        startedBy: project.createdBy,
+        queuedAt: new Date().toISOString(),
+        input: { timeoutSeconds: 12 * 3600 },
+      } as never,
+      {},
+    );
+    const own = await apiKeys.create({
+      userId: project.createdBy!,
+      name: "laptop",
+      roles: ["user"],
+      expiresAt: new Date(Date.now() + 2 * 24 * 3600 * 1000),
+    });
+
+    const job = await rows.findOne({ where: { name: { eq: `job ${jobId}` } } });
+    expect(job?.expiryNoticeSentAt).toBeDefined();
+    expect(
+      (await rows.getById(own.apiKey.id)).expiryNoticeSentAt,
+    ).toBeUndefined();
   });
 
   it("refuses a revoked key", ({ expect }) => {
