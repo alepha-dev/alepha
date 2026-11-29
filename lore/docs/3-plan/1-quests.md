@@ -20,8 +20,9 @@ The bar above the table searches, and filters by **Status**, **Area**, **Tag**,
 them: shelved quests, which appear when the Status filter names **Shelved**, and
 [drafts](#drafts), which appear when it names **Draft**. Naming an
 [epic](/lore/docs/plan-epics) in the Epic filter lists all of its quests,
-drafts included. A draft's row wears a dashed ring where the others have a
-dot. The Release and Epic filters both start with **None**, for the quests
+drafts included. A row's status is a dot under the Status header; a draft's
+is a dashed ring and a quest on hold's a pause sign, two bars, so neither
+needs its colour to be told apart. The Release and Epic filters both start with **None**, for the quests
 that belong to no release or no epic.
 
 A row's menu accepts, edits, shelves or deletes the quest, sets its release and
