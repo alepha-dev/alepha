@@ -105,7 +105,7 @@ test.describe("Hydration", () => {
     await page.waitForTimeout(500);
 
     await expect(page.locator("#root")).not.toBeEmpty();
-    await expect(page).toHaveTitle("$sitemap | Alepha");
+    await expect(page).toHaveTitle("$sitemap · Reference | Alepha");
     expect(consoleErrors.filter(isHydrationError)).toHaveLength(0);
   });
 

@@ -12,7 +12,7 @@ import { IconFile } from "@tabler/icons-react";
 import { useRouter } from "alepha/react/router";
 import { useEffect, useMemo, useState } from "react";
 
-import { type DocProduct, trees } from "../../config/docs.ts";
+import { type DocProduct, linkHref, trees } from "../../config/docs.ts";
 import { flattenTree, type SearchableDoc } from "../../helpers/search.ts";
 
 const PRODUCTS: Array<{ id: DocProduct; label: string }> = [
@@ -80,7 +80,7 @@ const CommandPalette = () => {
 
   const go = (doc: SearchableDoc) => {
     setOpen(false);
-    void router.push(doc.href);
+    void router.push(linkHref(doc.href));
   };
 
   return (

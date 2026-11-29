@@ -8,7 +8,7 @@ export const siteCopy = {
       "Alepha | Write, manage, and host your apps. Built for humans and AI.",
     ecosystemDescription:
       "Alepha is an open-source suite for building reliable software with AI while staying in control: Alepha Framework, Alepha Lore, and Alepha Bay.",
-    blogTitle: "Journal",
+    blogTitle: "Blog",
     blogDescription:
       "Engineering dispatches, benchmarks, and release stories from Alepha.",
   },

@@ -408,12 +408,16 @@ export class TreeCommand {
   async getGitLastModified(filePath: string): Promise<string | null> {
     this.log.trace(`Getting git last modified for: ${filePath}`);
     try {
-      const { exec } = await import("node:child_process");
+      const { execFile } = await import("node:child_process");
       const { promisify } = await import("node:util");
-      const execAsync = promisify(exec);
+      const execFileAsync = promisify(execFile);
 
-      const { stdout } = await execAsync(
-        `git log -1 --format="%aI" -- "${filePath}"`,
+      // No shell: a primitive's file is `$action.md`, and a shell expanded
+      // `$action` to nothing, so git was asked about another path and every
+      // primitive page came out with no date at all.
+      const { stdout } = await execFileAsync(
+        "git",
+        ["log", "-1", "--format=%aI", "--", filePath],
         // The file's own directory, so a pinned checkout (a worktree at the
         // release tag) answers with its own history.
         { cwd: path.dirname(filePath) },
@@ -886,10 +890,16 @@ export class TreeCommand {
    */
   protected headingSlugsSeen = new Map<string, number>();
 
-  renderContent(content: string) {
+  async renderContent(content: string) {
     this.log.trace(`Rendering ${content.length} chars of markdown`);
     this.headingSlugsSeen = new Map();
-    return this.marked.parse(content);
+    const html = await this.marked.parse(content);
+    // A link to a `$primitive` page, written as the page is published: the
+    // host redirects the raw `$` to `%24`, and a link should not need one.
+    return html.replace(
+      /href="(\/[^"]*\$[^"]*)"/g,
+      (_, href: string) => `href="${href.replaceAll("$", "%24")}"`,
+    );
   }
 
   tree = $command({
