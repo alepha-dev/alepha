@@ -2,6 +2,7 @@ import { ProjectRoster } from "@lore/core/api";
 import { $inject } from "alepha";
 import { FileService } from "alepha/api/files";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { NotFoundError, ValidationError } from "alepha/server";
@@ -11,6 +12,7 @@ import type {
   ChatAgentBody,
   ChatAgentResource,
 } from "../schemas/chatAgentResourceSchema.ts";
+import { ChatAgentMemory } from "./ChatAgentMemory.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatResponderRegistry } from "./ChatResponderRegistry.ts";
 
@@ -45,6 +47,8 @@ export class ChatAgentService {
   protected readonly roster = $inject(ProjectRoster);
   protected readonly files = $inject(FileService);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly memory = $inject(ChatAgentMemory);
+  protected readonly log = $logger();
 
   /**
    * Whether any agent answers: AI is on, so the engine is registered.
@@ -70,7 +74,11 @@ export class ChatAgentService {
       where: { projectId: { eq: projectId }, deletedAt: { isNull: true } },
       orderBy: [{ column: "createdAt", direction: "asc" }],
     });
-    return [...builtins, ...own.map((agent) => this.toResource(agent))];
+    const shortIds = await this.memoryShortIds(projectId, own);
+    return [
+      ...builtins,
+      ...own.map((agent) => this.toResource(agent, false, shortIds)),
+    ];
   }
 
   /**
@@ -81,7 +89,29 @@ export class ChatAgentService {
     projectId: number,
     agentId: string,
   ): Promise<ChatAgentResource> {
-    return this.toResource(await this.live(projectId, agentId), true);
+    const agent = await this.live(projectId, agentId);
+    const shortIds = await this.memoryShortIds(projectId, [agent]);
+    return this.toResource(agent, true, shortIds);
+  }
+
+  /**
+   * The short ids of the agents' memory folios, for their links: none when
+   * the app gives no lookup or it fails.
+   */
+  protected async memoryShortIds(
+    projectId: number,
+    agents: ChatAgent[],
+  ): Promise<Record<string, number>> {
+    const ids = agents.flatMap((agent) =>
+      agent.memoryFolioId ? [agent.memoryFolioId] : [],
+    );
+    if (!ids.length || !this.memory.shortIds) return {};
+    try {
+      return await this.memory.shortIds(projectId, ids);
+    } catch (error) {
+      this.log.warn("Chat agents: memory folios could not be read", error);
+      return {};
+    }
   }
 
   /**
@@ -109,7 +139,17 @@ export class ChatAgentService {
       ...(tools.length ? { tools } : {}),
       createdBy: user.id,
     });
-    return this.toResource(agent, true);
+    // Its memory (#Q4612), created with it, as its creator: best effort,
+    // since the agent's first run creates one that is missing.
+    const memoryFolioId = await this.memory
+      .create?.({ projectId, agentId: agent.id, name: agent.name, user })
+      .catch((error: unknown) => {
+        this.log.warn("Chat agent: its memory folio was not created", error);
+        return undefined;
+      });
+    if (!memoryFolioId) return this.toResource(agent, true);
+    const saved = await this.agents.updateById(agent.id, { memoryFolioId });
+    return this.get(projectId, saved.id);
   }
 
   /**
@@ -167,7 +207,14 @@ export class ChatAgentService {
     } as never);
   }
 
-  public toResource(agent: ChatAgent, full = false): ChatAgentResource {
+  public toResource(
+    agent: ChatAgent,
+    full = false,
+    memoryShortIds: Record<string, number> = {},
+  ): ChatAgentResource {
+    const memoryShortId = agent.memoryFolioId
+      ? memoryShortIds[agent.memoryFolioId]
+      : undefined;
     return {
       id: agent.id,
       handle: agent.handle ?? "",
@@ -178,6 +225,10 @@ export class ChatAgentService {
         : {}),
       ...(agent.model ? { model: agent.model } : {}),
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
+      ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
+      ...(memoryShortId !== undefined
+        ? { memoryFolioShortId: memoryShortId }
+        : {}),
       ...(agent.createdBy ? { createdBy: agent.createdBy } : {}),
       createdAt: agent.createdAt,
       ...(agent.deletedAt ? { deletedAt: agent.deletedAt } : {}),

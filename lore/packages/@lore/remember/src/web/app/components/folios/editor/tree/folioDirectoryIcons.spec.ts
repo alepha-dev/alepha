@@ -1,4 +1,4 @@
-import { BookOpen, Lightbulb, Server, Trash2 } from "lucide-react";
+import { BookOpen, Bot, Lightbulb, Server, Trash2 } from "lucide-react";
 import { describe, it } from "vitest";
 
 import { resolveDirectoryBadge } from "./folioDirectoryIcons.ts";
@@ -35,5 +35,12 @@ describe("resolveDirectoryBadge", () => {
     expect(resolveDirectoryBadge("infra")).toBe(Server);
     expect(resolveDirectoryBadge("infrastructure")).toBe(Server);
     expect(resolveDirectoryBadge("ops")).toBe(Server);
+  });
+
+  it("should badge the directory the chat agents remember in (#Q4612)", ({
+    expect,
+  }) => {
+    expect(resolveDirectoryBadge("agents")).toBe(Bot);
+    expect(resolveDirectoryBadge("agent")).toBe(Bot);
   });
 });

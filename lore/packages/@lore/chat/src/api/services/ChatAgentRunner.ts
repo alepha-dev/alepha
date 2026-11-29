@@ -118,7 +118,7 @@ export class ChatAgentRunner {
     const membership = await this.rooms.membershipOf(room.id, user.id);
     const conversationId = this.conversationOf(membership, key);
     const persona = ChatAgentRunner.personaOf(match);
-    this.detach(room, answer, this.nameOf(match), () =>
+    this.detach(room, answer, this.nameOf(match), agentId, () =>
       responder.respond({
         projectId: room.projectId,
         roomId: room.id,
@@ -175,7 +175,7 @@ export class ChatAgentRunner {
     await this.publish(room, resumed, "message.updated");
     const callId = run.callId;
     const persona = ChatAgentRunner.personaOf(match);
-    this.detach(room, resumed, this.nameOf(match), () =>
+    this.detach(room, resumed, this.nameOf(match), match.agent?.id, () =>
       match.responder.resume({
         projectId: room.projectId,
         user,
@@ -206,6 +206,7 @@ export class ChatAgentRunner {
       instructions: agent.prePrompt,
       ...(agent.model ? { model: agent.model } : {}),
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
+      ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
     };
   }
 
@@ -232,13 +233,29 @@ export class ChatAgentRunner {
   }
 
   /**
+   * The project agent whose run the current call is part of (#Q4612), or
+   * none: outside a run, or in `@lore`'s. What lets a tool reach the
+   * agent's own memory and no other, whatever the model passes.
+   */
+  public agentOfRun(): string | undefined {
+    return this.alepha.context.get<string>(ChatAgentRunner.AGENT_KEY);
+  }
+
+  /**
+   * The context key {@link agentOfRun} reads.
+   */
+  public static readonly AGENT_KEY = "lore.chat.agent";
+
+  /**
    * Run `events` in the background, held to the room's project and given
    * its own clock: the request that started it ends long before it does.
+   * A project agent's run carries its id ({@link agentOfRun}).
    */
   protected detach(
     room: ChatRoom,
     answer: ChatMessage,
     name: string,
+    agentId: string | undefined,
     events: () => AsyncIterable<ChatAgentEvent>,
   ): void {
     this.background.defer(() =>
@@ -247,7 +264,10 @@ export class ChatAgentRunner {
           this.scope.pinned(room.projectId, () =>
             this.drive(room, answer, name, events()),
           ),
-        { signal: AbortSignal.timeout(ChatAgentRunner.TIMEOUT_MS) },
+        {
+          signal: AbortSignal.timeout(ChatAgentRunner.TIMEOUT_MS),
+          ...(agentId ? { [ChatAgentRunner.AGENT_KEY]: agentId } : {}),
+        },
       ),
     );
   }

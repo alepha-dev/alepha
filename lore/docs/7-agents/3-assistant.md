@@ -112,6 +112,11 @@ name with the agent badge and the client `lore-ai`.
 - Conversations in the dock are stored in your Lore, visible to you only, and
   deleted 30 days after their last message. An answer in a room is a message
   of the room, kept with the room.
+- `@lore` remembers nothing from one conversation to the next. A project's
+  own agents do: each keeps a memory folio in the project's **agents**
+  folder, sent with every question it answers, and rewrites it on its own
+  when you tell it something worth keeping (see
+  [Chat agents](/lore/docs/project-chat-agents#its-memory)).
 - Each user has a token budget (1,000,000 tokens per 24 hours by default) and a
   limit of 20 messages a minute. Past either, the assistant refuses until the
   window moves on. Every tool it runs makes the question cost more, so one

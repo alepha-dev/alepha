@@ -42,6 +42,8 @@ export class ToolTrace {
     if (lower.includes("quest")) return "quest";
     if (lower.includes("epic")) return "epic";
     if (lower.includes("folio")) return "folio";
+    // An agent's memory is a folio (#Q4612).
+    if (lower.startsWith("memory")) return "folio";
     if (lower.includes("release")) return "release";
     if (lower.includes("feedback")) return "feedback";
     if (lower.startsWith("project")) return "project";

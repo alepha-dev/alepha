@@ -196,6 +196,10 @@ export interface ChatAgentPersona {
   id: string;
   name: string;
   /**
+   * The folio it remembers in (#Q4612), none until one is created.
+   */
+  memoryFolioId?: string;
+  /**
    * Its pre-prompt: the persona and its playbook.
    */
   instructions: string;

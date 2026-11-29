@@ -23,6 +23,11 @@ export const chatAgentResourceSchema = z.object({
    * it may be offered.
    */
   tools: z.array(z.text()).optional(),
+  /**
+   * The folio it remembers in (#Q4612), and its short id for the link.
+   */
+  memoryFolioId: z.uuid().optional(),
+  memoryFolioShortId: z.integer().optional(),
   createdBy: z.uuid().optional(),
   createdAt: z.datetime().optional(),
   deletedAt: z.datetime().optional(),

@@ -23,7 +23,8 @@ import {
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Link } from "alepha/react/router";
+import { Brain, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
@@ -187,6 +188,18 @@ const ChatAgentsSettingsPage = () => {
                       </span>
                     )}
                   </div>
+                  {/* Its memory (#Q4612): a folio anyone who reads the
+                      project's folios may open, edit and trace. */}
+                  {agent.memoryFolioShortId !== undefined && project && (
+                    <Link
+                      href={`/${project.slug}/folios/${agent.memoryFolioShortId}`}
+                      className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-xs"
+                      data-testid="chat-agent-memory"
+                    >
+                      <Brain className="size-3.5" aria-hidden="true" />
+                      {tr("chat.agents.memory")}
+                    </Link>
+                  )}
                   {canWrite && !agent.builtin && (
                     <div className="flex shrink-0 gap-1">
                       <Button

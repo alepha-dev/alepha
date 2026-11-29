@@ -1,0 +1,1 @@
+ALTER TABLE "chat_agents" ADD COLUMN "memory_folio_id" uuid;
