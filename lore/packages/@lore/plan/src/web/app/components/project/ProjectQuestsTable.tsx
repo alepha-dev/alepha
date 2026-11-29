@@ -1635,5 +1635,6 @@ const presetValues = (query: QuestPresetQuery) => {
     assignee: query.assignee,
     stale: query.stale as "7" | "14" | "30" | undefined,
     completed: query.completed as "7" | "14" | "30" | undefined,
+    epic: list(query.epic),
   };
 };

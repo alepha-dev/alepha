@@ -1,6 +1,8 @@
 import { PROMPT_NEEDS_HUMAN_TAG } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
+import { QUEST_EPIC_NONE } from "./questEpicFilter.ts";
+
 /**
  * The quest presets of the bar beside the Quests pages: each one is a set of
  * Quests table filters, written as the table's own URL query, so a preset is
@@ -35,6 +37,10 @@ export interface QuestPresetQuery {
   release?: string;
   stale?: string;
   completed?: string;
+  /**
+   * Epic ids, or `none` for the quests under no epic.
+   */
+  epic?: string;
 }
 
 /**
@@ -82,9 +88,11 @@ export const questPresetQuery = (
       // and this holds the work in progress too.
       return { status: OPEN };
     case "draft":
-      // Specified, not ready to be taken (#E178): the quests marked draft,
-      // a draft epic's included. Open leaves them out, as the list does.
-      return { status: "draft" };
+      // Specified, not ready to be taken (#E178), and loose (#Q4614): the
+      // quests marked draft one by one. A draft epic's quests are drafts too,
+      // but they are planned in their epic and would bury the loose ones.
+      // Open leaves drafts out, as the list does.
+      return { status: "draft", epic: QUEST_EPIC_NONE };
     case "done":
       return { status: "completed", completed: String(QUEST_DONE_DAYS) };
     case "asks":

@@ -1815,6 +1815,7 @@ export class QuestController {
       releaseId: preset.release,
       staleDays: preset.stale ? Number(preset.stale) : undefined,
       completedDays: preset.completed ? Number(preset.completed) : undefined,
+      epicId: preset.epic,
     };
   }
 
