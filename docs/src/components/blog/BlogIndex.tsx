@@ -17,6 +17,10 @@ import {
   formatBlogDate,
   getBlogArticles,
 } from "./blogData.ts";
+import BlogTitleShare, {
+  type BlogTitlePlace,
+  blogTitleOrigin,
+} from "./BlogTitleShare.tsx";
 
 type BlogFilter = "all" | "article" | "release";
 
@@ -28,6 +32,11 @@ const BlogIndex = () => {
   const side = articles.filter(
     (post) => post.kind === "article" && post.slug !== latest?.slug,
   );
+
+  // The one title that travels to its post and back: the last one followed.
+  const [origin, setOrigin] = useState(blogTitleOrigin.read);
+  const follow = (place: BlogTitlePlace, slug: string) => () =>
+    setOrigin(blogTitleOrigin.follow(place, slug));
 
   const [filter, setFilter] = useState<BlogFilter>("all");
   const [query, setQuery] = useState("");
@@ -68,7 +77,11 @@ const BlogIndex = () => {
 
           {latest ? (
             <div className={`eco-blog-top${side.length ? "" : " is-single"}`}>
-              <Link href={`/blog/${latest.slug}`} className="eco-blog-latest">
+              <Link
+                href={`/blog/${latest.slug}`}
+                className="eco-blog-latest"
+                onClick={follow("latest", latest.slug)}
+              >
                 <div className="eco-blog-latest-meta">
                   <span className="eco-blog-latest-flag">{labels.latest}</span>
                   <time dateTime={latest.date}>
@@ -80,11 +93,16 @@ const BlogIndex = () => {
                     </span>
                   ) : null}
                 </div>
-                <h2
-                  className={`eco-blog-latest-title is-${blogTitleSize(latest.title)}`}
+                <BlogTitleShare
+                  slug={latest.slug}
+                  active={origin === `latest:${latest.slug}`}
                 >
-                  {latest.title}
-                </h2>
+                  <h2
+                    className={`eco-blog-latest-title is-${blogTitleSize(latest.title)}`}
+                  >
+                    {latest.title}
+                  </h2>
+                </BlogTitleShare>
                 <p className="eco-blog-latest-excerpt">{latest.excerpt}</p>
                 <div className="eco-blog-latest-foot">
                   <span className="eco-blog-latest-author">
@@ -111,8 +129,14 @@ const BlogIndex = () => {
                         <Link
                           href={`/blog/${post.slug}`}
                           className="eco-blog-side-link"
+                          onClick={follow("side", post.slug)}
                         >
-                          <strong>{post.title}</strong>
+                          <BlogTitleShare
+                            slug={post.slug}
+                            active={origin === `side:${post.slug}`}
+                          >
+                            <strong>{post.title}</strong>
+                          </BlogTitleShare>
                           <span>
                             {formatBlogDate(post.date)} · {post.readTime}
                           </span>
@@ -162,13 +186,22 @@ const BlogIndex = () => {
               <ul className="eco-blog-rows">
                 {posts.map((post) => (
                   <li key={post.slug}>
-                    <Link href={`/blog/${post.slug}`} className="eco-blog-row">
+                    <Link
+                      href={`/blog/${post.slug}`}
+                      className="eco-blog-row"
+                      onClick={follow("row", post.slug)}
+                    >
                       <time className="eco-blog-row-date" dateTime={post.date}>
                         {formatBlogDate(post.date)}
                       </time>
                       <div className="eco-blog-row-main">
                         <div className="eco-blog-row-head">
-                          <h3>{post.title}</h3>
+                          <BlogTitleShare
+                            slug={post.slug}
+                            active={origin === `row:${post.slug}`}
+                          >
+                            <h3>{post.title}</h3>
+                          </BlogTitleShare>
                           {post.kind === "release" ? (
                             <Badge variant="outline">{labels.release}</Badge>
                           ) : null}
