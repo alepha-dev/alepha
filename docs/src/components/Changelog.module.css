@@ -34,13 +34,13 @@
   gap: 8px;
   color: var(--color-text-muted);
   text-decoration: none;
-  font-size: var(--text-sm);
+  font-size: var(--docs-text-sm);
   margin-bottom: 24px;
   transition: color var(--duration-normal) ease;
 }
 
 .back:hover {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 .title {
@@ -48,7 +48,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  font-size: var(--text-4xl);
+  font-size: var(--docs-text-4xl);
   font-weight: var(--font-bold);
   color: var(--color-text-bright);
   margin: 0 0 12px;
@@ -58,11 +58,11 @@
   color: var(--color-text-muted);
   margin-left: -10px;
   margin-top: 10px;
-  font-size: var(--text-lg);
+  font-size: var(--docs-text-lg);
 }
 
 .titleIcon {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 .subtitle {
@@ -140,8 +140,8 @@
 }
 
 :where(.entryLatest) .nodeDot {
-  background: var(--color-accent);
-  box-shadow: 0 0 12px var(--color-accent-glow);
+  background: var(--color-brand);
+  box-shadow: 0 0 12px var(--color-brand-glow);
 }
 
 .entry:hover .nodeDot {
@@ -187,41 +187,6 @@
  * rather than scrolls: six short labels fit one line on a phone at the sizes
  * below, and a seventh only appears for a hand-written `?scope=`.
  */
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 20px;
-}
-
-.filterButton {
-  padding: 4px 12px;
-  background: var(--color-bg-panel);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.filterButton:hover {
-  color: var(--color-text);
-  border-color: var(--color-text-muted);
-}
-
-.filterButtonActive,
-.filterButtonActive:hover {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: #ffffff;
-}
-
 /*
  * The release index (#Q4011): one link per release on the page, under the
  * filter, wrapping like it.
@@ -233,7 +198,7 @@
   gap: 6px 14px;
   margin-top: 16px;
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: var(--docs-text-xs);
 }
 
 .indexLink {
@@ -242,7 +207,7 @@
 }
 
 .indexLink:hover {
-  color: var(--color-accent);
+  color: var(--color-brand);
   text-decoration: underline;
 }
 
@@ -253,57 +218,48 @@
  */
 .versionHeader {
   cursor: pointer;
-  list-style: none;
 }
 
-.versionHeader::-webkit-details-marker {
-  display: none;
-}
-
-details:not([open]) > .versionHeader {
+[data-closed] > .versionHeader {
   margin-bottom: 0;
 }
 
 .count {
-  font-size: var(--text-xs);
+  font-size: var(--docs-text-xs);
   color: var(--color-text-muted);
-}
-
-details:not([open]) .count::after {
-  content: " ▸";
 }
 
 .version {
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--docs-text-sm);
   font-weight: var(--font-semibold);
   background: var(--color-bg-panel);
   color: var(--color-text);
   padding: 4px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--docs-radius-md);
   border: 1px solid var(--color-border);
 }
 
 .entryLatest .version {
-  background: var(--color-accent);
+  background: var(--color-brand);
   color: #ffffff;
 }
 
 .date {
-  font-size: var(--text-sm);
+  font-size: var(--docs-text-sm);
   color: var(--color-text-muted);
 }
 
 .badge {
-  font-size: var(--text-xs);
+  font-size: var(--docs-text-xs);
   font-weight: var(--font-semibold);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  background: var(--color-accent-bg);
-  color: var(--color-accent);
+  background: var(--color-brand-bg);
+  color: var(--color-brand);
   padding: 2px 8px;
   border-radius: var(--radius-full);
-  border: 1px solid var(--color-accent-dim);
+  border: 1px solid var(--color-brand-dim);
 }
 
 /* -----------------------------------------------------------------------------
@@ -322,7 +278,7 @@ details:not([open]) .count::after {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--text-sm);
+  font-size: var(--docs-text-sm);
   font-weight: var(--font-semibold);
   margin: 0 0 12px;
   color: var(--color-text);
@@ -354,11 +310,11 @@ details:not([open]) .count::after {
   align-items: center;
   gap: 8px;
   width: 100%;
-  font-size: var(--text-sm);
+  font-size: var(--docs-text-sm);
   line-height: 1.5;
   padding: 8px 12px;
   background: var(--color-surface-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--docs-radius-md);
   border: 1px solid transparent;
   transition: all var(--duration-normal) ease;
   max-width: 100%;
@@ -386,16 +342,6 @@ details:not([open]) .count::after {
   flex-wrap: wrap;
 }
 
-.scope {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-weight: var(--font-medium);
-  background: rgba(var(--color-accent-rgb), 0.1);
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-}
-
 .message {
   color: var(--color-text);
   flex: 1;
@@ -409,45 +355,6 @@ details:not([open]) .count::after {
   white-space: normal;
   overflow: visible;
   text-overflow: unset;
-}
-
-.breaking {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-warning);
-  flex-shrink: 0;
-  cursor: help;
-  position: relative;
-}
-
-.breaking::after {
-  content: "Breaking Change";
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 8px;
-  background: var(--color-bg-panel);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--color-warning);
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--duration-fast) ease,
-    visibility var(--duration-fast) ease;
-  pointer-events: none;
-  margin-bottom: 4px;
-  z-index: 100000;
-}
-
-.breaking:hover::after {
-  opacity: 1;
-  visibility: visible;
 }
 
 /* -----------------------------------------------------------------------------
@@ -475,7 +382,7 @@ details:not([open]) .count::after {
  * it is the way to the rest of it.
  */
 .endLink {
-  font-size: var(--text-xs);
+  font-size: var(--docs-text-xs);
   color: var(--color-text-muted);
   text-decoration: none;
   border-bottom: 1px dashed var(--color-border);
@@ -483,25 +390,12 @@ details:not([open]) .count::after {
 }
 
 .endLink:hover {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 /* -----------------------------------------------------------------------------
    EMPTY STATE
    ----------------------------------------------------------------------------- */
-
-.empty {
-  padding: 32px 24px;
-  text-align: center;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  border-top: 1px dashed var(--color-border);
-}
-
-.empty code {
-  font-family: var(--font-mono);
-  color: var(--color-text);
-}
 
 /* -----------------------------------------------------------------------------
    RESPONSIVE
@@ -517,7 +411,7 @@ details:not([open]) .count::after {
   }
 
   .title {
-    font-size: var(--text-2xl);
+    font-size: var(--docs-text-2xl);
   }
 
   .entry {

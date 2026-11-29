@@ -22,6 +22,11 @@ export interface AdminParametersEditorFormProps {
    * `$parameter({ description })` as declared in code.
    */
   declaredDescription?: string;
+  /**
+   * The path the title is read from, when it is not `name`: the tree merged
+   * this leaf into its folder, and the title says what the row says.
+   */
+  labelPath?: string;
   name: string;
   schema: ZObject;
   initial: Record<string, unknown>;
@@ -59,8 +64,8 @@ export const AdminParametersEditorForm = (
     [props.name, props.schemaHash],
   );
   const title = useMemo(
-    () => parameterLabel(tr, props.name),
-    [props.name, tr, lang],
+    () => parameterLabel(tr, props.labelPath ?? props.name),
+    [props.labelPath, props.name, tr, lang],
   );
   /**
    * What this parameter IS, in order of preference: the dictionary
@@ -77,14 +82,14 @@ export const AdminParametersEditorForm = (
   }, [props.name, props.declaredDescription, tr, lang]);
 
   const breadcrumb = useMemo(() => {
-    const parts = props.name.split(".");
+    const parts = (props.labelPath ?? props.name).split(".");
     parts.pop();
     // Each ancestor folder by its cumulative path (`parameters.courts`),
     // through the same lookup the tree uses, so the two never disagree.
     return parts
       .map((_, i) => parameterLabel(tr, parts.slice(0, i + 1).join(".")))
       .join(" / ");
-  }, [props.name, tr, lang]);
+  }, [props.labelPath, props.name, tr, lang]);
 
   return (
     <div className="flex min-h-0 flex-col">

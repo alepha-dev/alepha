@@ -109,7 +109,8 @@ describe("PromptEditorDialog", () => {
       (key) =>
         screen
           .getByTestId(`prompt-tab-${key}`)
-          .getAttribute("aria-selected") === "true",
+          .closest('[role="radio"]')
+          ?.getAttribute("aria-checked") === "true",
     );
 
   it("splits the fields into General, Args and Content, starting on General", async ({

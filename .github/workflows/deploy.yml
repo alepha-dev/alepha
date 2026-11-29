@@ -10,8 +10,7 @@ permissions:
 # - `lore`: lore.alepha.app (`lore-production`).
 # - `framework`: the showcase at ui.alepha.dev and the shop demo at
 #   shop.alepha.dev.
-# - `docs`: alepha.dev, each section pinned to how its product ships, and
-#   latest.alepha.dev, every section from `main`.
+# - `docs`: alepha.dev, every section from `main`.
 #
 # Deploy only deploys (#Q3869). A push to `main` deploys EVERYTHING, whatever
 # the commit touched: no detection, so no app is ever left behind by a filter
@@ -31,7 +30,7 @@ permissions:
 #
 # The order, and why (#Q3869):
 #
-#   lore  ->  docs, ui, shop (together)  ->  docs-latest
+#   lore  ->  docs, ui, shop (together)
 #
 # - `lore` first: the others deploy THROUGH Lore with this commit's `lore`
 #   CLI, which may read an API this commit changes.
@@ -41,8 +40,6 @@ permissions:
 #   and `Authentication required` when started together, a fault nobody ever
 #   diagnosed. A deploy that fails that way is a Lore bug: fix it in Lore, do
 #   not put the chain back.
-# - `docs-latest` after `docs`: they are two copies of one Lore app, which
-#   keeps one `latest` tag per app.
 #
 # ⚠️ **Every job checks the event and the ref itself**, whatever its caller
 # did: nothing but a push or a dispatch on `main` deploys. A fork's pull
@@ -325,70 +322,13 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
 
   # ──────────────────────────────────────────────────────────────────────
-  # alepha.dev from `main`, each section pinned to how its product ships: the
-  # framework and Bay at the latest release tag (one tag for both, #Q2776),
-  # Lore at `main`. So a Lore page fix ships now, and an unreleased framework
-  # or Bay page does not. Release deploys it the same way at each release.
-  #
-  # ⚠️ It shares `deploy-docs` with `docs-latest` below because Lore keeps one
-  # `latest` tag per app: two deploys at once could ship one build to the
-  # other's copy. So `docs-latest` needs `docs`, whatever its result, and the
-  # shared group keeps two runs' docs deploys apart. After `lore` when both
-  # run, for the framework apps' reason.
+  # alepha.dev from `main`: every section, the framework's, Lore's and Bay's,
+  # documents the working tree, so a page fix ships with the commit that
+  # makes it. Release deploys it again at each release, for the changelog.
+  # After `lore` when both run, for the framework apps' reason.
   # ──────────────────────────────────────────────────────────────────────
   docs:
     needs: [verified, lore]
-    if: >-
-      always()
-      && github.ref == 'refs/heads/main'
-      && contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name)
-      && contains(fromJSON('["all", "docs"]'), inputs.target || 'all')
-      && needs.verified.result == 'success'
-      && (needs.lore.result == 'success' || needs.lore.result == 'skipped')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: deploy-docs
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: docs
-    steps:
-      - name: Git Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The release tags and their history, for the pinned checkout and
-          # each page's last-modified date.
-          fetch-depth: 0
-
-      - name: Setup
-        uses: ./.github/actions/setup
-
-      - name: Pin the released docs at the latest release tag
-        run: yarn pin
-
-      # `gen:tree` reads the pinned checkout through DOCS_RELEASE_ROOT;
-      # `gen:llms` follows every build, which does not write the llms.txt
-      # files itself.
-      - name: Build for workerd
-        env:
-          DOCS_RELEASE_ROOT: docs/.content/release
-          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
-        run: |
-          yarn alepha gen:tree
-          yarn alepha build --runtime=workerd
-          yarn alepha gen:llms
-
-      - name: Deploy docs
-        run: yarn alepha deploy --env production --prebuilt
-        env:
-          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
-
-  # latest.alepha.dev from `main`, with no pin: every section is the working
-  # tree, for projects that vendor Alepha rather than install a release
-  # (#Q3028).
-  docs-latest:
-    needs: [verified, lore, docs]
     if: >-
       always()
       && github.ref == 'refs/heads/main'
@@ -414,17 +354,17 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      # `gen:llms` follows every build, which does not write the llms.txt
+      # files itself.
       - name: Build for workerd
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
-          PUBLIC_URL: https://latest.alepha.dev
-          VITE_DOCS_SITE: latest
         run: |
           yarn alepha gen:tree
           yarn alepha build --runtime=workerd
           yarn alepha gen:llms
 
       - name: Deploy docs
-        run: yarn alepha deploy --env latest --prebuilt
+        run: yarn alepha deploy --env production --prebuilt
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}

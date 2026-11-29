@@ -14,6 +14,7 @@ import {
   RequirementsShell,
 } from "@lore/plan-requirements/web";
 import { currentAreaAtom, WorkShell } from "@lore/plan/web";
+import { PromptsShell } from "@lore/prompts/web";
 import { DeployShell } from "@lore/ship/web";
 import { Alepha } from "alepha";
 import { AlephaLogger } from "alepha/logger";
@@ -79,6 +80,9 @@ describe("the leaf crumb of a detail page", () => {
     alepha.inject(RequirementsShell);
     alepha.inject(DeployShell);
     alepha.inject(HostShell);
+    // The prompts' settings section, whose Jobs tab is also on a job's
+    // page: it must add no crumb of its own there (#Q4582).
+    alepha.inject(PromptsShell);
     alepha.inject(ProjectTrail);
     await alepha.start();
     containers.push(alepha);
@@ -222,6 +226,51 @@ describe("the leaf crumb of a detail page", () => {
     expect(trail.title("projectArtifact", params)).toBe(
       "MCS › Artifacts › shop/latest",
     );
+  });
+
+  it("prompts and their jobs read Project › Prompts › Jobs › Name, with no Settings crumb (#Q4582)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    const trail = alepha.inject(ProjectTrail);
+    const prompts = { label: "Prompts", href: "/projectSettingsPrompts" };
+    const jobs = { label: "Jobs", href: "/projectSettingsPromptJobs" };
+
+    expect(trail.crumbs("projectSettingsPrompts", {})).toEqual([
+      { label: "MCS", href: "/project" },
+      { label: "Prompts" },
+    ]);
+    expect(trail.crumbs("projectSettingsPromptJobs", {})).toEqual([
+      { label: "MCS", href: "/project" },
+      prompts,
+      { label: "Jobs" },
+    ]);
+
+    alepha.store.set(pageCrumbAtom, {
+      routeName: "projectPrompt",
+      label: "Work on loose quests",
+    });
+    expect(trail.crumbs("projectPrompt", { name: "work" })).toEqual([
+      { label: "MCS", href: "/project" },
+      prompts,
+      { label: "Work on loose quests" },
+    ]);
+
+    alepha.store.set(pageCrumbAtom, {
+      routeName: "projectJob",
+      label: "Triage feedback and errors",
+    });
+    expect(trail.crumbs("projectJob", { jobId: "j1" })).toEqual([
+      { label: "MCS", href: "/project" },
+      prompts,
+      jobs,
+      { label: "Triage feedback and errors" },
+    ]);
+    // The tab's title follows the same trail (#Q3408).
+    expect(trail.title("projectJob", { jobId: "j1" })).toBe(
+      "MCS › Prompts › Jobs › Triage feedback and errors",
+    );
+    expect(trail.title("projectSettingsPrompts", {})).toBe("MCS › Prompts");
   });
 
   it("the title is the trail the breadcrumb draws, joined", async ({

@@ -4,8 +4,12 @@ import { $page, NotFound, Redirection } from "alepha/react/router";
 import { $sitemap } from "alepha/react/sitemap";
 import { isHttpError, NotFoundError } from "alepha/server";
 
+import { BLOG_SLUGS, getBlogArticle } from "./components/blog/blogData.ts";
+import BlogIndex from "./components/blog/BlogIndex.tsx";
+import BlogPost from "./components/blog/BlogPost.tsx";
 import Changelog from "./components/Changelog.tsx";
 import Docs from "./components/Docs.tsx";
+import EcosystemHome from "./components/ecosystem/EcosystemHome.tsx";
 import Home from "./components/Home.tsx";
 import { DOCS_THEME_BOOT_SCRIPT } from "./components/layout/docsTheme.ts";
 import Layout from "./components/layout/Layout.tsx";
@@ -13,7 +17,7 @@ import BayHome from "./components/product/BayHome.tsx";
 import LoreHome from "./components/product/LoreHome.tsx";
 import type { DocProduct } from "./config/docs.ts";
 import { changelog, docs, docsHref, docsOf } from "./config/docs.ts";
-import { isLatestSite } from "./config/site.ts";
+import { siteCopy } from "./i18n/siteCopy.ts";
 
 /**
  * `<link rel="alternate">` to a doc set's `llms.txt`, the index an agent
@@ -34,31 +38,22 @@ declare module "alepha/react/router" {
 export class AppRouter {
   env = $env(
     z.object({
-      // `secret: false` because this is the site's address - without it the
-      // deploy pushes it to the worker as an encrypted secret, which is silly
-      // for a value printed in every page's `<head>`.
       PUBLIC_URL: z.text({ secret: false }).default("https://alepha.dev"),
     }),
   );
 
-  // The `llms.txt` files are written by `gen:llms` after the build, so no
-  // page knows about them; listing them here is how a crawler does.
   sitemap = $sitemap({
     hostname: this.env.PUBLIC_URL,
     urls: ["/llms.txt", "/bay/llms.txt", "/lore/llms.txt"],
   });
 
   head = $head(() => {
-    // This string is the one social unfurlers and search results show, so it
-    // is the tagline that has to agree with the README, the npm description
-    // and the repository description.
-    const ogTitle =
-      "Alepha | A full-stack TypeScript framework. One schema, everywhere.";
+    const ogTitle = siteCopy.meta.ecosystemTitle;
     const head: Head = {
+      htmlAttributes: { lang: "en" },
       title: "Alepha",
       titleSeparator: " | ",
-      description:
-        "Alepha is a full-stack TypeScript framework: a clean rewrite of server, ORM, auth, queues, and React SSR for Node, Bun, and Cloudflare. One schema, everywhere.",
+      description: siteCopy.meta.ecosystemDescription,
       image: `${this.env.PUBLIC_URL}/og-image.png`,
       siteName: "Alepha",
       locale: "en_US",
@@ -75,9 +70,6 @@ export class AppRouter {
       },
       script: [DOCS_THEME_BOOT_SCRIPT],
       link: [
-        // No `rel="icon"` here on purpose: ReactServerProvider detects
-        // `public/favicon.png` and emits the tag itself, into early head.
-        // Declaring it again put two of them in every page.
         {
           rel: "manifest",
           href: "/manifest.json",
@@ -86,18 +78,8 @@ export class AppRouter {
           rel: "apple-touch-icon",
           href: "/apple-touch-icon.png",
         },
-        // For agents that land on any page: the index they should read
-        // instead of the HTML. Bay and Lore pages add their own beside it.
         llmsLink(""),
       ],
-      // One `theme-color` per scheme, so the phone's address bar matches the
-      // page it is framing instead of guessing. Both values are `--color-bg`
-      // from `variables.css`; the dark one is also `background_color` /
-      // `theme_color` in `public/manifest.json`, which has no light variant to
-      // give it. Keep all three in step.
-      //
-      // These were a single `#1a1a2e` for a long time - a colour from a
-      // palette this site no longer uses, which appears in no stylesheet.
       meta: [
         {
           name: "theme-color",
@@ -109,9 +91,6 @@ export class AppRouter {
           content: "#010409",
           media: "(prefers-color-scheme: dark)",
         },
-        // The search results belong to the release: `main` is a working copy
-        // of the same pages, for projects that vendor Alepha.
-        ...(isLatestSite() ? [{ name: "robots", content: "noindex" }] : []),
       ],
     };
 
@@ -122,15 +101,44 @@ export class AppRouter {
     component: Layout,
     children: () => [
       this.home,
+      this.framework,
       this.lore,
       this.bay,
+      this.blog,
+      this.blogPost,
       this.changelog,
       this.m,
+      this.frameworkDocs,
       this.bayDocs,
       this.loreDocs,
       this.github404,
       this.notFound,
     ],
+  });
+
+  home = $page({
+    path: "/",
+    component: EcosystemHome,
+    label: "Home",
+    static: true,
+    head: () => ({
+      title: "Write, manage, and host your apps.",
+      description: siteCopy.meta.ecosystemDescription,
+    }),
+  });
+
+  framework = $page({
+    path: "/framework",
+    component: Home,
+    label: "Framework",
+    static: true,
+    head: () => ({
+      title:
+        "Framework | A full-stack TypeScript framework. One schema, everywhere.",
+      description:
+        "Alepha Framework is a full-stack TypeScript framework: server, ORM, auth, queues, and React SSR for Node, Bun, and Edge. One schema, everywhere.",
+      link: [llmsLink("")],
+    }),
   });
 
   lore = $page({
@@ -141,7 +149,7 @@ export class AppRouter {
     head: () => ({
       title: "Lore. Project management, for agents too.",
       description:
-        "An open-source project management app for teams and their AI agents. Quests, folios, feedback and app telemetry, readable and writable over MCP.",
+        "An open-source lifecycle app for teams and their AI agents. Quests, folios, rooms, and app telemetry, readable and writable over MCP.",
       link: [llmsLink("lore")],
     }),
   });
@@ -154,19 +162,45 @@ export class AppRouter {
     head: () => ({
       title: "Bay. Your own VPS, without the yak shaving.",
       description:
-        "A self-hosted application server for Alepha apps, with TLS, rollback and process isolation handled for you.",
+        "A self-hosted Go application server for apps and sandboxed AI jobs, with TLS, rollback, and verified backups handled for you.",
       link: [llmsLink("bay")],
     }),
   });
 
-  home = $page({
-    path: "/",
-    component: Home,
-    label: "Home",
+  blog = $page({
+    path: "/blog",
+    component: BlogIndex,
+    label: "Blog",
     static: true,
     head: () => ({
-      title: "A full-stack TypeScript framework. One schema, everywhere.",
+      title: siteCopy.meta.blogTitle,
+      description: siteCopy.meta.blogDescription,
     }),
+  });
+
+  blogPost = $page({
+    path: "/blog/:slug",
+    component: BlogPost,
+    schema: { params: z.object({ slug: z.text() }) },
+    static: {
+      entries: BLOG_SLUGS.map((slug) => ({
+        params: { slug },
+        label: slug,
+      })),
+    },
+    loader: async ({ params }) => {
+      const article = getBlogArticle(params.slug);
+      if (!article) throw new NotFoundError("Article not found");
+      return { slug: article.slug };
+    },
+    head: ({ slug }) => {
+      const article = getBlogArticle(slug);
+      return {
+        title: article?.title ?? siteCopy.meta.blogTitle,
+        description: article?.excerpt ?? siteCopy.meta.blogDescription,
+        type: "article",
+      };
+    },
   });
 
   changelog = $page({
@@ -176,22 +210,13 @@ export class AppRouter {
     static: true,
     head: () => ({
       title: "Changelog",
-      description: "All notable changes to Alepha are documented here.",
+      description: "All notable changes across the Alepha suite.",
     }),
   });
 
   /**
-   * The framework docs, and the ONLY one of the three whose URLs are frozen.
-   * Every page lives under `/docs/:slug` and every link to them, internal and
-   * external, would break if this moved (quest #1603). The guides were
-   * regrouped once before v1.0.0 (`server` split into `security`,
-   * `realtime`, `features` and `ai`) without redirects; from v1.0.0 a slug
-   * that changes needs one here.
-   *
-   * It also carries the redirects for the two doc sets that DID move: a slug
-   * beginning `bay-` or `lore-` was a Bay or Lore page under this route until
-   * this change, and those URLs are live. The check runs before the lookup
-   * because there is no longer a framework page by either name to find.
+   * Canonical framework documentation at `/docs/:slug`, preserving all existing
+   * external links and search rankings.
    */
   m = $page({
     sidebar: true,
@@ -222,6 +247,37 @@ export class AppRouter {
       return this.loadDoc("", params.slug);
     },
     head: (args) => this.docHead(args),
+    errorHandler: (error) => {
+      if (isHttpError(error, 404)) {
+        return <NotFound />;
+      }
+    },
+  });
+
+  /**
+   * `/framework/docs/:slug` alias of `/docs/:slug`, pointing its canonical tag
+   * at `/docs/:slug` so existing rankings stay consolidated on `/docs/:slug`.
+   */
+  frameworkDocs = $page({
+    sidebar: true,
+    path: "/framework/docs/:slug",
+    component: Docs,
+    schema: {
+      params: z.object({
+        slug: z.text(),
+      }),
+    },
+    static: {
+      entries: docsOf("").map((it) => ({
+        params: { slug: it.slug },
+        label: it.name,
+      })),
+    },
+    loader: async ({ params }) => this.loadDoc("", params.slug),
+    head: (args) => ({
+      ...this.docHead(args),
+      canonical: `${this.env.PUBLIC_URL}/docs/${args.slug}`,
+    }),
     errorHandler: (error) => {
       if (isHttpError(error, 404)) {
         return <NotFound />;
@@ -269,11 +325,6 @@ export class AppRouter {
     },
   });
 
-  /**
-   * ⚠️ Narrowed by product, not by slug alone. A slug is unique only within a
-   * doc set now, so `guides-introduction` exists three times and a search of
-   * the flat list would answer with whichever came first.
-   */
   protected async loadDoc(product: DocProduct, slug: string) {
     for (const doc of docs) {
       if (doc.product === product && doc.slug === slug) {
@@ -283,12 +334,6 @@ export class AppRouter {
     throw new NotFoundError("Document not found");
   }
 
-  /**
-   * ⚠️ The `.md` alternate is the page an agent should read. It is the same
-   * source `gen-llms.ts` copies to `dist/public`, served as `text/markdown`,
-   * so an agent that reached the HTML from a search finds its way to the
-   * markdown without knowing the site's URL scheme.
-   */
   protected docHead(args: {
     product: DocProduct;
     slug: string;
@@ -314,8 +359,6 @@ export class AppRouter {
 
     return {
       title,
-      // The page's first paragraph, from `gen-tree`: the same note its entry
-      // carries in `llms.txt`, and what a search result quotes.
       description: args.description || undefined,
       link,
       meta: keywords

@@ -20,16 +20,16 @@
   /* ---------------------------------------------------------------------------
      TYPOGRAPHY - Font Sizes (px)
      --------------------------------------------------------------------------- */
-  --text-xs: 10px;
-  --text-sm: 12px;
-  --text-base: 14px;
+  --docs-text-xs: 10px;
+  --docs-text-sm: 12px;
+  --docs-text-base: 14px;
   --text-md: 16px;
-  --text-lg: 18px;
-  --text-xl: 20px;
-  --text-2xl: 24px;
-  --text-3xl: 28px;
-  --text-4xl: 32px;
-  --text-5xl: 42px;
+  --docs-text-lg: 18px;
+  --docs-text-xl: 20px;
+  --docs-text-2xl: 24px;
+  --docs-text-3xl: 28px;
+  --docs-text-4xl: 32px;
+  --docs-text-5xl: 42px;
 
   /* ---------------------------------------------------------------------------
      TYPOGRAPHY - Font Weights
@@ -43,10 +43,10 @@
      TYPOGRAPHY - Line Heights
      --------------------------------------------------------------------------- */
   --leading-none: 1;
-  --leading-tight: 1.15;
-  --leading-snug: 1.4;
-  --leading-normal: 1.6;
-  --leading-relaxed: 1.8;
+  --docs-leading-tight: 1.15;
+  --docs-leading-snug: 1.4;
+  --docs-leading-normal: 1.6;
+  --docs-leading-relaxed: 1.8;
 
   /* ---------------------------------------------------------------------------
      SPACING SCALE (px)
@@ -68,21 +68,21 @@
      BORDER RADIUS
      --------------------------------------------------------------------------- */
   --radius-none: 0;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
+  --docs-radius-sm: 4px;
+  --docs-radius-md: 6px;
+  --docs-radius-lg: 8px;
+  --docs-radius-xl: 10px;
+  --docs-radius-2xl: 12px;
   --radius-full: 9999px;
 
   /* ---------------------------------------------------------------------------
      SHADOWS
      --------------------------------------------------------------------------- */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.25);
-  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.3);
-  --shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.35);
-  --shadow-glow: 0 0 20px var(--color-accent-glow);
+  --docs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --docs-shadow-md: 0 4px 8px rgba(0, 0, 0, 0.25);
+  --docs-shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.3);
+  --docs-shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-glow: 0 0 20px var(--color-brand-glow);
 
   /* ---------------------------------------------------------------------------
      Z-INDEX SCALE
@@ -105,8 +105,8 @@
   --duration-slow: 0.2s;
   --duration-slower: 0.3s;
   --ease-default: ease;
-  --ease-in-out: ease-in-out;
-  --ease-out: ease-out;
+  --docs-ease-in-out: ease-in-out;
+  --docs-ease-out: ease-out;
 
   /* ---------------------------------------------------------------------------
      DIALOG ANIMATIONS
@@ -140,7 +140,7 @@
   /* RGB values for rgba() usage */
   --color-bg-rgb: 1, 4, 9;
   --color-border-rgb: 48, 54, 61;
-  --color-accent-rgb: 194, 37, 92;
+  --color-brand-rgb: 194, 37, 92;
   --color-dot-grid: rgba(255, 255, 255, 0.15);
 
   /* Borders - improved contrast */
@@ -158,14 +158,31 @@
   --color-text-bright: #ffffff;
 
   /* Accent (Pink) - slightly brighter for better contrast */
-  --color-accent: #db2777;
-  --color-accent-dim: #be185d;
-  --color-accent-glow: rgba(219, 39, 119, 0.4);
-  --color-accent-bg: rgba(219, 39, 119, 0.15);
+  --color-brand: #db2777;
+  --color-brand-dim: #be185d;
+  --color-brand-glow: rgba(219, 39, 119, 0.4);
+  --color-brand-bg: rgba(219, 39, 119, 0.15);
+
+  /* Ecosystem product accents (Dark) */
+  --color-alepha: #34d399;
+  --color-alepha-bg: rgba(52, 211, 153, 0.14);
+  --color-alepha-glow: rgba(52, 211, 153, 0.32);
+
+  --color-framework: #db2777;
+  --color-framework-bg: rgba(219, 39, 119, 0.15);
+  --color-framework-glow: rgba(219, 39, 119, 0.35);
+
+  --color-lore: #a78bfa;
+  --color-lore-bg: rgba(167, 139, 250, 0.15);
+  --color-lore-glow: rgba(167, 139, 250, 0.35);
+
+  --color-bay: #38bdf8;
+  --color-bay-bg: rgba(56, 189, 248, 0.15);
+  --color-bay-glow: rgba(56, 189, 248, 0.35);
 
   /* Semantic - improved contrast */
-  --color-success: #4ade80;
-  --color-warning: #facc15;
+  --docs-color-success: #4ade80;
+  --docs-color-warning: #facc15;
   --color-error: #f87171;
   --color-info: #60a5fa;
 
@@ -204,7 +221,7 @@
   /* RGB values for rgba() usage */
   --color-bg-rgb: 255, 255, 255;
   --color-border-rgb: 201, 205, 210;
-  --color-accent-rgb: 194, 37, 92;
+  --color-brand-rgb: 194, 37, 92;
   --color-dot-grid: rgba(0, 0, 0, 0.15);
 
   /* Borders */
@@ -222,14 +239,31 @@
   --color-text-bright: #1f2328;
 
   /* Accent (Pink) */
-  --color-accent: #c2255c;
-  --color-accent-dim: #9a1c49;
-  --color-accent-glow: rgba(194, 37, 92, 0.3);
-  --color-accent-bg: rgba(194, 37, 92, 0.1);
+  --color-brand: #c2255c;
+  --color-brand-dim: #9a1c49;
+  --color-brand-glow: rgba(194, 37, 92, 0.3);
+  --color-brand-bg: rgba(194, 37, 92, 0.1);
+
+  /* Ecosystem product accents (Light) */
+  --color-alepha: #1f883d;
+  --color-alepha-bg: rgba(31, 136, 61, 0.1);
+  --color-alepha-glow: rgba(31, 136, 61, 0.22);
+
+  --color-framework: #c2255c;
+  --color-framework-bg: rgba(194, 37, 92, 0.1);
+  --color-framework-glow: rgba(194, 37, 92, 0.24);
+
+  --color-lore: #6e40c9;
+  --color-lore-bg: rgba(110, 64, 201, 0.1);
+  --color-lore-glow: rgba(110, 64, 201, 0.24);
+
+  --color-bay: #0550ae;
+  --color-bay-bg: rgba(5, 80, 174, 0.1);
+  --color-bay-glow: rgba(5, 80, 174, 0.24);
 
   /* Semantic */
-  --color-success: #1a7f37;
-  --color-warning: #9a6700;
+  --docs-color-success: #1a7f37;
+  --docs-color-warning: #9a6700;
   --color-error: #cf222e;
   --color-info: #0969da;
 
@@ -242,10 +276,10 @@
   --color-blue: #0969da;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
-  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.12);
-  --shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.15);
+  --docs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --docs-shadow-md: 0 4px 8px rgba(0, 0, 0, 0.1);
+  --docs-shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --docs-shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.15);
 
   /* Code */
   --code-bg: #f8f9fa;
@@ -259,4 +293,64 @@
   --code-number: #0550ae;
   --code-tag: #116329;
   --code-builtin: #953800;
+}
+
+/* =============================================================================
+   @alepha/ui tokens, drawn from this site's palette
+
+   The components read the shadcn-style names below; pointing them at the
+   site's own variables makes a `Button` or a `Badge` look native here and
+   follow `data-theme` with nothing else to switch. Both blocks are unlayered
+   and come after the UI stylesheet, so they win over its `:root` and `.dark`
+   defaults. The tokens not named here (the signal colours, charts, sidebar)
+   keep the UI's values, which already have a light and a dark set.
+   ============================================================================= */
+
+:root,
+[data-theme="dark"],
+[data-theme="light"] {
+  --background: var(--color-bg);
+  --surface: var(--color-bg);
+  --foreground: var(--color-text-bright);
+  --card: var(--color-bg-elevated);
+  --card-foreground: var(--color-text-bright);
+  --popover: var(--color-bg-elevated);
+  --popover-foreground: var(--color-text-bright);
+  --primary: var(--color-brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--color-bg-panel);
+  --secondary-foreground: var(--color-text-bright);
+  --muted: var(--color-bg-panel);
+  --muted-foreground: var(--color-text-muted);
+  --accent: var(--color-bg-panel);
+  --accent-foreground: var(--color-text-bright);
+  --border: var(--color-border);
+  --input: var(--color-border);
+  --ring: var(--color-border-focus);
+}
+
+/* A product's docs: its colour is the brand and the primary. Both are set
+   here, on the element, because `--primary: var(--color-brand)` above was
+   resolved on the root and does not follow a brand changed further down. */
+.docs-accent-lore {
+  --color-brand: var(--color-lore);
+  --color-brand-bg: var(--color-lore-bg);
+  --color-brand-dim: var(--color-lore);
+  --primary: var(--color-lore);
+}
+
+.docs-accent-bay {
+  --color-brand: var(--color-bay);
+  --color-brand-bg: var(--color-bay-bg);
+  --color-brand-dim: var(--color-bay);
+  --primary: var(--color-bay);
+}
+
+/* The dark theme's Lore and Bay colours are light: dark text reads on them. */
+[data-theme="dark"] .docs-accent-lore {
+  --primary-foreground: #0f0920;
+}
+
+[data-theme="dark"] .docs-accent-bay {
+  --primary-foreground: #031525;
 }

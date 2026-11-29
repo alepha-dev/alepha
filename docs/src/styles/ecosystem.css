@@ -1,0 +1,3944 @@
+/* =============================================================================
+   ECOSYSTEM IDENTITY STYLES
+   Aligned with the Framework page's restraint: plain headings, real artifacts,
+   zero uppercase eyebrow noise, zero card grids, and unnested 1px surfaces.
+   ============================================================================= */
+
+/* -----------------------------------------------------------------------------
+   PRODUCT SHADERS & PRODUCT PAGE UNCLIPPING
+   ----------------------------------------------------------------------------- */
+
+.product-shader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+/* Override the legacy single-screen clip so Lore and Bay show their footer */
+.product-page {
+  height: auto;
+  min-height: calc(100vh - 54px);
+  overflow: visible;
+}
+
+.product-page .hero-section {
+  min-height: calc(100vh - 54px);
+}
+
+/* -----------------------------------------------------------------------------
+   ECOSYSTEM HEADER
+   ----------------------------------------------------------------------------- */
+
+.eco-header {
+  height: 54px;
+  background: rgba(var(--color-bg-rgb), 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--color-border);
+  position: relative;
+  z-index: 40;
+}
+
+.eco-header-inner {
+  max-width: 1200px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.eco-brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  justify-self: start;
+}
+
+.eco-brand {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--color-text-bright);
+  justify-self: start;
+}
+
+.eco-brand-logo {
+  display: block;
+  margin: -3px 0;
+}
+
+.eco-brand-name {
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.02em;
+}
+
+.eco-nav {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+}
+
+.eco-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: var(--font-medium);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transition: color var(--duration-normal) var(--ease-default);
+}
+
+.eco-nav-link:hover,
+.eco-nav-link.is-active {
+  color: var(--color-text-bright);
+}
+
+.eco-nav-link.is-active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--nav-accent, var(--color-alepha));
+}
+
+.eco-header-right {
+  justify-self: end;
+}
+
+.eco-mobile-flat-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 var(--space-4);
+}
+
+.eco-mobile-flat-link {
+  padding: 10px 12px;
+  border-radius: var(--docs-radius-md);
+  font-size: 15px;
+  font-weight: var(--font-medium);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.eco-mobile-flat-link.is-active {
+  background: var(--color-surface-hover);
+  color: var(--color-text-bright);
+}
+
+@media (max-width: 860px) {
+  .eco-header-inner {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+.eco-nav-dot,
+.eco-product-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.eco-chevron {
+  transition: transform var(--duration-normal) var(--ease-default);
+  opacity: 0.75;
+}
+
+.eco-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.eco-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-alepha);
+  display: inline-block;
+}
+
+.eco-version-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* Flyout Menu */
+.eco-flyout {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: -12px;
+  width: 620px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--docs-radius-xl);
+  box-shadow: var(--docs-shadow-xl);
+  padding: var(--space-4);
+  display: grid;
+  grid-template-columns: 196px 1fr;
+  gap: var(--space-4);
+  animation: ecoFlyoutIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ecoFlyoutIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.eco-flyout-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-2);
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--color-border);
+}
+
+.eco-flyout-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.eco-flyout-overview {
+  margin-top: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+  color: var(--color-alepha);
+  text-decoration: none;
+}
+
+.eco-flyout-overview:hover {
+  text-decoration: underline;
+}
+
+.eco-flyout-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.eco-flyout-item {
+  padding: 10px 12px;
+  border-radius: var(--docs-radius-lg);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  transition:
+    background-color var(--duration-normal) var(--ease-default),
+    border-color var(--duration-normal) var(--ease-default);
+}
+
+.eco-flyout-item:hover {
+  background: var(--color-bg-panel);
+  border-color: var(--color-border);
+}
+
+.eco-flyout-main {
+  text-decoration: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.eco-flyout-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eco-flyout-name {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-flyout-desc {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+.eco-flyout-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.eco-flyout-sublink {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.eco-flyout-sublink:hover {
+  color: var(--color-text-bright);
+  text-decoration: underline;
+}
+
+.eco-flyout-sep {
+  color: var(--color-border-focus);
+  font-size: 11px;
+}
+
+/* Utilities */
+.eco-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eco-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--docs-radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color var(--duration-normal) var(--ease-default);
+}
+
+.eco-search-btn:hover {
+  border-color: var(--color-border-focus);
+  color: var(--color-text-bright);
+}
+
+.eco-search-kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+@media (max-width: 860px) {
+  .eco-nav {
+    display: none;
+  }
+}
+
+/* The header actions only a narrow screen needs: the docs sidebar and the menu. */
+.eco-mobile-only {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .eco-mobile-only {
+    display: inline-flex;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   SHARED PAGE & BUTTON CONTROLS
+   ----------------------------------------------------------------------------- */
+
+.eco-page .home-block {
+  scroll-margin-top: 92px;
+}
+
+.eco-page .home-section {
+  min-height: calc(100vh - 92px);
+  padding-top: clamp(32px, 3.8vw, 44px);
+  padding-bottom: clamp(32px, 3.8vw, 44px);
+}
+
+.eco-page .home-section .section-head {
+  margin-bottom: clamp(20px, 2.5vw, 28px);
+}
+
+/* Prevent un-wrapped grid tracks (such as `.admin-left` holding a long curl
+   command) from expanding past 100vw on 390px mobile viewports. */
+.eco-page .admin-layout > *,
+.eco-page .admin-left,
+.eco-page .admin-right {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .eco-structured-term {
+    overflow-x: auto;
+    font-size: 11px;
+  }
+  .eco-artifact-head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+}
+
+.eco-page .copy-command {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.eco-page .copy-command-text {
+  scrollbar-width: none;
+}
+
+.eco-page .copy-command-text::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .eco-page .copy-command {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .eco-page .copy-command-text {
+    font-size: 12.5px;
+  }
+}
+
+/* Calls to action: the UI `Button`, large, coloured by its own `--primary`. */
+.cta-button {
+  height: 44px;
+  padding-inline: 20px;
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+}
+
+.cta-brand {
+  --primary: var(--color-brand);
+  --primary-foreground: #ffffff;
+}
+
+.cta-framework {
+  --primary: var(--color-framework);
+  --primary-foreground: #ffffff;
+}
+
+.cta-lore {
+  --primary: var(--color-lore);
+  --primary-foreground: #ffffff;
+}
+
+[data-theme="dark"] .cta-lore {
+  --primary-foreground: #0f0920;
+}
+
+.cta-bay {
+  --primary: var(--color-bay);
+  --primary-foreground: #ffffff;
+}
+
+[data-theme="dark"] .cta-bay {
+  --primary-foreground: #031525;
+}
+
+.eco-spot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+/* -----------------------------------------------------------------------------
+   SCREEN 1: HERO (Restrained, One Idea, Pure Readability)
+   ----------------------------------------------------------------------------- */
+
+.eco-hero {
+  min-height: calc(100vh - 92px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: clamp(24px, 3.5vw, 44px) var(--space-4) clamp(40px, 4.8vw, 56px);
+  overflow: hidden;
+}
+
+.eco-hero-center {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-5);
+  max-width: 960px;
+}
+
+.eco-hero-mark {
+  width: clamp(104px, 11.5vw, 144px);
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.eco-alepha-svg {
+  overflow: visible;
+}
+
+.eco-leaf-group {
+  pointer-events: visiblePainted;
+}
+
+.eco-leaf-nudge {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eco-nudge-sweep {
+  transform-origin: 44px 214px;
+}
+
+.eco-nudge-crown {
+  transform-origin: 150px 108px;
+}
+
+.eco-nudge-right {
+  transform-origin: 216px 148px;
+}
+
+.eco-nudge-left {
+  transform-origin: 42px 178px;
+}
+
+.eco-leaf-left:hover .eco-nudge-left {
+  transform: rotate(-6deg) translate(-3px, -3px);
+}
+
+.eco-leaf-sweep:hover .eco-nudge-sweep {
+  transform: rotate(4.5deg) translate(3px, -2px);
+}
+
+.eco-leaf-crown:hover .eco-nudge-crown {
+  transform: rotate(3.8deg) translateY(-4px);
+}
+
+.eco-leaf-right:hover .eco-nudge-right {
+  transform: rotate(-4.5deg) translate(3px, 2px);
+}
+
+.eco-leaf-sweep {
+  transform-origin: 44px 214px;
+  animation:
+    eco-leaf-in-sweep 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both,
+    eco-leaf-sway-sweep 6.4s ease-in-out 1.3s infinite;
+}
+
+.eco-leaf-crown {
+  transform-origin: 150px 108px;
+  animation:
+    eco-leaf-in-crown 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both,
+    eco-leaf-sway-crown 7.2s ease-in-out 1.15s infinite;
+}
+
+.eco-leaf-right {
+  transform-origin: 216px 148px;
+  animation:
+    eco-leaf-in-right 0.98s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both,
+    eco-leaf-sway-right 6.8s ease-in-out 1.25s infinite;
+}
+
+.eco-leaf-left {
+  transform-origin: 42px 178px;
+  animation:
+    eco-leaf-in-left 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both,
+    eco-leaf-sway-left 5.6s ease-in-out 1.2s infinite;
+}
+
+.eco-leaf-vein {
+  animation: eco-leaf-shimmer 5.2s ease-in-out 1.2s infinite;
+}
+
+@keyframes eco-leaf-in-crown {
+  from {
+    opacity: 0;
+    transform: translate(18px, -74px) rotate(-14deg) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes eco-leaf-in-left {
+  from {
+    opacity: 0;
+    transform: translate(-80px, -26px) rotate(-22deg) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes eco-leaf-in-right {
+  from {
+    opacity: 0;
+    transform: translate(78px, 44px) rotate(20deg) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes eco-leaf-in-sweep {
+  from {
+    opacity: 0;
+    transform: translate(-84px, 54px) rotate(16deg) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes eco-leaf-sway-sweep {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(1.7deg);
+  }
+}
+
+@keyframes eco-leaf-sway-crown {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  50% {
+    transform: rotate(1.1deg) translateY(-1.5px);
+  }
+}
+
+@keyframes eco-leaf-sway-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-1.3deg);
+  }
+}
+
+@keyframes eco-leaf-sway-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-2.2deg);
+  }
+}
+
+@keyframes eco-leaf-shimmer {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-leaf-group,
+  .eco-leaf-vein {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.eco-prose-link {
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  transition:
+    color var(--duration-normal) var(--ease-default),
+    text-decoration-color var(--duration-normal) var(--ease-default);
+}
+
+.eco-prose-framework {
+  text-decoration-color: var(--color-framework);
+}
+.eco-prose-framework:hover {
+  color: var(--color-framework);
+}
+
+.eco-prose-lore {
+  text-decoration-color: var(--color-lore);
+}
+.eco-prose-lore:hover {
+  color: var(--color-lore);
+}
+
+.eco-prose-bay {
+  text-decoration-color: var(--color-bay);
+}
+.eco-prose-bay:hover {
+  color: var(--color-bay);
+}
+
+.eco-hero-cmd {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.eco-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.eco-primary-cta {
+  background: var(--color-alepha);
+  color: #ffffff;
+}
+[data-theme="dark"] .eco-primary-cta {
+  color: #03170d;
+}
+
+@media (max-width: 480px) {
+  .eco-hero-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  .eco-hero-actions > *,
+  .eco-hero-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   SCREEN 2: CLOSED-LOOP TRACE (Interactive Rail + Single Artifact Pane)
+   ----------------------------------------------------------------------------- */
+
+.eco-trace-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-8);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .eco-trace-layout {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: var(--space-10);
+  }
+}
+
+.eco-trace-rail-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.eco-trace-rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.eco-trace-item {
+  position: relative;
+}
+
+.eco-trace-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 28px;
+  bottom: -18px;
+  /* Exact center of the 10px dot: 1px border + 14px pad + 56px col1 + 12px gap + 3px margin + 4.5px */
+  left: 90.5px;
+  width: 1px;
+  background: var(--color-border);
+  pointer-events: none;
+}
+
+.eco-trace-btn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 56px 18px 1fr;
+  align-items: start;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  border-radius: var(--docs-radius-lg);
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-normal) var(--ease-default),
+    border-color var(--duration-normal) var(--ease-default);
+}
+
+.eco-trace-btn:hover {
+  background: var(--color-surface-hover);
+}
+
+.eco-trace-btn.is-active {
+  background: var(--color-bg-panel);
+  border-color: var(--color-border);
+}
+
+.eco-trace-time {
+  padding-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.eco-trace-dot {
+  position: relative;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  margin-left: 3px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--color-border-focus);
+  background: var(--color-bg);
+  transition: all var(--duration-normal) var(--ease-default);
+}
+
+.eco-trace-content {
+  min-width: 0;
+}
+
+.eco-trace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.eco-trace-product {
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-trace-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-cyan);
+}
+
+.eco-trace-body {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.eco-trace-return {
+  margin-left: 83px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 6px 10px;
+  border-radius: var(--docs-radius-md);
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color var(--duration-normal) var(--ease-default);
+}
+
+.eco-trace-return:hover {
+  color: var(--color-lore);
+}
+
+@media (max-width: 520px) {
+  .eco-trace-btn {
+    grid-template-columns: 18px 1fr;
+  }
+  .eco-trace-time {
+    display: none;
+  }
+  .eco-trace-item:not(:last-child)::after {
+    /* 1px border + 14px pad + 3px margin + 4.5px */
+    left: 22.5px;
+  }
+  .eco-trace-return {
+    margin-left: 15px;
+  }
+}
+
+/* Shared Single-Border Artifact Pane */
+.eco-artifact-pane {
+  border: 1px solid var(--color-border);
+  border-radius: var(--docs-radius-lg);
+  background: var(--code-bg);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.eco-artifact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 9px 16px;
+  background: var(--code-header-bg);
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.eco-artifact-filename {
+  color: var(--color-text);
+}
+
+.eco-artifact-Jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-cyan);
+  text-decoration: none;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: var(--font-medium);
+}
+
+.eco-artifact-Jump:hover {
+  text-decoration: underline;
+}
+
+.eco-compiled-code .code-block {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.eco-compiled-code .code-block-header {
+  display: none;
+}
+
+.eco-compiled-code .code-block pre code,
+.eco-compiled-code .code-block-enhanced.has-line-numbers pre code {
+  font-size: 12px;
+  line-height: 1.52;
+}
+
+/* Tokenized Terminal & Structured JSON Output (High Contrast) */
+.eco-structured-term {
+  padding: var(--space-5);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.68;
+  color: var(--code-text);
+  overflow-x: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.eco-json-line {
+  white-space: pre;
+}
+
+.eco-term-cmd-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.eco-tok-prompt {
+  color: var(--color-alepha);
+  font-weight: var(--font-semibold);
+}
+
+.eco-tok-bright {
+  color: var(--color-text-bright);
+  font-weight: var(--font-medium);
+}
+
+.eco-tok-cyan {
+  color: var(--color-cyan);
+}
+
+.eco-tok-ok {
+  color: var(--docs-color-success);
+}
+
+.eco-tok-num {
+  color: var(--code-number);
+}
+
+.eco-tok-muted {
+  color: var(--color-text-muted);
+}
+
+.eco-term-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 440px;
+}
+
+.eco-term-row {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr 1fr 1.15fr;
+  gap: var(--space-3);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-surface-subtle);
+  white-space: nowrap;
+}
+
+.eco-term-head-row {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  border-bottom-color: var(--color-border);
+  padding-bottom: 6px;
+}
+
+.eco-term-meta-line {
+  padding-top: var(--space-2);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* Lore Room Trace inside Loop */
+.eco-lore-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.eco-lore-event {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.eco-lore-event code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-cyan);
+}
+
+.eco-lore-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--docs-radius-sm);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.eco-lore-badge-err {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.eco-lore-badge-lore {
+  border-color: var(--color-lore);
+  color: var(--color-lore);
+  background: var(--color-lore-bg);
+}
+
+.eco-lore-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--color-text);
+}
+
+/* -----------------------------------------------------------------------------
+   SCREEN 3: LORE SPOTLIGHT (Companion + Real Zoomable Screen)
+   ----------------------------------------------------------------------------- */
+
+.eco-lore-thumb:hover {
+  border-color: var(--color-lore);
+}
+
+.eco-lore-thumb:hover .admin-thumb-zoom {
+  border-color: var(--color-lore);
+  color: var(--color-lore);
+}
+
+.eco-fairy-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  width: 100%;
+}
+
+.eco-fairy-canvas {
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+}
+
+.eco-fairy-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.eco-fairy-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.eco-fairy-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.eco-mood-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all var(--duration-normal) var(--ease-default);
+}
+
+.eco-mood-pill:hover {
+  color: var(--color-text-bright);
+  border-color: var(--color-lore);
+}
+
+.eco-mood-pill.is-active {
+  background: var(--color-lore-bg);
+  border-color: var(--color-lore);
+  color: var(--color-lore);
+  font-weight: var(--font-semibold);
+}
+
+@media (max-width: 520px) {
+  .eco-fairy-stage {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   SCREEN 4: FRAMEWORK SPOTLIGHT
+   ----------------------------------------------------------------------------- */
+
+#pillar-framework .code-block-enhanced.has-line-numbers pre code {
+  padding: 12px 16px 12px 0;
+}
+
+#pillar-framework .code-line {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.eco-fw-agent-body {
+  justify-content: flex-start;
+  gap: var(--space-4);
+}
+
+.eco-fw-agent-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text);
+}
+
+.eco-fw-agent-file {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  margin-bottom: 2px;
+}
+
+.eco-fw-agent-line code {
+  color: var(--color-cyan);
+}
+
+.eco-fw-divider {
+  height: 1px;
+  background: var(--color-border);
+}
+
+.eco-fw-verify-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: 16px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text-bright);
+}
+
+.eco-fw-footer {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.eco-fw-note {
+  margin: 0;
+  max-width: 560px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+/* -----------------------------------------------------------------------------
+   SCREEN 5: BAY SPOTLIGHT
+   ----------------------------------------------------------------------------- */
+
+.eco-bay-cmd {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* -----------------------------------------------------------------------------
+   SCREEN 6: SHIPPED & JOURNAL LEDGER (Unnested, Clean Dividers)
+   ----------------------------------------------------------------------------- */
+
+.eco-pulse-ledger {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-10);
+  align-items: start;
+}
+
+@media (min-width: 980px) {
+  .eco-pulse-ledger {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: var(--space-12);
+  }
+}
+
+.eco-pulse-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.eco-pulse-col-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.eco-pulse-col-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-release-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.eco-release-ver {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: var(--font-bold);
+  color: var(--color-text-bright);
+}
+
+.eco-release-meta {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-area-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.eco-area-meter {
+  height: 7px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  background: var(--color-border);
+}
+
+.eco-area-meter span {
+  display: block;
+  height: 100%;
+}
+
+.eco-area-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.eco-area-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eco-area-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  display: inline-block;
+}
+
+.eco-release-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.eco-release-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13.5px;
+}
+
+.eco-release-scope {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-alepha);
+  background: var(--color-alepha-bg);
+  padding: 2px 7px;
+  border-radius: var(--docs-radius-sm);
+  flex-shrink: 0;
+}
+
+.eco-release-msg {
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+/* Journal Entries */
+.eco-journal-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.eco-journal-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-decoration: none;
+}
+
+.eco-journal-entry:first-child {
+  padding-top: 2px;
+}
+
+.eco-post-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-journal-title {
+  font-size: 16px;
+  font-weight: var(--font-semibold);
+  line-height: 1.4;
+  color: var(--color-text-bright);
+  transition: color var(--duration-normal) var(--ease-default);
+}
+
+.eco-journal-entry:hover .eco-journal-title {
+  color: var(--color-alepha);
+}
+
+.eco-journal-excerpt {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+/* Open Source Closing */
+
+/* -----------------------------------------------------------------------------
+   PRODUCT PAGES (/lore, /bay): EMBLEM, SHOWCASE, LEDGERS, DUAL SHOTS
+   ----------------------------------------------------------------------------- */
+
+.eco-lore-emblem {
+  width: 112px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.eco-lore-emblem-canvas {
+  width: 112px;
+  height: 112px;
+}
+
+/* A product page's hero emblem, the size of the framework page's. */
+.eco-product-emblem,
+.eco-product-emblem .eco-lore-emblem-canvas {
+  width: clamp(150px, 18vw, 220px);
+  height: clamp(150px, 18vw, 220px);
+}
+
+.eco-product-emblem .eco-emblem {
+  width: 100%;
+  height: 100%;
+}
+
+.eco-showcase-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 960px;
+  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.eco-console-wrap {
+  max-width: 780px;
+}
+
+.eco-console-wrap .eco-artifact-pane {
+  width: 100%;
+}
+
+.eco-showcase-frame {
+  width: 100%;
+  max-width: 860px;
+}
+
+.eco-ledger {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+  width: 100%;
+}
+
+.eco-ledger-boxed {
+  margin-top: 0;
+}
+
+.eco-ledger-row {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.eco-ledger-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.eco-ledger-term {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-ledger-lore {
+  color: var(--color-lore);
+}
+
+.eco-ledger-bay {
+  color: var(--color-bay);
+}
+
+.eco-ledger-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-cyan);
+}
+
+.eco-ledger-detail {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.eco-dual-shots {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-6);
+  width: 100%;
+}
+
+@media (min-width: 860px) {
+  .eco-dual-shots {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-8);
+  }
+}
+
+.eco-shot-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.eco-shot-frame {
+  border: 1px solid var(--color-border);
+  border-radius: var(--docs-radius-lg);
+  overflow: hidden;
+  background: var(--color-bg-panel);
+}
+
+.eco-shot-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.eco-shot-cap strong {
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+/* -----------------------------------------------------------------------------
+   FULL-BLEED APPLE-STYLE HOME SLABS (alepha.dev)
+   ----------------------------------------------------------------------------- */
+
+/* The alepha.dev hero: the leaf, one sentence, and air. Its own class names:
+   `.eco-hero` is the Lore and Bay page heroes. */
+.eco-suite-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  /* The whole first screen, under the 54px header. */
+  min-height: calc(100svh - 54px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(72px, 12vh, 140px) var(--space-5);
+  text-align: center;
+  background: var(--color-bg);
+}
+
+.eco-suite-hero-glow {
+  position: absolute;
+  inset: -20% -10% auto;
+  height: 90%;
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--color-alepha) 16%, transparent),
+    transparent
+  );
+  filter: blur(40px);
+  opacity: 0.9;
+}
+
+/* The lockup: the leaf on the left, as tall as the name and the line beside
+   it, both set flush left. A phone stacks it and centres it. */
+.eco-suite-hero-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(20px, 3vw, 32px);
+}
+
+.eco-suite-hero-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+@media (min-width: 760px) {
+  .eco-suite-hero-lockup {
+    flex-direction: row;
+    align-items: center;
+    gap: clamp(28px, 3.5vw, 48px);
+    text-align: left;
+  }
+
+  .eco-suite-hero-words {
+    align-items: flex-start;
+  }
+}
+
+.eco-suite-hero-logo {
+  width: clamp(110px, 13vw, 180px);
+  height: auto;
+  flex-shrink: 0;
+  animation: eco-suite-hero-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The wordmark: inscriptional capitals, widely spaced, every letter in the
+   leaf logo's two tones: a bright leaf over the dark teal body, split along
+   the curve of a leaf's edge as the leaf crosses the A. One gradient per letter (each
+   span paints its own box), never one across the word. The same colours in
+   both themes, like the logo itself. */
+.eco-suite-hero-title {
+  margin: 0;
+  font-family: "Marcellus", "Optima", "Candara", serif;
+  font-size: clamp(56px, 8.5vw, 112px);
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #2d913b;
+  /* A thin border round each letter, darker than any green of the logo. A
+     `text-shadow` would paint over text-clipped colour, so the border is four
+     one-pixel drop shadows on the whole word instead, then a soft lift. */
+  filter: drop-shadow(1px 0 0 #0e2b22) drop-shadow(-1px 0 0 #0e2b22)
+    drop-shadow(0 1px 0 #0e2b22) drop-shadow(0 -1px 0 #0e2b22)
+    drop-shadow(0 4px 10px rgba(14, 43, 34, 0.25));
+  animation: eco-suite-hero-rise 0.9s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.eco-suite-hero-title span {
+  /* The leaf, over the teal body of the letter: the split is the edge of an
+     ellipse anchored at the top-left corner, so it bows out like the edge of
+     a leaf rather than running straight. A fainter arc inside it is the vein. */
+  background-image:
+    radial-gradient(
+      125% 95% at 0% 0%,
+      transparent 0 52%,
+      rgba(214, 255, 196, 0.35) 53%,
+      transparent 55%
+    ),
+    radial-gradient(
+      125% 95% at 0% 0%,
+      #6fd35a 0%,
+      #49b63b 45%,
+      #2d913b 70%,
+      transparent 70.5%
+    ),
+    linear-gradient(160deg, #2d6f4d 0%, #1d524a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-theme="dark"] .eco-suite-hero-title {
+  filter: drop-shadow(1px 0 0 #0e2b22) drop-shadow(-1px 0 0 #0e2b22)
+    drop-shadow(0 1px 0 #0e2b22) drop-shadow(0 -1px 0 #0e2b22)
+    drop-shadow(0 0 28px rgba(73, 182, 59, 0.22));
+}
+
+.eco-suite-hero-lead {
+  margin: clamp(12px, 1.6vw, 18px) 0 0;
+  /* Starts under the A of the name: the wordmark's left bearing. */
+  padding-left: 0.2em;
+  max-width: 62ch;
+  font-size: clamp(13px, 1.3vw, 16px);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1.6;
+  text-transform: uppercase;
+  color: var(--color-text);
+  animation: eco-suite-hero-rise 0.9s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes eco-suite-hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-suite-hero-logo,
+  .eco-suite-hero-title,
+  .eco-suite-hero-lead {
+    animation: none;
+  }
+}
+
+/* Each product is its own block: rounded, inset by a 12px gutter, on the page
+   background, so the hero above and the products never read as one surface. */
+.eco-apple-page {
+  width: 100%;
+  background: var(--color-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px 12px;
+}
+
+.eco-apple-slab {
+  position: relative;
+  width: 100%;
+  border-radius: 28px;
+  background: #f5f5f7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .eco-apple-slab {
+  background: #0d1117;
+}
+
+.eco-apple-slab-hero {
+  min-height: clamp(540px, 74vh, 720px);
+  padding: clamp(52px, 6.5vw, 84px) clamp(24px, 4vw, 64px)
+    clamp(36px, 4.5vw, 56px);
+  gap: clamp(24px, 3vw, 40px);
+}
+
+.eco-apple-framework {
+  background: radial-gradient(
+    ellipse 70% 60% at 50% 82%,
+    rgba(194, 37, 92, 0.08),
+    #f5f5f7 72%
+  );
+}
+
+[data-theme="dark"] .eco-apple-framework {
+  background: radial-gradient(
+    ellipse 65% 58% at 50% 82%,
+    rgba(219, 39, 119, 0.14),
+    #0d1117 70%
+  );
+}
+
+.eco-apple-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 820px) {
+  .eco-apple-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.eco-apple-slab-half {
+  min-height: clamp(480px, 62vh, 610px);
+  padding: clamp(44px, 5vw, 68px) clamp(24px, 3vw, 48px) clamp(32px, 4vw, 52px);
+  gap: clamp(20px, 2.5vw, 32px);
+}
+
+.eco-apple-lore {
+  background: radial-gradient(
+    ellipse 70% 60% at 50% 80%,
+    rgba(110, 64, 201, 0.08),
+    #f5f5f7 72%
+  );
+}
+
+[data-theme="dark"] .eco-apple-lore {
+  background: radial-gradient(
+    ellipse 65% 58% at 50% 80%,
+    rgba(167, 139, 250, 0.14),
+    #0d1117 72%
+  );
+}
+
+.eco-apple-bay {
+  background: radial-gradient(
+    ellipse 70% 60% at 50% 80%,
+    rgba(5, 80, 174, 0.08),
+    #f5f5f7 72%
+  );
+}
+
+[data-theme="dark"] .eco-apple-bay {
+  background: radial-gradient(
+    ellipse 65% 58% at 50% 80%,
+    rgba(56, 189, 248, 0.14),
+    #0d1117 72%
+  );
+}
+
+.eco-apple-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 680px;
+}
+
+.eco-apple-title {
+  margin: 0;
+  font-size: clamp(36px, 3.8vw, 50px);
+  font-weight: var(--font-bold);
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  color: var(--color-text-bright);
+}
+
+.eco-apple-title-hero {
+  font-size: clamp(44px, 5.2vw, 64px);
+}
+
+.eco-apple-sub {
+  margin: 0;
+  font-size: clamp(17px, 1.7vw, 21px);
+  font-weight: var(--font-normal);
+  line-height: 1.4;
+  color: var(--color-text-bright);
+  max-width: 520px;
+}
+
+.eco-apple-sub-hero {
+  font-size: clamp(20px, 2.2vw, 26px);
+  max-width: 620px;
+}
+
+.eco-apple-body {
+  margin: 2px 0 0;
+  font-size: clamp(14.5px, 1.25vw, 16px);
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  max-width: 560px;
+}
+
+.eco-apple-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.eco-apple-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: var(--font-medium);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.eco-apple-pill:hover {
+  opacity: 0.9;
+}
+
+.eco-apple-pill-framework {
+  background: var(--color-framework);
+  color: #ffffff;
+}
+
+.eco-apple-pill-lore {
+  background: var(--color-lore);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .eco-apple-pill-lore {
+  color: #0f0920;
+}
+
+.eco-apple-pill-bay {
+  background: var(--color-bay);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .eco-apple-pill-bay {
+  color: #031525;
+}
+
+.eco-apple-pill-ghost {
+  background: transparent;
+  border-color: var(--color-border-focus);
+  color: var(--color-text-bright);
+}
+
+.eco-apple-pill-ghost:hover {
+  opacity: 1;
+  background: var(--color-surface-hover);
+  border-color: var(--color-text-bright);
+}
+
+.eco-apple-stage {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.eco-apple-stage-hero {
+  min-height: 264px;
+}
+
+.eco-apple-fairy {
+  width: 210px;
+  height: 210px;
+}
+
+.eco-apple-ribbon {
+  padding: 18px 28px;
+  border-radius: 20px;
+  background: #f5f5f7;
+}
+
+.eco-apple-ribbon:hover {
+  background: #ececf0;
+}
+
+[data-theme="dark"] .eco-apple-ribbon:hover {
+  background: #121821;
+}
+
+[data-theme="dark"] .eco-apple-ribbon {
+  background: #0d1117;
+}
+
+/* -----------------------------------------------------------------------------
+
+.eco-bento-wide-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+
+/* Luminous monochrome animated SVG emblems (Framework & Bay, matching LoreFairy) */
+.eco-emblem {
+  display: block;
+  overflow: visible;
+  --emblem-stroke: #1f2328;
+  --emblem-fill: #1f2328;
+  --emblem-node: #1f2328;
+  --emblem-aura: #1f2328;
+  --emblem-aura-opacity: 0.1;
+  /* Surface tones, lightest to darkest: the light falls from the upper left. */
+  --emblem-t1: #ffffff;
+  --emblem-t2: #e6e9ed;
+  --emblem-t3: #bcc2ca;
+  --emblem-t4: #868e98;
+  --emblem-glint: #ffffff;
+  --emblem-shadow: rgba(31, 35, 40, 0.3);
+  --emblem-accent: var(--color-framework);
+}
+
+.eco-emblem-bay {
+  --emblem-accent: var(--color-bay);
+}
+
+[data-theme="dark"] .eco-emblem {
+  --emblem-stroke: #e6edf3;
+  --emblem-fill: #e6edf3;
+  --emblem-node: #ffffff;
+  --emblem-aura: #ffffff;
+  --emblem-aura-opacity: 0.14;
+  --emblem-t1: #d0d7de;
+  --emblem-t2: #8b949e;
+  --emblem-t3: #4b535d;
+  --emblem-t4: #22272e;
+  --emblem-glint: #ffffff;
+  --emblem-shadow: rgba(0, 0, 0, 0.7);
+}
+
+/* Framework cube pile animations */
+.emblem-cube-crown {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: emblem-cube-hover 4.8s ease-in-out infinite;
+}
+
+.emblem-cube-sat {
+  animation: emblem-cube-hover 5.6s ease-in-out 1.2s infinite;
+}
+
+.eco-emblem-framework:hover .emblem-cube-crown {
+  transform: translateY(-5px);
+}
+
+/* Bay crystal fleet gentle swell animations */
+.emblem-ship-lead {
+  transform-origin: 100px 140px;
+  animation: emblem-ship-rock 5.4s ease-in-out infinite;
+}
+
+.emblem-ship-left {
+  transform-origin: 41px 130px;
+  animation: emblem-ship-rock-alt 6.2s ease-in-out 1.4s infinite;
+}
+
+.emblem-ship-right {
+  transform-origin: 175px 132px;
+  animation: emblem-ship-rock-alt 5.8s ease-in-out 0.7s infinite;
+}
+
+.emblem-bay-waves {
+  animation: emblem-wave-drift 6.4s ease-in-out infinite;
+}
+
+.emblem-core {
+  animation: emblem-breathe 4.4s ease-in-out infinite;
+}
+
+/* Lore-style drifting dust motes */
+.emblem-mote-a {
+  animation: emblem-mote-twinkle 4.2s ease-in-out infinite;
+}
+
+.emblem-mote-b {
+  animation: emblem-mote-twinkle 5.1s ease-in-out 1.3s infinite;
+}
+
+.emblem-mote-c {
+  animation: emblem-mote-twinkle 4.7s ease-in-out 2.4s infinite;
+}
+
+@keyframes emblem-cube-hover {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4.5px);
+  }
+}
+
+@keyframes emblem-ship-rock {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(1.2deg);
+  }
+}
+
+@keyframes emblem-ship-rock-alt {
+  0%,
+  100% {
+    transform: translateY(0) rotate(1deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-1deg);
+  }
+}
+
+@keyframes emblem-wave-drift {
+  0%,
+  100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes emblem-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes emblem-mote-twinkle {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emblem-cube-crown,
+  .emblem-cube-sat,
+  .emblem-ship-lead,
+  .emblem-ship-left,
+  .emblem-ship-right,
+  .emblem-bay-waves,
+  .emblem-core,
+  .emblem-mote-a,
+  .emblem-mote-b,
+  .emblem-mote-c {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.eco-bento-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  margin-top: 8px;
+}
+
+.eco-bento-link-framework {
+  color: var(--color-framework);
+}
+.eco-bento-link-lore {
+  color: var(--color-lore);
+}
+.eco-bento-link-bay {
+  color: var(--color-bay);
+}
+
+.eco-bento-code {
+  background: var(--code-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 22px 24px;
+  overflow-x: auto;
+}
+
+.eco-bento-code pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--code-text);
+}
+
+.eco-b-kw {
+  color: var(--color-purple);
+}
+.eco-b-type {
+  color: var(--color-cyan);
+}
+.eco-b-fn {
+  color: var(--color-framework);
+}
+.eco-b-str {
+  color: var(--color-alepha);
+}
+
+.eco-bento-half {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(24px, 3vw, 34px) clamp(24px, 3vw, 40px);
+  gap: 18px;
+}
+
+.eco-bento-half-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.eco-bento-half .eco-bento-links {
+  justify-content: center;
+}
+
+.eco-bento-stage {
+  height: 136px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.eco-bento-fairy {
+  width: 128px;
+  height: 128px;
+}
+
+.eco-bento-bay-mini {
+  width: 100%;
+  max-width: 360px;
+  background: var(--code-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.eco-bento-bay-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Product Context Sub-Bar (Apple-style Overview · Documentation) */
+/* Below 50, the layer `@alepha/ui` opens its menus, sheets and dialogs on. */
+.eco-header-shell {
+  width: 100%;
+  position: relative;
+  z-index: 40;
+}
+
+.eco-subbar {
+  height: 38px;
+  background: var(--color-bg-elevated);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.eco-subbar-inner {
+  max-width: 1200px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.eco-subbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-subbar-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.eco-subbar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: var(--font-medium);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.eco-subbar-link:hover,
+.eco-subbar-link.is-active {
+  color: var(--color-text-bright);
+}
+
+.eco-subbar-link.is-active {
+  font-weight: var(--font-semibold);
+}
+
+@media (max-width: 520px) {
+  .eco-subbar-extra {
+    display: none;
+  }
+}
+
+/* Quiet Weekly Ribbon below Home Bento */
+.eco-whatsnew-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 24px;
+  border-radius: 16px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.eco-whatsnew-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  min-width: 0;
+  transition: color 0.15s ease;
+}
+
+.eco-whatsnew-link:hover {
+  color: var(--color-text-bright);
+}
+
+.eco-whatsnew-ver {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-whatsnew-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-alepha);
+  flex-shrink: 0;
+}
+
+.eco-whatsnew-title {
+  color: var(--color-text-bright);
+  font-weight: var(--font-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* -----------------------------------------------------------------------------
+   BLOG INDEX, ARTICLES, CHARTS & ANIMATED COMICS
+   ----------------------------------------------------------------------------- */
+
+/* `.terminal-page` hides its horizontal overflow, which makes it a scroll
+   container and stops anything inside from sticking to the window. Clipping
+   keeps the guard and lets the year labels and the section rail stick. */
+.eco-blog-shell {
+  overflow-x: clip;
+}
+
+.eco-blog-page {
+  padding: clamp(40px, 6vw, 72px) var(--space-5) clamp(64px, 8vw, 104px);
+}
+
+.eco-blog-wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.eco-blog-masthead {
+  margin: 0 0 clamp(24px, 3.5vw, 40px);
+  font-size: clamp(64px, 10vw, 112px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 0.9;
+  color: var(--color-text-bright);
+}
+
+/* Latest post beside the articles list */
+.eco-blog-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 48px);
+}
+
+@media (min-width: 900px) {
+  .eco-blog-top:not(.is-single) {
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  }
+}
+
+.eco-blog-latest {
+  --latest-ink: #03150d;
+  display: flex;
+  flex-direction: column;
+  min-height: 374px;
+  padding: clamp(24px, 3.4vw, 40px);
+  border-radius: 20px;
+  background: var(--color-alepha);
+  color: var(--latest-ink);
+  text-decoration: none;
+}
+
+[data-theme="light"] .eco-blog-latest {
+  --latest-ink: #ffffff;
+}
+
+.eco-blog-latest-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.eco-blog-latest-flag {
+  padding: 3px 7px;
+  border-radius: var(--docs-radius-sm);
+  background: var(--latest-ink);
+  color: var(--color-alepha);
+}
+
+.eco-blog-latest-sample {
+  padding: 2px 7px;
+  border-radius: var(--docs-radius-sm);
+  border: 1px solid currentColor;
+}
+
+.eco-blog-latest-title {
+  margin: auto 0 0;
+  padding-top: 40px;
+  font-weight: 800;
+  color: var(--latest-ink);
+}
+
+.eco-blog-latest-title.is-poster {
+  font-size: clamp(60px, 9.5vw, 112px);
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+}
+
+.eco-blog-latest-title.is-headline {
+  font-size: clamp(30px, 4.2vw, 50px);
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.eco-blog-latest-excerpt {
+  margin: 22px 0 0;
+  max-width: 600px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.eco-blog-latest-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 28px;
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+}
+
+.eco-blog-latest-foot svg {
+  transition: transform 0.25s ease;
+}
+
+.eco-blog-latest:hover .eco-blog-latest-foot svg {
+  transform: translateX(6px);
+}
+
+.eco-blog-side-label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  padding: 4px 0 12px;
+  border-bottom: 2px solid var(--color-text-bright);
+  color: var(--color-text-bright);
+}
+
+.eco-blog-side-list,
+.eco-blog-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eco-blog-side-list li {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.eco-blog-side-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 0 20px;
+  text-decoration: none;
+}
+
+.eco-blog-side-link strong {
+  font-size: clamp(20px, 2.1vw, 24px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  color: var(--color-text-bright);
+  transition: color 0.15s ease;
+}
+
+.eco-blog-side-link span {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-side-link:hover strong,
+.eco-blog-row:hover h3,
+.eco-post-pager-link:hover strong {
+  color: var(--color-alepha);
+}
+
+/* Filter bar */
+.eco-blog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: clamp(40px, 6vw, 80px);
+  padding-bottom: 16px;
+}
+
+.eco-blog-search {
+  flex: 0 1 320px;
+}
+
+.eco-blog-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-empty {
+  margin: 0;
+  padding: 40px 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+/* Posts by year */
+.eco-blog-year {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.eco-blog-year-label {
+  margin: 0;
+  padding: 22px 0 0;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: var(--color-text-bright);
+}
+
+.eco-blog-rows li {
+  border-top: 1px solid var(--color-border);
+}
+
+.eco-blog-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 24px 0 26px;
+  text-decoration: none;
+}
+
+.eco-blog-row-date,
+.eco-post-back {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-row-date {
+  padding-top: 5px;
+  letter-spacing: 0.14em;
+}
+
+.eco-blog-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.eco-blog-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.eco-blog-row-head h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--color-text-bright);
+  transition: color 0.15s ease;
+}
+
+.eco-blog-row-main p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-row-meta {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 760px) {
+  .eco-blog-year {
+    grid-template-columns: 152px minmax(0, 1fr);
+  }
+
+  .eco-blog-year-label {
+    position: sticky;
+    top: calc(var(--header-height) + 32px);
+    align-self: start;
+    padding-bottom: 22px;
+  }
+
+  .eco-blog-row {
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* One post: a title block, then the text beside its section rail */
+.eco-post-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  height: 2px;
+  background: var(--color-alepha);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+/* The post's header folded into a bar under the site header (desktop). */
+.eco-post-bar {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .eco-post-bar {
+    display: block;
+    position: fixed;
+    top: 54px;
+    left: 0;
+    right: 0;
+    z-index: 39;
+    height: 48px;
+    background: rgba(var(--color-bg-rgb), 0.86);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--color-border);
+    opacity: 0;
+    transform: translateY(-100%);
+    pointer-events: none;
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.2s ease;
+  }
+
+  .eco-post-bar.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-post-bar {
+    transition: opacity 0.2s ease;
+    transform: none;
+  }
+}
+
+.eco-post-bar-inner {
+  max-width: calc(1120px + 2 * var(--space-5));
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.eco-post-bar-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.eco-post-bar-back:hover {
+  color: var(--color-text-bright);
+}
+
+.eco-post-bar-title {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.eco-post-bar-title strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-bright);
+}
+
+.eco-post-bar-title span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-post-bar-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--color-text-bright);
+}
+
+.eco-post-bar-author img {
+  width: 22px;
+  height: 22px;
+}
+
+.eco-post-head {
+  padding: clamp(36px, 5vw, 64px) var(--space-5) clamp(28px, 4vw, 44px);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.eco-post-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.22em;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.eco-post-back:hover {
+  color: var(--color-text-bright);
+}
+
+.eco-post-title {
+  margin: 22px 0 0;
+  font-weight: 800;
+  color: var(--color-text-bright);
+}
+
+.eco-post-title.is-poster {
+  font-size: clamp(64px, 12vw, 136px);
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+}
+
+.eco-post-title.is-headline {
+  max-width: 980px;
+  font-size: clamp(34px, 5.4vw, 68px);
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.eco-post-subtitle {
+  margin: 22px 0 0;
+  max-width: 720px;
+  font-size: clamp(17px, 2vw, 20px);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.eco-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 28px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.eco-post-grid {
+  max-width: calc(1120px + 2 * var(--space-5));
+  padding: clamp(32px, 4.5vw, 56px) var(--space-5) clamp(64px, 8vw, 96px);
+}
+
+/* The outline sticks below the site header and the post bar (54 + 48px). */
+.eco-post-grid nav .sticky {
+  top: 126px;
+}
+
+.eco-post-main {
+  max-width: 736px;
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.eco-post-pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--color-border);
+}
+
+.eco-post-pager-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.eco-post-pager-link.is-next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.eco-post-pager-link span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.eco-post-pager-link strong {
+  font-size: 17px;
+  font-weight: var(--font-semibold);
+  line-height: 1.3;
+  color: var(--color-text-bright);
+  transition: color 0.15s ease;
+}
+
+.eco-blog-star {
+  margin-top: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 32px 24px;
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  background:
+    radial-gradient(
+      ellipse 60% 90% at 50% 0%,
+      color-mix(in srgb, var(--color-brand) 14%, transparent),
+      transparent 70%
+    ),
+    var(--color-bg-panel);
+  text-align: center;
+}
+
+.eco-blog-star p {
+  max-width: 46ch;
+  margin: 0;
+}
+
+.eco-article-body a.eco-blog-star-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-weight: var(--font-semibold);
+  color: #fff;
+  background: var(--color-brand);
+  text-decoration: none;
+  transition: transform 0.2s ease;
+}
+
+.eco-article-body a.eco-blog-star-button:hover {
+  transform: translateY(-1px);
+}
+
+/* A post's type scale, the one bun.com/blog uses: 17px text, 40px and 22px
+   headings. The docs' Markdown styles give the rest. */
+.eco-article-body.terminal-content {
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.eco-article-body.terminal-content p {
+  margin-bottom: 17px;
+}
+
+.eco-article-body.terminal-content li {
+  margin: 4px 0;
+}
+
+.eco-article-body.terminal-content h2 {
+  margin: 60px 0 22px;
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.eco-article-body.terminal-content h3 {
+  margin: 48px 0 13px;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.eco-article-body.terminal-content code:not(.hljs) {
+  font-size: 0.875em;
+}
+
+/* A post's links are the discreet dotted kind the product pages use. */
+.eco-article-body a.hero-lead-link {
+  color: inherit;
+  overflow-wrap: normal;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--color-border-focus);
+}
+
+.eco-article-body a.hero-lead-link:hover {
+  color: var(--color-text-bright);
+  text-decoration: underline dotted;
+  text-decoration-color: var(--color-brand);
+}
+
+/* The docs' cyan link colour would win over the badge's own. */
+.eco-article-body .seam-badge .doc-link {
+  color: inherit;
+}
+
+.eco-article-body .seam-badge {
+  padding: 1px 10px;
+}
+
+.eco-blog-ref-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 280px;
+  line-height: 1.5;
+}
+
+.eco-blog-ref-card strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.eco-blog-ref-card span {
+  color: var(--color-text-muted);
+}
+
+/* Blocks other than text, spaced like the docs' own figures. */
+.eco-article-body h2,
+.eco-article-body h3 {
+  scroll-margin-top: calc(var(--header-height) + 40px);
+}
+
+/* A picture: rounded on a light page, melted into a dark one. */
+.eco-blog-image {
+  position: relative;
+  margin: 0 0 28px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.eco-blog-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+[data-theme="dark"] .eco-blog-image {
+  border-radius: 0;
+  overflow: visible;
+  mask-image:
+    linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
+    linear-gradient(to bottom, transparent, #000 12%, #000 72%, transparent);
+  mask-composite: intersect;
+}
+
+/* The seedling over the intro picture: the stem grows, the leaves unfold
+   one after the other, then the plant sways in the light. */
+.eco-sprout {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.eco-sprout-plant {
+  filter: drop-shadow(0 0 3px rgb(140 230 100 / 0.45));
+  animation: eco-sprout-sway 7s ease-in-out 2.6s infinite;
+}
+
+.eco-sprout-stem {
+  fill: none;
+  stroke: #6cbf47;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: eco-sprout-grow 1.1s cubic-bezier(0.3, 0.6, 0.3, 1) 0.6s forwards;
+}
+
+.eco-sprout-leaf {
+  fill: url(#eco-sprout-leaf);
+  transform-origin: 0 0;
+  transform: scale(0);
+  animation: eco-sprout-unfold 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
+}
+
+.eco-sprout-leaf.is-small {
+  animation-delay: 1.15s;
+}
+
+.eco-sprout-leaf.is-left {
+  animation-delay: 1.5s;
+}
+
+.eco-sprout-leaf.is-right {
+  animation-delay: 1.7s;
+}
+
+.eco-sprout-plant,
+.eco-sprout-stem,
+.eco-sprout-leaf {
+  transform-box: view-box;
+}
+
+.eco-sprout-plant {
+  transform-origin: 0 0;
+}
+
+@keyframes eco-sprout-grow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes eco-sprout-unfold {
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes eco-sprout-sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(2.5deg);
+  }
+  70% {
+    transform: rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-sprout-plant,
+  .eco-sprout-stem,
+  .eco-sprout-leaf {
+    animation: none;
+  }
+
+  .eco-sprout-stem {
+    stroke-dashoffset: 0;
+  }
+
+  .eco-sprout-leaf {
+    transform: none;
+  }
+}
+
+.eco-blog-figure {
+  margin: 28px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eco-blog-figure.is-compact {
+  margin: 0;
+}
+
+.eco-blog-chart {
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.eco-blog-chart-title {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-blog-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eco-blog-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eco-blog-bar-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-bar-meta strong {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text-bright);
+}
+
+.eco-blog-bar-meta strong.is-accent {
+  color: var(--color-alepha);
+}
+
+.eco-blog-bar-track {
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-subtle);
+  overflow: hidden;
+}
+
+.eco-blog-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-border-focus);
+}
+
+.eco-blog-bar-fill.is-accent {
+  background: var(--color-alepha);
+}
+
+.eco-blog-caption {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* -----------------------------------------------------------------------------
+   ARTICLE BLOCKS: text, cover, screenshots, terminal recordings, charts
+   ----------------------------------------------------------------------------- */
+
+.eco-blog-list li {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.72;
+  color: var(--color-text);
+}
+
+.eco-blog-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-bright);
+  white-space: nowrap;
+}
+
+.eco-blog-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eco-blog-list li {
+  position: relative;
+  padding-left: 26px;
+}
+
+.eco-blog-list li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0.62em;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-alepha);
+  transform: rotate(45deg);
+}
+
+.eco-blog-quote {
+  margin: 12px 0;
+  padding: 4px 0 4px 24px;
+  border-left: 3px solid var(--color-alepha);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eco-blog-quote p {
+  margin: 0;
+  font-size: clamp(20px, 2.6vw, 25px);
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  font-weight: var(--font-medium, 500);
+  color: var(--color-text-bright);
+}
+
+.eco-blog-quote cite {
+  font-style: normal;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+
+/* The author beside the date */
+.eco-post-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--font-medium);
+  color: var(--color-text-bright);
+}
+
+.eco-post-author-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: var(--font-bold);
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: linear-gradient(135deg, var(--color-brand), var(--color-lore));
+}
+
+img.eco-post-author-avatar {
+  object-fit: cover;
+}
+
+.eco-blog-latest-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.eco-blog-latest-author img {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.eco-blog-stats {
+  margin: 4px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.eco-blog-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+}
+
+.eco-blog-stats dd {
+  margin: 0;
+  font-size: clamp(34px, 5vw, 46px);
+  font-weight: var(--font-bold);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-bright);
+}
+
+.eco-blog-stats dt {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+/* Cover: the suite stage */
+.eco-blog-cover-suite {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  padding: clamp(22px, 4vw, 44px) 16px clamp(14px, 3vw, 30px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background:
+    radial-gradient(
+      ellipse 42% 62% at 18% 100%,
+      var(--color-framework-bg),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 42% 62% at 50% 100%,
+      var(--color-lore-bg),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 42% 62% at 82% 100%,
+      var(--color-bay-bg),
+      transparent 72%
+    ),
+    var(--color-bg-panel);
+}
+
+.eco-blog-cover-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 3vw, 36px);
+  margin-top: 6px;
+}
+
+.eco-blog-cover-row .eco-emblem,
+.eco-blog-cover-fairy {
+  width: 29%;
+  max-width: 200px;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.eco-blog-figure.is-compact /* Window chrome shared by screenshots and terminal recordings */
+.eco-blog-shot-bar,
+.eco-blog-term-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+}
+
+.eco-blog-shot-bar span,
+.eco-blog-term-bar span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-border);
+}
+
+.eco-blog-shot-bar em,
+.eco-blog-term-bar em {
+  margin-left: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eco-blog-shot {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+  box-shadow: 0 30px 60px -36px rgba(0, 0, 0, 0.45);
+}
+
+.eco-blog-shot-bar {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.eco-blog-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.eco-blog-shot img.eco-blog-shot-dark,
+[data-theme="dark"] .eco-blog-shot img.eco-blog-shot-light {
+  display: none;
+}
+
+[data-theme="dark"] .eco-blog-shot img.eco-blog-shot-dark {
+  display: block;
+}
+
+/* Terminal recording: dark in both themes, like a terminal */
+.eco-blog-term {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  box-shadow: 0 30px 60px -36px rgba(0, 0, 0, 0.6);
+}
+
+.eco-blog-term-bar {
+  border-bottom: 1px solid #21262d;
+}
+
+.eco-blog-term-bar span {
+  background: #30363d;
+}
+
+.eco-blog-term-bar em {
+  color: #8b949e;
+}
+
+.eco-blog-term-body {
+  margin: 0;
+  padding: 18px 20px 20px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: #c9d1d9;
+}
+
+.eco-blog-term-line.is-cmd {
+  color: #ffffff;
+}
+
+.eco-blog-term-line.is-dim {
+  color: #8b949e;
+}
+
+.eco-blog-term-line.is-ok {
+  color: #3fb950;
+}
+
+.eco-blog-term-prompt {
+  color: #3fb950;
+}
+
+.eco-blog-term-line.is-pending,
+.eco-blog-term-rest {
+  visibility: hidden;
+}
+
+.eco-blog-term-caret {
+  display: inline-block;
+  width: 8px;
+  height: 1.05em;
+  margin-bottom: -0.18em;
+  background: #c9d1d9;
+  animation: eco-blog-caret 1s steps(1) infinite;
+}
+
+@keyframes eco-blog-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Code sample */
+.eco-blog-code {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--code-bg);
+}
+
+.eco-blog-code-file {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-code pre {
+  margin: 0;
+  padding: 16px 18px;
+  overflow-x: auto;
+}
+
+.eco-blog-code code.hljs {
+  padding: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.eco-blog-code .hljs-addition {
+  color: var(--docs-color-success);
+}
+
+.eco-blog-code .hljs-deletion {
+  color: var(--color-error);
+}
+
+/* Line chart */
+.eco-blog-line-wrap {
+  position: relative;
+}
+
+.eco-blog-line {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.eco-blog-line-grid {
+  stroke: var(--color-border);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+}
+
+.eco-blog-line-base {
+  stroke: var(--color-text-muted);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
+.eco-blog-line-tick {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--color-text-muted);
+}
+
+.eco-blog-line-tick.is-y {
+  text-anchor: end;
+}
+
+.eco-blog-line-tick.is-x {
+  text-anchor: middle;
+}
+
+.eco-blog-line-tick.is-on {
+  fill: var(--color-text-bright);
+}
+
+.eco-blog-line-area {
+  fill: var(--color-alepha);
+  fill-opacity: 0.1;
+}
+
+.eco-blog-line-path {
+  fill: none;
+  stroke: var(--color-alepha);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: eco-blog-line-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes eco-blog-line-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.eco-blog-line-dot {
+  fill: var(--color-alepha);
+  stroke: var(--color-bg-panel);
+  stroke-width: 2;
+}
+
+.eco-blog-line-cross {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+}
+
+.eco-blog-line-marker {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.eco-blog-line-note {
+  font-size: 11.5px;
+  fill: var(--color-text-muted);
+}
+
+.eco-blog-line-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-line-tip strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-bright);
+}
+
+.eco-blog-bar-row:hover .eco-blog-bar-fill {
+  filter: brightness(1.12);
+}
+
+/* Pipeline: a pulse runs through the steps, each lighting up in turn */
+.eco-blog-pipe {
+  --pipe-beat: 1.3s;
+  margin: 0;
+  padding: 28px 12px 24px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(var(--pipe-steps), minmax(0, 1fr));
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+}
+
+.eco-blog-pipe-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
+.eco-blog-pipe-step strong {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-blog-pipe-step::before,
+.eco-blog-pipe-step::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+}
+
+.eco-blog-pipe-step::before {
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--color-border);
+}
+
+.eco-blog-pipe-step::after {
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--color-alepha);
+  box-shadow: 0 0 0 4px var(--color-alepha-bg);
+  opacity: 0;
+  animation: eco-blog-pipe-pulse calc(var(--pipe-steps) * var(--pipe-beat))
+    linear calc(var(--pipe-index) * var(--pipe-beat)) infinite;
+}
+
+.eco-blog-pipe-step:last-child::before,
+.eco-blog-pipe-step:last-child::after {
+  display: none;
+}
+
+.eco-blog-pipe-node {
+  position: relative;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  animation: eco-blog-pipe-node calc(var(--pipe-steps) * var(--pipe-beat))
+    ease-in-out calc(var(--pipe-index) * var(--pipe-beat)) infinite;
+}
+
+@keyframes eco-blog-pipe-node {
+  0%,
+  18% {
+    border-color: var(--color-alepha);
+    color: var(--color-alepha);
+    box-shadow: 0 0 0 5px var(--color-alepha-bg);
+    transform: scale(1.08);
+  }
+  30%,
+  100% {
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+    box-shadow: 0 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+
+@keyframes eco-blog-pipe-pulse {
+  0% {
+    left: 50%;
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  20% {
+    left: 150%;
+    opacity: 1;
+  }
+  23%,
+  100% {
+    left: 150%;
+    opacity: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .eco-blog-pipe-step > span:last-child {
+    display: none;
+  }
+
+  .eco-blog-pipe-step strong {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-blog-line-path,
+  .eco-blog-pipe-node,
+  .eco-blog-pipe-step::after,
+  .eco-blog-term-caret {
+    animation: none !important;
+  }
+}
+
+/* Changelog instant search + pagination */
+.eco-changelog-search {
+  max-width: 420px;
+  margin: 14px auto 0;
+}
+
+.eco-changelog-more {
+  margin: 24px auto 0;
+  display: flex;
+  justify-content: center;
+}
+
+/* -----------------------------------------------------------------------------
+   ECOSYSTEM FOOTER
+   ----------------------------------------------------------------------------- */
+
+.eco-footer {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+  padding: clamp(40px, 6vw, 64px) var(--space-4);
+  position: relative;
+  z-index: 10;
+}
+
+.eco-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-10);
+}
+
+.eco-footer-brand {
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.eco-footer-tagline {
+  margin: var(--space-1) 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.eco-footer-license {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-footer-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(36px, 6vw, 72px);
+}
+
+.eco-footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.eco-footer-heading {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-bright);
+  margin-bottom: 4px;
+}
+
+.eco-footer-link {
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transition: color var(--duration-normal) var(--ease-default);
+}
+
+.eco-footer-link:hover {
+  color: var(--color-text-bright);
+}

@@ -163,7 +163,7 @@ describe("PromptJobsButton", () => {
     );
   };
 
-  it("is the icon alone with no job in flight, and lists nothing", async ({
+  it("is the icon alone with no job in flight, and its popover says nothing is listed (#Q4570)", async ({
     expect,
   }) => {
     world.jobs = () => [
@@ -185,6 +185,11 @@ describe("PromptJobsButton", () => {
     const popover = await screen.findByTestId("jobs-header-popover");
     expect(popover.textContent).toContain("None in flight");
     expect(within(popover).queryAllByTestId("jobs-header-row")).toHaveLength(0);
+    // A line between the header and the link, not two borders against
+    // each other (#Q4570).
+    expect(within(popover).getByTestId("jobs-header-empty").textContent).toBe(
+      "No agent job running, and none ended in the last 15 minutes.",
+    );
   });
 
   it("counts a queued and a running job, rings while one runs, and lists them with the one that just ended", async ({
@@ -236,6 +241,7 @@ describe("PromptJobsButton", () => {
       "running",
       "failed",
     ]);
+    expect(within(popover).queryByTestId("jobs-header-empty")).toBeNull();
     expect(rows[1]!.textContent).toContain("Work on quest #Q12 Fix the cart");
     expect(rows[1]!.textContent).toContain("04:12");
     expect(rows[2]!.textContent).toContain("failed");

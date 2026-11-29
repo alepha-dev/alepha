@@ -1,4 +1,4 @@
-import { Badge, Button, Card, CardContent, useDialog } from "@alepha/ui";
+import { Badge, Button, Card, CardContent, cn, useDialog } from "@alepha/ui";
 import { currentProjectAtom, type I18n, LoreViewer } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -72,18 +72,23 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
               {tr("epic.review.blocker")}
             </Badge>
           )}
+          {/* A long token wraps rather than widen the card (#Q4577); a code
+              block in the context scrolls inside it on its own. */}
           <p
-            className={
-              item.kind === "blocker"
-                ? "text-danger-text font-medium"
-                : "font-medium"
-            }
+            data-testid={`epic-review-title-${item.number}`}
+            className={cn(
+              "min-w-0 font-medium [overflow-wrap:anywhere]",
+              item.kind === "blocker" && "text-danger-text",
+            )}
           >
             {item.title}
           </p>
         </div>
         {item.context && (
-          <div className="text-muted-foreground text-sm">
+          <div
+            data-testid={`epic-review-context-${item.number}`}
+            className="text-muted-foreground min-w-0 text-sm [overflow-wrap:anywhere]"
+          >
             <LoreViewer
               element={{
                 kind: "epic",
@@ -102,7 +107,7 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
                 key={index}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
               >
-                <div className="min-w-0 text-sm">
+                <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
                   <span className="text-muted-foreground mr-2 font-mono">
                     {String.fromCharCode(65 + index)}
                   </span>

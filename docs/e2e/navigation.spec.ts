@@ -22,7 +22,9 @@ test.describe("Navigation", () => {
     await page.waitForLoadState("networkidle");
 
     // Sidebar should be visible on desktop
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
     await expect(sidebar).toBeVisible();
 
     // Content area should have markdown content
@@ -35,7 +37,9 @@ test.describe("Navigation", () => {
     await page.waitForLoadState("networkidle");
 
     // Find a file link in the sidebar
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
     const fileLink = sidebar.locator('a[href*="/docs/"]').nth(2);
 
     if (await fileLink.isVisible()) {
@@ -70,7 +74,9 @@ test.describe("Navigation", () => {
     page.url();
 
     // Navigate via sidebar link
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
     const link = sidebar.locator('a[href*="/docs/"]').nth(3);
 
     if (await link.isVisible()) {

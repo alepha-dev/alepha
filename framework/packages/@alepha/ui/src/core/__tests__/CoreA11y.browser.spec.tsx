@@ -129,7 +129,6 @@ import {
   TableHeader,
   TableRow,
 } from "../Table.tsx";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../Tabs.tsx";
 import { Textarea } from "../Textarea.tsx";
 import {
   Tooltip,
@@ -269,17 +268,9 @@ describe("core primitives pass axe", () => {
     await expectAccessible();
   });
 
-  it("tabs and collapsible, open", async () => {
+  it("collapsible, open", async () => {
     render(
       <main>
-        <Tabs defaultValue="a">
-          <TabsList>
-            <TabsTrigger value="a">Account</TabsTrigger>
-            <TabsTrigger value="b">Password</TabsTrigger>
-          </TabsList>
-          <TabsContent value="a">Account settings</TabsContent>
-          <TabsContent value="b">Password settings</TabsContent>
-        </Tabs>
         <Collapsible defaultOpen>
           <CollapsibleTrigger chevron>More</CollapsibleTrigger>
           <CollapsiblePanel>Hidden content</CollapsiblePanel>

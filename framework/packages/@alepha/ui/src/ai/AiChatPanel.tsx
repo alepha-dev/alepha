@@ -105,7 +105,18 @@ export interface AiChatViewProps {
    * `renderLink`): route the paths the app knows, leave the rest as text.
    */
   renderLink?: MarkdownLinkRenderer;
+  /**
+   * How an assistant reply renders, streamed or done, in place of the
+   * default `MarkdownView` (which takes `renderLink`): an app with its own
+   * markdown, references resolved to links for instance, renders it here.
+   */
+  renderContent?: AiChatContentRenderer;
 }
+
+/**
+ * Renders an assistant reply's markdown. See `AiChatViewProps.renderContent`.
+ */
+export type AiChatContentRenderer = (content: string) => ReactNode;
 
 export interface AiChatPanelProps extends AiChatViewProps {
   /**
@@ -279,6 +290,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   key={row.item.id}
                   item={row.item}
                   renderLink={props.renderLink}
+                  renderContent={props.renderContent}
                   toolLabel={props.toolLabel}
                   // Only where continuing still means "this answer": the
                   // last line, with no turn running and no card waiting.
@@ -303,10 +315,14 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                 data-testid="ai-chat-streaming"
                 className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
               >
-                <MarkdownView
-                  content={chat.streaming}
-                  renderLink={props.renderLink}
-                />
+                {props.renderContent ? (
+                  props.renderContent(chat.streaming)
+                ) : (
+                  <MarkdownView
+                    content={chat.streaming}
+                    renderLink={props.renderLink}
+                  />
+                )}
               </div>
             )}
             {busy && !running && !chat.streaming && (

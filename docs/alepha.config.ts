@@ -6,10 +6,6 @@ import { CheckDocsCommand } from "./scripts/check-docs.ts";
 import { DocsCommand } from "./scripts/gen-docs.ts";
 import { LlmsCommand } from "./scripts/gen-llms.ts";
 import { TreeCommand } from "./scripts/gen-tree.ts";
-import { PinContentCommand } from "./scripts/pin-content.ts";
-import { DocsRoots } from "./scripts/roots.ts";
-
-const releaseTag = DocsRoots.releaseTag();
 
 export default defineConfig({
   // Dev ports live in the 33xx band, which `playwright.port.ts` keeps strictly
@@ -17,10 +13,6 @@ export default defineConfig({
   // and a running `yarn dev` was then adopted by the e2e suite. Every app
   // without a `dev.port` binds 5173.
   dev: { port: 3302 },
-  // A deploy pinned at the release tag (`DOCS_RELEASE_ROOT`) reports that tag,
-  // which the header's version chip shows. Unpinned (dev, latest.alepha.dev),
-  // the build's own git describe stands.
-  ...(releaseTag ? { meta: { version: releaseTag } } : {}),
   env: {
     // Here rather than in `.env.production` because the canonical URL is baked
     // into every page at prerender time, so it has to be set for a plain
@@ -29,7 +21,7 @@ export default defineConfig({
     // `$env` default is only visible to the schema that declares it: the head
     // layer reads `alepha.env`, which sees nothing until a real variable
     // exists. Without this line every page shipped with no canonical and no
-    // `og:url`, silently. The `latest` deploy names its own address.
+    // `og:url`, silently.
     PUBLIC_URL: process.env.PUBLIC_URL ?? "https://alepha.dev",
   },
   // ---------------------------------------------------------------------------
@@ -82,7 +74,6 @@ export default defineConfig({
     TreeCommand,
     LlmsCommand,
     CheckDocsCommand,
-    PinContentCommand,
     infra({
       // Deployed by Lore (#Q2701): `lore()` names the copy `docs/production`
       // in Lore project `alepha`, and Lore derives the Worker name
@@ -100,10 +91,6 @@ export default defineConfig({
       // top, giving `alepha-alepha-docs-production`, a new Worker.
       environments: {
         production: lore({ project: "alepha" }),
-        // latest.alepha.dev: the same site from `main`, with no release pin
-        // (#Q3028). ⚠️ Lore keeps one `latest` tag per app, so the two copies
-        // share it: `deploy.yml` never runs their deploys at the same time.
-        latest: lore({ project: "alepha" }),
       },
     }),
   ],

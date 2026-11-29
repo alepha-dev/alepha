@@ -205,3 +205,24 @@ describe("Segmented Tab stops", () => {
     expect(picked).toEqual(["b"]);
   });
 });
+
+describe("Segmented width", () => {
+  const root = () =>
+    document.querySelector('[data-slot="segmented"]') as HTMLElement;
+
+  it("is as wide as its labels by default, even in a flex column", () => {
+    render(
+      <div className="flex flex-col">
+        <Segmented options={OPTIONS} value="a" />
+      </div>,
+    );
+    expect(root().classList.contains("w-fit")).toBe(true);
+    expect(root().classList.contains("w-full")).toBe(false);
+  });
+
+  it("fills the width only when asked", () => {
+    render(<Segmented options={OPTIONS} value="a" fullWidth />);
+    expect(root().classList.contains("w-full")).toBe(true);
+    expect(root().classList.contains("w-fit")).toBe(false);
+  });
+});

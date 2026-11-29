@@ -2,3 +2,5 @@
 # follows the redirect, so `curl ... alepha.dev/bay/install.sh | sh` is the one
 # address to write down.
 /bay/install.sh https://raw.githubusercontent.com/alepha-dev/alepha/main/bay/install.sh 302
+/docs /docs/guides-introduction 302
+/framework/docs /docs/guides-introduction 302

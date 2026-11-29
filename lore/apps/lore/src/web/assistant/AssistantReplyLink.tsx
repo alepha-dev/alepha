@@ -1,4 +1,4 @@
-import { loreDocsUrl } from "@lore/core/web";
+import { BROKEN_HREF_PREFIX, loreDocsUrl } from "@lore/core/web";
 import { useRouter } from "alepha/react/router";
 import type { ReactNode } from "react";
 
@@ -15,6 +15,8 @@ export interface AssistantReplyLinkProps {
  *   the router's own matching, not a pattern) navigates in-app, which in the
  *   dock changes the page beside the conversation;
  * - a page of Lore's guides opens on the docs site, in a new tab;
+ * - a reference that resolved to nothing (`#lore-broken:`) keeps its
+ *   anchor, which the hover card explains and never navigates (#Q4569);
  * - anything else renders as its text, unlinked.
  */
 const AssistantReplyLink = (props: AssistantReplyLinkProps) => {
@@ -27,6 +29,9 @@ const AssistantReplyLink = (props: AssistantReplyLinkProps) => {
         {props.children}
       </a>
     );
+  }
+  if (href.startsWith(BROKEN_HREF_PREFIX)) {
+    return <a href={href}>{props.children}</a>;
   }
   if (href.startsWith("/") && !href.startsWith("//") && router.matches(href)) {
     return (

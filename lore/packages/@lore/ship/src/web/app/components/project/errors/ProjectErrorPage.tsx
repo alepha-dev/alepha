@@ -12,6 +12,7 @@ import { useCallback, useState } from "react";
 
 import type { ProjectErrorController } from "../../../../../api/controllers/ProjectErrorController.ts";
 import type { ProjectErrorDetail } from "../../../../../api/schemas/projectErrorDetailSchema.ts";
+import ProjectErrorAiContextPublisher from "./ProjectErrorAiContextPublisher.tsx";
 import ProjectErrorCounts from "./ProjectErrorCounts.tsx";
 import ProjectErrorHeader from "./ProjectErrorHeader.tsx";
 import ProjectErrorRail from "./ProjectErrorRail.tsx";
@@ -126,6 +127,7 @@ const ProjectErrorPage = (props: ProjectErrorPageProps) => {
       className="bg-background flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden"
       data-testid="error-page"
     >
+      <ProjectErrorAiContextPublisher detail={detail} />
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip lg:overflow-x-hidden lg:overflow-y-auto">
         <div className="flex flex-1 flex-col gap-6 px-4 pt-4 pb-14 lg:px-10">
           <ProjectErrorHeader

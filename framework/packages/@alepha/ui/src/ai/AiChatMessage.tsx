@@ -7,6 +7,7 @@ import {
   type MarkdownLinkRenderer,
   MarkdownView,
 } from "../markdown/MarkdownView.tsx";
+import type { AiChatContentRenderer } from "./AiChatPanel.tsx";
 import type { AiChatItem } from "./useAiChat.ts";
 
 export interface AiChatMessageProps {
@@ -15,6 +16,11 @@ export interface AiChatMessageProps {
    * How the assistant's links render. See `MarkdownView`'s `renderLink`.
    */
   renderLink?: MarkdownLinkRenderer;
+  /**
+   * How the assistant's reply renders, in place of `MarkdownView`: see
+   * `AiChatViewProps.renderContent`.
+   */
+  renderContent?: AiChatContentRenderer;
   /**
    * The words a tool step shows: `AiChat`'s `toolLabel`.
    */
@@ -91,7 +97,11 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
       className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
     >
       {item.content ? (
-        <MarkdownView content={item.content} renderLink={props.renderLink} />
+        props.renderContent ? (
+          props.renderContent(item.content)
+        ) : (
+          <MarkdownView content={item.content} renderLink={props.renderLink} />
+        )
       ) : null}
       {item.cut ? (
         <div

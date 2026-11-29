@@ -7,7 +7,9 @@ test.describe("Sidebar", () => {
   });
 
   test("sidebar is visible on desktop", async ({ page }) => {
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
     await expect(sidebar).toBeVisible();
 
     // Sidebar should contain clickable items (buttons or links)
@@ -17,19 +19,23 @@ test.describe("Sidebar", () => {
   });
 
   test("sidebar contains file tree items", async ({ page }) => {
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
 
     // Should have multiple clickable file items
-    const items = sidebar.locator("button, a");
+    const items = sidebar.locator('[role="treeitem"]');
     const count = await items.count();
     expect(count).toBeGreaterThan(3);
   });
 
   test("clicking sidebar item navigates", async ({ page }) => {
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
 
     // Find a clickable file item (look for .md or file indicators)
-    const fileItem = sidebar.locator('button:has-text(".md")').first();
+    const fileItem = sidebar.getByRole("treeitem", { name: /\.md$/ }).first();
 
     if (await fileItem.isVisible()) {
       await fileItem.click();
@@ -52,9 +58,9 @@ test.describe("Explorer on an encoded path", () => {
     await page.waitForLoadState("networkidle");
 
     const tree = page.getByRole("tree", { name: "Documentation files" });
-    const active = tree.locator('[aria-current="page"]');
+    const active = tree.locator('[role="treeitem"][aria-selected="true"]');
     await expect(active).toHaveCount(1);
-    await expect(active).toHaveAttribute("aria-label", "$sitemap.md");
+    await expect(active).toContainText("$sitemap.md");
     await expect(active).toBeVisible();
   });
 });
@@ -65,9 +71,7 @@ test.describe("Table of Contents", () => {
     await page.waitForLoadState("networkidle");
 
     // Find TOC
-    const toc = page.locator(
-      '[class*="toc"], [class*="TableOfContents"], nav[aria-label*="contents" i]',
-    );
+    const toc = page.locator('nav[aria-label="On this page"]');
 
     if (await toc.isVisible()) {
       // Scroll down significantly
@@ -83,13 +87,11 @@ test.describe("Table of Contents", () => {
     await page.goto("/docs/guides-introduction");
     await page.waitForLoadState("networkidle");
 
-    const toc = page.locator(
-      '[class*="toc"], [class*="TableOfContents"], nav[aria-label*="contents" i]',
-    );
+    const toc = page.locator('nav[aria-label="On this page"]');
 
     if (await toc.isVisible()) {
       // Find a TOC link
-      const tocLink = toc.locator("a, button").nth(1);
+      const tocLink = toc.locator("a").nth(1);
 
       if (await tocLink.isVisible()) {
         // The content pane is the scroller, not the window, so the thing to

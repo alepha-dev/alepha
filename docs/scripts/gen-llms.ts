@@ -283,16 +283,6 @@ export class LlmsCommand {
 
       await run("check every link resolves", async () => {
         const dangling = this.dangling(written);
-        // Pinned, a Lore page from `main` may name a page that ships with the
-        // next release. That link is dead until then, which is no reason to
-        // hold back every other page. The working tree, which the `check` job
-        // builds, has no such excuse.
-        if (DocsRoots.pinned()) {
-          for (const it of dangling) {
-            this.log.warn(it);
-          }
-          return;
-        }
         for (const it of dangling) {
           this.log.error(it);
         }

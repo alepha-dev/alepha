@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Dialog, DialogContent, DialogTitle } from "../core/Dialog.tsx";
 import { Drawer, DrawerContent, DrawerTitle } from "../core/Drawer.tsx";
 import { AiChatDock } from "./AiChatDock.tsx";
 import { AiChatFloat } from "./AiChatFloat.tsx";
 import { AiChatLauncher } from "./AiChatLauncher.tsx";
+import { animateAiChatMorph } from "./aiChatMotion.ts";
 import { AiChatPanel, type AiChatViewProps } from "./AiChatPanel.tsx";
 import { type UseAiChatOptions, useAiChat } from "./useAiChat.ts";
 import { useAiChatFloatDrag } from "./useAiChatFloatDrag.ts";
@@ -46,12 +53,10 @@ export interface AiChatProps extends UseAiChatOptions, AiChatViewProps {
    */
   minimizable?: boolean;
   /**
-   * Where a floating card goes when it closes: the app's own button for the
-   * chat. Given, the card folds into that element, so the reader sees it
-   * put away rather than gone; never under reduced motion, from full
-   * screen, or when it returns nothing.
+   * The app's own button for the chat. A floating card closing with the
+   * focus inside gives it to that element, where the chat opens again.
    */
-  foldTarget?: () => Element | null | undefined;
+  closeTarget?: () => Element | null | undefined;
   /**
    * Told what the conversation is doing (`AiChatActivity`) each time it
    * changes, open or closed: an app's own button shows it while the panel
@@ -113,7 +118,7 @@ export const AiChat = (props: AiChatProps) => {
   const wide = useWideScreen();
   const [minimized, setMinimized] = useState(false);
   const [maximized, setMaximized] = useState(false);
-  const [folding, setFolding] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
   const mode = props.mode ?? "drawer";
   const docked = mode === "dock" || (mode === "auto" && wide);
@@ -121,21 +126,19 @@ export const AiChat = (props: AiChatProps) => {
 
   // Opened or closed, by the panel or by the app's own button: the state
   // that belongs to an open panel follows, in the render that sees it.
-  // A floating card closing (not minimizing, not from full screen) folds
-  // into `foldTarget` first, still drawn while it does.
+  // A floating card closing (not minimizing, not from full screen) fades
+  // out first, still drawn while it does.
   const [wasOpen, setWasOpen] = useState(props.open);
   if (wasOpen !== props.open) {
     setWasOpen(props.open);
     if (props.open) {
       setMinimized(false);
-      // Reopened mid-fold: a fresh panel, so it opens as any other does
+      // Reopened mid-close: a fresh panel, so it opens as any other does
       // (the composer takes the focus); the conversation lives here.
-      if (folding) setPanelKey((key) => key + 1);
-      setFolding(false);
+      if (closing) setPanelKey((key) => key + 1);
+      setClosing(false);
     } else {
-      setFolding(
-        floating && !maximized && !minimized && Boolean(props.foldTarget),
-      );
+      setClosing(floating && !maximized && !minimized);
       setMaximized(false);
     }
   }
@@ -180,7 +183,25 @@ export const AiChat = (props: AiChatProps) => {
     setMinimized(false);
     props.onOpenChange(false);
   };
-  const toggleMaximized = () => setMaximized((value) => !value);
+
+  // Full screen and back is one surface changing size (#Q4568): the box the
+  // conversation had is kept as it goes, and the surface that replaces it
+  // (the dialog, or the floating card again) grows from it as it mounts.
+  const surface = useRef<HTMLElement | null>(null);
+  const morphFrom = useRef<DOMRect | undefined>(undefined);
+  const surfaceRef = useCallback((element: HTMLElement | null) => {
+    surface.current = element;
+    const from = morphFrom.current;
+    if (element && from) {
+      morphFrom.current = undefined;
+      animateAiChatMorph(element, from);
+    }
+  }, []);
+  const setMaximizedFrom = (value: boolean) => {
+    morphFrom.current = surface.current?.getBoundingClientRect();
+    setMaximized(value);
+  };
+  const toggleMaximized = () => setMaximizedFrom(!maximized);
   const minimizable = props.minimizable !== false;
 
   // Full screen, from the dock or the drawer: the panel in a dialog sized as
@@ -188,11 +209,12 @@ export const AiChat = (props: AiChatProps) => {
   // or the backdrop restores it, and the conversation stays where it was.
   if (props.open && maximized) {
     return (
-      <Dialog open onOpenChange={(open) => open || setMaximized(false)}>
+      <Dialog open onOpenChange={(open) => open || setMaximizedFrom(false)}>
         <DialogContent
+          ref={surfaceRef}
           showCloseButton={false}
           data-testid="ai-chat-fullscreen"
-          className="flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]"
+          className="flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 motion-reduce:data-open:animate-none sm:max-w-[calc(100vw-2rem)]"
         >
           <AiChatPanel
             {...props}
@@ -210,7 +232,7 @@ export const AiChat = (props: AiChatProps) => {
   }
 
   if (docked || mode === "floating") {
-    if (props.open || (floating && folding)) {
+    if (props.open || (floating && closing)) {
       const panel = (
         <AiChatPanel
           key={panelKey}
@@ -235,8 +257,10 @@ export const AiChat = (props: AiChatProps) => {
         <AiChatFloat
           style={drag.style}
           title={props.title}
-          foldTo={props.open ? undefined : props.foldTarget}
-          onFolded={() => setFolding(false)}
+          surfaceRef={surfaceRef}
+          closing={!props.open}
+          closeTarget={props.closeTarget}
+          onClosed={() => setClosing(false)}
         >
           {panel}
         </AiChatFloat>

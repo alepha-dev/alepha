@@ -149,6 +149,10 @@ export interface ControlProps {
    */
   segmented?: boolean;
   /**
+   * The segmented control's look. See `ControlSelectProps.segmentedVariant`.
+   */
+  segmentedVariant?: "subtle" | "solid";
+  /**
    * Render a multi-choice field (an array of options) as a group of
    * checkboxes, every option visible. See `ControlSelectProps.checkboxes`.
    */
@@ -585,6 +589,7 @@ export const Control = (props: ControlProps) => {
         label={merged.label ?? props.label}
         description={merged.description ?? props.description}
         segmented={merged.segmented}
+        segmentedVariant={merged.segmentedVariant}
         checkboxes={merged.checkboxes}
         combobox={merged.combobox}
         searchable={merged.searchable}

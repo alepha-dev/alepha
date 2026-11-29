@@ -1,10 +1,9 @@
-import { useEffect } from "react";
+import { PageOutline } from "@alepha/ui";
 
 import type { DocProduct } from "../config/docs.ts";
 import BottomNavigation from "./doc/BottomNavigation.tsx";
 import FileHeader from "./doc/FileHeader.tsx";
 import HtmlContent from "./doc/HtmlContent.tsx";
-import TableOfContents from "./doc/TableOfContents.tsx";
 
 interface ContentProps {
   product: DocProduct;
@@ -15,57 +14,40 @@ interface ContentProps {
   lastModified?: string | null;
 }
 
+/**
+ * One documentation page. Its `PageOutline` lists the headings the generator
+ * marked, and scrolls to the `#hash` the page was opened on.
+ */
 const Docs = (props: ContentProps) => {
-  useEffect(() => {
-    const hash = window.location.hash;
-    if (hash) {
-      const el = document.getElementById(hash.slice(1));
-      if (el) {
-        el.scrollIntoView();
-      }
-    }
-  }, []);
-
   return (
-    <div
-      className="flex w-full flex-1"
-      style={{
-        minHeight: "100%",
-        background: "var(--color-bg)",
-        fontFamily: "var(--font-sans)",
-      }}
+    <PageOutline
+      key={props.name}
+      title="On this page"
+      className="docs-page"
+      contentClassName="docs-page-main mx-auto flex flex-col gap-4 p-4 md:p-6"
     >
-      {/* Main Content */}
+      {/* File Header */}
+      <FileHeader
+        name={props.name}
+        path={props.path}
+        readingTime={props.readingTime}
+        lastModified={props.lastModified}
+      />
+
+      {/* Content */}
       <div
-        className="mx-auto flex w-full flex-1 flex-col gap-4 p-4 md:p-6"
-        style={{ maxWidth: 900 }}
+        style={{
+          lineHeight: 1.8,
+          fontSize: 14,
+          color: "var(--color-text)",
+        }}
       >
-        {/* File Header */}
-        <FileHeader
-          name={props.name}
-          path={props.path}
-          readingTime={props.readingTime}
-          lastModified={props.lastModified}
-        />
-
-        {/* Content */}
-        <div
-          style={{
-            lineHeight: 1.8,
-            fontSize: 14,
-            color: "var(--color-text)",
-          }}
-        >
-          <HtmlContent html={props.content} />
-        </div>
-
-        {/* Navigation */}
-        <BottomNavigation product={props.product} name={props.name} />
+        <HtmlContent html={props.content} />
       </div>
 
-      {/* Table of Contents */}
-      <TableOfContents name={props.name} />
-    </div>
+      {/* Navigation */}
+      <BottomNavigation product={props.product} name={props.name} />
+    </PageOutline>
   );
 };
 

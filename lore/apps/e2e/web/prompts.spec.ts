@@ -206,9 +206,15 @@ test.describe("Settings > Prompts", () => {
       await act("My status", "Trigger");
       const dialog = page.getByTestId("prompt-trigger");
       await expect(dialog).toBeVisible();
-      await dialog
-        .getByRole("textbox", { name: "Runs", exact: true })
-        .fill("weekly@mon@7");
+      // Picked with its controls (#Q4581), which write `weekly@mon@7`.
+      const choose = async (name: string, option: string) => {
+        await dialog.getByRole("combobox", { name, exact: true }).click();
+        await page.getByRole("option", { name: option, exact: true }).click();
+      };
+      await choose("Runs", "On a schedule");
+      await choose("Schedule", "Every week");
+      await choose("Day", "Monday");
+      await choose("Hour (UTC)", "07:00 UTC");
       // A schedule fills no arg: the member it mails is stored with it.
       await dialog
         .getByRole("combobox", { name: "Member for its triggered runs" })

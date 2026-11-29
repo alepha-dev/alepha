@@ -24,9 +24,7 @@ import type { PromptController } from "../../../api/controllers/PromptController
 import ProjectPromptAside from "./ProjectPromptAside.tsx";
 import ProjectPromptSettings from "./ProjectPromptSettings.tsx";
 import PromptEditorDialog from "./run/PromptEditorDialog.tsx";
-import PromptPinsDialog from "./run/PromptPinsDialog.tsx";
 import PromptRunDialog from "./run/PromptRunDialog.tsx";
-import PromptTriggerDialog from "./run/PromptTriggerDialog.tsx";
 import { usePromptActions } from "./run/usePromptActions.ts";
 import PromptJobsTable from "./settings/PromptJobsTable.tsx";
 
@@ -37,15 +35,15 @@ export interface ProjectPromptProps {
 type TabKey = "text" | "jobs" | "settings";
 
 type Open =
-  | { kind: "copy" | "run" | "trigger" | "pins" }
+  | { kind: "copy" | "run" }
   | { kind: "editor"; mode: "duplicate" | "edit" };
 
 /**
  * One prompt on its own page (#Q4326), on the detail shell a job uses: its
  * properties in the aside, and three tabs kept in the URL (#Q4355): Prompt,
  * its words; Jobs (`host:read`), the prompt jobs table on this prompt alone;
- * Settings (`prompt:manage`), its pins, its trigger with its switch, and
- * its source, a select saved on change (#Q4409). The toolbar keeps the
+ * Settings (`prompt:manage`), its pins and its source, each saved on change
+ * (#Q4409, #Q4580), and its trigger in place (#Q4581). The toolbar keeps the
  * actions: Copy, Run with a ready Agent host, and for `prompt:manage`
  * Duplicate, and Edit on a custom prompt. Read from the project's prompt list, the one key every
  * prompt write refreshes.
@@ -235,13 +233,14 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
         {prompt && tab === "jobs" && (
           <PromptJobsTable className="min-h-0 flex-1" prompt={prompt.name} />
         )}
-        {prompt && tab === "settings" && (
+        {prompt && projectId !== undefined && tab === "settings" && (
           <ProjectPromptSettings
             prompt={prompt}
             pages={list.data?.pages ?? []}
             busy={busy}
-            onPins={() => setOpen({ kind: "pins" })}
-            onTrigger={() => setOpen({ kind: "trigger" })}
+            onPins={async (pins) => (await update.run({ pins })).ok}
+            projectId={projectId}
+            onTriggerSaved={refresh}
             onSwitch={(enabled) => void update.run({ enabled })}
             onSource={async (source) => (await update.run({ source })).ok}
           />
@@ -276,24 +275,6 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             }}
           />
         )}
-      {prompt && open?.kind === "pins" && (
-        <PromptPinsDialog
-          open
-          onOpenChange={(next) => !next && setOpen(undefined)}
-          prompt={prompt}
-          pages={list.data?.pages ?? []}
-          onSave={(pins) => void update.run({ pins })}
-        />
-      )}
-      {projectId !== undefined && prompt && open?.kind === "trigger" && (
-        <PromptTriggerDialog
-          open
-          onOpenChange={(next) => !next && setOpen(undefined)}
-          projectId={projectId}
-          prompt={prompt}
-          onSaved={refresh}
-        />
-      )}
       {projectId !== undefined && prompt && open?.kind === "editor" && (
         <PromptEditorDialog
           open

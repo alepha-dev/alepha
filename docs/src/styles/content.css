@@ -210,7 +210,7 @@
 }
 
 .heading-anchor:hover {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 /* -----------------------------------------------------------------------------
@@ -233,7 +233,7 @@
   --muted: var(--color-bg-elevated);
   --muted-foreground: var(--color-text-muted);
   --border: var(--color-border);
-  --primary: var(--color-accent);
+  --primary: var(--color-brand);
   margin: 24px 0;
 }
 
@@ -280,7 +280,7 @@
 
 .toc-item.active,
 .toc-item.active:hover {
-  color: var(--color-accent) !important;
+  color: var(--color-brand) !important;
 }
 
 /* -----------------------------------------------------------------------------
@@ -309,4 +309,17 @@
     grid-template-columns: 1fr !important;
     gap: 12px !important;
   }
+}
+
+/* A documentation page: the text column beside its `PageOutline` rail. */
+.docs-page {
+  flex: 1;
+  min-height: 100%;
+  padding-right: var(--space-6);
+  background: var(--color-bg);
+  font-family: var(--font-sans);
+}
+
+.docs-page-main {
+  max-width: 900px;
 }

@@ -78,8 +78,9 @@ export const apiKeyEntity = $entity({
 
     /**
      * When the owner was told this key is about to expire. The notice goes
-     * out once per expiry: set when it is sent, part of what the daily job
-     * selects on, and cleared by a rotation, which gives the key a new expiry.
+     * out once per expiry: set when it is sent, or at creation for a key
+     * created with `expiryNotice: false`, part of what the daily job selects
+     * on, and cleared by a rotation, which gives the key a new expiry.
      */
     expiryNoticeSentAt: z.datetime().optional(),
   }),

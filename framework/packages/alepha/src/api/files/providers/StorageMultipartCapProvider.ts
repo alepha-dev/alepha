@@ -1,6 +1,10 @@
 import { $hook, $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
-import type { ServerRequest, ServerRoute } from "alepha/server";
+import {
+  type ServerRequest,
+  type ServerRoute,
+  ServerMultipartProvider,
+} from "alepha/server";
 import {
   type MultipartCap,
   MultipartCapProvider,
@@ -8,6 +12,7 @@ import {
 
 import { FileController } from "../controllers/FileController.ts";
 import { DEFAULT_STORAGE, FileService } from "../services/FileService.ts";
+import { FileSettings } from "../services/FileSettings.ts";
 
 /**
  * Lets the targeted `$storage` decide how many bytes a request may carry.
@@ -25,6 +30,7 @@ export class StorageMultipartCapProvider {
   protected readonly files = $inject(FileService);
   protected readonly alepha = $inject(Alepha);
   protected readonly caps = $inject(MultipartCapProvider);
+  protected readonly settings = $inject(FileSettings);
   protected readonly log = $logger();
 
   /**
@@ -39,6 +45,28 @@ export class StorageMultipartCapProvider {
     on: "configure",
     handler: () => {
       this.caps.use((request, route) => this.resolve(request, route));
+    },
+  });
+
+  /**
+   * Loads the `api.files` parameter before the transport sizes an upload.
+   *
+   * {@link StorageMultipartCapProvider.resolve} is synchronous, so it reads
+   * the parameter's cache, and on serverless a fresh isolate's cache is the
+   * compiled default until something loads it: an operator who raised a
+   * storage's limit would see the first large upload refused at the old one.
+   * Ahead of `ServerMultipartProvider`'s hook, and only for the upload route:
+   * every other request returns nothing and stays in the same turn. After the
+   * first load the promise is the parameter's cache, no query.
+   */
+  public readonly preload = $hook({
+    on: "server:request:before",
+    before: [ServerMultipartProvider],
+    handler: ({ route }) => {
+      if (!this.owns(route)) {
+        return;
+      }
+      return this.settings.load().then(() => undefined);
     },
   });
 

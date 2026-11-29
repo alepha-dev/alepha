@@ -1,4 +1,5 @@
 import { $inject, $store, z } from "alepha";
+import type { AdminAiController } from "alepha/api/ai";
 import type { AdminAnalyticsController } from "alepha/api/analytics";
 import type { AdminAuditController } from "alepha/api/audits";
 import type { FileController } from "alepha/api/files";
@@ -16,6 +17,7 @@ import { I18nProvider } from "alepha/react/i18n";
 import { $client } from "alepha/server/links";
 import {
   Bell,
+  Bot,
   ChartLine,
   CreditCard,
   Files,
@@ -40,7 +42,7 @@ import { adminRouterOptionsAtom } from "./AdminRouterOptions.tsx";
 import { AdminUsersTile } from "./AdminUsersTile.tsx";
 
 /**
- * The whole `/admin` surface, fifteen pages and their shell, mounted and wired.
+ * The whole `/admin` surface, sixteen pages and their shell, mounted and wired.
  *
  * ⚠️ **Nav icons are `createElement(Icon)`, never `<Icon />`. Do not "fix"
  * them back to JSX.** This module is evaluated *eagerly* in the server graph:
@@ -147,20 +149,20 @@ import { AdminUsersTile } from "./AdminUsersTile.tsx";
  * groups by their smallest member, so only an `order` of 1000 or more sinks a
  * page in among them.
  *
- * ### These fifteen route names are claimed globally
+ * ### These sixteen route names are claimed globally
  *
  * `dashboard`, `users`, `userDetail`, `sessions`, `keys`, `jobs`,
  * `jobDetail`, `notifications`, `audits`, `files`, `parameters`, `payments`,
- * `webhooks`, `webhookDetail` and `analytics` each carry an explicit `name:` so a future rename of the
+ * `webhooks`, `webhookDetail`, `analytics` and `ai` each carry an explicit `name:` so a future rename of the
  * field itself (done for readability, without touching the string) never
  * silently changes the public route name, the same reason `AuthRouter`'s
  * pages all carry one too.
  *
  * Route names live in one process-wide namespace, and a duplicate does not
  * throw: `ReactPageProvider.page()` returns the first match. An adopter that
- * registers its own page named `files` (or any of the other fourteen) either
+ * registers its own page named `files` (or any of the other fifteen) either
  * shadows this one or is shadowed by it, silently, depending on mount order.
- * Treat these fifteen names as reserved when hanging pages off `layout`.
+ * Treat these sixteen names as reserved when hanging pages off `layout`.
  *
  * ### It needs `<DialogProvider>` and `<Toaster />` above it
  *
@@ -183,6 +185,7 @@ export class AdminRouter {
   protected readonly paymentApi = $client<AdminPaymentController>();
   protected readonly analyticsApi = $client<AdminAnalyticsController>();
   protected readonly webhookApi = $client<AdminWebhookController>();
+  protected readonly aiApi = $client<AdminAiController>();
 
   /**
    * The head of an admin page: `Admin - <Page>` in the browser tab, so an
@@ -619,5 +622,28 @@ export class AdminRouter {
       order: 1016,
     },
     lazy: () => import("./AdminAnalytics.tsx"),
+  });
+
+  /**
+   * Who spent what on the assistant over a month. `can` hides the entry when
+   * `alepha/api/ai` is not registered.
+   */
+  ai = $pageNav({
+    parent: this.layout,
+    path: "/ai",
+    name: "ai",
+    head: this.adminHead("AI usage", "admin.nav.ai"),
+    permission: "admin:ai:read",
+    can: () => this.aiApi.getAiUsage.can(),
+    nav: {
+      label: "AI usage",
+      labelKey: "admin.nav.ai",
+      icon: createElement(Bot),
+      group: "System",
+      groupKey: "admin.nav.group.system",
+      order: 1017,
+      keywords: ["assistant", "tokens", "spend", "cost", "llm"],
+    },
+    lazy: () => import("./AdminAi.tsx"),
   });
 }

@@ -24,6 +24,7 @@ class TestViteDevServerProvider extends ViteDevServerProvider {
   public testWaitForSuccessfulLoad = this.waitForSuccessfulLoad.bind(this);
 
   public useFakeServer(listen: () => Promise<void>): void {
+    this.options = { root: "/" } as DevServerOptions;
     this.server = {
       watcher: this.watcher,
       config: { server: { port: 4321 } },
@@ -481,5 +482,113 @@ describe("ViteDevServerProvider: the Vite server it creates", () => {
       (plugin) => plugin?.name,
     );
     expect(names).toContain("alepha-client-modules");
+  });
+});
+
+/**
+ * Records the reloads `handleHotUpdate` queues, without running one.
+ */
+class HotUpdateViteDevServerProvider extends ViteDevServerProvider {
+  public scheduled = 0;
+
+  public get queued(): string[] {
+    return [...this.changedFiles];
+  }
+
+  public dotDirectory(path: string): boolean {
+    return this.isInDotDirectory(path);
+  }
+
+  protected override scheduleReload(): void {
+    this.scheduled++;
+  }
+}
+
+describe("ViteDevServerProvider: what a changed file reloads", () => {
+  const setup = async (root = "/app") => {
+    const alepha = Alepha.create()
+      .with({ provide: ViteUtils, use: RecordingViteUtils })
+      .with({ provide: MetaResolver, use: FixedMetaResolver });
+    const provider = alepha.inject(HotUpdateViteDevServerProvider);
+    await provider
+      .init({
+        root,
+        entry: { root, server: "src/main.server.ts" },
+        port: 4321,
+      } as DevServerOptions)
+      .catch(() => undefined);
+    const config = alepha.inject(RecordingViteUtils).configs[0] as any;
+    const plugin = config.plugins.find((p: any) => p?.name === "alepha");
+    // As Vite hands a change to the plugin: `modules` is empty for a file
+    // no module imports.
+    const change = (file: string, modules: unknown[] = []) =>
+      plugin.handleHotUpdate({ file, modules });
+    return { provider, config, change };
+  };
+
+  it("queues no reload for a file under a dot-folder of the app", async ({
+    expect,
+  }) => {
+    // A browser driver appending to `.playwright-cli/console-*.log` each
+    // time the page logged restarted the app in a loop.
+    const { provider, change } = await setup();
+
+    await change("/app/.playwright-cli/console-2026-11-29.log");
+    await change("/app/.claude/settings.local.json");
+    await change("/app/.vscode/settings.json");
+    await change("/app/.idea/workspace.xml");
+    await change("/app/src/.cache/state.json");
+
+    expect(provider.queued).toEqual([]);
+    expect(provider.scheduled).toBe(0);
+  });
+
+  it("still reloads for a module the app imports from a dot-folder", async ({
+    expect,
+  }) => {
+    // Generated code under `.gen/`, imported by the app.
+    const { provider, config, change } = await setup();
+
+    await change("/app/.gen/index.ts", [{ _ssrModule: {} }]);
+
+    expect(provider.queued).toEqual(["/app/.gen/index.ts"]);
+    expect(provider.scheduled).toBe(1);
+    // The watcher still sees dot-folders: ignoring them there would hide
+    // those imports from Vite too.
+    expect(config.server.watch).toBeUndefined();
+  });
+
+  it("leaves .env files to Vite's restart", async ({ expect }) => {
+    const { provider } = await setup();
+
+    expect(provider.dotDirectory("/app/.env")).toBe(false);
+    expect(provider.dotDirectory("/app/.env.local")).toBe(false);
+    expect(provider.dotDirectory("/app/..data/x.log")).toBe(true);
+    expect(provider.dotDirectory("/elsewhere/.config/x.ts")).toBe(false);
+  });
+
+  it("does not skip an app that itself sits under a dot-folder", async ({
+    expect,
+  }) => {
+    const root = "/repo/.worktrees/q1/app";
+    const { provider, change } = await setup(root);
+
+    await change(`${root}/.claude/x.json`);
+    await change(`${root}/docs/guide.md`);
+
+    expect(provider.queued).toEqual([`${root}/docs/guide.md`]);
+  });
+
+  it("still reloads for a file the app reads at runtime", async ({
+    expect,
+  }) => {
+    // Markdown the docs app reads with `fs` is in no module graph, and an
+    // edit to it is meant to show.
+    const { provider, change } = await setup();
+
+    await change("/app/docs/1-guides/intro.md");
+
+    expect(provider.queued).toEqual(["/app/docs/1-guides/intro.md"]);
+    expect(provider.scheduled).toBe(1);
   });
 });

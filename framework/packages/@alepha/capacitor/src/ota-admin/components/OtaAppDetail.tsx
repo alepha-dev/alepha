@@ -1,7 +1,8 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@alepha/ui";
+import { Segmented } from "@alepha/ui";
 import { AdminPage } from "@alepha/ui/admin";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { useState } from "react";
 
 import type { OtaAdminController } from "../../ota-api/controllers/OtaAdminController.ts";
 import { OtaBundlesTab } from "./OtaBundlesTab.tsx";
@@ -14,6 +15,8 @@ export interface OtaAppDetailProps {
   id: string;
 }
 
+type OtaTab = "channels" | "bundles" | "devices" | "overrides" | "settings";
+
 /**
  * One app: what its channels serve, its bundles, the devices seen, the
  * operator's device overrides and its settings.
@@ -21,6 +24,7 @@ export interface OtaAppDetailProps {
 export const OtaAppDetail = (props: OtaAppDetailProps) => {
   const client = useClient<OtaAdminController>();
   const { tr } = useI18n();
+  const [tab, setTab] = useState<OtaTab>("channels");
   const app = useQuery(
     {
       key: ["ota-app", props.id],
@@ -39,40 +43,42 @@ export const OtaAppDetail = (props: OtaAppDetailProps) => {
         <h1 className="text-lg font-semibold">{app.data.name}</h1>
         <code className="text-muted-foreground text-xs">{app.data.appId}</code>
       </div>
-      <Tabs defaultValue="channels" className="min-h-0 flex-1">
-        <TabsList>
-          <TabsTrigger value="channels">
-            {tr("ota.admin.tab.channels", { default: "Channels" })}
-          </TabsTrigger>
-          <TabsTrigger value="bundles">
-            {tr("ota.admin.tab.bundles", { default: "Bundles" })}
-          </TabsTrigger>
-          <TabsTrigger value="devices">
-            {tr("ota.admin.tab.devices", { default: "Devices" })}
-          </TabsTrigger>
-          <TabsTrigger value="overrides">
-            {tr("ota.admin.tab.overrides", { default: "Device overrides" })}
-          </TabsTrigger>
-          <TabsTrigger value="settings">
-            {tr("ota.admin.tab.settings", { default: "Settings" })}
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="channels">
-          <OtaChannelsTab app={app.data} />
-        </TabsContent>
-        <TabsContent value="bundles">
-          <OtaBundlesTab app={app.data} />
-        </TabsContent>
-        <TabsContent value="devices">
-          <OtaDevicesTab app={app.data} />
-        </TabsContent>
-        <TabsContent value="overrides">
-          <OtaOverridesTab app={app.data} />
-        </TabsContent>
-        <TabsContent value="settings">
-          <OtaSettingsTab app={app.data} />
-        </TabsContent>
-      </Tabs>
+      <Segmented
+        className="self-start"
+        options={[
+          {
+            value: "channels",
+            label: tr("ota.admin.tab.channels", { default: "Channels" }),
+          },
+          {
+            value: "bundles",
+            label: tr("ota.admin.tab.bundles", { default: "Bundles" }),
+          },
+          {
+            value: "devices",
+            label: tr("ota.admin.tab.devices", { default: "Devices" }),
+          },
+          {
+            value: "overrides",
+            label: tr("ota.admin.tab.overrides", {
+              default: "Device overrides",
+            }),
+          },
+          {
+            value: "settings",
+            label: tr("ota.admin.tab.settings", { default: "Settings" }),
+          },
+        ]}
+        value={tab}
+        onChange={(next) => setTab(next as OtaTab)}
+      />
+      <div className="min-h-0 flex-1">
+        {tab === "channels" ? <OtaChannelsTab app={app.data} /> : null}
+        {tab === "bundles" ? <OtaBundlesTab app={app.data} /> : null}
+        {tab === "devices" ? <OtaDevicesTab app={app.data} /> : null}
+        {tab === "overrides" ? <OtaOverridesTab app={app.data} /> : null}
+        {tab === "settings" ? <OtaSettingsTab app={app.data} /> : null}
+      </div>
     </AdminPage>
   );
 };

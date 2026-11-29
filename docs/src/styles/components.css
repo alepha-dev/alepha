@@ -67,7 +67,7 @@
 }
 
 .prompt-user {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 .prompt-separator {
@@ -86,7 +86,7 @@
   display: inline-block;
   width: 8px;
   height: 18px;
-  background: var(--color-accent);
+  background: var(--color-brand);
   animation: blink 1s step-end infinite;
   vertical-align: middle;
   margin-left: 2px;
@@ -100,8 +100,8 @@
   font-family: "JetBrains Mono", monospace;
   white-space: pre;
   line-height: 1.2;
-  color: var(--color-accent);
-  text-shadow: 0 0 10px var(--color-accent-glow);
+  color: var(--color-brand);
+  text-shadow: 0 0 10px var(--color-brand-glow);
   font-size: 10px;
 }
 
@@ -155,7 +155,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--color-accent);
+  background: var(--color-brand);
   animation: pulse 2s ease-in-out infinite;
 }
 
@@ -186,7 +186,7 @@
 
 .file-tree-item.active {
   background: var(--color-bg-elevated);
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 .file-tree-icon {
@@ -208,13 +208,13 @@
 }
 
 .feature-terminal:hover {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 20px var(--color-accent-bg);
+  border-color: var(--color-brand);
+  box-shadow: 0 0 20px var(--color-brand-bg);
 }
 
 .feature-terminal:hover .feature-icon {
-  color: var(--color-accent);
-  text-shadow: 0 0 10px var(--color-accent-glow);
+  color: var(--color-brand);
+  text-shadow: 0 0 10px var(--color-brand-glow);
 }
 
 .feature-command {
@@ -258,8 +258,8 @@
 }
 
 .terminal-input-container:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-bg);
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-brand-bg);
 }
 
 .terminal-input {
@@ -326,7 +326,7 @@
   color: var(--color-cyan);
 }
 .log-level-success {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 .log-level-warn {
   color: var(--color-amber);
@@ -371,7 +371,7 @@
 .ide-tab.active {
   background: var(--color-bg-panel);
   color: var(--color-text);
-  border-bottom: 2px solid var(--color-accent);
+  border-bottom: 2px solid var(--color-brand);
   margin-bottom: -1px;
 }
 
@@ -432,7 +432,7 @@
 }
 
 .btn-reset:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
 
@@ -458,7 +458,7 @@
   position: fixed;
   width: 8px;
   height: 8px;
-  background: var(--color-accent);
+  background: var(--color-brand);
   border-radius: 50%;
   pointer-events: none;
   z-index: 9998;
@@ -516,7 +516,7 @@
 
 .boot-progress-bar {
   height: 100%;
-  background: var(--color-accent);
+  background: var(--color-brand);
   animation: bootProgress 1.5s ease-out forwards;
 }
 

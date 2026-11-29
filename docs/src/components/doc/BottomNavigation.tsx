@@ -124,10 +124,10 @@ const NavButton = (props: NavButtonProps) => {
           alignItems: direction === "next" ? "flex-end" : "flex-start",
         }}
       >
-        <span className="text-muted text-xs" aria-hidden="true">
+        <span className="text-muted-foreground text-[10px]" aria-hidden="true">
           {direction === "prev" ? "Previous" : "Next"}
         </span>
-        <span className="text-sm" style={{ color: "var(--color-text-bright)" }}>
+        <span className="text-xs" style={{ color: "var(--color-text-bright)" }}>
           {name}.md
         </span>
       </div>

@@ -36,7 +36,7 @@ const ACTIVITY_LABEL = {
  * turning around the bubble while she answers, then a pulsing dot once the
  * answer waits to be read (a warning dot while a write waits for approval). The
  * tooltip says it in words. No motion under reduced motion. The floating
- * card folds into this button when it closes.
+ * card gives this button the focus when it closes.
  */
 const AssistantHeaderButton = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -129,7 +129,8 @@ const AssistantHeaderButton = () => {
 };
 
 /**
- * The button's test id, which the chat's fold also finds it by.
+ * The button's test id, which the chat also finds it by, to give it the
+ * focus when the card closes.
  */
 AssistantHeaderButton.TEST_ID = "assistant-button";
 

@@ -294,9 +294,12 @@ what ran on that server for every project, and shows of another project's job
 only its status, times and tokens.
 
 A job's page names it by its prompt and its items, with its facts on the
-side: who or what started it, the host, the agent CLI and its model, the
-source and the commit, when it was queued, started and ended, its exit code,
-and the turns, tokens and cost the agent CLI reports at its end. Two tabs:
+side, one to a row: who or what started it, the host, the agent CLI and its
+model, when it started (hover it for when it was queued and ended), the
+source and the GitHub credential, the ref, branch and commit, its pull
+requests, a failed job's exit code, and the tokens, turns and cost the agent
+CLI reports at its end. **Details**, at the foot, unfolds the rest: the
+workspace, the three times, an exit code of 0 and the job's id. Two tabs:
 
 - **Transcript**, first: on a failed job, why it failed; then the agent's
   final reply; then what the agent said and did, each tool call on one line

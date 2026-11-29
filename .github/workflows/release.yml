@@ -515,15 +515,9 @@ jobs:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
 
       # ──────────────────────────────────────────────────────────────
-      # `alepha.dev` at each release. `deploy.yml` also deploys it from `main`,
-      # with the framework section pinned to the latest release tag (#Q2766),
-      # so between releases it never shows an unreleased framework page.
-      #
-      # It used to deploy from `deploy-latest.yml` (now `deploy.yml`) on every green push to
-      # `main`, so the site documented code no one could install yet: an agent
-      # reading `llms.txt` was told about APIs its `node_modules` did not have.
-      # The docs now move with the npm version, and a docs-only fix waits for
-      # the next release, or a hand-dispatched patch release.
+      # `alepha.dev` at each release, so its changelog lists the release just
+      # published. `deploy.yml` deploys it from `main` on every merge too: the
+      # site documents `main`, not the latest tag.
       #
       # Last, after every push and the publish: a red deploy then tears
       # nothing, and re-running the job redeploys the same build.

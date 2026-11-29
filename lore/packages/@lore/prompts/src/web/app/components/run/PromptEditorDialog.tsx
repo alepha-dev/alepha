@@ -6,10 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
+  Segmented,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
@@ -210,133 +207,142 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
           </DialogDescription>
         </DialogHeader>
         <form {...form.props} className="flex flex-col gap-3">
-          <Tabs value={tab} onValueChange={(next) => setTab(next as EditorTab)}>
-            <TabsList data-testid="prompt-editor-tabs">
-              <TabsTrigger value="general" data-testid="prompt-tab-general">
-                {tr("prompts.editor.tab.general")}
-              </TabsTrigger>
-              <TabsTrigger value="args" data-testid="prompt-tab-args">
-                {tr("prompts.editor.tab.args")}
-              </TabsTrigger>
-              <TabsTrigger value="content" data-testid="prompt-tab-content">
-                {tr("prompts.editor.tab.content")}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent
-              value="general"
-              keepMounted
-              className="flex flex-col gap-3"
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
+          <Segmented
+            data-testid="prompt-editor-tabs"
+            className="self-start"
+            options={[
+              {
+                value: "general",
+                label: (
+                  <span data-testid="prompt-tab-general">
+                    {tr("prompts.editor.tab.general")}
+                  </span>
+                ),
+              },
+              {
+                value: "args",
+                label: (
+                  <span data-testid="prompt-tab-args">
+                    {tr("prompts.editor.tab.args")}
+                  </span>
+                ),
+              },
+              {
+                value: "content",
+                label: (
+                  <span data-testid="prompt-tab-content">
+                    {tr("prompts.editor.tab.content")}
+                  </span>
+                ),
+              },
+            ]}
+            value={tab}
+            onChange={(next) => setTab(next as EditorTab)}
+          />
+          {/* Every pane stays mounted, so the one Save sends the fields of all
+              three: a hidden pane is only hidden. */}
+          <div hidden={tab !== "general"} className="flex flex-col gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Control
+                input={input.name}
+                label={tr("prompts.editor.name")}
+                description={tr("prompts.editor.name.description")}
+                disabled={busy || edit}
+              />
+              <Control
+                input={input.title}
+                label={tr("prompts.editor.title")}
+                disabled={busy}
+              />
+            </div>
+            <Control
+              input={input.description}
+              label={tr("prompts.editor.descriptionField")}
+              disabled={busy}
+            />
+            <Control
+              input={input.source}
+              label={tr("prompts.source")}
+              description={tr("prompts.source.description")}
+              select
+              items={[
+                { value: "none", label: tr("prompts.source.none") },
+                { value: "read", label: tr("prompts.source.read") },
+                { value: "write", label: tr("prompts.source.write") },
+              ]}
+              disabled={busy}
+            />
+            <Control
+              input={input.concurrency}
+              label={tr("prompts.concurrency")}
+              description={tr("prompts.concurrency.description")}
+              select
+              items={[
+                {
+                  value: "queue",
+                  label: tr("prompts.concurrency.queue"),
+                },
+                {
+                  value: "unique",
+                  label: tr("prompts.concurrency.unique"),
+                },
+              ]}
+              disabled={busy}
+            />
+          </div>
+          <div hidden={tab !== "args"} className="flex flex-col gap-3">
+            {SLOTS.map((slot) => (
+              <div key={slot} className="grid gap-3 sm:grid-cols-3">
                 <Control
-                  input={input.name}
-                  label={tr("prompts.editor.name")}
-                  description={tr("prompts.editor.name.description")}
-                  disabled={busy || edit}
+                  input={input[`arg${slot}_name`]}
+                  label={tr("prompts.editor.argName", {
+                    args: [String(slot + 1)],
+                  })}
+                  // The first row shows what a value looks like (#Q4554).
+                  placeholder={
+                    slot === 0
+                      ? tr("prompts.editor.argName.placeholder")
+                      : undefined
+                  }
+                  disabled={busy}
                 />
                 <Control
-                  input={input.title}
-                  label={tr("prompts.editor.title")}
+                  input={input[`arg${slot}_type`]}
+                  label={tr("prompts.editor.argType")}
+                  select
+                  items={PROMPT_ARG_TYPES.map((type) => ({
+                    value: type,
+                    label: tr(`prompts.arg.${type}`),
+                  }))}
+                  disabled={busy}
+                />
+                <Control
+                  input={input[`arg${slot}_accepts`]}
+                  label={tr("prompts.editor.argAccepts")}
+                  placeholder={
+                    slot === 0
+                      ? tr("prompts.editor.argAccepts.placeholder")
+                      : undefined
+                  }
                   disabled={busy}
                 />
               </div>
-              <Control
-                input={input.description}
-                label={tr("prompts.editor.descriptionField")}
-                disabled={busy}
-              />
-              <Control
-                input={input.source}
-                label={tr("prompts.source")}
-                description={tr("prompts.source.description")}
-                select
-                items={[
-                  { value: "none", label: tr("prompts.source.none") },
-                  { value: "read", label: tr("prompts.source.read") },
-                  { value: "write", label: tr("prompts.source.write") },
-                ]}
-                disabled={busy}
-              />
-              <Control
-                input={input.concurrency}
-                label={tr("prompts.concurrency")}
-                description={tr("prompts.concurrency.description")}
-                select
-                items={[
-                  {
-                    value: "queue",
-                    label: tr("prompts.concurrency.queue"),
-                  },
-                  {
-                    value: "unique",
-                    label: tr("prompts.concurrency.unique"),
-                  },
-                ]}
-                disabled={busy}
-              />
-            </TabsContent>
-            <TabsContent
-              value="args"
-              keepMounted
-              className="flex flex-col gap-3"
+            ))}
+          </div>
+          <div hidden={tab !== "content"} className="flex flex-col gap-3">
+            <Control
+              input={input.text}
+              label={tr("prompts.editor.text")}
+              area
+              disabled={busy}
+            />
+            <p
+              className="text-muted-foreground text-xs"
+              data-testid="prompt-legend"
             >
-              {SLOTS.map((slot) => (
-                <div key={slot} className="grid gap-3 sm:grid-cols-3">
-                  <Control
-                    input={input[`arg${slot}_name`]}
-                    label={tr("prompts.editor.argName", {
-                      args: [String(slot + 1)],
-                    })}
-                    // The first row shows what a value looks like (#Q4554).
-                    placeholder={
-                      slot === 0
-                        ? tr("prompts.editor.argName.placeholder")
-                        : undefined
-                    }
-                    disabled={busy}
-                  />
-                  <Control
-                    input={input[`arg${slot}_type`]}
-                    label={tr("prompts.editor.argType")}
-                    select
-                    items={PROMPT_ARG_TYPES.map((type) => ({
-                      value: type,
-                      label: tr(`prompts.arg.${type}`),
-                    }))}
-                    disabled={busy}
-                  />
-                  <Control
-                    input={input[`arg${slot}_accepts`]}
-                    label={tr("prompts.editor.argAccepts")}
-                    placeholder={
-                      slot === 0
-                        ? tr("prompts.editor.argAccepts.placeholder")
-                        : undefined
-                    }
-                    disabled={busy}
-                  />
-                </div>
-              ))}
-            </TabsContent>
-            <TabsContent
-              value="content"
-              keepMounted
-              className="flex flex-col gap-3"
-            >
-              <Control
-                input={input.text}
-                label={tr("prompts.editor.text")}
-                area
-                disabled={busy}
-              />
-              <p
-                className="text-muted-foreground text-xs"
-                data-testid="prompt-legend"
-              >
-                {tr("prompts.editor.legend", { args: [legend.join(" ")] })}
-              </p>
-            </TabsContent>
-          </Tabs>
+              {tr("prompts.editor.legend", { args: [legend.join(" ")] })}
+            </p>
+          </div>
           <DialogFooter>
             <Button
               type="button"

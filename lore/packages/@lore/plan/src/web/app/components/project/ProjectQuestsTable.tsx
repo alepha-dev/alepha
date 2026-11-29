@@ -55,7 +55,9 @@ import {
   Archive,
   ArchiveRestore,
   CalendarCheck,
+  Circle,
   CircleCheck,
+  CircleDashed,
   CircleDot,
   Flame,
   Hourglass,
@@ -369,6 +371,39 @@ const ProjectQuestsTable = () => {
     });
   };
 
+  // Mark ready (feedback #2587): offered only on a selection of drafts. A
+  // draft its epic owns cannot be readied on its own (the server refuses
+  // it, naming the epic), nor can a shelved draft (unshelved first), so
+  // both are counted as skipped and never sent.
+  const readyManyAction = useAction<
+    [selected: QuestResource[], ctx: BulkActionContext],
+    void
+  >(
+    {
+      handler: async (_ctx, selected, ctx) => {
+        const eligible = selected.filter(
+          (quest) => quest.draftAt && !quest.epicId && !quest.shelvedAt,
+        );
+        const skipped = selected.length - eligible.length;
+        const outcome = await questMutations.readyMany(
+          eligible.map((quest) => quest.id),
+        );
+        reportBulk(
+          outcome,
+          tr("board.bulk.readied", { args: [count(outcome.done)] }),
+          skipped > 0
+            ? tr("board.bulk.ready.skipped", { args: [String(skipped)] })
+            : undefined,
+        );
+        // `reload`, not `ctx.refresh()`: it refreshes the table AND the
+        // presets' badges, and readying moves Draft's and Open's counts.
+        setReload((n) => n + 1);
+        ctx.clearSelection();
+      },
+    },
+    [questMutations, reportBulk, tr],
+  );
+
   const attachToReleaseAction = useAction<
     [
       release: { id: number; tag?: string; title: string },
@@ -507,6 +542,7 @@ const ProjectQuestsTable = () => {
   const busy =
     setReleaseAction.loading ||
     attachToReleaseAction.loading ||
+    readyManyAction.loading ||
     assignManyAction.loading ||
     createEpicAction.loading;
 
@@ -790,6 +826,22 @@ const ProjectQuestsTable = () => {
     });
   }
 
+  if (questApi.readyQuest.can()) {
+    bulkActions.push({
+      // The quest page's Mark as ready icon, not `CircleCheck`, which is
+      // this table's Done.
+      icon: Circle,
+      label: tr("board.bulk.ready"),
+      // Only on a selection of drafts, holding at least one the server will
+      // ready: loose and not shelved.
+      visible: (selected) =>
+        !busy &&
+        selected.every((quest) => quest.draftAt) &&
+        selected.some((quest) => !quest.epicId && !quest.shelvedAt),
+      onClick: (selected, ctx) => void readyManyAction.run(selected, ctx),
+    });
+  }
+
   if (questApi.updateQuestById.can()) {
     bulkActions.push({
       icon: Flag,
@@ -990,9 +1042,10 @@ const ProjectQuestsTable = () => {
             cell: (quest: QuestResource) => {
               // A draft is a dashed ring rather than a dot (#E178): the
               // dashed circle its chip wears, so it does not read as a
-              // to-do quest in monochrome. Its label is a hover title only:
-              // the row's accessible name starts at the reference, and the
-              // Status filter already says the status in words.
+              // to-do quest in monochrome. Its label shows in a Tooltip on
+              // hover (#Q4588), never the browser's native title, and is the
+              // dot's accessible name (`role="img"`, which `aria-label` needs
+              // to be allowed on a span).
               const colors: Record<QuestStatus, string> = {
                 draft: "border-2 border-dashed border-violet-500",
                 todo: "bg-blue-500",
@@ -1003,11 +1056,19 @@ const ProjectQuestsTable = () => {
               };
               const label = tr(QUEST_STATUS_LABEL_KEYS[quest.metadata.status]);
               return (
-                <span
-                  title={label}
-                  data-testid={`quest-status-dot-${quest.shortId}`}
-                  className={`inline-block size-2.5 rounded-full ${colors[quest.metadata.status]}`}
-                />
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        role="img"
+                        aria-label={label}
+                        data-testid={`quest-status-dot-${quest.shortId}`}
+                        className={`inline-block size-2.5 rounded-full ${colors[quest.metadata.status]}`}
+                      />
+                    }
+                  />
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
               );
             },
           },
@@ -1546,6 +1607,7 @@ const PRESETS: Array<{
   { key: "mine", icon: UserRound, group: "primary" },
   { key: "urgent", icon: Flame, group: "primary", tone: "danger" },
   { key: "open", icon: Inbox, group: "primary" },
+  { key: "draft", icon: CircleDashed, group: "primary" },
   { key: "done", icon: CircleCheck, group: "primary", quiet: true },
   {
     key: "asks",

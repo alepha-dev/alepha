@@ -86,7 +86,7 @@ You attach from the work itself:
 - a quest, with the **Release** row of its side rail, or the **Release** field
   of its form;
 - several quests or epics at once, by ticking rows on the **Quests** or
-  **Epics** page and choosing **Add to release**.
+  **Epics** page and choosing **Release**.
 
 The release's **Contents** tab lists what is in it, and **Remove** takes an
 item out.

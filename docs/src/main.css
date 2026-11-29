@@ -2,8 +2,16 @@
    ALEPHA DOCS - Main Stylesheet
    ============================================================================= */
 
+/* @alepha/ui and Tailwind, the same stylesheet Lore and ui.alepha.dev load.
+   Its preflight and utilities live in cascade layers, so every unlayered rule
+   below still wins over them: the site's own CSS keeps working while pages
+   move to the components one at a time. */
+@import "@alepha/ui/styles.css";
+
 /* Fonts - Self-hosted via @fontsource */
 @import "@fontsource/jetbrains-mono/400.css";
+/* The ALEPHA wordmark on the home hero, and nothing else. */
+@import "@fontsource/marcellus/latin-400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 @import "@fontsource/jetbrains-mono/600.css";
 @import "@fontsource/jetbrains-mono/700.css";

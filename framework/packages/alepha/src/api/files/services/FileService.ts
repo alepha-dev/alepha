@@ -36,6 +36,7 @@ import {
 import type { FileQuery } from "../schemas/fileQuerySchema.ts";
 import type { FileResource } from "../schemas/fileResourceSchema.ts";
 import type { StorageStats } from "../schemas/storageStatsSchema.ts";
+import { FileSettings } from "./FileSettings.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -117,6 +118,7 @@ export class FileService {
   protected readonly dateTimeProvider = $inject(DateTimeProvider);
   protected readonly repositoryProvider = $inject(RepositoryProvider);
   protected readonly fileSystem = $inject(FileSystemProvider);
+  protected readonly settings = $inject(FileSettings);
   protected readonly env = $env(envSchema);
   protected readonly options = $store(filesOptions);
   public readonly fileRepository = $repository(files);
@@ -321,6 +323,9 @@ export class FileService {
     } = {},
   ): Promise<FileEntity> {
     const storage = options.storage ?? this.storage(options.bucket);
+    // `storage.maxSize` reads the `api.files` parameter from its cache: load
+    // it first, a cached promise after the first upload of this isolate.
+    await this.settings.load();
 
     // Three consumers want these bytes, the checksum, the size and MIME
     // checks, and the provider, and a one-shot stream serves exactly one.

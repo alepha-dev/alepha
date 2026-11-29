@@ -10,6 +10,8 @@ export * from "./schemas/aiPageContextSchema.ts";
 export * from "./schemas/aiPendingCallSchema.ts";
 export * from "./schemas/aiResumeBodySchema.ts";
 export * from "./schemas/aiStreamEventSchema.ts";
+export * from "./schemas/aiUsageQuerySchema.ts";
+export * from "./schemas/aiUsageSchema.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 

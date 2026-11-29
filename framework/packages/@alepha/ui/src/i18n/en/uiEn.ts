@@ -352,6 +352,32 @@ export const uiEn: Record<string, DictionaryEntry> = {
 
   // The `@alepha/ui/admin` back office: users, sessions, API keys, files, jobs,
   // audits, notifications, payments and parameters.
+  "admin.ai.colCached": "Cached",
+  "admin.ai.colCalls": "Calls",
+  "admin.ai.colConversations": "Conversations",
+  "admin.ai.colCost": "Est. spend",
+  "admin.ai.colInput": "Input",
+  "admin.ai.colModel": "Model",
+  "admin.ai.colOutput": "Output",
+  "admin.ai.colUser": "User",
+  "admin.ai.dayBar": "$1: $2 input, $3 output",
+  "admin.ai.emptyDescription":
+    "Nobody talked to the assistant in this month, or the app does not record its turns.",
+  "admin.ai.emptyTitle": "No AI usage this month",
+  "admin.ai.intro":
+    "Tokens the assistant spent, per user and per model, over one month (UTC). The spend is an estimate, not a bill.",
+  "admin.ai.modelUnknown": "(not recorded)",
+  "admin.ai.month": "Month",
+  "admin.ai.perDay": "Tokens per day",
+  "admin.ai.tileCalls": "$1 model calls",
+  "admin.ai.tileConversations": "$1 conversations",
+  "admin.ai.tileCost": "Estimated spend",
+  "admin.ai.tileCostNote": "From the prices in the api.ai parameter",
+  "admin.ai.tileCostUnpriced": "No price for $1",
+  "admin.ai.tileInput": "Input tokens",
+  "admin.ai.tileInputCached": "$1 from the cache",
+  "admin.ai.tileOutput": "Output tokens",
+  "admin.ai.tileUsers": "Active users",
   "admin.analytics.addFilter": "filter",
   "admin.analytics.apply": "Apply",
   "admin.analytics.axis": "axis",
@@ -738,6 +764,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   // is the default an application without this catalogue keeps seeing.
   "admin.nav.admin": "Admin",
   "admin.nav.adminPanel": "Admin Panel",
+  "admin.nav.ai": "AI usage",
   "admin.nav.analytics": "Analytics",
   "admin.nav.audits": "Audit log",
   "admin.nav.backToSite": "Back to site",
@@ -981,6 +1008,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   // A Parameters tree label, not admin chrome: the tree reads
   // `parameters.<dotted path>`, and `api` is the framework's own namespace.
   "parameters.api": "System",
+  "parameters.api.files": "Files",
   "admin.payments.colAmount": "Amount",
   "admin.payments.colCustomer": "Customer",
   "admin.payments.colProvider": "Provider",

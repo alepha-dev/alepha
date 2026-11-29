@@ -47,6 +47,40 @@ export class AiSettings {
         .describe(
           "Days to keep a conversation after its last activity. Unset means keep. Page data and tool results live in the messages, so this is a privacy setting too. The daily purge reads it at every tick.",
         ),
+      prices: z
+        .array(
+          z.object({
+            model: z
+              .text({ maxLength: 200 })
+              .describe(
+                "The model, exactly as a turn records it (the admin AI usage page lists them).",
+              ),
+            input: z
+              .number()
+              .min(0)
+              .describe("Price of one million input tokens."),
+            cachedInput: z
+              .number()
+              .min(0)
+              .optional()
+              .describe(
+                "Price of one million input tokens read from the prompt cache. Unset charges them at the input price.",
+              ),
+            output: z
+              .number()
+              .min(0)
+              .describe("Price of one million output tokens."),
+          }),
+        )
+        .optional()
+        .describe(
+          "Price per million tokens of each model, for the estimated spend on the admin AI usage page. A display estimate, not billing: a model absent from this list shows tokens only.",
+        ),
+      currency: z
+        .text({ maxLength: 3 })
+        .regex(/^[A-Z]{3}$/)
+        .optional()
+        .describe("ISO 4217 code the prices above are in. Unset reads USD."),
     }),
     default: {
       budgetWindowHours: 24,

@@ -138,10 +138,10 @@ describe("DocsMarkdown", () => {
       expect(
         DocsMarkdown.forSite(
           "[a](https://alepha.dev/llms.txt) [b](https://lore.alepha.app) [c](https://alepha.dev.example.com)",
-          "https://latest.alepha.dev",
+          "https://preview.example.app",
         ),
       ).toBe(
-        "[a](https://latest.alepha.dev/llms.txt) [b](https://lore.alepha.app) [c](https://alepha.dev.example.com)",
+        "[a](https://preview.example.app/llms.txt) [b](https://lore.alepha.app) [c](https://alepha.dev.example.com)",
       );
     });
   });

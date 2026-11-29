@@ -1,4 +1,4 @@
-import { MarkdownView } from "@alepha/ui/markdown";
+import { type MarkdownLinkRenderer, MarkdownView } from "@alepha/ui/markdown";
 import { type MouseEvent, useState } from "react";
 
 import AttachmentLightbox, {
@@ -18,6 +18,12 @@ export interface LoreViewerProps {
    * Extra classes for the prose root — a per-surface reading face.
    */
   className?: string;
+  /**
+   * How every link renders, references included (`MarkdownView`'s
+   * `renderLink`): the assistant's replies route the paths Lore knows and
+   * leave the rest as text. The hover card finds the `<a href>` it returns.
+   */
+  renderLink?: MarkdownLinkRenderer;
 }
 
 /**
@@ -81,7 +87,11 @@ const LoreViewer = (props: LoreViewerProps) => {
         projectSlug={props.element.projectSlug}
         attachments={attachments}
       >
-        <MarkdownView content={rendered} className={props.className} />
+        <MarkdownView
+          content={rendered}
+          className={props.className}
+          renderLink={props.renderLink}
+        />
       </WikiLinkHoverProvider>
       <AttachmentLightbox
         items={zoom?.items ?? []}

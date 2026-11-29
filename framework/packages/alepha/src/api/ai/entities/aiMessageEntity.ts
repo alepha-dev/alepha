@@ -41,6 +41,8 @@ export const aiMessageEntity = $entity({
     { columns: ["userId", "createdAt"] },
     // A conversation's messages in order.
     { columns: ["conversationId", "seq"] },
+    // The admin usage page: every user's rows over a month.
+    { columns: ["createdAt"] },
   ],
 });
 

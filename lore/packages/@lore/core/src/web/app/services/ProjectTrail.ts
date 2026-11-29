@@ -7,6 +7,7 @@ import { pageCrumbAtom } from "../atoms/pageCrumbAtom.ts";
 import {
   SECTION_HREF_ROUTES,
   SECTION_LABEL_KEYS,
+  SECTION_TRAILS,
 } from "../components/project/projectViewRoutes.ts";
 import { ProjectShellRegistry } from "../registries/ProjectShellRegistry.ts";
 
@@ -21,7 +22,7 @@ export interface ProjectTrailCrumb {
 
 /**
  * A project page's trail (#Q3408): the project, its section, a settings
- * page's section, then the leaves the modules contribute (a host, `#12`,
+ * page's section (or the crumbs `SECTION_TRAILS` spells out, #Q4582), then the leaves the modules contribute (a host, `#12`,
  * a release tag, an area's name).
  *
  * The ONE place it is computed. `ProjectView` draws it as the breadcrumb, and
@@ -60,27 +61,41 @@ export class ProjectTrail {
         href: this.router.path("project", { params: { projectSlug } }),
       },
     ];
-    // Kanban is a view of `projectQuests`, not its own section: the trail
-    // reads "Quests" whichever view is active, as the sidebar's one entry.
-    const sectionKey = SECTION_LABEL_KEYS[routeName];
-    if (sectionKey) {
-      const sectionRoute = SECTION_HREF_ROUTES[routeName];
-      crumbs.push({
-        label: tr(sectionKey),
-        href: sectionRoute
-          ? this.router.path(sectionRoute, { params: { projectSlug } })
-          : undefined,
-      });
-    }
-    // A settings page adds its section, "Project › Settings › Plan", since
-    // the sidebar group is the only other thing naming it (#Q2565).
-    const activeSettings = this.shell.findSettingsTab(routeName);
-    // A page whose own crumb already names its section gets no second one.
-    if (
-      activeSettings &&
-      crumbs.at(-1)?.label !== tr(activeSettings.section.labelKey)
-    ) {
-      crumbs.push({ label: tr(activeSettings.section.labelKey) });
+    // A section spelled out crumb by crumb (#Q4582) replaces both the
+    // section and the Settings one.
+    const trail = SECTION_TRAILS[routeName];
+    if (trail) {
+      for (const step of trail) {
+        crumbs.push({
+          label: tr(step.labelKey),
+          href: step.route
+            ? this.router.path(step.route, { params: { projectSlug } })
+            : undefined,
+        });
+      }
+    } else {
+      // Kanban is a view of `projectQuests`, not its own section: the trail
+      // reads "Quests" whichever view is active, as the sidebar's one entry.
+      const sectionKey = SECTION_LABEL_KEYS[routeName];
+      if (sectionKey) {
+        const sectionRoute = SECTION_HREF_ROUTES[routeName];
+        crumbs.push({
+          label: tr(sectionKey),
+          href: sectionRoute
+            ? this.router.path(sectionRoute, { params: { projectSlug } })
+            : undefined,
+        });
+      }
+      // A settings page adds its section, "Project › Settings › Plan", since
+      // the sidebar group is the only other thing naming it (#Q2565).
+      const activeSettings = this.shell.findSettingsTab(routeName);
+      // A page whose own crumb already names its section gets no second one.
+      if (
+        activeSettings &&
+        crumbs.at(-1)?.label !== tr(activeSettings.section.labelKey)
+      ) {
+        crumbs.push({ label: tr(activeSettings.section.labelKey) });
+      }
     }
     // A detail page's own leaf, each contributed by the module that owns
     // the page.

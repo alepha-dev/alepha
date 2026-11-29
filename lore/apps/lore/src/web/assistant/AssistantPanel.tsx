@@ -18,7 +18,7 @@ import {
   assistantActivityAtom,
   assistantOpenAtom,
 } from "./assistantOpenAtom.ts";
-import AssistantReplyLink from "./AssistantReplyLink.tsx";
+import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
@@ -30,8 +30,9 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  * A card floating over the page's bottom corner (`AiChat`'s `floating`
  * mode, #Q4269, the owner's call over the dock): the page under it stays
  * usable, it moves by its header, and it expands to full screen or closes.
- * No minimize and no pill, no help link (#Q4563): closing folds the card
- * into the header's chat button and never stops a turn, and that button
+ * No minimize and no pill, no help link (#Q4563): closing fades the card
+ * out (#Q4568), gives the focus to the header's chat button, and never
+ * stops a turn, and that button
  * says what the closed conversation is doing (`assistantActivityAtom`).
  *
  * It is Lore talking, as `@lore` is in Chat (#Q4562): the header says
@@ -88,7 +89,7 @@ const AssistantPanel = () => {
       open={open}
       onOpenChange={setOpen}
       minimizable={false}
-      foldTarget={() =>
+      closeTarget={() =>
         document.querySelector(
           `[data-testid="${AssistantHeaderButton.TEST_ID}"]`,
         )
@@ -125,10 +126,14 @@ const AssistantPanel = () => {
       confirmCards={assistantConfirmCards}
       invalidates={refresh.invalidates}
       onToolsRan={refresh.onToolsRan}
-      renderLink={(link) => (
-        <AssistantReplyLink href={link.href}>
-          {link.children}
-        </AssistantReplyLink>
+      // A reply reads as a chat message does (#Q4569): references are
+      // links with their hover card, through `LoreViewer`.
+      renderContent={(content) => (
+        <AssistantReply
+          content={content}
+          projectId={project.id}
+          projectSlug={project.slug}
+        />
       )}
     />
   );

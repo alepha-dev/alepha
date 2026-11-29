@@ -1,3 +1,4 @@
+import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -47,14 +48,27 @@ const ChangelogChangeItem = (props: ChangelogChangeItemProps) => {
       className={`${styles.item} ${isBreaking ? styles.itemBreaking : ""} ${props.isExpanded ? styles.itemExpanded : ""} ${isOverflowing ? styles.itemClickable : ""}`}
       onClick={handleClick}
     >
-      <span className={styles.scope}>{props.change.scope}</span>
+      <Badge variant="secondary" className="shrink-0 font-mono">
+        {props.change.scope}
+      </Badge>
       <span ref={messageRef} className={styles.message}>
         {text}
       </span>
       {isBreaking && (
-        <span className={styles.breaking}>
-          <IconAlertTriangle size={14} />
-        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Badge
+                variant="tint"
+                tone="warning"
+                aria-label="Breaking change"
+              />
+            }
+          >
+            <IconAlertTriangle aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>Breaking change</TooltipContent>
+        </Tooltip>
       )}
     </li>
   );

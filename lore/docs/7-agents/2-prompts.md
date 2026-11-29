@@ -40,9 +40,10 @@ last run beside three tabs:
 
 - **Prompt**: its content;
 - **Jobs**: its runs, newest first, filtered by status and host;
-- **Settings**, for whoever manages prompts: where it is pinned (**Pin**),
-  its trigger (**Trigger**) with the switch that turns it on or off, and
-  its **Source**, a select saved as soon as you pick it.
+- **Settings**, for whoever manages prompts: where it is pinned (**Pinned
+  on**) and its **Source**, each saved as soon as you pick it, then its
+  **Trigger**, set in place and saved with **Save**, with the switch that
+  turns it on or off.
 
 Its toolbar holds **Copy**, **Run** and, for whoever manages prompts,
 **Duplicate**, and **Edit** on your own prompt.
@@ -299,7 +300,13 @@ what you paste.
 
 ## Triggers: runs that start on their own
 
-**Trigger**, in a prompt's row, runs it without anyone clicking:
+A prompt's trigger runs it without anyone clicking. It is set on the
+**Settings** tab of the prompt's page, or from **Trigger** in its row: **Runs**
+picks **By hand only**, **On events**, **On a schedule** or **On events and a
+schedule**, then the events and the schedule (**Every hour**, **Every 6
+hours**, **Every day** or **Every week**, at an hour in UTC). The rest of the
+trigger shows once the prompt runs on its own. **As written** takes the word
+the command line takes, as text:
 
 - **On project events** (`event:<key>`), the events of **Settings ▸
   Notifications**: `quest.created`, `feedback.created`, `epic.ready`,

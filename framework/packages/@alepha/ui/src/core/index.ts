@@ -511,17 +511,6 @@ export {
   TableRow,
   type TableRowProps,
 } from "./Table.tsx";
-export {
-  Tabs,
-  type TabsProps,
-  TabsContent,
-  type TabsContentProps,
-  TabsList,
-  type TabsListProps,
-  tabsListVariants,
-  TabsTrigger,
-  type TabsTriggerProps,
-} from "./Tabs.tsx";
 export { Textarea, type TextareaProps } from "./Textarea.tsx";
 export {
   TextLink,

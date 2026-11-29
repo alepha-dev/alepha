@@ -12,6 +12,7 @@ import {
 import {
   DRAG_THRESHOLD,
   QuestlineViewport,
+  type ViewportPoint,
   type ViewportTransform,
   ZOOM_STEP,
 } from "./questlineViewport.ts";
@@ -31,7 +32,8 @@ export interface QuestlineViewportControls {
   boardStyle: CSSProperties;
   transform: ViewportTransform;
   /**
-   * A pan is in progress: the cursor and the text selection follow it.
+   * A pan or a pinch is in progress: the cursor and the text selection
+   * follow it.
    */
   dragging: boolean;
   zoomIn: () => void;
@@ -43,7 +45,8 @@ export interface QuestlineViewportControls {
 }
 
 /**
- * Drag to pan and cursor-anchored zoom over the questline board.
+ * Drag to pan, cursor-anchored zoom and a two-finger pinch over the
+ * questline board.
  *
  * The math is `QuestlineViewport`; this owns the listeners and the one piece
  * of state. Every listener is native rather than a React prop, for two
@@ -76,18 +79,28 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
    * then: recentring a map somebody is reading is worse than a stale fit.
    */
   const touched = useRef(false);
+  /**
+   * The transform as last set, read by the listeners. A gesture works from
+   * it rather than from a `setTransform` updater: a pinch starts from the
+   * transform the second finger landed on, which an updater cannot hand out.
+   */
+  const current = useRef<ViewportTransform>(geometry.identity);
+  const commit = useCallback((next: ViewportTransform) => {
+    current.current = next;
+    setTransform(next);
+  }, []);
 
   const fit = useCallback(() => {
     if (!frame || !board) return;
     touched.current = false;
-    setTransform(
+    commit(
       geometry.fit(
         { width: frame.clientWidth, height: frame.clientHeight },
         // `offsetWidth` ignores the transform, which is the size a fit wants.
         { width: board.offsetWidth, height: board.offsetHeight },
       ),
     );
-  }, [frame, board, geometry]);
+  }, [frame, board, geometry, commit]);
 
   // After hydration and before paint. The server renders `identity` because
   // it has nothing to measure, and a fit in a plain effect would flash one
@@ -124,7 +137,7 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
         const factor = geometry.wheelZoomFactor(event.deltaY, event.deltaMode);
         const px = event.clientX - box.left;
         const py = event.clientY - box.top;
-        setTransform((t) => geometry.zoomAt(t, factor, px, py));
+        commit(geometry.zoomAt(current.current, factor, px, py));
         return;
       }
       const dx = geometry.wheelPixels(event.deltaX, event.deltaMode, box.width);
@@ -133,7 +146,7 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
         event.deltaMode,
         box.height,
       );
-      setTransform((t) => geometry.panBy(t, -dx, -dy));
+      commit(geometry.panBy(current.current, -dx, -dy));
     };
 
     const onFocusIn = (event: FocusEvent) => {
@@ -141,9 +154,9 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
       if (!(target instanceof HTMLElement)) return;
       const box = frame.getBoundingClientRect();
       const rect = target.getBoundingClientRect();
-      setTransform((t) =>
+      commit(
         geometry.panTo(
-          t,
+          current.current,
           {
             x: rect.left - box.left,
             y: rect.top - box.top,
@@ -155,63 +168,183 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
       );
     };
 
-    let gesture: {
+    // Every finger or button on the frame, by pointer id: where it is now,
+    // and what kind of pointer it is.
+    const pointers = new Map<number, ViewportPoint & { type: string }>();
+    // One pointer down and not pinching: a press that may become a pan.
+    let pan: {
       id: number;
       x: number;
       y: number;
       dragging: boolean;
     } | null = null;
+    // Two pointers down: the pair, where they were and the transform when
+    // the second one landed. `QuestlineViewport.pinch` works from there.
+    let pinch: {
+      ids: [number, number];
+      from: [ViewportPoint, ViewportPoint];
+      start: ViewportTransform;
+    } | null = null;
+    // The gesture panned or pinched, so the click its last release makes
+    // is not a click on a card.
+    let moved = false;
     let swallowClick = false;
+
+    const capture = (id: number) => {
+      // Throws for a pointer the browser no longer holds as active.
+      try {
+        frame.setPointerCapture(id);
+      } catch {
+        // Nothing to capture: its release is on its way.
+      }
+    };
+
+    const startPinch = () => {
+      const [[a, pa], [b, pb]] = [...pointers.entries()];
+      pinch = {
+        ids: [a, b],
+        from: [{ ...pa }, { ...pb }],
+        start: current.current,
+      };
+      pan = null;
+      moved = true;
+      touched.current = true;
+      // Both fingers stay the frame's even when they slide off it.
+      capture(a);
+      capture(b);
+      setDragging(true);
+    };
+
+    const endGesture = () => {
+      pointers.clear();
+      pan = null;
+      pinch = null;
+      if (moved) swallowClick = true;
+      moved = false;
+      setDragging(false);
+    };
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
-      // A cancelled gesture never produces the click it armed against, so a
-      // stale flag would eat the next real one.
-      swallowClick = false;
-      gesture = {
-        id: event.pointerId,
+      if (pointers.size === 0) {
+        // A cancelled gesture never produces the click it armed against, so
+        // a stale flag would eat the next real one.
+        swallowClick = false;
+        moved = false;
+      }
+      // Only pointers of one kind make a gesture. A mouse press whose
+      // release happened off the frame is still listed until the mouse
+      // comes back, and a finger landing meanwhile must not pinch against
+      // it.
+      for (const [id, other] of pointers) {
+        if (other.type !== event.pointerType) pointers.delete(id);
+      }
+      if (pan && !pointers.has(pan.id)) pan = null;
+      if (pinch && !pinch.ids.every((id) => pointers.has(id))) pinch = null;
+      pointers.set(event.pointerId, {
         x: event.clientX,
         y: event.clientY,
-        dragging: false,
-      };
+        type: event.pointerType,
+      });
+      if (pointers.size === 1) {
+        pan = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          dragging: false,
+        };
+      } else if (!pinch) {
+        // A third finger joins nothing: the pinch is the first two.
+        startPinch();
+      }
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (!gesture || event.pointerId !== gesture.id) return;
-      const dx = event.clientX - gesture.x;
-      const dy = event.clientY - gesture.y;
-      if (!gesture.dragging) {
+      const point = pointers.get(event.pointerId);
+      if (!point) return;
+      if (event.buttons === 0) {
+        // A press whose release the frame missed: nothing is held any more.
+        // A finger reports a button while it touches, so this is a mouse or
+        // a pen hovering back over the frame.
+        endGesture();
+        return;
+      }
+      point.x = event.clientX;
+      point.y = event.clientY;
+
+      if (pinch) {
+        if (!pinch.ids.includes(event.pointerId)) return;
+        const a = pointers.get(pinch.ids[0]);
+        const b = pointers.get(pinch.ids[1]);
+        if (!a || !b) return;
+        const box = frame.getBoundingClientRect();
+        const local = (p: ViewportPoint) => ({
+          x: p.x - box.left,
+          y: p.y - box.top,
+        });
+        commit(
+          geometry.pinch(
+            pinch.start,
+            [local(pinch.from[0]), local(pinch.from[1])],
+            [local(a), local(b)],
+          ),
+        );
+        return;
+      }
+
+      if (!pan || event.pointerId !== pan.id) return;
+      const dx = event.clientX - pan.x;
+      const dy = event.clientY - pan.y;
+      if (!pan.dragging) {
         // Under the threshold this is still a click on whatever is under
         // the pointer, and the card keeps it.
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-        gesture.dragging = true;
+        pan.dragging = true;
+        moved = true;
         touched.current = true;
         // Capture only once it IS a drag. Capturing on pointerdown would
         // retarget the pointerup, and with it the click, away from the card.
-        frame.setPointerCapture(event.pointerId);
+        capture(event.pointerId);
         setDragging(true);
       }
-      gesture.x = event.clientX;
-      gesture.y = event.clientY;
-      setTransform((t) => geometry.panBy(t, dx, dy));
+      pan.x = event.clientX;
+      pan.y = event.clientY;
+      commit(geometry.panBy(current.current, dx, dy));
     };
 
     const onPointerEnd = (event: PointerEvent) => {
-      if (!gesture || event.pointerId !== gesture.id) return;
-      if (gesture.dragging) {
-        swallowClick = true;
-        if (frame.hasPointerCapture(event.pointerId)) {
-          frame.releasePointerCapture(event.pointerId);
-        }
-        setDragging(false);
+      if (!pointers.delete(event.pointerId)) return;
+      if (frame.hasPointerCapture(event.pointerId)) {
+        frame.releasePointerCapture(event.pointerId);
       }
-      gesture = null;
+      if (pointers.size === 0) {
+        endGesture();
+        return;
+      }
+      if (pinch?.ids.includes(event.pointerId)) {
+        pinch = null;
+        if (pointers.size >= 2) {
+          startPinch();
+          return;
+        }
+        // One finger left: it pans on from where it is now, so the board
+        // does not jump to catch up with where it was when the pinch began.
+        const [[id, point]] = [...pointers.entries()];
+        pan = { id, x: point.x, y: point.y, dragging: true };
+      }
     };
 
     // Capture phase on the frame runs before the click reaches the card and
     // before React's root listener sees it, so a finished pan opens nothing.
     const onClick = (event: MouseEvent) => {
       if (!swallowClick) return;
+      // A click from Enter or Space on a focused card ends no pan. A pinch
+      // arms the flag and is followed by no click of its own, so without
+      // this the next card opened from the keyboard would be eaten.
+      if (event.detail === 0) {
+        swallowClick = false;
+        return;
+      }
       swallowClick = false;
       event.stopPropagation();
       event.preventDefault();
@@ -243,7 +376,7 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
       frame.removeEventListener("click", onClick, true);
       frame.removeEventListener("dragstart", onDragStart);
     };
-  }, [frame, geometry]);
+  }, [frame, geometry, commit]);
 
   // The buttons zoom about the frame's centre, since there is no cursor to
   // anchor on.
@@ -253,9 +386,9 @@ export const useQuestlineViewport = (): QuestlineViewportControls => {
       touched.current = true;
       const px = frame.clientWidth / 2;
       const py = frame.clientHeight / 2;
-      setTransform((t) => geometry.zoomAt(t, factor, px, py));
+      commit(geometry.zoomAt(current.current, factor, px, py));
     },
-    [frame, geometry],
+    [frame, geometry, commit],
   );
   const zoomIn = useCallback(() => zoomBy(ZOOM_STEP), [zoomBy]);
   const zoomOut = useCallback(() => zoomBy(1 / ZOOM_STEP), [zoomBy]);

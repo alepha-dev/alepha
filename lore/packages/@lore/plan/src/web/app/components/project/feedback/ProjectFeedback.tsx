@@ -336,7 +336,6 @@ const ProjectFeedback = (props: ProjectFeedbackProps) => {
               6px, #Q4508): 12px between them read as three loose buttons. */}
           <div className="border-border chrome flex h-14 shrink-0 items-center gap-3 border-b px-3">
             <ProjectFeedbackStatusSelect
-              key={status}
               value={status}
               // The address goes with it: the open item belongs to the
               // filter being left, so keeping the query would drag the
