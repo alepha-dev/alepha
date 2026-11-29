@@ -30,6 +30,27 @@ describe("@alepha/lore packaging", () => {
   });
 
   /**
+   * Persona sign-in (#E186): the route on the server, the shared schemas
+   * alone in a browser, published from dist like `./sigil`.
+   */
+  it("exports ./personas behind a browser condition, published from dist", () => {
+    const personas = manifest.exports["./personas"];
+    expect(personas.browser).toBeDefined();
+    expect(personas.types).toBeDefined();
+    const published = manifest.publishConfig.exports["./personas"];
+    expect(published.types).toMatch(/^\.\/dist\//);
+    expect(published.browser).toMatch(
+      /^\.\/dist\/personas\/index\.browser\.js$/,
+    );
+  });
+
+  it("resolves ./personas through the exports map", async () => {
+    const personas = await import("@alepha/lore/personas");
+    expect(personas.AlephaLorePersonas).toBeDefined();
+    expect(personas.PersonaTicketCodec).toBeDefined();
+  });
+
+  /**
    * A bundler that resolves `./cli` has wandered somewhere it does not belong.
    * With no `browser` condition it fails loudly on the first `node:` import
    * rather than being handed a stub that returns undefined at runtime.
