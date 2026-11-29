@@ -13,6 +13,7 @@ import { QuestController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 import { questPresetQuery } from "../src/api/schemas/questPresets.ts";
 import {
+  createTestEpic,
   createTestProject,
   createTestQuest,
   WorkTestEntities,
@@ -653,6 +654,13 @@ describe("QuestController hold", () => {
         draftAt: daysAgo(2),
         priority: "high",
       });
+      // A draft epic's quest is a draft too, and Draft leaves it out: the
+      // preset is the loose drafts (#Q4614).
+      const epic = await createTestEpic(ctx.alepha, project);
+      await createTestQuest(ctx.alepha, project, {
+        draftAt: daysAgo(1),
+        epicId: epic.id,
+      });
 
       const presets = await ctx.controller.getQuestPresets(
         { params: { projectId: project.id } },
@@ -675,14 +683,16 @@ describe("QuestController hold", () => {
       expect(
         await list(project, questPresetQuery("asks") as Record<string, string>),
       ).toHaveLength(2);
-      // Draft's list is the two drafts its badge counts.
-      expect(questPresetQuery("draft")).toEqual({ status: "draft" });
+      // Draft's list is the two loose drafts its badge counts. The URL's
+      // `epic` is `getQuests`' `epicId`.
+      expect(questPresetQuery("draft")).toEqual({
+        status: "draft",
+        epic: "none",
+      });
       expect(
-        await list(
-          project,
-          questPresetQuery("draft") as Record<string, string>,
-        ),
+        await list(project, { status: "draft", epicId: "none" }),
       ).toHaveLength(2);
+      expect(await list(project, { status: "draft" })).toHaveLength(3);
     });
   });
 });
