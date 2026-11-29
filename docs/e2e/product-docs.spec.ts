@@ -72,7 +72,7 @@ test.describe("Product doc sets", () => {
     // It owns `/` AND `/docs/*` and cannot match by prefix, so it used to
     // match `/` exactly and no product was highlighted on any of its pages.
     await page.goto("/docs/guides-introduction");
-    const nav = page.locator('nav[aria-label="Products"]');
+    const nav = page.getByRole("navigation", { name: "Primary" });
     await expect(nav.locator(".is-active")).toHaveText("Framework", {
       timeout: 15_000,
     });
@@ -80,7 +80,7 @@ test.describe("Product doc sets", () => {
 
   test("Bay is the highlighted product on a Bay doc page", async ({ page }) => {
     await page.goto("/bay/docs/guides-introduction");
-    const nav = page.locator('nav[aria-label="Products"]');
+    const nav = page.getByRole("navigation", { name: "Primary" });
     await expect(nav.locator(".is-active")).toHaveText("Bay", {
       timeout: 15_000,
     });
@@ -92,7 +92,7 @@ test.describe("Product doc sets", () => {
     // #1604: the guides were reachable only from the sidebar of a page you
     // already had to be on.
     await page.goto("/bay");
-    const cta = page.getByRole("link", { name: /get started/i }).first();
+    const cta = page.getByRole("link", { name: /read bay docs/i }).first();
     await expect(cta).toBeVisible({ timeout: 15_000 });
     await cta.click();
     await expect(page).toHaveURL(/\/bay\/docs\/guides-introduction$/, {
@@ -102,7 +102,7 @@ test.describe("Product doc sets", () => {
 
   test("the Lore landing page does the same", async ({ page }) => {
     await page.goto("/lore");
-    const cta = page.getByRole("link", { name: /get started/i }).first();
+    const cta = page.getByRole("link", { name: /read lore docs/i }).first();
     await expect(cta).toBeVisible({ timeout: 15_000 });
     await cta.click();
     await expect(page).toHaveURL(/\/lore\/docs\/start-introduction$/, {

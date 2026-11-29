@@ -158,8 +158,8 @@ test.describe("Hydration", () => {
     await page.waitForTimeout(500);
 
     // The filter still arrives, so the gate delays it rather than losing it.
-    await expect(page.getByRole("button", { name: "UI" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(page.getByRole("radio", { name: "UI" })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
     expect(consoleErrors.filter(isHydrationError)).toHaveLength(0);
