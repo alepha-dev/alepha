@@ -90,11 +90,14 @@ const makeAgentHost = async (w: World) => {
   }
 };
 
+// The triage prompt names its workspace (`PlanPrompts.prepareTriage`): a job
+// that names none gets one of its own (#Q4587).
 const triage = (w: World, extra: Record<string, unknown> = {}) =>
   w.service.start({
     projectId: w.host.projectId,
     prompt: "Triage feedback 4.",
     feedbackNumber: 4,
+    ...("questNumber" in extra ? {} : { workspace: "triage" }),
     startedBy: w.owner.id,
     subjectType: "feedback",
     subjectId: "4",
@@ -113,6 +116,25 @@ describe("the agent job", () => {
 
   it("refuses to start without an Agent host", async ({ expect }) => {
     await expect(triage(w)).rejects.toThrow("has no Agent host");
+  });
+
+  it("gives a job on no quest and naming no workspace one of its own, source none included, never triage's (#Q4587)", async ({
+    expect,
+  }) => {
+    await makeAgentHost(w);
+    // What a work-loose-quests run is in a project with no repository.
+    const job = await w.service.start({
+      projectId: w.host.projectId,
+      prompt: "Work the loose quests.",
+      startedBy: w.owner.id,
+      subjectType: "prompt",
+      subjectId: "work-loose-quests",
+    });
+    expect(job.input.source).toEqual({ mode: "none" });
+    expect(job.input.workspace).toBe(`job-${job.id.slice(0, 8)}`);
+    // And a triage started meanwhile does not share its lock.
+    const next = await triage(w);
+    expect(next.input.workspace).toBe("triage");
   });
 
   it("asks for a prompt, a workspace and a timeout, and a key pinned to the feedback item, with no repository (#Q4222)", async ({
