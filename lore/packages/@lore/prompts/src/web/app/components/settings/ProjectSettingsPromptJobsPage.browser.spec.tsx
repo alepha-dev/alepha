@@ -33,6 +33,10 @@ const job = (id: number, over: Partial<HostJobResource>): HostJobResource =>
     ...over,
   }) as HostJobResource;
 
+// Longer than any column should grow to: the args line that set the Prompt
+// column's width and pushed Tokens off the page (#Q4571).
+const LONG_TITLE = "a long quest title that goes on ".repeat(8).trim();
+
 const JOBS = [
   job(1, {
     prompt: "triage",
@@ -49,7 +53,19 @@ const JOBS = [
     inputTokens: 1_234_000,
     outputTokens: 950,
   }),
-  job(3, { prompt: "work-quest", status: "succeeded" }),
+  job(3, {
+    prompt: "work-quest",
+    status: "succeeded",
+    args: [
+      {
+        name: "quest",
+        type: "quest",
+        value: "992",
+        reference: "#Q992",
+        title: LONG_TITLE,
+      },
+    ],
+  }),
 ];
 
 class FakeLinkProvider extends LinkProvider {
@@ -203,5 +219,23 @@ describe("ProjectSettingsPromptJobsPage", () => {
     await waitFor(() => expect(prompts()).toHaveLength(3));
     expect(screen.queryAllByTestId("job-cost")).toHaveLength(0);
     expect(screen.queryByRole("columnheader", { name: /Cost/ })).toBeNull();
+  });
+
+  it("ellipsises a long args line in a Prompt column that takes the width left, its whole text in the title (#Q4571)", async ({
+    expect,
+  }) => {
+    await show();
+    await waitFor(() => expect(prompts()).toHaveLength(3));
+    const long = screen
+      .getAllByTestId("job-args")
+      .find((it) => it.textContent?.includes("#Q992")) as HTMLElement;
+    expect(long).toBeDefined();
+    expect(long.className).toContain("truncate");
+    expect(long.getAttribute("title")).toBe(long.textContent);
+    // `max-w-0` on the cell and its header: the column fills what the
+    // others leave instead of sizing itself on its longest line.
+    const header = screen.getByRole("columnheader", { name: /Prompt/ });
+    expect(header.className).toContain("max-w-0");
+    expect(long.closest("td")?.className).toContain("max-w-0");
   });
 });
