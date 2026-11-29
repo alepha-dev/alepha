@@ -1,6 +1,10 @@
 import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  ElementReferenceRegistry,
+  I18n,
+} from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -110,6 +114,8 @@ describe("ProjectEpicReview", () => {
       .with(AlephaReactI18n)
       .with(I18n);
     alepha.inject(Routes);
+    // A question's context renders through `LoreViewer` (#Q4577).
+    alepha.inject(ElementReferenceRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(
@@ -337,6 +343,57 @@ describe("ProjectEpicReview", () => {
     expect(
       screen.getByText("Open blockers (1) and questions (1)"),
     ).toBeDefined();
+
+    await alepha.stop();
+  });
+
+  /**
+   * On a phone nothing in the tab may widen it past the screen (#Q4577): a
+   * long token with no space (a URL's query string) wraps. jsdom does no layout, so this pins the classes
+   * that hold it; the widths, and a code block scrolling inside its card, are
+   * measured at 393px by the e2e `epic-review-mobile.spec.ts`.
+   */
+  it("keeps a long unbroken token from widening the tab (#Q4577)", async ({
+    expect,
+  }) => {
+    const token = "Qf=2048&PO=737&PO=694&PO=739&PO=7754&PO=7755&PO=7756";
+    const { alepha } = await mount({
+      reviews: {
+        ...reviews,
+        reviews: reviews.reviews.map((review) => ({
+          ...review,
+          items: review.items.map((it) =>
+            it.number === 1
+              ? { ...it, title: `Which? ${token}`, context: `See ${token}` }
+              : it,
+          ),
+        })),
+      } as EpicReviewsResult,
+    });
+
+    await screen.findByText("Open questions (1)");
+    // An `auto` grid track grows to its widest content: the open item's one
+    // column is `minmax(0,1fr)`, and its child may shrink below its content.
+    const wrapper = screen.getByTestId("epic-review-open-1");
+    expect(wrapper.className).toContain("grid-cols-[minmax(0,1fr)]");
+    expect(wrapper.firstElementChild?.className).toContain("min-w-0");
+
+    for (const id of [
+      "epic-review-title-1",
+      "epic-review-context-1",
+      "epic-review-log-2",
+      "epic-review-log-3",
+      "epic-review-filed-1",
+    ]) {
+      const node = screen.getByTestId(id);
+      const wraps =
+        node.className.includes("[overflow-wrap:anywhere]") ||
+        !!node.querySelector(".\\[overflow-wrap\\:anywhere\\]");
+      expect(wraps, id).toBe(true);
+    }
+    expect(screen.getByTestId("epic-review-title-1").className).toContain(
+      "min-w-0",
+    );
 
     await alepha.stop();
   });

@@ -157,11 +157,15 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
             const gone = leaving.has(item.id);
             return (
               // Collapses its height through grid rows, without measuring.
+              // Its one column is `minmax(0,1fr)` (#Q4577): an `auto` track
+              // grows to its widest unbreakable content, and a long token
+              // in a question's context pushed the card past a phone's edge.
               <div
                 key={item.id}
+                data-testid={`epic-review-open-${item.number}`}
                 data-leaving={gone || undefined}
                 className={cn(
-                  "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+                  "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
                   gone && leaving.collapsed
                     ? "grid-rows-[0fr] opacity-0"
                     : "grid-rows-[1fr] opacity-100",
@@ -169,7 +173,9 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
               >
                 {/* Clipped only while it collapses: a card's ring would be
                     cut otherwise. */}
-                <div className={cn("min-h-0", gone && "overflow-hidden")}>
+                <div
+                  className={cn("min-h-0 min-w-0", gone && "overflow-hidden")}
+                >
                   <EpicReviewQuestion
                     epicId={props.epicId}
                     item={item}
@@ -205,7 +211,8 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
                   data-testid={`epic-review-log-${item.number}`}
                   className="flex items-start justify-between gap-3 py-2"
                 >
-                  <div className="min-w-0 text-sm">
+                  {/* A long token wraps rather than widen the log (#Q4577). */}
+                  <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
                     <Badge variant="secondary" className="mr-2 font-mono">
                       {item.number}
                     </Badge>
@@ -263,7 +270,11 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
                 (item) => item.kind === "change",
               );
               return (
-                <li key={review.id} className="text-sm">
+                <li
+                  key={review.id}
+                  data-testid={`epic-review-filed-${review.id}`}
+                  className="min-w-0 text-sm [overflow-wrap:anywhere]"
+                >
                   <p className="text-muted-foreground text-xs">
                     {tr("epic.review.filed", {
                       args: [
