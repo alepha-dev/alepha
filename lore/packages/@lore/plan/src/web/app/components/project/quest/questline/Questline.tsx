@@ -108,12 +108,13 @@ const Questline = (props: QuestlineProps) => {
           container, so focusing a card outside the frame would scroll it
           under the transform and the next pan would jump. Clip cannot
           scroll, and the hook pans a focused card into view instead.
-          `touch-none` hands touch drags to the pointer handlers rather than
-          to the page. The board itself is `absolute` so the frame's size is
-          its own and never the board's, which is what keeps the fit honest
-          on a 16-card questline. */}
+          `touch-none` hands touch drags and two-finger pinches to the
+          pointer handlers rather than to the page. The board itself is
+          `absolute` so the frame's size is its own and never the board's,
+          which is what keeps the fit honest on a 16-card questline. */}
       <div
         ref={viewport.viewportRef}
+        data-testid="questline-viewport"
         data-dragging={viewport.dragging || undefined}
         className="relative min-h-0 flex-1 cursor-grab touch-none overflow-clip data-[dragging]:cursor-grabbing data-[dragging]:select-none"
       >

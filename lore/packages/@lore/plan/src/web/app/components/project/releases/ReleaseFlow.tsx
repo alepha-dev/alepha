@@ -114,6 +114,7 @@ const ReleaseFlow = (props: ReleaseFlowProps) => {
           absolutely and would otherwise give it none. */}
       <div
         ref={viewport.viewportRef}
+        data-testid="questline-viewport"
         data-dragging={viewport.dragging || undefined}
         className="relative min-h-0 flex-1 cursor-grab touch-none overflow-clip data-[dragging]:cursor-grabbing data-[dragging]:select-none"
       >
