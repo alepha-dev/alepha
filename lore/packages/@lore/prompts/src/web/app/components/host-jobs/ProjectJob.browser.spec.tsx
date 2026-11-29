@@ -313,6 +313,88 @@ describe("ProjectJob", () => {
     );
   });
 
+  it("keeps the aside to one fact a row, the rarely read ones folded under Details (#Q4583)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "succeeded",
+        exitCode: 0,
+        startedAt: "2026-11-23T10:01:00.000Z",
+        endedAt: "2026-11-23T10:05:00.000Z",
+        commit: "abcdef1234567890",
+        input: {
+          agent: "claude",
+          model: "claude-opus-5-5",
+          prompt: "Triage",
+          workspace: "/srv/bay/jobs/acme",
+          credential: "host",
+          source: { mode: "read", ref: "main", branch: "lore/job-1" },
+        } as never,
+      }),
+    ];
+    await show(DONE);
+    const aside = (await screen.findByTestId("job-aside")).closest(
+      "div.flex.flex-col.gap-3",
+    ) as HTMLElement;
+    const rows = () =>
+      Object.fromEntries(
+        [...aside.querySelectorAll("dl > div")].map((it) => [
+          it.querySelector("dt")?.textContent,
+          it.querySelector("dd")?.textContent,
+        ]),
+      );
+    await waitFor(() => expect(rows().Agent).toBe("claude · claude-opus-5-5"));
+    expect(rows().Source).toBe("Read only · The host's gh login");
+    expect(rows().Code).toBe("main · lore/job-1 · abcdef123456");
+    expect(rows().Started).toBeTruthy();
+    for (const gone of [
+      "Model",
+      "GitHub",
+      "Ref",
+      "Branch",
+      "Commit",
+      "Queued",
+      "Ended",
+      "Workspace",
+      "Exit code",
+      "Job id",
+    ]) {
+      expect(rows()[gone], gone).toBeUndefined();
+    }
+
+    fireEvent.click(screen.getByTestId("job-details-toggle"));
+    await waitFor(() => expect(rows().Workspace).toBe("/srv/bay/jobs/acme"));
+    expect(rows()["Exit code"]).toBe("0");
+    expect(rows().Queued).toBeTruthy();
+    expect(rows().Ended).toBeTruthy();
+    expect(rows()["Job id"]).toContain(DONE);
+  });
+
+  it("shows a failed job's exit code in the aside itself (#Q4583)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "failed",
+        exitCode: 2,
+        input: { agent: "claude", prompt: "Triage" } as never,
+      }),
+    ];
+    await show(DONE);
+    const aside = (await screen.findByTestId("job-aside")).closest(
+      "div.flex.flex-col.gap-3",
+    ) as HTMLElement;
+    await waitFor(() => {
+      const row = [...aside.querySelectorAll("dl > div")].find(
+        (it) => it.querySelector("dt")?.textContent === "Exit code",
+      );
+      expect(row?.querySelector("dd")?.textContent).toBe("2");
+    });
+  });
+
   it("reads the turns, tokens and cost Bay sent with the job's end before the log's (#Q4293)", async ({
     expect,
   }) => {
