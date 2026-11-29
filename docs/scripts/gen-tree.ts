@@ -41,19 +41,19 @@ const DOC_ROOTS: Array<{
   product: DocProduct;
 }> = [
   {
-    dir: () => join(DocsRoots.frameworkPublished(), "docs"),
+    dir: () => join(DocsRoots.framework, "docs"),
     category: "",
     level: 0,
     product: "",
   },
   {
-    dir: () => join(DocsRoots.lorePublished(), "docs"),
+    dir: () => join(DocsRoots.lore, "docs"),
     category: "",
     level: 0,
     product: "lore",
   },
   {
-    dir: () => join(DocsRoots.bayPublished(), "docs"),
+    dir: () => join(DocsRoots.bay, "docs"),
     category: "",
     level: 0,
     product: "bay",
@@ -543,9 +543,10 @@ export class TreeCommand {
         // Convert inline code (backticks) to <code> tags
         const htmlText = text.replace(/`([^`]+)`/g, "<code>$1</code>");
 
-        // Anchor div for scroll targeting - small negative offset for visual breathing room
+        // Anchor div for scroll targeting - small negative offset for visual breathing room.
+        // `data-outline` lists it in the page's `PageOutline` rail (an `h3` nested one level).
         return `
-<div id="${slug}" data-depth="${depth}" data-heading="${escapedText}" style="position: relative; top: -16px"></div>
+<div id="${slug}" data-depth="${depth}" data-heading="${escapedText}" data-outline="${escapedText}"${depth > 2 ? ` data-outline-level="${Math.min(3, depth - 1)}"` : ""} style="position: relative; top: -16px"></div>
 <h${depth} class="doc-heading"><a href="#${slug}" class="heading-anchor">#</a>${htmlText}</h${depth}>`.trim();
       },
       code: ({ text, lang }: Tokens.Code) => {
