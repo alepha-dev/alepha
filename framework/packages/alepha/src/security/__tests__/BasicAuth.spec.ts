@@ -15,6 +15,14 @@ describe("Basic Authentication", () => {
       handler: () => "protected success",
     });
 
+    echoAction = $action({
+      path: "/echoAction",
+      method: "GET",
+      use: [$basicAuth({ username: "admin", password: "secret123" })],
+      handler: ({ headers }) =>
+        `${headers.authorization ?? "-"}|${headers["x-site-gate"] ?? "-"}`,
+    });
+
     publicAction = $action({
       path: "/publicAction",
       method: "GET",
@@ -562,6 +570,33 @@ describe("Basic Authentication", () => {
             authorization: `Basic ${Buffer.from("admin:secret123456789").toString("base64")}`,
           },
         }),
+      ).rejects.toThrow("Invalid credentials");
+    });
+  });
+
+  describe("shared with the site gate (#Q4595)", () => {
+    it("strips the checked Authorization header before the handler", async ({
+      expect,
+    }) => {
+      const app = alepha.inject(TestApp);
+      const result = await app.echoAction.fetch({
+        headers: {
+          authorization: `Basic ${Buffer.from("admin:secret123").toString("base64")}`,
+        },
+      });
+      expect(result.data).toBe("-|-");
+    });
+
+    it("accepts the credential in x-site-gate, for a script", async ({
+      expect,
+    }) => {
+      const app = alepha.inject(TestApp);
+      const result = await app.echoAction.fetch({
+        headers: { "x-site-gate": "admin:secret123" },
+      });
+      expect(result.data).toBe("-|-");
+      await expect(
+        app.echoAction.fetch({ headers: { "x-site-gate": "admin:nope" } }),
       ).rejects.toThrow("Invalid credentials");
     });
   });

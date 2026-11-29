@@ -1,7 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
-
 import { AlephaError, createMiddleware, type Middleware } from "alepha";
-import { type ServerRequest, UnauthorizedError } from "alepha/server";
+import { ServerBasicAuth, UnauthorizedError } from "alepha/server";
 
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.ts";
 
@@ -16,8 +14,15 @@ export interface BasicAuthOptions {
 /**
  * Middleware that enforces HTTP Basic Authentication on the request.
  *
- * Works with request context only (HTTP). Reads the `Authorization: Basic` header,
- * validates credentials using timing-safe comparison, and throws 401 if invalid.
+ * Works with request context only (HTTP). Reads the `Authorization: Basic`
+ * header, or `x-site-gate: <username>:<password>` for a script whose
+ * `Authorization` carries something else, compares both halves in constant
+ * time, and throws 401 if they do not match. A credential that matched is
+ * removed from the request headers, so the handler and the app's own
+ * authentication never see it.
+ *
+ * The check itself is `ServerBasicAuth` (`alepha/server`), shared with the
+ * site gate that `SITE_GATE_USERNAME` / `SITE_GATE_PASSWORD` turn on.
  *
  * ```typescript
  * class DevToolsController {
@@ -56,36 +61,15 @@ export function $basicAuth(options: BasicAuthOptions): Middleware {
           throw new UnauthorizedError("Authentication required");
         }
 
-        const authHeader = request.headers.authorization;
+        const basic = alepha.inject(ServerBasicAuth);
+        const outcome = basic.verify(request.headers, options);
 
-        if (!authHeader?.startsWith("Basic ")) {
-          sendAuthRequired(request);
+        if (outcome === "missing") {
+          basic.challenge(request.reply);
           throw new UnauthorizedError("Authentication required");
         }
-
-        // Decode base64 credentials
-        const base64Credentials = authHeader.slice(6);
-        const credentials = Buffer.from(base64Credentials, "base64").toString(
-          "utf-8",
-        );
-
-        // Split only on the first colon to handle passwords with colons
-        const colonIndex = credentials.indexOf(":");
-        const username =
-          colonIndex !== -1 ? credentials.slice(0, colonIndex) : credentials;
-        const password =
-          colonIndex !== -1 ? credentials.slice(colonIndex + 1) : "";
-
-        // Verify credentials using timing-safe comparison
-        const isValid = timingSafeCredentialCheck(
-          username,
-          password,
-          options.username,
-          options.password,
-        );
-
-        if (!isValid) {
-          sendAuthRequired(request);
+        if (outcome === "invalid") {
+          basic.challenge(request.reply);
           throw new InvalidCredentialsError();
         }
 
@@ -93,36 +77,4 @@ export function $basicAuth(options: BasicAuthOptions): Middleware {
       };
     },
   });
-}
-
-// =====================================================================================================================
-
-function sendAuthRequired(request: ServerRequest): void {
-  request.reply?.setHeader("WWW-Authenticate", 'Basic realm="Secure Area"');
-}
-
-function timingSafeCredentialCheck(
-  inputUsername: string,
-  inputPassword: string,
-  expectedUsername: string,
-  expectedPassword: string,
-): boolean {
-  const inputUserBuf = Buffer.from(inputUsername, "utf-8");
-  const expectedUserBuf = Buffer.from(expectedUsername, "utf-8");
-  const inputPassBuf = Buffer.from(inputPassword, "utf-8");
-  const expectedPassBuf = Buffer.from(expectedPassword, "utf-8");
-
-  const userMatch = safeCompare(inputUserBuf, expectedUserBuf);
-  const passMatch = safeCompare(inputPassBuf, expectedPassBuf);
-
-  // Both must match: bitwise AND avoids short-circuit evaluation
-  return (userMatch & passMatch) === 1;
-}
-
-function safeCompare(input: Buffer, expected: Buffer): number {
-  if (input.length !== expected.length) {
-    timingSafeEqual(input, input);
-    return 0;
-  }
-  return timingSafeEqual(input, expected) ? 1 : 0;
 }

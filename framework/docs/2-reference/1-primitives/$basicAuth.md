@@ -10,8 +10,15 @@ import { $basicAuth } from "alepha/security";
 
 Middleware that enforces HTTP Basic Authentication on the request.
 
-Works with request context only (HTTP). Reads the `Authorization: Basic` header,
-validates credentials using timing-safe comparison, and throws 401 if invalid.
+Works with request context only (HTTP). Reads the `Authorization: Basic`
+header, or `x-site-gate: <username>:<password>` for a script whose
+`Authorization` carries something else, compares both halves in constant
+time, and throws 401 if they do not match. A credential that matched is
+removed from the request headers, so the handler and the app's own
+authentication never see it.
+
+The check itself is `ServerBasicAuth` (`alepha/server`), shared with the
+site gate that `SITE_GATE_USERNAME` / `SITE_GATE_PASSWORD` turn on.
 
 ```typescript
 class DevToolsController {
