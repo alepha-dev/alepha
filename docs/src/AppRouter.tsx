@@ -107,8 +107,6 @@ export class AppRouter {
       this.blog,
       this.blogPost,
       this.changelog,
-      this.docsRoot,
-      this.frameworkDocsRoot,
       this.m,
       this.frameworkDocs,
       this.bayDocs,
@@ -214,22 +212,6 @@ export class AppRouter {
       title: "Changelog",
       description: "All notable changes across the Alepha suite.",
     }),
-  });
-
-  docsRoot = $page({
-    path: "/docs",
-    component: () => null,
-    loader: async (): Promise<Record<string, unknown>> => {
-      throw new Redirection({ redirect: "/docs/guides-introduction" });
-    },
-  });
-
-  frameworkDocsRoot = $page({
-    path: "/framework/docs",
-    component: () => null,
-    loader: async (): Promise<Record<string, unknown>> => {
-      throw new Redirection({ redirect: "/docs/guides-introduction" });
-    },
   });
 
   /**

@@ -54,12 +54,17 @@ const EcosystemHeader = () => {
     applyDocsTheme(initialMode);
   }, []);
 
+  const pathname = routerState.url?.pathname || "/";
+  // A missing page hydrates the prerendered `/404` shell, which the edge
+  // serves for every unknown path: read it as `/404`, or a missing docs URL
+  // lights a product the shell did not, and hydration fails (React #418).
+  const layer = routerState.layers.slice(-1)[0];
+  const canonicalPath = layer?.error ? "/404" : pathname;
+
   // Close menus when route changes
-  const currentFullUrl = routerState.url?.pathname || "/";
-  const canonicalPath = currentFullUrl;
-  const [lastUrl, setLastUrl] = useState(currentFullUrl);
-  if (currentFullUrl !== lastUrl) {
-    setLastUrl(currentFullUrl);
+  const [lastUrl, setLastUrl] = useState(pathname);
+  if (pathname !== lastUrl) {
+    setLastUrl(pathname);
     setMobileOpen(false);
   }
 

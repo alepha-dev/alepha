@@ -37,10 +37,10 @@ test.describe("Changelog", () => {
     await page.goto("/changelog");
     const before = await page.locator("article li").count();
 
-    await page.getByRole("button", { name: "Bay" }).click();
+    await page.getByRole("radio", { name: "Bay" }).click();
     await expect(page).toHaveURL(/\?scope=bay$/);
-    await expect(page.getByRole("button", { name: "Bay" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(page.getByRole("radio", { name: "Bay" })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
 
@@ -54,7 +54,7 @@ test.describe("Changelog", () => {
     expect(scopes.length).toBeLessThan(before);
 
     // All puts it back, and takes the param out of the URL with it.
-    await page.getByRole("button", { name: "All" }).click();
+    await page.getByRole("radio", { name: "All" }).click();
     await expect(page).not.toHaveURL(/scope=/);
     await expect(page.locator("article li")).toHaveCount(before);
   });
@@ -75,8 +75,8 @@ test.describe("Changelog", () => {
 
     await page.goto(`/changelog?scope=${token}`);
     // The filter applies after hydration: wait for the button it shows.
-    await expect(page.getByRole("button", { name: token! })).toHaveAttribute(
-      "aria-pressed",
+    await expect(page.getByRole("radio", { name: token! })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
     const shown = await page
@@ -107,7 +107,9 @@ test.describe("Changelog", () => {
     test.skip((await releases.count()) < 2, "one release only in this build");
 
     const second = releases.nth(1);
-    await expect(second.locator("summary")).toContainText(/\d+ changes?/);
+    await expect(
+      second.locator('[data-slot="collapsible-trigger"]'),
+    ).toContainText(/\d+ changes?/);
     await expect(second.locator("li").first()).toBeHidden();
 
     const version = (await second.locator("h2").textContent())!.trim();
@@ -119,7 +121,7 @@ test.describe("Changelog", () => {
     await expect(second.locator("li").first()).toBeVisible();
 
     // And a click on a header shuts it again.
-    await second.locator("summary").click();
+    await second.locator('[data-slot="collapsible-trigger"]').click();
     await expect(second.locator("li").first()).toBeHidden();
   });
 

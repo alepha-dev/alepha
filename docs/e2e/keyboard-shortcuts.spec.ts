@@ -63,7 +63,9 @@ test.describe("Keyboard Shortcuts", () => {
 
   test("Cmd+B toggles sidebar (focus mode)", async ({ page }) => {
     // Get initial sidebar state
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
     const initiallyVisible = await sidebar.isVisible();
 
     // Toggle with Cmd+B
@@ -115,9 +117,7 @@ test.describe("Theme Toggle", () => {
 
     // Find and click theme toggle
     const themeToggle = page
-      .locator(
-        'button[class*="theme"], button[class*="dark"], button[class*="mode"], button[title*="theme" i]',
-      )
+      .getByRole("button", { name: /switch to (dark|light) mode/i })
       .first();
 
     if (await themeToggle.isVisible()) {
@@ -139,9 +139,7 @@ test.describe("Theme Toggle", () => {
 
     // Toggle theme
     const themeToggle = page
-      .locator(
-        'button[class*="theme"], button[class*="dark"], button[class*="mode"], button[title*="theme" i]',
-      )
+      .getByRole("button", { name: /switch to (dark|light) mode/i })
       .first();
 
     if (await themeToggle.isVisible()) {

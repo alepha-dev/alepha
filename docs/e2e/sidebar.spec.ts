@@ -7,7 +7,9 @@ test.describe("Sidebar", () => {
   });
 
   test("sidebar is visible on desktop", async ({ page }) => {
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
     await expect(sidebar).toBeVisible();
 
     // Sidebar should contain clickable items (buttons or links)
@@ -17,7 +19,9 @@ test.describe("Sidebar", () => {
   });
 
   test("sidebar contains file tree items", async ({ page }) => {
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
 
     // Should have multiple clickable file items
     const items = sidebar.locator('[role="treeitem"]');
@@ -26,7 +30,9 @@ test.describe("Sidebar", () => {
   });
 
   test("clicking sidebar item navigates", async ({ page }) => {
-    const sidebar = page.locator('[class*="sidebar"]').first();
+    const sidebar = page.getByRole("navigation", {
+      name: "Documentation explorer",
+    });
 
     // Find a clickable file item (look for .md or file indicators)
     const fileItem = sidebar.getByRole("treeitem", { name: /\.md$/ }).first();
