@@ -5,7 +5,6 @@ import {
   type TreeNode,
   TreeView,
 } from "@alepha/ui/tree";
-import { IconFile, IconFolder, IconFolderOpen } from "@tabler/icons-react";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { type MouseEvent, useMemo, useState } from "react";
 
@@ -152,23 +151,17 @@ const DocsTree = (props: DocsTreeProps) => {
       selectedId={activeId}
       onSelect={(node) => open(node)}
       onToggle={toggle}
-      renderIcon={(node, state) => {
-        const Icon = node.branch
-          ? state.collapsed
-            ? IconFolder
-            : IconFolderOpen
-          : IconFile;
-        return (
-          <Icon
-            className={
-              node.branch
-                ? "size-3.5 shrink-0 text-[var(--color-amber)]"
-                : "size-3.5 shrink-0 text-[var(--color-cyan)]"
-            }
-            aria-hidden="true"
-          />
-        );
-      }}
+      // A CSS mask rather than an inline SVG: the tree is prerendered into
+      // every docs page, and an SVG per row was 34 MB of the site.
+      renderIcon={(node, state) => (
+        <span
+          className="docs-tree-icon"
+          data-kind={
+            node.branch ? (state.collapsed ? "folder" : "folder-open") : "file"
+          }
+          aria-hidden="true"
+        />
+      )}
       renderLabel={(node) => {
         const name = node.name.toLowerCase();
         if (node.branch || !node.data?.href) return name;

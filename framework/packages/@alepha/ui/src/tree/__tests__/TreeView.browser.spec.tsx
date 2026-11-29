@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expectAccessible } from "alepha/testing/react";
 import { type ReactElement, useState } from "react";
@@ -6,6 +9,15 @@ import { describe, expect, it } from "vitest";
 import { buildTree, flattenTree, type TreeItem } from "../treeModel.ts";
 import { TreeView } from "../TreeView.tsx";
 import { TreeViewRow } from "../TreeViewRow.tsx";
+
+/**
+ * The rows' fixed look lives in `styles.css`, not on each row: these are its
+ * `[data-slot="tree-view-row"]` rules, which jsdom does not load.
+ */
+const TREE_ROW_RULES = ((css: string) =>
+  css.slice(css.indexOf('[data-slot="tree-view-row"] {')))(
+  readFileSync(join(import.meta.dirname, "../../styles.css"), "utf8"),
+);
 
 const ITEMS: TreeItem[] = [
   { id: "d-0", name: "Level0", branch: true },
@@ -124,12 +136,19 @@ describe("TreeView", () => {
     const base = px(rowOf("Level0").style.paddingInlineStart);
     expect(base, "a depth-0 row's padding").toBe(8);
 
-    // A root-level row has nothing to guide back to. The gradient is a class,
-    // since its direction flips under `rtl:`; jsdom loads no Tailwind, so it
-    // is read off the class name.
-    expect(rowOf("Level0").className).not.toContain(
-      "repeating-linear-gradient",
+    // A root-level row has nothing to guide back to. The gradient is a rule
+    // of the stylesheet on every row below level 1; jsdom loads no
+    // Tailwind, so the rule is read off `styles.css`.
+    expect(rowOf("Level0").getAttribute("aria-level")).toBe("1");
+    const guides = TREE_ROW_RULES.slice(
+      TREE_ROW_RULES.indexOf(':not([aria-level="1"])'),
     );
+    expect(guides).toContain("repeating-linear-gradient(to_right");
+    expect(guides).toContain(
+      "rtl:[background-image:repeating-linear-gradient(to_left",
+    );
+    // From the theme's border token, never a literal.
+    expect(guides).toContain("var(--border)");
 
     const expectedOrigin = base + box / 2;
 
@@ -145,12 +164,7 @@ describe("TreeView", () => {
 
       // The guides are one repeating gradient clipped to the indent area,
       // so "how many" is the width it is allowed to paint over.
-      expect(row.className).toContain("repeating-linear-gradient(to_right");
-      expect(row.className).toContain(
-        "rtl:[background-image:repeating-linear-gradient(to_left",
-      );
-      // From the theme's border token, never a literal.
-      expect(row.className).toContain("var(--border)");
+      expect(row.getAttribute("aria-level")).toBe(String(depth + 1));
       expect(row.style.backgroundSize, `depth ${depth} guide count`).toBe(
         `${depth * 13}px 100%`,
       );
@@ -179,7 +193,8 @@ describe("TreeView", () => {
     // blanket transition would put the drop indicator on a timer.
     render(<Harness />);
     const row = rowOf("Level0");
-    expect(row.className).toContain("transition-[background-color,transform]");
+    expect(TREE_ROW_RULES).toContain("transition-[background-color,transform]");
+    expect(TREE_ROW_RULES).not.toContain("transition-all");
     expect(row.className).not.toContain("transition-all");
     expect(row.className).toContain("active:translate-y-px");
   });

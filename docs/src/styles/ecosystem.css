@@ -3942,3 +3942,40 @@ img.eco-post-author-avatar {
 .eco-footer-link:hover {
   color: var(--color-text-bright);
 }
+
+/* The docs tree's icons (Tabler's folder, folder-open and file), drawn as a
+   mask in the current colour: one rule instead of an SVG on every row of
+   every prerendered page. */
+.docs-tree-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  background-color: var(--color-cyan);
+  mask: var(--docs-tree-icon) center / contain no-repeat;
+}
+
+.docs-tree-icon[data-kind="file"] {
+  --docs-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3v4a1 1 0 0 0 1 1h4'/%3E%3Cpath d='M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2'/%3E%3C/svg%3E");
+}
+
+.docs-tree-icon[data-kind="folder"] {
+  --docs-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2'/%3E%3C/svg%3E");
+  background-color: var(--color-amber);
+}
+
+.docs-tree-icon[data-kind="folder-open"] {
+  --docs-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E");
+  background-color: var(--color-amber);
+}
+
+/* Windows High Contrast repaints backgrounds with the system colour, which
+   would draw each masked icon as a block or hide it: paint it in the
+   system's text colour instead. */
+@media (forced-colors: active) {
+  .docs-tree-icon,
+  .docs-tree-icon[data-kind] {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}

@@ -254,21 +254,13 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
       // `group/tree-row` is NAMED, not a bare `group`: a consumer's icon
       // slot tracks this row's hover and selected background through it,
       // and a bare group here would also be captured by any `group-*`
-      // utility inside the parts nested below.
-      "group/tree-row hover:bg-hover-weak relative flex cursor-default items-center gap-1 py-1 pe-2 text-sm outline-none select-none",
-      // ⚠️ Named properties, never `transition-all`. This element is
-      // also an HTML5 drag SOURCE that animates `opacity` while dragging
-      // and carries the drop markers; a blanket transition puts all
-      // three on a timer, so the drop indicator lags the pointer it is
-      // supposed to track.
-      "transition-[background-color,transform] duration-150",
+      // utility inside the parts nested below. The row's fixed look, its
+      // selected state and its indent guides live in `styles.css`
+      // (`[data-slot="tree-view-row"]`): only what varies stays here.
+      "group/tree-row",
       // The press. Suppressed while dragging, because a transform on a
       // drag source moves the browser's own drag image with it.
       !props.isDragging && !props.isRenaming && "active:translate-y-px",
-      "focus-visible:bg-muted/60",
-      depth > 0 &&
-        "[background-image:repeating-linear-gradient(to_right,var(--border)_0_1px,transparent_1px_var(--tree-guide-step))] [background-position:var(--tree-guide-origin)_0] rtl:[background-image:repeating-linear-gradient(to_left,var(--border)_0_1px,transparent_1px_var(--tree-guide-step))] rtl:[background-position:right_var(--tree-guide-origin)_top_0]",
-      isSelected && "bg-hover font-medium",
       props.isDragging && "opacity-45",
       // The folder the drop targets, as one block: its row and all of its
       // shown rows, the way a file manager lights the folder a file goes in.
