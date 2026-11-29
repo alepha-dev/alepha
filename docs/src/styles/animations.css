@@ -158,7 +158,7 @@
 .typewriter {
   overflow: hidden;
   white-space: nowrap;
-  border-right: 2px solid var(--color-accent);
+  border-right: 2px solid var(--color-brand);
   animation:
     typing 2s steps(40, end),
     blink-caret 0.75s step-end infinite;
@@ -179,7 +179,7 @@
     border-color: transparent;
   }
   50% {
-    border-color: var(--color-accent);
+    border-color: var(--color-brand);
   }
 }
 

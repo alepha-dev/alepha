@@ -1,6 +1,8 @@
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  plugins: [tailwindcss()],
   ssr: {
     // `@alepha/lore` and `alepha` are both workspaces here, whose exports
     // point at `.ts`/`.tsx` source. Externalized, the sigil would be loaded by

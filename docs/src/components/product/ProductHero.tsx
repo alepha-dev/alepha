@@ -1,7 +1,7 @@
 import { IconArrowRight } from "@tabler/icons-react";
-import { Link } from "alepha/react/router";
 
 import CopyCommand from "../home/CopyCommand.tsx";
+import CtaButton from "../shared/CtaButton.tsx";
 
 export interface ProductHeroProps {
   name: string;
@@ -48,14 +48,10 @@ const ProductHero = (props: ProductHeroProps) => {
 
         {props.docsHref ? (
           <div className="hero-buttons flex flex-wrap gap-4">
-            <Link href={props.docsHref} className="hero-link">
-              <button type="button" className="hero-btn hero-btn-primary">
-                Get Started
-                <span className="hero-icon hero-icon-arrow">
-                  <IconArrowRight size={18} />
-                </span>
-              </button>
-            </Link>
+            <CtaButton href={props.docsHref} tone="brand">
+              Get Started
+              <IconArrowRight data-icon="inline-end" />
+            </CtaButton>
           </div>
         ) : null}
 

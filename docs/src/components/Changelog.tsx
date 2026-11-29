@@ -1,4 +1,12 @@
-import { IconArrowLeft } from "@tabler/icons-react";
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@alepha/ui";
+import { IconArrowLeft, IconSearch } from "@tabler/icons-react";
 import { Link, useQueryParams } from "alepha/react/router";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -11,7 +19,7 @@ import type { ChangelogEntry } from "../config/docs.ts";
 import ChangelogIndex from "./ChangelogIndex.tsx";
 import ChangelogRelease from "./ChangelogRelease.tsx";
 import ChangelogScopeFilter from "./ChangelogScopeFilter.tsx";
-import StatusBar from "./layout/StatusBar.tsx";
+import EcosystemFooter from "./layout/EcosystemFooter.tsx";
 
 import styles from "./Changelog.module.css";
 
@@ -50,19 +58,16 @@ const CHANGELOG_URL = "https://github.com/alepha-dev/alepha/releases";
  * nothing left after filtering drops off the timeline rather than showing an
  * empty card.
  */
+const INITIAL_PAGE_SIZE = 5;
+
 const Changelog = (props: ChangelogProps) => {
   const [params, setParams] = useQueryParams(changelogScopeQuerySchema, {
     format: "querystring",
   });
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
-  /**
-   * Which releases the reader opened or shut, by version. Unset, a release
-   * reads its default: the latest alone is open on the page as prerendered,
-   * and every release a scope leaves is open, since the scope already
-   * narrowed the page to what the reader asked for. Picking a scope starts
-   * over from those defaults.
-   */
   const [toggled, setToggled] = useState<Map<string, boolean>>(() => new Map());
+  const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(INITIAL_PAGE_SIZE);
 
   /**
    * ⚠️ The filter is applied only after hydration, and this is why.
@@ -109,7 +114,8 @@ const Changelog = (props: ChangelogProps) => {
   const releases = useMemo(() => {
     const recent = props.entries.slice(0, RELEASE_LIMIT);
     const tokens = parseChangelogScope(scope);
-    if (tokens.length === 0) return recent;
+    const q = query.trim().toLowerCase();
+    if (tokens.length === 0 && !q) return recent;
 
     // A group with nothing left drops off its release, and a release with no
     // group left drops off the timeline.
@@ -119,19 +125,32 @@ const Changelog = (props: ChangelogProps) => {
         groups: entry.groups
           .map((group) => ({
             ...group,
-            changes: group.changes.filter((change) =>
-              matchesChangelogScope(change.scope, tokens),
-            ),
+            changes: group.changes.filter((change) => {
+              if (
+                tokens.length > 0 &&
+                !matchesChangelogScope(change.scope, tokens)
+              ) {
+                return false;
+              }
+              if (!q) return true;
+              const haystack =
+                `${change.scope} ${change.message} ${group.name} ${entry.version}`.toLowerCase();
+              return haystack.includes(q);
+            }),
           }))
           .filter((group) => group.changes.length > 0),
       }))
       .filter((entry) => entry.groups.length > 0);
-  }, [props.entries, scope]);
+  }, [props.entries, scope, query]);
+
+  const displayedReleases =
+    scope || query.trim() ? releases : releases.slice(0, visibleCount);
+  const hasMoreReleases = displayedReleases.length < releases.length;
 
   const latest = props.entries[0]?.version;
 
   const isOpen = (version: string) =>
-    toggled.get(version) ?? (scope ? true : version === latest);
+    toggled.get(version) ?? (scope || query.trim() ? true : version === latest);
 
   const onOpenChange = useCallback((version: string, open: boolean) => {
     setToggled((prev) => {
@@ -145,18 +164,33 @@ const Changelog = (props: ChangelogProps) => {
       <div className={styles.container}>
         {/* Header */}
         <header className={styles.header}>
-          <Link href="/" className={styles.back} aria-label="Back to Home">
+          <Link href="/" className={styles.back} aria-label={"Back to Home"}>
             <IconArrowLeft size={16} aria-hidden="true" />
-            <span>Back to Home</span>
+            <span>{"Back to Home"}</span>
           </Link>
           <h1 className={styles.title}>
-            Changelog
+            {"Changelog"}
             <small aria-hidden="true">.md</small>
           </h1>
+          <InputGroup className="eco-changelog-search">
+            <InputGroupAddon>
+              <IconSearch aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              placeholder={"Filter changes (e.g. orm, bay, form)..."}
+              aria-label={"Filter changelog entries"}
+            />
+          </InputGroup>
           <ChangelogScopeFilter scope={scope} onSelect={onSelect} />
           <ChangelogIndex
             entries={releases}
-            onJump={(version) => onOpenChange(version, true)}
+            onJump={(version) => {
+              setVisibleCount(RELEASE_LIMIT);
+              onOpenChange(version, true);
+            }}
           />
         </header>
 
@@ -166,7 +200,7 @@ const Changelog = (props: ChangelogProps) => {
           role="feed"
           aria-label="Changelog entries"
         >
-          {releases.map((entry) => (
+          {displayedReleases.map((entry) => (
             <ChangelogRelease
               key={entry.version}
               entry={entry}
@@ -178,11 +212,25 @@ const Changelog = (props: ChangelogProps) => {
             />
           ))}
 
+          {hasMoreReleases ? (
+            <div className="eco-changelog-more">
+              <Button
+                variant="outlined"
+                onClick={() => setVisibleCount((n) => n + INITIAL_PAGE_SIZE)}
+              >
+                {`Show ${releases.length - displayedReleases.length} older releases`}
+              </Button>
+            </div>
+          ) : null}
+
           {releases.length === 0 && (
-            <p className={styles.empty}>
-              No change in the last {RELEASE_LIMIT} releases matches{" "}
-              <code>{scope}</code>.
-            </p>
+            <Empty>
+              <EmptyDescription>
+                {`No change in the last ${RELEASE_LIMIT} releases matches `}
+                {scope ? <code>{scope}</code> : null}
+                {query.trim() ? <code>{query.trim()}</code> : null}
+              </EmptyDescription>
+            </Empty>
           )}
 
           {/* Timeline end */}
@@ -194,18 +242,13 @@ const Changelog = (props: ChangelogProps) => {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Older releases on GitHub
+              {"Older releases on GitHub"}
             </a>
           </div>
         </div>
       </div>
 
-      {/* Status Bar */}
-      <div
-        style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100 }}
-      >
-        <StatusBar />
-      </div>
+      <EcosystemFooter />
     </div>
   );
 };

@@ -28,7 +28,7 @@ body,
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
-  font-size: var(--text-base);
+  font-size: var(--docs-text-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -113,7 +113,7 @@ body {
 
 .scroll-area::-webkit-scrollbar-thumb {
   background: var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--docs-radius-sm);
 }
 
 .scroll-area::-webkit-scrollbar-thumb:hover {

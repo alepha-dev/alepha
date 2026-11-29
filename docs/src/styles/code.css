@@ -49,8 +49,8 @@
 }
 
 .code-block-copy:hover {
-  color: var(--color-accent);
-  background: var(--color-accent-bg);
+  color: var(--color-brand);
+  background: var(--color-brand-bg);
 }
 
 .code-block pre {
@@ -175,11 +175,11 @@
 
 /* Line highlighting */
 .code-line-highlighted {
-  background: var(--color-accent-bg);
+  background: var(--color-brand-bg);
   display: block;
   margin: 0 -16px;
   padding: 0 16px;
-  border-left: 2px solid var(--color-accent);
+  border-left: 2px solid var(--color-brand);
 }
 
 .code-line-highlighted .code-line-number {
@@ -196,7 +196,7 @@
 }
 
 .code-string {
-  color: var(--color-accent);
+  color: var(--color-brand);
 }
 
 .code-function {
@@ -358,13 +358,13 @@ pre code.hljs {
 }
 
 .pm-tab-active {
-  color: var(--color-accent);
-  background: var(--color-accent-bg);
+  color: var(--color-brand);
+  background: var(--color-brand-bg);
 }
 
 .pm-tab-active:hover {
-  color: var(--color-accent);
-  background: var(--color-accent-bg);
+  color: var(--color-brand);
+  background: var(--color-brand-bg);
 }
 
 /* -----------------------------------------------------------------------------

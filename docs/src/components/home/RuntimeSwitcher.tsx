@@ -1,3 +1,4 @@
+import { Segmented } from "@alepha/ui";
 import { IconArrowRight } from "@tabler/icons-react";
 import { useState } from "react";
 
@@ -30,24 +31,26 @@ const RuntimeSwitcher = () => {
     <div className="runtime-layout">
       {/* Left: the switch and the description */}
       <div className="runtime-left">
-        <div className="runtime-tabs" role="tablist" aria-label="Deploy target">
-          {runtimeTargets.map((it, index) => {
+        <Segmented
+          aria-label="Deploy target"
+          size="lg"
+          options={runtimeTargets.map((it) => {
             const Icon = it.icon;
-            return (
-              <button
-                key={it.key}
-                type="button"
-                role="tab"
-                aria-selected={active === index}
-                onClick={() => setActive(index)}
-                className={`runtime-tab${active === index ? " is-active" : ""}`}
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span>{it.label}</span>
-              </button>
-            );
+            return {
+              value: it.key,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon size={16} aria-hidden="true" />
+                  {it.label}
+                </span>
+              ),
+            };
           })}
-        </div>
+          value={target.key}
+          onChange={(value) =>
+            setActive(runtimeTargets.findIndex((it) => it.key === value))
+          }
+        />
 
         <div className="runtime-detail" key={target.key}>
           <h3 className="runtime-headline">

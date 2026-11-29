@@ -3,6 +3,17 @@ export type Mode = "dark" | "light";
 export const MODE_KEY = "alepha-docs-mode";
 
 /**
+ * Puts a theme on `<html>` in both forms the stylesheets read: the site's own
+ * CSS keys on `data-theme`, and `@alepha/ui` (Tailwind's `dark:` variant and
+ * its token blocks) on the `dark` class. Every writer goes through here, so
+ * the two never disagree.
+ */
+export const applyDocsTheme = (mode: Mode): void => {
+  document.documentElement.setAttribute("data-theme", mode);
+  document.documentElement.classList.toggle("dark", mode === "dark");
+};
+
+/**
  * The theme this visitor should get, resolved the same way twice.
  *
  * Two things decide it and they run at different moments: an inline script in
@@ -52,4 +63,5 @@ export const DOCS_THEME_BOOT_SCRIPT = `
     ? stored
     : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
   document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.classList.toggle('dark', theme === 'dark');
 `.trim();

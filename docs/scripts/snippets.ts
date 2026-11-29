@@ -89,4 +89,35 @@ await time.travel([1, "day"]);
 expect(email.records).toHaveLength(1);
 `,
   },
+  ecosystemOrder: {
+    filename: "src/OrderApi.ts",
+    content: `
+import { z } from "alepha";
+import { $entity, $repository, db } from "alepha/orm";
+import { $action } from "alepha/server";
+
+const orderEntity = $entity({
+  name: "orders",
+  schema: z.object({
+    id: db.primaryKey(),
+    email: z.email(),
+    amountCents: z.integer(),
+  }),
+});
+
+export class OrderApi {
+  orders = $repository(orderEntity);
+
+  checkout = $action({
+    method: "POST",
+    path: "/orders/checkout",
+    schema: {
+      body: z.object({ email: z.email(), amountCents: z.integer() }),
+      response: orderEntity.schema,
+    },
+    handler: ({ body }) => this.orders.create(body),
+  });
+}
+`,
+  },
 };

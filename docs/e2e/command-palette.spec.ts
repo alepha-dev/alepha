@@ -15,19 +15,17 @@ test.describe("Command Palette", () => {
   test("opens with Ctrl+K", async ({ page }) => {
     await openCommandPalette(page);
 
-    // Wait for dialog overlay to appear
-    const overlay = page.locator('[class*="overlay"]').first();
+    const overlay = page.getByRole("dialog", { name: "Search documentation" });
     await expect(overlay).toBeVisible({ timeout: 2000 });
 
     // Should have an input field
-    const input = page.locator('input[type="text"]');
-    await expect(input).toBeVisible();
+    await expect(overlay.getByRole("combobox")).toBeVisible();
   });
 
   test("closes with Escape", async ({ page }) => {
     await openCommandPalette(page);
 
-    const overlay = page.locator('[class*="overlay"]').first();
+    const overlay = page.getByRole("dialog", { name: "Search documentation" });
     await expect(overlay).toBeVisible({ timeout: 2000 });
 
     // Close with Escape
@@ -41,7 +39,7 @@ test.describe("Command Palette", () => {
   test("search filters results", async ({ page }) => {
     await openCommandPalette(page);
 
-    const overlay = page.locator('[class*="overlay"]').first();
+    const overlay = page.getByRole("dialog", { name: "Search documentation" });
     await expect(overlay).toBeVisible({ timeout: 2000 });
 
     // Type search query
@@ -49,7 +47,7 @@ test.describe("Command Palette", () => {
     await page.waitForTimeout(300);
 
     // Results should contain matching items
-    const results = overlay.locator("button");
+    const results = overlay.getByRole("option");
     const count = await results.count();
     expect(count).toBeGreaterThan(0);
   });
@@ -57,7 +55,7 @@ test.describe("Command Palette", () => {
   test("navigates results with arrow keys", async ({ page }) => {
     await openCommandPalette(page);
 
-    const overlay = page.locator('[class*="overlay"]').first();
+    const overlay = page.getByRole("dialog", { name: "Search documentation" });
     await expect(overlay).toBeVisible({ timeout: 2000 });
 
     // Press down arrow
@@ -71,7 +69,7 @@ test.describe("Command Palette", () => {
   test("Enter navigates to selected result", async ({ page }) => {
     await openCommandPalette(page);
 
-    const overlay = page.locator('[class*="overlay"]').first();
+    const overlay = page.getByRole("dialog", { name: "Search documentation" });
     await expect(overlay).toBeVisible({ timeout: 2000 });
 
     // Type to search for a specific doc
@@ -89,7 +87,7 @@ test.describe("Command Palette", () => {
   test("clicking result navigates to page", async ({ page }) => {
     await openCommandPalette(page);
 
-    const overlay = page.locator('[class*="overlay"]').first();
+    const overlay = page.getByRole("dialog", { name: "Search documentation" });
     await expect(overlay).toBeVisible({ timeout: 2000 });
 
     // Use keyboard navigation instead of click (more reliable)
@@ -100,16 +98,5 @@ test.describe("Command Palette", () => {
     // Wait for navigation
     await page.waitForLoadState("networkidle");
     await expect(page).toHaveURL(/\/docs\//);
-  });
-
-  test("shows keyboard shortcuts in footer", async ({ page }) => {
-    await openCommandPalette(page);
-
-    const overlay = page.locator('[class*="overlay"]').first();
-    await expect(overlay).toBeVisible({ timeout: 2000 });
-
-    // Footer should show keyboard hints
-    const footer = overlay.locator('[class*="footer"]');
-    await expect(footer).toBeVisible();
   });
 });

@@ -1,6 +1,7 @@
 import { IconArrowRight, IconBook } from "@tabler/icons-react";
-import { Link } from "alepha/react/router";
 
+import CtaButton from "../shared/CtaButton.tsx";
+import FrameworkEmblem from "../shared/FrameworkEmblem.tsx";
 import CopyCommand from "./CopyCommand.tsx";
 import LightPillar from "./LightPillar.tsx";
 import ScrollButton from "./ScrollButton.tsx";
@@ -23,18 +24,13 @@ const HeroSection = () => {
         {/* The logo IS the headline. No wordmark: the name is carried by the
             image's alt text, so the page still has a real `h1` for search and
             screen readers without printing it on screen. */}
-        <h1 className="hero-brand">
-          <img
-            src="/logo.svg"
-            alt="Alepha"
-            className="hero-logo"
-            width={280}
-            height={280}
-          />
+        <h1 className="hero-brand" aria-label="Alepha">
+          <span className="sr-only">Alepha</span>
+          <FrameworkEmblem size={220} className="hero-emblem" />
         </h1>
 
         <p className="hero-lead hero-lead-wide">
-          Alepha is a full-stack{" "}
+          Alepha is a complete full-stack{" "}
           <a
             href="https://www.typescriptlang.org"
             target="_blank"
@@ -53,29 +49,21 @@ const HeroSection = () => {
           >
             React
           </a>
-          , so a weekend project and a distributed system are the same code with
-          different infrastructure underneath.
+          , so a small project and a large distributed system are the same code
+          with different infrastructure underneath.
         </p>
 
         <CopyCommand command="npx alepha@latest init my-app" />
 
         <div className="hero-buttons flex flex-wrap gap-4">
-          <Link href="/docs/guides-getting-started" className="hero-link">
-            <button type="button" className="hero-btn hero-btn-primary">
-              Get Started
-              <span className="hero-icon hero-icon-arrow">
-                <IconArrowRight size={18} />
-              </span>
-            </button>
-          </Link>
-          <Link href="/docs/guides-introduction" className="hero-link">
-            <button type="button" className="hero-btn hero-btn-ghost">
-              Why Alepha
-              <span className="hero-icon">
-                <IconBook size={18} />
-              </span>
-            </button>
-          </Link>
+          <CtaButton href="/docs/guides-getting-started" tone="brand">
+            Get Started
+            <IconArrowRight data-icon="inline-end" />
+          </CtaButton>
+          <CtaButton href="/docs/guides-introduction" tone="ghost">
+            Why Alepha
+            <IconBook data-icon="inline-end" />
+          </CtaButton>
         </div>
       </div>
 

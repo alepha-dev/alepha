@@ -1,6 +1,5 @@
+import { TimeAgo } from "@alepha/ui";
 import { IconClock, IconGitBranch } from "@tabler/icons-react";
-import { ClientOnly } from "alepha/react";
-import { useI18n } from "alepha/react/i18n";
 
 interface FileHeaderProps {
   name: string;
@@ -17,8 +16,6 @@ const stripSortPrefix = (path: string) =>
     .join("/");
 
 const FileHeader = (props: FileHeaderProps) => {
-  const { l } = useI18n();
-
   // Extract directory and filename from path
   const pathParts = props.path?.split("/") || [];
   const fileName = pathParts.pop() || "README.md";
@@ -27,10 +24,10 @@ const FileHeader = (props: FileHeaderProps) => {
   return (
     <div className="mb-8 pt-6 pb-6">
       {/* Breadcrumb Path + Edit Button - Hidden on mobile */}
-      <div className="hidden-mobile mb-2 flex flex-wrap items-center justify-between gap-4 text-sm">
+      <div className="hidden-mobile mb-2 flex flex-wrap items-center justify-between gap-4 text-xs">
         <div className="flex items-center gap-2">
           <div className="flex items-center">
-            <span style={{ color: "var(--color-accent)" }}>alepha</span>
+            <span style={{ color: "var(--color-brand)" }}>alepha</span>
             <span style={{ color: "var(--color-text-muted)" }}>@</span>
             <span style={{ color: "var(--color-cyan)" }}>docs</span>
             <span style={{ color: "var(--color-text-muted)" }}>:</span>
@@ -46,21 +43,18 @@ const FileHeader = (props: FileHeaderProps) => {
       </div>
 
       {/* Metadata */}
-      <div className="flex flex-wrap items-center gap-4 text-sm">
+      <div className="flex flex-wrap items-center gap-4 text-xs">
         {props.readingTime && (
-          <div className="text-muted flex items-center gap-1">
+          <div className="text-muted-foreground flex items-center gap-1">
             <IconClock size={14} />
             <span>{props.readingTime} min read</span>
           </div>
         )}
         {props.lastModified && (
-          <div className="text-muted flex items-center gap-1">
+          <div className="text-muted-foreground flex items-center gap-1">
             <IconGitBranch size={14} />
             <span>
-              Last commit:{" "}
-              <ClientOnly>
-                {l(props.lastModified.split("T")[0], { date: "fromNow" })}
-              </ClientOnly>
+              Last commit: <TimeAgo value={props.lastModified} format="ll" />
             </span>
           </div>
         )}

@@ -3,68 +3,6 @@
    ============================================================================= */
 
 /* -----------------------------------------------------------------------------
-   NAVIGATION PROGRESS BAR
-   ----------------------------------------------------------------------------- */
-
-.progressContainer {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  z-index: 9999;
-  pointer-events: none;
-}
-
-.progressBar {
-  height: 100%;
-  background: var(--color-accent);
-}
-
-/* -----------------------------------------------------------------------------
-   SIDEBAR RESIZER
-   ----------------------------------------------------------------------------- */
-
-.resizer {
-  width: 6px;
-  cursor: col-resize;
-  position: relative;
-  flex-shrink: 0;
-  z-index: 10;
-}
-
-.resizerGrip {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.resizerGripActive {
-  opacity: 0.5;
-}
-
-.resizerDot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--color-text-muted);
-}
-
-.resizerHitbox {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -3px;
-  right: -3px;
-}
-
-/* -----------------------------------------------------------------------------
    NOTIFICATIONS
    ----------------------------------------------------------------------------- */
 
@@ -86,29 +24,6 @@
   font-size: 11px;
 }
 
-.focusKey {
-  color: var(--color-cyan);
-}
-
-/* -----------------------------------------------------------------------------
-   MOBILE SIDEBAR DRAWER
-   ----------------------------------------------------------------------------- */
-
-.mobileOverlay {
-  z-index: 1000;
-}
-
-.mobileBackdrop {
-  background: rgba(0, 0, 0, 0.5);
-}
-
-.mobileDrawer {
-  width: 280px;
-  background: var(--color-bg);
-  border-right: 1px solid var(--color-border);
-  animation: slideInLeft 0.2s ease;
-}
-
 /* -----------------------------------------------------------------------------
    MAIN LAYOUT
    ----------------------------------------------------------------------------- */
@@ -123,10 +38,11 @@
   background: var(--color-bg);
 }
 
+/* Below 50, the layer `@alepha/ui` opens its menus, sheets and dialogs on. */
 .stickyHeader {
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 40;
 }
 
 /* -----------------------------------------------------------------------------
