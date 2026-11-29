@@ -210,19 +210,19 @@ describe("ProjectPrompt", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
     const settings = await screen.findByTestId("prompt-page-settings");
     expect(
-      within(settings).getByTestId("prompt-settings-pins").textContent,
-    ).toBe("Quest view");
+      within(settings).getByRole("combobox", { name: "Pinned on" }).textContent,
+    ).toContain("Quest view");
     expect(
       within(settings).getByTestId("prompt-settings-trigger").textContent,
     ).toBe("daily@3");
     expect(
       within(settings).getByRole("switch", { name: "Enable trigger" }),
     ).toBeTruthy();
-    for (const label of ["Pin", "Trigger"]) {
-      expect(
-        within(settings).getByRole("button", { name: label }),
-      ).toBeTruthy();
-    }
+    expect(
+      within(settings).getByRole("button", { name: "Trigger" }),
+    ).toBeTruthy();
+    // Pinned in place (#Q4580): no Pin button, no dialog.
+    expect(within(settings).queryByRole("button", { name: "Pin" })).toBeNull();
     expect(
       within(settings).getByRole("combobox", { name: "Source" }).textContent,
     ).toContain("Read-only");
@@ -268,6 +268,51 @@ describe("ProjectPrompt", () => {
       expect(
         within(settings).getByRole("combobox", { name: "Source" }).textContent,
       ).toContain("Read-only"),
+    );
+  });
+
+  const pickPage = async (label: string) => {
+    const settings = await screen.findByTestId("prompt-page-settings");
+    const select = within(settings).getByRole("combobox", {
+      name: "Pinned on",
+    });
+    fireEvent.click(select);
+    if (!screen.queryByRole("option", { name: label })) {
+      fireEvent.keyDown(select, { key: "ArrowDown" });
+    }
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+    return settings;
+  };
+
+  it("saves the pins picked on the Settings tab, with no dialog (#Q4580)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ pins: [] })];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    await pickPage("Quest view");
+    await waitFor(() =>
+      expect(world.updates).toEqual([
+        { name: "nightly", body: { pins: ["quest"] } },
+      ]),
+    );
+    expect(screen.queryByTestId("prompt-pins")).toBeNull();
+  });
+
+  it("puts the pins back when the server refuses them (#Q4580)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ pins: [] })];
+    world.refuse = true;
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const settings = await pickPage("Quest view");
+    await waitFor(() => expect(world.updates).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        within(settings).getByRole("combobox", { name: "Pinned on" })
+          .textContent,
+      ).toContain("Nowhere"),
     );
   });
 
