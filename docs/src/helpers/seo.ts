@@ -47,6 +47,19 @@ const shelfOf = (doc: SeoDoc) => {
 };
 
 /**
+ * Whether a doc page is offered to search engines.
+ *
+ * A provider's reference page is its name, one sentence and a signature:
+ * some sixty words of its own under a sidebar of eight hundred. There are
+ * over two hundred of them, Google crawled them and indexed none, and every
+ * visit it spent there was one it did not spend on a guide. They stay on the
+ * site, linked and readable; they are marked `noindex` and left out of the
+ * sitemap.
+ */
+export const isIndexable = (doc: { slug: string; product: DocProduct }) =>
+  doc.product !== "" || !doc.slug.startsWith("reference-providers-");
+
+/**
  * A package page is named by its import path, not by its file name:
  * `packages-alepha-api-keys` is `api/keys`.
  */
