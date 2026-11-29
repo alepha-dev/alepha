@@ -47,6 +47,22 @@ export interface ViewportSize {
 }
 
 /**
+ * A point in viewport coordinates, such as a finger on the frame.
+ */
+export interface ViewportPoint {
+  x: number;
+  y: number;
+}
+
+const distance = (a: ViewportPoint, b: ViewportPoint): number =>
+  Math.hypot(a.x - b.x, a.y - b.y);
+
+const midpoint = (a: ViewportPoint, b: ViewportPoint): ViewportPoint => ({
+  x: (a.x + b.x) / 2,
+  y: (a.y + b.y) / 2,
+});
+
+/**
  * A rectangle in viewport coordinates: where something IS on screen after
  * the transform, which is what `getBoundingClientRect` reports.
  */
@@ -122,6 +138,34 @@ export class QuestlineViewport {
     if (k === t.k) return t;
     const ratio = k / t.k;
     return { k, tx: px - (px - t.tx) * ratio, ty: py - (py - t.ty) * ratio };
+  }
+
+  /**
+   * The transform a two-finger pinch asks for, from where it started.
+   *
+   * The scale is the start's times the ratio of the distance between the
+   * fingers now to the distance when the second one landed, clamped. The
+   * board point that sat under the fingers' midpoint at the start is kept
+   * under their midpoint now, so one call both zooms about the pinch and
+   * pans with it. Computed from the start rather than step by step, so a
+   * pinch held against a scale bound does not drift.
+   */
+  pinch(
+    start: ViewportTransform,
+    from: readonly [ViewportPoint, ViewportPoint],
+    to: readonly [ViewportPoint, ViewportPoint],
+  ): ViewportTransform {
+    const before = distance(from[0], from[1]);
+    const after = distance(to[0], to[1]);
+    const k = before > 0 ? this.clamp(start.k * (after / before)) : start.k;
+    const m0 = midpoint(from[0], from[1]);
+    const m1 = midpoint(to[0], to[1]);
+    const ratio = k / start.k;
+    return {
+      k,
+      tx: m1.x - (m0.x - start.tx) * ratio,
+      ty: m1.y - (m0.y - start.ty) * ratio,
+    };
   }
 
   panBy(t: ViewportTransform, dx: number, dy: number): ViewportTransform {

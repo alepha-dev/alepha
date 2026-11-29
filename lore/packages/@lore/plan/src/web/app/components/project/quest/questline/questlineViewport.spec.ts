@@ -111,6 +111,115 @@ describe("QuestlineViewport", () => {
     });
   });
 
+  describe("pinch", () => {
+    const start: ViewportTransform = { k: 0.8, tx: 40, ty: -30 };
+
+    it("scales by the ratio of the finger distance to the start's", () => {
+      const t = viewport.pinch(
+        start,
+        [
+          { x: 100, y: 200 },
+          { x: 200, y: 200 },
+        ],
+        [
+          { x: 75, y: 200 },
+          { x: 225, y: 200 },
+        ],
+      );
+
+      expect(t.k).toBeCloseTo(0.8 * 1.5);
+    });
+
+    it("keeps the board point under the midpoint where it was", () => {
+      const from = [
+        { x: 300, y: 100 },
+        { x: 300, y: 300 },
+      ] as const;
+      const t = viewport.pinch(start, from, [
+        { x: 300, y: 50 },
+        { x: 300, y: 350 },
+      ]);
+
+      const anchor = under(start, { x: 300, y: 200 });
+      const now = under(t, { x: 300, y: 200 });
+      expect(now.x).toBeCloseTo(anchor.x);
+      expect(now.y).toBeCloseTo(anchor.y);
+    });
+
+    it("pans with the midpoint, the board point following the fingers", () => {
+      const t = viewport.pinch(
+        start,
+        [
+          { x: 100, y: 100 },
+          { x: 200, y: 100 },
+        ],
+        [
+          { x: 160, y: 140 },
+          { x: 260, y: 140 },
+        ],
+      );
+
+      // Same distance: no zoom, and the board moves with the fingers.
+      expect(t).toEqual({ k: 0.8, tx: 100, ty: 10 });
+    });
+
+    it("zooms and pans at once, the start midpoint's board point under the new midpoint", () => {
+      const t = viewport.pinch(
+        start,
+        [
+          { x: 100, y: 100 },
+          { x: 300, y: 100 },
+        ],
+        [
+          { x: 400, y: 300 },
+          { x: 500, y: 300 },
+        ],
+      );
+
+      expect(t.k).toBeCloseTo(0.4);
+      const anchor = under(start, { x: 200, y: 100 });
+      const now = under(t, { x: 450, y: 300 });
+      expect(now.x).toBeCloseTo(anchor.x);
+      expect(now.y).toBeCloseTo(anchor.y);
+    });
+
+    it("clamps the scale and still keeps the anchor under the midpoint", () => {
+      const t = viewport.pinch(
+        start,
+        [
+          { x: 100, y: 100 },
+          { x: 110, y: 100 },
+        ],
+        [
+          { x: 0, y: 100 },
+          { x: 1000, y: 100 },
+        ],
+      );
+
+      expect(t.k).toBe(MAX_SCALE);
+      const anchor = under(start, { x: 105, y: 100 });
+      const now = under(t, { x: 500, y: 100 });
+      expect(now.x).toBeCloseTo(anchor.x);
+      expect(now.y).toBeCloseTo(anchor.y);
+    });
+
+    it("keeps the scale when the two fingers started on the same point", () => {
+      const t = viewport.pinch(
+        start,
+        [
+          { x: 100, y: 100 },
+          { x: 100, y: 100 },
+        ],
+        [
+          { x: 50, y: 100 },
+          { x: 150, y: 100 },
+        ],
+      );
+
+      expect(t).toEqual(start);
+    });
+  });
+
   describe("panBy", () => {
     it("moves by the delta and keeps the scale", () => {
       expect(viewport.panBy({ k: 0.5, tx: 10, ty: 20 }, 5, -7)).toEqual({
