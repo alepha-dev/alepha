@@ -674,6 +674,8 @@ export default {
   "quest.presets.urgent.hint": "High priority, not done",
   "quest.presets.open": "Open",
   "quest.presets.open.hint": "Every quest not done yet",
+  "quest.presets.draft": "Draft",
+  "quest.presets.draft.hint": "Specified, not ready to be taken",
   "quest.presets.done": "Done",
   "quest.presets.done.hint": "Completed in the last 7 days",
   "quest.presets.asks": "Asks",

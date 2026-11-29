@@ -56,6 +56,7 @@ import {
   ArchiveRestore,
   CalendarCheck,
   CircleCheck,
+  CircleDashed,
   CircleDot,
   Flame,
   Hourglass,
@@ -1546,6 +1547,7 @@ const PRESETS: Array<{
   { key: "mine", icon: UserRound, group: "primary" },
   { key: "urgent", icon: Flame, group: "primary", tone: "danger" },
   { key: "open", icon: Inbox, group: "primary" },
+  { key: "draft", icon: CircleDashed, group: "primary" },
   { key: "done", icon: CircleCheck, group: "primary", quiet: true },
   {
     key: "asks",

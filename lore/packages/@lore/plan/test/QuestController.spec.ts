@@ -646,6 +646,13 @@ describe("QuestController hold", () => {
       await createTestQuest(ctx.alepha, project, {
         completedAt: daysAgo(1),
       });
+      // Two drafts, one urgent: Draft counts both, and neither is Open nor
+      // Urgent, which leave drafts out as the list does.
+      await createTestQuest(ctx.alepha, project, { draftAt: daysAgo(3) });
+      await createTestQuest(ctx.alepha, project, {
+        draftAt: daysAgo(2),
+        priority: "high",
+      });
 
       const presets = await ctx.controller.getQuestPresets(
         { params: { projectId: project.id } },
@@ -658,6 +665,7 @@ describe("QuestController hold", () => {
         urgent: 1,
         // Pending, taken or not: the taken quest and the two asking ones.
         open: 3,
+        draft: 2,
         done: 1,
         asks: 2,
         stale: 1,
@@ -666,6 +674,14 @@ describe("QuestController hold", () => {
       // And the list it opens holds both (#Q4335).
       expect(
         await list(project, questPresetQuery("asks") as Record<string, string>),
+      ).toHaveLength(2);
+      // Draft's list is the two drafts its badge counts.
+      expect(questPresetQuery("draft")).toEqual({ status: "draft" });
+      expect(
+        await list(
+          project,
+          questPresetQuery("draft") as Record<string, string>,
+        ),
       ).toHaveLength(2);
     });
   });

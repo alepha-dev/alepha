@@ -964,6 +964,8 @@ export default {
   "quest.presets.urgent.hint": "Priorité haute, pas terminées",
   "quest.presets.open": "Ouvertes",
   "quest.presets.open.hint": "Toutes les quêtes pas encore terminées",
+  "quest.presets.draft": "Brouillons",
+  "quest.presets.draft.hint": "Spécifiées, pas encore prêtes à être prises",
   "quest.presets.done": "Finies",
   "quest.presets.done.hint": "Terminées ces 7 derniers jours",
   "quest.presets.asks": "Questions",
