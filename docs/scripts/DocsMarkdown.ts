@@ -27,14 +27,14 @@ export interface DocLink {
  */
 export class DocsMarkdown {
   /**
-   * The address of the site being built: the `latest` deploy names its own
-   * (#Q3028), so its agent files link to itself.
+   * The address of the site being built, `PUBLIC_URL` when a build names
+   * one, so its agent files link to itself.
    */
   public static readonly SITE = process.env.PUBLIC_URL ?? "https://alepha.dev";
 
   /**
    * Point every absolute link of an agent file at the site being built, so a
-   * reader of latest.alepha.dev stays on it.
+   * reader of a preview stays on it.
    */
   public static forSite(text: string, site = DocsMarkdown.SITE): string {
     return text.replace(DocsMarkdown.RELEASE_SITE, site);
