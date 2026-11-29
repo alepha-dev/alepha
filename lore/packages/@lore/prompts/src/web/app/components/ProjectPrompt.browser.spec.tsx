@@ -37,6 +37,7 @@ const prompt = (over: Partial<PromptResource> = {}): PromptResource =>
     on: "daily@3",
     maxRunsPerHour: 4,
     maxRunsPerDay: 20,
+    settleSeconds: 0,
     pins: ["quest"],
     ...over,
   }) as PromptResource;
@@ -61,6 +62,19 @@ class FakeLinks extends LinkProvider {
         pages: [{ key: "quest", label: "Quest view" }],
       }),
       listPromptHosts: () => ({ hosts: world.hosts }),
+      listPromptArgOptions: () => ({ items: [] }),
+      getProjectEventCatalog: () => ({
+        items: [
+          {
+            name: "quest.created",
+            label: "Quest created",
+            resource: "quest",
+            fields: {},
+            permission: "quest:read",
+            available: true,
+          },
+        ],
+      }),
       updatePrompt: (input: any) => {
         world.updates.push({ name: input.params.name, body: input.body });
         if (world.refuse) throw new AlephaError("Refused");
@@ -202,7 +216,7 @@ describe("ProjectPrompt", () => {
     expect(filters).not.toContain("Prompt");
   });
 
-  it("holds pins, the trigger with its switch, and the source select on the Settings tab (#Q4409)", async ({
+  it("holds pins, the source select, and the trigger with its switch on the Settings tab (#Q4409, #Q4581)", async ({
     expect,
   }) => {
     world.items = [prompt()];
@@ -212,16 +226,26 @@ describe("ProjectPrompt", () => {
     expect(
       within(settings).getByRole("combobox", { name: "Pinned on" }).textContent,
     ).toContain("Quest view");
+    // The trigger in place (#Q4581): when, read from `daily@3`.
+    const trigger = within(settings).getByTestId("prompt-settings-trigger");
     expect(
-      within(settings).getByTestId("prompt-settings-trigger").textContent,
-    ).toBe("daily@3");
+      within(trigger).getByRole("combobox", { name: "Runs" }).textContent,
+    ).toContain("On a schedule");
+    expect(
+      within(trigger).getByRole("combobox", { name: "Schedule" }).textContent,
+    ).toContain("Every day");
+    expect(
+      within(trigger).getByRole("combobox", { name: "Hour (UTC)" }).textContent,
+    ).toContain("03:00 UTC");
+    expect(within(trigger).getByText("Runs per hour")).toBeTruthy();
     expect(
       within(settings).getByRole("switch", { name: "Enable trigger" }),
     ).toBeTruthy();
+    // Pinned and triggered in place (#Q4580, #Q4581): no Pin nor Trigger
+    // button, no dialog.
     expect(
-      within(settings).getByRole("button", { name: "Trigger" }),
-    ).toBeTruthy();
-    // Pinned in place (#Q4580): no Pin button, no dialog.
+      within(settings).queryByRole("button", { name: "Trigger" }),
+    ).toBeNull();
     expect(within(settings).queryByRole("button", { name: "Pin" })).toBeNull();
     expect(
       within(settings).getByRole("combobox", { name: "Source" }).textContent,
@@ -268,6 +292,106 @@ describe("ProjectPrompt", () => {
       expect(
         within(settings).getByRole("combobox", { name: "Source" }).textContent,
       ).toContain("Read-only"),
+    );
+  });
+
+  const pick = async (scope: HTMLElement, name: string, label: string) => {
+    const select = within(scope).getByRole("combobox", { name });
+    fireEvent.click(select);
+    if (!screen.queryByRole("option", { name: label })) {
+      fireEvent.keyDown(select, { key: "ArrowDown" });
+    }
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+  };
+
+  it("sets the trigger with its controls and saves the `on` word they write (#Q4581)", async ({
+    expect,
+  }) => {
+    world.items = [prompt()];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const trigger = await screen.findByTestId("prompt-settings-trigger");
+    await pick(trigger, "Schedule", "Every week");
+    await pick(
+      await within(trigger).findByTestId("prompt-trigger-form"),
+      "Day",
+      "Friday",
+    );
+    fireEvent.click(within(trigger).getByTestId("prompt-trigger-save"));
+    await waitFor(() => expect(world.updates).toHaveLength(1));
+    expect(world.updates[0]?.body).toMatchObject({ on: "weekly@fri@3" });
+  });
+
+  it("shows only when a prompt runs by hand only, and adds events once picked (#Q4581)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ on: "manual" })];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const trigger = await screen.findByTestId("prompt-settings-trigger");
+    expect(
+      within(trigger).getByRole("combobox", { name: "Runs" }).textContent,
+    ).toContain("By hand only");
+    for (const label of [
+      "Runs per hour",
+      "Runs per day",
+      "Only when there is something to do in",
+    ]) {
+      expect(within(trigger).queryByText(label)).toBeNull();
+    }
+    expect(screen.queryByTestId("prompt-page-switch")).toBeNull();
+
+    await pick(trigger, "Runs", "On events");
+    expect(await within(trigger).findByText("Runs per hour")).toBeTruthy();
+    // No event picked yet: nothing to save.
+    expect(
+      within(trigger)
+        .getByTestId("prompt-trigger-save")
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    await pick(trigger, "Events", "Quest created");
+    fireEvent.click(within(trigger).getByTestId("prompt-trigger-save"));
+    await waitFor(() => expect(world.updates).toHaveLength(1));
+    expect(world.updates[0]?.body).toMatchObject({
+      on: "event:quest.created",
+    });
+  });
+
+  it("keeps a hand-written trigger the controls cannot express as text, still editable (#Q4581)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ on: "daily@3,hourly" })];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const trigger = await screen.findByTestId("prompt-settings-trigger");
+    expect(
+      within(trigger).getByRole("combobox", { name: "Runs" }).textContent,
+    ).toContain("As written");
+    const raw = within(trigger).getByRole("textbox", { name: "Written as" });
+    expect((raw as HTMLInputElement).value).toBe("daily@3,hourly");
+    fireEvent.change(raw, { target: { value: "6h" } });
+    fireEvent.click(within(trigger).getByTestId("prompt-trigger-save"));
+    await waitFor(() => expect(world.updates).toHaveLength(1));
+    expect(world.updates[0]?.body).toMatchObject({ on: "6h" });
+  });
+
+  it("turns to As written on the word the controls hold, picks kept (#Q4581)", async ({
+    expect,
+  }) => {
+    world.items = [prompt()];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const trigger = await screen.findByTestId("prompt-settings-trigger");
+    await pick(trigger, "Schedule", "Every week");
+    await pick(trigger, "Runs", "As written");
+    const raw = await within(trigger).findByRole("textbox", {
+      name: "Written as",
+    });
+    expect((raw as HTMLInputElement).value).toBe("weekly@mon@3");
+    // Written as `manual`, it runs by hand only: nothing else shows.
+    fireEvent.change(raw, { target: { value: "manual" } });
+    await waitFor(() =>
+      expect(within(trigger).queryByText("Runs per hour")).toBeNull(),
     );
   });
 

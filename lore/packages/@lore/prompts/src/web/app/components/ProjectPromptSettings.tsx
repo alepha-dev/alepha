@@ -1,4 +1,4 @@
-import { Button, Switch } from "@alepha/ui";
+import { CardContent, Switch } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import type { PromptResource } from "@lore/core/schemas";
@@ -6,8 +6,9 @@ import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { Clock } from "lucide-react";
 import { useRef } from "react";
+
+import PromptTriggerForm from "./run/PromptTriggerForm.tsx";
 
 export interface ProjectPromptSettingsProps {
   prompt: PromptResource;
@@ -19,7 +20,11 @@ export interface ProjectPromptSettingsProps {
    * (#Q4580).
    */
   onPins: (pins: string[]) => Promise<boolean>;
-  onTrigger: () => void;
+  projectId: number;
+  /**
+   * The row the server answered for a trigger saved from the tab's form.
+   */
+  onTriggerSaved: (row: PromptResource) => void;
   onSwitch: (enabled: boolean) => void;
   /**
    * Saves the source the select was set to, and says whether the server
@@ -30,24 +35,16 @@ export interface ProjectPromptSettingsProps {
 
 /**
  * A prompt's Settings tab (#Q4355), for `prompt:manage`: where it is pinned,
- * a multi select saved on change (#Q4580), its trigger with its on/off switch, and its source, a select saved on
- * change for a built-in and a custom prompt alike (#Q4409). A custom
- * prompt's words are edited from the toolbar's Edit.
+ * a multi select saved on change (#Q4580), and its source, a select saved on
+ * change for a built-in and a custom prompt alike (#Q4409); then its
+ * trigger in place, with its on/off switch and its form (#Q4581), where a
+ * Trigger button opened a dialog. A custom prompt's words are edited from
+ * the toolbar's Edit.
  */
 const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
   const { tr } = useI18n<I18n, "en">();
   const { prompt } = props;
   const triggered = prompt.on !== "manual";
-  const trigger = triggered
-    ? [
-        prompt.on,
-        prompt.check?.length
-          ? tr("prompts.trigger.checks", { args: [prompt.check.join(", ")] })
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : tr("prompts.trigger.manual");
   // The last source the server took, ahead of the refetch that brings it
   // back on `prompt`: a second pick made before that refetch lands is
   // compared with it, not with the stale prop, so it is never dropped.
@@ -144,36 +141,6 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
           />
         </SettingsRow>
         <SettingsRow
-          label={tr("prompts.table.trigger")}
-          description={
-            <span data-testid="prompt-settings-trigger">{trigger}</span>
-          }
-        >
-          <span className="flex items-center gap-3">
-            {triggered && (
-              <Switch
-                checked={prompt.enabled}
-                disabled={props.busy}
-                onCheckedChange={(value) => props.onSwitch(value)}
-                aria-label={tr(
-                  prompt.enabled
-                    ? "prompts.trigger.disable"
-                    : "prompts.trigger.enable",
-                )}
-                data-testid="prompt-page-switch"
-              />
-            )}
-            <Button
-              variant="outlined"
-              disabled={props.busy}
-              onClick={props.onTrigger}
-            >
-              <Clock className="size-4" />
-              {tr("prompts.trigger")}
-            </Button>
-          </span>
-        </SettingsRow>
-        <SettingsRow
           label={tr("prompts.source")}
           description={tr("prompts.source.description")}
         >
@@ -194,6 +161,44 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
             ]}
           />
         </SettingsRow>
+      </SettingsSection>
+      <SettingsSection
+        title={tr("prompts.table.trigger")}
+        description={tr("prompts.trigger.description")}
+      >
+        {triggered && (
+          <SettingsRow
+            label={tr(
+              prompt.enabled
+                ? "prompts.trigger.enabled"
+                : "prompts.trigger.disabled",
+            )}
+            description={tr("prompts.trigger.switch.description")}
+          >
+            <Switch
+              checked={prompt.enabled}
+              disabled={props.busy}
+              onCheckedChange={(value) => props.onSwitch(value)}
+              aria-label={tr(
+                prompt.enabled
+                  ? "prompts.trigger.disable"
+                  : "prompts.trigger.enable",
+              )}
+              data-testid="prompt-page-switch"
+            />
+          </SettingsRow>
+        )}
+        <CardContent
+          className="px-4 py-4"
+          data-testid="prompt-settings-trigger"
+        >
+          <PromptTriggerForm
+            projectId={props.projectId}
+            prompt={prompt}
+            disabled={props.busy}
+            onSaved={props.onTriggerSaved}
+          />
+        </CardContent>
       </SettingsSection>
     </div>
   );

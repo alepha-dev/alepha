@@ -52,7 +52,10 @@ const ProjectPromptAside = (props: ProjectPromptAsideProps) => {
       value: (
         <span
           data-testid="prompt-page-trigger"
+          // The `on` word has no space to wrap at (#Q4581): it breaks
+          // anywhere rather than running out of the aside.
           className={cn(
+            "break-all",
             triggered && !prompt.enabled && "text-muted-foreground",
           )}
         >
