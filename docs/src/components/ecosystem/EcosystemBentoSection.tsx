@@ -48,7 +48,7 @@ const EcosystemBentoSection = () => {
         </div>
 
         <div className="eco-apple-stage eco-apple-stage-hero">
-          <FrameworkEmblem size={264} />
+          <FrameworkEmblem size={264} follow />
         </div>
       </article>
 
@@ -103,7 +103,7 @@ const EcosystemBentoSection = () => {
           </div>
 
           <div className="eco-apple-stage">
-            <BayEmblem size={216} />
+            <BayEmblem size={216} follow />
           </div>
         </article>
       </div>
