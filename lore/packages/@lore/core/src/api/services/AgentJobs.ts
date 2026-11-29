@@ -48,8 +48,8 @@ export interface AgentJobRequest {
   };
   /**
    * The workspace the job runs in on the host (#Q4218): `q<n>` for a
-   * quest's work, `job-<id>` for another write job, `triage` otherwise,
-   * unless the caller names one.
+   * quest's work, unless the caller names one (a triage names `triage`),
+   * else `job-<id>`, one of its own (#Q4587).
    */
   workspace?: string;
   /**

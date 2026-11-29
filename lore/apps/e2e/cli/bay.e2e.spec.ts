@@ -895,14 +895,19 @@ describe("Bay connector against a real Lore", () => {
     const log = await ok<{ stdout: string; stderr: string }>(
       call(lore, owner, "getJobLog", { params: { jobId: ended.id } }),
     );
-    expect(log.stdout).toContain("agent ran in triage with a key");
-    expect(log.stderr).toMatch(/bay: \S+ workspace \S+\/triage ready/);
+    // A job on no quest naming no workspace has one of its own, never the
+    // triage's (#Q4587).
+    const workspace = `job-${ended.id.slice(0, 8)}`;
+    expect(log.stdout).toContain(`agent ran in ${workspace} with a key`);
+    expect(log.stderr).toMatch(
+      new RegExp(`bay: \\S+ workspace \\S+/${workspace} ready`),
+    );
     expect(log.stderr).toContain("agent exited with status 0");
     // The workspace stays on the host for the next run.
     const jobsBase = join(bay.root, "dev-jobs");
     const [projectDir] = readdirSync(jobsBase);
     expect(
-      existsSync(join(jobsBase, projectDir ?? "", "triage", "agent-ran")),
+      existsSync(join(jobsBase, projectDir ?? "", workspace, "agent-ran")),
     ).toBe(true);
   });
 
@@ -967,8 +972,8 @@ describe("Bay connector against a real Lore", () => {
       "succeeded",
     );
     expect(ended.input.source).toEqual({ mode: "read" });
-    // A read job that names no workspace of its own shares the read one.
-    expect(ended.input.workspace).toBe("triage");
+    // A job naming no workspace gets one of its own (#Q4587).
+    expect(ended.input.workspace).toBe(`job-${ended.id.slice(0, 8)}`);
     expect(ended.commit).toBe(originHead);
     // The stub's final result line is the job's reply (#Q4288, #Q4275).
     expect(ended.result).toBe("OK");

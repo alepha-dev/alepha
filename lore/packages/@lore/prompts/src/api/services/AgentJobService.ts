@@ -151,13 +151,15 @@ export class AgentJobService {
           ? `lore/${jobName}`
           : `lore/q${request.questNumber}`;
     }
+    // A job neither on one quest nor naming a workspace gets one of its own,
+    // whatever its source (#Q4587): a shared default made two unrelated jobs
+    // wait on one lock, a 45-minute work run holding back the next triage.
+    // The prompts that mean to share one name it (`triage`, `review`...).
     const workspace =
       request.workspace ??
       (request.questNumber !== undefined && this.oneQuest(request) !== undefined
         ? `q${request.questNumber}`
-        : source.mode === "write"
-          ? jobName
-          : "triage");
+        : jobName);
     const prompt = this.preamble.place(
       request.prompt,
       this.preamble.render(source, repository),

@@ -213,8 +213,10 @@ lore prompt update release-notes --source read --ref v1.4.0
 
 Each job runs in a **workspace**: a directory under the jobs user's home,
 `~/bay-jobs/<project>/<workspace>`, kept between runs, its code at `./src` for
-a read job. A job on one quest uses `q<number>`, one that writes on any
-other subject `job-<id>`, and one that reads the shared read workspace. The repository itself is kept once
+a read job. A job on one quest uses `q<number>`, and a prompt may name one it
+shares from run to run (a triage runs in `triage`, a review in `review`); any
+other job gets one of its own, `job-<id>`. One job at a time runs in a
+workspace. The repository itself is kept once
 per project on the host, in a mirror Bay fetches at most every 30 seconds
 (`bay config jobs --fetch-ttl`), so a burst of jobs fetches once.
 

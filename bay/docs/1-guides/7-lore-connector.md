@@ -202,8 +202,10 @@ switch of their own, separate from deploys. A host runs its jobs in two lanes,
 each with its own limit: the jobs that change code, one at a time unless
 `--max-jobs` says more, and the others, which read the code or take none, 8 at a
 time unless `--max-read-jobs` says otherwise. Lore sends up to that many of each,
-so a job that only reads never waits behind one that changes code. Jobs that read
-share a workspace; a job that changes code has its own to itself. A job the host cannot
+so a job that only reads never waits behind one that changes code. A job on one
+quest runs in that quest's workspace, a prompt may name one its runs share (a
+triage, a review), and any other job has one to itself; one job at a time runs in
+a workspace. A job the host cannot
 start yet (its slots are full, its workspace is held) is acknowledged **busy**,
 and Lore sends it again once one of the host's jobs ends. A job never makes a
 deploy wait. A host that only runs jobs needs no Docker.
@@ -297,7 +299,8 @@ Bay keeps one **mirror** of each project's repository,
 worktrees are made from it.
 
 A job runs in `~/bay-jobs/<project>/<workspace>`, kept between runs. Lore names
-the workspace (`triage`, `review`, `text`, `q<number>` for a quest's work) and
+the workspace (`triage`, `review`, `q<number>` for a quest's work, `job-<id>`
+for a job that shares none) and
 asks the machine to remove one when a quest is completed or its project
 deleted.
 
