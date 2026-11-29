@@ -68,9 +68,33 @@ const shoot = async (page: Page, name: string) => {
 test.describe("Requirements", () => {
   test("persona, use case and requirement, a failing run that opens an error, the matrix and the cards", async ({
     page,
+    baseURL,
   }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1440, height: 900 });
+    if (process.env.LORE_DOCS_SCREENSHOTS) {
+      // The Mona theme, as every Lore capture on alepha.dev (see
+      // `docs-screenshots.spec.ts`): the cookie the boot script reads.
+      await page.context().addCookies([
+        {
+          name: "alepha-ui",
+          value: encodeURIComponent(
+            JSON.stringify({
+              mode: "system",
+              theme: "mona",
+              vision: "normal",
+              sidebar: { collapsed: false },
+            }),
+          ),
+          url: baseURL!,
+        },
+        {
+          name: "lor.quests.log-collapsed",
+          value: encodeURIComponent(JSON.stringify({ collapsed: true })),
+          url: baseURL!,
+        },
+      ]);
+    }
     const email = `req-${Date.now()}@example.com`;
     await registerAndVerify(page, email, "GoodPassw0rd");
     const project = await createProjectViaWizard(page, "Acme");
