@@ -29,6 +29,11 @@ const llmsLink = (product: DocProduct): HeadLink => ({
   href: product ? `/${product}/llms.txt` : "/llms.txt",
 });
 
+/** The blog's list and its posts, told apart for the transition between them. */
+const isBlogList = (state?: { url: URL }) => state?.url.pathname === "/blog";
+const isBlogPost = (state?: { url: URL }) =>
+  state?.url.pathname.startsWith("/blog/") === true;
+
 declare module "alepha/react/router" {
   interface PagePrimitiveOptions {
     sidebar?: boolean;
@@ -171,6 +176,12 @@ export class AppRouter {
     component: BlogIndex,
     label: "Blog",
     static: true,
+    // Only between the list and a post: the list steps back as a post opens,
+    // and comes forward again when the reader returns from one.
+    viewTransition: (to, { from }) => {
+      if (isBlogPost(to)) return { exit: "blog-list" };
+      if (isBlogPost(from)) return { enter: "blog-list" };
+    },
     head: () => ({
       title: siteCopy.meta.blogTitle,
       description: siteCopy.meta.blogDescription,
@@ -181,6 +192,12 @@ export class AppRouter {
     path: "/blog/:slug",
     component: BlogPost,
     schema: { params: z.object({ slug: z.text() }) },
+    // From the list, back to it, and from one post to the next.
+    viewTransition: (to, { from }) => {
+      if (isBlogList(to)) return { exit: "blog-post" };
+      if (isBlogPost(to) && isBlogPost(from)) return "blog-post";
+      if (isBlogList(from)) return { enter: "blog-post" };
+    },
     static: {
       entries: BLOG_SLUGS.map((slug) => ({
         params: { slug },

@@ -17,6 +17,7 @@ import {
   getBlogArticles,
 } from "./blogData.ts";
 import BlogPostBar from "./BlogPostBar.tsx";
+import BlogTitleShare, { blogTitleOrigin } from "./BlogTitleShare.tsx";
 
 export interface BlogPostProps {
   slug: string;
@@ -84,6 +85,11 @@ const BlogPost = (props: BlogPostProps) => {
   const progress = useReadingProgress();
   const head = usePassedUnderHeader();
 
+  // So the list knows which title comes home when the reader goes back.
+  useEffect(() => {
+    blogTitleOrigin.arrive(props.slug);
+  }, [props.slug]);
+
   const back = (
     <Link href="/blog" className="eco-post-back">
       <IconArrowLeft size={14} aria-hidden="true" />
@@ -128,9 +134,13 @@ const BlogPost = (props: BlogPostProps) => {
         <header ref={head.ref} className="eco-post-head">
           <div className="eco-blog-wrap">
             {back}
-            <h1 className={`eco-post-title is-${blogTitleSize(article.title)}`}>
-              {article.title}
-            </h1>
+            <BlogTitleShare slug={article.slug} active>
+              <h1
+                className={`eco-post-title is-${blogTitleSize(article.title)}`}
+              >
+                {article.title}
+              </h1>
+            </BlogTitleShare>
             <p className="eco-post-subtitle">{article.subtitle}</p>
             <div className="eco-post-meta">
               <span className="eco-post-author">
