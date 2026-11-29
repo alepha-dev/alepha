@@ -9,6 +9,7 @@ import {
   docDescription,
   docStructuredData,
   docTitle,
+  isIndexable,
 } from "../../src/helpers/seo.ts";
 
 const SITE = "https://alepha.dev";
@@ -135,6 +136,29 @@ describe("seo", () => {
         .map((doc) => [docsHref(doc), docDescription(doc).length] as const)
         .filter(([, length]) => length < 70 || length > 160);
       expect(outside).toEqual([]);
+    });
+  });
+
+  describe("isIndexable", () => {
+    it("keeps the provider reference pages out of search, and nothing else", () => {
+      expect(
+        isIndexable({ product: "", slug: "reference-providers-cliprovider" }),
+      ).toBe(false);
+      expect(
+        isIndexable({ product: "", slug: "reference-primitives-$action" }),
+      ).toBe(true);
+      expect(isIndexable({ product: "", slug: "guides-introduction" })).toBe(
+        true,
+      );
+      expect(
+        isIndexable({ product: "lore", slug: "reference-providers-x" }),
+      ).toBe(true);
+
+      const hidden = docs.filter((doc) => !isIndexable(doc));
+      expect(hidden.length).toBeGreaterThan(200);
+      expect(
+        hidden.every((doc) => doc.slug.startsWith("reference-providers-")),
+      ).toBe(true);
     });
   });
 

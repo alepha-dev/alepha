@@ -27,6 +27,7 @@ import {
   docStructuredData,
   docTitle,
   frameworkStructuredData,
+  isIndexable,
   type SeoDoc,
   siteStructuredData,
 } from "./helpers/seo.ts";
@@ -61,6 +62,11 @@ const LAST_MODIFIED = new Map<string, string>([
   ["/blog", getBlogArticles()[0]?.date ?? ""],
 ]);
 
+/** The pages marked `noindex`, by path: they are not listed either. */
+const UNLISTED = new Set(
+  docs.filter((doc) => !isIndexable(doc)).map((doc) => docsHref(doc)),
+);
+
 /**
  * `<link rel="alternate">` to a doc set's `llms.txt`, the index an agent
  * should read instead of the HTML around it.
@@ -93,6 +99,7 @@ export class AppRouter {
     hostname: this.env.PUBLIC_URL,
     urls: ["/llms.txt", "/bay/llms.txt", "/lore/llms.txt"],
     lastmod: (path) => LAST_MODIFIED.get(path) || undefined,
+    exclude: (path) => UNLISTED.has(path),
   });
 
   head = $head(() => {
@@ -404,14 +411,14 @@ export class AppRouter {
       description: docDescription(args),
       link,
       script: [docStructuredData(this.env.PUBLIC_URL, args, docsHref(args))],
-      meta: keywords
-        ? [
-            {
-              name: "keywords",
-              content: keywords,
-            },
-          ]
-        : undefined,
+      meta: [
+        ...(keywords ? [{ name: "keywords", content: keywords }] : []),
+        // `follow`: the page is not for a result, but its links still lead
+        // a crawler to the pages that are.
+        ...(isIndexable(args)
+          ? []
+          : [{ name: "robots", content: "noindex, follow" }]),
+      ],
     };
   }
 
