@@ -33,10 +33,19 @@ export const requirementsProject = async (
      * Refuse a statement binding over 100 values, as D1 does (#Q3959).
      */
     d1?: boolean;
+    /**
+     * More environment, `APP_SECRET` for a spec that seals (#Q4605).
+     */
+    env?: Record<string, string>;
   } = {},
 ) => {
   const alepha = Alepha.create({
-    env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+    env: {
+      LOG_LEVEL: "error",
+      SERVER_PORT: 0,
+      DATABASE_URL: ":memory:",
+      ...options.env,
+    },
   });
   if (options.d1) {
     alepha.with({ provide: DatabaseProvider, use: D1CeilingProvider });
@@ -197,6 +206,7 @@ export const requirementsProject = async (
     tokenOf,
     mcp,
     owner,
+    baseUrl,
     projectId,
     organizationId,
   };
