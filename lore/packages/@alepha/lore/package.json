@@ -33,6 +33,12 @@
       "import": "./src/sigil/index.ts",
       "default": "./src/sigil/index.ts"
     },
+    "./personas": {
+      "types": "./src/personas/index.ts",
+      "browser": "./src/personas/index.browser.ts",
+      "import": "./src/personas/index.ts",
+      "default": "./src/personas/index.ts"
+    },
     "./cli": {
       "types": "./src/cli/index.ts",
       "import": "./src/cli/index.ts",
@@ -65,6 +71,12 @@
         "browser": "./dist/sigil/index.browser.js",
         "import": "./dist/sigil/index.js",
         "default": "./dist/sigil/index.js"
+      },
+      "./personas": {
+        "types": "./dist/personas/index.d.ts",
+        "browser": "./dist/personas/index.browser.js",
+        "import": "./dist/personas/index.js",
+        "default": "./dist/personas/index.js"
       },
       "./cli": {
         "types": "./dist/cli/index.d.ts",
