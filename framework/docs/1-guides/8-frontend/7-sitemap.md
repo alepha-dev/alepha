@@ -27,9 +27,27 @@ static site has no sitemap.
 | `urls`     | `[]`                    | Extra URLs to list after the pages.                  |
 | `path`     | `/sitemap.xml`          | Where it is served.                                  |
 | `static`   | `true`                  | Whether the build prerenders it to a file.           |
+| `lastmod`  | the build's date        | When the content at a URL last changed.              |
 
 ⚠️ A sitemap is meant to hold absolute URLs, so set `hostname` or `PUBLIC_URL`. A
 prerendered file is written at build time, so `PUBLIC_URL` must be set then.
+
+## Dating each URL
+
+Without `lastmod`, every URL carries the date the sitemap was built. That says nothing about any one page, and a search engine that sees every date move on every deploy stops reading them.
+
+`lastmod` answers for one URL at a time, from its path as the `<loc>` writes it (percent-encoded). A URL it returns nothing for is listed with no `<lastmod>`:
+
+```typescript
+class AppRouter {
+  sitemap = $sitemap({
+    lastmod: (path) =>
+      posts.find((post) => `/blog/${post.slug}` === path)?.updatedAt,
+  });
+}
+```
+
+Return a W3C date (`2026-11-29`) or datetime (`2026-11-29T10:00:00+01:00`).
 
 ## Which pages it lists
 

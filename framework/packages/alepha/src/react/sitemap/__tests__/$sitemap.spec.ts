@@ -191,6 +191,63 @@ describe("$sitemap", () => {
     expect(body).not.toContain(`<lastmod>${today}</lastmod>`);
   });
 
+  it("dates each URL from lastmod, and leaves out a date it does not know", async ({
+    expect,
+  }) => {
+    const seen: string[] = [];
+    class DatedApp {
+      sitemap = $sitemap({
+        hostname: "https://example.com",
+        urls: ["/feed.xml", "https://cdn.example.com/a.txt"],
+        lastmod: (path) => {
+          seen.push(path);
+          return (
+            {
+              "/": "2026-11-01",
+              "/blog/hello%20world": "2026-10-12T08:00:00+01:00",
+              "/feed.xml": "2026-11-02",
+            } as Record<string, string>
+          )[path];
+        },
+      });
+      home = $page({ path: "/", static: true, component: () => "home" });
+      about = $page({ path: "/about", static: true, component: () => "a" });
+      blog = $page({
+        path: "/blog/:slug",
+        schema: { params: z.object({ slug: z.text() }) },
+        static: { entries: [{ params: { slug: "hello world" } }] },
+        component: () => "post",
+      });
+    }
+    const alepha = Alepha.create()
+      .with(AlephaReactRouter)
+      .with(AlephaReactSitemap);
+    alepha.inject(DatedApp);
+    await alepha.start();
+
+    const { body } = sitemapOf(alepha).prerender();
+    const entries = [...body.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((it) => [
+      /<loc>(.*?)<\/loc>/.exec(it[1])?.[1],
+      /<lastmod>(.*?)<\/lastmod>/.exec(it[1])?.[1],
+    ]);
+
+    expect(entries).toEqual([
+      ["https://example.com/", "2026-11-01"],
+      ["https://example.com/about", undefined],
+      ["https://example.com/blog/hello%20world", "2026-10-12T08:00:00+01:00"],
+      ["https://example.com/feed.xml", "2026-11-02"],
+      ["https://cdn.example.com/a.txt", undefined],
+    ]);
+    // Asked with the path of the `<loc>`, an absolute URL as given.
+    expect(seen).toEqual([
+      "/",
+      "/about",
+      "/blog/hello%20world",
+      "/feed.xml",
+      "https://cdn.example.com/a.txt",
+    ]);
+  });
+
   it("escapes a URL for XML, and lists each URL once", async ({ expect }) => {
     class OddApp {
       sitemap = $sitemap({

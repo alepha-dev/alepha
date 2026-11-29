@@ -22,6 +22,10 @@ import { type ServerRequest, ServerRouterProvider } from "alepha/server";
  * `hostname` and `<lastmod>` are the build's. `alepha dev` answers live, and so
  * does a built server with `static: false`.
  *
+ * Without `lastmod`, every URL carries the date the sitemap was built, which
+ * says nothing about any one page. With it, each URL carries the date its
+ * content last changed, and a URL it has no date for carries none.
+ *
  * The hostname comes from `options.hostname`, falling back to `PUBLIC_URL`, then
  * to `""` (relative URLs). URLs that no page answers, a feed or an
  * `llms.txt`, are listed through `options.urls`.
@@ -59,6 +63,22 @@ export interface SitemapPrimitiveOptions {
    * @example ["/llms.txt", "/feed.xml"]
    */
   urls?: string[];
+
+  /**
+   * When the content at a URL last changed, as a W3C date (`2026-11-29`) or
+   * datetime. Called with the path of each URL (`/blog/hello`, percent-encoded
+   * as in its `<loc>`; an absolute URL from `urls` as given).
+   *
+   * A search engine only trusts `<lastmod>` when it tracks real changes, so
+   * with this option a URL it answers `undefined` for is listed with no
+   * `<lastmod>` at all, instead of the build's date.
+   *
+   * @example
+   * ```ts
+   * lastmod: (path) => posts.find((post) => `/blog/${post.slug}` === path)?.date
+   * ```
+   */
+  lastmod?: (path: string) => string | undefined;
 
   /**
    * Route path the sitemap is served at.
@@ -195,6 +215,8 @@ export class SitemapPrimitive extends Primitive<SitemapPrimitiveOptions> {
 
   protected generateSitemapFromPages(pages: any[], baseUrl: string): string {
     const urls: string[] = [];
+    // The path each URL was built from, for `options.lastmod`.
+    const paths = new Map<string, string>();
     const normalizedBaseUrl = baseUrl.replace(/\/$/, "");
 
     for (const route of pages) {
@@ -202,6 +224,7 @@ export class SitemapPrimitive extends Primitive<SitemapPrimitiveOptions> {
         const path = route.match || "";
         const url = `${normalizedBaseUrl}${path === "" ? "/" : path}`;
         urls.push(url);
+        paths.set(url, path === "" ? "/" : path);
       } else {
         // `getSitemapPages` keeps a parameterized page only for its entries.
         for (const entry of route.static?.entries ?? []) {
@@ -217,20 +240,23 @@ export class SitemapPrimitive extends Primitive<SitemapPrimitiveOptions> {
           }
           const url = `${normalizedBaseUrl}${path}`;
           urls.push(url);
+          paths.set(url, path);
         }
       }
     }
 
     for (const url of this.options.urls ?? []) {
-      urls.push(
-        /^https?:\/\//.test(url)
-          ? url
-          : `${normalizedBaseUrl}${url.startsWith("/") ? url : `/${url}`}`,
-      );
+      if (/^https?:\/\//.test(url)) {
+        urls.push(url);
+        continue;
+      }
+      const path = url.startsWith("/") ? url : `/${url}`;
+      urls.push(`${normalizedBaseUrl}${path}`);
+      paths.set(`${normalizedBaseUrl}${path}`, path);
     }
 
     // Once each: two entries differing only by their query share a `<loc>`.
-    return this.buildSitemapXml([...new Set(urls)]);
+    return this.buildSitemapXml([...new Set(urls)], paths);
   }
 
   /**
@@ -283,13 +309,22 @@ export class SitemapPrimitive extends Primitive<SitemapPrimitiveOptions> {
     return path || "/";
   }
 
-  protected buildSitemapXml(urls: string[]): string {
-    const lastMod = this.dateTime.now().format("YYYY-MM-DD");
+  protected buildSitemapXml(
+    urls: string[],
+    paths: Map<string, string> = new Map(),
+  ): string {
+    const built = this.dateTime.now().format("YYYY-MM-DD");
+    const lastmod = this.options.lastmod;
     const urlEntries = urls
-      .map(
-        (url) =>
-          `  <url>\n    <loc>${this.escapeXml(url)}</loc>\n    <lastmod>${lastMod}</lastmod>\n  </url>`,
-      )
+      .map((url) => {
+        // The app's own date, or none: a build date beside real ones would
+        // read as a change on every deploy.
+        const date = lastmod ? lastmod(paths.get(url) ?? url) : built;
+        const tag = date
+          ? `\n    <lastmod>${this.escapeXml(date)}</lastmod>`
+          : "";
+        return `  <url>\n    <loc>${this.escapeXml(url)}</loc>${tag}\n  </url>`;
+      })
       .join("\n");
 
     return `<?xml version="1.0" encoding="UTF-8"?>
