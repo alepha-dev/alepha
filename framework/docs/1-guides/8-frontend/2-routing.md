@@ -879,7 +879,13 @@ viewTransition: {
 // From the target of the navigation
 viewTransition: ({ url, meta }) =>
   url.pathname === "/checkout" ? { exit: "slide-left" } : undefined
+
+// From where it comes from, and which way history moved
+viewTransition: (to, { from, direction }) =>
+  direction === "back" ? "slide-right" : "slide-left"
 ```
+
+A function receives the target of the navigation, then what it knows of the navigation itself: `from`, the state that was on screen (absent on the first render), and `direction`, one of `push`, `replace`, `back` and `forward`. The last two are a move through history, the browser's buttons included.
 
 The page leaving answers with `exit`, the page arriving with `enter`, and both play together. An exit no longer holds the navigation: it starts at the commit, with the new page ready. Style the classes with the view transition pseudo-elements:
 
@@ -892,6 +898,8 @@ The page leaving answers with `exit`, the page arriving with `enter`, and both p
   animation: 200ms ease-out both fadeIn;
 }
 ```
+
+Going back and forward animates like any other navigation, so `direction` is what tells a slide which way to go.
 
 A page with no `viewTransition` never animates. `prefers-reduced-motion` turns the option off, and so does a back gesture the browser already animated, or an iOS swipe back would play twice.
 

@@ -1,4 +1,7 @@
-import type { PageViewTransition } from "../primitives/$page.ts";
+import type {
+  PageViewTransition,
+  PageViewTransitionDirection,
+} from "../primitives/$page.ts";
 import type { ReactRouterState } from "../providers/ReactPageProvider.ts";
 
 /**
@@ -28,6 +31,17 @@ export class ReactViewTransition {
    */
   public browserAnimated = false;
 
+  /**
+   * What was on screen when the navigation being rendered started. Set by the
+   * browser provider before it renders, absent on the first render.
+   */
+  public from?: ReactRouterState;
+
+  /**
+   * How the navigation being rendered was started. Set with {@link from}.
+   */
+  public direction: PageViewTransitionDirection = "push";
+
   protected get prefersReducedMotion(): boolean {
     return (
       typeof window !== "undefined" &&
@@ -39,7 +53,8 @@ export class ReactViewTransition {
    * The classes `option` gives the navigation to `target`.
    *
    * A string is the page's enter and exit, never its update: an update is any
-   * change inside a page that stays, a query filter included.
+   * change inside a page that stays, a query filter included. A function is
+   * also told where the navigation comes from and which way history moved.
    */
   public resolve(
     option: PageViewTransition | undefined,
@@ -49,7 +64,10 @@ export class ReactViewTransition {
       return {};
     }
 
-    const resolved = typeof option === "function" ? option(target) : option;
+    const resolved =
+      typeof option === "function"
+        ? option(target, { from: this.from, direction: this.direction })
+        : option;
 
     if (typeof resolved === "string") {
       return { enter: resolved, exit: resolved };

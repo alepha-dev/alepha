@@ -580,6 +580,12 @@ export interface PagePrimitiveOptions<
    * viewTransition: ({ url }) =>
    *   url.pathname === "/checkout" ? { exit: "slide-left" } : undefined
    * ```
+   *
+   * @example From where it comes from, and which way history moved
+   * ```ts
+   * viewTransition: (to, { from, direction }) =>
+   *   direction === "back" ? "slide-right" : "slide-left"
+   * ```
    */
   viewTransition?: PageViewTransition;
 
@@ -958,7 +964,35 @@ export interface PageOverlay<TProps = any> {
 
 export type PageViewTransition =
   | PageViewTransitionObject
-  | ((state: ReactRouterState) => PageViewTransitionObject | undefined);
+  | ((
+      state: ReactRouterState,
+      navigation: PageViewTransitionNavigation,
+    ) => PageViewTransitionObject | undefined);
+
+/**
+ * What a `viewTransition` function is told about the navigation, beside its
+ * target.
+ */
+export interface PageViewTransitionNavigation {
+  /**
+   * What was on screen when the navigation started. Absent on the first
+   * render, which has nothing behind it.
+   */
+  from?: ReactRouterState;
+
+  /**
+   * How the navigation was started: `push` for a link or `router.push`,
+   * `replace` for one that keeps the history entry, `back` and `forward` for
+   * a move through history, the browser's buttons included.
+   */
+  direction: PageViewTransitionDirection;
+}
+
+export type PageViewTransitionDirection =
+  | "push"
+  | "replace"
+  | "back"
+  | "forward";
 
 type PageViewTransitionObject =
   | string

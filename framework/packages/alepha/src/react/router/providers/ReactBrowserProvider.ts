@@ -473,6 +473,7 @@ export class ReactBrowserProvider {
     this.saveScroll();
     this.navigationKind = options.replace ? "replace" : "push";
     this.viewTransition.browserAnimated = false;
+    this.viewTransition.direction = this.navigationKind;
 
     const myTransitionId = ++this.transitionId;
 
@@ -486,6 +487,23 @@ export class ReactBrowserProvider {
       });
     this.navigating = settled;
     await navigation;
+  }
+
+  /**
+   * Waits for the `popstate` event being handled to be over.
+   *
+   * React renders a transition scheduled inside a `popstate` event at once,
+   * in a lane where it never starts a view transition, and a page that is
+   * already loaded finishes its whole navigation in the microtasks of that
+   * event. One task later the event is gone and going back animates like
+   * going forward. Not when the browser animated the gesture itself: nothing
+   * will animate then, and the swap should stay immediate.
+   */
+  protected async outsidePopstate(): Promise<void> {
+    if (this.viewTransition.browserAnimated) {
+      return;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 
   /**
@@ -552,6 +570,10 @@ export class ReactBrowserProvider {
       to: url,
       from: this.state?.url.pathname,
     };
+
+    // What a page's `viewTransition` function is told it comes from. A
+    // redirect's follow-up lands here again with the same state on screen.
+    this.viewTransition.from = this.state;
 
     this.log.debug("Transitioning...", {
       to: url,
@@ -1036,7 +1058,11 @@ export class ReactBrowserProvider {
         this.navigationKind = "pop";
         const key = (this.history.state as { alephaKey?: number } | null)
           ?.alephaKey;
-        this.historyKey = typeof key === "number" ? key : 0;
+        const arrived = typeof key === "number" ? key : 0;
+        // Ids only grow with each push, so a smaller one is an older entry.
+        this.viewTransition.direction =
+          arrived < this.historyKey ? "back" : "forward";
+        this.historyKey = arrived;
 
         // Skip rendering only if the entire URL (path + search) is
         // unchanged from current state. Comparing pathname alone misses
@@ -1065,9 +1091,14 @@ export class ReactBrowserProvider {
         });
 
         const entry = this.history.state as { background?: string } | null;
-        this.render({ overlay: !!entry?.background }).catch((e) =>
-          this.log.error(e),
-        );
+        // Taken now, so a push that lands before the render below starts is
+        // the newer navigation, and wins.
+        const transitionId = ++this.transitionId;
+        this.outsidePopstate()
+          .then(() =>
+            this.render({ overlay: !!entry?.background, transitionId }),
+          )
+          .catch((e) => this.log.error(e));
       });
 
       this.attachAnchorInterceptor();
