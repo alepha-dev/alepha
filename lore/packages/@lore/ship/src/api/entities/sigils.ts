@@ -123,6 +123,27 @@ export const sigils = $entity({
         feedbackButton: z.string().optional(),
         feedbackButtonExcludedPaths: z.array(z.string()).optional(),
         reportOutsideProduction: z.boolean().optional(),
+        /**
+         * The app's roles per realm (#Q4594): what a persona's Alepha role is
+         * picked from. Absent means "this copy has not told us" (an older
+         * app, or none since its deploy), never "no roles"; every key inside
+         * is optional for the reason above.
+         */
+        roles: z
+          .array(
+            z.object({
+              realm: z.string().optional(),
+              roles: z
+                .array(
+                  z.object({
+                    name: z.string().optional(),
+                    description: z.string().optional(),
+                  }),
+                )
+                .optional(),
+            }),
+          )
+          .optional(),
       })
       .optional(),
     /**

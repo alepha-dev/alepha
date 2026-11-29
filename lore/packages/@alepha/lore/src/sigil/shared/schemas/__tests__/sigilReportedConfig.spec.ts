@@ -111,4 +111,66 @@ describe("sigilNormalizeReportedConfig", () => {
     });
     expect(result?.feedbackButton).toBe("middle-left");
   });
+
+  describe("roles (#Q4594)", () => {
+    const roles = [
+      {
+        realm: "users",
+        roles: [{ name: "admin", description: "Runs it" }, { name: "agent" }],
+      },
+    ];
+
+    it("keeps a well-shaped role list", () => {
+      expect(sigilNormalizeReportedConfig({ ...valid, roles })?.roles).toEqual(
+        roles,
+      );
+    });
+
+    it("keeps an absent list absent: not told, rather than no roles", () => {
+      const result = sigilNormalizeReportedConfig(valid);
+      expect(result).toBeDefined();
+      expect(result && "roles" in result).toBe(false);
+    });
+
+    it("keeps an empty list, a real answer from an app with no realm", () => {
+      expect(
+        sigilNormalizeReportedConfig({ ...valid, roles: [] })?.roles,
+      ).toEqual([]);
+    });
+
+    /**
+     * Dropped alone: the rest of the config is kept, so a long role list
+     * cannot blank the trackers panel.
+     */
+    it("drops an over-cap or malformed list and keeps the rest", () => {
+      const cases: unknown[] = [
+        "admin",
+        [{ realm: "users" }],
+        [{ realm: "users", roles: [{ name: 3 }] }],
+        [{ realm: "users", roles: [{ name: "x".repeat(65) }] }],
+        [
+          {
+            realm: "users",
+            roles: [{ name: "a", description: "x".repeat(201) }],
+          },
+        ],
+        [
+          {
+            realm: "users",
+            roles: Array.from({ length: 101 }, (_, i) => ({ name: `r${i}` })),
+          },
+        ],
+        Array.from({ length: 11 }, (_, i) => ({ realm: `r${i}`, roles: [] })),
+        [
+          { realm: "users", roles: [] },
+          { realm: "users", roles: [] },
+        ],
+      ];
+      for (const value of cases) {
+        const result = sigilNormalizeReportedConfig({ ...valid, roles: value });
+        expect(result?.trackers).toEqual(valid.trackers);
+        expect(result && "roles" in result).toBe(false);
+      }
+    });
+  });
 });

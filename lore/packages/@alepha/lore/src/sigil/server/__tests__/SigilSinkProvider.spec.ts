@@ -1,6 +1,7 @@
 import { Alepha } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
+import { SecurityProvider } from "alepha/security";
 import { HttpClient } from "alepha/server";
 import { describe, expect, it } from "vitest";
 
@@ -771,7 +772,63 @@ describe("SigilSinkProvider outside production", () => {
         feedbackButton: "hidden",
         feedbackButtonExcludedPaths: [],
         reportOutsideProduction: false,
+        roles: [],
       });
+    });
+
+    /**
+     * The roles a persona's role is picked from in Lore (#Q4594). Read from
+     * the app's own realms, names and descriptions only: a permission never
+     * leaves the app.
+     */
+    it("reports the roles of every realm the app declares", async () => {
+      const alepha = withSink().with(SecurityProvider);
+      const security = alepha.inject(SecurityProvider);
+      security.createRealm({
+        name: "users",
+        secret: "s1",
+        roles: [
+          { name: "admin", description: "Runs the place", permissions: [] },
+          { name: "agent", permissions: [{ name: "*" }] },
+        ],
+      });
+      security.createRealm({
+        name: "citizens",
+        secret: "s2",
+        roles: [{ name: "citizen", permissions: [] }],
+      });
+      const sink = alepha.inject(SigilSinkProvider);
+      const http = alepha.inject(HttpClient) as RecordingHttpClient;
+      await alepha.start();
+
+      await sink.ingest({ errors: [anError("boom")] });
+      await sink.flush();
+
+      const body = JSON.parse(ingests(http)[0]?.body);
+      expect(body.config.roles).toEqual([
+        {
+          realm: "users",
+          roles: [
+            { name: "admin", description: "Runs the place" },
+            { name: "agent" },
+          ],
+        },
+        { realm: "citizens", roles: [{ name: "citizen" }] },
+      ]);
+    });
+
+    it("reports no roles, never invented ones, from an app with no realm", async () => {
+      const alepha = withSink();
+      const sink = alepha.inject(SigilSinkProvider);
+      const http = alepha.inject(HttpClient) as RecordingHttpClient;
+      await alepha.start();
+
+      await sink.ingest({ errors: [anError("boom")] });
+      await sink.flush();
+
+      expect(JSON.parse(ingests(http)[0]?.body).config.roles).toEqual([]);
+      // Looking did not register a security provider the app never asked for.
+      expect(alepha.has(SecurityProvider)).toBe(false);
     });
 
     it("reports a full answer from an app that configured nothing", async () => {

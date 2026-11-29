@@ -1253,6 +1253,44 @@ describe("sigil ingest", () => {
      * not know rather than refusing it. Only a CHANGED type would break, which
      * is a breaking change to the wire either way.
      */
+    it("stores the roles per realm the app reported (#Q4594)", async () => {
+      const { probe, sigil, post } = await setup();
+      const roles = [
+        { realm: "users", roles: [{ name: "admin" }, { name: "agent" }] },
+        { realm: "citizens", roles: [{ name: "citizen", description: "A" }] },
+      ];
+
+      const res = await post({
+        views: [{ path: "/home" }],
+        config: { ...reported, roles },
+      });
+      expect(res.status).toBe(204);
+
+      const after = await probe.sigils.findOne({
+        where: { id: { eq: sigil.id } },
+      });
+      expect(after?.reportedConfig?.roles).toEqual(roles);
+    });
+
+    it("keeps the rest of the config when the role list is over a cap", async () => {
+      const { probe, sigil, post } = await setup();
+
+      const res = await post({
+        views: [{ path: "/home" }],
+        config: {
+          ...reported,
+          roles: [{ realm: "users", roles: [{ name: "x".repeat(65) }] }],
+        },
+      });
+      expect(res.status).toBe(204);
+
+      const after = await probe.sigils.findOne({
+        where: { id: { eq: sigil.id } },
+      });
+      // Dropped alone: the trackers panel is not blanked by a role name.
+      expect(after?.reportedConfig).toEqual(reported);
+    });
+
     it("strips a field a newer client added rather than refusing the batch", async () => {
       const { probe, sigil, post } = await setup();
 
