@@ -1,5 +1,5 @@
 import { createServer as createNetServer } from "node:net";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 
 import {
   $hook,
@@ -606,8 +606,17 @@ export class ViteDevServerProvider {
       },
 
       handleHotUpdate: async (ctx) => {
-        // Ignore IDE files
-        if (/[/\\]\.idea[/\\]/.test(ctx.file)) return [];
+        // A tool keeping its state in a dot-folder of the app (a browser
+        // driver's console log, an editor's or an agent's settings) is no
+        // edit of the app. Each write restarted it and reloaded every tab,
+        // and a tool logging what the reloaded page printed fed the loop.
+        // Only a file no module imports: an app may import from a dot-folder
+        // (generated code under `.gen/`), and that edit must still land. Not
+        // in the watcher's `ignored` for the same reason, and because Vite
+        // tracks `public/.well-known/` from the watcher's events.
+        if (ctx.modules.length === 0 && this.isInDotDirectory(ctx.file)) {
+          return [];
+        }
 
         // Skip when waiting for startup retry
         if (this.waitingForRetry) return [];
@@ -627,6 +636,18 @@ export class ViteDevServerProvider {
 
           // Browser-only: let Vite HMR handle it (React Fast Refresh)
           if (isBrowserOnly) return;
+        }
+
+        // A file no module imports (one the app reads with `fs`, or one a
+        // tool writes): Vite prints nothing for it, so name it here, or a
+        // reload loop shows only the restarts.
+        if (ctx.modules.length === 0) {
+          console.log(
+            this.colors.set(
+              "GREY_DARK",
+              `  ${this.relativeToRoot(ctx.file)} changed, imported by no module`,
+            ),
+          );
         }
 
         // Queue Alepha reload for server-side invalidation
@@ -650,6 +671,48 @@ export class ViteDevServerProvider {
         return [];
       },
     };
+  }
+
+  /**
+   * Whether a file lies inside a dot-directory of the app (`.idea/`,
+   * `.vscode/`, `.claude/`, `.playwright-cli/`, ...).
+   *
+   * Only the part under the root counts: an app checked out under
+   * `.worktrees/` is not skipped whole. A dot-FILE (`.env`, `.env.local`)
+   * is not a directory and goes on to Vite, which restarts the server for
+   * it (see {@link patchServerRestartForEnvReload}). A path outside the
+   * root is left alone.
+   */
+  protected isInDotDirectory(path: string): boolean {
+    const rel = this.underRoot(path);
+    if (!rel) return false;
+    return rel
+      .split(/[\\/]/)
+      .slice(0, -1)
+      .some((segment) => segment.startsWith("."));
+  }
+
+  /**
+   * Whether the module graph holds this file: something imports it.
+   */
+  protected isImported(file: string): boolean {
+    return (this.server?.moduleGraph?.getModulesByFile(file)?.size ?? 0) > 0;
+  }
+
+  /**
+   * The path relative to the root, or undefined when it is the root itself
+   * or lies outside it.
+   */
+  protected underRoot(path: string): string | undefined {
+    const rel = relative(this.options.root, path);
+    if (!rel || isAbsolute(rel) || rel === ".." || /^\.\.[\\/]/.test(rel)) {
+      return undefined;
+    }
+    return rel;
+  }
+
+  protected relativeToRoot(path: string): string {
+    return this.underRoot(path) ?? path;
   }
 
   /**
@@ -1043,7 +1106,7 @@ createHotContext("/@alepha/reload").on("alepha:reload", async () => {
       let running = false;
 
       const onFileChange = async (file: string) => {
-        if (/[/\\]\.idea[/\\]/.test(file)) return;
+        if (this.isInDotDirectory(file) && !this.isImported(file)) return;
 
         queued.add(file);
         // Already retrying: this change joins the next round rather than
