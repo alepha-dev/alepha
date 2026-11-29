@@ -1036,3 +1036,46 @@ html[data-sidebar="collapsed"]
   :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
   width: calc(var(--sidebar-width-icon) + 1rem + 2px);
 }
+
+/* ────────────────────────────────────────────────────────────────────────
+ * TreeView rows.
+ *
+ * Here rather than as utilities on each row: a tree prerendered with a few
+ * hundred rows repeated the same 700 characters of classes on every one of
+ * them, on every page. The row keeps only what varies (dragging, the drop
+ * block, the press) as classes, and the state the attributes already say
+ * (`data-selected`, `aria-level`) is styled from them.
+ *
+ * In `@layer components` so any utility a consumer adds still wins. Selected
+ * comes before hover, so a hovered selected row takes the hover tint, as it
+ * did with the utilities.
+ * ──────────────────────────────────────────────────────────────────────── */
+@layer components {
+  [data-slot="tree-view-row"] {
+    /* `group/tree-row` is NAMED in the markup, not here: Tailwind reads a
+       group's name from the class attribute. */
+    @apply relative flex cursor-default items-center gap-1 py-1 pe-2 text-sm outline-none select-none;
+    /* Named properties, never a blanket transition: the row is a drag source
+       that animates `opacity` and carries the drop markers. */
+    @apply transition-[background-color,transform] duration-150;
+  }
+
+  [data-slot="tree-view-row"][data-selected] {
+    @apply bg-hover font-medium;
+  }
+
+  [data-slot="tree-view-row"]:hover {
+    @apply bg-hover-weak;
+  }
+
+  [data-slot="tree-view-row"]:focus-visible {
+    @apply bg-muted/60;
+  }
+
+  /* Indent guides: one hairline per ancestor level, a repeating gradient
+     clipped to the indent area by the row's inline `background-size`. */
+  [data-slot="tree-view-row"]:not([aria-level="1"]) {
+    @apply [background-image:repeating-linear-gradient(to_right,var(--border)_0_1px,transparent_1px_var(--tree-guide-step))] [background-position:var(--tree-guide-origin)_0];
+    @apply rtl:[background-image:repeating-linear-gradient(to_left,var(--border)_0_1px,transparent_1px_var(--tree-guide-step))] rtl:[background-position:right_var(--tree-guide-origin)_top_0];
+  }
+}
