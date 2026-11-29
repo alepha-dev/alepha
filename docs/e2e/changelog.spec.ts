@@ -44,10 +44,25 @@ test.describe("Changelog", () => {
       "true",
     );
 
-    // Every change left is Bay's, and something was filtered out.
+    // A scope leaves every release shut, the latest too (#Q4618): opening
+    // them all at once was a render of hundreds of rows.
+    await expect(page.locator("article li")).toHaveCount(0);
+    for (const trigger of await page
+      .locator('article [data-slot="collapsible-trigger"]')
+      .all()) {
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    }
+
+    // Opened, every change left is Bay's, and something was filtered out.
+    await page
+      .locator('article [data-slot="collapsible-trigger"]')
+      .first()
+      .click();
+    await expect(page.locator("article li").first()).toBeVisible();
     const scopes = await page
       .locator("article li > span:first-child")
       .allTextContents();
+    expect(scopes.length).toBeGreaterThan(0);
     for (const scope of scopes) {
       expect(scope.split("/")[0]).toBe("bay");
     }
@@ -79,6 +94,12 @@ test.describe("Changelog", () => {
       "aria-checked",
       "true",
     );
+    // Shut under a scope: open the first release to read its changes.
+    await page
+      .locator('article [data-slot="collapsible-trigger"]')
+      .first()
+      .click();
+    await expect(page.locator("article li").first()).toBeVisible();
     const shown = await page
       .locator("article li > span:first-child")
       .allTextContents();

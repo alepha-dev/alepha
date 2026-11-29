@@ -56,7 +56,7 @@ const CHANGELOG_URL = "https://github.com/alepha-dev/alepha/releases";
  * `?scope=` narrows it: a group id from the buttons (`framework`, `cli`, `ui`,
  * `lore`, `bay`) or a raw comma-separated list of scope tokens. A release with
  * nothing left after filtering drops off the timeline rather than showing an
- * empty card.
+ * empty card, and the ones left are shut, the latest too, until one is opened.
  */
 const INITIAL_PAGE_SIZE = 5;
 
@@ -106,6 +106,8 @@ const Changelog = (props: ChangelogProps) => {
   const onSelect = useCallback(
     (next: string | undefined) => {
       setToggled(new Map());
+      // A new scope starts on its first page, as on a first visit (#Q4618).
+      setVisibleCount(INITIAL_PAGE_SIZE);
       setParams({ scope: next });
     },
     [setParams],
@@ -143,14 +145,27 @@ const Changelog = (props: ChangelogProps) => {
       .filter((entry) => entry.groups.length > 0);
   }, [props.entries, scope, query]);
 
-  const displayedReleases =
-    scope || query.trim() ? releases : releases.slice(0, visibleCount);
+  // The pagination holds under a scope and a search too: a filter can leave
+  // every release in the window, and each one mounted at once is what the
+  // collapsing was for (#Q4618).
+  const displayedReleases = releases.slice(0, visibleCount);
   const hasMoreReleases = displayedReleases.length < releases.length;
 
   const latest = props.entries[0]?.version;
 
+  /**
+   * Which releases show their changes, unless the reader toggled one.
+   *
+   * With no filter, the latest. Under a scope, none (#Q4618): a scope keeps
+   * most changes of most releases, so opening them all mounted hundreds of
+   * rows in one render and the page lagged on the first scroll. The headers
+   * carry the filtered change count, and the index or a click opens one.
+   * A search opens what it matched: it is typed to find a change, and what
+   * it leaves is usually a handful of rows.
+   */
   const isOpen = (version: string) =>
-    toggled.get(version) ?? (scope || query.trim() ? true : version === latest);
+    toggled.get(version) ??
+    (query.trim() ? true : scope ? false : version === latest);
 
   const onOpenChange = useCallback((version: string, open: boolean) => {
     setToggled((prev) => {
