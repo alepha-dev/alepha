@@ -14,6 +14,7 @@ export const QUEST_PRESET_KEYS = [
   "mine",
   "urgent",
   "open",
+  "draft",
   "done",
   "asks",
   "stale",
@@ -80,6 +81,10 @@ export const questPresetQuery = (
       // Named Open, not Backlog: a backlog is the work nobody has started,
       // and this holds the work in progress too.
       return { status: OPEN };
+    case "draft":
+      // Specified, not ready to be taken (#E178): the quests marked draft,
+      // a draft epic's included. Open leaves them out, as the list does.
+      return { status: "draft" };
     case "done":
       return { status: "completed", completed: String(QUEST_DONE_DAYS) };
     case "asks":
@@ -107,6 +112,7 @@ export const questPresetsSchema = z.object({
     mine: z.integer(),
     urgent: z.integer(),
     open: z.integer(),
+    draft: z.integer(),
     done: z.integer(),
     asks: z.integer(),
     stale: z.integer(),
