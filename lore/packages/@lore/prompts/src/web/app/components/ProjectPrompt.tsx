@@ -24,7 +24,6 @@ import type { PromptController } from "../../../api/controllers/PromptController
 import ProjectPromptAside from "./ProjectPromptAside.tsx";
 import ProjectPromptSettings from "./ProjectPromptSettings.tsx";
 import PromptEditorDialog from "./run/PromptEditorDialog.tsx";
-import PromptPinsDialog from "./run/PromptPinsDialog.tsx";
 import PromptRunDialog from "./run/PromptRunDialog.tsx";
 import PromptTriggerDialog from "./run/PromptTriggerDialog.tsx";
 import { usePromptActions } from "./run/usePromptActions.ts";
@@ -37,7 +36,7 @@ export interface ProjectPromptProps {
 type TabKey = "text" | "jobs" | "settings";
 
 type Open =
-  | { kind: "copy" | "run" | "trigger" | "pins" }
+  | { kind: "copy" | "run" | "trigger" }
   | { kind: "editor"; mode: "duplicate" | "edit" };
 
 /**
@@ -240,7 +239,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             prompt={prompt}
             pages={list.data?.pages ?? []}
             busy={busy}
-            onPins={() => setOpen({ kind: "pins" })}
+            onPins={async (pins) => (await update.run({ pins })).ok}
             onTrigger={() => setOpen({ kind: "trigger" })}
             onSwitch={(enabled) => void update.run({ enabled })}
             onSource={async (source) => (await update.run({ source })).ok}
@@ -276,15 +275,6 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             }}
           />
         )}
-      {prompt && open?.kind === "pins" && (
-        <PromptPinsDialog
-          open
-          onOpenChange={(next) => !next && setOpen(undefined)}
-          prompt={prompt}
-          pages={list.data?.pages ?? []}
-          onSave={(pins) => void update.run({ pins })}
-        />
-      )}
       {projectId !== undefined && prompt && open?.kind === "trigger" && (
         <PromptTriggerDialog
           open
