@@ -24,7 +24,8 @@ import { type ServerRequest, ServerRouterProvider } from "alepha/server";
  *
  * Without `lastmod`, every URL carries the date the sitemap was built, which
  * says nothing about any one page. With it, each URL carries the date its
- * content last changed, and a URL it has no date for carries none.
+ * content last changed, and a URL it has no date for carries none. `exclude`
+ * leaves a URL out.
  *
  * The hostname comes from `options.hostname`, falling back to `PUBLIC_URL`, then
  * to `""` (relative URLs). URLs that no page answers, a feed or an
@@ -79,6 +80,21 @@ export interface SitemapPrimitiveOptions {
    * ```
    */
   lastmod?: (path: string) => string | undefined;
+
+  /**
+   * Leave a URL out of the sitemap. Called with the path of each URL, as
+   * `lastmod` is; `true` drops it.
+   *
+   * For a page that is published but not meant for a search engine, one
+   * marked `noindex`: listing it asks a crawler to index a page that then
+   * tells it not to.
+   *
+   * @example
+   * ```ts
+   * exclude: (path) => path.startsWith("/drafts/")
+   * ```
+   */
+  exclude?: (path: string) => boolean;
 
   /**
    * Route path the sitemap is served at.
@@ -256,7 +272,11 @@ export class SitemapPrimitive extends Primitive<SitemapPrimitiveOptions> {
     }
 
     // Once each: two entries differing only by their query share a `<loc>`.
-    return this.buildSitemapXml([...new Set(urls)], paths);
+    const exclude = this.options.exclude;
+    const listed = exclude
+      ? urls.filter((url) => !exclude(paths.get(url) ?? url))
+      : urls;
+    return this.buildSitemapXml([...new Set(listed)], paths);
   }
 
   /**

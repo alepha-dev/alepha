@@ -248,6 +248,47 @@ describe("$sitemap", () => {
     ]);
   });
 
+  it("leaves out the URLs exclude names, pages and extra urls alike", async ({
+    expect,
+  }) => {
+    class PartlyListedApp {
+      sitemap = $sitemap({
+        hostname: "https://example.com",
+        urls: ["/feed.xml", "/drafts/feed.xml"],
+        exclude: (path) => path.startsWith("/drafts/"),
+      });
+      home = $page({ path: "/", static: true, component: () => "home" });
+      draft = $page({
+        path: "/drafts/:slug",
+        schema: { params: z.object({ slug: z.text() }) },
+        static: { entries: [{ params: { slug: "one" } }] },
+        component: () => "draft",
+      });
+      post = $page({
+        path: "/blog/:slug",
+        schema: { params: z.object({ slug: z.text() }) },
+        static: { entries: [{ params: { slug: "hello" } }] },
+        component: () => "post",
+      });
+    }
+    const alepha = Alepha.create()
+      .with(AlephaReactRouter)
+      .with(AlephaReactSitemap);
+    alepha.inject(PartlyListedApp);
+    await alepha.start();
+
+    const locs = [
+      ...sitemapOf(alepha)
+        .prerender()
+        .body.matchAll(/<loc>(.*?)<\/loc>/g),
+    ].map((it) => it[1]);
+    expect(locs).toEqual([
+      "https://example.com/",
+      "https://example.com/blog/hello",
+      "https://example.com/feed.xml",
+    ]);
+  });
+
   it("escapes a URL for XML, and lists each URL once", async ({ expect }) => {
     class OddApp {
       sitemap = $sitemap({

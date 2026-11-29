@@ -28,6 +28,7 @@ static site has no sitemap.
 | `path`     | `/sitemap.xml`          | Where it is served.                                  |
 | `static`   | `true`                  | Whether the build prerenders it to a file.           |
 | `lastmod`  | the build's date        | When the content at a URL last changed.              |
+| `exclude`  | nothing                 | Leave a URL out.                                     |
 
 ⚠️ A sitemap is meant to hold absolute URLs, so set `hostname` or `PUBLIC_URL`. A
 prerendered file is written at build time, so `PUBLIC_URL` must be set then.
@@ -48,6 +49,16 @@ class AppRouter {
 ```
 
 Return a W3C date (`2026-11-29`) or datetime (`2026-11-29T10:00:00+01:00`).
+
+## Leaving a URL out
+
+`exclude` is asked with the same path, and `true` drops the URL. It is for a page that is published but not meant for a search engine, typically one whose head says `noindex`: listing it asks a crawler to index a page that then tells it not to.
+
+```typescript
+sitemap = $sitemap({
+  exclude: (path) => path.startsWith("/drafts/"),
+});
+```
 
 ## Which pages it lists
 
