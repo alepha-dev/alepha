@@ -65,6 +65,31 @@ describe("safeRedirectPath", () => {
     // this is a same-origin path with an odd segment, not a way off-site.
     expect(safeRedirectPath("/%09/evil.example")).toBe("/%09/evil.example");
   });
+
+  /**
+   * The checks the downstream apps wrote by hand before persona sign-in and
+   * the site gate reused this helper (#Q4595): each of them is covered here,
+   * so none needs a second, stricter or looser, variant.
+   */
+  it("covers the checks downstream apps wrote by hand", ({ expect }) => {
+    // startsWith("/") alone: a scheme, a bare host and a relative path.
+    expect(safeRedirectPath("javascript:alert(1)")).toBe("/");
+    expect(safeRedirectPath("data:text/html,x")).toBe("/");
+    expect(safeRedirectPath("evil.example/path")).toBe("/");
+    expect(safeRedirectPath("../admin")).toBe("/");
+    // !startsWith("//"): protocol-relative, with extra slashes too.
+    expect(safeRedirectPath("///evil.example")).toBe("/");
+    // No backslash: a browser reads "/\" as "//".
+    expect(safeRedirectPath("/\\evil.example")).toBe("/");
+    // No whitespace prefix: a leading space is not a path.
+    expect(safeRedirectPath(" /admin")).toBe("/");
+    // An empty value falls back rather than redirecting to "".
+    expect(safeRedirectPath("")).toBe("/");
+    // Paths with a query and a fragment stay as written.
+    expect(safeRedirectPath("/demo?role=agent#top")).toBe(
+      "/demo?role=agent#top",
+    );
+  });
 });
 
 describe("the logout route's post_logout_redirect_uri", () => {
