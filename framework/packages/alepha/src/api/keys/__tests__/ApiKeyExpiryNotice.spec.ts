@@ -128,6 +128,38 @@ describe("the API key expiry notice", () => {
     ).toBeDefined();
   });
 
+  it("never tells the owner of a key created with expiryNotice: false, and still tells a personal key's", async ({
+    expect,
+  }) => {
+    const { app, service, time, owner, noticesFor } = await setup({
+      notifications: true,
+    });
+    const job = `job ${randomUUID().slice(0, 8)}`;
+    const personal = `personal ${randomUUID().slice(0, 8)}`;
+
+    // A key minted for one job: it expires in hours, by design.
+    const { apiKey } = await service.create({
+      userId: owner.id,
+      name: job,
+      roles: [],
+      expiresAt: new Date(time.nowMillis() + 12 * 3600 * 1000),
+      expiryNotice: false,
+    });
+    await service.create({
+      userId: owner.id,
+      name: personal,
+      roles: [],
+      expiresAt: new Date(time.nowMillis() + 2 * DAY),
+    });
+
+    expect(
+      (await app.keys.getById(apiKey.id)).expiryNoticeSentAt,
+    ).toBeDefined();
+    expect(await service.notifyExpiring()).toBe(1);
+    expect(await noticesFor(job)).toHaveLength(0);
+    expect(await noticesFor(personal)).toHaveLength(1);
+  });
+
   it("leaves a key outside the window, or already revoked, alone", async ({
     expect,
   }) => {

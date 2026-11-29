@@ -35,7 +35,8 @@ import { McpProjectScope } from "./McpProjectScope.ts";
  *   open, within the project: there is no tool allowlist since #Q4222.
  *
  * Expires after the job's timeout plus {@link MARGIN_SECONDS}, and is
- * revoked on every terminal status.
+ * revoked on every terminal status. Its owner never gets the framework's
+ * "API key expires soon" notice for it: there is nothing to rotate.
  */
 export class JobKeyService {
   /**
@@ -206,6 +207,9 @@ export class JobKeyService {
       roles,
       expiresAt,
       prefix: JobKeyService.PREFIX,
+      // It lives for one job and is revoked when the job ends: no notice
+      // asks its owner to rotate it (#Q4578).
+      expiryNotice: false,
     });
     await this.rows.create({
       apiKeyId: apiKey.id,

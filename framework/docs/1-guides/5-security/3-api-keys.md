@@ -124,6 +124,12 @@ message naming the cap, never silently clamped, and the create
 dialog reads the presets from `GET /api/api-keys/options` so it never offers
 one the server refuses.
 
+A key minted from code for a short task, which expires by design and is never
+renewed by hand, opts out of the expiry notice:
+`ApiKeyService.create({ expiryNotice: false })` creates it with its notice
+marked as sent, so its owner is never told to rotate it. A rotation clears the
+mark, as for any key.
+
 Set the policy like any atom, before the server starts:
 
 ```typescript check
