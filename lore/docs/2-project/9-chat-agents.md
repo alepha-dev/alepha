@@ -10,8 +10,9 @@ checking means.
 Every agent runs on the same engine as `@lore`, with the rights of the
 member who mentions it, on the project's AI budget for agents when it has one
 and on that member's own otherwise (see [The AI budget](#the-ai-budget)), and
-asks for the same confirmation before every write. An agent changes what is asked and how it answers, never
-what it may do.
+writes as `@lore` does: what you ask for at once, a delete or a step outside
+the project after your approval. An agent changes what is asked and how it
+answers, never what it may do.
 
 ## Creating an agent
 
@@ -117,8 +118,9 @@ reads chat sees what was spent.
 
 Type `@` in a room: the agents come first, each with its avatar. Mention one
 and it answers in the room under its own name and avatar, with the trace of
-the tools it runs and a card for every write, which only you, who asked, can
-approve. One agent answers a message: the first one it mentions.
+the tools it runs and a line linking each thing it wrote. A delete, a
+release's publish, a feedback or a prompt's run waits on a card, which only
+you, who asked, can approve. One agent answers a message: the first one it mentions.
 
 Each member has a conversation of their own with each agent in each room, so
 `@jarvis` does not continue what you asked `@lore`, and the other way round.
@@ -141,9 +143,10 @@ member's rank reads in this project:
   report it, so an agent reads a server error, trusted on arrival, or a group
   a member trusted on the Errors page, and is told how many others wait.
 
-It writes only through a card you approve: a quest, a comment, a folio, a
-dashboard card or a feedback item. It never resolves an error, deploys or
-rolls back.
+It writes what you ask for: a quest, a comment, a folio, a dashboard card or a
+feedback item, the ones that wait on your approval included (see
+[What it can do](/lore/docs/agents-assistant#what-it-can-do)). It never
+resolves an error, deploys or rolls back.
 
 ## Editing and deleting
 

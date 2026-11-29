@@ -30,6 +30,14 @@ const LABELLED = new Set([
   "folio_create",
   "folio_update",
   "feedback_submit",
+  // The writes that run at once since #Q4611, whose done line names them.
+  "quest_accept",
+  "quest_shelve",
+  "epic_create",
+  "feedback_accept",
+  "feedback_reject",
+  "dashboard_card_add",
+  "dashboard_card_update",
 ]);
 
 /**

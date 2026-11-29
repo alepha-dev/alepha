@@ -40,6 +40,11 @@ export class LoreAiAssistant {
     // behind the toolset are created then, not at boot (#Q3398).
     tools: () => this.toolset.tools,
     allow: (ctx) => this.access.offered(ctx),
+    // A reversible write in the project runs at once and says what it
+    // wrote; a delete, a publish, a feedback elsewhere and a prompt's run
+    // wait on their card (#Q4611).
+    confirm: (tool) => this.toolset.needsConfirmation(tool),
+    summarize: (call) => this.toolset.summarize(call),
     maxTokens: 1024,
     // Every model call resends ~80 KB of tool definitions and system
     // prompt with the whole run, so a run's cost grows with its calls

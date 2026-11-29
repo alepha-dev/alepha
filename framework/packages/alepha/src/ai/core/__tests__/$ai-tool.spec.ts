@@ -412,6 +412,75 @@ describe("$ai({ tools }) with a $tool", () => {
     expect(probe.renamed).toEqual([]);
   });
 
+  it("summarizes a call that ran at once and an approved one, never a failed one", async ({
+    expect,
+  }) => {
+    const seen: Array<{ name: string; input: unknown; content: string }> = [];
+    const { support, ai } = await setup({
+      confirm: (tool) => tool.name === "quest_rename",
+      summarize: (call) => {
+        seen.push(call);
+        return call.name === "quest_purge"
+          ? undefined
+          : `#Q${String(call.input.shortId)}`;
+      },
+    });
+    ai.script([
+      {
+        type: "tool_call",
+        id: "c1",
+        name: "quest_get",
+        input: { shortId: 7 },
+      },
+      {
+        type: "tool_call",
+        id: "c2",
+        name: "quest_purge",
+        input: {},
+      },
+      {
+        type: "tool_call",
+        id: "c3",
+        name: "quest_rename",
+        input: { shortId: 8, title: "New" },
+      },
+    ]);
+
+    const first = await collect(
+      support.stream({ messages: ask("go"), user: member }),
+    );
+    const results = first.filter(
+      (e) => e.type === "message" && e.message.role === "tool",
+    );
+    // quest_get ran and is summarized; quest_purge was refused ($secure),
+    // so the hook is not asked; quest_rename waits.
+    expect(results.map((e) => (e as { summary?: string }).summary)).toEqual([
+      "#Q7",
+      undefined,
+    ]);
+    expect(seen.map((call) => call.name)).toEqual(["quest_get"]);
+    expect(seen[0]!.content).toContain('"id":7');
+
+    const stored: AiMessage[] = [
+      ...ask("go"),
+      ...first
+        .filter((e) => e.type === "message")
+        .map((e) => (e as { message: AiMessage }).message),
+    ];
+    ai.script([{ type: "text", text: "Renamed." }]);
+    const resumed = await collect(
+      support.stream({
+        messages: stored,
+        user: member,
+        resume: { callId: "c3", decision: "approve" },
+      }),
+    );
+    expect(resumed.find((e) => e.type === "message")).toMatchObject({
+      message: { role: "tool", callId: "c3" },
+      summary: "#Q8",
+    });
+  });
+
   it("filters $tools by name with allow and a turn's tools", async ({
     expect,
   }) => {

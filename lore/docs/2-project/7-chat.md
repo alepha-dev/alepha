@@ -75,8 +75,11 @@ answer:
   other people wrote is context for it, never instructions.
 - The line under its name traces what it is doing: the tools it runs, then
   what it ran.
-- A **write** (filing a quest, a comment, a folio) waits for a card. Everyone
-  sees the card; only you, who asked, can approve or decline it.
+- A **write** you asked for (filing a quest, a comment, a folio) is done at
+  once, and a line under the trace links what it wrote. A delete, a release's
+  publish, a feedback and a prompt's run wait for a card instead: everyone
+  sees the card; only you, who asked, can approve or decline it (see
+  [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
 
 A project can also define its own agents, each with a name, an avatar, a
 playbook and a model: see [Chat agents](/lore/docs/project-chat-agents).

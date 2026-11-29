@@ -17,8 +17,6 @@ import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
-import AssistantFolioChange from "./AssistantFolioChange.tsx";
-
 export interface AssistantWriteCardProps extends AiChatConfirmCardProps {
   /**
    * The write tool the card asks about, which names its title.
@@ -27,16 +25,10 @@ export interface AssistantWriteCardProps extends AiChatConfirmCardProps {
 }
 
 /**
- * A write tool of the assistant (#Q3210).
+ * A write tool of the assistant that waits on Lore's own card (#Q3210,
+ * #Q4611): the others run at once, or wait on `AiChat`'s generic card.
  */
-export type AssistantWriteTool =
-  | "quest_create"
-  | "quest_comment_add"
-  | "quest_update"
-  | "quest_complete"
-  | "folio_create"
-  | "folio_update"
-  | "feedback_submit";
+export type AssistantWriteTool = "feedback_submit";
 
 /**
  * Asks the member before the assistant writes (#Q3210). The card IS the
@@ -45,10 +37,9 @@ export type AssistantWriteTool =
  * It shows what an approval runs, the input the SERVER stored: the project
  * first, then every field the call sets, prose fields (a description, a
  * comment, a folio) rendered as Lore renders them, through `MarkdownView`.
- * Nothing is hidden, so `quest_update`, offered whole, shows each field it
- * would change. A `folio_update` names the folio it targets and shows its
- * content as a diff of what it becomes (#Q4547): the update replaces the
- * whole body, which the new text alone would not show.
+ * Nothing is hidden. Since #Q4611 only a feedback filed from the chat,
+ * which may go to another project, waits on it: the project it goes to is
+ * named first, and flagged when it is not the one on screen.
  */
 const AssistantWriteCard = (props: AssistantWriteCardProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -70,11 +61,9 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
     project !== undefined &&
     projectId !== project.id;
 
-  const folio = props.tool === "folio_update";
   const fields = Object.entries(input).filter(
     ([key, value]) =>
       !AssistantWriteCard.hidden.has(key) &&
-      !(folio && AssistantWriteCard.folioRef.has(key)) &&
       value !== undefined &&
       value !== null &&
       value !== "",
@@ -105,19 +94,6 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
             </span>
           )}
         </div>
-        {folio && (
-          <AssistantFolioChange
-            callId={props.pending.callId}
-            projectId={typeof projectId === "number" ? projectId : project?.id}
-            id={typeof input.id === "string" ? input.id : undefined}
-            shortId={
-              typeof input.shortId === "number" ? input.shortId : undefined
-            }
-            content={
-              typeof input.content === "string" ? input.content : undefined
-            }
-          />
-        )}
         {fields.map(([key, value]) => (
           <div key={key} data-testid={`assistant-confirm-field-${key}`}>
             <div className="text-muted-foreground text-xs">{key}</div>
@@ -164,12 +140,6 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
  * something the member decides.
  */
 AssistantWriteCard.hidden = new Set(["project", "project_name", "as"]);
-
-/**
- * A `folio_update`'s reference and content, which its folio block shows
- * (#Q4547) rather than the field list.
- */
-AssistantWriteCard.folioRef = new Set(["id", "shortId", "content"]);
 
 /**
  * Fields Lore stores as markdown.

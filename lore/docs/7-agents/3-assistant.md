@@ -3,7 +3,7 @@
 The assistant is a chat beside the page, inside a Lore project. Ask it what you
 would otherwise click through: what is still open, what this epic lacks, what
 is missing in this use case, how a feature works. It can also file a quest or
-write a folio for you, once you approve.
+write a folio for you, when you ask it to.
 
 It is off unless the operator of your Lore turns it on (see
 [Turning it on](#turning-it-on)). When it is off, its button does not appear and
@@ -56,12 +56,31 @@ times the error was seen and when, and that someone has to trust it first.
 - **Answer how-to questions** from these guides, with a link to the page it
   read.
 
-**Every write waits for you.** The assistant shows a card with exactly what it
-is about to do: the project, the title, the fields it sets, the text it posts.
-A folio's update shows its content line by line, what goes and what comes,
-since the update replaces the whole body. Nothing happens until you approve.
-Deny it and nothing runs. In a room, everyone sees the card; only the member
-who asked can approve it.
+**What you ask for is done at once.** Filing, commenting on, updating,
+accepting, shelving or completing a quest, creating an epic, writing or
+updating a folio, adding or changing a dashboard card, and accepting or
+rejecting a feedback run as soon as the assistant calls them, since you asked
+for them in your own words. Under the line that traces its tools, a line per
+write says what it did and links it: "Filed a quest #Q12". Each of these can
+be undone from its page, and a folio's history keeps the text an update
+replaced.
+
+**Some writes wait for your approval:**
+
+| Write                             | Why it waits                                 |
+| --------------------------------- | -------------------------------------------- |
+| Deleting a quest or a folio       | It cannot be undone from the chat            |
+| Publishing a release              | Its contents are frozen once it is published |
+| Filing a feedback                 | It may go to another project's members       |
+| Running a prompt on an Agent host | It starts a job on a machine                 |
+
+For those, the assistant shows a card with exactly what it is about to do: the
+project, the fields it sets, the text it posts. Nothing happens until you
+approve. Deny it and nothing runs. In a room, everyone sees the card; only the
+member who asked can approve it.
+
+Whatever it writes is marked as written by the assistant, and it never does
+more than your rank allows.
 
 Its answers are short on purpose: a list names each item by its reference and
 title, a handful at a time, and says when there are more. An answer has a

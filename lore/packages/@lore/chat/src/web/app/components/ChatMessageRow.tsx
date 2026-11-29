@@ -205,6 +205,21 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             deciding={props.agent.deciding}
             onDecide={props.agent.onDecide}
             part="trace"
+            renderContent={(summary) => (
+              <LoreViewer
+                className="[&_p]:m-0"
+                element={{
+                  kind: "chat",
+                  projectId: props.projectId,
+                  projectSlug: props.projectSlug,
+                  id: message.id,
+                }}
+                content={chatMarkdown(summary, {
+                  projectSlug: props.projectSlug,
+                  members: [],
+                })}
+              />
+            )}
           />
         )}
         {message.deletedAt ? (

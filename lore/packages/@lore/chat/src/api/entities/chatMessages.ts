@@ -81,6 +81,10 @@ export const chatMessages = $entity({
             z.object({
               name: z.text(),
               state: z.enum(["running", "done", "failed"]),
+              /**
+               * What a write that ran wrote, as a reference (#Q4611).
+               */
+              summary: z.text({ maxLength: 500 }).optional(),
             }),
           )
           .optional(),

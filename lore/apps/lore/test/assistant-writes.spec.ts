@@ -2,7 +2,6 @@ import { createTestProject } from "@lore/core/testing";
 import { createTestQuest } from "@lore/plan/testing";
 import { createTestFolio, KnowledgeTestEntities } from "@lore/remember/testing";
 import { audits } from "alepha/api/audits";
-import type { ToolPrimitive } from "alepha/mcp";
 import { $repository } from "alepha/orm";
 import { describe, it } from "vitest";
 
@@ -15,9 +14,11 @@ class AuditRows {
 }
 
 /**
- * The write tools (#Q3210): each pauses on a card, a denial runs nothing, an
- * approval runs the tool through its own action's gate, and every answer is
- * audited under the user and the call's project.
+ * The write tools (#Q3210, #Q4611): a reversible write in the project runs
+ * at once and its result says what it wrote; a delete, a release's publish,
+ * a feedback into another project and a prompt's run pause on a card, a
+ * denial runs nothing, an approval runs the tool through its own action's
+ * gate, and every answer is audited under the user and the call's project.
  */
 describe("the assistant's write tools", () => {
   const boot = async () => {
@@ -39,11 +40,13 @@ describe("the assistant's write tools", () => {
       data: { projectId: project.id, projectTitle: "Acme", language: "en" },
     };
     /**
-     * One turn in which the model calls `name` with `input`, paused on the
-     * card; returns the conversation and the call.
+     * One turn in which the model calls `name` with `input`, then says
+     * "Done." if the call does not pause; returns the turn's events and
+     * its conversation.
      */
-    const pausedOn = async (name: string, input: Record<string, unknown>) => {
+    const turn = async (name: string, input: Record<string, unknown>) => {
       ctx.ai.script([{ type: "tool_call", id: "call-1", name, input }]);
+      ctx.ai.script([{ type: "text", text: "Done." }]);
       const events = await ctx.read(
         await ctx.controller.chat.fetch({
           headers: owner.headers,
@@ -59,7 +62,6 @@ describe("the assistant's write tools", () => {
       conversationId: string,
       decision: "approve" | "deny",
     ) => {
-      ctx.ai.script([{ type: "text", text: "Done." }]);
       return ctx.read(
         await ctx.controller.resume.fetch({
           headers: owner.headers,
@@ -68,10 +70,10 @@ describe("the assistant's write tools", () => {
         }),
       );
     };
-    return { ...ctx, rows, project, owner, quest, context, pausedOn, answer };
+    return { ...ctx, rows, project, owner, quest, context, turn, answer };
   };
 
-  it("never marks a write tool readOnlyHint: true, so each waits for a card", async ({
+  it("offers every write, and only a delete, a publish, a feedback and a prompt's run wait on a card", async ({
     expect,
   }) => {
     const { alepha } = await boot();
@@ -82,7 +84,7 @@ describe("the assistant's write tools", () => {
       "quest_update",
       "quest_complete",
       "folio_create",
-      // #Q4297: deletes and shelves too, each behind its card.
+      // #Q4297: deletes and shelves too.
       "quest_accept",
       "quest_shelve",
       "quest_delete",
@@ -94,74 +96,81 @@ describe("the assistant's write tools", () => {
       "dashboard_card_add",
       "dashboard_card_update",
       "feedback_submit",
-      // #Q4512: a prompt's run, behind its card.
+      // #Q4512: a prompt's run.
       "prompt_run",
-      // #Q4547: a folio's update, behind its card.
+      // #Q4547: a folio's update.
       "folio_update",
     ]);
-    for (const entry of toolset.writes) {
-      const tool = entry.tool as ToolPrimitive<any>;
+    const waiting = toolset.writes
+      .map((entry) => toolset.nameOf(entry))
+      .filter((name) => toolset.needsConfirmation({ name, method: "TOOL" }));
+    expect(waiting).toEqual([
+      "quest_delete",
+      "release_publish",
+      "folio_delete",
+      "feedback_submit",
+      "prompt_run",
+    ]);
+    // A read never waits, and a name the toolset does not know does.
+    for (const entry of toolset.inProject) {
+      const tool = entry.tool as { method?: string };
+      const method = "method" in tool && tool.method ? tool.method : "TOOL";
       expect(
-        tool.options.annotations?.readOnlyHint,
+        toolset.needsConfirmation({ name: toolset.nameOf(entry), method }),
         toolset.nameOf(entry),
-      ).not.toBe(true);
+      ).toBe(false);
     }
+    expect(toolset.needsConfirmation({ name: "nope", method: "TOOL" })).toBe(
+      true,
+    );
     await alepha.stop();
   });
 
-  it("pauses a write on a confirm event and runs nothing when denied", async ({
+  it("files a quest at once, with no card, and its result names what it wrote", async ({
     expect,
   }) => {
-    const { alepha, entities, project, pausedOn, answer, rows, owner } =
-      await boot();
+    const { alepha, entities, project, turn, rows } = await boot();
     const before = await entities.quests.count();
 
-    const { events, conversationId } = await pausedOn("quest_create", {
+    const { events } = await turn("quest_create", {
       project: project.id,
       title: "Filed by the assistant",
       area: "api",
+      priority: "low",
+      description: "From the chat.",
     });
-    expect(events.find((e) => e.type === "confirm")).toMatchObject({
+    expect(events.find((e) => e.type === "confirm")).toBeUndefined();
+    expect(await entities.quests.count()).toBe(before + 1);
+    const [filed] = await entities.quests.findMany({
+      where: { title: { eq: "Filed by the assistant" } },
+    });
+    expect(events.find((e) => e.type === "tool_result")).toMatchObject({
       name: "quest_create",
+      isError: false,
+      summary: `#Q${filed.shortId}`,
     });
-    expect(await entities.quests.count()).toBe(before);
-
-    const resumed = await answer(conversationId, "deny");
-    expect(resumed.find((e) => e.type === "tool_result")).toMatchObject({
-      name: "quest_create",
-      isError: true,
-    });
-    expect(await entities.quests.count()).toBe(before);
-
-    const [row] = await rows.audits.findMany({
-      where: { type: { eq: "assistant" } },
-    });
-    expect(row).toMatchObject({
-      action: "deny",
-      userId: owner.id,
-      scopeType: "project",
-      scopeId: String(project.id),
-      resourceId: "quest_create",
-    });
+    // No card, so no decision to audit.
+    expect(
+      await rows.audits.findMany({ where: { type: { eq: "assistant" } } }),
+    ).toEqual([]);
     await alepha.stop();
   });
 
-  it("runs an approved comment through the tool's own gate and stores it as agent-authored, client lore-ai", async ({
+  it("comments at once through the tool's own gate, stored as agent-authored, client lore-ai", async ({
     expect,
   }) => {
-    const { alepha, entities, project, quest, pausedOn, answer, rows } =
-      await boot();
+    const { alepha, entities, project, quest, turn } = await boot();
 
-    const { conversationId } = await pausedOn("quest_comment_add", {
+    const { events } = await turn("quest_comment_add", {
       project: project.id,
       shortId: quest.shortId,
       body: "Looks good to me.",
       as: "lore-ai",
     });
-    const resumed = await answer(conversationId, "approve");
-    expect(resumed.find((e) => e.type === "tool_result")).toMatchObject({
+    expect(events.find((e) => e.type === "tool_result")).toMatchObject({
       name: "quest_comment_add",
       isError: false,
+      summary: `#Q${quest.shortId}`,
     });
 
     const [comment] = await entities.comments.findMany({
@@ -169,36 +178,28 @@ describe("the assistant's write tools", () => {
     });
     expect(comment.body).toBe("Looks good to me.");
     expect(comment.source).toMatchObject({ kind: "mcp", client: "lore-ai" });
-
-    const [row] = await rows.audits.findMany({
-      where: { type: { eq: "assistant" } },
-    });
-    expect(row).toMatchObject({
-      action: "approve",
-      scopeId: String(project.id),
-      resourceId: "quest_comment_add",
-    });
     await alepha.stop();
   });
 
-  it("refuses an approved write the tool's gate does not allow: a project the user is not in", async ({
+  it("refuses a write the tool's gate does not allow: a project the user is not in", async ({
     expect,
   }) => {
-    const { alepha, entities, pausedOn, answer } = await boot();
+    const { alepha, entities, turn } = await boot();
     const other = await createTestProject(alepha, { title: "Elsewhere" });
     const theirs = await createTestQuest(alepha, other);
 
-    const { conversationId } = await pausedOn("quest_comment_add", {
+    const { events } = await turn("quest_comment_add", {
       project: other.id,
       shortId: theirs.shortId,
       body: "Not mine to say.",
       as: "lore-ai",
     });
-    const resumed = await answer(conversationId, "approve");
-    expect(resumed.find((e) => e.type === "tool_result")).toMatchObject({
+    const result = events.find((e) => e.type === "tool_result");
+    expect(result).toMatchObject({
       name: "quest_comment_add",
       isError: true,
     });
+    expect(result?.summary).toBeUndefined();
     expect(
       await entities.comments.findMany({
         where: { subjectType: { eq: "quest" }, subjectId: { eq: theirs.id } },
@@ -207,40 +208,101 @@ describe("the assistant's write tools", () => {
     await alepha.stop();
   });
 
-  it("updates a text folio once its card is approved, and leaves it as it was when denied (#Q4547)", async ({
+  it("holds a write that runs at once to the page's project: another of the member's projects is refused", async ({
     expect,
   }) => {
-    const { alepha, project, pausedOn, answer } = await boot();
+    const { alepha, entities, project, turn } = await boot();
+    // The member owns this one too: only the page's project pins the turn.
+    const other = await createTestProject(alepha, {
+      title: "Elsewhere",
+      createdBy: project.createdBy,
+    });
+    const before = await entities.quests.count();
+
+    const { events } = await turn("quest_create", {
+      project: other.id,
+      title: "Filed in the wrong project",
+      area: "api",
+      priority: "low",
+      description: "The model named another project.",
+    });
+    expect(events.find((e) => e.type === "confirm")).toBeUndefined();
+    expect(events.find((e) => e.type === "tool_result")).toMatchObject({
+      name: "quest_create",
+      isError: true,
+    });
+    expect(await entities.quests.count()).toBe(before);
+    await alepha.stop();
+  });
+
+  it("updates a text folio at once (#Q4547), and names it", async ({
+    expect,
+  }) => {
+    const { alepha, project, turn } = await boot();
     const folio = await createTestFolio(alepha, project, {
       title: "Work log",
       content: "## Summary as of 24/11\n\n12 done",
     });
-    const read = async () =>
-      (await KnowledgeTestEntities.of(alepha).folios.findById(folio.id))!
-        .content;
 
-    const denied = await pausedOn("folio_update", {
+    const { events } = await turn("folio_update", {
       project: project.id,
       shortId: folio.shortId,
       content: "## Summary as of 30/11\n\n15 done",
     });
-    expect(denied.events.find((e) => e.type === "confirm")).toMatchObject({
-      name: "folio_update",
-    });
-    await answer(denied.conversationId, "deny");
-    expect(await read()).toBe("## Summary as of 24/11\n\n12 done");
-
-    const approved = await pausedOn("folio_update", {
-      project: project.id,
-      shortId: folio.shortId,
-      content: "## Summary as of 30/11\n\n15 done",
-    });
-    const resumed = await answer(approved.conversationId, "approve");
-    expect(resumed.find((e) => e.type === "tool_result")).toMatchObject({
+    expect(events.find((e) => e.type === "confirm")).toBeUndefined();
+    expect(events.find((e) => e.type === "tool_result")).toMatchObject({
       name: "folio_update",
       isError: false,
+      summary: `#F${folio.shortId}`,
     });
-    expect(await read()).toBe("## Summary as of 30/11\n\n15 done");
+    expect(
+      (await KnowledgeTestEntities.of(alepha).folios.findById(folio.id))!
+        .content,
+    ).toBe("## Summary as of 30/11\n\n15 done");
+    await alepha.stop();
+  });
+
+  it("pauses a delete on a confirm event, runs nothing when denied, and deletes once approved", async ({
+    expect,
+  }) => {
+    const { alepha, entities, project, quest, turn, answer, rows, owner } =
+      await boot();
+    const before = await entities.quests.count();
+    const input = { project: project.id, shortId: quest.shortId };
+
+    const denied = await turn("quest_delete", input);
+    expect(denied.events.find((e) => e.type === "confirm")).toMatchObject({
+      name: "quest_delete",
+    });
+    expect(await entities.quests.count()).toBe(before);
+    const refused = await answer(denied.conversationId, "deny");
+    expect(refused.find((e) => e.type === "tool_result")).toMatchObject({
+      name: "quest_delete",
+      isError: true,
+    });
+    expect(await entities.quests.count()).toBe(before);
+
+    const approved = await turn("quest_delete", input);
+    const resumed = await answer(approved.conversationId, "approve");
+    expect(resumed.find((e) => e.type === "tool_result")).toMatchObject({
+      name: "quest_delete",
+      isError: false,
+    });
+    expect(await entities.quests.count()).toBe(before - 1);
+
+    const decided = await rows.audits.findMany({
+      where: { type: { eq: "assistant" } },
+    });
+    expect(decided.map((row) => row.action).sort()).toEqual([
+      "approve",
+      "deny",
+    ]);
+    expect(decided[0]).toMatchObject({
+      userId: owner.id,
+      scopeType: "project",
+      scopeId: String(project.id),
+      resourceId: "quest_delete",
+    });
     await alepha.stop();
   });
 });

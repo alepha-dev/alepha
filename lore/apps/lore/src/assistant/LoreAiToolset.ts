@@ -60,8 +60,8 @@ import { LoreAiDocsController } from "./LoreAiDocsController.ts";
  * vendor caches it. Twenty-six read tools and eighteen writes: the eight
  * operations reads (#Q4235) went past the ~25 a small model handles, on
  * purpose, since an agent asked to watch the house had nothing to watch it
- * with, and #Q4297 added eight writes, deletes among them, each behind its
- * card, and #Q4547 a folio's update. Every other MCP tool is listed in
+ * with, and #Q4297 added eight writes, deletes among them, and #Q4547 a
+ * folio's update. Which writes wait on a card is {@link needsConfirmation}. Every other MCP tool is listed in
  * {@link LoreAiToolset.EXCLUDED} with the reason it is not offered, and
  * `assistant-mcp-parity.spec.ts` fails on a tool that is in neither.
  */
@@ -279,10 +279,10 @@ export class LoreAiToolset {
 
   /**
    * The writes a member does most from the web (#Q3210), offered like the
-   * reads and each paused on a confirmation card: none declares
-   * `readOnlyHint: true`, which is what makes `$ai` wait for the user. Since
-   * #Q4297 a delete or a shelve is offered too, behind its card, and since
-   * #Q4512 a prompt's run; nothing that deploys or touches a host.
+   * reads. Since #Q4611 most run at once, and only the entries marked
+   * `confirm` wait on a card ({@link needsConfirmation}): a delete, a
+   * release's publish, a feedback into another project and a prompt's run
+   * (#Q4512). Nothing that deploys or touches a host is offered.
    *
    * `quest_update` is offered whole, every field of its schema: the card
    * shows each one the call sets. A comment needs `quest:update`, not
@@ -505,8 +505,8 @@ export class LoreAiToolset {
         gate: folioController.create,
       },
       // #Q4297: the actions a member asked the chat for and was sent back
-      // to the page, each still paused on its card. The no-delete rule
-      // became deletes behind a card, as the owner decided.
+      // to the page. The no-delete rule became deletes behind a card, as
+      // the owner decided; the rest run at once since #Q4611.
       {
         tool: questTools.quest_accept,
         permissions: ["quest:update"],
@@ -519,6 +519,7 @@ export class LoreAiToolset {
       },
       {
         tool: questTools.quest_delete,
+        confirm: true,
         permissions: ["quest:delete"],
         gate: questController.deleteQuest,
       },
@@ -529,6 +530,7 @@ export class LoreAiToolset {
       },
       {
         tool: releaseTools.release_publish,
+        confirm: true,
         permissions: ["release:manage"],
         gate: releaseController.publishRelease,
       },
@@ -544,13 +546,13 @@ export class LoreAiToolset {
       },
       {
         tool: folioTools.folio_delete,
+        confirm: true,
         permissions: ["folio:write"],
         gate: folioController.delete,
       },
       {
         // A card added or changed on a dashboard (#Q4213), shared by every
-        // member: the card shows the call. Removing and reordering stay on
-        // the board, like every delete.
+        // member. Removing and reordering stay on the board.
         tool: dashboardTools.dashboard_card_add,
         permissions: ["project:update"],
         gate: dashboardController.addProjectDashboardCard,
@@ -567,23 +569,25 @@ export class LoreAiToolset {
         // Its gate holds no `$ownsProject`: feedback is open to outsiders,
         // so this room's rank says nothing about it.
         tool: feedbackTools.feedback_submit,
+        confirm: true,
         permissions: [],
         gate: feedbackController.submitFeedback,
       },
       {
-        // A run of one of the project's prompts (#Q4512), behind its card
-        // like every write: the member who asked approves it, and the
+        // A run of one of the project's prompts (#Q4512), behind its card:
+        // the member who asked approves it, and the
         // action checks `host:read` and the prompt's own permission as
         // that member. Writing or pausing a prompt stays on its page.
         tool: promptTools.prompt_run,
+        confirm: true,
         permissions: ["host:read"],
         gate: promptController.runPrompt,
       },
       {
         // A folio's update (#Q4547), last so the tools before it keep the
-        // order the vendor caches. Its card shows the folio and a diff of
-        // what its content becomes, since an update replaces the body. A
-        // table's rows are not reached by it, and their tools stay out.
+        // order the vendor caches. It runs at once (#Q4611): the folio's
+        // history keeps the body it replaced. A table's rows are not
+        // reached by it, and their tools stay out.
         tool: folioTools.folio_update,
         permissions: ["folio:write"],
         gate: folioController.update,
@@ -610,6 +614,76 @@ export class LoreAiToolset {
   }
 
   /**
+   * Whether a call waits for the member's approval (#Q4611): `$ai`'s
+   * `confirm`. A write waits only when its entry says `confirm` (a delete,
+   * a release's publish, a feedback into another project, a prompt's run):
+   * the others are reversible and stay in the project, and asking twice
+   * for what the member's own message asked was a click for nothing. A
+   * read keeps `$ai`'s own rule, and a name the toolset does not know
+   * waits.
+   */
+  public needsConfirmation(tool: { name: string; method: string }): boolean {
+    const write = this.writes.find((entry) => this.nameOf(entry) === tool.name);
+    if (write) return write.confirm === true;
+    const read = this.inProject.find(
+      (entry) => this.nameOf(entry) === tool.name,
+    );
+    if (!read) return true;
+    if (tool.method === "TOOL") {
+      return (
+        (read.tool as ToolPrimitive<any>).options.annotations?.readOnlyHint !==
+        true
+      );
+    }
+    return tool.method !== "GET";
+  }
+
+  /**
+   * What a write that ran wrote, as Lore references it (#Q4611): `#Q12`,
+   * `#E3`, `#F7`, `#P4`, for the "done" line beside the answer. Read from
+   * the result, then from the call's input. Nothing for a read, a write
+   * with no reference (a dashboard card), or a result that does not parse.
+   */
+  public summarize(call: {
+    name: string;
+    input: Record<string, unknown>;
+    content: string;
+  }): string | undefined {
+    const prefix = LoreAiToolset.REFERENCES[call.name];
+    if (!prefix) return undefined;
+    let result: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(call.content);
+      if (parsed && typeof parsed === "object") result = parsed;
+    } catch {
+      // A cut or plain-text result: the input may still name it.
+    }
+    const key = prefix === "#E" ? "number" : "shortId";
+    const value = [result[key], call.input[key]].find(
+      (it): it is number =>
+        typeof it === "number" && Number.isInteger(it) && it > 0,
+    );
+    return value === undefined ? undefined : `${prefix}${String(value)}`;
+  }
+
+  /**
+   * The reference prefix of what each write that runs at once wrote.
+   */
+  public static readonly REFERENCES: Record<string, string> = {
+    quest_create: "#Q",
+    quest_comment_add: "#Q",
+    quest_update: "#Q",
+    quest_complete: "#Q",
+    quest_accept: "#Q",
+    quest_shelve: "#Q",
+    epic_create: "#E",
+    folio_create: "#F",
+    folio_update: "#F",
+    feedback_accept: "#P",
+    feedback_reject: "#P",
+  };
+
+  /**
    * A tool's name as the model sees it.
    */
   public nameOf(entry: LoreAiTool): string {
@@ -627,6 +701,13 @@ export interface LoreAiTool {
    * The permissions the tool's own gate requires, as `group:name`.
    */
   permissions: string[];
+  /**
+   * A write that waits for the member's approval on its card (#Q4611): a
+   * delete, a release's publish, a feedback into another project, a
+   * prompt's run. Any other write runs at once, and its answer says what
+   * it wrote (`LoreAiToolset.summarize`).
+   */
+  confirm?: true;
   /**
    * The controller action whose `$ownsProject` gates the tool, read by the
    * spec that holds `permissions` to it. Absent for a tool gated on sign-in

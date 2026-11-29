@@ -668,6 +668,45 @@ describe("AiChat", () => {
     expect(reply.textContent).toBe("SEE [[#Q12]].");
   });
 
+  it("says what a call that ran wrote under its trace, folded or not, through renderContent", async () => {
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "tool_call", callId: "t1", name: "fileNote", input: {} },
+          {
+            type: "tool_result",
+            callId: "t1",
+            name: "fileNote",
+            summary: "#N4",
+          },
+          { type: "tool_call", callId: "t2", name: "findNotes", input: {} },
+          { type: "tool_result", callId: "t2", name: "findNotes" },
+          { type: "text", text: "Filed." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        toolLabel: (name, state) =>
+          name === "fileNote" && state === "done" ? "Filed a note" : undefined,
+        renderContent: (content) => (
+          <a data-testid="custom-ref" href="/notes/4">
+            {content}
+          </a>
+        ),
+      },
+    );
+    await say("file it");
+    await view.findByText("Filed.");
+    const lines = view.getAllByTestId("ai-chat-tool-done-line");
+    // Only the call that said what it wrote has a line.
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.textContent).toBe("Filed a note#N4");
+    expect(lines[0]!.querySelector("a")?.getAttribute("href")).toBe("/notes/4");
+    // Folded: the steps are hidden, the done line is not.
+    expect(view.queryByTestId("ai-chat-tool-trace-steps")).toBeNull();
+  });
+
   it("starts from a suggestion, names tool steps through toolLabel, and sends on Enter", async () => {
     const { links, view } = await mount(
       (l) => {

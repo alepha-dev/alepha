@@ -1,4 +1,8 @@
-import { AiChatConfirmCard, type AiChatToolLabel } from "@alepha/ui/ai";
+import {
+  type AiChatContentRenderer,
+  AiChatConfirmCard,
+  type AiChatToolLabel,
+} from "@alepha/ui/ai";
 import type { I18n } from "@lore/core/web";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -22,6 +26,10 @@ export interface ChatAgentAnswerProps {
    * follows the text (the thinking line and the card of a paused write).
    */
   part: "trace" | "after";
+  /**
+   * Draws the trace's done lines, whose references link (#Q4611).
+   */
+  renderContent?: AiChatContentRenderer;
 }
 
 /**
@@ -48,7 +56,13 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
     : undefined;
 
   if (props.part === "trace") {
-    return <ChatAgentTrace tools={tools} label={label} />;
+    return (
+      <ChatAgentTrace
+        tools={tools}
+        label={label}
+        renderContent={props.renderContent}
+      />
+    );
   }
 
   return (

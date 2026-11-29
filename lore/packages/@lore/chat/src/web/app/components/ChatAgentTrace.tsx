@@ -1,4 +1,5 @@
 import {
+  type AiChatContentRenderer,
   type AiChatToolLabel,
   type AiChatToolStep,
   AiChatToolTrace,
@@ -9,12 +10,17 @@ import { useChatToolSummary } from "../hooks/useChatToolSummary.ts";
 export interface ChatAgentTraceProps {
   tools: ReadonlyArray<AiChatToolStep>;
   label: AiChatToolLabel;
+  /**
+   * Draws a done line's reference (`#Q12`, #Q4611) as a link.
+   */
+  renderContent?: AiChatContentRenderer;
 }
 
 /**
  * The line over an agent's answer saying what it used (#E161): one summary,
  * "Read 6 quests, 1 folio", that opens on every step it took. While a tool
- * runs, the line names that tool instead. Drawn by `@alepha/ui`'s
+ * runs, the line names that tool instead. Under it, a done line per write
+ * that ran ("Filed a quest #Q12", #Q4611), folded or not. Drawn by `@alepha/ui`'s
  * `AiChatToolTrace`, as the assistant panel's runs are (#Q4212).
  */
 const ChatAgentTrace = (props: ChatAgentTraceProps) => {
@@ -26,6 +32,7 @@ const ChatAgentTrace = (props: ChatAgentTraceProps) => {
         tools={props.tools}
         label={props.label}
         summary={summary}
+        renderContent={props.renderContent}
       />
     </div>
   );
