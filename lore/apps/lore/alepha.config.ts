@@ -273,6 +273,10 @@ export default defineConfig({
         "prompts.editor.",
         // A pinnable page's label and a spotlight row (#Q4284), by key.
         "prompts.page.",
+        // The trigger form's choices, schedules and weekdays (#Q4581).
+        "prompts.trigger.schedule.",
+        "prompts.trigger.when.",
+        "prompts.weekday.",
         "prompts.spotlight.",
         "notifications.channels.kind.",
         "notifications.event.",
