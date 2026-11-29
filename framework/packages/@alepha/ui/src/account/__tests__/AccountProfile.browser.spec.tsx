@@ -111,6 +111,11 @@ describe("AccountProfile", () => {
       </AlephaContext.Provider>,
     );
     await screen.findByText("First name");
+    // The form mounts once the profile query resolves, outside any act: its
+    // `form:changed` listener (`useFormState`) is a passive effect React may
+    // not have run yet when the text shows. A change typed before it is
+    // never heard, the form stays pristine and Save stays disabled (#Q4574).
+    await act(async () => {});
   };
 
   it.each(["optional", "required", "email"])(
@@ -128,13 +133,20 @@ describe("AccountProfile", () => {
   describe("changing the username", () => {
     const type = (label: string, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    const save = () =>
-      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // Save is disabled while the form is pristine: wait for the change to
+    // reach it rather than click a disabled button (#Q4574).
+    const save = async () => {
+      const button = screen.getByRole("button", { name: "Save" });
+      await vi.waitFor(() =>
+        expect(button.hasAttribute("disabled")).toBe(false),
+      );
+      fireEvent.click(button);
+    };
 
     it("asks first, sends nothing on cancel, and saves on confirm", async () => {
       await mount("optional");
       type("Username", "janet");
-      save();
+      await save();
 
       const confirm = await screen.findByRole("alertdialog");
       expect(confirm.textContent).toContain("Change your username to janet?");
@@ -146,8 +158,12 @@ describe("AccountProfile", () => {
         fireEvent.click(screen.getByRole("button", { name: "Keep jane" }));
       });
       expect(updates).toEqual([]);
+      // The first dialog gone, so the one found next is the second's.
+      await vi.waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).toBeNull(),
+      );
 
-      save();
+      await save();
       await screen.findByRole("alertdialog");
       await act(async () => {
         fireEvent.click(
@@ -164,7 +180,7 @@ describe("AccountProfile", () => {
     it("saves a name change without asking", async () => {
       await mount("optional");
       type("First name", "Janine");
-      save();
+      await save();
 
       await vi.waitFor(() =>
         expect(updates).toEqual([
