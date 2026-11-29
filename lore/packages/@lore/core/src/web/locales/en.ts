@@ -3837,9 +3837,12 @@ export default {
     "Projects created, last 7 days vs the 7 before (archived included)",
 
   // Admin → Parameters: the tree's group labels, keyed by `$parameter` path.
-  // Labels only: the stored names (`lore.campaign.limits`,
-  // `lore.deploy.limits`) keep their old words, since renaming one orphans
-  // every override saved under it.
+  // Labels only: the stored names (`lore.artifact.limits`,
+  // `lore.campaign.limits`, `lore.deploy.limits`) keep their old words, since
+  // renaming one orphans every override saved under it. Each holds a single
+  // `limits` leaf, which the tree merges into its folder, so these three are
+  // the rows an admin reads under Lore.
+  "parameters.lore.artifact": "Artifacts",
   "parameters.lore.campaign": "Projects",
   "parameters.lore.deploy": "Deployments",
 

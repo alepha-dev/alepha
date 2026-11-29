@@ -1,5 +1,6 @@
 import { $module, type FileLike } from "alepha";
 import { AlephaApiJobs } from "alepha/api/jobs";
+import { AlephaApiParameters } from "alepha/api/parameters";
 import { AlephaBucket } from "alepha/bucket";
 import { AlephaServerEtag } from "alepha/server/etag";
 
@@ -11,6 +12,7 @@ import { DefaultStorage } from "./providers/DefaultStorage.ts";
 import { FileAccessProvider } from "./providers/FileAccessProvider.ts";
 import { StorageMultipartCapProvider } from "./providers/StorageMultipartCapProvider.ts";
 import { FileService } from "./services/FileService.ts";
+import { FileSettings } from "./services/FileSettings.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -75,6 +77,7 @@ export * from "./schemas/fileQuerySchema.ts";
 export * from "./schemas/fileResourceSchema.ts";
 export * from "./schemas/storageStatsSchema.ts";
 export * from "./services/FileService.ts";
+export * from "./services/FileSettings.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -115,6 +118,9 @@ export const AlephaApiFiles = $module({
     AdminFileStatsController,
     FileJobs,
     FileService,
+    // The `api.files` parameter: per-storage and app-wide upload sizes an
+    // operator tunes from System > Files without a redeploy.
+    FileSettings,
     FileAccessProvider,
     DefaultStorage,
     // Lets the targeted bucket decide the request's size budget. Without it,
@@ -124,5 +130,5 @@ export const AlephaApiFiles = $module({
     StorageMultipartCapProvider,
   ],
 
-  imports: [AlephaApiJobs, AlephaBucket, AlephaServerEtag],
+  imports: [AlephaApiJobs, AlephaApiParameters, AlephaBucket, AlephaServerEtag],
 });

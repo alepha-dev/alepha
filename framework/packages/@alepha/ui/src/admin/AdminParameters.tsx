@@ -19,6 +19,8 @@ import { AdminParametersHistoryPane } from "./AdminParametersHistoryPane.tsx";
 import {
   collectLeafNames,
   countOrphanLeaves,
+  findNode,
+  mergeSingleLeafFolders,
   type ParamNode,
   pruneOrphans,
 } from "./adminParametersTree.ts";
@@ -99,10 +101,18 @@ export const AdminParameters = (props: AdminParametersProps = {}) => {
   );
   const visibleNodes = useMemo(
     () =>
-      treeNodes === undefined || showOrphans
+      treeNodes === undefined
         ? treeNodes
-        : pruneOrphans(treeNodes),
+        : mergeSingleLeafFolders(
+            showOrphans ? treeNodes : pruneOrphans(treeNodes),
+          ),
     [treeNodes, showOrphans],
+  );
+  const selectedLabelPath = useMemo(
+    () =>
+      (selected ? findNode(visibleNodes ?? [], selected) : undefined)
+        ?.labelPath,
+    [visibleNodes, selected],
   );
 
   // An action, so its button is busy while the DELETE is in flight and a
@@ -318,6 +328,7 @@ export const AdminParameters = (props: AdminParametersProps = {}) => {
       <AdminParametersEditorPane
         key={selected ?? "none"}
         name={selected}
+        labelPath={selectedLabelPath}
         fields={selected ? props.fields?.[selected] : undefined}
         reloadKey={reloadKey}
         onSaved={() => {
