@@ -221,6 +221,15 @@ export const useQuestMutations = (): QuestMutations => {
       await refreshCount();
       return outcome;
     },
+    readyMany: async (ids) => {
+      // One `readyQuest` per id: a quest its epic owns is refused on its
+      // own, so the caller sends loose drafts only.
+      const outcome = await settle(ids, (id) =>
+        questApi.readyQuest({ params: { id } }),
+      );
+      await refreshCount();
+      return outcome;
+    },
     removeMany: async (ids) => {
       const outcome = await settle(ids, (id) =>
         questApi.deleteQuest({ params: { id } }),
@@ -303,6 +312,11 @@ export interface QuestMutations {
   shelveMany: (ids: number[]) => Promise<BulkOutcome>;
   unshelveMany: (ids: number[]) => Promise<BulkOutcome>;
   removeMany: (ids: number[]) => Promise<BulkOutcome>;
+  /**
+   * Mark every id ready, each through `readyQuest`. A quest filed under an
+   * epic is refused server-side, its epic's status deciding.
+   */
+  readyMany: (ids: number[]) => Promise<BulkOutcome>;
   /**
    * Assign every id to one member (#Q3714), each through `assignQuest`.
    */

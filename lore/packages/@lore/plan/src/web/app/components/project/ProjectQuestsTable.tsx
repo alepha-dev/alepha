@@ -55,6 +55,7 @@ import {
   Archive,
   ArchiveRestore,
   CalendarCheck,
+  Circle,
   CircleCheck,
   CircleDashed,
   CircleDot,
@@ -370,6 +371,39 @@ const ProjectQuestsTable = () => {
     });
   };
 
+  // Mark ready (feedback #2587): offered only on a selection of drafts. A
+  // draft its epic owns cannot be readied on its own (the server refuses
+  // it, naming the epic), nor can a shelved draft (unshelved first), so
+  // both are counted as skipped and never sent.
+  const readyManyAction = useAction<
+    [selected: QuestResource[], ctx: BulkActionContext],
+    void
+  >(
+    {
+      handler: async (_ctx, selected, ctx) => {
+        const eligible = selected.filter(
+          (quest) => quest.draftAt && !quest.epicId && !quest.shelvedAt,
+        );
+        const skipped = selected.length - eligible.length;
+        const outcome = await questMutations.readyMany(
+          eligible.map((quest) => quest.id),
+        );
+        reportBulk(
+          outcome,
+          tr("board.bulk.readied", { args: [count(outcome.done)] }),
+          skipped > 0
+            ? tr("board.bulk.ready.skipped", { args: [String(skipped)] })
+            : undefined,
+        );
+        // `reload`, not `ctx.refresh()`: it refreshes the table AND the
+        // presets' badges, and readying moves Draft's and Open's counts.
+        setReload((n) => n + 1);
+        ctx.clearSelection();
+      },
+    },
+    [questMutations, reportBulk, tr],
+  );
+
   const attachToReleaseAction = useAction<
     [
       release: { id: number; tag?: string; title: string },
@@ -508,6 +542,7 @@ const ProjectQuestsTable = () => {
   const busy =
     setReleaseAction.loading ||
     attachToReleaseAction.loading ||
+    readyManyAction.loading ||
     assignManyAction.loading ||
     createEpicAction.loading;
 
@@ -788,6 +823,22 @@ const ProjectQuestsTable = () => {
       // selection shows both, each acting on the rows it fits.
       visible: (selected) => !busy && selected.some((quest) => quest.shelvedAt),
       onClick: (selected, ctx) => unshelveMany(selected, ctx),
+    });
+  }
+
+  if (questApi.readyQuest.can()) {
+    bulkActions.push({
+      // The quest page's Mark as ready icon, not `CircleCheck`, which is
+      // this table's Done.
+      icon: Circle,
+      label: tr("board.bulk.ready"),
+      // Only on a selection of drafts, holding at least one the server will
+      // ready: loose and not shelved.
+      visible: (selected) =>
+        !busy &&
+        selected.every((quest) => quest.draftAt) &&
+        selected.some((quest) => !quest.epicId && !quest.shelvedAt),
+      onClick: (selected, ctx) => void readyManyAction.run(selected, ctx),
     });
   }
 

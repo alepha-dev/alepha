@@ -190,7 +190,10 @@ A quest becomes a draft in one of three ways:
   that nobody has taken is one.
 
 **Mark as ready** on a draft's page makes it **To do**, open to anyone. Neither
-button asks first, since each undoes the other. A quest in an epic offers
+button asks first, since each undoes the other. To mark several at once, tick
+them on the **Quests** page: when every ticked quest is a draft, and at least
+one of them is in no epic and not shelved, the bar offers **Mark as ready**. It
+skips the ones an epic holds and the shelved ones, and says how many. A quest in an epic offers
 neither: its rail says **Draft until Epic 12 is ready** instead, linked to the
 epic, because the epic's status decides for all of its quests at once.
 
