@@ -20,6 +20,7 @@ import { $client } from "alepha/server/links";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreHostProvisioner } from "../services/LoreHostProvisioner.ts";
 import { LoreHostResolver } from "../services/LoreHostResolver.ts";
+import { LoreJobStatus } from "../services/LoreJobStatus.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import {
@@ -58,6 +59,7 @@ export class HostCommand {
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
+  protected readonly jobStatus = $inject(LoreJobStatus);
   protected readonly owned = $inject(LoreHostResolver);
   protected readonly input = $inject(ConsoleInputProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -1411,7 +1413,7 @@ export class HostCommand {
             ],
           })),
           undefined,
-          "No job has run on this host.",
+          this.jobStatus.empty(flags.status, "on this host"),
         );
       });
     },

@@ -5,6 +5,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
 
 import { LoreClientService } from "../services/LoreClientService.ts";
+import { LoreJobStatus } from "../services/LoreJobStatus.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import {
@@ -22,6 +23,7 @@ export class JobCommand {
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
+  protected readonly jobStatus = $inject(LoreJobStatus);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -96,7 +98,7 @@ export class JobCommand {
             ].filter(Boolean),
           })),
           undefined,
-          "No job has run in this project.",
+          this.jobStatus.empty(flags.status, "in this project"),
         );
       });
     },
