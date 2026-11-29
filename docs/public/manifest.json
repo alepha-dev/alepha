@@ -1,9 +1,12 @@
 {
+  "id": "/",
   "name": "Alepha",
   "short_name": "Alepha",
-  "description": "A full-stack TypeScript ecosystem: the Alepha framework, Alepha Lore and Alepha Bay.",
+  "description": "Open-source tools to build, run and manage your apps: the Alepha framework, Lore and Bay.",
+  "lang": "en",
   "display": "standalone",
   "start_url": "/",
+  "scope": "/",
   "background_color": "#010409",
   "theme_color": "#010409",
   "icons": [
