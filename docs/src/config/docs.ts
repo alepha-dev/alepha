@@ -30,10 +30,24 @@ export const docsBase = (product: DocProduct): string =>
   product ? `/${product}/docs` : "/docs";
 
 /**
- * The full path of one doc page.
+ * The full path of one doc page, as the router, the canonical and the
+ * sitemap write it: the slug percent-encoded.
+ *
+ * It matters for the `$primitive` pages. `/docs/reference-primitives-$action`
+ * is a valid URL, but it is not the one the page is published at: the host
+ * answers it with a redirect to `...-%24action`, so a link written with the
+ * raw `$` sent every reader and every crawler through a redirect, and left
+ * the page itself with no direct link from anywhere on the site.
  */
 export const docsHref = (doc: { product: DocProduct; slug: string }): string =>
-  `${docsBase(doc.product)}/${doc.slug}`;
+  `${docsBase(doc.product)}/${encodeURIComponent(doc.slug)}`;
+
+/**
+ * An `href` from the generated tree, as it must be written in a link. The
+ * tree keeps the slug as it is on disk; see {@link docsHref} for why a link
+ * cannot.
+ */
+export const linkHref = (href: string): string => href.replaceAll("$", "%24");
 
 /**
  * Every page in one doc set, in tree order. The flat `docs` list holds all

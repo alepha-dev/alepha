@@ -8,7 +8,7 @@ import {
 import { useRouter, useRouterState } from "alepha/react/router";
 import { type MouseEvent, useMemo, useState } from "react";
 
-import type { DocNode } from "../../config/docs.ts";
+import { type DocNode, linkHref } from "../../config/docs.ts";
 
 interface DocLeaf {
   href?: string;
@@ -167,7 +167,7 @@ const DocsTree = (props: DocsTreeProps) => {
         if (node.branch || !node.data?.href) return name;
         return (
           <a
-            href={node.data.href}
+            href={linkHref(node.data.href)}
             onClick={onLinkClick}
             className="text-inherit no-underline"
             tabIndex={-1}

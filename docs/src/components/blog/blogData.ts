@@ -99,6 +99,11 @@ export interface BlogArticle {
   excerpt: string;
   author: BlogAuthor;
   sampleNotice?: string;
+  /**
+   * The picture a link to the post unfurls with, under `public/`, with its
+   * real size: the site's own when the post names none.
+   */
+  social?: { src: string; width: number; height: number; alt: string };
   /** The picture at the top, when the post has one. */
   cover?: BlogCoverId;
   coverCaption?: string;
@@ -127,6 +132,12 @@ const first: BlogArticle = {
   excerpt:
     "Technical posts about Alepha, and announcements of the next releases and new features.",
   author: NICOLAS,
+  social: {
+    src: "/blog/first/sunrise.webp",
+    width: 960,
+    height: 600,
+    alt: "The sun rising over misty hills, a seedling growing on the nearest one",
+  },
   blocks: [
     {
       type: "image",

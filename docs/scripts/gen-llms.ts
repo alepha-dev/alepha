@@ -5,6 +5,7 @@ import { AlephaError } from "alepha";
 import { $command } from "alepha/command";
 import { $logger } from "alepha/logger";
 
+import { BlogFeed } from "./BlogFeed.ts";
 import { DocsMarkdown } from "./DocsMarkdown.ts";
 import type { DocNode, DocProduct } from "./interfaces.ts";
 import { DocsRoots } from "./roots.ts";
@@ -118,7 +119,7 @@ export class LlmsCommand {
   llms = $command({
     name: "gen:llms",
     description:
-      "Generate the llms.txt indexes, the per-folder llms-full.txt files, and the markdown pages they link to",
+      "Generate the llms.txt indexes, the per-folder llms-full.txt files, the markdown pages they link to, and the blog's RSS feed",
     handler: async ({ run }) => {
       const docsDir = join(import.meta.dirname, "../.gen");
       const publicDir = join(import.meta.dirname, "../public");
@@ -279,6 +280,15 @@ export class LlmsCommand {
               .concat("\n"),
           );
         }
+      });
+
+      await run("write the blog feed", async () => {
+        const { getBlogArticles } =
+          await import("../src/components/blog/blogData.ts");
+        await this.write(
+          join(outputDir, BlogFeed.PATH),
+          BlogFeed.render(getBlogArticles(), DocsMarkdown.SITE),
+        );
       });
 
       await run("check every link resolves", async () => {

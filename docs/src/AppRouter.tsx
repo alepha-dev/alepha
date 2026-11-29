@@ -4,7 +4,11 @@ import { $page, NotFound, Redirection } from "alepha/react/router";
 import { $sitemap } from "alepha/react/sitemap";
 import { isHttpError, NotFoundError } from "alepha/server";
 
-import { BLOG_SLUGS, getBlogArticle } from "./components/blog/blogData.ts";
+import {
+  BLOG_SLUGS,
+  getBlogArticle,
+  getBlogArticles,
+} from "./components/blog/blogData.ts";
 import BlogIndex from "./components/blog/BlogIndex.tsx";
 import BlogPost from "./components/blog/BlogPost.tsx";
 import Changelog from "./components/Changelog.tsx";
@@ -17,7 +21,45 @@ import BayHome from "./components/product/BayHome.tsx";
 import LoreHome from "./components/product/LoreHome.tsx";
 import type { DocProduct } from "./config/docs.ts";
 import { changelog, docs, docsHref, docsOf } from "./config/docs.ts";
+import {
+  articleStructuredData,
+  docDescription,
+  docStructuredData,
+  docTitle,
+  frameworkStructuredData,
+  type SeoDoc,
+  siteStructuredData,
+} from "./helpers/seo.ts";
 import { siteCopy } from "./i18n/siteCopy.ts";
+
+/** The blog's feed, written by `gen:llms` beside the other generated files. */
+const FEED: HeadLink = {
+  rel: "alternate",
+  type: "application/rss+xml",
+  href: "/blog/rss.xml",
+};
+
+const FRAMEWORK_DESCRIPTION =
+  "Alepha Framework is a full-stack TypeScript framework: server, ORM, auth, queues, and React SSR for Node, Bun, and Edge. One schema, everywhere.";
+
+/**
+ * When each page's content last changed, by the path its `<loc>` carries: a
+ * doc page from the last commit on its file, a post from its date, the blog
+ * from its newest post. A page with no date of its own (the home page, a
+ * product page) is listed with none: a date that moved with every build
+ * taught search engines to ignore all of them.
+ */
+const LAST_MODIFIED = new Map<string, string>([
+  ...docs.map((doc): [string, string] => [
+    docsHref(doc),
+    doc.lastModified ?? "",
+  ]),
+  ...getBlogArticles().map((article): [string, string] => [
+    `/blog/${article.slug}`,
+    article.date,
+  ]),
+  ["/blog", getBlogArticles()[0]?.date ?? ""],
+]);
 
 /**
  * `<link rel="alternate">` to a doc set's `llms.txt`, the index an agent
@@ -50,6 +92,7 @@ export class AppRouter {
   sitemap = $sitemap({
     hostname: this.env.PUBLIC_URL,
     urls: ["/llms.txt", "/bay/llms.txt", "/lore/llms.txt"],
+    lastmod: (path) => LAST_MODIFIED.get(path) || undefined,
   });
 
   head = $head(() => {
@@ -128,6 +171,7 @@ export class AppRouter {
     head: () => ({
       title: "Write, manage, and host your apps.",
       description: siteCopy.meta.ecosystemDescription,
+      script: [siteStructuredData(this.env.PUBLIC_URL)],
     }),
   });
 
@@ -137,11 +181,14 @@ export class AppRouter {
     label: "Framework",
     static: true,
     head: () => ({
-      title:
-        "Framework | A full-stack TypeScript framework. One schema, everywhere.",
-      description:
-        "Alepha Framework is a full-stack TypeScript framework: server, ORM, auth, queues, and React SSR for Node, Bun, and Edge. One schema, everywhere.",
+      // Under 60 characters before the site's name: a longer one is cut
+      // in a result, and this sentence is what people search the framework by.
+      title: "A full-stack TypeScript framework. One schema, everywhere.",
+      description: FRAMEWORK_DESCRIPTION,
       link: [llmsLink("")],
+      script: [
+        frameworkStructuredData(this.env.PUBLIC_URL, FRAMEWORK_DESCRIPTION),
+      ],
     }),
   });
 
@@ -185,6 +232,7 @@ export class AppRouter {
     head: () => ({
       title: siteCopy.meta.blogTitle,
       description: siteCopy.meta.blogDescription,
+      link: [FEED],
     }),
   });
 
@@ -211,10 +259,32 @@ export class AppRouter {
     },
     head: ({ slug }) => {
       const article = getBlogArticle(slug);
+      if (!article) {
+        return { title: siteCopy.meta.blogTitle };
+      }
+      const social = article.social;
       return {
-        title: article?.title ?? siteCopy.meta.blogTitle,
-        description: article?.excerpt ?? siteCopy.meta.blogDescription,
+        title: article.title,
+        description: article.excerpt,
         type: "article",
+        // The post's own picture, with its own size: the site's size beside
+        // another picture would have a card crop it wrong.
+        ...(social
+          ? {
+              image: `${this.env.PUBLIC_URL}${social.src}`,
+              imageWidth: social.width,
+              imageHeight: social.height,
+              imageAlt: social.alt,
+            }
+          : {}),
+        link: [FEED],
+        meta: [
+          { property: "article:published_time", content: article.date },
+          { property: "article:modified_time", content: article.date },
+          { property: "article:author", content: article.author.name },
+          { property: "article:section", content: article.tag },
+        ],
+        script: [articleStructuredData(this.env.PUBLIC_URL, article)],
       };
     },
   });
@@ -319,20 +389,7 @@ export class AppRouter {
     throw new NotFoundError("Document not found");
   }
 
-  protected docHead(args: {
-    product: DocProduct;
-    slug: string;
-    name: string;
-    description?: string;
-    keywords?: string[];
-  }): Head {
-    const title = args.slug.startsWith("packages")
-      ? args.slug
-          .replace("packages-alepha-", "")
-          .replaceAll("-", "/")
-          .replace("/core", "")
-      : args.name;
-
+  protected docHead(args: SeoDoc & { keywords?: string[] }): Head {
     const keywords = args.keywords ? args.keywords.join(",") : undefined;
 
     const link: HeadLink[] = [
@@ -343,9 +400,10 @@ export class AppRouter {
     }
 
     return {
-      title,
-      description: args.description || undefined,
+      title: docTitle(args),
+      description: docDescription(args),
       link,
+      script: [docStructuredData(this.env.PUBLIC_URL, args, docsHref(args))],
       meta: keywords
         ? [
             {

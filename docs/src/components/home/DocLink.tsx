@@ -1,6 +1,8 @@
 import { Link } from "alepha/react/router";
 import type { ReactNode } from "react";
 
+import { docsHref } from "../../config/docs.ts";
+
 export interface DocLinkProps {
   /**
    * Docs slug without the `/docs/` prefix, e.g. `packages-alepha-api-users`.
@@ -16,7 +18,7 @@ export interface DocLinkProps {
  */
 const DocLink = (props: DocLinkProps) => {
   return (
-    <Link href={`/docs/${props.to}`} className="doc-link">
+    <Link href={docsHref({ product: "", slug: props.to })} className="doc-link">
       {props.children}
     </Link>
   );
