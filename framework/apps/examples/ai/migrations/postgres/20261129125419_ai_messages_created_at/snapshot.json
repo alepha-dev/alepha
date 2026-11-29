@@ -1,0 +1,55 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1a7ac508-3d43-4a38-b8fe-3e0d792fc45c",
+  "prevIds": ["2b37f5d6-bfde-433d-9d29-2b50318791f1"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ai_messages",
+        "ai_messages_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.ai_messages_created_at_idx",
+        "n|idx|public.ai_messages_created_at_idx",
+        "e|idx|public.ai_messages_created_at_idx",
+        "n|rel|public.ai_messages_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ai_messages",
+        "n|sch|public",
+        "n|col|public.ai_messages.created_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_messages",
+        "name": "ai_messages_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

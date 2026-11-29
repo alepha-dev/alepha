@@ -39,7 +39,11 @@ const measure = async (page: import("@playwright/test").Page) =>
         const style = getComputedStyle(e);
         return (
           (style.overflowY === "auto" || style.overflowY === "scroll") &&
-          e.scrollHeight - e.clientHeight > 1
+          e.scrollHeight - e.clientHeight > 1 &&
+          // The sidebar scrolls its own entries once they outgrow the
+          // viewport, as the admin's do at 720px since System > AI usage:
+          // that pane is meant to scroll, and it never moves the page.
+          e.getAttribute("data-slot") !== "sidebar-content"
         );
       })
       .map((el) => ({

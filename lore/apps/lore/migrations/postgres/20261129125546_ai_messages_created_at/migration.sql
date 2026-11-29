@@ -1,0 +1,1 @@
+CREATE INDEX "ai_messages_created_at_idx" ON "ai_messages" ("created_at");

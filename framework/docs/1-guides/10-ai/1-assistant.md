@@ -269,8 +269,9 @@ input. Every tool still runs its own gate.
 | `POST /api/ai/conversations/:id/resume` | `$sse`    | the answer to a pause: `{ callId, decision }` or `{ callId, result }` |
 | `GET /api/ai/conversations`             | `$action` | the caller's conversations, most recent first                         |
 | `GET /api/ai/conversations/:id`         | `$action` | one conversation with its messages                                    |
+| `GET /api/admin/ai/usage`               | `$action` | a month's tokens per user, per model and per day (`admin:ai:read`)    |
 
-Every endpoint is `$secure()` and scoped to the caller: another user's conversation is a 404,
+Every endpoint is `$secure()`, and all but the admin one are scoped to the caller: another user's conversation is a 404,
 never a 403. On the streams, every refusal happens before the stream opens, so it is the
 response's status: 401 signed out, 404 not yours, 409 not waiting on that call, 429 over the turn
 rate or the token budget (`AiBudgetExceededError`). Each message is stored as it completes,
@@ -302,6 +303,8 @@ Runtime settings, editable by an operator without a redeploy (`alepha/api/parame
 | `budgetWindowHours` | 24      | the budget window, sliding, in hours                                         |
 | `turnsPerMinute`    | 20      | turns one user may start per minute (`$rateLimit`)                           |
 | `retentionDays`     | unset   | days a conversation is kept after its last activity; unset is keep           |
+| `prices`            | unset   | per model, the price of a million input, cached input and output tokens      |
+| `currency`          | USD     | the ISO 4217 code of those prices                                            |
 
 A saved `model` changes the model without a redeploy. A turn the server gives its own model (a
 persona's `model` in `AiChatService.chat`'s overrides) keeps it. Unset, a turn runs on the `$ai`'s
@@ -317,6 +320,19 @@ overrides are the server's: no request body carries them, and a resume is given 
 The budget is checked before a turn from the stored token counts, and the turn is handed what is
 left as its `tokenBudget`, so it wraps up with an answer and overshoots by one model call at most. Retention is a daily `$job` that reads the parameter at every tick. Page data and tool
 results live in the messages, so retention is a privacy setting as much as a storage one.
+
+### Usage: who spent what
+
+`GET /api/admin/ai/usage?month=YYYY-MM` sums the assistant rows of one calendar month (UTC, the
+current one by default): tokens in, cached and out, model calls, conversations and users, per
+user, per model and per day. It needs `admin:ai:read`, and the `@alepha/ui` admin shows it as
+System > AI usage, an entry that hides itself in an app without `alepha/api/ai`.
+
+The spend is an estimate from `prices`, never a bill. A cache read is a part of the input, charged
+at `cachedInput` (the input price when unset). A model without a price shows its tokens alone,
+and any total that includes one carries no spend rather than a partial sum. The report reads
+`ai_messages` through its `createdAt` index, four grouped queries a month whatever the number of
+users.
 
 ## The client side: `@alepha/ui/ai`
 
