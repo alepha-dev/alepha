@@ -100,6 +100,11 @@ class FakeLinkProvider extends LinkProvider {
   epics: string[] = [];
   attached: number[] = [];
   /**
+   * Every quest `readyQuest` marked ready. Quest 3 is refused, the way the
+   * server refuses one in a published release or deleted meanwhile.
+   */
+  readied: number[] = [];
+  /**
    * The state `getJob` answers for an agent's job (#Q4410), set before a
    * mount.
    */
@@ -185,6 +190,14 @@ class FakeLinkProvider extends LinkProvider {
         attachQuest: action(async (config: { body: { questId: number } }) => {
           this.attached.push(config.body.questId);
           return { id: 99, number: 12 };
+        }),
+        readyQuest: action(async (config: { params: { id: number } }) => {
+          if (config.params.id === 3) {
+            throw new Error("Cannot mark quest ready (spec)");
+          }
+          this.readied.push(config.params.id);
+          const quest = this.quests.find((q) => q.id === config.params.id);
+          return { ...quest, draftAt: undefined };
         }),
         deleteQuest: action(async () => {
           this.deletes += 1;
@@ -466,10 +479,10 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     await waitFor(() => expect(shelved()).not.toBeNull());
     expect(unshelved()).not.toBeNull();
     // The third action does not depend on the selection.
-    expect(screen.getByRole("button", { name: /Add to release/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Release" })).toBeTruthy();
   });
 
-  describe("Assign and Create epic (#Q3714)", () => {
+  describe("Assign and Epic (#Q3714)", () => {
     const assignedQuest = (id: number, title: string) => ({
       ...questOf(id, title),
       acceptedBy: "00000000-0000-4000-8000-0000000000bb",
@@ -488,10 +501,9 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       await waitFor(() => expect(assign()).toBeNull());
     });
 
-    it("offers Create epic only while no selected quest is in an epic", async () => {
+    it("offers Epic only while no selected quest is in an epic", async () => {
       await mount([questOf(1, "Loose"), questOf(2, "Filed", false, 42)]);
-      const create = () =>
-        screen.queryByRole("button", { name: "Create epic" });
+      const create = () => screen.queryByRole("button", { name: "Epic" });
 
       selectRow(1);
       await waitFor(() => expect(create()).not.toBeNull());
@@ -525,9 +537,7 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       const { links } = await mount([questOf(1, "One"), questOf(2, "Two")]);
       selectRow(1);
       selectRow(2);
-      fireEvent.click(
-        await screen.findByRole("button", { name: "Create epic" }),
-      );
+      fireEvent.click(await screen.findByRole("button", { name: "Epic" }));
       const dialog = await waitFor(() => {
         const found = document.querySelector<HTMLElement>(
           "[role=dialog],[role=alertdialog]",
@@ -623,6 +633,75 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(dot.getAttribute("data-slot")).toBe("tooltip-trigger");
       expect(dot.hasAttribute("title")).toBe(false);
       expect(view.getByRole("img", { name: "To do" })).toBe(dot);
+    });
+
+    const draftOf = (
+      id: number,
+      title: string,
+      epicId?: number,
+      shelved = false,
+    ) =>
+      ({
+        ...questOf(id, title, shelved, epicId),
+        draftAt: "2026-09-02T10:00:00.000Z",
+        metadata: { ...questOf(id, title).metadata, status: "draft" },
+      }) as QuestResource;
+    const markReady = () =>
+      screen.queryByRole("button", { name: /^Mark as ready/ });
+
+    it("offers Mark as ready only while every selected quest is a draft (#Q4592)", async () => {
+      await mount([draftOf(1, "Sketch"), questOf(2, "Ready")]);
+
+      selectRow(1);
+      await waitFor(() => expect(markReady()).not.toBeNull());
+      selectRow(2);
+      await waitFor(() => expect(markReady()).toBeNull());
+    });
+
+    it("does not offer Mark as ready on drafts their epic holds alone (#Q4592)", async () => {
+      await mount([draftOf(1, "Epic draft", 42), draftOf(2, "Other", 42)]);
+
+      selectRow(1);
+      selectRow(2);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: /^Shelve/ }),
+        ).not.toBeNull(),
+      );
+      expect(markReady()).toBeNull();
+    });
+
+    it("does not offer Mark as ready on a shelved draft, which the server refuses (#Q4592)", async () => {
+      await mount([draftOf(1, "Set aside", undefined, true)]);
+
+      selectRow(1);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Unshelve" }),
+        ).not.toBeNull(),
+      );
+      expect(markReady()).toBeNull();
+    });
+
+    it("marks the loose drafts ready, skips the epic's and the shelved, and counts a refusal (#Q4592)", async () => {
+      const { links } = await mount([
+        draftOf(1, "One"),
+        draftOf(2, "Two", 42),
+        draftOf(3, "Three"),
+        draftOf(4, "Four"),
+        draftOf(5, "Five", undefined, true),
+      ]);
+      for (const id of [1, 2, 3, 4, 5]) selectRow(id);
+      fireEvent.click(await waitFor(() => markReady()!));
+
+      await waitFor(() =>
+        expect([...links.readied].sort((a, b) => a - b)).toEqual([1, 4]),
+      );
+      expect(
+        await screen.findByText(
+          "1 could not be updated. 2 marked ready. 2 skipped: their epic decides, or they are shelved.",
+        ),
+      ).toBeTruthy();
     });
 
     it("offers Assign only while no selected quest is a draft", async () => {

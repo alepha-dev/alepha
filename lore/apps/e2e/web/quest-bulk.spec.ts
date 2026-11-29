@@ -81,7 +81,7 @@ test.describe("Quests, bulk actions", () => {
             response.url().includes("/api/updateQuestById")) &&
           response.ok(),
       );
-      await page.getByRole("button", { name: /Add to release/ }).click();
+      await page.getByRole("button", { name: "Release", exact: true }).click();
       await page.getByRole("menuitem", { name: "0.1.0" }).click();
       await written;
     });

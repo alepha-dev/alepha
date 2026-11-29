@@ -183,10 +183,23 @@ class Routes {
 }
 
 /**
+ * The bulk bar's Release menu. Its label is the Release column's header
+ * too (#Q4592), so it is told apart as the one that opens a menu.
+ */
+const bulkRelease = (): HTMLElement => {
+  const found = screen
+    .getAllByRole("button", { name: "Release" })
+    .find((button) => button.getAttribute("aria-haspopup"));
+  if (!found) throw new Error("no bulk Release menu");
+  return found;
+};
+
+/**
  * The status filter takes several statuses (feedback #2069): everything
  * not started yet, say, used to be impossible with one value at a time. An
  * empty selection still means every status.
  */
+
 describe("ProjectEpics - the status filter", () => {
   let alepha: Alepha | undefined;
 
@@ -610,7 +623,7 @@ describe("ProjectEpics - the status filter", () => {
    *
    * Two decisions are pinned here rather than left to the reader, because
    * the same page carries the opposite rule fifty lines away in the bulk
-   * `Add to release` menu, and copying the wrong one is silent.
+   * `Release` menu, and copying the wrong one is silent.
    */
   describe("the release filter", () => {
     // `currentReleasesAtom` is schema-validated, so a release here is the
@@ -715,7 +728,7 @@ describe("ProjectEpics - the status filter", () => {
      * filter reads history, and "what went into 0.28.0" is a question the
      * table has to be able to answer after 0.28.0 has shipped.
      */
-    it("offers a published release, which the Add to release menu does not", async () => {
+    it("offers a published release, which the Release menu does not", async () => {
       await mount(RELEASES, EPICS);
 
       await openFilter();
@@ -796,9 +809,7 @@ describe("ProjectEpics - the status filter", () => {
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: "Delete" })).not.toBeNull(),
       );
-      expect(
-        screen.getByRole("button", { name: /Add to release/ }),
-      ).toBeTruthy();
+      expect(bulkRelease()).toBeTruthy();
     });
 
     /**
@@ -870,7 +881,7 @@ describe("ProjectEpics - the status filter", () => {
       });
     });
 
-    it("leaves a published release out of the Add to release menu", async () => {
+    it("leaves a published release out of the Release menu", async () => {
       await mount([
         aRelease(7, "0.28.0", "2026-09-03T13:47:42.849Z"),
         aRelease(8, "0.29.0"),
@@ -878,9 +889,7 @@ describe("ProjectEpics - the status filter", () => {
 
       selectRow("#E1 - Draft epic");
 
-      fireEvent.click(
-        await screen.findByRole("button", { name: /Add to release/ }),
-      );
+      fireEvent.click(await waitFor(() => bulkRelease()));
 
       const items = await waitFor(() => {
         const found = document.querySelectorAll('[role="menuitem"]');
@@ -1311,11 +1320,7 @@ describe("ProjectEpics - the status filter", () => {
         await mount([], withShelved());
 
         selectRow("#E4 - Completed epic");
-        await waitFor(() =>
-          expect(
-            screen.getByRole("button", { name: /Add to release/ }),
-          ).toBeTruthy(),
-        );
+        await waitFor(() => expect(bulkRelease()).toBeTruthy());
         expect(screen.queryByRole("button", { name: "Shelve" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Unshelve" })).toBeNull();
 
@@ -1396,11 +1401,7 @@ describe("ProjectEpics - the status filter", () => {
 
       selectRow("#E3 - Started epic");
 
-      await waitFor(() =>
-        expect(
-          screen.getByRole("button", { name: /Add to release/ }),
-        ).toBeTruthy(),
-      );
+      await waitFor(() => expect(bulkRelease()).toBeTruthy());
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
     });
   });

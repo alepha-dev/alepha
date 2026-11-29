@@ -638,7 +638,7 @@ const ProjectEpics = () => {
   /**
    * Every release, published included, led by a sentinel.
    *
-   * ⚠️ Read this beside the bulk `Add to release` menu below, which filters
+   * ⚠️ Read this beside the bulk `Release` menu below, which filters
    * the SAME list the opposite way. The two rules are genuinely opposite and
    * that is why this list is built here rather than shared:
    *

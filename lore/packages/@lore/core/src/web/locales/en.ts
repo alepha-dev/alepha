@@ -739,14 +739,14 @@ export default {
   "board.bulk.unshelve": "Unshelve",
   "board.bulk.assign": "Assign",
   "board.bulk.assigned": "$1 assigned to $2.",
-  "board.bulk.epic": "Create epic",
+  "board.bulk.epic": "Epic",
   "board.bulk.epic.title": "Create an epic for $1 quests",
   "board.bulk.epic.description":
     "The epic starts as a draft, and the selected quests are filed under it.",
   "board.bulk.epic.label": "Title",
   "board.bulk.epic.invalid": "Between 3 and 80 characters.",
   "board.bulk.epic.created": "Epic E$1 created as a draft, with $2 quests.",
-  "board.bulk.release": "Add to release",
+  "board.bulk.release": "Release",
   "board.bulk.delete": "Delete",
   "board.bulk.delete.title": "Delete $1 quests?",
   "board.bulk.delete.confirm": "Delete $1 quests",
@@ -758,6 +758,10 @@ export default {
   "board.bulk.shelve.skipped": "$1 skipped: completed or shelved already.",
   "board.bulk.unshelve.none": "None of the selected quests is shelved.",
   "board.bulk.unshelve.skipped": "$1 skipped: not shelved.",
+  "board.bulk.ready": "Mark as ready",
+  "board.bulk.readied": "$1 marked ready.",
+  "board.bulk.ready.skipped":
+    "$1 skipped: their epic decides, or they are shelved.",
 
   "project.menu.create-quest": "New quest",
   "project.menu.create-app": "New app",
