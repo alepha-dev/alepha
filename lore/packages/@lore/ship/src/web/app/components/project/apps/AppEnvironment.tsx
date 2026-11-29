@@ -125,7 +125,8 @@ const AppEnvironment = () => {
           chromeClassName="bg-card"
           rowActionsDisplay="inline"
           rowActions={(row) =>
-            canDeploy
+            // A managed row is written by the control that owns it (#Q4596).
+            canDeploy && !row.managed
               ? [
                   {
                     icon: Pencil,
@@ -215,7 +216,14 @@ const AppEnvironment = () => {
               label: tr("app.environment.key"),
               sortable: true,
               cell: (row) => (
-                <span className="font-mono text-sm">{row.key}</span>
+                <span className="inline-flex items-center gap-2">
+                  <span className="font-mono text-sm">{row.key}</span>
+                  {row.managed ? (
+                    <Badge variant="tint">
+                      {tr("app.environment.managed")}
+                    </Badge>
+                  ) : null}
+                </span>
               ),
             },
             value: {

@@ -2583,6 +2583,7 @@ export default {
   "app.environment.error": "Could not read this copy's environment.",
   "app.environment.empty":
     "Nothing set yet. This copy deploys fine with no variables.",
+  "app.environment.managed": "Managed by Lore",
   "app.environment.encrypted": "Value encrypted",
   "app.environment.setByMachine": "set by the machine",
   "app.environment.masked": "starts with $1",
@@ -2775,6 +2776,23 @@ export default {
     "The hosts this copy answers on, comma-separated, the first one canonical. Applied by its next deploy. Empty leaves them to the machine.",
   "app.settings.domains.save": "Save",
   "app.settings.domains.saved": "Domains saved: deploy to apply them",
+  "app.settings.personas.title": "Persona sign-in",
+  "app.settings.personas.description":
+    "Who may sign in as this copy's personas, with no password: Lore's agents, Open as and the Playwright fixture through a short-lived ticket, or anyone from a card on the login page.",
+  "app.settings.personas.label": "Access",
+  "app.settings.personas.nextDeploy":
+    "Takes effect at the next deploy: the key and the mode travel with the copy's environment.",
+  "app.settings.personas.mode.off": "Off",
+  "app.settings.personas.mode.agents": "Agents only",
+  "app.settings.personas.mode.public": "Public demo",
+  "app.settings.personas.unprotected":
+    "This copy is not protected: anyone reaching its login page can sign in as any of its personas.",
+  "app.settings.personas.protect": "Protect the app",
+  "app.settings.personas.confirm.title":
+    "Turn on persona sign-in in production?",
+  "app.settings.personas.confirm.description":
+    "$1 is a production copy. Anyone holding a ticket, or reaching its login page in public demo mode, signs in as its personas with no password.",
+  "app.settings.personas.confirm.action": "Turn it on",
   "app.settings.host.title": "Host",
   "app.settings.host.description":
     "Where this copy deploys to. Selecting one is a fact about the copy; deploying through it arrives later.",

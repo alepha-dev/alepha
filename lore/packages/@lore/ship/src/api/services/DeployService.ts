@@ -13,6 +13,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 import { type Artifact, artifacts } from "../entities/artifacts.ts";
 import { type Deployment, deployments } from "../entities/deployments.ts";
+import { AppPersonaModeService } from "./AppPersonaModeService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { AppService } from "./AppService.ts";
 import { ArtifactService } from "./ArtifactService.ts";
@@ -193,6 +194,8 @@ export class DeployService {
       ...ArtifactService.commitOf(artifact),
       status: "queued",
       createdBy: input.createdBy,
+      // What the secret set carries for persona sign-in (#Q4596).
+      personaMode: AppPersonaModeService.modeOf(instance),
     });
   }
 
@@ -249,6 +252,7 @@ export class DeployService {
       ...ArtifactService.commitOf(artifact),
       status: "queued",
       commandId: command.id,
+      personaMode: AppPersonaModeService.modeOf(instance),
       createdBy: input.createdBy,
       log: [
         {

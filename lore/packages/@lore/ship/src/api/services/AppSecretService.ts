@@ -15,6 +15,7 @@ import { type AppSecret, appSecrets } from "../entities/appSecrets.ts";
 import { artifacts } from "../entities/artifacts.ts";
 import { deployments } from "../entities/deployments.ts";
 import type { DeclaredEnvKey } from "../schemas/declaredEnvKeySchema.ts";
+import { LORE_MANAGED_SECRET_KEYS } from "../schemas/loreManagedSecretKeys.ts";
 
 /**
  * The one write path for a deployed copy's environment, and the only place
@@ -181,6 +182,7 @@ export class AppSecretService {
           (key) => key !== AppSecretService.DATABASE_URL_KEY,
         ),
         ...(bay ? BAY_OWNED_SECRET_KEYS : []),
+        ...LORE_MANAGED_SECRET_KEYS.keys(),
       ]),
     ].sort();
   }
@@ -245,7 +247,93 @@ export class AppSecretService {
      */
     keyPath?: string;
   }): Promise<AppSecret> {
-    const key = this.assertKey(input.key, input.keyPath);
+    return await this.write(input, false);
+  }
+
+  /**
+   * Whether Lore writes this name itself ({@link LORE_MANAGED_SECRET_KEYS}).
+   */
+  public static managed(key: string): boolean {
+    return LORE_MANAGED_SECRET_KEYS.has(key.trim().toUpperCase());
+  }
+
+  /**
+   * Set one of the names Lore manages (#Q4596): the persona mode, its key and
+   * snapshot, the site gate's credential.
+   *
+   * ⚠️ **The protected path, reachable from no controller.** It skips the one
+   * refusal {@link set} makes for these names and nothing else: the value cap,
+   * the key count and Bay's deliverability still apply. Its callers are the
+   * services that own each name, never a request body.
+   *
+   * `readable` keeps a readable copy, for a value that is not a secret and
+   * that the copy's page shows (`LORE_PERSONA_MODE`, `SITE_GATE_USERNAME`).
+   */
+  public async setManaged(input: {
+    instanceId: string;
+    key: string;
+    value: string;
+    readable?: boolean;
+    updatedBy?: string;
+  }): Promise<AppSecret> {
+    if (!AppSecretService.managed(input.key)) {
+      throw new BadRequestError(`${input.key} is not a name Lore manages.`);
+    }
+    return await this.write(
+      {
+        instanceId: input.instanceId,
+        key: input.key,
+        value: input.value,
+        updatedBy: input.updatedBy,
+        variables: new Set(input.readable ? [input.key.toUpperCase()] : []),
+      },
+      true,
+    );
+  }
+
+  /**
+   * Remove one of the names Lore manages. Answers whether there was one.
+   */
+  public async removeManaged(
+    instanceId: string,
+    key: string,
+  ): Promise<boolean> {
+    if (!AppSecretService.managed(key)) {
+      throw new BadRequestError(`${key} is not a name Lore manages.`);
+    }
+    return await this.remove(instanceId, key);
+  }
+
+  /**
+   * A managed row's readable value, for the copy's own page: only for a row
+   * written `readable`, `undefined` otherwise. Never decrypts.
+   */
+  public async readableManaged(
+    instanceId: string,
+    key: string,
+  ): Promise<string | undefined> {
+    const row = await this.find(instanceId, key.trim().toUpperCase());
+    return row?.value ?? undefined;
+  }
+
+  /**
+   * The write {@link set} and {@link setManaged} share; `managed` is what
+   * lets a managed name past {@link assertKey}.
+   */
+  protected async write(
+    input: {
+      instanceId: string;
+      key: string;
+      value: string;
+      updatedBy?: string;
+      variables?: ReadonlySet<string>;
+      keyPath?: string;
+    },
+    managed: boolean,
+  ): Promise<AppSecret> {
+    const key = managed
+      ? input.key.trim().toUpperCase()
+      : this.assertKey(input.key, input.keyPath);
     await this.assertDeliverable(input.instanceId, key);
     this.assertValue(key, input.value);
     await this.assertDatabaseUnshared(input.instanceId, key, input.value);
@@ -628,6 +716,12 @@ export class AppSecretService {
     // the name outright.
     if (key === AppSecretService.DATABASE_URL_KEY) {
       return key;
+    }
+    const owner = LORE_MANAGED_SECRET_KEYS.get(key);
+    if (owner) {
+      throw refuse(
+        `${key} is managed by Lore: it is set from the copy's ${owner} setting, on its Settings tab (or \`lore apps update\`, \`app_instance_update\`), and a value typed here would be overwritten by it.`,
+      );
     }
     if (AppSecretService.reserved(key)) {
       throw refuse(
