@@ -83,6 +83,16 @@ export class DeployService {
      * "do what the build declares"**.
      */
     sigil?: boolean;
+    /**
+     * Deploy this stored build of the tag and no other (#Q4615, #Q4603): a
+     * redeploy of what the copy runs, even if the tag has moved since.
+     */
+    artifactId?: string;
+    /**
+     * Why Lore queued it itself, written first on the deployment's log
+     * ("protection changed", "personas updated").
+     */
+    reason?: string;
   }): Promise<Deployment> {
     const instance = await this.instances.findOne({
       where: {
@@ -128,7 +138,11 @@ export class DeployService {
         tag: { eq: input.tag },
       },
     });
-    const deployable = variants.filter((it) => it.format === "archive");
+    const deployable = variants.filter(
+      (it) =>
+        it.format === "archive" &&
+        (!input.artifactId || it.id === input.artifactId),
+    );
     const images = variants.filter((it) => it.format === "image");
 
     if (!deployable.length && images.length) {
@@ -213,6 +227,64 @@ export class DeployService {
       createdBy: input.createdBy,
       // What the secret set carries for persona sign-in (#Q4596).
       personaMode: AppPersonaModeService.modeOf(instance),
+      ...(input.reason
+        ? {
+            log: [
+              {
+                at: new Date(this.dateTime.nowMillis()).toISOString(),
+                text: input.reason,
+              },
+            ],
+          }
+        : {}),
+    });
+  }
+
+  /**
+   * Deploy again the build the copy runs (#Q4615, #Q4603): an ordinary
+   * deploy, through the gate and the queue like any other, of the artifact
+   * of its latest succeeded deployment, so the secret set is opened again
+   * (a new site gate credential, a new persona snapshot) on Cloudflare and on
+   * a Bay alike. Not the version rollback, which keeps the old bindings.
+   *
+   * Refused, saying why, for a copy that never deployed or whose build is no
+   * longer stored.
+   */
+  public async redeploy(input: {
+    projectId: number;
+    instanceId: string;
+    reason: string;
+    createdBy?: string;
+  }): Promise<Deployment> {
+    const [last] = await this.rows.findMany({
+      where: {
+        instanceId: { eq: input.instanceId },
+        projectId: { eq: input.projectId },
+        status: { eq: "succeeded" },
+      },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit: 1,
+    });
+    if (!last) {
+      throw new BadRequestError(
+        "This copy has never deployed: the change takes effect at its first deploy.",
+      );
+    }
+    const artifact = last.artifactId
+      ? await this.artifacts.findById(last.artifactId)
+      : undefined;
+    if (!artifact || artifact.sha256 !== last.sha256) {
+      throw new BadRequestError(
+        `The build this copy runs (${last.app} ${last.tag}) is no longer stored, so it cannot be deployed again as it is. Deploy a tag from the Deploy tab instead.`,
+      );
+    }
+    return await this.queue({
+      projectId: input.projectId,
+      instanceId: input.instanceId,
+      tag: artifact.tag,
+      artifactId: artifact.id,
+      reason: input.reason,
+      createdBy: input.createdBy,
     });
   }
 
@@ -232,7 +304,7 @@ export class DeployService {
     instance: AppInstance,
     host: Host,
     artifact: Artifact,
-    input: { projectId: number; createdBy?: string },
+    input: { projectId: number; createdBy?: string; reason?: string },
   ): Promise<Deployment> {
     const { fileId, size } = artifact;
     if (!fileId || size === undefined) {
@@ -272,6 +344,14 @@ export class DeployService {
       personaMode: AppPersonaModeService.modeOf(instance),
       createdBy: input.createdBy,
       log: [
+        ...(input.reason
+          ? [
+              {
+                at: new Date(this.dateTime.nowMillis()).toISOString(),
+                text: input.reason,
+              },
+            ]
+          : []),
         {
           at: new Date(this.dateTime.nowMillis()).toISOString(),
           text: `Queued on ${host.slug}`,

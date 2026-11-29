@@ -8,6 +8,7 @@ import {
   type Host,
   hosts,
   hostCommandResourceSchema,
+  projects,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
@@ -25,6 +26,7 @@ import {
 } from "../schemas/appInstanceResourceSchema.ts";
 import { personaModeSchema } from "../schemas/personaModeSchema.ts";
 import { AppPersonaModeService } from "../services/AppPersonaModeService.ts";
+import { AppProtectionService } from "../services/AppProtectionService.ts";
 import { AppService } from "../services/AppService.ts";
 import { ArtifactService } from "../services/ArtifactService.ts";
 import { BayRemovalService } from "../services/BayRemovalService.ts";
@@ -32,6 +34,7 @@ import {
   type DeployedBuild,
   DeployedBuildService,
 } from "../services/DeployedBuildService.ts";
+import { DeployService } from "../services/DeployService.ts";
 import { LiveQuestService } from "../services/LiveQuestService.ts";
 import { TeardownService } from "../services/TeardownService.ts";
 import { UptimeMonitorOwners } from "../services/UptimeMonitorOwners.ts";
@@ -67,6 +70,9 @@ export class AppController {
   protected stacks = $repository(stacks);
   protected secretRows = $repository(appSecrets);
   protected personaModes = $inject(AppPersonaModeService);
+  protected protection = $inject(AppProtectionService);
+  protected deploys = $inject(DeployService);
+  protected projectRows = $repository(projects);
   protected security = $inject(ProjectSecurityService);
   protected service = $inject(AppService);
   protected builds = $inject(DeployedBuildService);
@@ -359,6 +365,179 @@ export class AppController {
       });
 
       return this.toResource(instance);
+    },
+  });
+
+  /**
+   * Protect the app (#Q4615): turn the copy's site gate on, or change its
+   * credential. An empty password is generated; a typed one is at least 12
+   * characters. Answers the credential once. Takes effect at the next
+   * deploy (`redeployApp`).
+   */
+  protectApp = $action({
+    use: [
+      $ownsProject({
+        requires: "app:manage",
+        param: "projectId",
+        capability: { key: "ship", action: "protect an app copy" },
+      }),
+    ],
+    method: "PUT",
+    path: "/projects/:projectId/apps/:app/:env/protection",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        app: appNameSchema,
+        env: appNameSchema,
+      }),
+      body: z.object({
+        username: z.string().max(64).optional(),
+        password: z.string().max(200).optional(),
+      }),
+      response: z.object({
+        username: z.string(),
+        password: z.string(),
+        generated: z.boolean(),
+      }),
+    },
+    handler: async ({ params, body, user }) => {
+      const instance = await this.service.load(
+        params.projectId,
+        params.app,
+        params.env,
+      );
+      const project = await this.projectRows.findById(params.projectId);
+      const credential = await this.protection.protect(instance, {
+        username: body.username,
+        password: body.password,
+        projectSlug: project?.slug || `project-${params.projectId}`,
+        updatedBy: user?.id,
+      });
+      await this.audits.app.logSuccess("update", {
+        ...this.audits.actor(user),
+        ...this.audits.scope(params.projectId),
+        resourceType: "app",
+        resourceId: instance.id,
+        description: `${instance.app}/${instance.env}: protected`,
+      });
+      return credential;
+    },
+  });
+
+  /**
+   * Turn the copy's site gate off: both rows go, at the next deploy.
+   */
+  unprotectApp = $action({
+    use: [
+      $ownsProject({
+        requires: "app:manage",
+        param: "projectId",
+        capability: { key: "ship", action: "protect an app copy" },
+      }),
+    ],
+    method: "DELETE",
+    path: "/projects/:projectId/apps/:app/:env/protection",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        app: appNameSchema,
+        env: appNameSchema,
+      }),
+      response: okSchema,
+    },
+    handler: async ({ params, user }) => {
+      const instance = await this.service.load(
+        params.projectId,
+        params.app,
+        params.env,
+      );
+      await this.protection.unprotect(instance);
+      await this.audits.app.logSuccess("update", {
+        ...this.audits.actor(user),
+        ...this.audits.scope(params.projectId),
+        resourceType: "app",
+        resourceId: instance.id,
+        description: `${instance.app}/${instance.env}: unprotected`,
+      });
+      return { ok: true };
+    },
+  });
+
+  /**
+   * The copy's site gate credential, opened, under `app:manage`: what a
+   * script sends as `x-site-gate: <username>:<password>`.
+   */
+  getAppProtection = $action({
+    use: [
+      $ownsProject({
+        requires: "app:manage",
+        param: "projectId",
+      }),
+    ],
+    method: "GET",
+    path: "/projects/:projectId/apps/:app/:env/protection",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        app: appNameSchema,
+        env: appNameSchema,
+      }),
+      response: z.object({
+        protected: z.boolean(),
+        username: z.string().optional(),
+        password: z.string().optional(),
+      }),
+    },
+    handler: async ({ params, reply }) => {
+      reply.setHeader("cache-control", "no-store");
+      const instance = await this.service.load(
+        params.projectId,
+        params.app,
+        params.env,
+      );
+      const credential = await this.protection.reveal(instance);
+      return credential
+        ? { protected: true, ...credential }
+        : { protected: false };
+    },
+  });
+
+  /**
+   * Deploy again the build the copy runs, so a change to its environment
+   * (protection, persona mode, personas) takes effect now (#Q4615, #Q4603).
+   */
+  redeployApp = $action({
+    use: [
+      $ownsProject({
+        requires: "deploy:manage",
+        param: "projectId",
+        capability: { key: "ship", option: "deploy", action: "redeploy" },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/apps/:app/:env/redeploy",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        app: appNameSchema,
+        env: appNameSchema,
+      }),
+      body: z.object({ reason: z.string().max(200).optional() }),
+      response: z.object({ deploymentId: z.uuid() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const instance = await this.service.load(
+        params.projectId,
+        params.app,
+        params.env,
+      );
+      const row = await this.deploys.redeploy({
+        projectId: params.projectId,
+        instanceId: instance.id,
+        reason: body.reason ?? "Redeployed from Lore",
+        createdBy: user?.id,
+      });
+      return { deploymentId: row.id };
     },
   });
 

@@ -2794,6 +2794,40 @@ export default {
   "app.settings.personas.confirm.description":
     "$1 est une copie de production. Quiconque détient un ticket, ou atteint sa page de connexion en mode démo publique, se connecte sous ses personas sans mot de passe.",
   "app.settings.personas.confirm.action": "L'activer",
+  "app.settings.protect.title": "Protéger l'app",
+  "app.settings.protect.description":
+    "Mettre toute la copie derrière un identifiant et un mot de passe (authentification HTTP basique), pour une préproduction ou une démo privée. Les agents de Lore et « Ouvrir en tant que » y accèdent encore par un ticket de persona, sans mot de passe.",
+  "app.settings.protect.label": "Protéger",
+  "app.settings.protect.help":
+    "Laissez le mot de passe vide et Lore en génère un, affiché une fois. Un mot de passe saisi fait au moins 12 caractères.",
+  "app.settings.protect.username": "Identifiant",
+  "app.settings.protect.password": "Mot de passe",
+  "app.settings.protect.passwordPlaceholder": "Généré si vide",
+  "app.settings.protect.action": "Protéger l'app",
+  "app.settings.protect.on": "Protégée",
+  "app.settings.protect.onAs":
+    "Les visiteurs se connectent en tant que $1. Un script envoie x-site-gate: <identifiant>:<mot de passe>.",
+  "app.settings.protect.reveal": "Afficher le mot de passe",
+  "app.settings.protect.regenerate": "Nouveau mot de passe",
+  "app.settings.protect.off.title": "Retirer la protection ?",
+  "app.settings.protect.off.description":
+    "Au prochain déploiement, quiconque atteint l'adresse de cette copie la voit sans mot de passe.",
+  "app.settings.protect.off.action": "Retirer la protection",
+  "app.settings.protect.saved":
+    "Protection enregistrée : elle prend effet au prochain déploiement",
+  "app.settings.protect.removed":
+    "Protection retirée : elle prend effet au prochain déploiement",
+  "app.settings.protect.reveal.title": "Identifiants du site",
+  "app.settings.protect.reveal.copy": "Copier",
+  "app.settings.protect.reveal.done": "Terminé",
+  "app.settings.protect.reveal.copied": "Copié",
+  "app.settings.protect.nextDeploy": "Prend effet au prochain déploiement",
+  "app.settings.protect.nextDeploy.help":
+    "Les identifiants voyagent avec l'environnement de la copie : un changement atteint l'app en marche quand elle est déployée à nouveau.",
+  "app.settings.protect.cloudflare":
+    "Sur Cloudflare, la protection couvre ce que sert le worker : les fichiers du dossier public du build (bundles, images et pages prérendues) restent publics.",
+  "app.settings.protect.redeploy": "Redéployer maintenant",
+  "app.settings.protect.redeployed": "Redéploiement mis en file",
   "app.settings.host.title": "Hôte",
   "app.settings.host.description":
     "Où cette copie est déployée. Le choisir est un fait à propos de la copie ; y déployer viendra plus tard.",
