@@ -30,7 +30,7 @@ export const AdminParametersTreeNodeView = (
   const { tr } = useI18n();
   const [open, setOpen] = useState(true);
   const isActive = node.isLeaf && props.selected === node.path;
-  const label = parameterLabel(tr, node.path);
+  const label = parameterLabel(tr, node.labelPath ?? node.path);
   const indent = props.depth * 12;
   const orphan = node.origin === "orphan";
 

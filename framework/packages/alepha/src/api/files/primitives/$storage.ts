@@ -15,6 +15,7 @@ import type { UserAccountToken } from "alepha/security";
 import type { FileEntity } from "../entities/files.ts";
 import type { FileQuery } from "../schemas/fileQuerySchema.ts";
 import { type FileScope, FileService } from "../services/FileService.ts";
+import { FileSettings } from "../services/FileSettings.ts";
 
 /**
  * Declares a named, constrained place to keep files.
@@ -89,6 +90,10 @@ export interface StoragePrimitiveOptions {
   /**
    * Maximum file size in **megabytes**. Larger uploads are rejected with
    * `FileTooLargeError`.
+   *
+   * The ceiling an operator may tighten at runtime, never raise: the
+   * `api.files` parameter lowers it per storage or app-wide (see
+   * `FileSettings`).
    *
    * @default 10
    */
@@ -232,15 +237,26 @@ export class StoragePrimitive extends Primitive<StoragePrimitiveOptions> {
 
   protected readonly fileService = $inject(FileService);
 
+  protected readonly settings = $inject(FileSettings);
+
   public get name(): string {
     return this.options.name ?? this.config.propertyKey;
   }
 
   /**
-   * The size ceiling for this storage, in megabytes, declared or default.
+   * The size ceiling for this storage, in megabytes: the declared or default
+   * size, lowered by the `api.files` parameter's override for it or its
+   * app-wide `maxFileSize`.
+   *
+   * Read from the parameter's cache: the upload path loads it first
+   * (`FileService.uploadFile`, and the transport's hook in
+   * `StorageMultipartCapProvider`).
    */
   public get maxSize(): number {
-    return this.options.maxSize ?? StoragePrimitive.DEFAULT_MAX_SIZE_MB;
+    return this.settings.maxSizeOf(
+      this.name,
+      this.options.maxSize ?? StoragePrimitive.DEFAULT_MAX_SIZE_MB,
+    );
   }
 
   /**

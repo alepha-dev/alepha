@@ -160,6 +160,26 @@ A bucket that declares no `maxSize` gets **10 MB**, the documented `$storage`
 default - the transport honours it rather than falling back to the 5 MB
 application-wide figure.
 
+An operator tightens those sizes without a redeploy, through the `api.files`
+parameter (System > Files on the admin Parameters page). `storages` lowers one
+bucket's `maxSize`, and `maxFileSize` caps every bucket. Both are in megabytes,
+both are optional, and neither ever raises a bucket past what its `$storage`
+declares: the transport grants that budget to a request before it is
+authenticated, so a bigger budget is a code change.
+
+```json
+{
+  "maxFileSize": 50,
+  "storages": [{ "name": "avatars", "maxSize": 2 }]
+}
+```
+
+The value is read from the parameter's cache, loaded once per process (every
+30 seconds on serverless), so an upload pays no database read for it. It is
+also why `alepha/api/files` brings `alepha/api/parameters` with it: an app
+that stores files has a `parameters` table, created by its migrations like
+the `files` table.
+
 A file refused for its size answers **413**, whichever layer notices: the
 transport before the bytes land, or the bucket while they stream past. A file
 refused for its MIME type answers **400** - it would not be accepted at any

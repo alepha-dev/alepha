@@ -31,6 +31,11 @@ export interface AdminParametersEditorPaneProps {
    */
   fields?: Record<string, Partial<Omit<ControlProps, "input">>>;
   name: string | undefined;
+  /**
+   * The path the selected row is labelled by in the tree, when it is not
+   * `name` (a leaf merged into its folder): the title reads the same.
+   */
+  labelPath?: string;
   reloadKey: number;
   onSaved: () => void;
 }
@@ -146,6 +151,7 @@ export const AdminParametersEditorPane = (
     <>
       <AdminParametersEditorForm
         name={props.name}
+        labelPath={props.labelPath}
         fields={props.fields}
         declaredDescription={data.description}
         schema={schema}

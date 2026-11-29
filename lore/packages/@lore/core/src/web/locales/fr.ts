@@ -3862,6 +3862,7 @@ export default {
 
   // Admin → Parameters: the tree's group labels, keyed by `$parameter` path.
   // Labels only: the stored names keep their old words (see en.ts).
+  "parameters.lore.artifact": "Artefacts",
   "parameters.lore.campaign": "Projets",
   "parameters.lore.deploy": "Déploiements",
 

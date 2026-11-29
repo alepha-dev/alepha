@@ -1025,6 +1025,7 @@ export const uiFr: Record<string, DictionaryEntry> = {
   // A Parameters tree label, not admin chrome: the tree reads
   // `parameters.<dotted path>`, and `api` is the framework's own namespace.
   "parameters.api": "Système",
+  "parameters.api.files": "Fichiers",
   "admin.payments.colAmount": "Montant",
   "admin.payments.colCustomer": "Client",
   "admin.payments.colProvider": "Prestataire",
