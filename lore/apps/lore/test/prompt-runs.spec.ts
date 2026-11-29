@@ -71,6 +71,10 @@ describe("prompt runs", () => {
     expect(row.automationId).toBeUndefined();
     expect(row.input).toMatchObject({
       workspace: `q${quest.shortId}`,
+      // No repository here, so no code to check out: it changes code all
+      // the same, and runs in the write lane (#Q4586).
+      source: { mode: "none" },
+      lane: "write",
       timeoutSeconds: 14_400,
       key: { questId: quest.shortId },
     });
@@ -125,6 +129,7 @@ describe("prompt runs", () => {
     });
     const read = await job((await run("security-check")).jobId);
     expect(read.input.source).toEqual({ mode: "read" });
+    expect(read.input.lane).toBe("read");
     await w.repos.jobs.updateById(read.id, { status: "succeeded" });
 
     await prompts.updatePrompt.run(

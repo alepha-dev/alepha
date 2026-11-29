@@ -277,6 +277,66 @@ describe("HostJobService", () => {
     expect(await statusOf(secondWrite.id)).toBe("running");
   });
 
+  it("runs a job that changes code in the write lane with no source, and names its lane only to a Bay that claims by it (#Q4586)", async ({
+    expect,
+  }) => {
+    await w.repos.hosts.updateById(w.host.id, {
+      jobsMaxJobs: 1,
+      jobsMaxReadJobs: 2,
+    });
+    const startWith = (extra: Record<string, unknown>) =>
+      w.service.start({
+        projectId: w.projectId,
+        hostId: w.host.id,
+        kind: "agent",
+        input: { ...input, ...extra },
+        startedBy: w.ownerId,
+      });
+    const statusOf = async (id: string) =>
+      (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).status;
+
+    // Two work-quest runs in a project with no repository: source none,
+    // the write lane all the same.
+    const work = await startWith({
+      workspace: "q1",
+      source: { mode: "none" },
+      lane: "write",
+    });
+    const secondWork = await startWith({
+      workspace: "q2",
+      source: { mode: "none" },
+      lane: "write",
+    });
+    // A triage queued after them does not wait.
+    const triage = await startWith({
+      workspace: "triage",
+      source: { mode: "none" },
+      lane: "read",
+    });
+    expect(work.status).toBe("running");
+    expect(secondWork.status).toBe("queued");
+    expect(triage.status).toBe("running");
+    expect(await statusOf(secondWork.id)).toBe("queued");
+
+    // The spec says so to a Bay that reads it, and is silent to an older.
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: work.id } } });
+    expect(await w.service.spec(row, "https://lore.test")).not.toHaveProperty(
+      "lane",
+    );
+    await w.repos.hosts.updateById(w.host.id, { jobsLanes: true });
+    expect(await w.service.spec(row, "https://lore.test")).toMatchObject({
+      lane: "write",
+    });
+    // A job queued before lanes were named is sorted by its source.
+    expect(
+      w.service.lane({
+        kind: "agent",
+        input: { ...input, source: { mode: "write", branch: "lore/q3" } },
+      }),
+    ).toBe("write");
+    expect(w.service.lane({ kind: "agent", input })).toBe("read");
+  });
+
   it("puts a job the host acked busy back in the queue, offered again only once a job of the host ends (#Q4249)", async ({
     expect,
   }) => {

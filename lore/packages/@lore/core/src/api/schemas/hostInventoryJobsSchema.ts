@@ -74,6 +74,12 @@ export const hostInventoryJobsSchema = z.object({
    * only to a host that says so, since an older Bay refuses the field.
    */
   githubTokens: z.boolean().optional(),
+  /**
+   * The machine claims a job in the lane its spec names (#Q4586): Lore
+   * sends `lane` only to a host that says so, since an older Bay refuses
+   * the field and sorts a job by its source alone.
+   */
+  lanes: z.boolean().optional(),
 });
 
 export type HostInventoryJobs = Infer<typeof hostInventoryJobsSchema>;

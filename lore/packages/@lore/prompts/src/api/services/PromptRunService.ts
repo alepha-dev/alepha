@@ -199,6 +199,10 @@ export class PromptRunService {
       ...(startedByJobId ? { startedByJobId } : {}),
       subjectType: "prompt",
       subjectId: name,
+      // What the prompt does, not where its code comes from (#Q4586): a
+      // prompt that writes changes code and runs the checks even in a
+      // project with no repository, where its source falls back to none.
+      lane: prompt.source === "write" ? "write" : "read",
       ...changes,
       // A time the project set wins over the one a built-in plans (#Q4344).
       ...(timeoutSet === undefined ? {} : { timeoutSeconds: timeoutSet }),

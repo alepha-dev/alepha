@@ -201,7 +201,9 @@ writes to ends as it would have.
 switch of their own, separate from deploys. A host runs its jobs in two lanes,
 each with its own limit: the jobs that change code, one at a time unless
 `--max-jobs` says more, and the others, which read the code or take none, 8 at a
-time unless `--max-read-jobs` says otherwise. Lore sends up to that many of each,
+time unless `--max-read-jobs` says otherwise. Lore names a job's lane in its
+spec, so a job that changes code with no source prepared still counts as one;
+a spec without a lane is sorted by its source. Lore sends up to that many of each,
 so a job that only reads never waits behind one that changes code. A job on one
 quest runs in that quest's workspace, a prompt may name one its runs share (a
 triage, a review), and any other job has one to itself; one job at a time runs in

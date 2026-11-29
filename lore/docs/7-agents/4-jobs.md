@@ -62,7 +62,9 @@ lanes, each with its own limit, and Lore sends it up to that many of each:
 
 - the jobs that **change code**, one at a time unless `--max-jobs` says more
   (`--max-jobs 2` runs two at once). Each runs the project's checks, so the
-  machine's cores decide how many it takes.
+  machine's cores decide how many it takes. A prompt whose source is write
+  is one, even in a project with no repository, where its job finds no code
+  prepared and clones it as the project says.
 - **every other job**, one that reads the code or takes none, and the host's
   own check: 8 at a time, or what `--max-read-jobs` says (16 at most). Such a
   job mostly waits on its model.

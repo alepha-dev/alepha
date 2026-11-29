@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "deca2b4e-7755-451b-a052-acc4ac1d8f8d",
+  "prevIds": ["01e14150-8630-4789-bd8b-a0f65bd56604"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "hosts", "jobs_lanes"],
+      "writes": [
+        "s|col|public.hosts.jobs_lanes",
+        "n|col|public.hosts.jobs_lanes",
+        "e|col|public.hosts.jobs_lanes"
+      ],
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "hosts",
+        "name": "jobs_lanes",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
