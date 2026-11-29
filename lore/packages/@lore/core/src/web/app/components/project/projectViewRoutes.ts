@@ -240,9 +240,9 @@ export const SECTION_HREF_ROUTES: Record<
   projectMonitor: "projectApps",
   // A stack environment's crumb climbs back to the Stacks list (#E79).
   projectStackEnvironment: "projectStacks",
-  // A host job's crumb climbs back to Settings > Prompts > Jobs (#Q4281).
-  projectJob: "projectSettingsPromptJobs",
-  // A prompt's crumb climbs back to Settings > Prompts (#Q4326).
+  // A host job's and a prompt's first crumb climb back to Settings >
+  // Prompts (#Q4281, #Q4326); their whole trail is `SECTION_TRAILS` below.
+  projectJob: "projectSettingsPrompts",
   projectPrompt: "projectSettingsPrompts",
   projectApp: "projectApps",
   projectAppRedirect: "projectApps",
@@ -271,7 +271,8 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   projectStackEnvironment: "stacks.title",
   // Ship's Workflows (#Q4366): a leaf and its section, like Stacks.
   projectWorkflows: "project.menu.workflows",
-  projectJob: "jobs.title",
+  // The first crumb of their trail: see `SECTION_TRAILS` below.
+  projectJob: "prompts.title",
   projectPrompt: "prompts.title",
   // ⚠️ A leaf and the whole section, so it is deliberately absent from
   // `SECTION_HREF_ROUTES` above: an href there would link the page to itself.
@@ -347,4 +348,37 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   ...Object.fromEntries(
     ROUTES_HOST.map((route) => [route, "hosts.project.title"]),
   ),
+};
+
+/**
+ * One section crumb of a trail that {@link SECTION_TRAILS} spells out: its
+ * label, and the list it climbs back to (none for the page that is open).
+ */
+export interface SectionTrailStep {
+  labelKey: string;
+  route?: string;
+}
+
+/**
+ * Pages whose section is more than one crumb, written out in full (#Q4582):
+ * for these the trail is the project, these crumbs, then the page's own
+ * leaf, with no section from {@link SECTION_LABEL_KEYS} and no Settings
+ * section, which would read "Settings" or put Jobs before Prompts. Prompts
+ * and their jobs read as one section, Prompts, whose Jobs is a part:
+ * "Acme › Prompts", "Acme › Prompts › Work on loose quests", "Acme ›
+ * Prompts › Jobs" and "Acme › Prompts › Jobs › Triage feedback and errors".
+ */
+export const SECTION_TRAILS: Record<string, SectionTrailStep[]> = {
+  projectSettingsPrompts: [{ labelKey: "prompts.title" }],
+  projectPrompt: [
+    { labelKey: "prompts.title", route: "projectSettingsPrompts" },
+  ],
+  projectSettingsPromptJobs: [
+    { labelKey: "prompts.title", route: "projectSettingsPrompts" },
+    { labelKey: "jobs.title" },
+  ],
+  projectJob: [
+    { labelKey: "prompts.title", route: "projectSettingsPrompts" },
+    { labelKey: "jobs.title", route: "projectSettingsPromptJobs" },
+  ],
 };

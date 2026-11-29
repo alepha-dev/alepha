@@ -169,6 +169,8 @@ export {
   ROUTES_FULL_WIDTH,
   SECTION_HREF_ROUTES,
   SECTION_LABEL_KEYS,
+  SECTION_TRAILS,
+  type SectionTrailStep,
 } from "./app/components/project/projectViewRoutes.ts";
 export {
   type AgentChoice,
