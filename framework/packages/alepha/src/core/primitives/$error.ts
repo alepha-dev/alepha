@@ -193,9 +193,8 @@ export interface ErrorClass<
  */
 export type ErrorConstructorArgs<T extends ErrorData, K extends PropertyKey> =
   {} extends ErrorInput<T, K>
-    ?
-        | [message?: string, init?: Omit<DeclaredErrorInit, "message">]
-        | [data?: ErrorInput<T, K>, init?: DeclaredErrorInit]
+    ? | [message?: string, init?: Omit<DeclaredErrorInit, "message">]
+      | [data?: ErrorInput<T, K>, init?: DeclaredErrorInit]
     : [data: ErrorInput<T, K>, init?: DeclaredErrorInit];
 
 /**

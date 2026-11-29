@@ -422,7 +422,9 @@ test.describe("order management", () => {
 });
 
 test.describe("delivery management", () => {
-  test("lists the zones as a segmented choice and their rates", async ({ page }) => {
+  test("lists the zones as a segmented choice and their rates", async ({
+    page,
+  }) => {
     await signInAsAdmin(page);
     await page.goto("/admin/livraison");
 
