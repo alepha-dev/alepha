@@ -281,7 +281,11 @@ export abstract class PostgresProvider extends DatabaseProvider {
           sql`SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'test_alepha_%'`,
         );
 
-        const now = this.dateTime.nowMillis();
+        // The wall clock, as the names were stamped with: a spec that
+        // travelled its own clock ahead before its start dropped the live
+        // schemas of every test running beside it.
+        // alepha-allow no-date-now: the age of other processes' schemas is not this test's clock
+        const now = Date.now();
         const maxAge = 60 * 60 * 1000; // 1 hour
 
         for (const row of result) {

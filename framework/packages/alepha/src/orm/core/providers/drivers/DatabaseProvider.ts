@@ -1300,9 +1300,14 @@ export abstract class DatabaseProvider {
    *
    * Format: `test_alepha_{epoch_seconds}_{random8}`
    * Example: `test_alepha_1739871618_k3m9x2p1`
+   *
+   * The epoch is the wall clock's, never the test's: a spec that pauses or
+   * travels its clock must not stamp its schema in another hour, which the
+   * stale cleanup of every other test process reads as an age.
    */
   protected generateTestSchemaName(): string {
-    const epoch = Math.floor(this.dateTime.nowMillis() / 1000);
+    // alepha-allow no-date-now: a schema's age is shared across test processes, each with its own test clock
+    const epoch = Math.floor(Date.now() / 1000);
     const random = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
 
     return `test_alepha_${epoch}_${random}`;
