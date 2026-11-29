@@ -190,21 +190,39 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
         },
         prompt: {
           label: tr("jobs.col.prompt"),
-          cell: (job) => (
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm font-medium" data-testid="job-prompt">
-                {job.prompt
-                  ? (titleOf.get(job.prompt) ?? job.prompt)
-                  : job.kind}
+          // The column that takes what the others leave (#Q4571): without
+          // `max-w-0` the longest args line is the column's natural width,
+          // and the table overflows the page to fit it; with it the args
+          // ellipsise, their whole text in the title.
+          className: "w-full max-w-0 min-w-48",
+          cell: (job) => {
+            const title = job.prompt
+              ? (titleOf.get(job.prompt) ?? job.prompt)
+              : job.kind;
+            const args =
+              argsText(job) ||
+              (job.subjectType
+                ? `${job.subjectType} ${job.subjectId ?? ""}`
+                : "");
+            return (
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span
+                  className="truncate text-sm font-medium"
+                  data-testid="job-prompt"
+                  title={title}
+                >
+                  {title}
+                </span>
+                <span
+                  className="text-muted-foreground truncate text-xs"
+                  data-testid="job-args"
+                  title={args || undefined}
+                >
+                  {args}
+                </span>
               </span>
-              <span className="text-muted-foreground truncate text-xs">
-                {argsText(job) ||
-                  (job.subjectType
-                    ? `${job.subjectType} ${job.subjectId ?? ""}`
-                    : "")}
-              </span>
-            </span>
-          ),
+            );
+          },
         },
         cause: {
           label: tr("jobs.col.cause"),
