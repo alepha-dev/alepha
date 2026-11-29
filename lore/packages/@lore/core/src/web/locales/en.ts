@@ -3439,6 +3439,8 @@ export default {
   "jobs.header.running": "$1 running",
   "jobs.header.queued": "$1 queued",
   "jobs.header.idle": "None in flight",
+  "jobs.header.empty":
+    "No agent job running, and none ended in the last $1 minutes.",
   "jobs.header.all": "All jobs",
   "jobs.header.status.queued": "queued",
   "jobs.header.status.running": "running",

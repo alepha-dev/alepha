@@ -267,6 +267,20 @@ const PromptJobsButton = () => {
             {counts || tr("jobs.header.idle")}
           </span>
         </div>
+        {/* With nothing listed, a line between the header and the link
+            rather than their two borders against each other (#Q4570).
+            Text alone: the companion is drawn for 120 px and up, too big
+            for a 24rem popover (#F1559). */}
+        {listed.length === 0 && (
+          <p
+            className="text-muted-foreground px-3 py-6 text-center text-xs text-balance"
+            data-testid="jobs-header-empty"
+          >
+            {tr("jobs.header.empty", {
+              args: [String(PromptJobsButton.RECENT_MS / 60_000)],
+            })}
+          </p>
+        )}
         {listed.length > 0 && (
           <ul className="max-h-[28rem] overflow-y-auto">
             {listed.map((job) => (

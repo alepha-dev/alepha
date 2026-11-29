@@ -3455,6 +3455,8 @@ export default {
   "jobs.header.running": "$1 en cours",
   "jobs.header.queued": "$1 en attente",
   "jobs.header.idle": "Aucune en cours",
+  "jobs.header.empty":
+    "Aucune tâche d’agent en cours, et aucune terminée ces $1 dernières minutes.",
   "jobs.header.all": "Toutes les tâches",
   "jobs.header.status.queued": "en attente",
   "jobs.header.status.running": "en cours",
