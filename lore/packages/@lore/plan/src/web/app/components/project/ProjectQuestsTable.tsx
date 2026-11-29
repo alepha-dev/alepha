@@ -991,9 +991,10 @@ const ProjectQuestsTable = () => {
             cell: (quest: QuestResource) => {
               // A draft is a dashed ring rather than a dot (#E178): the
               // dashed circle its chip wears, so it does not read as a
-              // to-do quest in monochrome. Its label is a hover title only:
-              // the row's accessible name starts at the reference, and the
-              // Status filter already says the status in words.
+              // to-do quest in monochrome. Its label shows in a Tooltip on
+              // hover (#Q4588), never the browser's native title, and is the
+              // dot's accessible name (`role="img"`, which `aria-label` needs
+              // to be allowed on a span).
               const colors: Record<QuestStatus, string> = {
                 draft: "border-2 border-dashed border-violet-500",
                 todo: "bg-blue-500",
@@ -1004,11 +1005,19 @@ const ProjectQuestsTable = () => {
               };
               const label = tr(QUEST_STATUS_LABEL_KEYS[quest.metadata.status]);
               return (
-                <span
-                  title={label}
-                  data-testid={`quest-status-dot-${quest.shortId}`}
-                  className={`inline-block size-2.5 rounded-full ${colors[quest.metadata.status]}`}
-                />
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        role="img"
+                        aria-label={label}
+                        data-testid={`quest-status-dot-${quest.shortId}`}
+                        className={`inline-block size-2.5 rounded-full ${colors[quest.metadata.status]}`}
+                      />
+                    }
+                  />
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
               );
             },
           },
