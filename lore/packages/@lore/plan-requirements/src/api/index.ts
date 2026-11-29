@@ -3,6 +3,7 @@ import { LoreRememberApi } from "@lore/remember/api";
 import { LoreShipApi } from "@lore/ship/api";
 import { $module } from "alepha";
 
+import { PersonaAvatarController } from "./controllers/PersonaAvatarController.ts";
 import { PersonaController } from "./controllers/PersonaController.ts";
 import { PersonaInsightController } from "./controllers/PersonaInsightController.ts";
 import { RequirementController } from "./controllers/RequirementController.ts";
@@ -18,6 +19,7 @@ import { RequirementResourceKind } from "./resources/RequirementResourceKind.ts"
 import { UseCaseResourceKind } from "./resources/UseCaseResourceKind.ts";
 import { PersonaInsightService } from "./services/PersonaInsightService.ts";
 import { PersonaRoleService } from "./services/PersonaRoleService.ts";
+import { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
 import { RequirementCoverageService } from "./services/RequirementCoverageService.ts";
 import { RequirementMetricService } from "./services/RequirementMetricService.ts";
 import { RequirementsAttentionSources } from "./services/RequirementsAttentionSources.ts";
@@ -61,6 +63,8 @@ export const LorePlanRequirementsApi = $module({
     // Every bucket of the package, at boot, and who reads each.
     RequirementsBuckets,
     PersonaRoleService,
+    // Writes LORE_PERSONAS on a public demo copy's deploy (#Q4605).
+    PersonaSnapshotService,
     RequirementsFileAccess,
     RunService,
     RequirementsPromptService,
@@ -96,6 +100,7 @@ export const LorePlanRequirementsApi = $module({
     RequirementsProjectMerge,
     // Controllers
     PersonaController,
+    PersonaAvatarController,
     UseCaseController,
     RequirementController,
     RunController,
@@ -120,4 +125,6 @@ export { PersonaInsightService } from "./services/PersonaInsightService.ts";
 export { RequirementMetricService } from "./services/RequirementMetricService.ts";
 export { RequirementsPromptController } from "./controllers/RequirementsPromptController.ts";
 export { PersonaRoleService } from "./services/PersonaRoleService.ts";
+export { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
+export { PersonaAvatarController } from "./controllers/PersonaAvatarController.ts";
 export { RequirementsBuckets } from "./services/RequirementsBuckets.ts";
