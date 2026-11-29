@@ -300,7 +300,6 @@ describe("primitive data-slots", () => {
       "table-header",
       "table-row",
     ],
-    "core/Tabs.tsx": ["tabs", "tabs-content", "tabs-list", "tabs-trigger"],
     "core/Textarea.tsx": ["textarea"],
     "core/Tooltip.tsx": [
       "tooltip",

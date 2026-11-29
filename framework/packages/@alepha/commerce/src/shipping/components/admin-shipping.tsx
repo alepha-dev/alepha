@@ -8,10 +8,8 @@ import {
   Sheet,
   SheetContent,
   SheetHeader,
+  Segmented,
   SheetTitle,
-  Tabs,
-  TabsList,
-  TabsTrigger,
 } from "@alepha/ui";
 import { AdminPage, useConfirmedAction } from "@alepha/ui/admin";
 import { AutoForm } from "@alepha/ui/form";
@@ -109,18 +107,16 @@ export const AdminShipping = () => {
   return (
     <AdminPage>
       {zones?.zones.length ? (
-        <Tabs value={zoneId} onValueChange={setZoneId} className="mb-4">
-          <TabsList>
-            {zones.zones.map((zone) => (
-              <TabsTrigger key={zone.id} value={zone.id}>
-                {zone.name}
-                <span className="text-muted-foreground ml-2 text-xs">
-                  {zone.countries.length}
-                </span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <Segmented
+          className="mb-4 self-start"
+          options={zones.zones.map((zone) => ({
+            value: zone.id,
+            label: zone.name,
+            count: zone.countries.length,
+          }))}
+          value={zoneId}
+          onChange={setZoneId}
+        />
       ) : null}
 
       <DataTable<ShippingRateEntity>

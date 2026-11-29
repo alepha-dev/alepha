@@ -65,7 +65,10 @@ export interface SegmentedProps extends Omit<
    */
   variant?: "subtle" | "solid";
   /**
-   * Stretch segments to fill the available width.
+   * Fill the available width, the segments sharing it equally. Off by
+   * default: the control is as wide as its labels, even as the child of a
+   * flex column, whose default `align-items: stretch` used to widen it to
+   * the whole column without anyone asking.
    */
   fullWidth?: boolean;
   /**
@@ -292,9 +295,13 @@ export const Segmented = (props: SegmentedProps) => {
         // for some selections only. Clipped here, nothing of it reaches the
         // ancestor, so the segments' focus ring is drawn inset below.
         "border-border relative box-border inline-flex items-stretch overflow-hidden rounded-md border p-0.5",
+        // `w-fit` rather than nothing: a flex item with an `auto` width is
+        // stretched by a column parent, so only an explicit width keeps the
+        // control the size of its labels. `max-w-full` lets a long one wrap
+        // or shrink instead of overflowing.
+        fullWidth ? "flex w-full" : "w-fit max-w-full",
         variant === "solid" ? "bg-background" : "bg-muted/40",
         sizeClass[size],
-        fullWidth && "flex w-full",
         disabled && "opacity-50",
         className,
       )}

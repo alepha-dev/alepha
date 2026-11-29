@@ -1302,7 +1302,6 @@ const UI_COMPOUND_FILES = new Set([
   "core/Sheet.tsx",
   "core/Sidebar.tsx",
   "core/Table.tsx",
-  "core/Tabs.tsx",
   "core/Tooltip.tsx",
   "chart/Chart.tsx",
   "calendar/Calendar.tsx",
