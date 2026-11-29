@@ -422,10 +422,11 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
    * exists on shelved rows.
    */
   // The row's accessible name is its cells run together, starting with the
-  // checkbox's own "Select row"; the checkbox itself is only "Select row".
+  // checkbox's own "Select row" and the status dot's label (#Q4588); the
+  // checkbox itself is only "Select row".
   const selectRow = (shortId: number) => {
     const row = screen.getByRole("row", {
-      name: new RegExp(`^Select row - #Q${shortId} `),
+      name: new RegExp(`^Select row [^#]*- #Q${shortId} `),
     });
     fireEvent.click(within(row).getByRole("checkbox"));
   };
@@ -606,10 +607,22 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       const { view } = await mount([questOf(1, "Existing quest"), draft]);
 
       const dot = await view.findByTestId("quest-status-dot-2");
-      expect(dot.getAttribute("title")).toBe("Draft");
-      expect(view.getByTestId("quest-status-dot-1").getAttribute("title")).toBe(
-        "To do",
-      );
+      expect(dot.getAttribute("aria-label")).toBe("Draft");
+      expect(
+        view.getByTestId("quest-status-dot-1").getAttribute("aria-label"),
+      ).toBe("To do");
+    });
+
+    it("says the status in a Tooltip on hover, not in a native title (#Q4588)", async () => {
+      const { view } = await mount([questOf(1, "Existing quest")]);
+
+      // The dot is the tooltip's trigger. Base UI mounts the content only
+      // once it opens, which jsdom does not carry it to, so the wiring is
+      // what is asserted, as for the epic column's number.
+      const dot = await view.findByTestId("quest-status-dot-1");
+      expect(dot.getAttribute("data-slot")).toBe("tooltip-trigger");
+      expect(dot.hasAttribute("title")).toBe(false);
+      expect(view.getByRole("img", { name: "To do" })).toBe(dot);
     });
 
     it("offers Assign only while no selected quest is a draft", async () => {
