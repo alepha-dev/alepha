@@ -41,6 +41,10 @@
     "jsx-a11y"
   ],
   "rules": {
+    // New in the `correctness` category with oxlint 1.95. Its fix turns
+    // `void unused;`, this repo's way of marking a value unused on purpose,
+    // into a bare `unused;`, which `no-unused-expressions` then refuses.
+    "typescript/no-meaningless-void-operator": "off",
     // A TypeScript parameter property is not a type annotation that can be
     // erased. `constructor(protected readonly deps: D) {}` is a field
     // declaration plus an assignment that has to be GENERATED, so Node's

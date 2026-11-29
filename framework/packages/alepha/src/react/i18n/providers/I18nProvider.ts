@@ -929,15 +929,14 @@ export type I18nEntryOf<D, Key> = 0 extends 1 & D
  */
 export type I18nPlaceholderNames<T extends string> =
   T extends `${string}{${infer Name}}${infer Rest}`
-    ?
-        | (Name extends
-            | "count"
-            | ""
-            | `{${string}`
-            | `${string}${" " | "{" | "}"}${string}`
-            ? never
-            : Name)
-        | I18nPlaceholderNames<Rest>
+    ? | (Name extends
+          | "count"
+          | ""
+          | `{${string}`
+          | `${string}${" " | "{" | "}"}${string}`
+          ? never
+          : Name)
+      | I18nPlaceholderNames<Rest>
     : never;
 
 /**

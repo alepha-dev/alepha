@@ -169,11 +169,10 @@ export type AggregateColumnResult<
             : never
         ]: Op extends NumericAggregateOp
           ? number
-          :
-              | (TSelect extends Record<Op, infer TSpec>
-                  ? AggregateSourceValue<T, K, TSpec>
-                  : never)
-              | null;
+          : | (TSelect extends Record<Op, infer TSpec>
+                ? AggregateSourceValue<T, K, TSpec>
+                : never)
+            | null;
       };
 
 /**
