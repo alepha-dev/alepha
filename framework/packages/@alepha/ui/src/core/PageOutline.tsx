@@ -16,9 +16,17 @@ import { cn } from "./utils.ts";
  * is the label; leave it empty and the outline reads the text of the first
  * descendant marked `data-outline-label` instead, which is how a section whose
  * title is a ReactNode still gets a plain-text entry.
+ *
+ * `level` nests the entry under the one above it, for a page whose sections
+ * have subsections: 1 (the default) is flush with the rail, 2 is indented
+ * once, 3 twice. A Markdown page passes its heading depth minus one, so an
+ * `h2` sits at 1 and an `h3` under it at 2.
  */
-export const outlineEntry = (label?: string) => ({
+export const outlineEntry = (label?: string, options?: { level?: number }) => ({
   "data-outline": label ?? "",
+  ...(options?.level && options.level > 1
+    ? { "data-outline-level": String(options.level) }
+    : {}),
 });
 
 /**
@@ -59,7 +67,15 @@ const scrollToEntry = (target: HTMLElement, behavior?: ScrollBehavior) => {
 interface OutlineItem {
   id: string;
   label: string;
+  level: number;
 }
+
+/** The indent of a nested entry, one step per level below the first. */
+const levelIndent: Record<number, string> = {
+  1: "pl-3",
+  2: "pl-6",
+  3: "pl-9",
+};
 
 export interface PageOutlineProps {
   /**
@@ -163,10 +179,16 @@ export const PageOutline = (props: PageOutlineProps) => {
           el.dataset.outline ||
           el.querySelector("[data-outline-label]")?.textContent?.trim() ||
           el.id,
+        level: Math.min(3, Math.max(1, Number(el.dataset.outlineLevel) || 1)),
       }));
       setItems((prev) =>
         prev.length === next.length &&
-        prev.every((p, i) => p.id === next[i].id && p.label === next[i].label)
+        prev.every(
+          (p, i) =>
+            p.id === next[i].id &&
+            p.label === next[i].label &&
+            p.level === next[i].level,
+        )
           ? prev
           : next,
       );
@@ -179,7 +201,7 @@ export const PageOutline = (props: PageOutlineProps) => {
       childList: true,
       subtree: true,
       characterData: true,
-      attributeFilter: ["id", "data-outline"],
+      attributeFilter: ["id", "data-outline", "data-outline-level"],
     });
     // A section above the target growing (its data arrived) pushes the target
     // down without any mutation inside the outline's own subtree.
@@ -300,7 +322,9 @@ export const PageOutline = (props: PageOutlineProps) => {
                         onClick={(event) => onClick(event, item.id)}
                         aria-current={active ? "location" : undefined}
                         className={cn(
-                          "-ml-px block border-l py-1 pl-3 text-sm transition-colors",
+                          "-ml-px block border-l py-1 text-sm transition-colors",
+                          levelIndent[item.level],
+                          item.level > 1 && "text-xs",
                           active
                             ? "border-primary text-foreground"
                             : "text-muted-foreground hover:text-foreground border-transparent",

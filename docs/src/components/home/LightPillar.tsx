@@ -165,6 +165,7 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uPillarHeight;
   uniform float uNoiseIntensity;
   uniform float uPillarRotation;
+  uniform float uDark;
   varying vec2 vUv;
 
   const float PI = 3.141592653589793;
@@ -263,8 +264,18 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     float rnd = noise(gl_FragCoord.xy);
     color -= rnd / 15.0 * uNoiseIntensity;
+    color = max(color, vec3(0.0));
 
-    gl_FragColor = vec4(color * uIntensity, 1.0);
+    float lum = clamp(max(color.r, max(color.g, color.b)) * uIntensity, 0.0, 1.0);
+    if (uDark > 0.5) {
+      gl_FragColor = vec4(color * uIntensity, lum);
+    } else {
+      // Light mode: sculpted carmine and iris refraction on paper instead of
+      // screen-blending into white invisibility.
+      vec3 lightTint = mix(vec3(0.76, 0.14, 0.36), vec3(0.43, 0.25, 0.85), clamp(vUv.y, 0.0, 1.0));
+      float alpha = clamp(lum * 0.55, 0.0, 0.38);
+      gl_FragColor = vec4(lightTint, alpha);
+    }
   }
 `;
 
@@ -285,6 +296,7 @@ interface Uniforms {
   uPillarHeight: WebGLUniformLocation | null;
   uNoiseIntensity: WebGLUniformLocation | null;
   uPillarRotation: WebGLUniformLocation | null;
+  uDark: WebGLUniformLocation | null;
 }
 
 function getUniformLocations(
@@ -304,6 +316,7 @@ function getUniformLocations(
     uPillarHeight: gl.getUniformLocation(program, "uPillarHeight"),
     uNoiseIntensity: gl.getUniformLocation(program, "uNoiseIntensity"),
     uPillarRotation: gl.getUniformLocation(program, "uPillarRotation"),
+    uDark: gl.getUniformLocation(program, "uDark"),
   };
 }
 
@@ -322,7 +335,7 @@ const LightPillar: React.FC<LightPillarProps> = ({
   pillarWidth = 3.0,
   pillarHeight = 0.4,
   noiseIntensity = 0.5,
-  mixBlendMode = "screen",
+  mixBlendMode = "normal",
   pillarRotation = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -360,6 +373,7 @@ const LightPillar: React.FC<LightPillarProps> = ({
     const gl = canvas.getContext("webgl", {
       antialias: false,
       alpha: true,
+      premultipliedAlpha: false,
       depth: false,
       stencil: false,
       powerPreference: "high-performance",
@@ -391,6 +405,8 @@ const LightPillar: React.FC<LightPillarProps> = ({
     programRef.current = program;
     // gl.useProgram is WebGL API, not a React hook
     gl.useProgram(program);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     // Create fullscreen quad (triangle strip: 4 vertices)
     // Positions in clip space: -1 to 1
@@ -432,6 +448,18 @@ const LightPillar: React.FC<LightPillarProps> = ({
     gl.uniform1f(uniforms.uPillarHeight, pillarHeight);
     gl.uniform1f(uniforms.uNoiseIntensity, noiseIntensity);
     gl.uniform1f(uniforms.uPillarRotation, pillarRotation);
+
+    const syncTheme = () => {
+      const dark =
+        document.documentElement.getAttribute("data-theme") !== "light";
+      gl.uniform1f(uniforms.uDark, dark ? 1.0 : 0.0);
+    };
+    syncTheme();
+    const themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "class"],
+    });
 
     // Resize handler
     const updateSize = () => {
@@ -496,6 +524,8 @@ const LightPillar: React.FC<LightPillarProps> = ({
 
       timeRef.current += 0.033 * rotationSpeed;
 
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1f(uniforms.uTime, timeRef.current);
       gl.uniform2f(uniforms.uMouse, mouseRef.current.x, mouseRef.current.y);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -516,6 +546,7 @@ const LightPillar: React.FC<LightPillarProps> = ({
 
     // Cleanup
     return () => {
+      themeObserver.disconnect();
       observer.disconnect();
       window.removeEventListener("resize", handleResize);
 

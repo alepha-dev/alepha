@@ -1,77 +1,24 @@
+import {
+  Kbd,
+  PaneResizer,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  Toaster,
+  TooltipProvider,
+} from "@alepha/ui";
+import { NavigationProgress } from "@alepha/ui/shell";
 import { useEvents } from "alepha/react";
 import { NestedView, useRouterState } from "alepha/react/router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import CommandPalette from "./CommandPalette.tsx";
-import Header from "./Header.tsx";
+import EcosystemHeader from "./EcosystemHeader.tsx";
 import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp.tsx";
 import Sidebar from "./Sidebar.tsx";
 import StatusBar from "./StatusBar.tsx";
 
 import styles from "./Layout.module.css";
-
-// =============================================================================
-// NAVIGATION PROGRESS BAR
-// =============================================================================
-
-const NavigationProgress = () => {
-  const [isLoading, setIsLoading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [visible, setVisible] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEvents(
-    {
-      "react:transition:begin": () => {
-        // Reset and start
-        setProgress(0);
-        setVisible(true);
-        setIsLoading(true);
-
-        // Simulate progress (starts fast, slows down as it approaches 90%)
-        let currentProgress = 0;
-        intervalRef.current = setInterval(() => {
-          currentProgress += (90 - currentProgress) * 0.1;
-          setProgress(Math.min(90, currentProgress));
-        }, 100);
-      },
-      "react:transition:end": () => {
-        // Clear interval and complete
-        if (intervalRef.current) {
-          clearInterval(intervalRef.current);
-          intervalRef.current = null;
-        }
-
-        setProgress(100);
-        setIsLoading(false);
-
-        // Hide after animation completes
-        setTimeout(() => {
-          setVisible(false);
-          setProgress(0);
-        }, 200);
-      },
-    },
-    [],
-  );
-
-  if (!visible) return null;
-
-  return (
-    <div className={styles.progressContainer}>
-      <div
-        className={styles.progressBar}
-        style={{
-          width: `${progress}%`,
-          transition: isLoading
-            ? "width 0.1s ease-out"
-            : "width 0.2s ease-out, opacity 0.2s ease-out",
-          opacity: isLoading ? 1 : 0,
-        }}
-      />
-    </div>
-  );
-};
 
 // =============================================================================
 // SIDEBAR RESIZER
@@ -95,86 +42,17 @@ const getInitialSidebarWidth = (): number => {
   return SIDEBAR_DEFAULT;
 };
 
-const SidebarResizer = (props: {
-  onResize: (width: number) => void;
-  onResizeEnd: (width: number) => void;
-}) => {
-  const [isDragging, setIsDragging] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      setIsDragging(true);
-
-      const onMouseMove = (e: MouseEvent) => {
-        const newWidth = Math.min(
-          SIDEBAR_MAX,
-          Math.max(SIDEBAR_MIN, e.clientX),
-        );
-        props.onResize(newWidth);
-      };
-
-      const onMouseUp = (e: MouseEvent) => {
-        setIsDragging(false);
-        const finalWidth = Math.min(
-          SIDEBAR_MAX,
-          Math.max(SIDEBAR_MIN, e.clientX),
-        );
-        props.onResizeEnd(finalWidth);
-        document.removeEventListener("mousemove", onMouseMove);
-        document.removeEventListener("mouseup", onMouseUp);
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-      };
-
-      document.addEventListener("mousemove", onMouseMove);
-      document.addEventListener("mouseup", onMouseUp);
-      document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
-    },
-    [props],
-  );
-
-  const isActive = isDragging || isHovered;
-
-  return (
-    <div
-      onMouseDown={handleMouseDown}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      className={styles.resizer}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize sidebar"
-      aria-valuenow={undefined}
-      tabIndex={0}
-    >
-      {/* Subtle grip dots - only visible on hover */}
-      <div
-        className={`${styles.resizerGrip} ${isActive ? styles.resizerGripActive : ""}`}
-        aria-hidden="true"
-      >
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={styles.resizerDot} />
-        ))}
-      </div>
-      {/* Hover hitbox extension */}
-      <div className={styles.resizerHitbox} aria-hidden="true" />
-    </div>
-  );
-};
-
 // =============================================================================
 // LAYOUT
 // =============================================================================
 
 const Layout = () => {
   return (
-    <>
+    <TooltipProvider>
       <NavigationProgress />
       <LayoutContent />
-    </>
+      <Toaster />
+    </TooltipProvider>
   );
 };
 
@@ -236,6 +114,7 @@ const LayoutContent = () => {
   }, []);
 
   const handleSidebarResizeEnd = useCallback((width: number) => {
+    setSidebarWidth(width);
     localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width));
   }, []);
 
@@ -346,9 +225,9 @@ const LayoutContent = () => {
           onClose={() => setShowHelp(false)}
         />
 
-        {/* Header without tabs - sticky */}
+        {/* Calm ecosystem header on product, blog, and changelog views */}
         <div className={styles.stickyHeader}>
-          <Header showTabs={false} />
+          <EcosystemHeader />
         </div>
 
         {/* Content */}
@@ -363,9 +242,18 @@ const LayoutContent = () => {
   }
 
   // Docs page layout - full IDE with sidebar
+  const docsPath = state.url?.pathname ?? "";
+  // Lore's and Bay's docs take their product's colour as the brand, and so as
+  // the UI's primary (`variables.css`).
+  const docsAccent = docsPath.startsWith("/lore/docs")
+    ? " docs-accent-lore"
+    : docsPath.startsWith("/bay/docs")
+      ? " docs-accent-bay"
+      : "";
+
   return (
     <div
-      className="terminal-page"
+      className={`terminal-page${docsAccent}`}
       style={{ minHeight: "100vh", width: "100%" }}
     >
       {/* Keyboard Shortcuts Help */}
@@ -381,49 +269,44 @@ const LayoutContent = () => {
           role="status"
           aria-live="polite"
         >
-          Focus mode • Press <kbd className={styles.focusKey}>f</kbd> or{" "}
-          <kbd className={styles.focusKey}>Esc</kbd> to exit
+          Focus mode • Press <Kbd>f</Kbd> or <Kbd>Esc</Kbd> to exit
         </div>
       )}
 
       {/* Mobile Sidebar Drawer */}
-      {mobileSidebarOpen && (
-        <div
-          className={`visible-mobile fixed inset-0 ${styles.mobileOverlay}`}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
+      <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+        <SheetContent
+          side="start"
+          showCloseButton={false}
+          className="w-[300px] gap-0 p-0"
         >
-          {/* Backdrop */}
-          <div
-            className={`absolute inset-0 ${styles.mobileBackdrop}`}
-            onClick={() => setMobileSidebarOpen(false)}
-            aria-hidden="true"
-          />
-          {/* Drawer */}
-          <div
-            className={`absolute top-0 bottom-0 left-0 flex flex-col ${styles.mobileDrawer}`}
-          >
-            <Sidebar width={280} isMobileDrawer />
-          </div>
-        </div>
-      )}
+          <SheetTitle className="sr-only">Documentation explorer</SheetTitle>
+          <Sidebar isMobileDrawer />
+        </SheetContent>
+      </Sheet>
 
-      {/* Main IDE Layout */}
+      {/* Main Docs Layout inside the unified site shell */}
       <div className="flex h-screen w-full flex-col">
-        {/* Header with tabs */}
-        {!focusMode && <Header showTabs />}
+        {/* Same top navigation bar as the rest of alepha.dev */}
+        {!focusMode && <EcosystemHeader />}
 
         {/* Main Content Area */}
         <div className={`flex w-full flex-1 ${styles.mainContainer}`}>
           {/* Sidebar - File Tree */}
-          {!focusMode && <Sidebar width={sidebarWidth} />}
-
-          {/* Resizer */}
           {!focusMode && (
-            <SidebarResizer
-              onResize={handleSidebarResize}
-              onResizeEnd={handleSidebarResizeEnd}
+            <Sidebar
+              width={sidebarWidth}
+              resizer={
+                <PaneResizer
+                  label="Resize sidebar"
+                  width={sidebarWidth}
+                  minWidth={SIDEBAR_MIN}
+                  maxWidth={SIDEBAR_MAX}
+                  defaultWidth={SIDEBAR_DEFAULT}
+                  onResize={handleSidebarResize}
+                  onWidth={handleSidebarResizeEnd}
+                />
+              }
             />
           )}
 

@@ -48,6 +48,26 @@ describe("PageOutline", () => {
     await alepha.stop();
   });
 
+  it("indents a nested entry under the one above it", async () => {
+    render(
+      <PageOutline>
+        <div id="setup" {...outlineEntry("Setup")} />
+        <div id="install" {...outlineEntry("Install", { level: 2 })} />
+        <div id="deploy" {...outlineEntry("Deploy", { level: 1 })} />
+      </PageOutline>,
+    );
+
+    const setup = await screen.findByRole("link", { name: "Setup" });
+    const install = screen.getByRole("link", { name: "Install" });
+    const deploy = screen.getByRole("link", { name: "Deploy" });
+    expect(setup.className).toContain("pl-3");
+    expect(install.className).toContain("pl-6");
+    expect(deploy.className).toContain("pl-3");
+    expect(
+      document.getElementById("deploy")?.hasAttribute("data-outline-level"),
+    ).toBe(false);
+  });
+
   it("draws no rail for a single entry", () => {
     render(
       <PageOutline>

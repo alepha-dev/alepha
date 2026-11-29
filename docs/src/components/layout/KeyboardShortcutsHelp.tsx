@@ -1,10 +1,11 @@
-import Dialog from "./Dialog.tsx";
-
-import styles from "./KeyboardShortcutsHelp.module.css";
-
-// =============================================================================
-// KEYBOARD SHORTCUTS DATA
-// =============================================================================
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Kbd,
+} from "@alepha/ui";
 
 const SHORTCUTS = [
   ["j / k", "Scroll down / up"],
@@ -16,43 +17,38 @@ const SHORTCUTS = [
   ["?", "Show this help"],
 ] as const;
 
-// =============================================================================
-// KEYBOARD SHORTCUTS HELP COMPONENT
-// =============================================================================
-
 interface KeyboardShortcutsHelpProps {
   open: boolean;
   onClose: () => void;
 }
 
-const KeyboardShortcutsHelp = (props: KeyboardShortcutsHelpProps) => {
-  const { open, onClose } = props;
-
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      center
-      overlayPadding="20px"
-      className={styles.container}
-    >
-      <div className={styles.title}>Keyboard Shortcuts</div>
-
-      <div className={styles.shortcuts}>
-        {SHORTCUTS.map(([key, desc]) => (
-          <div key={key} className={styles.shortcutRow}>
-            <kbd className={styles.key}>{key}</kbd>
-            <span className={styles.description}>{desc}</span>
+/** The documentation's keyboard shortcuts, opened with `?`. */
+const KeyboardShortcutsHelp = (props: KeyboardShortcutsHelpProps) => (
+  <Dialog
+    open={props.open}
+    onOpenChange={(open) => {
+      if (!open) props.onClose();
+    }}
+  >
+    <DialogContent className="sm:max-w-sm">
+      <DialogHeader>
+        <DialogTitle>Keyboard shortcuts</DialogTitle>
+        <DialogDescription className="sr-only">
+          The keys the documentation answers to
+        </DialogDescription>
+      </DialogHeader>
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+        {SHORTCUTS.map(([key, description]) => (
+          <div key={key} className="contents">
+            <dt>
+              <Kbd>{key}</Kbd>
+            </dt>
+            <dd className="text-muted-foreground m-0">{description}</dd>
           </div>
         ))}
-      </div>
-
-      <div className={styles.footer}>
-        Press <kbd className={styles.footerKey}>Esc</kbd> or click outside to
-        close
-      </div>
-    </Dialog>
-  );
-};
+      </dl>
+    </DialogContent>
+  </Dialog>
+);
 
 export default KeyboardShortcutsHelp;

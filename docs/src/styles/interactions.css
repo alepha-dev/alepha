@@ -7,8 +7,8 @@
    ----------------------------------------------------------------------------- */
 
 .header-btn:hover {
-  color: var(--color-accent) !important;
-  background: var(--color-accent-bg) !important;
+  color: var(--color-brand) !important;
+  background: var(--color-brand-bg) !important;
 }
 
 .logo-btn,
@@ -32,19 +32,14 @@
   background: rgba(239, 68, 68, 0.2) !important;
 }
 
-.explorer-action:hover {
-  color: var(--color-text) !important;
-  background: rgba(255, 255, 255, 0.1) !important;
-}
-
 .edit-link:hover {
-  border-color: var(--color-accent) !important;
-  color: var(--color-accent) !important;
+  border-color: var(--color-brand) !important;
+  color: var(--color-brand) !important;
 }
 
 .nav-button:hover {
-  border-color: var(--color-accent) !important;
-  background: var(--color-accent-bg) !important;
+  border-color: var(--color-brand) !important;
+  background: var(--color-brand-bg) !important;
 }
 
 /* -----------------------------------------------------------------------------
@@ -112,10 +107,6 @@
 }
 
 /* Explorer action buttons */
-.explorer-action:active {
-  transform: translateY(1px);
-}
-
 /* Navigation buttons */
 .nav-button:active {
   transform: translateY(1px);

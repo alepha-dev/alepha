@@ -1,9 +1,9 @@
+import { Segmented } from "@alepha/ui";
+
 import {
   type ChangelogScopeGroup,
   changelogScopeGroups,
 } from "../config/changelogScopes.ts";
-
-import styles from "./Changelog.module.css";
 
 export interface ChangelogScopeFilterProps {
   /**
@@ -29,25 +29,18 @@ const ChangelogScopeFilter = (props: ChangelogScopeFilterProps) => {
     : changelogScopeGroups;
 
   return (
-    <div
-      className={styles.filter}
-      role="group"
+    <Segmented
+      className="mx-auto mt-5 h-auto! max-w-full flex-wrap font-mono"
+      size="sm"
+      variant="solid"
       aria-label="Filter changes by scope"
-    >
-      {groups.map((group) => (
-        <button
-          key={group.id}
-          type="button"
-          className={`${styles.filterButton} ${active === group.id ? styles.filterButtonActive : ""}`}
-          aria-pressed={active === group.id}
-          onClick={() =>
-            props.onSelect(group.id === "all" ? undefined : group.id)
-          }
-        >
-          {group.label}
-        </button>
-      ))}
-    </div>
+      options={groups.map((group) => ({
+        value: group.id,
+        label: group.label,
+      }))}
+      value={active}
+      onChange={(value) => props.onSelect(value === "all" ? undefined : value)}
+    />
   );
 };
 

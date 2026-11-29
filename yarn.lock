@@ -1594,6 +1594,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource/marcellus@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource/marcellus@npm:5.3.0"
+  checksum: 10c0/ffbab04576d60cf5c193a7993edf22d47b35c49c87371d72d6997ea36cf9782f2a6991e2972a742afcf8307f2f71aab6341d3c9236472accaf86180a9f0742a4
+  languageName: node
+  linkType: hard
+
 "@fontsource/space-grotesk@npm:^5.3.0":
   version: 5.3.0
   resolution: "@fontsource/space-grotesk@npm:5.3.0"
@@ -5546,9 +5553,12 @@ __metadata:
   resolution: "docs@workspace:docs"
   dependencies:
     "@alepha/lore": "workspace:*"
+    "@alepha/ui": "workspace:*"
     "@fontsource/jetbrains-mono": "npm:^5.3.0"
+    "@fontsource/marcellus": "npm:^5.3.0"
     "@playwright/test": "npm:^1.65.1"
     "@tabler/icons-react": "npm:^3.52.0"
+    "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     "@types/react": "npm:^19.3.0"
@@ -5562,6 +5572,7 @@ __metadata:
     marked: "npm:^18.2.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
+    tailwindcss: "npm:^4.3.5"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.3.8"
     vitest: "npm:^5.1.1"

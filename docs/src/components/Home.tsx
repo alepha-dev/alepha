@@ -9,7 +9,7 @@ import RuntimeSection from "./home/RuntimeSection.tsx";
 import SeamSection from "./home/SeamSection.tsx";
 import StackSection from "./home/StackSection.tsx";
 import SwapSection from "./home/SwapSection.tsx";
-import StatusBar from "./layout/StatusBar.tsx";
+import EcosystemFooter from "./layout/EcosystemFooter.tsx";
 
 const Home = () => {
   return (
@@ -18,7 +18,7 @@ const Home = () => {
       <ParticleNetwork />
 
       {/* Main Content */}
-      <div className="relative flex flex-col" style={{ paddingBottom: 24 }}>
+      <div className="relative flex flex-col">
         {/*
           Backgrounds alternate strictly from here down: the hero is plain, then
           every even block is `home-section-alt` and every odd block is plain.
@@ -47,12 +47,7 @@ const Home = () => {
         <ProofSection />
       </div>
 
-      {/* Status Bar (docs footer) */}
-      <div
-        style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100 }}
-      >
-        <StatusBar />
-      </div>
+      <EcosystemFooter />
 
       {/* Bounce animation for scroll button */}
       <style>{`
@@ -68,10 +63,10 @@ const Home = () => {
           }
         }
         .scroll-down-btn:hover {
-          color: var(--color-accent) !important;
+          color: var(--color-brand) !important;
         }
         .scroll-down-btn:hover svg {
-          color: var(--color-accent);
+          color: var(--color-brand);
         }
       `}</style>
     </div>

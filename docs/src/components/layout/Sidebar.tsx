@@ -1,13 +1,17 @@
-import { IconFold, IconFoldDown } from "@tabler/icons-react";
-import { useRouterState } from "alepha/react/router";
-import { useState } from "react";
+import { Segmented } from "@alepha/ui";
+import { IconFold, IconFoldDown, IconX } from "@tabler/icons-react";
+import { useRouter, useRouterState } from "alepha/react/router";
+import { type ReactNode, useState } from "react";
 
 import { type DocProduct, trees } from "../../config/docs.ts";
-import { FileTree } from "./FileTree.tsx";
+import IconAction from "../shared/IconAction.tsx";
+import DocsTree from "./DocsTree.tsx";
 
 interface SidebarProps {
   width?: number;
   isMobileDrawer?: boolean;
+  /** The pane's resize handle, a `PaneResizer` on its right edge. */
+  resizer?: ReactNode;
 }
 
 /**
@@ -24,109 +28,110 @@ const productOf = (path: string): DocProduct => {
   return "";
 };
 
+const DOC_PRODUCTS: Array<{
+  id: DocProduct;
+  label: string;
+  href: string;
+}> = [
+  {
+    id: "",
+    label: "Framework",
+    href: "/docs/guides-introduction",
+  },
+  {
+    id: "lore",
+    label: "Lore",
+    href: "/lore/docs/start-introduction",
+  },
+  {
+    id: "bay",
+    label: "Bay",
+    href: "/bay/docs/guides-introduction",
+  },
+];
+
 const Sidebar = (props: SidebarProps) => {
   const { width = 280, isMobileDrawer = false } = props;
+  const router = useRouter();
   const state = useRouterState();
-  const tree = trees[productOf(state.url?.pathname ?? "")];
-  const [expandKey, setExpandKey] = useState(0);
-  const [defaultExpanded, setDefaultExpanded] = useState<boolean | undefined>(
-    undefined,
-  );
+  const currentProduct = productOf(state.url?.pathname ?? "");
+  const [command, setCommand] = useState<{ open: boolean; seq: number }>();
 
-  const handleExpandAll = () => {
-    setDefaultExpanded(true);
-    setExpandKey((k) => k + 1);
-  };
-
-  const handleCollapseAll = () => {
-    setDefaultExpanded(false);
-    setExpandKey((k) => k + 1);
-  };
+  const expandAll = (open: boolean) =>
+    setCommand((prev) => ({ open, seq: (prev?.seq ?? 0) + 1 }));
 
   return (
     <nav
       className={
-        isMobileDrawer ? "flex flex-col" : "sidebar-container flex flex-col"
+        isMobileDrawer
+          ? "flex h-full flex-col"
+          : "sidebar-container relative flex flex-col"
       }
       aria-label="Documentation explorer"
-      style={{
-        width,
-        minWidth: width,
-        background: "var(--color-bg)",
-        borderRight: isMobileDrawer ? "none" : "1px solid var(--color-border)",
-        overflow: "hidden",
-        height: "100%",
-      }}
+      style={
+        isMobileDrawer
+          ? undefined
+          : {
+              width,
+              minWidth: width,
+              background: "var(--color-bg)",
+              height: "100%",
+            }
+      }
     >
+      {/* Product Docs Switcher */}
+      <div className="border-border border-b p-2">
+        <Segmented
+          fullWidth
+          size="sm"
+          options={DOC_PRODUCTS.map((item) => ({
+            value: item.id || "framework",
+            label: item.label,
+          }))}
+          value={currentProduct || "framework"}
+          onChange={(value) => {
+            const target = DOC_PRODUCTS.find(
+              (item) => (item.id || "framework") === value,
+            );
+            if (target) void router.push(target.href);
+          }}
+        />
+      </div>
+
       {/* Explorer Header */}
-      <div
-        className="flex items-center gap-2 px-4 py-2"
-        style={{
-          borderBottom: "1px solid var(--color-border)",
-          fontSize: 11,
-          textTransform: "uppercase",
-          letterSpacing: 1,
-          color: "var(--color-text-muted)",
-        }}
-      >
-        <span>Explorer</span>
-
-        {/* Spacer */}
-        <div className="flex-1" />
-
-        {/* Action buttons */}
-        <div
-          className="flex items-center gap-1"
-          role="group"
-          aria-label="Explorer actions"
+      <div className="border-border text-muted-foreground flex items-center gap-1 border-b py-1 ps-4 pe-2 text-[11px] tracking-wider uppercase">
+        <span className="flex-1">Explorer</span>
+        <IconAction label="Expand all folders" onClick={() => expandAll(true)}>
+          <IconFoldDown />
+        </IconAction>
+        <IconAction
+          label="Collapse all folders"
+          onClick={() => expandAll(false)}
         >
-          <button
-            type="button"
-            onClick={handleExpandAll}
-            className="btn-reset explorer-action flex items-center justify-center"
-            title="Expand All"
-            aria-label="Expand all folders"
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: 3,
-              color: "var(--color-text-muted)",
-              transition: "all 0.15s ease",
-            }}
+          <IconFold />
+        </IconAction>
+        {isMobileDrawer ? (
+          <IconAction
+            label="Close sidebar"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("close-mobile-sidebar"))
+            }
           >
-            <IconFoldDown size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={handleCollapseAll}
-            className="btn-reset explorer-action flex items-center justify-center"
-            title="Collapse All"
-            aria-label="Collapse all folders"
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: 3,
-              color: "var(--color-text-muted)",
-              transition: "all 0.15s ease",
-            }}
-          >
-            <IconFold size={14} />
-          </button>
-        </div>
+            <IconX />
+          </IconAction>
+        ) : null}
       </div>
 
       {/* File Tree */}
-      <div
-        className="scroll-area flex-1 p-2"
-        style={{ overflowX: "hidden", overflowY: "auto" }}
-      >
-        <FileTree
-          key={expandKey}
-          nodes={tree}
-          depth={0}
-          defaultExpanded={defaultExpanded}
+      <div className="scroll-area flex-1 overflow-x-hidden overflow-y-auto p-2">
+        <DocsTree
+          key={currentProduct}
+          nodes={trees[currentProduct]}
+          command={command}
         />
       </div>
+
+      {props.resizer}
     </nav>
   );
 };
