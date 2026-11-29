@@ -123,6 +123,15 @@ describe("lore host jobs", () => {
     });
   });
 
+  it("names the status when none of the machine's jobs is in it (#Q4591)", async ({
+    expect,
+  }) => {
+    const { run, printed } = create(["host:read"]);
+    await run("box-1 --status queued");
+    expect(printed.join("\n")).toContain("No job is queued on this host.");
+    expect(printed.join("\n")).not.toContain("No job has run");
+  });
+
   it("stops one job of the machine with --cancel, under host:update", async ({
     expect,
   }) => {
