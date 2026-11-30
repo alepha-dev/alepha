@@ -93,7 +93,7 @@ func newUpgradeWorld(t *testing.T, released string, files map[string]string) *up
 // release is the two files a release carries for this architecture.
 func release(binary string) map[string]string {
 	sum := sha256.Sum256([]byte(binary))
-	asset := "bay-linux-" + runtime.GOARCH
+	asset := releaseAsset()
 	return map[string]string{
 		asset:        binary,
 		"SHA256SUMS": "0000000000000000000000000000000000000000000000000000000000000000  bay-linux-other\n" + hex.EncodeToString(sum[:]) + "  " + asset + "\n",
@@ -272,12 +272,12 @@ func TestUpgrade(t *testing.T) {
 		{"a release with no binary for this architecture", map[string]string{"SHA256SUMS": release("x")["SHA256SUMS"]}, "downloading", "answered 404"},
 		{"a corrupt download", func() map[string]string {
 			files := release(releasedBinary("0.40.0"))
-			files["bay-linux-"+runtime.GOARCH] += "# flipped\n"
+			files[releaseAsset()] += "# flipped\n"
 			return files
 		}(), "verifying", "checksum mismatch"},
 		{"checksums that do not list the binary", map[string]string{
-			"bay-linux-" + runtime.GOARCH: releasedBinary("0.40.0"),
-			"SHA256SUMS":                  "0000000000000000000000000000000000000000000000000000000000000000  bay-linux-other\n",
+			releaseAsset(): releasedBinary("0.40.0"),
+			"SHA256SUMS":   "0000000000000000000000000000000000000000000000000000000000000000  bay-linux-other\n",
 		}, "verifying", "lists no checksum"},
 		{"a binary that says it is another version", release(releasedBinary("0.41.0")), "verifying", `says it is "0.41.0", not 0.40.0`},
 		{"a binary that does not run", release("#!/bin/sh\nexit 3\n"), "verifying", "does not run"},

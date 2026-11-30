@@ -70,12 +70,23 @@ set -eu
 
 # Bay is released from the Alepha repository with the framework and Lore, one
 # version and one GitHub release for all three (#Q2776): the release carries
-# `bay-linux-amd64`, `bay-linux-arm64` and `SHA256SUMS`. 0.34.0 is the oldest
+# `bay-linux-amd64`, `bay-linux-arm64`, `bay-darwin-arm64`, `bay-darwin-amd64`
+# (since #Q4641) and `SHA256SUMS`. 0.34.0 is the oldest
 # release with a Bay binary; the ones before it came from a repository that no
 # longer exists.
 REPO="alepha-dev/alepha"
 BAY_VERSION="${BAY_VERSION:-latest}"
 USER_MODE="${BAY_USER:-${BAY_MONITOR_ONLY:-}}"
+case "$(uname -s)" in
+  Linux) OS="linux" ;;
+  # A Mac runs Bay as the logged-in user only (#Q4641): monitor and jobs,
+  # under a LaunchAgent; deploys stay Linux's.
+  Darwin)
+    OS="darwin"
+    USER_MODE="1"
+    ;;
+  *) OS="" ;;
+esac
 if [ "$USER_MODE" = "1" ]; then
   # A support account's own files: nothing outside its home is touched.
   BAY_PREFIX="${BAY_PREFIX:-$HOME/.local/share/bay}"
@@ -108,13 +119,15 @@ if [ -z "$LORE_URL" ] && [ -n "$LORE_ESTATE_SECRET" ]; then
   die "LORE_ESTATE_SECRET is set but LORE_URL is not: set both to enrol this machine, or neither."
 fi
 
-[ "$(uname -s)" = "Linux" ] || die "Bay runs on Linux only (this is $(uname -s)).
+[ -n "$OS" ] || die "Bay runs on Linux and macOS only (this is $(uname -s)).
 Build from source for other systems: https://github.com/$REPO/tree/main/bay"
+[ "$OS" != "darwin" ] || [ "$(id -u)" != "0" ] || die "on macOS Bay installs as you, never as root: re-run it without sudo.
+It runs jobs as the logged-in user, under a LaunchAgent; deploys stay on Linux."
 
 case "$(uname -m)" in
   x86_64 | amd64) ARCH="amd64" ;;
   aarch64 | arm64) ARCH="arm64" ;;
-  *) die "unsupported architecture $(uname -m). Bay ships linux/amd64 and linux/arm64." ;;
+  *) die "unsupported architecture $(uname -m). Bay ships amd64 and arm64 for Linux and macOS." ;;
 esac
 
 [ "$USER_MODE" = "1" ] || [ "$(id -u)" = "0" ] || die "this installer writes to $BAY_PREFIX and $BAY_BIN_LINK, so it needs root.
@@ -185,7 +198,7 @@ fi
 
 # --- download --------------------------------------------------------------
 
-ASSET="bay-linux-$ARCH"
+ASSET="bay-$OS-$ARCH"
 
 # "latest" is the newest release that carries a Bay binary: the releases come
 # newest first, and one cut before Bay joined the shared release has none.
@@ -249,6 +262,66 @@ if [ "$USER_MODE" = "1" ]; then
     echo "==> Replacing the bay-agent user unit with bay"
     systemctl --user disable --now bay-agent >/dev/null 2>&1 || true
     rm -f "$USER_UNITS/bay-agent.service"
+  fi
+  if [ "$OS" = "darwin" ]; then
+    # A LaunchAgent, not a LaunchDaemon: it runs in the logged-in user's
+    # session, which the iOS simulator needs. launchd starts it at login and
+    # again whenever it exits (an upgrade from Lore exits on purpose).
+    PLIST="${BAY_PLIST:-$HOME/Library/LaunchAgents/dev.alepha.bay.plist}"
+    mkdir -p "$(dirname "$PLIST")" "$DATA"
+    [ -f "$DATA/state.json" ] || printf '{"version":1}\n' >"$DATA/state.json"
+    echo "==> Recording this shell's PATH for jobs"
+    "$BAY_PREFIX/bin/bay" config jobs --root "$DATA" --path "$PATH" >/dev/null \
+      || die "bay config jobs --path failed; see its message above."
+    echo "==> Writing the LaunchAgent $PLIST"
+    cat >"$PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by install.sh: Bay running as you. It reports this Mac to Lore
+     and runs Lore's agent jobs as you when the host's jobs are switched on;
+     it opens no port and deploys nothing. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.alepha.bay</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$BAY_PREFIX/bin/bay</string>
+    <string>agent</string>
+    <string>--root</string>
+    <string>$DATA</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$DATA/bay.log</string>
+  <key>StandardErrorPath</key><string>$DATA/bay.log</string>
+</dict>
+</plist>
+PLIST
+    if command -v launchctl >/dev/null 2>&1; then
+      echo "==> Starting the LaunchAgent"
+      launchctl bootout "gui/$(id -u)" "$PLIST" >/dev/null 2>&1 || true
+      launchctl bootstrap "gui/$(id -u)" "$PLIST" \
+        || die "launchctl could not start Bay. Start it by hand:
+  $BAY_PREFIX/bin/bay agent --root $DATA"
+    fi
+    if [ -n "$LORE_URL" ]; then
+      echo "==> Enrolling with $LORE_URL"
+      BAY_ROOT="$DATA" "$BAY_PREFIX/bin/bay" connector set "$LORE_URL" "$LORE_ESTATE_SECRET" >/dev/null \
+        || die "bay connector set failed; see its message above."
+    fi
+    echo
+    echo "Installed: $("$BAY_PREFIX/bin/bay" version 2>/dev/null || echo "bay ($ARCH)"), running as $(id -un)"
+    echo "  binary   $BAY_PREFIX/bin/bay  (on PATH as $BAY_BIN_LINK)"
+    echo "  data     $DATA  (log: $DATA/bay.log)"
+    echo "  agent    $PLIST"
+    if [ -n "$LORE_URL" ]; then
+      echo "Enrolled with $LORE_URL: the Mac reports there, and runs jobs as $(id -un) once Lore switches them on."
+    else
+      echo "Enrol it with:  bay connector set --root $DATA <lore-url> <the host secret>"
+    fi
+    echo "After installing a tool for jobs somewhere new:  bay config jobs --root $DATA --path \"\$PATH\""
+    echo "Turn on automatic login and turn sleep off (sudo pmset -a sleep 0) so jobs run after a reboot."
+    exit 0
   fi
   echo "==> Writing the systemd user unit $BAY_UNIT"
   mkdir -p "$(dirname "$BAY_UNIT")"

@@ -41,9 +41,11 @@ go vet ./...
 go build ./...
 go test ./...
 
-# Bay is developed on macOS and only ever runs on Linux, so a break specific to
-# one target architecture would otherwise surface on the VPS rather than here.
-for target in amd64 arm64; do
-  echo "-> linux/$target"
-  GOOS=linux GOARCH="$target" CGO_ENABLED=0 go build -o /dev/null ./cmd/bay
+# Bay runs on Linux, and on macOS as a user (monitor and jobs), so a break
+# specific to one target would otherwise surface on a host rather than here.
+for os in linux darwin; do
+  for target in amd64 arm64; do
+    echo "-> $os/$target"
+    GOOS="$os" GOARCH="$target" CGO_ENABLED=0 go build -o /dev/null ./cmd/bay
+  done
 done
