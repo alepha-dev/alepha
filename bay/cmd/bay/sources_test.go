@@ -36,7 +36,6 @@ func originRepo(t *testing.T) string {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	t.Setenv("BAY_DEV_JOBS_AS_SELF", "1")
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +82,10 @@ func setFetchTTL(t *testing.T, w *jobWorld, seconds int) {
 }
 
 func TestJobSourceValidation(t *testing.T) {
+	// A released Bay (#Q4640: a dev build takes a local path).
+	saved := version
+	version = "1.0.0"
+	t.Cleanup(func() { version = saved })
 	sink := "https://lore.example.com"
 	base := func(source map[string]any) map[string]any {
 		m := map[string]any{

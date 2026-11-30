@@ -141,6 +141,28 @@ func TestUpgrade(t *testing.T) {
 		}
 	})
 
+	t.Run("bay agent installs the release, acks done and asks its supervisor to restart it (#Q4640)", func(t *testing.T) {
+		w := newUpgradeWorld(t, "0.40.0", release(releasedBinary("0.40.0")))
+		w.f.server.upgradeMode = upgradeSupervised
+		restarts := 0
+		w.acts.restartSelf = func() { restarts++ }
+		// Held to the jobs switch, not the deploy one.
+		w.acts.Welcome(connector.Welcome{DeployAllowed: false, JobsAllowed: false})
+		off := &ackRecorder{}
+		w.acts.Command(context.Background(), connector.Command{ID: "c-off", Kind: "upgrade", Version: "0.40.0"}, off.send)
+		if ack := off.last(); ack.Status != "failed" || !strings.Contains(ack.Reason, "does not run jobs") {
+			t.Fatalf("with jobs off: %+v", ack)
+		}
+		w.acts.Welcome(connector.Welcome{JobsAllowed: true})
+		ack := w.run("0.40.0")
+		if ack.Status != "done" || restarts != 1 || w.handoffs != 0 {
+			t.Fatalf("ack = %+v, restarts %d, handoffs %d", ack, restarts, w.handoffs)
+		}
+		if w.binary(t) != releasedBinary("0.40.0") {
+			t.Fatalf("the new binary is not installed: %q", w.binary(t))
+		}
+	})
+
 	t.Run("a successor that does not take over puts the previous binary back", func(t *testing.T) {
 		w := newUpgradeWorld(t, "0.40.0", release(releasedBinary("0.40.0")))
 		w.f.server.upgrade = func() error {

@@ -108,7 +108,13 @@ there is no exit in here.
 */
 func (a *actions) upgrade(ctx context.Context, cmd connector.Command, send func(connector.Ack) error) (status, step, reason string) {
 	s := a.s
-	if !a.latestWelcome().DeployAllowed {
+	if s.upgradeMode == upgradeSupervised {
+		// `bay agent` runs no deploy: its upgrade is held to the jobs switch
+		// instead, the one thing it runs (#Q4640).
+		if !a.latestWelcome().JobsAllowed {
+			return "failed", "", "this host does not run jobs, and so takes no upgrade of Bay from Lore either: its owner has not allowed them"
+		}
+	} else if !a.latestWelcome().DeployAllowed {
 		return "failed", "", "this host does not accept deploys, and so no upgrade of Bay either: its owner has not allowed them, and the welcome frame said so"
 	}
 	want, ok := parseVersion(cmd.Version)
@@ -126,7 +132,7 @@ func (a *actions) upgrade(ctx context.Context, cmd connector.Command, send func(
 		return "failed", "", "this Bay runs " + version + " and does not go back to " + cmd.Version + " from Lore: an older version is installed on the machine, with install.sh and BAY_VERSION=" + cmd.Version
 	}
 	switch s.upgradeMode {
-	case upgradeHandoff:
+	case upgradeHandoff, upgradeSupervised:
 	case upgradeRestart:
 		return "failed", "", "this Bay's systemd unit lacks the handoff drop-in, so it cannot hand over to a new version. Upgrade it on the machine, once, and the next upgrade can be started from Lore: " + byHandCommand(cmd.Version)
 	default:
@@ -192,6 +198,17 @@ func (a *actions) upgrade(ctx context.Context, cmd connector.Command, send func(
 	// while the old inode executes.
 	if err := os.Rename(fresh, exe); err != nil {
 		return "failed", step, "could not install the new binary: " + err.Error()
+	}
+
+	if s.upgradeMode == upgradeSupervised {
+		// No handoff for `bay agent`: it holds no listener to pass on. The
+		// ack goes out, then the process exits and its supervisor starts the
+		// new binary (agent.go).
+		s.log.Info("upgraded bay, restarting", "from", version, "to", cmd.Version)
+		if a.restartSelf != nil {
+			a.restartSelf()
+		}
+		return "done", "", "installed " + cmd.Version + ": bay restarts on it"
 	}
 
 	step = "handing over"

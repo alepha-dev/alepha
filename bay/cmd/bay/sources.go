@@ -139,13 +139,12 @@ func validRef(ref string) bool {
 }
 
 /*
-localRepositoriesAllowed is the end-to-end suite's way in, like devSelf: a
-dev build running jobs as itself takes an absolute path to a local repository
-in place of a GitHub URL, so Lore's e2e can run a read job without the
-network. A released binary refuses it.
+localRepositoriesAllowed is the end-to-end suite's way in: a dev build takes
+an absolute path to a local repository in place of a remote, so Lore's e2e
+can run a read job without the network. A released binary refuses it.
 */
 func localRepositoriesAllowed() bool {
-	return version == "dev" && os.Getenv("BAY_DEV_JOBS_AS_SELF") == "1"
+	return version == "dev"
 }
 
 func validRepository(repository string) bool {

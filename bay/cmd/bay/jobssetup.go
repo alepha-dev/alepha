@@ -61,7 +61,7 @@ type jobsSetup struct {
 
 // cmdJobsSetup is `bay jobs setup`.
 func cmdJobsSetup(args []string) error {
-	root, _ := resolveRoot(args, defaultRoot)
+	root, _ := resolveRoot(args, jobsDefaultRoot())
 	name := ""
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -78,8 +78,30 @@ func cmdJobsSetup(args []string) error {
 		}
 	}
 	r := newProcessRunner(root)
-	if !r.switchUser && !r.testRunAsSelf {
-		return errors.New("bay jobs setup creates a user and signs its tools in as that user: run it as root (sudo bay jobs setup)")
+	if !r.switchUser {
+		// A Bay running as you runs its jobs as you (#Q4640): no user to
+		// create, nothing to sign in; only what is missing is said.
+		if name != "" {
+			return errors.New("--user is for a bay running as root: a bay running as you runs its jobs as you")
+		}
+		u, err := r.jobsUser()
+		if err != nil {
+			return err
+		}
+		tools := r.tools(context.Background(), u)
+		if missing := setupMissing(tools, u.Username); len(missing) > 0 {
+			fmt.Printf("missing for %s (setup installs nothing, run these and then setup again):\n", u.Username)
+			for _, line := range missing {
+				fmt.Printf("  %s\n", line)
+			}
+			fmt.Println()
+		}
+		printChecks(os.Stdout, toolChecks(tools, u.Username))
+		if blocking := setupBlocking(tools); len(blocking) > 0 {
+			return fmt.Errorf("not ready for agent jobs yet: %s; run `bay jobs setup` again once done", strings.Join(blocking, ", "))
+		}
+		fmt.Printf("\nready: agent jobs run as %s, with the PATH bay doctor shows\n", u.Username)
+		return nil
 	}
 	s := &jobsSetup{
 		root:    root,

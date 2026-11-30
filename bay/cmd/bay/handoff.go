@@ -243,6 +243,10 @@ const (
 	// its main process exit, kill the successor with the cgroup and start
 	// Bay again: the outage a handoff exists to remove.
 	upgradeRestart = "restart"
+	// upgradeSupervised: `bay agent` under a supervisor that starts it again
+	// when it exits (systemd --user, launchd's KeepAlive), #Q4640: an upgrade
+	// replaces the binary and exits, and the supervisor starts the new one.
+	upgradeSupervised = "supervised"
 	// upgradeManual: not under systemd, so nothing here knows how this Bay
 	// is kept running.
 	upgradeManual = "manual"

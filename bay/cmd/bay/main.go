@@ -363,15 +363,18 @@ func usageText() string {
   bay config registry-mirror (HOST|--clear)
                 # a pull-through mirror for Docker Hub images (rate limits,
                 # company policy): postgres:17 is pulled as HOST/library/postgres:17
-  bay config jobs (--user NAME|--clear) [--max-jobs N] [--max-read-jobs N]
-                # the Unix user one-shot jobs from Lore run as (agent jobs: an
-                # agent CLI run on a prompt in a workspace kept under
-                # ~NAME/bay-jobs), and how many run at once: those changing
-                # code (1 by default), and the others beside them (8).
-                # Never root, never bay's own user; claude and git must be
-                # on its PATH (a job signs claude in with its agent account).
-                # Lore must also allow jobs on the host. ⚠ No sandbox: a job
-                # has that user's shell, network and sign-ins here.
+  bay config jobs [--user NAME|--clear] [--path PATH|--path-reset]
+                  [--max-jobs N] [--max-read-jobs N]
+                # one-shot jobs from Lore (agent jobs: an agent CLI run on a
+                # prompt in a workspace kept under ~/bay-jobs), and how many
+                # run at once: those changing code (1 by default), and the
+                # others beside them (8). As root, they run as the Unix user
+                # --user names, never root nor bay's own; as a normal user
+                # (bay agent), as that user. --path sets their PATH (the
+                # installer records its shell's, before the agent CLIs' own
+                # directories); claude and git must be on
+                # it. Lore must also allow jobs on the host. ⚠ No sandbox: a
+                # job has that user's shell, network and sign-ins here.
   bay jobs workspaces            # the job workspaces under ~<jobs user>/bay-jobs
   bay jobs workspace rm <project>[/<name>]
                 # delete a workspace, or every one of a project; refused while

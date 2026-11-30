@@ -526,7 +526,7 @@ export class HostJobService {
   /**
    * The local repository a spec names in place of the project's GitHub one:
    * the e2e suite's way in (`JOBS_DEV_REPOSITORY_PATH`), with a dev Bay that
-   * accepts a path (BAY_DEV_JOBS_AS_SELF). Nothing else sets it, and a
+   * accepts a path (a dev build, #Q4640). Nothing else sets it, and a
    * released Bay refuses a path whatever Lore sends.
    */
   protected localRepository(): string | undefined {

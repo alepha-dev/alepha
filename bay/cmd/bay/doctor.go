@@ -55,7 +55,12 @@ func cmdDoctor(args []string) error {
 	// The same resolver as every client command (#Q3156), falling back on the
 	// installer's root: doctor runs before the first `bay serve`, when no
 	// state.json exists anywhere yet.
-	root, _ := resolveRoot(args, installerRoot)
+	fallback := installerRoot
+	if os.Geteuid() != 0 {
+		// A user's Bay (`bay agent`, #Q4640) keeps its state in their home.
+		fallback = agentDefaultRoot()
+	}
+	root, _ := resolveRoot(args, fallback)
 	checks := runDoctor(root, hasFlag(args, "--probe-keys"))
 	failed := printChecks(os.Stdout, checks)
 	if failed > 0 {
@@ -103,15 +108,29 @@ CLI's sign-in is not read: a job signs it in with its agent account (#Q4639).
 */
 func jobChecks(root string) []check {
 	cfg, err := loadJobsConfig(root)
-	if err != nil || cfg.User == "" {
+	r := newProcessRunner(root)
+	if err != nil || (r.switchUser && cfg.User == "") {
 		return nil
 	}
-	r := newProcessRunner(root)
 	u, err := r.jobsUser()
 	if err != nil {
 		return []check{{Name: "jobs user", Warn: true, Detail: err.Error()}}
 	}
-	return toolChecks(r.tools(context.Background(), u), u.Username)
+	// The PATH a job gets (#Q4640), and the fix when a tool installed since
+	// (a new nvm version, a Homebrew prefix) is not on it.
+	path := check{Name: "jobs PATH", OK: true, Detail: strings.Join(r.pathDirs(u.HomeDir), ":")}
+	if cfg.Path == "" {
+		path.Detail += " (the fixed list: bay config jobs --path \"$PATH\" records yours)"
+	}
+	checks := append([]check{path}, toolChecks(r.tools(context.Background(), u), u.Username)...)
+	for _, c := range checks {
+		if c.Warn && strings.HasPrefix(c.Detail, "not installed for") {
+			checks = append(checks, check{Name: "jobs PATH", Warn: true,
+				Detail: "a tool you installed is not found on the jobs PATH: run bay config jobs --path \"$PATH\" from a shell that finds it"})
+			break
+		}
+	}
+	return checks
 }
 
 // toolChecks turns the jobs user's tools into doctor lines.

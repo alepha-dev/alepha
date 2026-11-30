@@ -55,13 +55,16 @@
 #   BAY_UPDATE_UNIT
 #                 "yes" to write the handoff drop-in on a host that already
 #                 has a unit (default "no": an existing unit is left alone)
-#   BAY_MONITOR_ONLY
-#                 "1" installs `bay agent` instead (#Q4002): a monitor that
-#                 reports CPU, memory and disk to Lore and runs nothing. No
-#                 root, no Docker: it installs under the user's home
-#                 (BAY_PREFIX defaults to ~/.local/share/bay, the link to
-#                 ~/.local/bin/bay) with a systemd --user unit, and enrols
-#                 with LORE_URL and LORE_ESTATE_SECRET when both are set.
+#   BAY_USER
+#                 "1" installs `bay agent` instead, which runs as you: it
+#                 reports CPU, memory and disk to Lore, and runs Lore's agent
+#                 jobs as you when the host's jobs are switched on in Lore.
+#                 No root, no Docker, no deploys: it installs under the user's
+#                 home (BAY_PREFIX defaults to ~/.local/share/bay, the link to
+#                 ~/.local/bin/bay) with a systemd --user unit named `bay`,
+#                 records this shell's PATH as the jobs' PATH, and enrols with
+#                 LORE_URL and LORE_ESTATE_SECRET when both are set.
+#                 BAY_MONITOR_ONLY=1 is the same, its name before.
 #
 set -eu
 
@@ -72,12 +75,13 @@ set -eu
 # longer exists.
 REPO="alepha-dev/alepha"
 BAY_VERSION="${BAY_VERSION:-latest}"
-MONITOR_ONLY="${BAY_MONITOR_ONLY:-}"
-if [ "$MONITOR_ONLY" = "1" ]; then
+USER_MODE="${BAY_USER:-${BAY_MONITOR_ONLY:-}}"
+if [ "$USER_MODE" = "1" ]; then
   # A support account's own files: nothing outside its home is touched.
   BAY_PREFIX="${BAY_PREFIX:-$HOME/.local/share/bay}"
   BAY_BIN_LINK="${BAY_BIN_LINK:-$HOME/.local/bin/bay}"
-  BAY_UNIT="${BAY_UNIT:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/bay-agent.service}"
+  USER_UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  BAY_UNIT="${BAY_UNIT:-$USER_UNITS/bay.service}"
 fi
 BAY_PREFIX="${BAY_PREFIX:-/opt/bay}"
 BAY_BIN_LINK="${BAY_BIN_LINK:-/usr/local/bin/bay}"
@@ -113,7 +117,7 @@ case "$(uname -m)" in
   *) die "unsupported architecture $(uname -m). Bay ships linux/amd64 and linux/arm64." ;;
 esac
 
-[ "$MONITOR_ONLY" = "1" ] || [ "$(id -u)" = "0" ] || die "this installer writes to $BAY_PREFIX and $BAY_BIN_LINK, so it needs root.
+[ "$USER_MODE" = "1" ] || [ "$(id -u)" = "0" ] || die "this installer writes to $BAY_PREFIX and $BAY_BIN_LINK, so it needs root.
 Re-run it as:  curl -sSL https://alepha.dev/bay/install.sh | sudo sh"
 
 if command -v curl >/dev/null 2>&1; then
@@ -147,7 +151,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 MIN_DOCKER_API="1.44"
 
 # A monitor runs no app, so it needs no Docker (#Q4002).
-if [ "$MONITOR_ONLY" != "1" ]; then
+if [ "$USER_MODE" != "1" ]; then
 
 if ! command -v docker >/dev/null 2>&1; then
   [ "${BAY_INSTALL_DOCKER:-yes}" != "no" ] || die "Docker is not installed, and BAY_INSTALL_DOCKER=no.
@@ -231,20 +235,29 @@ mv "$BAY_PREFIX/bin/bay.new" "$BAY_PREFIX/bin/bay"
 mkdir -p "$(dirname "$BAY_BIN_LINK")"
 ln -sf "$BAY_PREFIX/bin/bay" "$BAY_BIN_LINK"
 
-# --- monitor only ----------------------------------------------------------
+# --- as a user ---------------------------------------------------------------
 
-# `bay agent` under the user's own systemd (#Q4002): no listener, no Docker,
-# no root. Enrolled like a server, through `bay connector set`, which the
-# agent picks up at its next dial (it re-reads the file before each one).
-if [ "$MONITOR_ONLY" = "1" ]; then
+# `bay agent` under the user's own systemd (#Q4002, jobs since #Q4640): no
+# listener, no Docker, no root. It reports this host, and runs Lore's agent
+# jobs as this user while the host's jobs are switched on in Lore. Enrolled
+# like a server, through `bay connector set`, which the agent picks up at its
+# next dial (it re-reads the file before each one).
+if [ "$USER_MODE" = "1" ]; then
   DATA="$BAY_PREFIX/data"
+  if command -v systemctl >/dev/null 2>&1 && [ -e "${USER_UNITS:-}/bay-agent.service" ]; then
+    # The unit's name before #Q4640, which was also the root jobs user's.
+    echo "==> Replacing the bay-agent user unit with bay"
+    systemctl --user disable --now bay-agent >/dev/null 2>&1 || true
+    rm -f "$USER_UNITS/bay-agent.service"
+  fi
   echo "==> Writing the systemd user unit $BAY_UNIT"
   mkdir -p "$(dirname "$BAY_UNIT")"
   cat >"$BAY_UNIT" <<UNIT
-# Written by install.sh (BAY_MONITOR_ONLY=1): Bay as a monitor only. It
-# reports this machine to Lore, runs no command and opens no port.
+# Written by install.sh (BAY_USER=1): Bay running as you. It reports this
+# machine to Lore and runs Lore's agent jobs as you when the host's jobs are
+# switched on; it opens no port and deploys nothing.
 [Unit]
-Description=Bay agent, reports this host to Lore
+Description=Bay agent, reports this host to Lore and runs its jobs
 After=network-online.target
 
 [Service]
@@ -256,34 +269,41 @@ ExecStart=$BAY_PREFIX/bin/bay agent --root $DATA
 [Install]
 WantedBy=default.target
 UNIT
+  # The root exists before the agent first writes it, so `connector set` and
+  # `config jobs` accept it whichever comes first.
+  mkdir -p "$DATA"
+  [ -f "$DATA/state.json" ] || printf '{"version":1}\n' >"$DATA/state.json"
+  # The jobs' PATH is this shell's: a supervised agent starts with a minimal
+  # one, which would miss Homebrew, nvm or ~/.bun/bin (#Q4640).
+  echo "==> Recording this shell's PATH for jobs"
+  "$BAY_PREFIX/bin/bay" config jobs --root "$DATA" --path "$PATH" >/dev/null \
+    || die "bay config jobs --path failed; see its message above."
   if command -v systemctl >/dev/null 2>&1; then
     systemctl --user daemon-reload
-    echo "==> Starting the bay-agent user service"
-    systemctl --user enable --now bay-agent \
-      || die "systemctl --user could not start bay-agent. Start it by hand:
+    echo "==> Starting the bay user service"
+    systemctl --user enable --now bay \
+      || die "systemctl --user could not start bay. Start it by hand:
   $BAY_PREFIX/bin/bay agent --root $DATA"
   else
     echo "No systemd on this host: start the agent yourself with"
     echo "  $BAY_PREFIX/bin/bay agent --root $DATA"
   fi
-  # The root exists before the agent first writes it, so `connector set`
-  # accepts it whichever comes first.
-  [ -f "$DATA/state.json" ] || printf '{"version":1}\n' >"$DATA/state.json"
   if [ -n "$LORE_URL" ]; then
     echo "==> Enrolling with $LORE_URL"
     BAY_ROOT="$DATA" "$BAY_PREFIX/bin/bay" connector set "$LORE_URL" "$LORE_ESTATE_SECRET" >/dev/null \
       || die "bay connector set failed; see its message above."
   fi
   echo
-  echo "Installed: $("$BAY_PREFIX/bin/bay" version 2>/dev/null || echo "bay ($ARCH)"), monitor only"
+  echo "Installed: $("$BAY_PREFIX/bin/bay" version 2>/dev/null || echo "bay ($ARCH)"), running as $(id -un)"
   echo "  binary   $BAY_PREFIX/bin/bay  (on PATH as $BAY_BIN_LINK)"
   echo "  data     $DATA"
   echo "  unit     $BAY_UNIT"
   if [ -n "$LORE_URL" ]; then
-    echo "Enrolled with $LORE_URL: the host reports there, and takes no command."
+    echo "Enrolled with $LORE_URL: the host reports there, and runs jobs as $(id -un) once Lore switches them on."
   else
     echo "Enrol it with:  bay connector set --root $DATA <lore-url> <the host secret>"
   fi
+  echo "After installing a tool for jobs somewhere new:  bay config jobs --root $DATA --path \"\$PATH\""
   echo "Keep it running after logout with:  loginctl enable-linger $(id -un)"
   exit 0
 fi

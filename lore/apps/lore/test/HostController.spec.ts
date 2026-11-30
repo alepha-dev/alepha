@@ -426,6 +426,37 @@ describe("HostController, the credential", () => {
       }),
     ).rejects.toThrow(/monitor-only/);
   });
+
+  it("takes only job commands and an upgrade for a host whose Bay runs as a user (#Q4640)", async ({
+    expect,
+  }) => {
+    const user = await createUser(ctx);
+    const created = await createHost(ctx, user, "desk-1");
+    const row = (await ctx.repos.hosts.findOne({
+      where: { id: { eq: created.id } },
+    })) as Host;
+    // What `bay agent` reports since #Q4640: `mode: user`, no app.
+    await ctx.repos.inventories.create({
+      hostId: row.id,
+      at: "2026-11-30T00:00:00Z",
+      reportedAt: "2026-11-30T00:00:00Z",
+      machine: { cores: 2, mode: "user" },
+      apps: [],
+      appCount: 0,
+    });
+
+    await expect(
+      ctx.commands.enqueue(row, {
+        kind: "restart",
+        payload: { app: "acme", environment: "production" },
+      }),
+    ).rejects.toThrow(/runs Bay as a user/);
+    const limits = await ctx.commands.enqueue(row, {
+      kind: "jobs-limits",
+      payload: { app: "", environment: "", maxJobs: 2 },
+    });
+    expect(limits.kind).toBe("jobs-limits");
+  });
 });
 
 describe("createHostBodySchema", () => {

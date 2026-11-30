@@ -13,27 +13,38 @@ import (
 	"github.com/alepha-dev/bay/internal/connector"
 )
 
-// Every verb `serve` runs, and one it does not know: a monitor-only Bay
-// refuses them all, on the machine, whatever Lore sends (#Q4002).
-func TestAgentRefusesEveryVerb(t *testing.T) {
-	h := monitorHandler{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+// Every verb `serve` runs but the job commands and the upgrade, and one it
+// does not know: `bay agent` refuses them, on the machine, whatever Lore
+// sends (#Q4002, #Q4640). A job command goes to the executor, which refuses
+// it while the host's switch is off.
+func TestAgentRefusesWhatNeedsRoot(t *testing.T) {
+	_, h := newAgentClient(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	kinds := []actionKind{
 		actionDeploy, actionStackDeploy, actionRestart, actionStop, actionStart,
 		actionBackup, actionRestore, actionRemove, actionStackRemove,
-		actionBackupPolicy, actionUpgrade, actionLogs, actionBackupsList,
+		actionBackupPolicy, actionLogs, actionBackupsList,
 		actionBackupVerify, actionTargetProbe, "exec",
 	}
 	for _, kind := range kinds {
 		var acks []connector.Ack
 		h.Command(context.Background(), connector.Command{ID: "c-" + string(kind), Kind: string(kind)},
 			func(a connector.Ack) error { acks = append(acks, a); return nil })
-		if len(acks) != 1 || acks[0].Status != "failed" || !strings.Contains(acks[0].Reason, "monitor-only") {
-			t.Fatalf("%s: want one failed ack naming monitor-only, got %+v", kind, acks)
+		if len(acks) != 1 || acks[0].Status != "failed" || !strings.Contains(acks[0].Reason, "runs as a user") {
+			t.Fatalf("%s: want one failed ack naming the mode, got %+v", kind, acks)
 		}
+	}
+	var acks []connector.Ack
+	h.Command(context.Background(), connector.Command{ID: "11111111-1111-4111-8111-111111111111", Kind: string(actionJobRun)},
+		func(a connector.Ack) error { acks = append(acks, a); return nil })
+	if last := acks[len(acks)-1]; last.Status != "failed" || !strings.Contains(last.Reason, "does not run jobs") {
+		t.Fatalf("a job with the switch off: %+v", acks)
 	}
 	inv, ok := h.Inventory(context.Background())
 	if !ok || len(inv.Apps) != 0 || inv.Apps == nil {
-		t.Fatalf("the inventory is the host alone, an empty app list: %+v", inv)
+		t.Fatalf("the inventory is the host and its jobs, an empty app list: %+v", inv)
+	}
+	if inv.Jobs == nil || !inv.Jobs.AsSelf {
+		t.Fatalf("a user Bay reports its jobs as its own user: %+v", inv.Jobs)
 	}
 }
 
@@ -51,8 +62,8 @@ func TestAgentOpensNoListener(t *testing.T) {
 	}
 }
 
-// End to end against the stub Lore: the inventory says `mode: monitor` with
-// no app, and a deploy pushed anyway is refused machine-side.
+// End to end against the stub Lore: the inventory says `mode: user` with no
+// app, and a deploy pushed anyway is refused machine-side.
 func TestIntegrationAgentReportsAndRefuses(t *testing.T) {
 	root := t.TempDir()
 	lore := newStubLore(t)
@@ -60,7 +71,7 @@ func TestIntegrationAgentReportsAndRefuses(t *testing.T) {
 	if err := connector.NewStore(root).Set(connector.Config{Sink: lore.srv.URL, Secret: testSecret}); err != nil {
 		t.Fatal(err)
 	}
-	client := newAgentClient(root, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	client, _ := newAgentClient(root, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	client.MinBackoff, client.MaxBackoff = 5*time.Millisecond, 20*time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -81,8 +92,8 @@ func TestIntegrationAgentReportsAndRefuses(t *testing.T) {
 			}
 			inventory = true
 			host, _ := f["host"].(map[string]any)
-			if host["mode"] != "monitor" {
-				t.Fatalf("inventory host mode: want monitor, got %v", host["mode"])
+			if host["mode"] != "user" {
+				t.Fatalf("inventory host mode: want user, got %v", host["mode"])
 			}
 			if apps, _ := f["apps"].([]any); len(apps) != 0 {
 				t.Fatalf("a monitor reports no app, got %v", apps)
@@ -94,10 +105,10 @@ func TestIntegrationAgentReportsAndRefuses(t *testing.T) {
 
 	s.push(t, deployOf(t, "44444444-4444-4444-8444-444444444444", []byte("x")))
 	ack := s.ack(t, "44444444-4444-4444-8444-444444444444", "failed")
-	if !strings.Contains(ack["reason"].(string), "monitor-only") {
+	if !strings.Contains(ack["reason"].(string), "runs as a user") {
 		t.Fatalf("the refusal names the mode: %v", ack["reason"])
 	}
 	if entries, _ := os.ReadDir(filepath.Join(root, "apps")); len(entries) != 0 {
-		t.Fatal("a monitor-only Bay must write no app")
+		t.Fatal("a user Bay must write no app")
 	}
 }

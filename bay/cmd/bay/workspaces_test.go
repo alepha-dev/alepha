@@ -144,6 +144,8 @@ func TestJobsLimitsCommand(t *testing.T) {
 		if err := saveJobsConfig(w.f.root, jobsConfig{}); err != nil {
 			t.Fatal(err)
 		}
+		// Only a root Bay needs a jobs user (#Q4640).
+		w.acts.jobs.runner.switchUser = true
 		rec := &ackRecorder{}
 		w.acts.Command(context.Background(), connector.Command{ID: "lim-nouser", Kind: "jobs-limits", MaxJobs: 2}, rec.send)
 		if rec.last().Status != "failed" || !strings.Contains(rec.last().Reason, "no jobs user") {

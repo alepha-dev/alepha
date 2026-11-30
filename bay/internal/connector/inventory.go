@@ -40,7 +40,10 @@ version or the error of its version command.
 Bay only reports them: the host's owner installs what the jobs need.
 */
 type InventoryJobs struct {
-	User    string          `json:"user,omitempty"`
+	User string `json:"user,omitempty"`
+	// AsSelf is true on a Bay running as a normal user, whose jobs run as
+	// that same user (#Q4640): there is no jobs user to configure.
+	AsSelf  bool            `json:"jobsAsSelf,omitempty"`
 	Running string          `json:"running,omitempty"`
 	Tools   []InventoryTool `json:"tools,omitempty"`
 	// Sources is true on a bay that prepares a job's source, none, read or
