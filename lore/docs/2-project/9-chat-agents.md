@@ -69,7 +69,9 @@ out of it.
 ## Choosing its tools
 
 Every step of a run sends the model the description of each tool the agent
-may use: about forty of them, which is most of what a run costs. An agent
+may use: about forty of them on Workers AI, and every tool of Lore's MCP
+server on Anthropic (see [the assistant](/lore/docs/agents-assistant#what-it-can-do)),
+which is most of what a run costs. An agent
 whose playbook lists quests and reads one needs two.
 
 **Tools** is the list of tools the agent uses. Pick them, and each run sends
@@ -87,7 +89,8 @@ is offered every tool, as `@lore` is.
   that member's rank does not allow, is left out for that run, whatever the
   list says.
 - A write the agent declares runs as `@lore`'s does: at once, or on its
-  card for a delete, a publish, a feedback or a prompt's run.
+  card for a delete, a publish, a feedback or a prompt's run. A tool only
+  Anthropic is offered is left out of a run on Workers AI.
 - Its memory write, `memory_update`, is always there: it is not a tool to
   pick (see [Its memory](#its-memory)).
 

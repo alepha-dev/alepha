@@ -39,6 +39,18 @@ import { $logger } from "alepha/logger";
 export class AnthropicAiProvider extends AiProvider {
   public readonly name = "anthropic";
 
+  /**
+   * A 200k-token context window: a tool result may be four times the
+   * default before it is cut.
+   */
+  public override toolResultLength = 128 * 1024;
+
+  /**
+   * Claude chooses well among the hundred and more tools of a full MCP
+   * server.
+   */
+  public override largeToolsets = true;
+
   protected readonly log = $logger();
   protected readonly sse = $inject(SseReader);
   protected readonly errors = $inject(AiHttpErrors);

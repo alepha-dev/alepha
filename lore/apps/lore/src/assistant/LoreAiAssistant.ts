@@ -51,7 +51,9 @@ export class LoreAiAssistant {
     // (#Q4213: eight calls spent 200k tokens). A run wraps up with an answer
     // at 100k, or before the user's budget; a tool is called four times at
     // most, the same call once; a result is cut at 12 KB, which every
-    // tool's typical answer fits (`LoreAiToolset`).
+    // tool's typical answer fits (`LoreAiToolset`). On a vendor offered
+    // every tool (#Q4631) a result keeps 64 KB: `project_context` and a
+    // long list fit, and a longer one is cut to valid JSON with a note.
     //
     // The 100k are counted as the budget counts them, a cache read at a
     // tenth (#Q4427): at full price those 80 KB, 25k to 33k tokens a call,
@@ -61,9 +63,14 @@ export class LoreAiAssistant {
     // caches nothing, a run still gets two rounds: the fix there is fewer
     // definitions a call, not a higher bound. `chat-agent-rounds.spec.ts`
     // holds both.
-    turnTokens: 100_000,
+    //
+    // On a vendor offered every tool (#Q4631) the definitions are about
+    // 235 KB, 80k tokens at three bytes a token: a cold cache's first call
+    // alone would leave a run one round of a 100k bound. There a run gets
+    // 250k, which still pays the prefix once and the cached tenth after.
+    turnTokens: this.provider.largeToolsets ? 250_000 : 100_000,
     maxCallsPerTool: 4,
-    maxResultLength: 12 * 1024,
+    maxResultLength: this.provider.largeToolsets ? 64 * 1024 : 12 * 1024,
   });
 
   /**

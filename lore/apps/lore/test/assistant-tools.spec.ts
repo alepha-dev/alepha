@@ -5,6 +5,7 @@ import type { ToolPrimitive } from "alepha/mcp";
 import type { ActionPrimitive } from "alepha/server";
 import { describe, it } from "vitest";
 
+import { assistantToolGates } from "@/assistant/assistantToolGates.ts";
 import {
   LoreAiAssistant,
   LoreAiToolAccess,
@@ -128,24 +129,29 @@ describe("the assistant's read tools", () => {
     await alepha.stop();
   });
 
-  it("offers every tool in declaration order, reads then writes, to the vendor", async ({
+  it("declares every tool in a stable order: the short list, every other MCP tool, then the memory", async ({
     expect,
   }) => {
     const { alepha } = await boot();
     const toolset = alepha.inject(LoreAiToolset);
     const assistant = alepha.inject(LoreAiAssistant).assistant;
+    const extended = toolset.extended.map((entry) => toolset.nameOf(entry));
     // A project agent's memory write last (#Q4612): known to `$ai`,
     // offered only to an agent's run.
     expect(assistant.definitions.map((tool) => tool.name)).toEqual([
       ...READ_SET,
       ...WRITE_SET,
+      ...extended,
       "memory_update",
     ]);
     expect(toolset.tools.map((tool) => tool.name)).toEqual([
       ...READ_SET,
       ...WRITE_SET,
+      ...extended,
       "memory_update",
     ]);
+    expect(extended).toContain("epic_update");
+    expect(extended).not.toContain("project_list");
     await alepha.stop();
   });
 
@@ -176,25 +182,28 @@ describe("the assistant's read tools", () => {
     await alepha.stop();
   });
 
-  it("holds the permission table to each tool's own gate", async ({
+  it("offers a read to a rank passing every gate it runs, a write to one passing one of its writing gates (#Q4631)", async ({
     expect,
   }) => {
     const { alepha } = await boot();
     const toolset = alepha.inject(LoreAiToolset);
-    for (const entry of toolset.projectScoped) {
-      expect(entry.gate, toolset.nameOf(entry)).toBeDefined();
-      const required = new Set(
-        entry
-          .gate!.middlewares.flatMap((mw) =>
-            (mw?.meta?.permissions ?? "").split(","),
-          )
-          .map((it) => it.trim())
-          .filter(Boolean),
-      );
-      expect([...required].sort(), toolset.nameOf(entry)).toEqual(
-        [...entry.permissions].sort(),
-      );
-    }
+    const entry = (name: string) =>
+      toolset.projectScoped.find((it) => toolset.nameOf(it) === name)!;
+    const permits = (name: string, granted: string[]) =>
+      toolset.permits(entry(name), new Set(granted));
+    // A read runs the quest's gate and the roster's.
+    expect(permits("quest_get", ["project:read", "quest:read"])).toBe(true);
+    expect(permits("quest_get", ["project:read"])).toBe(false);
+    // A write: its own gate is enough, its read gates are not.
+    expect(permits("quest_create", ["quest:create"])).toBe(true);
+    expect(permits("quest_create", ["project:read", "quest:read"])).toBe(false);
+    expect(permits("quest_comment_add", ["quest:update"])).toBe(true);
+    expect(permits("folio_update", ["folio:read"])).toBe(false);
+    // An `$action` offered as a tool is its own gate.
+    expect(permits("search", ["quest:read", "folio:read"])).toBe(true);
+    expect(permits("search", ["quest:read"])).toBe(false);
+    // Gated on sign-in alone.
+    expect(permits("feedback_submit", [])).toBe(true);
     await alepha.stop();
   });
 
@@ -244,11 +253,9 @@ describe("the assistant's read tools", () => {
     const submit = toolset.writes.find(
       (entry) => toolset.nameOf(entry) === "feedback_submit",
     )!;
-    // No `$ownsProject` on the gate: nothing in it reads a project param.
-    expect(
-      submit.gate!.middlewares.some((mw) => mw?.meta?.param !== undefined),
-    ).toBe(false);
-    expect(submit.permissions).toEqual([]);
+    // No gate with a permission: it is gated on sign-in alone.
+    expect(assistantToolGates.feedback_submit).toEqual([]);
+    expect(toolset.permits(submit, new Set())).toBe(true);
 
     await createReaderRank(alepha, project.id, owner.id);
     const account = await entities.users.create({ roles: ["user"] });
@@ -324,6 +331,130 @@ describe("the assistant's read tools", () => {
     expect(offered).not.toContain("feedback_list");
     expect(offered).not.toContain("feedback_get");
     expect(offered).toContain("folio_get");
+    await alepha.stop();
+  });
+
+  it("offers a large-toolset vendor every MCP tool the rank passes, and a small model the short list (#Q4631)", async ({
+    expect,
+  }) => {
+    const { alepha, project, owner, signIn, entities, ai } = await boot();
+    const access = alepha.inject(LoreAiToolAccess);
+    const toolset = alepha.inject(LoreAiToolset);
+    const offeredTo = (user: typeof owner.user) =>
+      access.offered({ user, context: { data: { projectId: project.id } } });
+
+    // Workers AI: the short list, whatever the rank.
+    expect(await offeredTo(owner.user)).toEqual([...READ_SET, ...WRITE_SET]);
+
+    ai.largeToolsets = true;
+    const owned = await offeredTo(owner.user);
+    expect(owned.slice(0, READ_SET.length + WRITE_SET.length)).toEqual([
+      ...READ_SET,
+      ...WRITE_SET,
+    ]);
+    for (const name of [
+      "epic_update",
+      "epic_delete",
+      "release_create",
+      "quest_objective_set",
+      "folio_row_add",
+      "monitor_create",
+      "project_context",
+    ]) {
+      expect(owned, name).toContain(name);
+    }
+    // Never offered, on any vendor: each excluded with its reason.
+    for (const name of Object.keys(LoreAiToolset.EXCLUDED)) {
+      expect(owned, name).not.toContain(name);
+    }
+    // Every tool offered beyond the short list is one the toolset knows.
+    const known = new Set(
+      toolset.projectScoped.map((entry) => toolset.nameOf(entry)),
+    );
+    expect(owned.filter((name) => !known.has(name))).toEqual([]);
+
+    // A rank that only reads is offered the reads, no write past its gates.
+    await createReaderRank(alepha, project.id, owner.id);
+    const account = await entities.users.create({ roles: ["user"] });
+    await createTestMember(alepha, project, account.id, { rank: "reader" });
+    const reader = await signIn(account.id);
+    const read = await offeredTo(reader.user);
+    expect(read).toContain("epic_get");
+    expect(read).toContain("folio_history");
+    for (const name of [
+      "epic_update",
+      "epic_delete",
+      "release_create",
+      "folio_row_add",
+      "quest_objective_set",
+    ]) {
+      expect(read, name).not.toContain(name);
+    }
+    await alepha.stop();
+  });
+
+  it("offers a tool gated on sign-in alone only from a known set, a write among them only feedback_submit (#Q4631)", async ({
+    expect,
+  }) => {
+    const { alepha } = await boot();
+    const toolset = alepha.inject(LoreAiToolset);
+    // A gate the generator could not read is an empty list too: a new one
+    // here is a tool to check by hand before it is offered to any member.
+    const gateless = toolset.projectScoped
+      .map((entry) => toolset.nameOf(entry))
+      .filter((name) => assistantToolGates[name]?.length === 0)
+      .sort();
+    expect(gateless).toEqual([
+      "event_catalog",
+      "event_list",
+      "feedback_submit",
+      "feedback_targets",
+      "subscription_list",
+      "threshold_get",
+    ]);
+    await alepha.stop();
+  });
+
+  it("puts every delete and remove beyond the short list behind a card, whatever its annotations say (#Q4631)", async ({
+    expect,
+  }) => {
+    const { alepha } = await boot();
+    const toolset = alepha.inject(LoreAiToolset);
+    const deletes = toolset.extended.filter((entry) =>
+      /_(delete|remove)$/.test(toolset.nameOf(entry)),
+    );
+    expect(deletes.length).toBeGreaterThan(5);
+    for (const entry of deletes) {
+      expect(entry.confirm, toolset.nameOf(entry)).toBe(true);
+    }
+    await alepha.stop();
+  });
+
+  it("puts a tool beyond the short list that declares it destroys something behind a card, and runs the others at once (#Q4631)", async ({
+    expect,
+  }) => {
+    const { alepha } = await boot();
+    const toolset = alepha.inject(LoreAiToolset);
+    const waits = (name: string) =>
+      toolset.needsConfirmation({ name, method: "TOOL" });
+    for (const name of [
+      "epic_delete",
+      "release_delete",
+      "area_delete",
+      "folio_row_delete",
+      "folio_column_set",
+      "dashboard_card_remove",
+    ]) {
+      expect(waits(name), name).toBe(true);
+    }
+    for (const name of [
+      "epic_update",
+      "release_create",
+      "quest_objective_set",
+      "epic_get",
+    ]) {
+      expect(waits(name), name).toBe(false);
+    }
     await alepha.stop();
   });
 

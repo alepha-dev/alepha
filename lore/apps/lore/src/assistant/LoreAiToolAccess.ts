@@ -1,21 +1,24 @@
 import { ProjectPermissions, ProjectSecurityService } from "@lore/core/api";
 import { CapabilityRegistry } from "@lore/core/schemas";
 import { $inject } from "alepha";
-import type { AiPageContext } from "alepha/ai";
+import { type AiPageContext, AiProvider } from "alepha/ai";
 import type { UserAccountToken } from "alepha/security";
 
 import { LoreAiContext } from "./LoreAiContext.ts";
 import { type LoreAiTool, LoreAiToolset } from "./LoreAiToolset.ts";
 
 /**
- * Which tools a user is offered on a turn: `$ai`'s `allow` (#Q3208, #Q3209).
+ * Which tools a user is offered on a turn: `$ai`'s `allow` (#Q3208, #Q3209,
+ * #Q4631).
  *
- * Inside a project, a tool is offered when the user's EFFECTIVE permissions
- * there (`ProjectPermissions`: application AND rank AND capability) hold
- * every permission the table lists for it, and the capability owning it
- * (`CapabilityRegistry.ownerOfTool`) is on. A user who is not a member is
- * offered nothing project-scoped. Off a project page only `project_list` is
- * offered, and the prompt says to ask which project.
+ * The candidates are every tool on a vendor whose models handle a long
+ * list (`AiProvider.largeToolsets`, Anthropic), the short list otherwise
+ * (`LoreAiToolset.candidates`). Of those, a tool is offered when the user's
+ * EFFECTIVE permissions in the project (`ProjectPermissions`: application
+ * AND rank AND capability) pass its gates (`LoreAiToolset.permits`), and
+ * the capability owning it (`CapabilityRegistry.ownerOfTool`) is on. A user
+ * who is not a member is offered nothing. Outside a project nothing is
+ * offered.
  *
  * It decides what the model sees, not what may run: every tool still runs
  * its action's own gate as the turn's user.
@@ -26,6 +29,7 @@ export class LoreAiToolAccess {
   protected readonly permissions = $inject(ProjectPermissions);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly capabilities = $inject(CapabilityRegistry);
+  protected readonly provider = $inject(AiProvider);
 
   /**
    * The tool names offered to `user` on a turn sent with `context`.
@@ -57,11 +61,13 @@ export class LoreAiToolAccess {
       return [];
     }
     const enabled = await this.security.capabilitiesOf(projectId);
-    return this.toolset.projectScoped.filter(
-      (entry) =>
-        entry.permissions.every((permission) => granted.has(permission)) &&
-        this.capabilities.isToolEnabled(this.toolset.nameOf(entry), enabled),
-    );
+    return this.toolset
+      .candidates(this.provider.largeToolsets)
+      .filter(
+        (entry) =>
+          this.toolset.permits(entry, granted) &&
+          this.capabilities.isToolEnabled(this.toolset.nameOf(entry), enabled),
+      );
   }
 
   /**

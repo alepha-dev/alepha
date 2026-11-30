@@ -45,29 +45,42 @@ const LABELLED = new Set([
 /**
  * Names each tool step in the reader's words (#Q3211): "Listing quests"
  * while it runs, "Listed quests" once done, and the running label marked
- * failed or cancelled otherwise. A tool outside the set keeps `AiChat`'s
- * default line.
+ * failed or cancelled otherwise. A tool outside the set, any of the MCP's
+ * others a large-toolset vendor is offered (#Q4631), reads from its name:
+ * "Running epic update", "Ran epic update".
  */
 export const useAssistantToolLabel = (): AiChatToolLabel => {
   const { tr } = useI18n<I18n, "en">();
   return useCallback<AiChatToolLabel>(
     (name, state) => {
-      if (!LABELLED.has(name)) {
-        return undefined;
-      }
-      const key = (suffix: "running" | "done") =>
-        `assistant.tool.${name}.${suffix}` as Parameters<typeof tr>[0];
+      const label = (suffix: "running" | "done") =>
+        LABELLED.has(name)
+          ? tr(`assistant.tool.${name}.${suffix}` as Parameters<typeof tr>[0])
+          : tr(`assistant.tool.generic.${suffix}`, {
+              args: [readable(name)],
+            });
       if (state === "done") {
-        return tr(key("done"));
+        return label("done");
       }
       if (state === "running") {
-        return tr(key("running"));
+        return label("running");
       }
       return tr(
         state === "failed" ? "assistant.tool.failed" : "assistant.tool.denied",
-        { args: [tr(key("running"))] },
+        { args: [label("running")] },
       );
     },
     [tr],
   );
 };
+
+/**
+ * A tool's name as words: `quest_objective_set` reads "quest objective
+ * set", `getEpicRefs` "get epic refs".
+ */
+const readable = (name: string): string =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .trim();

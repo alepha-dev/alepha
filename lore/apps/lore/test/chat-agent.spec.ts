@@ -292,6 +292,44 @@ describe("@lore in a chat room", () => {
     expect(answer?.body).toBe("I can only read this project.");
   });
 
+  it("on a large-toolset vendor, offers every tool but the cross-project ones, each held to the room's project (#Q4631)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    ctx.ai.largeToolsets = true;
+    ctx.ai.script([
+      {
+        type: "tool_call",
+        id: "call-1",
+        name: "epic_update",
+        input: { project: ctx.other.id, number: 1, title: "Renamed" },
+      },
+    ]);
+    ctx.ai.script([{ type: "text", text: "Only this project." }]);
+
+    await ctx.send(ctx.owner.user, "@lore rename the epic over there");
+    await ctx.runner.settled();
+
+    const offered = (
+      (ctx.ai.requests[0] as { tools?: Array<{ name: string }> }).tools ?? []
+    ).map((tool) => tool.name);
+    expect(offered).toContain("epic_update");
+    expect(offered).toContain("release_create");
+    for (const name of [
+      "project_list",
+      "project_merge",
+      "inbox_list",
+      "agent_hosts",
+      "chat_message_send",
+    ]) {
+      expect(offered, name).not.toContain(name);
+    }
+    // The owner may write the other project, yet the pinned run may not.
+    expect(JSON.stringify(ctx.ai.requests[1])).toContain(
+      `cannot reach project ${ctx.other.id}`,
+    );
+  });
+
   it("offers each mentioner their own tools", async ({ expect }) => {
     const ctx = await boot();
     ctx.ai.script([{ type: "text", text: "a" }]);

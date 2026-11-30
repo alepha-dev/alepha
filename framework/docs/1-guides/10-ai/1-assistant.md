@@ -147,7 +147,14 @@ class Support {
   system prompt are cached, so a turn pays them in full once, on its first call. On a vendor
   with no prompt cache every call counts in full. An identical call (same tool, same input)
   never runs twice in a turn, `maxCallsPerTool` caps the calls of one tool, and
-  `maxResultLength` (32768 characters by default) cuts each tool result.
+  `maxResultLength` bounds each tool result: by default the provider's `toolResultLength`,
+  32768 characters, 131072 on Anthropic. A JSON result over it stays valid JSON: its longest
+  list loses its last items and its longest text is shortened, and it comes back as
+  `{ "truncated": "<what was cut>", "result": ... }`, the note telling the model to ask for
+  less. Other text is cut, with the same note.
+- **Large toolsets.** A provider's `largeToolsets` says its models choose well among a hundred
+  tools and more (true on Anthropic). An app can read it to offer its whole toolset there, and
+  a short list to a small model, which picks worse past about twenty-five tools.
 
 ### One definition for the assistant and for outside agents
 
