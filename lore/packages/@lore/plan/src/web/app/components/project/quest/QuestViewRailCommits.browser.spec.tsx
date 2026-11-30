@@ -1,6 +1,6 @@
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n, ResourceRailRegistry } from "@lore/core/web";
-import { render } from "@testing-library/react";
+import { act, render, waitFor, within } from "@testing-library/react";
 import { $inject, Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -195,16 +195,47 @@ describe("QuestViewRail commits", () => {
     ).toBeNull();
   });
 
-  it("puts several commits on the same line", async ({ expect }) => {
+  it("shows several commits as one line, the latest and +N (#Q4632)", async ({
+    expect,
+  }) => {
     const view = await mount([
-      { sha: `${SHA.slice(0, 39)}a`, message: "one" },
-      { sha: `${SHA.slice(0, 39)}b`, message: "two" },
-      { sha: `${SHA.slice(0, 39)}c`, message: "three" },
+      { sha: `${SHA.slice(0, 6)}1${SHA.slice(7)}`, message: "one" },
+      { sha: `${SHA.slice(0, 6)}2${SHA.slice(7)}`, message: "two" },
+      { sha: `${SHA.slice(0, 6)}3${SHA.slice(7)}`, message: "three" },
     ]);
 
-    // A column stacked one commit per row was the old shape; short codes wrap.
-    const row = view.container.querySelector(".flex-wrap");
-    expect(row).not.toBeNull();
-    expect(row?.className).not.toContain("flex-col");
+    const summary = view.getByTestId("commits-summary");
+    // The latest recorded, and a count for the other two; no ragged block.
+    expect(summary.querySelectorAll("code").length).toBe(1);
+    expect(summary.textContent).toContain("7a8ac23");
+    expect(view.getByTestId("commits-more").textContent).toBe("+2");
+    expect(view.getByTestId("commits-more").getAttribute("aria-label")).toBe(
+      "3 commits, show all",
+    );
+    expect(view.queryByText("7a8ac21")).toBeNull();
+  });
+
+  it("lists every sha with its message in the card on focus", async ({
+    expect,
+  }) => {
+    const view = await mount(
+      [
+        { sha: `${SHA.slice(0, 6)}1${SHA.slice(7)}`, message: "one" },
+        { sha: `${SHA.slice(0, 6)}2${SHA.slice(7)}` },
+      ],
+      true,
+    );
+
+    act(() => view.getByTestId("commits-more").focus());
+
+    const card = await waitFor(() => view.getByTestId("commits-card"));
+    const items = within(card).getAllByTestId("commits-card-item");
+    expect(items.length).toBe(2);
+    expect(items[0].textContent).toContain("7a8ac21");
+    expect(items[0].textContent).toContain("one");
+    // Linked through `CommitLink`, as the single sha is.
+    expect(items[1].querySelector<HTMLAnchorElement>("a")?.href).toBe(
+      `https://github.com/acme/api/commit/${SHA.slice(0, 6)}2${SHA.slice(7)}`,
+    );
   });
 });

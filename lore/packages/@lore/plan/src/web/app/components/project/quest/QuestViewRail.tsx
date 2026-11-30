@@ -33,8 +33,10 @@ import {
 
 import type { EpicController } from "../../../../../api/controllers/EpicController.ts";
 import type { PullRequest } from "../../../../../api/schemas/pullRequestSchema.ts";
+import type { QuestCommit } from "../../../../../api/schemas/questCommitSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
+import RailOverflow from "../../shared/RailOverflow.tsx";
 import QuestAssigneePicker from "./QuestAssigneePicker.tsx";
 import { QUEST_STATUS_LABEL_KEYS } from "./questChips.ts";
 import { formatEstimate } from "./questEstimate.ts";
@@ -242,38 +244,50 @@ const QuestViewRail = (props: QuestViewRailProps) => {
           icon={GitCommitHorizontal}
           label={tr("quest.rail.commits")}
         >
-          {quest.commits?.length ? (
-            // Short codes wrapping right-aligned, so two or three commits
-            // share a line instead of taking one each.
-            //
+          {quest.commits?.length === 1 ? (
             // The message used to sit beside the sha, truncated (#1574). The
             // rail is a narrow column and a conventional-commit subject never
             // fits, so what survived the clip was the type and the scope -
             // the least informative part of it. It is a tooltip now (#1701):
             // the sha is the identifier, the message is the detail, and the
             // detail is one hover away rather than four words wide.
-            <span className="flex min-w-0 flex-wrap justify-end gap-x-2 gap-y-0.5">
-              {quest.commits.map((commit) => {
+            <QuestViewRailCommit commit={quest.commits[0]} />
+          ) : quest.commits?.length ? (
+            // Several: one line, the latest recorded and "+N", and a card
+            // listing every sha with its message (#Q4632). Wrapped short codes
+            // made a ragged block taller than every other row.
+            <RailOverflow
+              summary={
+                <CommitLink
+                  sha={quest.commits[quest.commits.length - 1].sha}
+                  repo={quest.commits[quest.commits.length - 1].repo}
+                />
+              }
+              count={quest.commits.length}
+              label={tr("quest.rail.commits.more", {
+                args: [quest.commits.length],
+              })}
+              testId="commits"
+            >
+              {quest.commits.map((commit) => (
                 // Linked or not, and why it carries no icon, is `CommitLink`'s
                 // to decide, shared with both artifact views (#Q2336).
-                const sha = <CommitLink sha={commit.sha} repo={commit.repo} />;
-
-                // `quest_commit_add` accepts a bare sha, so a tooltip with
-                // nothing in it is a real case rather than a defensive one.
-                if (!commit.message) {
-                  return <span key={commit.sha}>{sha}</span>;
-                }
-
-                return (
-                  <Tooltip key={commit.sha}>
-                    <TooltipTrigger render={<span>{sha}</span>} />
-                    <TooltipContent className="max-w-xs text-left">
+                <div
+                  key={commit.sha}
+                  className="flex min-w-0 items-baseline gap-2"
+                  data-testid="commits-card-item"
+                >
+                  <span className="shrink-0">
+                    <CommitLink sha={commit.sha} repo={commit.repo} />
+                  </span>
+                  {commit.message && (
+                    <span className="text-muted-foreground line-clamp-2 text-xs">
                       {commit.message}
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              })}
-            </span>
+                    </span>
+                  )}
+                </div>
+              ))}
+            </RailOverflow>
           ) : undefined}
         </QuestViewRailRow>
 
@@ -292,7 +306,7 @@ const QuestViewRail = (props: QuestViewRailProps) => {
         >
           {pullRequests.length ? (
             <span className="flex min-w-0 flex-col items-end gap-0.5">
-              <PullRequestLinks pullRequests={pullRequests} />
+              <PullRequestLinks pullRequests={pullRequests} collapse />
               {pullRequestsFromEpic && (
                 <span className="text-muted-foreground text-xs">
                   {tr("quest.rail.pullRequests.fromEpic")}
@@ -459,3 +473,28 @@ interface EpicSummary {
 }
 
 export default QuestViewRail;
+
+/**
+ * A quest's one commit on the rail: the short sha, linked when the project
+ * names its repository, and its message as a tooltip.
+ */
+const QuestViewRailCommit = (props: { commit: QuestCommit }) => {
+  // Linked or not, and why it carries no icon, is `CommitLink`'s to decide,
+  // shared with both artifact views (#Q2336).
+  const sha = <CommitLink sha={props.commit.sha} repo={props.commit.repo} />;
+
+  // `quest_commit_add` accepts a bare sha, so a tooltip with nothing in it is
+  // a real case rather than a defensive one.
+  if (!props.commit.message) {
+    return <span>{sha}</span>;
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span>{sha}</span>} />
+      <TooltipContent className="max-w-xs text-left">
+        {props.commit.message}
+      </TooltipContent>
+    </Tooltip>
+  );
+};

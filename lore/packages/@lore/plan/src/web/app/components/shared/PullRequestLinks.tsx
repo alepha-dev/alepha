@@ -6,20 +6,32 @@ import {
   textLinkUnderlineClassName,
 } from "@alepha/ui";
 import type { PullRequestController } from "@lore/core/api";
-import { currentProjectAtom } from "@lore/core/web";
+import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { PullRequest } from "../../../../api/schemas/pullRequestSchema.ts";
 import PullRequestStateChip from "./PullRequestStateChip.tsx";
+import RailOverflow from "./RailOverflow.tsx";
 
 export interface PullRequestLinksProps {
-  pullRequests: Array<Pick<PullRequest, "url" | "number" | "title">>;
+  pullRequests: Array<
+    Pick<PullRequest, "url" | "number" | "title"> & { at?: string }
+  >;
   /**
    * `end` in the quest rail, whose values are right-aligned; `start` on the
    * epic page's aside, whose are not.
    */
   align?: "start" | "end";
+  /**
+   * One line when there is more than one (#Q4632): the most relevant pull
+   * request with its state, `+N`, and a hover card listing them all. The
+   * quest rail, a narrow column whose rows are one line each, sets it. The
+   * epic page's aside does not: its column is wider, its values are not
+   * right-aligned beside a label, and an epic usually carries one or two.
+   */
+  collapse?: boolean;
 }
 
 /**
@@ -39,8 +51,13 @@ export interface PullRequestLinksProps {
  * For a project connected to GitHub, each one shows its state and checks
  * (#Q4367), read from Lore's own rows and refreshed every 30 s while one
  * shown is open (the poll stops itself, and pauses on a hidden tab).
+ *
+ * With `collapse` and more than one, the line shows an open or draft one
+ * first, otherwise the latest recorded, and the card lists every one with its
+ * state and title.
  */
 const PullRequestLinks = (props: PullRequestLinksProps) => {
+  const { tr } = useI18n<I18n, "en">();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<PullRequestController>();
   const urls = props.pullRequests.map((pr) => pr.url);
@@ -71,40 +88,87 @@ const PullRequestLinks = (props: PullRequestLinksProps) => {
   const byUrl = new Map(
     (states.data?.items ?? []).map((state) => [state.url, state]),
   );
+  type Item = PullRequestLinksProps["pullRequests"][number];
+
+  /** The number, or the URL without its scheme; linked when it is http(s). */
+  const linkedOf = (pr: Item) => {
+    const label = pr.number
+      ? `#${pr.number}`
+      : pr.url.replace(/^https?:\/\//i, "");
+    const link = /^https?:\/\//i.test(pr.url) ? (
+      <a
+        href={pr.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(
+          textLinkUnderlineClassName,
+          "hover:text-foreground max-w-full truncate",
+        )}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {label}
+      </a>
+    ) : (
+      <span className="max-w-full truncate">{label}</span>
+    );
+
+    const state = byUrl.get(pr.url);
+    return state ? (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        {link}
+        <PullRequestStateChip state={state} />
+      </span>
+    ) : (
+      link
+    );
+  };
+
+  if (props.collapse && props.pullRequests.length > 1) {
+    const all = props.pullRequests;
+    // The latest of a list, by `at`; recorded in order, so the last wins a
+    // tie or a missing `at`.
+    const latestOf = (items: Item[]) =>
+      items.reduce((best, pr) =>
+        pr.at && best.at && pr.at < best.at ? best : pr,
+      );
+    const moving = all.filter((pr) => {
+      const state = byUrl.get(pr.url)?.state;
+      return state === "open" || state === "draft";
+    });
+    // States arrive after the first render, so the line may move from the
+    // latest to an open one once they do.
+    const summary = latestOf(moving.length ? moving : all);
+    return (
+      <RailOverflow
+        summary={<span className="min-w-0">{linkedOf(summary)}</span>}
+        count={all.length}
+        label={tr("quest.rail.pullRequests.more", { args: [all.length] })}
+        testId="pull-requests"
+      >
+        {all.map((pr) => (
+          <div
+            key={pr.url}
+            className="flex min-w-0 flex-col gap-0.5"
+            data-testid="pull-requests-card-item"
+          >
+            <span className="flex min-w-0">{linkedOf(pr)}</span>
+            {pr.title && (
+              <span className="text-muted-foreground line-clamp-2 text-xs">
+                {pr.title}
+              </span>
+            )}
+          </div>
+        ))}
+      </RailOverflow>
+    );
+  }
+
   return (
     <span
       className={`flex min-w-0 flex-wrap gap-x-2 gap-y-0.5 ${props.align === "start" ? "justify-start" : "justify-end"}`}
     >
       {props.pullRequests.map((pr) => {
-        const label = pr.number
-          ? `#${pr.number}`
-          : pr.url.replace(/^https?:\/\//i, "");
-        const link = /^https?:\/\//i.test(pr.url) ? (
-          <a
-            href={pr.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(
-              textLinkUnderlineClassName,
-              "hover:text-foreground max-w-full truncate",
-            )}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {label}
-          </a>
-        ) : (
-          <span className="max-w-full truncate">{label}</span>
-        );
-
-        const state = byUrl.get(pr.url);
-        const linked = state ? (
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {link}
-            <PullRequestStateChip state={state} />
-          </span>
-        ) : (
-          link
-        );
+        const linked = linkedOf(pr);
 
         if (!pr.title) {
           return (
