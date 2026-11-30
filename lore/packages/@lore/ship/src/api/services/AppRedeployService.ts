@@ -1,0 +1,152 @@
+import { $inject, Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+
+import { type AppInstance, appInstances } from "../entities/appInstances.ts";
+import { deployments } from "../entities/deployments.ts";
+import { DeployService } from "./DeployService.ts";
+
+/**
+ * Redeploys a copy whose environment changed (#Q4603): its personas (a
+ * public demo's snapshot), its persona mode, its protection. Those changes
+ * otherwise wait for the next deploy.
+ *
+ * - **Debounced**: a change owes a redeploy a minute from now, and a second
+ *   change within that minute pushes it back, so a burst of edits gives one.
+ * - **An ordinary deploy** of the artifact the copy runs
+ *   (`DeployService.redeploy`), through the gate and the queue, on
+ *   Cloudflare and on a Bay alike: not the version rollback, which keeps the
+ *   old bindings. Its log says why ("personas updated", "persona mode
+ *   changed", "protection changed").
+ * - **Never behind a pending one**: a copy with a deploy queued or running
+ *   waits for it, then is redeployed, since what a deploy carries is taken
+ *   when it is queued.
+ * - **Blocked, with the reason**: a refusal (a snapshot over its cap, a
+ *   persona whose role the copy does not run) is kept on the copy and shown
+ *   on its personas, until the next change.
+ */
+export class AppRedeployService {
+  protected readonly alepha = $inject(Alepha);
+  protected readonly instances = $repository(appInstances);
+  protected readonly deployments = $repository(deployments);
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly log = $logger();
+
+  /**
+   * How long after the last change the redeploy waits.
+   */
+  public static readonly DEBOUNCE_MS = 60_000;
+
+  /**
+   * Owe `instance` a redeploy, for `reason`.
+   */
+  public async schedule(copy: AppInstance, reason: string): Promise<void> {
+    // Read again: a caller's row may predate the reason another change added.
+    const instance = (await this.instances.findById(copy.id)) ?? copy;
+    const reasons = new Set(
+      (instance.redeployReason ?? "").split(", ").filter(Boolean),
+    );
+    reasons.add(reason);
+    await this.instances.updateById(instance.id, {
+      redeployDueAt: new Date(
+        this.dateTime.nowMillis() + AppRedeployService.DEBOUNCE_MS,
+      ).toISOString(),
+      redeployReason: [...reasons].join(", ").slice(0, 200),
+    });
+  }
+
+  /**
+   * Run every redeploy that is due.
+   */
+  public async runDue(): Promise<number> {
+    const now = new Date(this.dateTime.nowMillis()).toISOString();
+    const due = await this.instances.findMany({
+      where: { redeployDueAt: { lte: now } },
+      limit: 50,
+    });
+    let queued = 0;
+    for (const instance of due) {
+      if (await this.runOne(instance)) queued++;
+    }
+    return queued;
+  }
+
+  /**
+   * One copy's owed redeploy. Answers whether it queued one.
+   */
+  public async runOne(instance: AppInstance): Promise<boolean> {
+    if (!instance.redeployDueAt) return false;
+    // Claimed, so two ticks (or a tick and a test) never queue it twice, and
+    // a change that pushed it back meanwhile is left for its own minute.
+    const claimed = await this.instances.updateMany(
+      {
+        id: { eq: instance.id },
+        redeployDueAt: { eq: instance.redeployDueAt },
+      },
+      { redeployDueAt: null } as never,
+    );
+    if (claimed.length === 0) return false;
+    const pending = await this.deployments.findMany({
+      where: {
+        instanceId: { eq: instance.id },
+        status: { inArray: ["queued", "running"] },
+      },
+      columns: ["id", "status"],
+    });
+    if (pending.length > 0) {
+      // ⚠️ Not covered by it: what a module writes for a deploy (the persona
+      // snapshot) and the mode a deployment records are taken when it is
+      // QUEUED. Wait for it, and redeploy after.
+      await this.instances.updateById(instance.id, {
+        redeployDueAt: instance.redeployDueAt,
+      });
+      return false;
+    }
+    const [shipped] = await this.deployments.findMany({
+      where: { instanceId: { eq: instance.id }, status: { eq: "succeeded" } },
+      columns: ["id"],
+      limit: 1,
+    });
+    if (!shipped) {
+      // Never deployed: its first deploy carries the change.
+      await this.settle(instance);
+      return false;
+    }
+    try {
+      await this.redeployer().redeploy({
+        projectId: instance.projectId,
+        instanceId: instance.id,
+        reason: instance.redeployReason || "environment changed",
+      });
+      await this.settle(instance);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log.warn(
+        `Redeploy of ${instance.app}/${instance.env} blocked: ${message}`,
+      );
+      await this.instances.updateById(instance.id, {
+        redeployDueAt: null,
+        redeployError: message.slice(0, 1_000),
+      } as never);
+      return false;
+    }
+  }
+
+  /**
+   * Resolved where it is used: `DeployService` reaches services that would
+   * otherwise make a cycle with the ones calling {@link schedule}.
+   */
+  protected redeployer(): DeployService {
+    return this.alepha.inject(DeployService);
+  }
+
+  protected async settle(instance: AppInstance): Promise<void> {
+    await this.instances.updateById(instance.id, {
+      redeployDueAt: null,
+      redeployReason: null,
+      redeployError: null,
+    } as never);
+  }
+}

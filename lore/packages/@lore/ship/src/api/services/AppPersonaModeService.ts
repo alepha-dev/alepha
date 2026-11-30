@@ -5,6 +5,7 @@ import { BadRequestError } from "alepha/server";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 import type { PersonaMode } from "../schemas/personaModeSchema.ts";
+import { AppRedeployService } from "./AppRedeployService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 
 /**
@@ -26,6 +27,7 @@ export class AppPersonaModeService {
   protected readonly instances = $repository(appInstances);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly crypto = $inject(CryptoProvider);
+  protected readonly redeploys = $inject(AppRedeployService);
 
   public static readonly KEY = "LORE_PERSONA_KEY";
   public static readonly MODE = "LORE_PERSONA_MODE";
@@ -111,9 +113,14 @@ export class AppPersonaModeService {
       }
     }
 
-    return await this.instances.updateById(instance.id, {
+    const updated = await this.instances.updateById(instance.id, {
       personaMode: mode,
       personaModeConfirmed: mode !== "off" && confirm ? true : null,
     });
+    // The copy runs the old mode until it is deployed again (#Q4603).
+    if (mode !== current) {
+      await this.redeploys.schedule(updated, "persona mode changed");
+    }
+    return updated;
   }
 }

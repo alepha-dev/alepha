@@ -1,6 +1,7 @@
 import { $ownsProject, BestEffort, LoreAudits } from "@lore/core/api";
 import { type Project, projects } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
+import { appInstances } from "@lore/ship/schemas";
 import { $inject, z } from "alepha";
 import { $repository, $sequence } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
@@ -25,6 +26,7 @@ import {
 import { personaRoleChoicesSchema } from "../schemas/personaRoleChoicesSchema.ts";
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
 import { PersonaRoleService } from "../services/PersonaRoleService.ts";
+import { PersonaSnapshotService } from "../services/PersonaSnapshotService.ts";
 import { PersonaTicketService } from "../services/PersonaTicketService.ts";
 import { RequirementsBuckets } from "../services/RequirementsBuckets.ts";
 import { RequirementsCommentService } from "../services/RequirementsCommentService.ts";
@@ -43,9 +45,11 @@ export class PersonaController {
   protected readonly comments = $inject(RequirementsCommentService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly roles = $inject(PersonaRoleService);
+  protected readonly snapshots = $inject(PersonaSnapshotService);
   protected readonly tickets = $inject(PersonaTicketService);
   protected readonly buckets = $inject(RequirementsBuckets);
   protected readonly projects = $repository(projects);
+  protected readonly copies = $repository(appInstances);
 
   /**
    * At most this many attributes on a persona (#Q4598).
@@ -215,6 +219,7 @@ export class PersonaController {
         number,
       });
       await this.log("create", persona, user);
+      await this.snapshots.personasChanged(params.projectId, [persona]);
       return (await this.toResources(params.projectId, [persona]))[0];
     },
   });
@@ -236,6 +241,11 @@ export class PersonaController {
       await this.roles.assert(before.projectId, { ...before, ...input });
       const persona = await this.personas.updateById(params.id, input);
       await this.log("update", persona, user);
+      // Its old copy and its new one, when it moved.
+      await this.snapshots.personasChanged(persona.projectId, [
+        before,
+        persona,
+      ]);
       return (await this.toResources(persona.projectId, [persona]))[0];
     },
   });
@@ -283,6 +293,7 @@ export class PersonaController {
         );
       }
       await this.log("update", persona, user);
+      await this.snapshots.personasChanged(persona.projectId, [persona]);
       return (await this.toResources(persona.projectId, [persona]))[0];
     },
   });
@@ -310,6 +321,7 @@ export class PersonaController {
         );
       }
       await this.log("update", persona, user);
+      await this.snapshots.personasChanged(persona.projectId, [persona]);
       return (await this.toResources(persona.projectId, [persona]))[0];
     },
   });
@@ -334,6 +346,7 @@ export class PersonaController {
         this.comments.deleteOf("persona", persona.id),
       );
       await this.log("delete", persona, user);
+      await this.snapshots.personasChanged(persona.projectId, [persona]);
       return { ok: true };
     },
   });
@@ -434,6 +447,7 @@ export class PersonaController {
       Awaited<ReturnType<PersonaRoleService["choices"]>>
     >();
     const out: PersonaResource[] = [];
+    const blockedBy = new Map<string, string>();
     for (const row of rows) {
       const key = `${row.environmentApp ?? ""}/${row.environmentEnv ?? ""}`;
       let found = choices.get(key);
@@ -446,11 +460,26 @@ export class PersonaController {
         choices.set(key, found);
       }
       const problem = this.roles.problem(row, found);
+      let blocked = blockedBy.get(key);
+      if (blocked === undefined && row.environmentApp && row.environmentEnv) {
+        const [copy] = await this.copies.findMany({
+          where: {
+            projectId: { eq: projectId },
+            app: { eq: row.environmentApp },
+            env: { eq: row.environmentEnv },
+          },
+          columns: ["id", "redeployError"],
+          limit: 1,
+        });
+        blocked = copy?.redeployError ?? "";
+        blockedBy.set(key, blocked);
+      }
       const { deletedAt: _deleted, ...rest } = row;
       out.push({
         ...rest,
         ...(problem ? { roleProblem: problem } : {}),
         signInEmail: PersonaEmail.of(row, slug),
+        ...(blocked ? { redeployBlocked: blocked } : {}),
       });
     }
     return out;
