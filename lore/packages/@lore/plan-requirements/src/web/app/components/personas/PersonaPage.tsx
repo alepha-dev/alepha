@@ -56,6 +56,7 @@ import PersonaChanges from "./PersonaChanges.tsx";
 import PersonaSheet from "./PersonaSheet.tsx";
 import PersonaShowcase from "./PersonaShowcase.tsx";
 import PersonaUseCases from "./PersonaUseCases.tsx";
+import { usePersonaOpenAs } from "./usePersonaOpenAs.ts";
 
 export interface PersonaPageProps {
   persona: PersonaResource;
@@ -68,7 +69,8 @@ type TabKey = "overview" | "usecases" | "changes" | "showcase" | "activity";
  * (decision 77), its identity card on the left and its tabs: Overview (with
  * the Changes card), Use cases (the ones it acts in, #Q3966), Changes (scope changes since its last run, What's new
  * per release), Showcase (hidden while there is no recording) and
- * Activity. Open as opens its app copy in a new tab: Lore signs no one in.
+ * Activity. Open as opens its app copy in a new tab, signed in as the
+ * persona when the copy allows it (#Q4599).
  */
 const PersonaPage = (props: PersonaPageProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -156,6 +158,9 @@ const PersonaPage = (props: PersonaPageProps) => {
     [personaApi, persona.id, persona.name, dialog, tr, router, project?.slug],
   );
 
+  // Before the early return: it is a hook.
+  const openAs = usePersonaOpenAs(projectId, persona.number, appCopy.data);
+
   if (!project) return null;
   const canWrite = canInProject(project, "persona:write");
 
@@ -241,10 +246,13 @@ const PersonaPage = (props: PersonaPageProps) => {
             <Button
               variant="outlined"
               size="lg"
-              title={tr("requirements.persona.openAs.help")}
-              onClick={() =>
-                window.open(copy.url, "_blank", "noopener,noreferrer")
+              loading={openAs.loading}
+              title={
+                copy.signIn
+                  ? tr("requirements.persona.openAs.help")
+                  : `${tr("requirements.persona.openAs.unsigned")} ${copy.reason ?? ""}`.trim()
               }
+              onClick={() => void openAs.run()}
             >
               <ExternalLink className="size-4" />
               {tr("requirements.persona.openAs", { args: [persona.name] })}
@@ -254,7 +262,9 @@ const PersonaPage = (props: PersonaPageProps) => {
               variant="outlined"
               size="lg"
               disabled
-              title={tr("requirements.persona.openAs.production")}
+              title={
+                copy.reason ?? tr("requirements.persona.openAs.production")
+              }
             >
               <ExternalLink className="size-4" />
               {tr("requirements.persona.openAs", { args: [persona.name] })}

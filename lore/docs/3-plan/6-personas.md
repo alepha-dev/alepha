@@ -58,10 +58,12 @@ Opening a card shows the persona's identity card on the left and its tabs:
 When a quest touching the persona completes after their last run, a banner
 says the scope changed and how many use cases to verify again.
 
-**Open as** opens the persona's app copy in a new tab. Lore signs no one in:
-copy the demo account from the identity card and sign in yourself. The button
+**Open as** opens the persona's app copy in a new tab, signed in as the
+persona when the copy's **Persona sign-in** is on and has been deployed: Lore
+mints a sign-in link valid about a minute, used once. On a copy where it is
+off, the button opens the bare address, and its tooltip says why. The button
 is hidden when the persona names no copy, or the copy is gone, and is refused
-on a production copy. The robot button, **Verify**, offers **Test** and
+on a production copy whose persona sign-in was not confirmed. The robot button, **Verify**, offers **Test** and
 **Explore**, and opens the [Verify dialog](/lore/docs/plan-verify) for all the
 persona's use cases. **Delete** is under the three dots.
 

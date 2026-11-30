@@ -422,6 +422,57 @@ export class PersonaCommand {
     },
   });
 
+  /**
+   * A URL that signs the persona in on its app copy (#Q4599). For a person or
+   * a CI key: an agent job's key works on Lore's MCP only, so an agent calls
+   * `persona_signin_url` instead.
+   */
+  public readonly signin = $command({
+    name: "signin",
+    description:
+      "Print a URL that signs a persona in on its app copy, valid about 60 seconds, once",
+    args: PersonaCommand.REF_ARG,
+    flags: z.object({
+      ...PersonaCommand.PROJECT_FLAG,
+      app: z
+        .text({
+          description: "The app copy's app name. Default: the persona's own.",
+        })
+        .optional(),
+      env: z
+        .text({
+          description:
+            "The app copy's environment. Default: the persona's own.",
+        })
+        .optional(),
+      redirect: z
+        .text({ description: "An in-app path to land on: /orders." })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const number = this.refs.persona(args);
+        const { projectId } = await this.projects.named(flags.project, context);
+        const ticket = await this.personaApi.signInAsPersona({
+          params: { projectId, number },
+          body: {
+            ...(flags.app ? { app: flags.app } : {}),
+            ...(flags.env ? { env: flags.env } : {}),
+            ...(flags.redirect ? { redirect: flags.redirect } : {}),
+          },
+        });
+        if (flags.output === "json") {
+          this.render.json(print, ticket);
+          return;
+        }
+        // The URL alone on stdout, so `$(lore persona signin A3)` works.
+        print(ticket.url);
+      });
+    },
+  });
+
   public readonly comment = $command({
     name: "comment",
     description: "A persona's discussion: add a comment",
@@ -438,7 +489,7 @@ export class PersonaCommand {
   public readonly persona = $command({
     name: "persona",
     description:
-      "A project's personas, the actors of Plan's Requirements: list, read, create, update, delete and comment on them",
+      "A project's personas, the actors of Plan's Requirements: list, read, create, update, delete, comment on them, and sign in as one",
     children: [
       this.list,
       this.get,
@@ -446,6 +497,7 @@ export class PersonaCommand {
       this.update,
       this.delete,
       this.comment,
+      this.signin,
     ],
     handler: async ({ help }) => {
       help();

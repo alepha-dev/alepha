@@ -180,6 +180,7 @@ export class LoreAiToolset {
     persona_delete: LoreAiToolset.LATER,
     persona_get: LoreAiToolset.LATER,
     persona_list: LoreAiToolset.LATER,
+    persona_signin_url: LoreAiToolset.SECRET,
     persona_update: LoreAiToolset.LATER,
     project_activity: LoreAiToolset.LATER,
     project_context: LoreAiToolset.TOO_BIG,

@@ -4268,7 +4268,8 @@ export default {
   "requirements.persona.openAs.production":
     "Open as is refused on a production copy.",
   "requirements.persona.openAs.help":
-    "Lore signs no one in: sign in with the demo account.",
+    "Opens the app copy signed in as this persona, through a sign-in link valid about a minute.",
+  "requirements.persona.openAs.unsigned": "Opens the app copy, not signed in:",
   "requirements.persona.showcase.stale": "Stale",
   "requirements.persona.showcase.removed": "Recording no longer kept",
   "requirements.persona.showcase.current": "Current release",
@@ -5200,6 +5201,8 @@ export default {
   "permission.feedback.triage": "Accept, reject and remove feedback",
   "permission.group.persona": "Personas",
   "permission.persona.read": "Read personas",
+  "permission.persona.signin":
+    "Sign in as a persona on an app copy that allows it",
   "permission.persona.write": "Create, edit and delete personas",
   "permission.group.usecase": "Use cases",
   "permission.usecase.read": "Read use cases",

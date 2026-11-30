@@ -4297,7 +4297,9 @@ export default {
   "requirements.persona.openAs.production":
     "Ouvrir en tant que est refusé sur une copie de production.",
   "requirements.persona.openAs.help":
-    "Lore ne connecte personne : connectez-vous avec le compte de démo.",
+    "Ouvre la copie de l’app connecté sous cette persona, par un lien de connexion valable environ une minute.",
+  "requirements.persona.openAs.unsigned":
+    "Ouvre la copie de l’app, sans connexion :",
   "requirements.persona.showcase.stale": "Périmé",
   "requirements.persona.showcase.removed": "Enregistrement non conservé",
   "requirements.persona.showcase.current": "Version en cours",
@@ -5239,6 +5241,8 @@ export default {
   "permission.feedback.triage": "Accepter, rejeter et supprimer un retour",
   "permission.group.persona": "Personas",
   "permission.persona.read": "Lire les personas",
+  "permission.persona.signin":
+    "Se connecter sous une persona sur une copie d’app qui le permet",
   "permission.persona.write": "Créer, modifier et supprimer des personas",
   "permission.group.usecase": "Cas d’usage",
   "permission.usecase.read": "Lire les cas d’usage",

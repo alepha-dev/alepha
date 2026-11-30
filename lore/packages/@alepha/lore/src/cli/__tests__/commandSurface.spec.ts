@@ -229,7 +229,15 @@ describe("the Lore CLI command surface", () => {
       github: ["status", "install", "connect", "disconnect", "app", "rotate"],
       "pull-request": ["trust"],
       workflow: ["list", "run", "rerun", "cancel"],
-      persona: ["list", "get", "create", "update", "delete", "comment"],
+      persona: [
+        "list",
+        "get",
+        "create",
+        "update",
+        "delete",
+        "comment",
+        "signin",
+      ],
       requirement: [
         "list",
         "get",

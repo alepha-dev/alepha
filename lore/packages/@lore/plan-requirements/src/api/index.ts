@@ -20,6 +20,7 @@ import { UseCaseResourceKind } from "./resources/UseCaseResourceKind.ts";
 import { PersonaInsightService } from "./services/PersonaInsightService.ts";
 import { PersonaRoleService } from "./services/PersonaRoleService.ts";
 import { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
+import { PersonaTicketService } from "./services/PersonaTicketService.ts";
 import { RequirementCoverageService } from "./services/RequirementCoverageService.ts";
 import { RequirementMetricService } from "./services/RequirementMetricService.ts";
 import { RequirementsAttentionSources } from "./services/RequirementsAttentionSources.ts";
@@ -65,6 +66,7 @@ export const LorePlanRequirementsApi = $module({
     PersonaRoleService,
     // Writes LORE_PERSONAS on a public demo copy's deploy (#Q4605).
     PersonaSnapshotService,
+    PersonaTicketService,
     RequirementsFileAccess,
     RunService,
     RequirementsPromptService,
@@ -126,5 +128,6 @@ export { RequirementMetricService } from "./services/RequirementMetricService.ts
 export { RequirementsPromptController } from "./controllers/RequirementsPromptController.ts";
 export { PersonaRoleService } from "./services/PersonaRoleService.ts";
 export { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
+export { PersonaTicketService } from "./services/PersonaTicketService.ts";
 export { PersonaAvatarController } from "./controllers/PersonaAvatarController.ts";
 export { RequirementsBuckets } from "./services/RequirementsBuckets.ts";

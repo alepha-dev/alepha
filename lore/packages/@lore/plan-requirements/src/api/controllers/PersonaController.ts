@@ -25,6 +25,7 @@ import {
 import { personaRoleChoicesSchema } from "../schemas/personaRoleChoicesSchema.ts";
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
 import { PersonaRoleService } from "../services/PersonaRoleService.ts";
+import { PersonaTicketService } from "../services/PersonaTicketService.ts";
 import { RequirementsBuckets } from "../services/RequirementsBuckets.ts";
 import { RequirementsCommentService } from "../services/RequirementsCommentService.ts";
 
@@ -42,6 +43,7 @@ export class PersonaController {
   protected readonly comments = $inject(RequirementsCommentService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly roles = $inject(PersonaRoleService);
+  protected readonly tickets = $inject(PersonaTicketService);
   protected readonly buckets = $inject(RequirementsBuckets);
   protected readonly projects = $repository(projects);
 
@@ -135,6 +137,42 @@ export class PersonaController {
           await this.byNumber(params.projectId, params.number),
         ])
       )[0],
+  });
+
+  /**
+   * A sign-in URL for a persona on its app copy (#Q4599): a ticket valid
+   * about 60 seconds, once. `persona:signin`, which every member holds; the
+   * owner's gate is the copy's persona mode. Never logged, never cached.
+   */
+  signInAsPersona = $action({
+    method: "POST",
+    path: "/signInAsPersona/:projectId/:number",
+    use: [this.ownsProject("persona:signin")],
+    schema: {
+      params: z.object({ projectId: z.integer(), number: z.integer() }),
+      body: z.object({
+        app: z.string().max(120).optional(),
+        env: z.string().max(120).optional(),
+        redirect: z.string().max(2048).optional(),
+      }),
+      response: z.object({
+        url: z.text({ size: "long" }),
+        expiresAt: z.datetime(),
+        app: z.string(),
+        env: z.string(),
+      }),
+    },
+    handler: async ({ params, body, user, reply }) => {
+      reply.setHeader("cache-control", "no-store");
+      const persona = await this.byNumber(params.projectId, params.number);
+      return await this.tickets.mint({
+        persona,
+        app: body.app,
+        env: body.env,
+        redirect: body.redirect,
+        caller: user,
+      });
+    },
   });
 
   /**
