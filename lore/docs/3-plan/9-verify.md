@@ -28,7 +28,25 @@ copies the `lore usecase prompt` line that prints the same text.
 The prompts are templates the project can edit in **Settings ▸ Agent
 prompts**, which lists them whenever the Requirements option is on. Besides
 the usual placeholders, they fill `{{steps}}`, `{{criteria}}`, `{{persona}}`,
-`{{demoAccount}}`, `{{app}}`, `{{env}}` and `{{appUrl}}`.
+`{{demoAccount}}`, `{{signIn}}`, `{{app}}`, `{{env}}` and `{{appUrl}}`.
+
+### Signing in
+
+An agent never types a password and never makes an account of its own. The
+prompt tells it to call `persona_signin_url` the moment it opens the browser,
+with the persona and the copy, and to open the link it answers: it lands
+signed in as the persona, on a [protected copy](/lore/docs/ship-deploying)
+too. No link is ever written into the prompt itself: it is valid about a
+minute, once, and a prompt is copied and pasted.
+
+`{{signIn}}` says what applies to the copy chosen in the dialog: the call to
+make when its **Persona sign-in** is on and deployed, or why it cannot be,
+in which case the criteria that need the persona's role are **Not run**,
+with that reason. See [Personas](/lore/docs/plan-personas) for the setting.
+
+A run an agent records is tied to the sign-in link Lore minted for it: the
+same member, one of the use case's personas, the same copy, within two hours
+before the run.
 
 ## Runs
 
@@ -85,6 +103,23 @@ test("the discount shows @U7 @C2", async ({ page }) => {
   // ...
 });
 ```
+
+A test signs in as a persona with the `loginAs` fixture, through the same
+sign-in links, with no password:
+
+```ts
+import { expect, test } from "@alepha/lore/playwright/fixtures";
+
+test("the discount shows @U7 @C2", async ({ page, loginAs }) => {
+  await loginAs(); // the first persona of #U7; or loginAs("A3"), loginAs("Léa")
+  await page.goto("/cart");
+});
+```
+
+It reads `LORE_URL`, `LORE_API_KEY` (an API key of yours, not an agent job's),
+`LORE_PROJECT`, `LORE_APP` and `LORE_ENV`, like the reporter.
+`saveStorageState(browser, "A3", path)` signs a persona in once, for a setup
+project whose tests start signed in.
 
 ## From the command line
 

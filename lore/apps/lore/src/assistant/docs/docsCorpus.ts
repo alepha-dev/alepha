@@ -1070,7 +1070,7 @@ export const docsCorpus: DocsSection[] = [
     section: "The Personas tab",
     url: "https://alepha.dev/lore/docs/plan-personas#the-personas-tab",
     capability: "plan",
-    text: "**Requirements** in the sidebar opens a page with three tabs: **Requirements**,\n**Use cases** and **Personas**. The **Personas** tab draws one card per\npersona, numbered `#A1`, `#A2` and so on, with its kind, its role and the\nfirst line of its goals. The kind filter at the top shows **Human**,\n**System** or **Agent** personas only.\n\nA banner says what is left **to cover**: the personas with no passing use\ncase, and the use cases never run.\n\n**New persona** (also in the **Create** menu) opens the form:\n\n| Field                           | What it holds                                               |\n| ------------------------------- | ----------------------------------------------------------- |\n| **Name**                        | How everyone calls them: `Léa`, `Indexer`.                  |\n| **Kind**                        | **Human**, **System** or **Agent**.                         |\n| **Role**                        | What they do, in a few words.                               |\n| **Who they are**                | A paragraph, in Markdown.                                   |\n| **Goals**, **Frustrations**     | What they come for, and what gets in their way.             |\n| **Al...",
+    text: "**Requirements** in the sidebar opens a page with three tabs: **Requirements**,\n**Use cases** and **Personas**. The **Personas** tab draws one card per\npersona, numbered `#A1`, `#A2` and so on, with its kind, its role and the\nfirst line of its goals. The kind filter at the top shows **Human**,\n**System** or **Agent** personas only.\n\nA banner says what is left **to cover**: the personas with no passing use\ncase, and the use cases never run.\n\n**New persona** (also in the **Create** menu) opens the form:\n\n| Field                           | What it holds                                              |\n| ------------------------------- | ---------------------------------------------------------- |\n| **Name**                        | How everyone calls them: `Léa`, `Indexer`.                 |\n| **Kind**                        | **Human**, **System** or **Agent**.                        |\n| **Role**                        | What they do, in a few words.                              |\n| **Who they are**                | A paragraph, in Markdown.                                  |\n| **Goals**, **Frustrations**     | What they come for, and what gets in their way.            |\n| **App**, **...",
   },
   {
     guide: "Personas",
@@ -1081,17 +1081,24 @@ export const docsCorpus: DocsSection[] = [
   },
   {
     guide: "Personas",
+    section: "Signing in as a persona",
+    url: "https://alepha.dev/lore/docs/plan-personas#signing-in-as-a-persona",
+    capability: "plan",
+    text: "An app built with Alepha signs its personas in with no password once its\ncopy allows it. Each copy has a **Persona sign-in** setting, on its\n**Settings** tab (see [App instances](/lore/docs/ship-instances)):\n\n| Access          | Who signs in as a persona                                                                        |\n| --------------- | ------------------------------------------------------------------------------------------------ |\n| **Off**         | Nobody: the default.                                                                             |\n| **Agents only** | Lore: **Open as**, agents running a use case, and end-to-end tests, each through a sign-in link. |\n| **Public demo** | The same, and anyone reaching the copy's login page, through a card per persona.                 |\n\n- A setting other than **Off** on a copy named `production` asks you to\n  confirm it, since anyone holding a link, or reaching the login page of a\n  public demo, signs in with no password.\n- It takes effect when the copy is next deployed: Lore redeploys it on its\n  own a minute after the change, with the build it already runs.\n- A **Public demo** that is not protected says so: anyone reaching...",
+  },
+  {
+    guide: "Personas",
     section: "From the command line",
     url: "https://alepha.dev/lore/docs/plan-personas#from-the-command-line",
     capability: "plan",
-    text: '```bash\nlore persona list --project acme\nlore persona create --name "Léa" --kind human --role "Shop manager"\nlore persona get A1\nlore persona comment add A1 --body "Interviewed on Tuesday"\n```\n\nSee [The lore CLI](/lore/docs/reference-cli).',
+    text: '```bash\nlore persona list --project acme\nlore persona create --name "Léa" --kind human --role "Shop manager"\nlore persona get A1\nlore persona comment add A1 --body "Interviewed on Tuesday"\nlore persona signin A1   # prints a sign-in link, valid about a minute\n```\n\nSee [The lore CLI](/lore/docs/reference-cli).',
   },
   {
     guide: "Personas",
     section: "From an agent",
     url: "https://alepha.dev/lore/docs/plan-personas#from-an-agent",
     capability: "plan",
-    text: "An agent reads and writes personas with `persona_list`, `persona_get`,\n`persona_create`, `persona_update`, `persona_delete` and\n`persona_comment_add`. A persona is referenced as `[[#A2]]` in any quest,\nepic, folio or comment, and the reference becomes a link. The full list is in\n[MCP tools](/lore/docs/reference-mcp-tools).",
+    text: "An agent reads and writes personas with `persona_list`, `persona_get`,\n`persona_create`, `persona_update`, `persona_delete` and\n`persona_comment_add`. It signs in as one with `persona_signin_url`, called\nthe moment it opens the browser: the link it answers is valid about a minute,\nonce, and is never written into a prompt or a message. A persona is referenced as `[[#A2]]` in any quest,\nepic, folio or comment, and the reference becomes a link. The full list is in\n[MCP tools](/lore/docs/reference-mcp-tools).",
   },
   {
     guide: "Personas",
@@ -1203,7 +1210,7 @@ export const docsCorpus: DocsSection[] = [
     section: "The Verify dialog",
     url: "https://alepha.dev/lore/docs/plan-verify#the-verify-dialog",
     capability: "plan",
-    text: "**Verify** is the robot button on a use case's page and on a persona's page,\nwhere it lists the missions, and **Verify all stale** on the Use cases tab.\nIt opens a dialog:\n\n- **Mission**: **Test** (play the criteria and record one run, fixing\n  nothing), **Write the e2e test** (an end-to-end spec tagged `@U7`), **Demo** (a\n  demo script and its data) or, on a persona, **Explore** (exploratory testing\n  in their shoes).\n- **App** and **Environment**: the app copy to play on, or `local`.\n- **Play as**: the persona whose role the agent takes.\n\nThe preview is the prompt itself. **Copy prompt** copies it; **Copy command**\ncopies the `lore usecase prompt` line that prints the same text.\n\nThe prompts are templates the project can edit in **Settings ▸ Agent\nprompts**, which lists them whenever the Requirements option is on. Besides\nthe usual placeholders, they fill `{{steps}}`, `{{criteria}}`, `{{persona}}`,\n`{{demoAccount}}`, `{{app}}`, `{{env}}` and `{{appUrl}}`.",
+    text: "**Verify** is the robot button on a use case's page and on a persona's page,\nwhere it lists the missions, and **Verify all stale** on the Use cases tab.\nIt opens a dialog:\n\n- **Mission**: **Test** (play the criteria and record one run, fixing\n  nothing), **Write the e2e test** (an end-to-end spec tagged `@U7`), **Demo** (a\n  demo script and its data) or, on a persona, **Explore** (exploratory testing\n  in their shoes).\n- **App** and **Environment**: the app copy to play on, or `local`.\n- **Play as**: the persona whose role the agent takes.\n\nThe preview is the prompt itself. **Copy prompt** copies it; **Copy command**\ncopies the `lore usecase prompt` line that prints the same text.\n\nThe prompts are templates the project can edit in **Settings ▸ Agent\nprompts**, which lists them whenever the Requirements option is on. Besides\nthe usual placeholders, they fill `{{steps}}`, `{{criteria}}`, `{{persona}}`,\n`{{demoAccount}}`, `{{signIn}}`, `{{app}}`, `{{env}}` and `{{appUrl}}`.\n\n### Signing in\n\nAn agent never types a password and never makes an account of its own. The\nprompt tells it to call `persona_signin_url` the moment it opens the browser,\nwith the persona and the copy, and to open t...",
   },
   {
     guide: "Verify and runs",
@@ -1788,6 +1795,13 @@ export const docsCorpus: DocsSection[] = [
   },
   {
     guide: "Deploying an app",
+    section: "Protect the app",
+    url: "https://alepha.dev/lore/docs/ship-deploying#protect-the-app",
+    capability: "ship",
+    text: "**Protect the app**, on a copy's **Settings** tab, puts the whole copy behind\na username and a password (HTTP basic auth): a staging nobody outside should\nsee, a private demo. It is set per copy, so a staging can be protected and\nits production not, and it is independent of\n[persona sign-in](/lore/docs/plan-personas).\n\n- The username is the project's slug unless you type another. Leave the\n  password empty and Lore generates one, shown once with a copy button; a\n  password you type is at least 12 characters. **Show password** reveals it\n  again to whoever manages the app; **New password** replaces it.\n- It takes effect when the copy is next deployed: Lore redeploys it on its\n  own a minute after the change, with the build it already runs, and\n  **Redeploy now** does it at once.\n- A browser asks for the password once, then remembers it for 30 days. A\n  script sends it in a header, `x-site-gate: <username>:<password>`, beside\n  its own `Authorization`.\n- The health probes (`/health`, `/healthz`, `/readyz`, `/livez`) stay open,\n  so a host's checks keep working; the rest of the copy, `/version`\n  included, is behind the password.\n- Lore's own tools need no password: **Open as**, agent...",
+  },
+  {
+    guide: "Deploying an app",
     section: "9. Take it down",
     url: "https://alepha.dev/lore/docs/ship-deploying#9-take-it-down",
     capability: "ship",
@@ -1805,14 +1819,14 @@ export const docsCorpus: DocsSection[] = [
     section: "From the command line",
     url: "https://alepha.dev/lore/docs/ship-deploying#from-the-command-line",
     capability: "ship",
-    text: "Beyond the commands above:\n\n```bash\nlore apps instance create --app my-app --env production --host my-vps\nlore secrets set --file .env.production --env production\nlore deploy status --app my-app --env production\nlore deploy rollback --deployment <id>\n```\n\nThe full list is in [The lore CLI](/lore/docs/reference-cli).",
+    text: "Beyond the commands above:\n\n```bash\nlore apps instance create --app my-app --env production --host my-vps\nlore secrets set --file .env.production --env production\nlore deploy status --app my-app --env production\nlore deploy rollback --deployment <id>\nlore apps instance update --app my-app --env staging --site-gate on\nlore apps instance get --app my-app --env staging --reveal-site-gate\n```\n\nThe full list is in [The lore CLI](/lore/docs/reference-cli).",
   },
   {
     guide: "Deploying an app",
     section: "From an agent",
     url: "https://alepha.dev/lore/docs/ship-deploying#from-an-agent",
     capability: "ship",
-    text: "An agent deploys a stored build with `deploy_start`, follows it with\n`deploy_status` and goes back with `deploy_rollback`. It never builds.\n`app_instance_create` creates a copy, and is the one tool that can mark it\nephemeral. See [MCP tools](/lore/docs/reference-mcp-tools).",
+    text: "An agent deploys a stored build with `deploy_start`, follows it with\n`deploy_status` and goes back with `deploy_rollback`. It never builds.\n`app_instance_create` creates a copy, and is the one tool that can mark it\nephemeral. `app_instance_update` protects a copy (`siteGate`) and sets its\npersona sign-in (`personaMode`); `app_instance_get` with `revealSiteGate`\nanswers the password, for a script. See\n[MCP tools](/lore/docs/reference-mcp-tools).",
   },
   {
     guide: "Deploying an app",

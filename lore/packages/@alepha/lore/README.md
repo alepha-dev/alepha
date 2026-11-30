@@ -11,11 +11,15 @@ npm install @alepha/lore
 Everything an Alepha app needs to talk to [Lore](https://lore.alepha.app), in three
 subpaths that no host installs for the same reason.
 
-|                       |                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------- |
-| `@alepha/lore/sigil`  | the reporting half. A running app pushes page views, Web Vitals and errors to a sink.     |
-| `@alepha/lore/cli`    | the command half. A build or a CI job pushes a record of what it produced into a project. |
-| `@alepha/lore/client` | a typed client of a Lore instance, for provisioning from code.                            |
+|                                    |                                                                                           |
+| ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| `@alepha/lore/sigil`               | the reporting half. A running app pushes page views, Web Vitals and errors to a sink.     |
+| `@alepha/lore/cli`                 | the command half. A build or a CI job pushes a record of what it produced into a project. |
+| `@alepha/lore/client`              | a typed client of a Lore instance, for provisioning from code.                            |
+| `@alepha/lore/personas`            | persona sign-in: the route Lore's sign-in links open, and the account each persona gets.  |
+| `@alepha/lore/personas/cards`      | the persona cards a public demo shows on its login page (needs `@alepha/ui`).             |
+| `@alepha/lore/playwright`          | the reporter that records tagged end-to-end tests as use case runs.                       |
+| `@alepha/lore/playwright/fixtures` | `loginAs`, which signs a test in as a persona.                                            |
 
 The package is not part of the framework, and that is deliberate: Lore is a
 superset of Alepha, so no Lore code belongs inside `alepha` itself. Both halves
@@ -162,6 +166,91 @@ frames normalized so that bundle hashes and `:line:column` do not split one
 fault into a new group on every deploy. What reaches the sink is a count per
 fingerprint, not one payload per occurrence, which is what keeps storage bound
 by how many distinct faults exist rather than by how much traffic you have.
+
+## Persona sign-in
+
+Personas are declared in Lore: a name, a title, a picture, the app's `$role`
+they play. `@alepha/lore/personas` lets the app sign them in with no
+password, from Lore's **Open as**, from an agent running a use case, from an
+end-to-end test, and, on a public demo, from a card on the login page.
+
+```ts
+import { AlephaLorePersonas } from "@alepha/lore/personas";
+
+alepha.with(AlephaLorePersonas);
+```
+
+The app declares only its roles, through `$realm` of `alepha/api/users`; an
+app with no such realm refuses to start with this module, saying why. Its
+telemetry key reports those roles to Lore, which offers them when a persona's
+role is picked. Lore turns sign-in on per copy by writing two variables into
+its environment, `LORE_PERSONA_KEY` and `LORE_PERSONA_MODE` (`agents` or
+`public`); without them the route answers 404 and nothing else changes.
+
+- **`GET /_lore/persona?ticket=…`** opens a sign-in link Lore minted: signed
+  with the copy's key, valid about 60 seconds, used once, carrying the persona
+  itself and where to land. The response is not cached and sends no referrer.
+- **The account is the persona's own.** It is found by an identity of
+  provider `lore-persona`, never by e-mail; created on first use with no
+  password, then kept in line with the persona (e-mail, name, role). An
+  e-mail already used by another account refuses the sign-in, naming it: an
+  existing account is never signed into.
+- **The app's own setup** goes in a hook, which runs once the account exists
+  and before the session opens; throwing refuses the sign-in:
+
+```ts
+class Personas {
+  onPersona = $hook({
+    on: "lore:persona:signIn:before",
+    handler: async ({ user, persona }) => {
+      // persona.attributes: the key/value pairs set on the persona in Lore
+    },
+  });
+}
+```
+
+- **On a protected copy** the route stays open, since the link is its own
+  credential, and a valid link also passes the site gate: the browser that
+  follows it reaches the rest of the copy.
+- **Replays**: a link's id is kept in the app's cache until the link expires,
+  and a second use is refused. Where the cache is per isolate (a memory cache
+  on Cloudflare Workers), a replay on another isolate inside that minute is
+  accepted: the link leaves the address bar at once through the redirect, and
+  is never sent on as a referrer.
+
+### The login page cards
+
+```ts
+import { AlephaLorePersonaCards } from "@alepha/lore/personas/cards";
+
+alepha.with(AlephaLorePersonaCards);
+```
+
+On a copy in `public` mode, Lore writes `LORE_PERSONAS` at deploy, and the
+login page of `@alepha/ui/auth` shows a card per persona under the sign-in
+form: picture, name, title and role, grouped by role, with a search past
+twelve. A card posts the persona's id to `/_lore/persona`, which signs it in;
+a post, so another site cannot sign a visitor in with a link. The pictures
+load from Lore, so its origin joins the page's `img-src`; a card without one
+shows initials. In any other mode the cards render nothing. `@alepha/ui` is
+an optional peer, needed by this subpath alone.
+
+### In end-to-end tests
+
+```ts
+import { expect, test } from "@alepha/lore/playwright/fixtures";
+
+test("lists the code @U7 @C1", async ({ page, loginAs }) => {
+  await loginAs(); // the first persona of #U7; loginAs("A3") or loginAs("Léa")
+  await page.goto("/promotions");
+});
+```
+
+`loginAs` asks Lore for a sign-in link and opens it in the test's page. It
+reads `LORE_URL`, `LORE_API_KEY`, `LORE_PROJECT`, `LORE_APP` and `LORE_ENV`,
+like the reporter. The key is an API key of yours: an agent job's key works
+on Lore's MCP only, and is refused with that reason. `saveStorageState`
+signs a persona in once, for a setup project whose tests start signed in.
 
 ## The CLI half
 

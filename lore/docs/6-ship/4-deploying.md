@@ -173,6 +173,11 @@ Three families of name are refused, and the refusal says so:
   stack's app service), the names Bay writes into every instance:
   `APP_SECRET`, `APP_NAME`, `NODE_ENV`, `DATABASE_URL`, `DATA_DIR`,
   `STORAGE_PATH`, `SERVER_HOST`, `SERVER_PORT` and the `S3_*` names.
+- The names Lore writes itself from the copy's **Settings** tab:
+  `SITE_GATE_USERNAME` and `SITE_GATE_PASSWORD` (**Protect the app**), and
+  `LORE_PERSONA_KEY`, `LORE_PERSONA_MODE` and `LORE_PERSONAS` (**Persona
+  sign-in**, see [Personas](/lore/docs/plan-personas)). They show on this tab
+  marked **Managed by Lore**, and only their setting changes them.
 
 ### Three you do not have to set
 
@@ -354,6 +359,47 @@ changes no structure) leaves the snapshot as it was, so the check cannot see
 it. When a build was pushed without its schema (an older CLI), the
 confirmation falls back to saying how many migrations were applied since.
 
+### What a rollback brings back
+
+A rollback to an older Worker version brings back the environment that
+version shipped with too: its **Protect the app** credential and its persona
+sign-in, as they were then. The confirmation says so.
+
+## Protect the app
+
+**Protect the app**, on a copy's **Settings** tab, puts the whole copy behind
+a username and a password (HTTP basic auth): a staging nobody outside should
+see, a private demo. It is set per copy, so a staging can be protected and
+its production not, and it is independent of
+[persona sign-in](/lore/docs/plan-personas).
+
+- The username is the project's slug unless you type another. Leave the
+  password empty and Lore generates one, shown once with a copy button; a
+  password you type is at least 12 characters. **Show password** reveals it
+  again to whoever manages the app; **New password** replaces it.
+- It takes effect when the copy is next deployed: Lore redeploys it on its
+  own a minute after the change, with the build it already runs, and
+  **Redeploy now** does it at once.
+- A browser asks for the password once, then remembers it for 30 days. A
+  script sends it in a header, `x-site-gate: <username>:<password>`, beside
+  its own `Authorization`.
+- The health probes (`/health`, `/healthz`, `/readyz`, `/livez`) stay open,
+  so a host's checks keep working; the rest of the copy, `/version`
+  included, is behind the password.
+- Lore's own tools need no password: **Open as**, agents running a use case
+  and end-to-end tests sign in as a persona through a sign-in link, and the
+  link opens the copy.
+- ⚠️ **On Cloudflare**, the password covers what the Worker serves: pages
+  rendered on request, the API and the routes the app serves itself. The
+  files of the build's public folder (bundles, images and prerendered pages)
+  are served by Cloudflare before the Worker runs, and stay public. The
+  setting says so on a Cloudflare copy.
+
+**Remove protection** opens the copy to anyone again at its next deploy.
+
+A copy that already had `SITE_GATE_USERNAME` and `SITE_GATE_PASSWORD` set by
+hand shows as protected with them.
+
 ## 9. Take it down
 
 Deleting a copy, from its **Settings** tab, removes Lore's record of it. It
@@ -461,6 +507,8 @@ lore apps instance create --app my-app --env production --host my-vps
 lore secrets set --file .env.production --env production
 lore deploy status --app my-app --env production
 lore deploy rollback --deployment <id>
+lore apps instance update --app my-app --env staging --site-gate on
+lore apps instance get --app my-app --env staging --reveal-site-gate
 ```
 
 The full list is in [The lore CLI](/lore/docs/reference-cli).
@@ -470,7 +518,10 @@ The full list is in [The lore CLI](/lore/docs/reference-cli).
 An agent deploys a stored build with `deploy_start`, follows it with
 `deploy_status` and goes back with `deploy_rollback`. It never builds.
 `app_instance_create` creates a copy, and is the one tool that can mark it
-ephemeral. See [MCP tools](/lore/docs/reference-mcp-tools).
+ephemeral. `app_instance_update` protects a copy (`siteGate`) and sets its
+persona sign-in (`personaMode`); `app_instance_get` with `revealSiteGate`
+answers the password, for a script. See
+[MCP tools](/lore/docs/reference-mcp-tools).
 
 ## Next
 
