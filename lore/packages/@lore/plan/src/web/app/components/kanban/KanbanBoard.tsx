@@ -227,9 +227,13 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   const canManageColumns = columnOps.can;
 
   // Quiet on purpose: the tag filter simply offers nothing without them.
+  // Keyed as the Quests table keys it: `ProjectKanbanPage` reads it while
+  // the board loads, so the board's first frame already has its Tags filter
+  // and the skeleton drew the same bar (#Q4606).
   const knownTags =
     useQuery(
       {
+        key: ["quest-tags", project.id],
         handler: () =>
           questApi.listQuestTags({ query: { projectId: project.id } }),
         onError: () => {},
