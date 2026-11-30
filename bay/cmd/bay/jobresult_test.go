@@ -30,31 +30,6 @@ func TestResultReaders(t *testing.T) {
 		}
 	})
 
-	t.Run("gemini: the assistant's text after its last tool call, ended by a result", func(t *testing.T) {
-		s := newResultScanner(&geminiResult{})
-		for _, line := range []string{
-			`{"type":"init","session_id":"s","model":"gemini-2.5-pro"}`,
-			`{"type":"message","role":"user","content":"Triage the inbox."}`,
-			`{"type":"message","role":"assistant","content":"Let me look.","delta":true}`,
-			`{"type":"tool_use","tool_name":"feedback_list","tool_id":"1","parameters":{}}`,
-			`{"type":"tool_result","tool_id":"1","status":"success","output":"[]"}`,
-			`{"type":"message","role":"assistant","content":"Nothing ","delta":true}`,
-			`{"type":"message","role":"assistant","content":"is pending.","delta":true}`,
-			`{"type":"result","status":"success","stats":{"total_tokens":10}}`,
-		} {
-			_, _ = s.Write([]byte(line + "\n"))
-		}
-		if reply, isError, ok := s.Final(); !ok || isError || reply != "Nothing is pending." {
-			t.Fatalf("reply = %q, error %v, ok %v", reply, isError, ok)
-		}
-
-		s = newResultScanner(&geminiResult{})
-		_, _ = s.Write([]byte(`{"type":"result","status":"error","error":{"type":"Fatal","message":"quota"}}` + "\n"))
-		if _, isError, ok := s.Final(); !ok || !isError {
-			t.Fatal("an error result is not read as one")
-		}
-	})
-
 	t.Run("a stream with no result line has no reply", func(t *testing.T) {
 		s := newResultScanner(&claudeResult{})
 		_, _ = s.Write([]byte("not json\n{\"type\":\"assistant\"}\n"))
@@ -168,18 +143,12 @@ func TestResultTotals(t *testing.T) {
 		}
 	})
 
-	t.Run("no totals from a result line without them, nor from a reader that has none", func(t *testing.T) {
+	t.Run("no totals from a result line without them", func(t *testing.T) {
 		s := newResultScanner(&claudeResult{})
 		_, _ = s.Write([]byte(`{"type":"result","is_error":false,"result":"ok"}` + "\n"))
 		s.Final()
 		if _, ok := s.Totals(); ok {
 			t.Fatal("totals read from a line that has none")
-		}
-		g := newResultScanner(&geminiResult{})
-		_, _ = g.Write([]byte(`{"type":"result","status":"success"}` + "\n"))
-		g.Final()
-		if _, ok := g.Totals(); ok {
-			t.Fatal("totals read from a reader that reads none")
 		}
 	})
 

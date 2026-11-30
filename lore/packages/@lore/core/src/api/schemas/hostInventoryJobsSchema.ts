@@ -80,6 +80,13 @@ export const hostInventoryJobsSchema = z.object({
    * the field and sorts a job by its source alone.
    */
   lanes: z.boolean().optional(),
+  /**
+   * The machine signs a job's agent CLI in with the agent account its spec
+   * carries, and redacts it from everything it sends back (#Q4639): Lore
+   * sends `agentAccount` only to a host that says so, since an older Bay
+   * refuses the field and runs the agent on the host's own sign-in.
+   */
+  agentAccounts: z.boolean().optional(),
 });
 
 export type HostInventoryJobs = Infer<typeof hostInventoryJobsSchema>;

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"strings"
 	"sync"
 
 	"github.com/alepha-dev/bay/internal/connector"
@@ -97,46 +96,6 @@ func (r *claudeResult) Line(line []byte) {
 func (r *claudeResult) Final() (string, bool, bool) { return r.reply, r.isError, r.ok }
 
 func (r *claudeResult) Totals() (connector.JobTotals, bool) { return r.totals, r.counted }
-
-/*
-geminiResult reads Gemini CLI's stream-json, as its source prints it: the
-reply is streamed as `message` events of role `assistant` with `delta: true`,
-one per chunk, and the run ends on a `result` event that carries no text,
-only `status` (`success` or `error`). The reply is the assistant's text after
-its last tool call: a `tool_use` or `tool_result` starts it again, so what the
-agent said between its tool calls is not taken for its answer.
-*/
-type geminiResult struct {
-	text    strings.Builder
-	isError bool
-	ok      bool
-}
-
-func (r *geminiResult) Line(line []byte) {
-	var event struct {
-		Type    string `json:"type"`
-		Role    string `json:"role"`
-		Content string `json:"content"`
-		Status  string `json:"status"`
-	}
-	if json.Unmarshal(line, &event) != nil {
-		return
-	}
-	switch event.Type {
-	case "message":
-		if event.Role == "assistant" && r.text.Len() < maxResultLine {
-			r.text.WriteString(event.Content)
-		}
-	case "tool_use", "tool_result":
-		r.text.Reset()
-	case "result":
-		r.ok, r.isError = true, event.Status != "success"
-	}
-}
-
-func (r *geminiResult) Final() (string, bool, bool) {
-	return strings.TrimSpace(r.text.String()), r.isError, r.ok
-}
 
 /*
 resultScanner is an io.Writer splitting what it is given into lines for a

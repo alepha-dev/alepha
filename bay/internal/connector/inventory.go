@@ -34,8 +34,9 @@ InventoryJobs is the job runner as the machine reports it.
 
 It runs jobs as a Unix user on this host, `user`. `running` is the job-run
 command ids in progress, comma-joined. `tools` is what the
-jobs user has on its PATH (#Q4220): each supported agent CLI, then git, gh
-and lore, found or not, with a version or the error of its version command.
+jobs user has on its PATH (#Q4220, #Q4639): each supported agent CLI, then
+docker, node, bun, git, gh, playwright-cli, cf and lore, found or not, with a
+version or the error of its version command.
 Bay only reports them: the host's owner installs what the jobs need.
 */
 type InventoryJobs struct {
@@ -65,6 +66,11 @@ type InventoryJobs struct {
 	// (#Q4586), so Lore and Bay count a job that changes code with no
 	// source the same way. Lore sends `lane` only to a bay that says so.
 	Lanes bool `json:"lanes,omitempty"`
+	// AgentAccounts is true on a bay that signs a job's agent CLI in with
+	// the agent account its spec carries (#Q4639), and redacts it from
+	// everything it sends back. Lore sends `agentAccount` only to a bay that
+	// says so; an older one refuses the field and uses the host's sign-in.
+	AgentAccounts bool `json:"agentAccounts,omitempty"`
 }
 
 /*

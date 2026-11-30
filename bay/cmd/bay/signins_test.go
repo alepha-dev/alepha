@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"strings"
 	"testing"
 )
 
@@ -15,7 +14,6 @@ func TestSignIns(t *testing.T) {
 [ "$1" = auth ] && { echo '{"loggedIn": true, "authMethod": "claude.ai", "email": "ops@example.com"}'; exit 0; }
 exit 0
 `)
-		w.stub(t, "gemini", "#!/bin/sh\necho 0.9.0\n")
 		w.stub(t, "gh", `#!/bin/sh
 [ "$1" = --version ] && { echo "gh version 2.40.1"; exit 0; }
 echo "  Logged in to github.com account octo-ops (keyring)" >&2
@@ -37,8 +35,8 @@ echo '{"authenticated": false}'
 			by[tool.Name] = state
 		}
 		for name, want := range map[string]string{
-			"claude": "in:ops@example.com",
-			"gemini": "unknown",
+			// Never read since #Q4639: the job's agent account signs it in.
+			"claude": "unknown",
 			"gh":     "in:octo-ops",
 			"cf":     "out",
 			"lore":   "in:",
@@ -56,22 +54,16 @@ echo '{"authenticated": false}'
 		}
 	})
 
-	t.Run("a job fails at once when its agent CLI is signed out, naming the tool and the command", func(t *testing.T) {
+	t.Run("a job runs whatever the host's claude login says: the agent account signs it in", func(t *testing.T) {
 		w := newJobWorld(t)
 		w.stub(t, "claude", `#!/bin/sh
 [ "$1" = auth ] && { echo '{"loggedIn": false, "authMethod": "none"}'; exit 0; }
 touch "`+w.bin+`/ran"
 `)
-		last := w.run("job-1", w.agentSpec(nil)).last()
-		u, _ := w.acts.jobs.runner.jobsUser()
-		if last.Status != "failed" || last.Reason != "the jobs user's claude CLI is signed out: sudo -iu "+u.Username+" claude auth login" {
+		last := w.run("job-1", w.agentSpec(map[string]any{
+			"agentAccount": map[string]any{"env": "CLAUDE_CODE_OAUTH_TOKEN", "value": "sk-ant-oat01-0123456789abcdef"}})).last()
+		if last.Status != "done" || !fileExists(w.bin+"/ran") {
 			t.Fatalf("ack = %+v", last)
-		}
-		if strings.Contains(w.frames.textOf("job-1", "stderr"), "workspace") {
-			t.Fatal("the job reached its workspace before failing")
-		}
-		if fileExists(w.bin + "/ran") {
-			t.Fatal("the agent ran signed out")
 		}
 	})
 

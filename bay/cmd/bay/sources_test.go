@@ -866,11 +866,6 @@ func TestAgentSessions(t *testing.T) {
 	if !strings.Contains(next, "--resume "+id) || strings.Contains(next, "--session-id") {
 		t.Fatalf("a resumed turn ran claude as %q", next)
 	}
-	// Gemini keeps no session: every turn is new.
-	gem := args(spec(map[string]any{"agent": "gemini", "output": "json", "session": map[string]any{"id": id, "resume": true}}))
-	if strings.Contains(gem, id) || !strings.Contains(gem, "--output-format json") {
-		t.Fatalf("gemini ran as %q", gem)
-	}
 	for name, extra := range map[string]map[string]any{
 		"an unknown output":    {"output": "yaml"},
 		"a session not a uuid": {"session": map[string]any{"id": "--resume"}},

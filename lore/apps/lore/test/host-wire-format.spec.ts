@@ -58,13 +58,35 @@ const CLIENT_FRAMES = [
   "event.json",
 ];
 
+/**
+ * The job spec Bay pulls for a job-run (#Q4639): not a frame, the body of
+ * `GET /estates/commands/<id>/job`. Bay's `TestJobSpecFixture` proves its
+ * `jobSpec` reads it; this suite proves it holds what Lore sends.
+ */
+const SPECS = ["job-spec.json"];
+
 const load = (name: string): unknown =>
   JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
 
 describe("Host wire format v1, shared with Bay", () => {
   it("holds exactly the frames both suites pin, and nothing unnamed", () => {
     const names = readdirSync(FIXTURES).sort();
-    expect(names).toEqual([...SERVER_FRAMES, ...CLIENT_FRAMES].sort());
+    expect(names).toEqual(
+      [...SERVER_FRAMES, ...CLIENT_FRAMES, ...SPECS].sort(),
+    );
+  });
+
+  it("pins the job spec's agent account: one variable Bay reads, and its value", () => {
+    const spec = load("job-spec.json") as {
+      agentAccount?: { env: string; value: string };
+    };
+    expect(Object.keys(spec.agentAccount ?? {}).sort()).toEqual([
+      "env",
+      "value",
+    ]);
+    expect(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"]).toContain(
+      spec.agentAccount?.env,
+    );
   });
 
   for (const name of SERVER_FRAMES) {

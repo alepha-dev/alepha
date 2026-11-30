@@ -95,11 +95,11 @@ func runDoctor(root string, probeKeys bool) []check {
 
 /*
 jobChecks lists what the jobs user has (#Q4220), the same list the inventory
-reports: each agent CLI, then git, gh, cf, lore and playwright-cli. None of it is required of a
-host that only deploys, so a missing tool is a warning; no agent CLI at all
-says plainly that the host cannot run agent jobs. Nothing is printed when
-no jobs user is configured. Whether gh and lore are signed in is not
-checked, and the last line says so.
+reports: each agent CLI, then docker, node, bun, git, gh, playwright-cli, cf
+and lore. None of it is required of a host that only deploys, so a missing
+tool is a warning; no agent CLI at all says plainly that the host cannot run
+agent jobs. Nothing is printed when no jobs user is configured. The agent
+CLI's sign-in is not read: a job signs it in with its agent account (#Q4639).
 */
 func jobChecks(root string) []check {
 	cfg, err := loadJobsConfig(root)
@@ -135,6 +135,10 @@ func toolChecks(tools []connector.InventoryTool, username string) []check {
 				c.Detail += ", " + loreSignedInWarning(t.Account, username)
 			case t.Name == "lore":
 				c.Detail += ", not signed in, as it should be"
+			case t.Kind == "agent":
+				c.Detail += ", signs in with the job's agent account"
+			case t.Name == "docker" || t.Name == "node" || t.Name == "bun":
+				// No sign-in: a project's checks may need them.
 			case t.Name == "playwright-cli":
 				// No sign-in (#Q4346): it drives a browser, and Bay does not
 				// check that one is installed.

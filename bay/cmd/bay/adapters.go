@@ -28,12 +28,14 @@ An adapter is:
     that lets it work unattended in its directory;
   - how it is given Lore's MCP server: the endpoint, with
     `Authorization: Bearer ${LORE_JOB_KEY}`. The key itself travels in the
-    run's environment only, which both CLIs expand in their MCP config, so
+    run's environment only, which the CLI expands in its MCP config, so
     it is never on a command line `ps` shows nor in a file;
+  - the variables an agent account may sign it in with (#Q4639);
   - the environment it runs with beyond the job's own;
   - how its final reply is read from its stream (Result).
 
-Adding a CLI (Codex, Copilot) is one entry here, and its test.
+Claude Code is the only adapter since Gemini CLI went (#Q4639); adding a CLI
+(Copilot) is one entry here, and its test.
 */
 type agentAdapter struct {
 	// Name is what a spec's `agent` says, and what the inventory reports.
@@ -46,6 +48,9 @@ type agentAdapter struct {
 	VersionArgs []string
 	// Env is set on every run of it.
 	Env []string
+	// AccountEnv is the closed list of variables an agent account signs the
+	// CLI in with (#Q4639): a spec naming any other is refused.
+	AccountEnv []string
 	// Args is the command line of a run. `mcp` is nil for a run that is
 	// given no MCP server (a check).
 	Args func(run agentRun) []string
@@ -102,10 +107,12 @@ var agentAdapters = map[string]agentAdapter{
 		HomeBin:     []string{".local/bin", ".claude/local", ".npm-global/bin", "bin"},
 		VersionArgs: []string{"--version"},
 		// Telemetry and update checks: nothing a job needs.
-		Env:      []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1"},
-		Sessions: true,
-		Messages: true,
-		Result:   func() resultReader { return &claudeResult{} },
+		Env: []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1"},
+		// A subscription token from `claude setup-token`, or an API key.
+		AccountEnv: []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
+		Sessions:   true,
+		Messages:   true,
+		Result:     func() resultReader { return &claudeResult{} },
 		Args: func(run agentRun) []string {
 			args := []string{"-p", run.Prompt, "--output-format", "stream-json", "--verbose",
 				"--permission-mode", "bypassPermissions"}
@@ -132,44 +139,6 @@ var agentAdapters = map[string]agentAdapter{
 				args = append(args, "--mcp-config", string(claudeMCPConfig(run.MCPURL)), "--strict-mcp-config")
 			}
 			return args
-		},
-	},
-	// Gemini CLI (`gemini`): `-p` runs one prompt and exits, yolo approves
-	// every tool call, `--skip-trust` trusts the workspace for this run only.
-	// It reads MCP servers from settings, never from a flag, so the run gets
-	// a system settings file of its own (GEMINI_CLI_SYSTEM_SETTINGS_PATH),
-	// outside the workspace, and `--allowed-mcp-server-names` keeps any
-	// other server the jobs user has configured out of the run.
-	"gemini": {
-		Name:        "gemini",
-		Binary:      "gemini",
-		HomeBin:     []string{".local/bin", ".npm-global/bin", "bin"},
-		VersionArgs: []string{"--version"},
-		Result:      func() resultReader { return &geminiResult{} },
-		Args: func(run agentRun) []string {
-			format := "stream-json"
-			if run.JSON {
-				format = "json"
-			}
-			args := []string{"-p", run.Prompt, "--output-format", format,
-				"--approval-mode", "yolo", "--skip-trust"}
-			if run.Model != "" {
-				args = append(args, "--model", run.Model)
-			}
-			if run.MCPURL != "" {
-				args = append(args, "--allowed-mcp-server-names", mcpServerName)
-			}
-			return args
-		},
-		Prepare: func(run agentRun) ([]string, func(), error) {
-			if run.MCPURL == "" {
-				return nil, func() {}, nil
-			}
-			path, cleanup, err := writeRunFile("bay-gemini-*.json", geminiSettings(run.MCPURL))
-			if err != nil {
-				return nil, nil, err
-			}
-			return []string{"GEMINI_CLI_SYSTEM_SETTINGS_PATH=" + path}, cleanup, nil
 		},
 	},
 }
@@ -207,20 +176,6 @@ func claudeMCPConfig(url string) []byte {
 	return raw
 }
 
-// geminiSettings is the Gemini CLI settings a run is pointed at: Lore's
-// server over streamable HTTP, the key expanded from the run's environment.
-func geminiSettings(url string) []byte {
-	raw, _ := json.Marshal(map[string]any{
-		"mcpServers": map[string]any{
-			mcpServerName: map[string]any{
-				"httpUrl": url,
-				"headers": map[string]string{"Authorization": "Bearer ${" + jobKeyEnv + "}"},
-			},
-		},
-	})
-	return raw
-}
-
 /*
 writeRunFile writes a file a run reads, outside its workspace: a fresh,
 randomly named file in the system's temporary directory (O_EXCL, so nothing
@@ -251,17 +206,19 @@ func writeRunFile(pattern string, content []byte) (string, func(), error) {
 }
 
 // jobTools are the tools beside the agent CLIs a job may need, which the
-// inventory reports (#Q4220): git and gh for work on a repository, cf
-// (Cloudflare's CLI, #Q4254) for a deploy, lore for a prompt that asks for
-// the CLI, and playwright-cli (#Q4346) for a build job's look at the screen
-// it changed. Bay runs git for a job's source (#E173) and none of the others;
-// every one but git is optional, and its absence fails no job.
+// inventory reports (#Q4220, #Q4639): docker, node and bun for a project's
+// checks, git and gh for work on a repository, playwright-cli (#Q4346) for a
+// build job's look at the screen it changed, cf (Cloudflare's CLI, #Q4254)
+// for a deploy and lore for a prompt that asks for the CLI. The host's owner
+// installs them by hand; Bay only reports them. Bay runs git for a job's
+// source (#E173) and none of the others; every one but git is optional, and
+// its absence fails no job.
 //
 // playwright-cli has no sign-in. Whether a browser is installed for it is not
 // reported: where it finds one depends on its configuration (Playwright's own
 // download, a channel, PLAYWRIGHT_BROWSERS_PATH), so a guess would read a
 // working host as broken; the guide names the install step instead.
-var jobTools = []string{"git", "gh", "cf", "lore", "playwright-cli"}
+var jobTools = []string{"docker", "node", "bun", "git", "gh", "playwright-cli", "cf", "lore"}
 
 /*
 cfIsCloudflares tells Cloudflare's `cf` from another program installed under

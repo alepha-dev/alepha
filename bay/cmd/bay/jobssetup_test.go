@@ -65,8 +65,7 @@ func (w *setupWorld) setup() *jobsSetup {
 func readyTools() []connector.InventoryTool {
 	yes := true
 	return []connector.InventoryTool{
-		{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7", SignedIn: &yes},
-		{Name: "gemini", Kind: "agent"},
+		{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7"},
 		{Name: "git", Kind: "tool", Found: true, Version: "2.43.0"},
 		{Name: "gh", Kind: "tool", Found: true, Version: "2.60.0", SignedIn: &yes},
 		{Name: "cf", Kind: "tool"},
@@ -161,17 +160,16 @@ func TestJobsSetup(t *testing.T) {
 		w := newSetupWorld(t)
 		w.tools = []connector.InventoryTool{
 			{Name: "claude", Kind: "agent"},
-			{Name: "gemini", Kind: "agent"},
 			{Name: "git", Kind: "tool", Found: true, Version: "2.43.0"},
 			{Name: "gh", Kind: "tool"},
 		}
 
 		err := w.setup().run("")
 		if err == nil {
-			t.Fatal("a host with no agent CLI and no gh was said ready")
+			t.Fatal("a host with no agent CLI was said ready")
 		}
 		out := w.out.String()
-		for _, want := range []string{"gh: install GitHub CLI", "claude: sudo -iu bay-agent", "gemini: sudo -iu bay-agent"} {
+		for _, want := range []string{"gh (optional", "claude: sudo -iu bay-agent", "no sign-in: jobs use the project's agent account"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("output lacks %q:\n%s", want, out)
 			}
@@ -182,12 +180,12 @@ func TestJobsSetup(t *testing.T) {
 		if len(w.logins) != 0 {
 			t.Fatalf("logins = %v", w.logins)
 		}
-		if !strings.Contains(err.Error(), "gh missing") || !strings.Contains(err.Error(), "no agent CLI ready") {
+		if strings.Contains(err.Error(), "gh missing") || !strings.Contains(err.Error(), "no agent CLI ready") {
 			t.Fatalf("err = %v", err)
 		}
 	})
 
-	t.Run("signs each signed-out tool in as the jobs user, the agent CLI first, then gh", func(t *testing.T) {
+	t.Run("signs gh in as the jobs user when it is signed out, never the agent CLI", func(t *testing.T) {
 		w := newSetupWorld(t)
 		no := false
 		w.tools = []connector.InventoryTool{
@@ -202,25 +200,24 @@ func TestJobsSetup(t *testing.T) {
 		if err := w.setup().run(""); err != nil {
 			t.Fatalf("setup: %v\n%s", err, w.out.String())
 		}
-		want := "bay-agent claude auth login,bay-agent gh auth login --hostname github.com"
+		want := "bay-agent gh auth login --hostname github.com"
 		if strings.Join(w.logins, ",") != want {
 			t.Fatalf("logins = %v", w.logins)
 		}
 	})
 
-	t.Run("exits non-zero while a sign-in did not take, so a second run picks it up", func(t *testing.T) {
+	t.Run("says when gh's sign-in did not take, and stays ready: gh is optional", func(t *testing.T) {
 		w := newSetupWorld(t)
 		no := false
 		w.tools = []connector.InventoryTool{
-			{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7", SignedIn: &no},
+			{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7"},
 			{Name: "git", Kind: "tool", Found: true, Version: "2.43.0"},
 			{Name: "gh", Kind: "tool", Found: true, Version: "2.60.0", SignedIn: &no},
 		}
 		s := w.setup()
 		s.login = func(*user.User, string, []string) error { return errors.New("interrupted") }
 
-		err := s.run("")
-		if err == nil || !strings.Contains(err.Error(), "claude signed out") || !strings.Contains(err.Error(), "gh signed out") {
+		if err := s.run(""); err != nil {
 			t.Fatalf("err = %v", err)
 		}
 		if !strings.Contains(w.out.String(), "sign-in did not finish") {

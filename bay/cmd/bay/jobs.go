@@ -315,11 +315,15 @@ type processRunner struct {
 	pathDirs func(home string) []string
 	// killGrace is how long a killed job gets between SIGTERM and SIGKILL.
 	killGrace time.Duration
+	// settingsFiles is where the agent CLI's settings live, for a user's
+	// home: read for a credential that would win over the job's agent
+	// account (#Q4639).
+	settingsFiles func(home string) []string
 }
 
 func newProcessRunner(root string) *processRunner {
 	r := &processRunner{root: root, selfUID: os.Getuid(), switchUser: os.Getuid() == 0,
-		pathDirs: defaultJobPath, killGrace: 10 * time.Second}
+		pathDirs: defaultJobPath, killGrace: 10 * time.Second, settingsFiles: claudeSettingsFiles}
 	r.devSelf()
 	return r
 }
@@ -497,7 +501,14 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	}
 	bin, err := r.lookPath(u.HomeDir, adapter.Binary)
 	if err != nil {
-		return nil, out, err
+		return nil, out, fmt.Errorf("the agent CLI %s is not installed for %s: %w", adapter.Binary, u.Username, err)
+	}
+	if spec.AgentAccount != nil && r.settingsFiles != nil {
+		// The account is the job's sign-in, and nothing of the host's may
+		// silently take its place (#Q4639).
+		if why := claudeSettingsOverride(r.settingsFiles(u.HomeDir), spec.AgentAccount.Env); why != "" {
+			return nil, out, errors.New(why)
+		}
 	}
 	// A tool the job needs and that says it is signed out fails it now,
 	// before any git and before its agent starts (#Q4256).
@@ -546,6 +557,11 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		// The key in the environment only, where the adapter's MCP config
 		// expands it: never on a command line `ps` shows.
 		env = append(env, jobKeyEnv+"="+spec.Key)
+	}
+	if spec.AgentAccount != nil {
+		// The agent account (#Q4639), in the agent's environment only: never
+		// on its command line, never in a file. The log already leaves it out.
+		env = append(env, spec.AgentAccount.Env+"="+spec.AgentAccount.Value)
 	}
 	if creds != nil {
 		env = append(env, creds.agentEnv(r.pathDirs(u.HomeDir))...)
@@ -605,6 +621,7 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	if stripper != nil {
 		stripper.Flush()
 	}
+	log.endRedaction()
 	if code != nil {
 		log.Step(fmt.Sprintf("agent exited with status %d", *code))
 	}
@@ -955,7 +972,7 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 	}
 	// Sources says this bay prepares a job's source (#Q4245): Lore sends a
 	// read or write job to no bay that does not say so.
-	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true,
+	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true,
 		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit()}
 	// What the jobs user has, read again when older than ten minutes: a
 	// version command per tool is cheap, but not on every inventory.
@@ -1027,6 +1044,9 @@ func (a *actions) jobRun(ctx context.Context, cmd connector.Command) (status, st
 	if err != nil {
 		return "failed", "", "could not open the job's log spool: " + err.Error(), extra
 	}
+	// The agent account never reaches the log (#Q4639), nor the ack below.
+	secret := spec.AgentAccount.secret()
+	log.redact(secret)
 
 	runCtx, stopDeadline := context.WithTimeoutCause(jobCtx, time.Duration(spec.TimeoutSeconds)*jobSecond, context.DeadlineExceeded)
 	defer stopDeadline()
@@ -1049,6 +1069,9 @@ func (a *actions) jobRun(ctx context.Context, cmd connector.Command) (status, st
 		return gh, nil
 	})
 	exit, outcome, runErr := a.jobs.run(runCtx, cmd.ID, spec, log)
+	outcome.Result = redactString(outcome.Result, secret)
+	outcome.ErrorResult = redactString(outcome.ErrorResult, secret)
+	outcome.Warning = redactString(outcome.Warning, secret)
 	extra = connector.Extra{Job: true, ExitCode: exit, Warning: outcome.Warning, Commit: outcome.Commit, Totals: outcome.Totals}
 	if outcome.HasResult {
 		extra.Result, extra.ResultTruncated = connector.CutResult(outcome.Result)
@@ -1077,6 +1100,7 @@ func (a *actions) jobRun(ctx context.Context, cmd connector.Command) (status, st
 			reason += ": " + tail
 		}
 	}
+	reason = redactString(reason, secret)
 	if status != "done" && exit == nil {
 		// Said in the log too, where somebody reading it looks first.
 		log.Note(reason)
