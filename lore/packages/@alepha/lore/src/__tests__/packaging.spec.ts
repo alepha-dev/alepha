@@ -59,6 +59,17 @@ describe("@alepha/lore packaging", () => {
     expect(manifest.peerDependenciesMeta["@alepha/ui"].optional).toBe(true);
   });
 
+  /**
+   * The `loginAs` fixture (#Q4602) is a subpath of its own: the reporter's
+   * module imports `@playwright/test` for its types alone.
+   */
+  it("exports ./playwright/fixtures beside the reporter, published from dist", () => {
+    expect(manifest.exports["./playwright/fixtures"].types).toBeDefined();
+    expect(
+      manifest.publishConfig.exports["./playwright/fixtures"].types,
+    ).toMatch(/^\.\/dist\/playwright\/fixtures\//);
+  });
+
   it("resolves ./personas through the exports map", async () => {
     const personas = await import("@alepha/lore/personas");
     expect(personas.AlephaLorePersonas).toBeDefined();

@@ -212,6 +212,11 @@ describe("Requirements built-in prompts", () => {
 
     const spec = await render("write-use-case-spec", { useCase: "1" });
     expect(spec).toContain("tagged `@U1`");
+    // It signs in with the fixture, never an account of its own (#Q4602).
+    expect(spec).toContain(
+      "`loginAs` fixture of `@alepha/lore/playwright/fixtures`",
+    );
+    expect(spec).not.toContain("an account the test creates itself");
     // It lands like every work prompt: a sub-agent review, then auto-merge
     // where allowed, never a merge that skips CI (#Q4533).
     expect(spec).toContain("start a sub-agent to review the pull request");
