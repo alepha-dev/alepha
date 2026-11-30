@@ -101,6 +101,12 @@ export interface AiChatViewProps {
    */
   confirmCards?: Record<string, ComponentType<AiChatConfirmCardProps>>;
   /**
+   * The confirmation card of every tool with none in `confirmCards`, in
+   * place of the generic field list: an app that titles each call from its
+   * input ("Deletes epic 3") gives one card for all of them.
+   */
+  confirmCard?: ComponentType<AiChatConfirmCardProps>;
+  /**
    * How links in the assistant's replies render (`MarkdownView`'s
    * `renderLink`): route the paths the app knows, leave the rest as text.
    */
@@ -176,7 +182,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
   const running = Boolean(chat.activity);
 
   const Card = chat.pending
-    ? (props.confirmCards?.[chat.pending.name] ?? AiChatConfirmCard)
+    ? (props.confirmCards?.[chat.pending.name] ??
+      props.confirmCard ??
+      AiChatConfirmCard)
     : undefined;
 
   const title = props.title ?? tr("ai.chat.title", { default: "Assistant" });

@@ -12,7 +12,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouterState } from "alepha/react/router";
 import { useEffect } from "react";
 
-import { assistantConfirmCards } from "./assistantConfirmCards.ts";
+import { assistantConfirmCard } from "./assistantConfirmCard.ts";
 import AssistantHeaderButton from "./AssistantHeaderButton.tsx";
 import {
   assistantActivityAtom,
@@ -123,7 +123,7 @@ const AssistantPanel = () => {
       suggestions={suggestions}
       toolLabel={toolLabel}
       toolSummary={toolSummary}
-      confirmCards={assistantConfirmCards}
+      confirmCard={assistantConfirmCard}
       invalidates={refresh.invalidates}
       onToolsRan={refresh.onToolsRan}
       // A reply reads as a chat message does (#Q4569): references are

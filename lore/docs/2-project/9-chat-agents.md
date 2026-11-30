@@ -125,7 +125,7 @@ reads chat sees what was spent.
 Type `@` in a room: the agents come first, each with its avatar. Mention one
 and it answers in the room under its own name and avatar, with the trace of
 the tools it runs and a line linking each thing it wrote. A delete, a
-release's publish, a feedback or a prompt's run waits on a card, which only
+release's publish, a feedback, a prompt's run or a deploy waits on a card, which only
 you, who asked, can approve. One agent answers a message: the first one it mentions.
 
 Each member has a conversation of their own with each agent in each room, so
@@ -179,8 +179,9 @@ member's rank reads in this project:
 
 It writes what you ask for: a quest, a comment, a folio, a dashboard card or a
 feedback item, the ones that wait on your approval included (see
-[What it can do](/lore/docs/agents-assistant#what-it-can-do)). It never
-resolves an error, deploys or rolls back.
+[What it can do](/lore/docs/agents-assistant#what-it-can-do)). It deploys,
+rolls back or runs a workflow only behind a card, and never reaches into a
+host or a credential.
 
 ## Editing and deleting
 

@@ -7,18 +7,25 @@ import type { ComponentType } from "react";
  *
  * They are the assistant's, which lives in the app because its tools span
  * every package; `@lore/chat` imports core only, so the app registers its
- * existing labels and cards here at boot. A tool with no card gets the
- * framework's generic one, and one with no label its name.
+ * existing labels and cards here at boot. A tool with no card of its own
+ * gets the registered fallback card, else the framework's generic one, and
+ * one with no label its name.
  */
 export class ChatAgentUiRegistry {
   protected readonly cards = new Map<
     string,
     ComponentType<AiChatConfirmCardProps>
   >();
+  protected fallback?: ComponentType<AiChatConfirmCardProps>;
   protected labelHook: () => AiChatToolLabel = () => (name) => name;
 
   public register(contribution: {
     cards?: Record<string, ComponentType<AiChatConfirmCardProps>>;
+    /**
+     * The card of every write with none in `cards` (#Q4631): one card that
+     * titles the call from its input.
+     */
+    card?: ComponentType<AiChatConfirmCardProps>;
     /**
      * A hook returning the labeller: it may read the language.
      */
@@ -27,13 +34,16 @@ export class ChatAgentUiRegistry {
     for (const [name, card] of Object.entries(contribution.cards ?? {})) {
       this.cards.set(name, card);
     }
+    if (contribution.card) {
+      this.fallback = contribution.card;
+    }
     if (contribution.useToolLabel) {
       this.labelHook = contribution.useToolLabel;
     }
   }
 
   public card(name: string): ComponentType<AiChatConfirmCardProps> | undefined {
-    return this.cards.get(name);
+    return this.cards.get(name) ?? this.fallback;
   }
 
   /**

@@ -247,7 +247,7 @@ describe("the tools a chat agent declares", () => {
         {
           params: { projectId: ctx.project.id, agentId: berry.id },
           // An MCP tool the assistant is not offered is no tool of an agent.
-          body: { tools: ["deploy_start"] },
+          body: { tools: ["sigil_rotate"] },
         },
         { user: ctx.owner.user },
       ),
@@ -261,7 +261,7 @@ describe("the tools a chat agent declares", () => {
       )
     ).data;
     expect(page.tools).toContain("quest_get");
-    expect(page.tools).not.toContain("deploy_start");
+    expect(page.tools).not.toContain("sigil_rotate");
     expect(page.tools.length).toBeGreaterThan(30);
     expect(page.items.find((it) => it.id === berry.id)?.tools).toEqual([
       "quest_list",

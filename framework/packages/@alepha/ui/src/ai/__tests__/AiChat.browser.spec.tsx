@@ -619,6 +619,36 @@ describe("AiChat", () => {
     ]);
   });
 
+  it("renders the app's fallback card for a tool with no card of its own", async () => {
+    const AnyCard = (props: AiChatConfirmCardProps) => (
+      <div data-testid="any-card">Runs {props.pending.name}</div>
+    );
+    const BookingCard = () => <div data-testid="booking-card" />;
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          {
+            type: "confirm",
+            callId: "c4",
+            name: "cancelBooking",
+            input: { body: { court: 4 } },
+          },
+          { type: "end", reason: "paused" },
+        ]);
+      },
+      {
+        confirmCards: { createBooking: BookingCard },
+        confirmCard: AnyCard,
+      },
+    );
+    await say("cancel court 4");
+    const card = await view.findByTestId("any-card");
+    expect(card.textContent).toBe("Runs cancelBooking");
+    expect(view.queryByTestId("ai-chat-confirm")).toBeNull();
+    expect(view.queryByTestId("booking-card")).toBeNull();
+  });
+
   it("renders the reply's links through renderLink", async () => {
     const { view, say } = await mount(
       (l) => {

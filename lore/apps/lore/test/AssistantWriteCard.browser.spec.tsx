@@ -9,7 +9,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { describe, it } from "vitest";
 
-import { assistantConfirmCards } from "@/web/assistant/assistantConfirmCards.ts";
+import { assistantConfirmCard } from "@/web/assistant/assistantConfirmCard.ts";
 
 /**
  * The confirmation card of a write that waits (#Q3210, #Q4611): the project
@@ -21,6 +21,7 @@ describe("the assistant's confirmation cards", () => {
     name: string,
     input: Record<string, unknown>,
     answers: { approve: () => void; deny: () => void },
+    lang: "en" | "fr" = "en",
   ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -30,7 +31,7 @@ describe("the assistant's confirmation cards", () => {
       .with(AlephaReactI18n);
     alepha.inject(I18n);
     await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
+    await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ id: 7, title: "Acme", slug: "acme" }),
@@ -51,7 +52,7 @@ describe("the assistant's confirmation cards", () => {
       maxProjects: 50,
       canCreate: true,
     } as never);
-    const Card = assistantConfirmCards[name];
+    const Card = assistantConfirmCard;
     const view = render(
       <AlephaContext.Provider value={alepha}>
         <Card
@@ -64,12 +65,110 @@ describe("the assistant's confirmation cards", () => {
     return view;
   };
 
-  it("has a card for the one write that waits and has its own card: a feedback (#Q4611)", ({
+  it("titles every write from its call: what it does, to what, and where (#Q4631)", async ({
     expect,
   }) => {
-    // The other writes run at once; a delete, a publish and a prompt's run
-    // wait on `AiChat`'s own card.
-    expect(Object.keys(assistantConfirmCards)).toEqual(["feedback_submit"]);
+    const cases: Array<[string, Record<string, unknown>, string]> = [
+      ["epic_delete", { project: 7, number: 3 }, "Deletes epic 3"],
+      ["quest_delete", { project: 7, shortId: 12 }, "Deletes quest 12"],
+      [
+        "release_publish",
+        { project: 7, tag: "1.4.0" },
+        "Publishes release 1.4.0",
+      ],
+      [
+        "deploy_start",
+        { project: 7, app: "web", env: "production", tag: "1.4.0" },
+        "Deploys app web to production (build 1.4.0)",
+      ],
+      [
+        "deploy_rollback",
+        { project: 7, deployment: "0f3c2a1b-1111-4222-8333-444455556666" },
+        "Rolls back to deploy 0f3c2a1b",
+      ],
+      [
+        "stack_deploy",
+        { project: 7, stack: "api", env: "staging" },
+        "Deploys stack api to staging",
+      ],
+      [
+        "stack_rollback",
+        { project: 7, stack: "api", env: "production", revision: 4 },
+        "Rolls back stack api in production to revision 4",
+      ],
+      [
+        "workflow_run",
+        { project: 7, workflow_id: 12, ref: "main" },
+        "Runs workflow 12 on main",
+      ],
+      [
+        "workflow_cancel",
+        { project: 7, run_id: 99 },
+        "Cancels workflow run 99",
+      ],
+      [
+        "folio_row_delete",
+        { project: 7, shortId: 5, rows: [3, 4] },
+        "Deletes rows 3, 4 of folio 5",
+      ],
+      // No tag ships `latest`, and the card says so.
+      [
+        "deploy_start",
+        { project: 7, app: "web", env: "production" },
+        "Deploys app web to production (build latest)",
+      ],
+      // One app of a stack: the app first, then its stack.
+      [
+        "stack_deploy",
+        { project: 7, stack: "api", env: "production", app: "web" },
+        "Deploys app web of stack api to production (build latest)",
+      ],
+      [
+        "prompt_run",
+        { project: 7, name: "work-quest", host: "studio" },
+        "Runs prompt work-quest on host studio",
+      ],
+      [
+        "prompt_run",
+        { project: 7, name: "work-quest" },
+        "Runs prompt work-quest",
+      ],
+      // A verb the card does not know asks the generic question.
+      ["epic_update", { project: 7, number: 3 }, "Run epic_update?"],
+    ];
+    for (const [name, input, title] of cases) {
+      const view = await mount(name, input, {
+        approve: () => {},
+        deny: () => {},
+      });
+      expect(view.getByText(title), name).toBeTruthy();
+      // The fields stay under the title: nothing is hidden.
+      expect(view.getByTestId("assistant-confirm-project").textContent).toBe(
+        "In Acme",
+      );
+      view.unmount();
+    }
+  });
+
+  it("titles a call in French with French nouns, and shows no project row for a call that names none (#Q4631)", async ({
+    expect,
+  }) => {
+    const french = await mount(
+      "epic_delete",
+      { project: 7, number: 3 },
+      { approve: () => {}, deny: () => {} },
+      "fr",
+    );
+    expect(french.getByText("Supprime l'épopée 3")).toBeTruthy();
+    french.unmount();
+
+    const view = await mount(
+      "monitor_delete",
+      { monitor_id: "0f3c2a1b-1111-4222-8333-444455556666" },
+      { approve: () => {}, deny: () => {} },
+    );
+    expect(view.getByText("Deletes monitor 0f3c2a1b")).toBeTruthy();
+    expect(view.queryByTestId("assistant-confirm-project")).toBeNull();
   });
 
   it("shows the project and every field, prose as markdown, and answers both ways", async ({

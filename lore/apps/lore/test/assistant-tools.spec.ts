@@ -458,6 +458,53 @@ describe("the assistant's read tools", () => {
     await alepha.stop();
   });
 
+  it("offers deploys, rollbacks and workflow runs behind a card, and keeps host tools and credentials out (#Q4631)", async ({
+    expect,
+  }) => {
+    const { alepha } = await boot();
+    const toolset = alepha.inject(LoreAiToolset);
+    const extended = toolset.extended.map((entry) => toolset.nameOf(entry));
+    for (const name of [
+      "deploy_start",
+      "deploy_rollback",
+      "stack_deploy",
+      "stack_rollback",
+      "workflow_run",
+      "workflow_rerun",
+      "workflow_cancel",
+    ]) {
+      expect(extended, name).toContain(name);
+      expect(toolset.needsConfirmation({ name, method: "TOOL" }), name).toBe(
+        true,
+      );
+      // Never on the short list a small model is offered.
+      expect(
+        toolset.shortList.map((entry) => toolset.nameOf(entry)),
+        name,
+      ).not.toContain(name);
+    }
+    for (const name of [
+      "agent_hosts",
+      "host_jobs",
+      "host_stats",
+      "job_cancel",
+      "job_poke",
+      "stack_logs",
+      "app_instance_create",
+      "app_instance_update",
+      "app_instance_delete",
+      "sigil_create",
+      "sigil_rotate",
+      "sigil_list",
+      "sigil_delete",
+      "persona_signin_url",
+    ]) {
+      expect(extended, name).not.toContain(name);
+      expect(LoreAiToolset.EXCLUDED[name], name).toBeDefined();
+    }
+    await alepha.stop();
+  });
+
   it("offers nothing project-scoped in a project the user is not a member of", async ({
     expect,
   }) => {
