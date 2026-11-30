@@ -14,14 +14,15 @@ import (
 Sign-ins (#Q4256): whether the jobs user's tools are signed in, read with each
 tool's own status command, as the jobs user, with no model call.
 
-  - claude: `claude auth status --json`, its `loggedIn` (or an auth method
-    other than none: an API key set up for the jobs user counts);
   - gh: `gh auth status --hostname github.com`, its exit status, and the
     account it names;
   - cf: `cf auth whoami`, its JSON `authenticated` and `email`;
   - lore: `lore project list`, which exits 3 when not authenticated;
-  - gemini has no status command, and git no sign-in: unknown, and the
-    capability check stays the proof that an agent CLI answers.
+  - git has no sign-in.
+
+The agent CLI's sign-in is not read any more (#Q4639): a job signs Claude in
+with the agent account Lore sends in its spec, so the host's own `claude`
+login is neither needed nor checked.
 
 A status that cannot be read (no JSON where JSON was expected, a network
 error) is unknown, never signed out: only a tool that says it is signed out
@@ -38,24 +39,6 @@ never required.
 func (r *processRunner) signInOf(ctx context.Context, u *user.User, name string) (*bool, string) {
 	yes, no := true, false
 	switch name {
-	case "claude":
-		stdout, _, code, err := r.toolRun(ctx, u, "claude", []string{"auth", "status", "--json"}, agentAdapters["claude"].Env)
-		if err != nil || code != 0 {
-			return nil, ""
-		}
-		var status map[string]any
-		if json.Unmarshal([]byte(strings.TrimSpace(stdout)), &status) != nil {
-			return nil, ""
-		}
-		logged, ok := status["loggedIn"].(bool)
-		if !ok {
-			return nil, ""
-		}
-		account, _ := status["email"].(string)
-		if method, _ := status["authMethod"].(string); logged || (method != "" && method != "none") {
-			return &yes, account
-		}
-		return &no, ""
 	case "gh":
 		stdout, stderr, code, err := r.toolRun(ctx, u, "gh", []string{"auth", "status", "--hostname", "github.com"}, nil)
 		if err != nil {
@@ -105,8 +88,6 @@ var ghAccountPattern = regexp.MustCompile(`account (\S+)`)
 // signInCommand is how the host's operator signs a tool in, as the jobs user.
 func signInCommand(name, username string) string {
 	switch name {
-	case "claude":
-		return "sudo -iu " + username + " claude auth login"
 	case "gh":
 		return "sudo -iu " + username + " gh auth login"
 	case "cf":
@@ -126,8 +107,9 @@ func loreSignedInWarning(account, username string) string {
 
 /*
 requireSignedIn fails a job at once, before any git and before its agent
-starts, when a tool it needs says it is signed out: its agent CLI, and gh for a
-read or write job, since the mirror fetches through it. It reads a fresh
+starts, when a tool it needs says it is signed out: gh for a read or write job
+that carries no GitHub token, since the mirror fetches through it. The agent
+CLI signs in with the job's agent account (#Q4639), never checked here. It reads a fresh
 probe, never the inventory's ten-minute cache. A tool the job does not need
 never fails it, and an unknown sign-in lets it run.
 */
@@ -137,17 +119,13 @@ func (r *processRunner) requireSignedIn(ctx context.Context, u *user.User, spec 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	needs := []string{spec.Agent}
+	var needs []string
 	// A job that carries its GitHub token needs no gh login (#Q4361).
 	if spec.Source.mode() != sourceNone && spec.GitHub == nil {
 		needs = append(needs, "gh")
 	}
 	for _, name := range needs {
-		binary := name
-		if a, ok := agentAdapters[name]; ok {
-			binary = a.Binary
-		}
-		if _, err := r.lookPath(u.HomeDir, binary); err != nil {
+		if _, err := r.lookPath(u.HomeDir, name); err != nil {
 			continue
 		}
 		if in, _ := r.signInOf(ctx, u, name); in != nil && !*in {

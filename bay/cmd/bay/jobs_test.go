@@ -67,13 +67,16 @@ func (r *frameRecorder) textOf(id, stream string) string {
 // stub claude on the jobs user's PATH, and the test's own user as the jobs
 // user (a test cannot switch users).
 type jobWorld struct {
-	f      *deployFixture
-	acts   *actions
-	frames *frameRecorder
-	sink   *httptest.Server
-	bin    string
-	work   string
-	specs  sync.Map
+	// settings is the jobs user's Claude settings file, absent until a test
+	// writes it.
+	settings string
+	f        *deployFixture
+	acts     *actions
+	frames   *frameRecorder
+	sink     *httptest.Server
+	bin      string
+	work     string
+	specs    sync.Map
 }
 
 func newJobWorld(t *testing.T) *jobWorld {
@@ -114,6 +117,9 @@ func newJobWorld(t *testing.T) *jobWorld {
 	r.jobsBase = w.work
 	r.pathDirs = func(string) []string { return []string{w.bin, "/usr/bin", "/bin"} }
 	r.killGrace = time.Second
+	// The host's Claude settings are the test's own, never the machine's.
+	w.settings = filepath.Join(t.TempDir(), "settings.json")
+	r.settingsFiles = func(string) []string { return []string{w.settings} }
 	jobSecond = 50 * time.Millisecond
 	t.Cleanup(func() { jobSecond = time.Second })
 	// A gh signed in, whatever the machine has: a CI runner's own gh is
@@ -310,58 +316,95 @@ printf '%s\n' "$@" > "`+w.bin+`/claude.args"
 		}
 	})
 
-	t.Run("runs Gemini CLI with a settings file of its own for Lore's MCP, removed after", func(t *testing.T) {
+	t.Run("signs claude in with the agent account, in its environment only, and keeps it out of the log and the ack", func(t *testing.T) {
 		w := newJobWorld(t)
-		w.stub(t, "gemini", `#!/bin/sh
-printf '%s\n' "$@" > "`+w.bin+`/gemini.args"
-printf '%s' "$GEMINI_CLI_SYSTEM_SETTINGS_PATH" > "`+w.bin+`/gemini.path"
-cat "$GEMINI_CLI_SYSTEM_SETTINGS_PATH" > "`+w.bin+`/gemini.settings"
-printf '%s' "$LORE_JOB_KEY" > "`+w.bin+`/gemini.key"
-pwd > "`+w.bin+`/gemini.cwd"
+		const token = "sk-ant-oat01-SECRETVALUE0123456789abcdefXYZ"
+		// The stub prints its whole environment, as an agent's `env` would,
+		// the token split across two writes on stdout, and inside its reply.
+		w.stub(t, "claude", `#!/bin/sh
+printf '%s\n' "$@" > "`+w.bin+`/claude.args"
+printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > "`+w.bin+`/claude.token"
+env
+printf 'sk-ant-oat01-SECRET'
+sleep 0.2
+printf 'VALUE0123456789abcdefXYZ tail\n'
+env >&2
+printf '{"type":"result","is_error":false,"result":"done with %s"}\n' "$CLAUDE_CODE_OAUTH_TOKEN"
 `)
-		last := w.run("job-gemini", w.agentSpec(map[string]any{"agent": "gemini", "model": "gemini-2.5-pro", "workspace": "q12"})).last()
+		rec := w.run("job-account", w.agentSpec(map[string]any{
+			"agentAccount": map[string]any{"env": "CLAUDE_CODE_OAUTH_TOKEN", "value": token}}))
+		last := rec.last()
 		if last.Status != "done" {
 			t.Fatalf("ack = %+v", last)
 		}
-		args, _ := os.ReadFile(filepath.Join(w.bin, "gemini.args"))
-		want := []string{"-p", "Triage the inbox.", "--output-format", "stream-json", "--approval-mode", "yolo", "--skip-trust",
-			"--model", "gemini-2.5-pro", "--allowed-mcp-server-names", "lore"}
-		if got := strings.Split(strings.TrimSuffix(string(args), "\n"), "\n"); !equalStrings(got, want) {
-			t.Fatalf("gemini ran as %q\nwant        %q", got, want)
+		if got, _ := os.ReadFile(filepath.Join(w.bin, "claude.token")); string(got) != token {
+			t.Fatalf("the agent's environment held %q", got)
 		}
-		settings, _ := os.ReadFile(filepath.Join(w.bin, "gemini.settings"))
-		wantSettings := `{"mcpServers":{"lore":{"headers":{"Authorization":"Bearer ${LORE_JOB_KEY}"},"httpUrl":"` + w.sink.URL + `/mcp"}}}`
-		if string(settings) != wantSettings {
-			t.Fatalf("gemini's settings = %s", settings)
+		if args, _ := os.ReadFile(filepath.Join(w.bin, "claude.args")); strings.Contains(string(args), token) {
+			t.Fatalf("the token is on the command line: %q", args)
 		}
-		if key, _ := os.ReadFile(filepath.Join(w.bin, "gemini.key")); string(key) != "lore_job_0123456789abcdef" {
-			t.Fatalf("the key reached gemini's environment as %q", key)
+		stdout, stderr := w.frames.text("stdout"), w.frames.text("stderr")
+		for name, text := range map[string]string{"stdout": stdout, "stderr": stderr, "result": last.Result, "reason": last.Reason} {
+			if strings.Contains(text, "SECRETVALUE") || strings.Contains(text, token) {
+				t.Fatalf("the token reached Lore in %s: %q", name, text)
+			}
 		}
-		path, _ := os.ReadFile(filepath.Join(w.bin, "gemini.path"))
-		if _, err := os.Stat(string(path)); !os.IsNotExist(err) {
-			t.Fatalf("the settings file %s outlived the run", path)
+		if !strings.Contains(stdout, "CLAUDE_CODE_OAUTH_TOKEN=[redacted]") || !strings.Contains(stdout, "[redacted] tail") {
+			t.Fatalf("stdout reached Lore as %q", stdout)
 		}
-		cwd, _ := os.ReadFile(filepath.Join(w.bin, "gemini.cwd"))
-		if !strings.HasSuffix(strings.TrimSpace(string(cwd)), filepath.Join("acme", "q12")) {
-			t.Fatalf("gemini ran in %q", cwd)
+		if last.Result != "done with [redacted]" {
+			t.Fatalf("the reply = %q", last.Result)
 		}
-		if entries, _ := os.ReadDir(filepath.Join(w.work, "acme", "q12")); len(entries) != 0 {
-			t.Fatalf("the workspace holds %v: the settings belong outside it", entries)
+	})
+
+	t.Run("a credential in the host's Claude settings that would win over the account fails the job at start", func(t *testing.T) {
+		w := newJobWorld(t)
+		w.stub(t, "claude", "#!/bin/sh\ntouch \""+w.bin+"/claude.ran\"\n")
+		if err := os.WriteFile(w.settings, []byte(`{"model":"opus","env":{"ANTHROPIC_API_KEY":"sk-host"},"apiKeyHelper":"/bin/key"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		last := w.run("job-override", w.agentSpec(map[string]any{
+			"agentAccount": map[string]any{"env": "CLAUDE_CODE_OAUTH_TOKEN", "value": "sk-ant-oat01-0123456789abcdef"}})).last()
+		if last.Status != "failed" || !strings.Contains(last.Reason, "apiKeyHelper, env.ANTHROPIC_API_KEY") || !strings.Contains(last.Reason, w.settings) {
+			t.Fatalf("ack = %+v", last)
+		}
+		if _, err := os.Stat(filepath.Join(w.bin, "claude.ran")); err == nil {
+			t.Fatal("the agent ran")
+		}
+		// An API key account outranks the helper: only a token or a cloud
+		// provider would win over it.
+		if last := w.run("job-apikey", w.agentSpec(map[string]any{
+			"agentAccount": map[string]any{"env": "ANTHROPIC_API_KEY", "value": "sk-ant-api03-0123456789abcdef"}})).last(); last.Status != "done" {
+			t.Fatalf("an API key account under a host apiKeyHelper = %+v", last)
+		}
+	})
+
+	t.Run("an agent account the adapter does not read is refused", func(t *testing.T) {
+		w := newJobWorld(t)
+		for name, account := range map[string]map[string]any{
+			"another variable": {"env": "PATH", "value": "sk-ant-oat01-0123456789abcdef"},
+			"a short value":    {"env": "ANTHROPIC_API_KEY", "value": "short"},
+			"a line break":     {"env": "ANTHROPIC_API_KEY", "value": "sk-ant-api03-0123\n456789abcdef"},
+		} {
+			last := w.run("job-bad-"+strings.ReplaceAll(name, " ", "-"), w.agentSpec(map[string]any{"agentAccount": account})).last()
+			if last.Status != "failed" || last.Step != "validating" {
+				t.Fatalf("%s: ack = %+v", name, last)
+			}
 		}
 	})
 
 	t.Run("an agent this bay has no adapter for is refused with the ones it has", func(t *testing.T) {
 		w := newJobWorld(t)
 		last := w.run("job-codex", w.agentSpec(map[string]any{"agent": "codex"})).last()
-		if last.Status != "failed" || last.Step != "validating" || !strings.Contains(last.Reason, "claude, gemini") {
+		if last.Status != "failed" || last.Step != "validating" || !strings.Contains(last.Reason, "this bay runs claude") {
 			t.Fatalf("ack = %+v", last)
 		}
 	})
 
 	t.Run("an agent missing from the jobs user's PATH is a failed job that says so", func(t *testing.T) {
 		w := newJobWorld(t)
-		last := w.run("job-nogemini", w.agentSpec(map[string]any{"agent": "gemini"})).last()
-		if last.Status != "failed" || !strings.Contains(last.Reason, "gemini is not on the jobs user's PATH") {
+		last := w.run("job-noclaude", w.agentSpec(nil)).last()
+		if last.Status != "failed" || !strings.Contains(last.Reason, "the agent CLI claude is not installed") {
 			t.Fatalf("ack = %+v", last)
 		}
 	})
@@ -516,26 +559,27 @@ while IFS= read -r line; do :; done
 		}
 	})
 
-	t.Run("refused for an agent that reads no message, and for a job this bay does not run", func(t *testing.T) {
+	t.Run("refused for a run that reads no message, and for a job this bay does not run", func(t *testing.T) {
 		w := newJobWorld(t)
-		w.stub(t, "gemini", "#!/bin/sh\nsleep 30 &\nwait\n")
+		w.stub(t, "claude", "#!/bin/sh\nsleep 30 &\nwait\n")
 		done := make(chan *ackRecorder)
 		go func() {
-			done <- w.run("job-gemini", w.agentSpec(map[string]any{"agent": "gemini", "timeoutSeconds": 3600}))
+			// A JSON run reads no stdin: its answer is read when it ends.
+			done <- w.run("job-json", w.agentSpec(map[string]any{"output": "json", "timeoutSeconds": 3600}))
 		}()
-		waitFor(t, func() bool { return w.acts.jobs.runningIDs() == "job-gemini" })
+		waitFor(t, func() bool { return w.acts.jobs.runningIDs() == "job-json" })
 
 		poke := &ackRecorder{}
-		w.acts.Command(context.Background(), connector.Command{ID: "poke-g", Kind: "job-message", JobCommandID: "job-gemini", Message: "Wake up."}, poke.send)
+		w.acts.Command(context.Background(), connector.Command{ID: "poke-g", Kind: "job-message", JobCommandID: "job-json", Message: "Wake up."}, poke.send)
 		if last := poke.last(); last.Status != "failed" || !strings.Contains(last.Reason, "takes no messages") {
-			t.Fatalf("a message to a gemini job = %+v", last)
+			t.Fatalf("a message to a JSON job = %+v", last)
 		}
 		unknown := &ackRecorder{}
 		w.acts.Command(context.Background(), connector.Command{ID: "poke-x", Kind: "job-message", JobCommandID: "job-nope", Message: "Wake up."}, unknown.send)
 		if last := unknown.last(); last.Status != "failed" || !strings.Contains(last.Reason, "no such job runs") {
 			t.Fatalf("a message to an unknown job = %+v", last)
 		}
-		w.acts.Command(context.Background(), connector.Command{ID: "cancel-g", Kind: "job-cancel", JobCommandID: "job-gemini"}, (&ackRecorder{}).send)
+		w.acts.Command(context.Background(), connector.Command{ID: "cancel-g", Kind: "job-cancel", JobCommandID: "job-json"}, (&ackRecorder{}).send)
 		<-done
 	})
 }
@@ -662,7 +706,7 @@ func TestJobsUser(t *testing.T) {
 }
 
 func TestModelPattern(t *testing.T) {
-	for _, ok := range []string{"opus", "sonnet", "claude-opus-5-5", "claude-sonnet-5-5", "sonnet[1m]", "claude-haiku-4.5", "gemini-2.5-pro", "flash"} {
+	for _, ok := range []string{"opus", "sonnet", "claude-opus-5-5", "claude-sonnet-5-5", "sonnet[1m]", "claude-haiku-4.5", "haiku"} {
 		if !modelPattern.MatchString(ok) {
 			t.Errorf("%q refused", ok)
 		}
@@ -726,7 +770,17 @@ func TestJobSpecValidation(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		}
 	}
-	check := map[string]any{"kind": "check", "agent": "gemini", "timeoutSeconds": 60}
+	for name, account := range map[string]map[string]any{
+		"a subscription token": {"env": "CLAUDE_CODE_OAUTH_TOKEN", "value": "sk-ant-oat01-0123456789abcdef"},
+		"an API key":           {"env": "ANTHROPIC_API_KEY", "value": "sk-ant-api03-0123456789abcdef"},
+	} {
+		m := base()
+		m["agentAccount"] = account
+		if err := parse(m); err != nil {
+			t.Errorf("%s was refused: %v", name, err)
+		}
+	}
+	check := map[string]any{"kind": "check", "agent": "claude", "timeoutSeconds": 60}
 	if err := parse(check); err != nil {
 		t.Fatalf("a check was refused: %v", err)
 	}
@@ -738,6 +792,11 @@ func TestJobSpecValidation(t *testing.T) {
 	check["workspace"] = "triage"
 	if err := parse(check); err == nil {
 		t.Fatal("a check took a workspace")
+	}
+	delete(check, "workspace")
+	check["agentAccount"] = map[string]any{"env": "ANTHROPIC_API_KEY", "value": "sk-ant-api03-0123456789abcdef"}
+	if err := parse(check); err == nil {
+		t.Fatal("a check took an agent account")
 	}
 }
 
@@ -850,25 +909,25 @@ func TestJobsInventory(t *testing.T) {
 	// playwright-cli, optional, with no sign-in (#Q4346).
 	w.stub(t, "playwright-cli", "#!/bin/sh\necho '0.1.1'\n")
 	inv, _ := w.acts.Inventory(context.Background())
-	if inv.Jobs == nil || inv.Jobs.User == "" || !inv.Jobs.Sources || !inv.Jobs.Result || inv.Jobs.MaxJobs != 1 || inv.Jobs.MaxReadJobs != 8 {
+	if inv.Jobs == nil || inv.Jobs.User == "" || !inv.Jobs.Sources || !inv.Jobs.Result || !inv.Jobs.AgentAccounts || inv.Jobs.MaxJobs != 1 || inv.Jobs.MaxReadJobs != 8 {
 		t.Fatalf("jobs block = %+v", inv.Jobs)
 	}
-	// Every adapter's CLI, then git, gh, cf, lore and playwright-cli, in that
-	// order (#Q4220, #Q4346).
+	// Every adapter's CLI, then docker, node, bun, git, gh, playwright-cli,
+	// cf and lore, in that order (#Q4220, #Q4346, #Q4639).
 	byName := map[string]connector.InventoryTool{}
 	var names []string
 	for _, tool := range inv.Jobs.Tools {
 		byName[tool.Name] = tool
 		names = append(names, tool.Name)
 	}
-	if strings.Join(names, ",") != "claude,gemini,git,gh,cf,lore,playwright-cli" {
+	if strings.Join(names, ",") != "claude,docker,node,bun,git,gh,playwright-cli,cf,lore" {
 		t.Fatalf("tools = %v", names)
 	}
 	if c := byName["claude"]; c.Kind != "agent" || !c.Found || c.Version != "2.0.14" {
 		t.Fatalf("claude = %+v", c)
 	}
-	if g := byName["gemini"]; g.Kind != "agent" || g.Found || !strings.Contains(g.Error, "not on the jobs user's PATH") {
-		t.Fatalf("gemini = %+v", g)
+	if c := byName["claude"]; c.SignedIn != nil {
+		t.Fatalf("claude's sign-in was read: %+v", c)
 	}
 	if g := byName["git"]; g.Kind != "tool" || g.Version != "2.43.0" {
 		t.Fatalf("git = %+v", g)

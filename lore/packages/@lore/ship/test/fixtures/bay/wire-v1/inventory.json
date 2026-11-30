@@ -221,15 +221,13 @@
         "name": "claude",
         "kind": "agent",
         "found": true,
-        "version": "2.1.7",
-        "signedIn": true,
-        "account": "ops@example.com"
+        "version": "2.1.7"
       },
       {
-        "name": "gemini",
-        "kind": "agent",
+        "name": "node",
+        "kind": "tool",
         "found": false,
-        "error": "gemini is not on the jobs user's PATH"
+        "error": "node is not on the jobs user's PATH"
       },
       {
         "name": "git",
@@ -252,6 +250,7 @@
     ],
     "sources": true,
     "maxJobs": 2,
-    "maxReadJobs": 8
+    "maxReadJobs": 8,
+    "agentAccounts": true
   }
 }

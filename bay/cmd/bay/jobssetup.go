@@ -22,18 +22,15 @@ command (#Q4526), where it took six hand steps:
  1. the jobs user: when jobs.json names none, `bay-agent` (or `--user NAME`)
     is created with `useradd --create-home` when it does not exist, checked
     by checkJobsUser and saved. A host already configured keeps its user;
- 2. the tools: each required tool the jobs user lacks (git, gh, at least one
-    agent CLI) is listed with the line that installs it for that user.
-    Setup installs nothing;
- 3. the sign-ins: each installed tool that says it is signed out logs in as
-    the jobs user on the caller's terminal, the agent CLIs first, then gh.
-    lore is reported as doctor reports it, never signed out here;
+ 2. the tools: each required tool the jobs user lacks (git, the claude
+    agent CLI) is listed with the line that installs it for that user, and
+    gh as optional. Setup installs nothing;
+ 3. the sign-ins: gh, when installed and signed out, logs in as the jobs
+    user on the caller's terminal. The agent CLI is never signed in here: a
+    job signs it in with the agent account Lore sends (#Q4639). lore is
+    reported as doctor reports it, never signed out here;
  4. the result: the doctor's tool list, and a non-zero exit while a required
-    tool is missing or signed out, so a second run picks up where the first
-    stopped.
-
-The operator's own steps are the two sign-ins, which need a human; the rest
-is this command's.
+    tool is missing, so a second run picks up where the first stopped.
 */
 
 const jobsSetupUsage = "usage: bay jobs setup [--user NAME] [--root DIR]"
@@ -199,8 +196,8 @@ func (s *jobsSetup) jobsUser(name string) (*user.User, error) {
 	return u, nil
 }
 
-// setupMissing lists the install line of each required tool the user lacks:
-// git, gh, and an agent CLI when none is installed.
+// setupMissing lists the install line of each tool the user lacks: git and
+// the agent CLI, which jobs need, and gh, which they may use.
 func setupMissing(tools []connector.InventoryTool, username string) []string {
 	var lines []string
 	agents := 0
@@ -217,39 +214,31 @@ func setupMissing(tools []connector.InventoryTool, username string) []string {
 		case t.Name == "git":
 			lines = append(lines, "git: apt-get install git (or your distribution's package)")
 		case t.Name == "gh":
-			lines = append(lines, "gh: install GitHub CLI for every user, https://cli.github.com (apt-get install gh)")
+			lines = append(lines, "gh (optional, for GitHub without Lore's integration): https://cli.github.com (apt-get install gh)")
 		}
 	}
 	if agents == 0 {
 		lines = append(lines,
-			"an agent CLI, one of:",
-			"  claude: sudo -iu "+username+" bash -c 'curl -fsSL https://claude.ai/install.sh | bash'",
-			"  gemini: sudo -iu "+username+" bash -c 'npm install --prefix ~/.npm-global -g @google/gemini-cli'")
+			"claude: sudo -iu "+username+" bash -c 'curl -fsSL https://claude.ai/install.sh | bash' (no sign-in: jobs use the project's agent account)")
 	}
 	return lines
 }
 
-// setupLogins is the tools whose sign-in setup runs: every installed agent
-// CLI that says it is signed out, then gh. Never lore, never cf.
+// setupLogins is the tools whose sign-in setup runs: gh, when it says it is
+// signed out. Never the agent CLI (its account comes with the job), never
+// lore, never cf.
 func setupLogins(tools []connector.InventoryTool) []connector.InventoryTool {
-	var agents, rest []connector.InventoryTool
+	var out []connector.InventoryTool
 	for _, t := range tools {
-		if !t.Found || t.Error != "" || t.SignedIn == nil || *t.SignedIn {
-			continue
-		}
-		switch {
-		case t.Kind == "agent":
-			agents = append(agents, t)
-		case t.Name == "gh":
-			rest = append(rest, t)
+		if t.Name == "gh" && t.Found && t.Error == "" && t.SignedIn != nil && !*t.SignedIn {
+			out = append(out, t)
 		}
 	}
-	return append(agents, rest...)
+	return out
 }
 
-// setupLoginArgs is a tool's own sign-in command line. Only a tool whose
-// sign-in Bay can read reaches it (signins.go): claude and gh today; an agent
-// CLI with no status command, such as gemini, is never asked.
+// setupLoginArgs is a tool's own sign-in command line: gh's, the one setup
+// runs.
 func setupLoginArgs(name string) []string {
 	if name == "gh" {
 		return []string{"auth", "login", "--hostname", "github.com"}
@@ -265,22 +254,17 @@ func setupBinary(name string) string {
 	return name
 }
 
-// setupBlocking names what keeps the host from running agent jobs: a
-// required tool missing, or one that says it is signed out.
+// setupBlocking names what keeps the host from running agent jobs: git or
+// the agent CLI missing. gh is optional (#Q4639).
 func setupBlocking(tools []connector.InventoryTool) []string {
 	var out []string
 	agents := 0
 	for _, t := range tools {
-		signedOut := t.SignedIn != nil && !*t.SignedIn
 		switch {
-		case t.Kind == "agent" && t.Found && t.Error == "" && !signedOut:
+		case t.Kind == "agent" && t.Found && t.Error == "":
 			agents++
-		case t.Kind == "agent" && t.Found && signedOut:
-			out = append(out, t.Name+" signed out")
-		case (t.Name == "git" || t.Name == "gh") && !t.Found:
-			out = append(out, t.Name+" missing")
-		case t.Name == "gh" && signedOut:
-			out = append(out, "gh signed out")
+		case t.Name == "git" && !t.Found:
+			out = append(out, "git missing")
 		}
 	}
 	if agents == 0 {

@@ -1,0 +1,22 @@
+{
+  "kind": "agent",
+  "agent": "claude",
+  "model": "opus",
+  "agentAccount": {
+    "env": "CLAUDE_CODE_OAUTH_TOKEN",
+    "value": "sk-ant-oat01-fixture0123456789abcdef"
+  },
+  "project": "acme",
+  "workspace": "q12",
+  "source": {
+    "mode": "write",
+    "repository": "https://github.com/acme/api",
+    "ref": "main",
+    "branch": "lore/q12"
+  },
+  "key": "lore_job_0123456789abcdef",
+  "mcpUrl": "https://lore.example.com/mcp",
+  "prompt": "Work on quest 12.",
+  "timeoutSeconds": 3600,
+  "lane": "write"
+}

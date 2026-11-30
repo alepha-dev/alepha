@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -25,8 +26,13 @@ type jobSpec struct {
 	// capability check: the agent's version, then a one-line prompt, with
 	// no workspace and no MCP server).
 	Kind string `json:"kind"`
-	// Agent names the adapter: `claude`, `gemini` (#Q4219).
+	// Agent names the adapter: `claude` (#Q4219).
 	Agent string `json:"agent"`
+	// AgentAccount is how the agent CLI signs in (#Q4639): one environment
+	// variable from the adapter's closed list, and its value, given to the
+	// agent's process only. Absent, the agent uses the host's own sign-in, as
+	// before; Lore sends it to a bay whose inventory says `agentAccounts`.
+	AgentAccount *jobAgentAccount `json:"agentAccount,omitempty"`
 	// Model is passed to the agent when present; absent, its own default
 	// applies.
 	Model string `json:"model,omitempty"`
@@ -67,6 +73,41 @@ type jobSpec struct {
 	Lane string `json:"lane,omitempty"`
 }
 
+// jobAgentAccount is a job's agent account: the variable the agent CLI reads
+// its credential from, and the credential. Its value never reaches a command
+// line, a file or the log (redact.go).
+type jobAgentAccount struct {
+	Env   string `json:"env"`
+	Value string `json:"value"`
+}
+
+// accountValuePattern is a credential's value: printable ASCII with no space,
+// so it never splits a line or an environment entry, and long enough that
+// redacting it from a log never blanks ordinary words.
+var accountValuePattern = regexp.MustCompile(`^[\x21-\x7e]+$`)
+
+// validate refuses an account the spec's adapter does not read.
+func (a *jobAgentAccount) validate(adapter agentAdapter) error {
+	if a == nil {
+		return nil
+	}
+	if !slices.Contains(adapter.AccountEnv, a.Env) {
+		return fmt.Errorf("the agent account's variable %q is not one %s reads (%s)", a.Env, adapter.Name, strings.Join(adapter.AccountEnv, ", "))
+	}
+	if len(a.Value) < 16 || len(a.Value) > 4096 || !accountValuePattern.MatchString(a.Value) {
+		return errors.New("the agent account's value is not a credential this bay passes to an agent")
+	}
+	return nil
+}
+
+// secret is the value to redact, empty without an account.
+func (a *jobAgentAccount) secret() string {
+	if a == nil {
+		return ""
+	}
+	return a.Value
+}
+
 // jobSession is a run's conversation: a uuid Lore minted, new until a job that
 // used it ended done.
 type jobSession struct {
@@ -96,7 +137,7 @@ const (
 
 var (
 	// modelPattern is a model name passed to an agent: an alias (`opus`,
-	// `sonnet[1m]`, `flash`) or an id (`claude-opus-5-5`, `gemini-2.5-pro`),
+	// `sonnet[1m]`) or an id (`claude-opus-5-5`),
 	// never a leading dash or anything a shell or flag parser would read.
 	modelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.\-]{0,79}(?:\[1m\])?$`)
 	// namePattern is a project slug or a workspace key: one path segment, no
@@ -129,7 +170,11 @@ func parseJobSpec(raw []byte, sink string) (jobSpec, error) {
 }
 
 func (spec jobSpec) validate(sink string) error {
-	if _, err := adapterFor(spec.Agent); err != nil {
+	adapter, err := adapterFor(spec.Agent)
+	if err != nil {
+		return err
+	}
+	if err := spec.AgentAccount.validate(adapter); err != nil {
 		return err
 	}
 	if spec.Model != "" && !modelPattern.MatchString(spec.Model) {
@@ -185,8 +230,8 @@ func (spec jobSpec) validate(sink string) error {
 	case jobKindCheck:
 		// A check asks its fixed question with nothing in reach: no
 		// workspace, no key, no MCP server, no prompt of Lore's.
-		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil || spec.Lane != "" {
-			return errors.New("a check carries no workspace, source, key, MCP URL, prompt or lane")
+		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil || spec.Lane != "" || spec.AgentAccount != nil {
+			return errors.New("a check carries no workspace, source, key, MCP URL, prompt, lane or agent account")
 		}
 		if spec.TimeoutSeconds < minJobTimeoutSeconds || spec.TimeoutSeconds > maxCheckTimeout {
 			return fmt.Errorf("a check's timeoutSeconds %d is outside %d to %d", spec.TimeoutSeconds, minJobTimeoutSeconds, maxCheckTimeout)

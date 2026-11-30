@@ -368,8 +368,8 @@ func usageText() string {
                 # agent CLI run on a prompt in a workspace kept under
                 # ~NAME/bay-jobs), and how many run at once: those changing
                 # code (1 by default), and the others beside them (8).
-                # Never root, never bay's own user; an agent CLI (claude,
-                # gemini) must be on its PATH, signed in by hand as that user.
+                # Never root, never bay's own user; claude and git must be
+                # on its PATH (a job signs claude in with its agent account).
                 # Lore must also allow jobs on the host. ⚠ No sandbox: a job
                 # has that user's shell, network and sign-ins here.
   bay jobs workspaces            # the job workspaces under ~<jobs user>/bay-jobs

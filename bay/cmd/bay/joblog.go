@@ -46,6 +46,9 @@ type jobLog struct {
 	// the oldest of them.
 	recent  map[string][]int64
 	sentGen uint64
+	// redactors take the job's agent account out of each stream before it
+	// is spooled (#Q4639); nil without one.
+	redactors map[string]*streamRedactor
 }
 
 var jobStreams = []string{"stdout", "stderr"}
@@ -105,6 +108,42 @@ func (w jobLogWriter) Write(p []byte) (int, error) {
 func (l *jobLog) append(stream string, p []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if r := l.redactors[stream]; r != nil {
+		p = r.write(p)
+	}
+	l.spool(stream, p)
+}
+
+// redact makes every later write to the log leave secret out (#Q4639).
+func (l *jobLog) redact(secret string) {
+	if secret == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.redactors = map[string]*streamRedactor{}
+	for _, stream := range jobStreams {
+		l.redactors[stream] = newStreamRedactor(secret)
+	}
+}
+
+// endRedaction spools what the redactors held back, once the job's process
+// wrote its last byte.
+func (l *jobLog) endRedaction() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, stream := range jobStreams {
+		if r := l.redactors[stream]; r != nil {
+			l.spool(stream, r.flush())
+		}
+	}
+}
+
+// spool appends to a stream's file, within the job's cap. Called with mu held.
+func (l *jobLog) spool(stream string, p []byte) {
+	if len(p) == 0 {
+		return
+	}
 	total := l.written["stdout"] + l.written["stderr"]
 	if total >= jobLogCap {
 		l.truncated = true

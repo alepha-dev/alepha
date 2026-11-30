@@ -841,12 +841,14 @@ describe("Bay connector against a real Lore", () => {
     );
     expect(tools.map((tool) => tool.name)).toEqual([
       "claude",
-      "gemini",
+      "docker",
+      "node",
+      "bun",
       "git",
       "gh",
+      "playwright-cli",
       "cf",
       "lore",
-      "playwright-cli",
     ]);
     expect(tools[0]).toMatchObject({ found: true, version: "9.9.9" });
   });

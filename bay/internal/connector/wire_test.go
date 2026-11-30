@@ -363,10 +363,10 @@ func sampleInventoryFrame() Inventory {
 		Jobs: &InventoryJobs{User: "bay-agent",
 			Running: "5a7c9e1b-3d2f-4a6b-8c1e-9f0a2b3c4d5e",
 			Sources: true,
-			MaxJobs: 2, MaxReadJobs: 8,
+			MaxJobs: 2, MaxReadJobs: 8, AgentAccounts: true,
 			Tools: []InventoryTool{
-				{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7", SignedIn: ptr(true), Account: "ops@example.com"},
-				{Name: "gemini", Kind: "agent", Error: "gemini is not on the jobs user's PATH"},
+				{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7"},
+				{Name: "node", Kind: "tool", Error: "node is not on the jobs user's PATH"},
 				{Name: "git", Kind: "tool", Found: true, Version: "2.43.0"},
 				{Name: "gh", Kind: "tool", Found: true, Error: "gh --version exited with status 1"},
 				{Name: "lore", Kind: "tool", Error: "lore is not on the jobs user's PATH"},

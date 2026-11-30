@@ -170,8 +170,9 @@ func TestDoctorToolChecks(t *testing.T) {
 	t.Run("lists the tools with their sign-ins, warns on what is missing or signed out, and on a signed-in lore", func(t *testing.T) {
 		yes, no := true, false
 		checks := toolChecks([]connector.InventoryTool{
-			{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7", SignedIn: &yes, Account: "ops@example.com"},
-			{Name: "gemini", Kind: "agent"},
+			{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7"},
+			{Name: "node", Kind: "tool"},
+			{Name: "bun", Kind: "tool", Found: true, Version: "1.3.0"},
 			{Name: "gh", Kind: "tool", Found: true, Error: "gh --version exited with status 1"},
 			{Name: "cf", Kind: "tool", Found: true, Version: "0.15.0", SignedIn: &no},
 			{Name: "git", Kind: "tool", Found: true, Version: "2.43.0"},
@@ -184,8 +185,9 @@ func TestDoctorToolChecks(t *testing.T) {
 		}
 		got := strings.Join(lines, "\n") + "\n"
 		for _, want := range []string{
-			"claude ok=true warn=false 2.1.7 (agent CLI), signed in as ops@example.com",
-			"gemini ok=false warn=true not installed for bay-agent",
+			"claude ok=true warn=false 2.1.7 (agent CLI), signs in with the job's agent account",
+			"node ok=false warn=true not installed for bay-agent",
+			"bun ok=true warn=false 1.3.0\n",
 			"gh ok=false warn=true found, but gh --version exited with status 1",
 			"cf ok=false warn=true 0.15.0, signed out: sudo -iu bay-agent cf auth login --no-browser",
 			"git ok=true warn=false 2.43.0\n",
@@ -210,7 +212,7 @@ func TestDoctorToolChecks(t *testing.T) {
 	})
 
 	t.Run("says plainly when no agent CLI answers", func(t *testing.T) {
-		checks := toolChecks([]connector.InventoryTool{{Name: "claude", Kind: "agent"}, {Name: "gemini", Kind: "agent"}}, "bay-agent")
+		checks := toolChecks([]connector.InventoryTool{{Name: "claude", Kind: "agent"}}, "bay-agent")
 		var found bool
 		for _, c := range checks {
 			if c.Name == "agent jobs" && c.Warn && strings.Contains(c.Detail, "this host cannot run agent jobs") {
