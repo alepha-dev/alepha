@@ -9,6 +9,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRef } from "react";
 
 import PromptTriggerForm from "./run/PromptTriggerForm.tsx";
+import { useAgentRunDefaults } from "./run/useAgentRunDefaults.ts";
 
 export interface ProjectPromptSettingsProps {
   prompt: PromptResource;
@@ -40,10 +41,23 @@ export interface ProjectPromptSettingsProps {
  * trigger in place, with its on/off switch and its form (#Q4581), where a
  * Trigger button opened a dialog. A custom prompt's words are edited from
  * the toolbar's Edit.
+ *
+ * It also says where its runs go (#Q4637): the Agent host and the agent
+ * account it stores, or "Project default (<name>)", read from the
+ * project's defaults, for a prompt that stores none.
  */
 const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
   const { tr } = useI18n<I18n, "en">();
   const { prompt } = props;
+  const defaults = useAgentRunDefaults(props.projectId, true);
+  // `known` is false while the defaults are read, or when the reader may
+  // not read the accounts: no name then, rather than a wrong "none".
+  const projectDefault = (name: string | undefined, known: boolean) =>
+    name
+      ? tr("prompts.settings.projectDefault", { args: [name] })
+      : known
+        ? tr("prompts.settings.projectDefaultNone")
+        : tr("prompts.settings.projectDefaultUnread");
   const triggered = prompt.on !== "manual";
   // The last source the server took, ahead of the refetch that brings it
   // back on `prompt`: a second pick made before that refetch lands is
@@ -160,6 +174,21 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
               { value: "write", label: tr("prompts.source.write") },
             ]}
           />
+        </SettingsRow>
+        <SettingsRow label={tr("prompts.run.host")}>
+          <span className="text-sm" data-testid="prompt-settings-host">
+            {prompt.host ??
+              projectDefault(defaults.defaultHost, !defaults.loading)}
+          </span>
+        </SettingsRow>
+        <SettingsRow label={tr("prompts.run.account")}>
+          <span className="text-sm" data-testid="prompt-settings-account">
+            {prompt.agentAccount ??
+              projectDefault(
+                defaults.defaultAccount,
+                defaults.accounts !== undefined,
+              )}
+          </span>
         </SettingsRow>
       </SettingsSection>
       <SettingsSection

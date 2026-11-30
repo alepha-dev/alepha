@@ -3,7 +3,14 @@ import { projectFixture } from "@lore/core/testing";
 import { ProjectSettingsHostsPage } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import { DeployHostConsole, DeployHostRoles } from "@lore/ship/web";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -58,6 +65,12 @@ class HostLinks extends LinkProvider {
    * Lent hosts that are Agent hosts (#Q4065).
    */
   agents: string[] = [];
+  /**
+   * The project's default Agent host (#Q4636), and the hosts made the
+   * default since (#Q4637).
+   */
+  defaultAgent?: string;
+  madeDefault: string[] = [];
 
   override client(): any {
     return new Proxy(
@@ -65,7 +78,7 @@ class HostLinks extends LinkProvider {
       {
         get: (_target, action: string) =>
           Object.assign(
-            async () => {
+            async (request: { params: { hostId: string } }) => {
               if (action === "listProjectHosts") {
                 return {
                   items: [
@@ -73,10 +86,21 @@ class HostLinks extends LinkProvider {
                     lent(BORROWED_ID, "ovh-infra", false),
                   ].map((host) =>
                     this.agents.includes(host.id)
-                      ? { ...host, agentHost: true }
+                      ? {
+                          ...host,
+                          agentHost: true,
+                          ...(this.defaultAgent === host.id
+                            ? { defaultAgentHost: true }
+                            : {}),
+                        }
                       : host,
                   ),
                 };
+              }
+              if (action === "setDefaultAgentHost") {
+                this.madeDefault.push(request.params.hostId);
+                this.defaultAgent = request.params.hostId;
+                return { ok: true };
               }
               if (action === "listHomeHosts") {
                 return {
@@ -268,5 +292,73 @@ describe("ProjectSettingsHostsPage", () => {
     expect(pill("spare")).toBeFalsy();
     expect(screen.queryByTestId("project-agent-host")).toBeNull();
     expect(screen.queryByText("Default Agent host")).toBeNull();
+  });
+
+  it("badges the project's default Agent host, and Set as default makes another one the default (#Q4637)", async ({
+    expect,
+  }) => {
+    cleanup();
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: HostLinks })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(DeployHostConsole);
+    alepha.inject(DeployHostRoles);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const links = alepha.inject(LinkProvider) as HostLinks;
+    links.agents = [HOME_ID, BORROWED_ID];
+    links.defaultAgent = HOME_ID;
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+    );
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsHostsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const rowOf = (slug: string) =>
+      [...document.querySelectorAll("tbody tr")].find((row) =>
+        row.textContent?.includes(slug),
+      ) as HTMLElement;
+    await waitFor(() =>
+      expect(screen.getAllByTestId("host-default-agent")).toHaveLength(1),
+    );
+    expect(
+      within(rowOf("ovh-home")).queryByTestId("host-default-agent"),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(rowOf("ovh-infra")).getByRole("button", {
+        name: "Open row actions",
+      }),
+    );
+    const setDefault = await waitFor(() => {
+      const found = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (item) => item.textContent === "Set as default",
+      );
+      expect(found).toBeTruthy();
+      return found as HTMLElement;
+    });
+    fireEvent.click(setDefault);
+    await waitFor(() => expect(links.madeDefault).toEqual([BORROWED_ID]));
+    // Read again: the badge moves to the new default.
+    await waitFor(() =>
+      expect(
+        within(rowOf("ovh-infra")).queryByTestId("host-default-agent"),
+      ).toBeTruthy(),
+    );
+    expect(
+      within(rowOf("ovh-home")).queryByTestId("host-default-agent"),
+    ).toBeNull();
   });
 });

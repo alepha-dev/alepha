@@ -1,17 +1,19 @@
-import { virtualClientFake } from "@lore/core/testing";
-import { I18n } from "@lore/core/web";
+import { projectFixture, virtualClientFake } from "@lore/core/testing";
+import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter } from "alepha/react/router";
 import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
@@ -22,9 +24,30 @@ import PromptRunDialog from "./PromptRunDialog.tsx";
 const ME = "00000000-0000-4000-8000-00000000000a";
 const OTHER = "00000000-0000-4000-8000-00000000000b";
 
+const account = (name: string, over: Record<string, unknown> = {}) => ({
+  id: `00000000-0000-4000-8000-${name.padStart(12, "0").slice(-12)}`,
+  name,
+  agent: "claude",
+  kind: "subscription",
+  hint: "abcd",
+  createdAt: "2026-11-01T10:00:00.000Z",
+  home: { id: 1, title: "Acme" },
+  isHome: true,
+  isDefault: false,
+  ...over,
+});
+
+const ONE_ACCOUNT = [account("team", { isDefault: true })];
+
 const world = {
   members: [] as { value: string; label: string }[],
   agents: [] as { host: string; agent: string }[],
+  /**
+   * The project's agent accounts (#Q4637); `undefined` answers 403, as to
+   * a rank without `agent_account:read`.
+   */
+  accounts: ONE_ACCOUNT as ReturnType<typeof account>[] | undefined,
+  agentHosts: [] as { slug: string; default: boolean }[],
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -32,8 +55,28 @@ class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
       listPromptArgOptions: async () => ({ items: world.members }),
+      listAgentAccounts: async () => {
+        if (!world.accounts) throw new Error("Forbidden");
+        return { items: world.accounts };
+      },
+      listProjectAgentHosts: async () => ({
+        items: world.agentHosts.map((host) => ({
+          id: "00000000-0000-4000-8000-000000000099",
+          agents: ["claude"],
+          tools: [],
+          ...host,
+        })),
+      }),
     });
   }
+}
+
+class Routes {
+  projectSettingsAgentAccounts = $page({
+    name: "projectSettingsAgentAccounts",
+    path: "/:projectSlug/settings/agent-accounts",
+    component: () => null,
+  });
 }
 
 /**
@@ -57,22 +100,34 @@ describe("PromptRunDialog", () => {
     submitted.length = 0;
     world.members = [];
     world.agents = [];
+    world.accounts = ONE_ACCOUNT;
+    world.agentHosts = [];
     cleanup();
     await alepha?.stop();
     alepha = undefined;
   });
 
-  const show = async (mode: "copy" | "run", busy = false) => {
+  const show = async (
+    mode: "copy" | "run",
+    busy = false,
+    options: { hosts?: string[]; stored?: Record<string, string> } = {},
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
-      .with(AlephaReactI18n);
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
     alepha.inject(I18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentUserAtom, { id: ME, roles: ["user"] } as never);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 1, title: "Acme", slug: "acme" }),
+    );
     render(
       <AlephaContext.Provider value={alepha}>
         <PromptRunDialog
@@ -84,10 +139,11 @@ describe("PromptRunDialog", () => {
               name: "weekly-status",
               title: "Weekly status",
               args: [{ name: "member", type: "member" }],
+              ...options.stored,
             } as never
           }
           mode={mode}
-          hosts={["desktop"]}
+          hosts={options.hosts ?? ["desktop"]}
           agents={world.agents}
           busy={busy}
           onSubmit={(body) => submitted.push(body)}
@@ -196,5 +252,115 @@ describe("PromptRunDialog", () => {
     const busy = screen.getByTestId("prompt-run-submit");
     expect(busy.getAttribute("aria-busy")).toBe("true");
     expect(busy.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("opens on the project's default host and agent account, and the run sends the account by name (#Q4637)", async ({
+    expect,
+  }) => {
+    world.accounts = [
+      account("first"),
+      account("team", { isDefault: true }),
+      account("old", { revokedAt: "2026-11-20T10:00:00.000Z" }),
+    ];
+    world.agentHosts = [
+      { slug: "desktop", default: false },
+      { slug: "laptop", default: true },
+    ];
+    await show("run", false, { hosts: ["desktop", "laptop"] });
+
+    const picker = await screen.findByRole("combobox", {
+      name: /Agent account/,
+    });
+    await waitFor(() => expect(picker.textContent).toContain("team"));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /Agent host/ }).textContent,
+      ).toContain("laptop"),
+    );
+    // A revoked account is no choice.
+    fireEvent.click(picker);
+    expect(await screen.findByRole("option", { name: "first" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "old" })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({
+      host: "laptop",
+      agentAccount: "team",
+    });
+  });
+
+  it("opens on the host and the account the prompt stores, over the defaults (#Q4637)", async ({
+    expect,
+  }) => {
+    world.accounts = [account("first"), account("team", { isDefault: true })];
+    world.agentHosts = [
+      { slug: "desktop", default: false },
+      { slug: "laptop", default: true },
+    ];
+    await show("run", false, {
+      hosts: ["desktop", "laptop"],
+      stored: { host: "desktop", agentAccount: "first" },
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /Agent account/ }).textContent,
+      ).toContain("first"),
+    );
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({
+      host: "desktop",
+      agentAccount: "first",
+    });
+  });
+
+  it("says the project has no agent account, links to Settings and offers no Run (#Q4637)", async ({
+    expect,
+  }) => {
+    world.accounts = [
+      account("old", { revokedAt: "2026-11-20T10:00:00.000Z" }),
+    ];
+    await show("run");
+
+    const notice = await screen.findByTestId("prompt-run-no-account");
+    expect(notice.textContent).toContain("This project has no agent account.");
+    expect(
+      within(notice)
+        .getByRole("link", { name: "Add one in Settings" })
+        .getAttribute("href"),
+    ).toBe("/acme/settings/agent-accounts");
+    expect(
+      screen.queryByRole("combobox", { name: /Agent account/ }),
+    ).toBeNull();
+    const submit = screen.getByTestId("prompt-run-submit");
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(submit);
+    expect(submitted).toHaveLength(0);
+  });
+
+  it("offers no account and says nothing of one when the reader may not read them, and the server takes the default (#Q4637)", async ({
+    expect,
+  }) => {
+    world.accounts = undefined;
+    await show("run");
+
+    // The host is in: the dialog has settled.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /Agent host/ }).textContent,
+      ).toContain("desktop"),
+    );
+    expect(screen.queryByTestId("prompt-run-no-account")).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: /Agent account/ }),
+    ).toBeNull();
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).not.toHaveProperty("agentAccount");
   });
 });
