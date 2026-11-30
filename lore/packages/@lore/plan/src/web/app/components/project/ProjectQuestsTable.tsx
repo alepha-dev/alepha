@@ -149,6 +149,12 @@ const ProjectQuestsTable = () => {
   // the drawer outlives the menu that opened it, so this is the escape hatch
   // `refreshSignal` exists for.
   const [reload, setReload] = useState(0);
+  // Bumped once a write the table settles itself has landed: a row or bulk
+  // action's `ctx.refresh()`, or an optimistic write's own settle, reloads
+  // the rows and leaves `reload` alone, so the presets' badges would keep
+  // their counts until the tab lost focus (#Q4607).
+  const [presetsReload, setPresetsReload] = useState(0);
+  const refreshPresets = () => setPresetsReload((n) => n + 1);
   // The create sheet, opened from the toolbar's primary action. The same
   // drawer as the edit one below, with no row in it.
   const [creating, setCreating] = useState(false);
@@ -175,8 +181,12 @@ const ProjectQuestsTable = () => {
   // badges.
   const presetCounts = useQuery(
     {
-      key: ["quest-presets", project?.id, reload],
+      key: ["quest-presets", project?.id, reload, presetsReload],
       enabled: !!project?.id,
+      // A bump is a new key: without this the badges, and the Next preset
+      // that needs the answer, vanished until the read landed, after every
+      // write.
+      keepPreviousData: true,
       refetchOnFocus: true,
       staleTime: [10, "seconds"],
       handler: () =>
@@ -185,7 +195,7 @@ const ProjectQuestsTable = () => {
         }),
       onError: () => {},
     },
-    [questApi, project?.id, reload],
+    [questApi, project?.id, reload, presetsReload],
   ).data;
 
   // Every write below is a `useAction` (#E59, #Q2331). The eight
@@ -215,8 +225,10 @@ const ProjectQuestsTable = () => {
           body: { releaseId },
         });
         // The Release column is drawn from the row, so it repaints only once
-        // the fetch comes back with the new value.
+        // the fetch comes back with the new value. Next release's badge
+        // counts it too.
         refresh();
+        refreshPresets();
       },
     },
     [questApi],
@@ -236,6 +248,7 @@ const ProjectQuestsTable = () => {
   // failures through the same `react:action:error` channel.
   const accept = (quest: QuestResource, ctx: RowActionContext<QuestResource>) =>
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.accepted", { args: [ref(quest)] }),
       apply: () =>
         ctx.optimistic.patch(quest, {
@@ -270,6 +283,7 @@ const ProjectQuestsTable = () => {
       })
       .catch(() => null);
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.shelved", { args: [ref(quest)] }),
       apply: () => ctx.optimistic.remove(quest),
       commit: () => questMutations.shelve(quest.id),
@@ -281,6 +295,7 @@ const ProjectQuestsTable = () => {
     ctx: RowActionContext<QuestResource>,
   ) =>
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.unshelved", { args: [ref(quest)] }),
       apply: () => ctx.optimistic.remove(quest),
       commit: () => questMutations.unshelve(quest.id),
@@ -299,6 +314,7 @@ const ProjectQuestsTable = () => {
     });
     if (!confirmed) return;
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.deleted", { args: [ref(quest)] }),
       intent: "primary",
       apply: () => ctx.optimistic.remove(quest),
@@ -330,6 +346,7 @@ const ProjectQuestsTable = () => {
     const ids = eligible.map((quest) => quest.id);
     ctx.clearSelection();
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.bulkShelved", { args: [count(ids)] }),
       description:
         skipped > 0
@@ -358,6 +375,7 @@ const ProjectQuestsTable = () => {
     const ids = eligible.map((quest) => quest.id);
     ctx.clearSelection();
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.bulkUnshelved", { args: [count(ids)] }),
       description:
         skipped > 0
@@ -425,6 +443,7 @@ const ProjectQuestsTable = () => {
           }),
         );
         ctx.refresh();
+        refreshPresets();
         ctx.clearSelection();
       },
     },
@@ -454,6 +473,7 @@ const ProjectQuestsTable = () => {
           }),
         );
         ctx.refresh();
+        refreshPresets();
         ctx.clearSelection();
       },
     },
@@ -489,6 +509,7 @@ const ProjectQuestsTable = () => {
           }),
         );
         ctx.refresh();
+        refreshPresets();
         ctx.clearSelection();
       },
     },
@@ -527,6 +548,7 @@ const ProjectQuestsTable = () => {
     const ids = selected.map((quest) => quest.id);
     ctx.clearSelection();
     void optimistic.run({
+      onCommitted: refreshPresets,
       message: tr("board.done.bulkDeleted", { args: [count(ids)] }),
       intent: "primary",
       apply: () => ctx.optimistic.remove(selected),

@@ -151,6 +151,22 @@ class FakeLinkProvider extends LinkProvider {
             return { key: config.params.key, value: config.body.value };
           },
         ),
+        // The presets' badges, counted from the fake's own list the way the
+        // server counts them (#Q4607): Open is every quest not shelved, Mine
+        // every assigned one.
+        getQuestPresets: action(async () => {
+          return {
+            counts: {
+              open: this.quests.filter((q) => !q.shelvedAt).length,
+              mine: this.quests.filter((q) => q.acceptedBy).length,
+            },
+          };
+        }),
+        shelveQuest: action(async (config: { params: { id: number } }) => {
+          const quest = this.quests.find((q) => q.id === config.params.id);
+          if (quest) quest.shelvedAt = "2026-09-02T12:00:00.000Z";
+          return quest;
+        }),
         getQuests: action(
           async (config: { query: Record<string, unknown> }) => {
             this.queries.push(config.query);
@@ -180,7 +196,9 @@ class FakeLinkProvider extends LinkProvider {
               throw new Error("Cannot assign quest (spec)");
             }
             this.assigned.push([config.params.id, config.body.userId]);
-            return this.quests.find((q) => q.id === config.params.id);
+            const quest = this.quests.find((q) => q.id === config.params.id);
+            if (quest) quest.acceptedBy = config.body.userId;
+            return quest;
           },
         ),
         createEpic: action(async (config: { body: { title: string } }) => {
@@ -557,6 +575,37 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(
         await screen.findByText("Epic E12 created as a draft, with 2 quests."),
       ).toBeTruthy();
+    });
+  });
+
+  describe("the presets' badges (#Q4607)", () => {
+    const badge = (key: string) =>
+      document.querySelector(
+        `[data-preset="${key}"] [data-slot="data-table-preset-count"]`,
+      )?.textContent ?? null;
+
+    it("count again after a bulk Shelve, with no focus change", async () => {
+      await mount([questOf(1, "One"), questOf(2, "Two"), questOf(3, "Three")]);
+      await waitFor(() => expect(badge("open")).toBe("3"));
+
+      selectRow(1);
+      selectRow(2);
+      fireEvent.click(await screen.findByRole("button", { name: "Shelve" }));
+
+      await waitFor(() => expect(badge("open")).toBe("1"));
+    });
+
+    it("count again after a bulk Assign, with no focus change", async () => {
+      await mount([questOf(1, "One"), questOf(3, "Three")]);
+      await waitFor(() => expect(badge("open")).toBe("2"));
+      expect(badge("mine")).toBeNull();
+
+      selectRow(1);
+      selectRow(3);
+      fireEvent.click(await screen.findByRole("button", { name: /^Assign/ }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "ana" }));
+
+      await waitFor(() => expect(badge("mine")).toBe("2"));
     });
   });
 
