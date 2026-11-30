@@ -188,7 +188,6 @@ func TestJobRunWithGitHubToken(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	t.Setenv("BAY_DEV_JOBS_AS_SELF", "1")
 	saved := version
 	version = "dev"
 	t.Cleanup(func() { version = saved })

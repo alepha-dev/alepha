@@ -176,6 +176,10 @@ type actions struct {
 	// on a CLI path with no connection.
 	sendFrame  func(any) error
 	generation func() uint64
+	// restartSelf asks `bay agent` to exit once an upgrade's ack is out, so its
+	// supervisor starts the new binary (#Q4640). Nil for the daemon, which
+	// hands over instead.
+	restartSelf func()
 
 	// extras holds what a finished deploy says beside its status, by command
 	// id, from the deploy to its terminal ack: its address (#Q3155), where

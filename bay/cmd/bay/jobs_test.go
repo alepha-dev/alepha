@@ -113,7 +113,6 @@ func newJobWorld(t *testing.T) *jobWorld {
 	w.acts.sendFrame = w.frames.send
 	w.acts.generation = func() uint64 { return 1 }
 	r := w.acts.jobs.runner
-	r.testRunAsSelf = true
 	r.jobsBase = w.work
 	r.pathDirs = func(string) []string { return []string{w.bin, "/usr/bin", "/bin"} }
 	r.killGrace = time.Second
@@ -594,26 +593,66 @@ func TestJobRunRefusals(t *testing.T) {
 		}
 	})
 
-	t.Run("without a jobs user", func(t *testing.T) {
+	t.Run("a bay running as a user runs its jobs as itself, with no jobs user (#Q4640)", func(t *testing.T) {
 		w := newJobWorld(t)
-		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nexit 0\n")
+		w.stub(t, "claude", "#!/bin/sh\nid -un > \""+w.bin+"/whoami\"\n")
 		if err := saveJobsConfig(w.f.root, jobsConfig{}); err != nil {
 			t.Fatal(err)
 		}
+		if last := w.run("job-self", w.agentSpec(nil)).last(); last.Status != "done" {
+			t.Fatalf("ack = %+v", last)
+		}
+		me, _ := user.Current()
+		if got, _ := os.ReadFile(filepath.Join(w.bin, "whoami")); strings.TrimSpace(string(got)) != me.Username {
+			t.Fatalf("the job ran as %q", got)
+		}
+		inv, _ := w.acts.Inventory(context.Background())
+		if inv.Jobs == nil || inv.Jobs.User != me.Username || !inv.Jobs.AsSelf {
+			t.Fatalf("jobs block = %+v", inv.Jobs)
+		}
+	})
+
+	t.Run("a bay running as a user refuses a jobs user other than itself", func(t *testing.T) {
+		w := newJobWorld(t)
+		w.stub(t, "claude", "#!/bin/sh\nexit 0\n")
+		if err := saveJobsConfig(w.f.root, jobsConfig{User: "someone-else"}); err != nil {
+			t.Fatal(err)
+		}
+		last := w.run("job-other", w.agentSpec(nil)).last()
+		if last.Status != "failed" || !strings.Contains(last.Reason, "cannot run a job as someone-else") {
+			t.Fatalf("ack = %+v", last)
+		}
+	})
+
+	t.Run("a root bay without a jobs user refuses", func(t *testing.T) {
+		w := newJobWorld(t)
+		w.stub(t, "claude", "#!/bin/sh\nexit 0\n")
+		if err := saveJobsConfig(w.f.root, jobsConfig{}); err != nil {
+			t.Fatal(err)
+		}
+		w.acts.jobs.runner.switchUser = true
 		last := w.run("job-nouser", w.agentSpec(nil)).last()
 		if last.Status != "failed" || !strings.Contains(last.Reason, "bay config jobs --user") {
 			t.Fatalf("ack = %+v", last)
 		}
 	})
 
-	t.Run("when bay cannot become the jobs user", func(t *testing.T) {
+	t.Run("runs with the recorded PATH first, then the agents' home bins, and the fixed list without one", func(t *testing.T) {
 		w := newJobWorld(t)
-		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nexit 0\n")
 		r := w.acts.jobs.runner
-		r.testRunAsSelf, r.switchUser, r.selfUID = false, false, -1
-		last := w.run("job-noroot", w.agentSpec(nil)).last()
-		if last.Status != "failed" || !strings.Contains(last.Reason, "not running as root") {
-			t.Fatalf("ack = %+v", last)
+		r.pathDirs = r.configuredPath
+		home := "/home/me"
+		if got := strings.Join(r.configuredPath(home), ":"); !strings.HasSuffix(got, ":/usr/local/bin:/usr/bin:/bin") || !strings.HasPrefix(got, "/home/me/.local/bin") {
+			t.Fatalf("the fixed PATH is %s", got)
+		}
+		cfg, _ := loadJobsConfig(w.f.root)
+		cfg.Path = "/opt/homebrew/bin:/usr/bin"
+		if err := saveJobsConfig(w.f.root, cfg); err != nil {
+			t.Fatal(err)
+		}
+		got := r.configuredPath(home)
+		if got[0] != "/opt/homebrew/bin" || got[1] != "/usr/bin" || got[2] != "/home/me/.local/bin" {
+			t.Fatalf("the recorded PATH reads %v", got)
 		}
 	})
 
@@ -944,8 +983,10 @@ func TestJobsInventory(t *testing.T) {
 	if err := saveJobsConfig(w.f.root, jobsConfig{}); err != nil {
 		t.Fatal(err)
 	}
+	// A root Bay with no jobs user runs no job (#Q4640).
+	w.acts.jobs.runner.switchUser = true
 	if inv, _ := w.acts.Inventory(context.Background()); inv.Jobs != nil {
-		t.Fatalf("a bay without a jobs user reported %+v", inv.Jobs)
+		t.Fatalf("a root bay without a jobs user reported %+v", inv.Jobs)
 	}
 }
 

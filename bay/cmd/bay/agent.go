@@ -8,26 +8,32 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/alepha-dev/bay/internal/connector"
 	"github.com/alepha-dev/bay/internal/state"
 )
 
 /*
-cmdAgent runs Bay as a monitor only (#Q4002): the Lore connection and the host
-gauge, and nothing else.
+cmdAgent runs Bay as a normal user (#Q4002, jobs since #Q4640): the Lore
+connection, the host gauge and, while the host's switch is on, agent jobs run
+as that same user. Nothing else.
 
-It is for a machine Bay does not run apps on, reached as a plain user: the
-operator wants Lore's host page (memory, disk, load) and nothing that can
-change the machine. So, where `serve` binds the proxy, may start ACME on 80
-and 443, opens the control socket and needs Docker, `agent` does none of it:
+It is for a machine Bay does not deploy apps on, reached as a plain user: a
+desktop, a Mac, a support account. So, where `serve` binds the proxy, may
+start ACME on 80 and 443, opens the control socket and needs Docker, `agent`
+does none of it:
 
   - no listener at all, public or local: it only dials out to Lore;
   - no Docker, no root: its state is a directory the user owns, by default
     under their home;
-  - every command Lore sends is refused here, on the machine, whatever its
-    kind, and the inventory says `mode: monitor` so Lore shows the host as
-    monitor-only and offers it no action.
+  - it runs the job commands (`job-run`, `job-cancel`, `job-message`,
+    `job-workspace-remove`, `jobs-limits`) while the welcome frame's
+    `jobsAllowed` is on, exactly as the root daemon does, and `upgrade`,
+    which replaces its binary and exits for its supervisor to start it
+    again; every other command (a deploy, anything that needs root) is
+    refused here, on the machine, whatever its kind. The inventory says
+    `mode: user`. With jobs off it behaves as a monitor.
 
 Enrol it with `bay connector set --root <the same root> <lore> <secret>`, run
 before or while it runs: the client re-reads the connector file on every
@@ -52,11 +58,12 @@ func cmdAgent(args []string) error {
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	log.Info("bay agent: monitor only, no listener, no deploys", "root", root, "version", version)
+	log.Info("bay agent: runs as this user, jobs when Lore allows them, no listener, no deploys", "root", root, "version", version)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	newAgentClient(root, log).Run(ctx)
+	client, _ := newAgentClient(root, log)
+	client.Run(ctx)
 	return nil
 }
 
@@ -76,48 +83,87 @@ func agentDefaultRoot() string {
 	return defaultRoot
 }
 
-// newAgentClient is the connection an agent runs: the host gauge and the
-// monitor-only handler.
-func newAgentClient(root string, log *slog.Logger) *connector.Client {
-	return &connector.Client{
+/*
+supervisedMode is how `bay agent` can be upgraded from Lore: `supervised`
+when a supervisor starts it again once it exits (systemd, which sets
+INVOCATION_ID in a unit's environment, or launchd, which sets
+XPC_SERVICE_NAME), `manual` otherwise.
+*/
+func supervisedMode() string {
+	if os.Getenv("INVOCATION_ID") != "" || (os.Getenv("XPC_SERVICE_NAME") != "" && os.Getenv("XPC_SERVICE_NAME") != "0") {
+		return upgradeSupervised
+	}
+	return "manual"
+}
+
+// newAgentClient is the connection an agent runs: the host gauge, and the
+// executor that takes job commands and upgrades and refuses the rest.
+func newAgentClient(root string, log *slog.Logger) (*connector.Client, *agentHandler) {
+	srv := &server{root: root, log: log, upgradeMode: supervisedMode()}
+	acts := newActions(srv)
+	handler := &agentHandler{log: log, acts: acts}
+	client := &connector.Client{
 		Store:   connector.NewStore(root),
 		Status:  connector.NewStatus(),
 		Log:     log,
-		Handler: monitorHandler{log: log},
+		Handler: handler,
 		Gauge:   connector.HostGauge(root),
 		// A monitor reports what happened as well as what is: a watched unit
 		// that failed at 3am is an event, spooled until Lore takes it.
-		Events:  connector.NewEventSpool(root, 0),
-		Units:   connector.SystemctlUnits,
-		Version: version,
-		Mode:    connector.ModeMonitor,
-		// An agent is upgraded on the machine, never by a command.
-		UpgradeMode: "manual",
+		Events:      connector.NewEventSpool(root, 0),
+		Units:       connector.SystemctlUnits,
+		Version:     version,
+		Mode:        connector.ModeUser,
+		UpgradeMode: srv.upgradeMode,
 	}
+	acts.kick = client.KickInventory
+	acts.sendFrame = client.Send
+	acts.generation = client.Generation
+	acts.restartSelf = func() {
+		// After the ack: the executor sends it once this returns.
+		go func() {
+			time.Sleep(2 * time.Second)
+			log.Info("bay agent exits for its supervisor to start the new binary")
+			os.Exit(0)
+		}()
+	}
+	return client, handler
 }
 
 /*
-monitorHandler is the executor of a monitor-only Bay: it runs nothing.
-
-Every command is acknowledged `failed` at once with the reason, whatever its
-kind, including the ones this build does not know: the refusal is decided
+agentHandler is the executor of `bay agent` (#Q4640): the job commands and
+the upgrade go to the same executor the root daemon runs, which checks the
+host's switches; everything else is acknowledged `failed` at once, decided
 here, machine-side, so a Lore that sends a deploy anyway (a bug, an old Lore,
 a stolen sink) still changes nothing.
 */
-type monitorHandler struct {
-	log *slog.Logger
+type agentHandler struct {
+	log  *slog.Logger
+	acts *actions
 }
 
-func (monitorHandler) Welcome(connector.Welcome) {}
-
-func (h monitorHandler) Command(_ context.Context, cmd connector.Command, send func(connector.Ack) error) {
-	reason := fmt.Sprintf("this bay is monitor-only (bay agent): it runs no command, %q refused", cmd.Kind)
-	h.log.Warn("lore command refused", "command", cmd.ID, "kind", cmd.Kind, "reason", reason)
-	_ = send(connector.NewAck(cmd.ID, "failed", "", reason))
+// agentCommands are the commands `bay agent` runs.
+var agentCommands = map[actionKind]bool{
+	actionJobRun: true, actionJobCancel: true, actionJobMessage: true,
+	actionJobWorkspaceRemove: true, actionJobsLimits: true, actionUpgrade: true,
 }
 
-// Inventory is the host alone: no app, no stack. The client stamps the host
-// block from the gauge and the mode.
-func (monitorHandler) Inventory(context.Context) (connector.Inventory, bool) {
-	return connector.Inventory{Apps: []connector.InventoryApp{}}, true
+func (h *agentHandler) Welcome(w connector.Welcome) { h.acts.Welcome(w) }
+
+func (h *agentHandler) Command(ctx context.Context, cmd connector.Command, send func(connector.Ack) error) {
+	if !agentCommands[actionKind(cmd.Kind)] {
+		reason := fmt.Sprintf("this bay runs as a user (bay agent): it runs jobs and nothing that needs root, %q refused", cmd.Kind)
+		h.log.Warn("lore command refused", "command", cmd.ID, "kind", cmd.Kind, "reason", reason)
+		_ = send(connector.NewAck(cmd.ID, "failed", "", reason))
+		return
+	}
+	h.acts.Command(ctx, cmd, send)
+}
+
+// Inventory is the host and its jobs, no app, no stack. The client stamps
+// the host block from the gauge and the mode.
+func (h *agentHandler) Inventory(ctx context.Context) (connector.Inventory, bool) {
+	inv := connector.Inventory{Apps: []connector.InventoryApp{}}
+	inv.Jobs = h.acts.jobs.inventory(ctx)
+	return inv, true
 }

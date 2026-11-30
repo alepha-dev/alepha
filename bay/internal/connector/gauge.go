@@ -58,8 +58,13 @@ type Host struct {
 	Mode string `json:"mode,omitempty"`
 }
 
-// ModeMonitor is the host mode of a Bay that only reports (`bay agent`).
+// ModeMonitor is the host mode of a Bay that only reports.
 const ModeMonitor = "monitor"
+
+// ModeUser is the host mode of `bay agent` since #Q4640: a Bay running as a
+// normal user, which reports, runs jobs while the host's switch is on, and
+// upgrades itself, and refuses deploys and anything needing root.
+const ModeUser = "user"
 
 // Empty reports a Host that carries no reading at all, which is what a
 // machine without /proc answers.

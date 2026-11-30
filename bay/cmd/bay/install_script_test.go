@@ -341,9 +341,10 @@ func TestInstallScriptWritesTheHandoffDropIn(t *testing.T) {
 	})
 }
 
-// BAY_MONITOR_ONLY=1 (#Q4002): a plain user, no Docker. The installer writes
-// a systemd --user unit running `bay agent`, never touches Docker or root
-// paths, enrols the agent's root, and never prints the secret.
+// BAY_USER=1 (#Q4002, #Q4640; BAY_MONITOR_ONLY=1 is its alias): a plain
+// user, no Docker. The installer writes a systemd --user unit `bay` running
+// `bay agent`, records the installing shell's PATH for jobs, never touches
+// Docker or root paths, enrols the agent's root, and never prints the secret.
 func TestInstallScriptMonitorOnlyNeedsNoRootNorDocker(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("install.sh is a POSIX shell script")
@@ -383,7 +384,7 @@ cp "`+release+`/$(basename "$url")" "$out"
 	cmd.Env = append(os.Environ(),
 		"PATH="+stubs+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"HOME="+home, "XDG_CONFIG_HOME=", "BAY_PREFIX=", "BAY_BIN_LINK=", "BAY_UNIT=", "BAY_ROOT=",
-		"BAY_VERSION=0.0.0", "BAY_MONITOR_ONLY=1",
+		"BAY_VERSION=0.0.0", "BAY_USER=1",
 		"LORE_URL=https://lore.example.com", "LORE_ESTATE_SECRET="+installSecret,
 	)
 	raw, err := cmd.CombinedOutput()
@@ -398,7 +399,7 @@ cp "`+release+`/$(basename "$url")" "$out"
 		t.Fatalf("the installer printed the secret:\n%s", out)
 	}
 	prefix := filepath.Join(home, ".local", "share", "bay")
-	unit, err := os.ReadFile(filepath.Join(home, ".config", "systemd", "user", "bay-agent.service"))
+	unit, err := os.ReadFile(filepath.Join(home, ".config", "systemd", "user", "bay.service"))
 	if err != nil {
 		t.Fatalf("no user unit: %v\n%s", err, out)
 	}
@@ -406,7 +407,7 @@ cp "`+release+`/$(basename "$url")" "$out"
 		t.Fatalf("unit lacks %q:\n%s", want, unit)
 	}
 	calls, _ := os.ReadFile(filepath.Join(dir, "systemctl.log"))
-	if !strings.Contains(string(calls), "--user enable --now bay-agent") {
+	if !strings.Contains(string(calls), "--user enable --now bay") {
 		t.Fatalf("the agent was not started as a user service: %s", calls)
 	}
 	cfg, ok, err := connector.NewStore(filepath.Join(prefix, "data")).Load()
@@ -415,5 +416,9 @@ cp "`+release+`/$(basename "$url")" "$out"
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".local", "bin", "bay")); err != nil {
 		t.Fatalf("no link on the user's PATH: %v", err)
+	}
+	jobs, err := loadJobsConfig(filepath.Join(prefix, "data"))
+	if err != nil || !strings.HasPrefix(jobs.Path, stubs) {
+		t.Fatalf("the installing shell's PATH was not recorded for jobs: %+v %v", jobs, err)
 	}
 }

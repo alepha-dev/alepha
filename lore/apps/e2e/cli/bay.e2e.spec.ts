@@ -42,7 +42,7 @@ import {
 } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,6 +58,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const BAY_DIR = process.env.BAY_DIR ?? join(ROOT, "..", "bay");
 const LORE_DIR = join(ROOT, "apps", "lore");
 const PASSWORD = "GoodPassw0rd!";
+/** The stub agent CLIs' directory, recorded as the jobs' PATH. */
+let stubBin = "";
 /**
  * The agent account's token (#Q4636): reaches the stub agent's env, and
  * never Lore's copy of the log.
@@ -644,8 +646,8 @@ describe("Bay connector against a real Lore", () => {
     lore = await bootLore(lorePort);
     owner = await signUp(lore, "owner");
     await mkdir(bay.root, { recursive: true });
-    // Jobs (#Q3986): a dev build runs them as the suite's own user, with a
-    // stub claude found first on the jobs PATH. A released Bay ignores both.
+    // Jobs (#Q3986): a Bay running as a user runs them as that user (#Q4640),
+    // with a stub claude first on the jobs PATH the config records.
     const stubs = join(work, "stub-bin");
     await mkdir(stubs, { recursive: true });
     await writeFile(
@@ -679,8 +681,7 @@ describe("Bay connector against a real Lore", () => {
       ].join("\n"),
     );
     await chmod(join(stubs, "gh"), 0o755);
-    process.env.BAY_DEV_JOBS_AS_SELF = "1";
-    process.env.BAY_DEV_JOBS_PATH = stubs;
+    stubBin = stubs;
     await startBay(bay);
   }, 180_000);
 
@@ -794,8 +795,8 @@ describe("Bay connector against a real Lore", () => {
     const jobs = await bayCli(bay, [
       "config",
       "jobs",
-      "--user",
-      userInfo().username,
+      "--path",
+      `${stubBin}:/usr/local/bin:/usr/bin:/bin`,
       "--root",
       bay.root,
     ]);

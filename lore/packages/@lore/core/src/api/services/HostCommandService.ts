@@ -318,7 +318,7 @@ export class HostCommandService {
     requestedBy?: string,
   ): Promise<HostCommand> {
     this.assertAccepts(host, input.kind, input.payload);
-    await this.assertNotMonitor(host);
+    await this.assertNotMonitor(host, input.kind);
     const created = await this.commands.create({
       hostId: host.id,
       kind: input.kind,
@@ -330,20 +330,43 @@ export class HostCommandService {
   }
 
   /**
-   * Refuse every command to a monitor-only host (`bay agent`, #Q4002), which
-   * its last inventory says it is. The machine refuses too, whatever it is
-   * sent: this keeps a refused command out of the queue and says why at once.
+   * Refuse every command to a monitor-only host, which its last inventory
+   * says it is. A host whose Bay runs as a user (`bay agent` since #Q4640,
+   * mode `user`) takes the job commands and an upgrade, and nothing else.
+   * The machine refuses too, whatever it is sent: this keeps a refused
+   * command out of the queue and says why at once.
    */
-  protected async assertNotMonitor(host: Host): Promise<void> {
+  protected async assertNotMonitor(
+    host: Host,
+    kind: HostCommandKind,
+  ): Promise<void> {
     const inventory = await this.inventories.findOne({
       where: { hostId: { eq: host.id } },
     });
-    if (inventory?.machine.mode === "monitor") {
+    const mode = inventory?.machine.mode;
+    if (mode === "monitor") {
       throw new BadRequestError(
         `Host "${host.slug}" is monitor-only (bay agent): it reports and takes no command`,
       );
     }
+    if (mode === "user" && !HostCommandService.USER_MODE_KINDS.includes(kind)) {
+      throw new BadRequestError(
+        `Host "${host.slug}" runs Bay as a user (bay agent): it runs jobs and takes no ${kind}`,
+      );
+    }
   }
+
+  /**
+   * What a Bay running as a user takes (#Q4640).
+   */
+  public static readonly USER_MODE_KINDS: readonly string[] = [
+    "job-run",
+    "job-cancel",
+    "job-message",
+    "job-workspace-remove",
+    "jobs-limits",
+    "upgrade",
+  ];
 
   /**
    * Push one command through the transport. `sent` is recorded first: a

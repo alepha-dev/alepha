@@ -93,6 +93,11 @@ export const hostInventoryJobsSchema = z.object({
    * GitHub only to a host that says so.
    */
   gitRemotes: z.boolean().optional(),
+  /**
+   * The machine's Bay runs as a normal user (`bay agent`), and its jobs run
+   * as that same user, `user` (#Q4640): there is no jobs user to configure.
+   */
+  jobsAsSelf: z.boolean().optional(),
 });
 
 export type HostInventoryJobs = Infer<typeof hostInventoryJobsSchema>;

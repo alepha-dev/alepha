@@ -28,14 +28,22 @@ output streams back as it happens. The first kind is an agent job: an agent
 CLI run on a prompt in a workspace directory.
 
 The runner is a host process (folio #F1531, the owner's choice of
-2026-11-20): the job runs as a DEDICATED Unix user named in Bay's config
-(`bay config jobs --user bay-agent`), never root and never the user Bay runs
-as, in a durable workspace under that user's home,
-`~/bay-jobs/<project>/<workspace>` (#Q4218): created on first use and kept.
-Bay prepares the code a job's source asks for before the agent starts
-(sources.go, #E173): nothing, a read-only checkout or a worktree, from one
-mirror of the project's repository; the agent never clones. The agent CLI
-uses that user's own login, set up by hand by the host's operator.
+2026-11-20), in a durable workspace, `~/bay-jobs/<project>/<workspace>`
+(#Q4218): created on first use and kept. Bay prepares the code a job's source
+asks for before the agent starts (sources.go, #E173): nothing, a read-only
+checkout or a worktree, from one mirror of the project's repository; the
+agent never clones. The agent CLI signs in with the job's agent account
+(#Q4639).
+
+Who it runs as (#Q4640). The host is trusted and its prompts are trusted:
+whoever owns the host owns the projects that run on it, so the jobs user is a
+guard against accidents (a job writing over Bay's files, a job as root), not
+a security boundary:
+  - Bay running as root (a server, the deploy role): jobs run as a dedicated
+    user named in Bay's config (`bay config jobs --user bay-agent`), never
+    root and never Bay's own;
+  - Bay running as a normal user (`bay agent` on a desktop or a Mac): jobs run
+    as that same user, with no jobs user to create.
 
 ⚠️ **There is no sandbox** (#E171). The job has that user's shell, network
 and sign-ins: what bounds it is what the host's owner gives that user, and
@@ -61,7 +69,14 @@ What bounds it:
 const jobsConfigFile = "jobs.json"
 
 type jobsConfig struct {
+	// User is the jobs user of a Bay running as root. A Bay running as a
+	// normal user runs jobs as itself and names none (#Q4640).
 	User string `json:"user,omitempty"`
+	// Path is the PATH a job runs with, before the adapters' home bins
+	// (#Q4640): install.sh records the installing shell's, `bay config jobs
+	// --path` changes it; the adapters' home bins follow it. Empty, the fixed
+	// list (defaultJobPath).
+	Path string `json:"path,omitempty"`
 	// MaxJobs is how many jobs this machine runs at once (#Q4218); zero is
 	// one, today's behaviour.
 	MaxJobs int `json:"maxJobs,omitempty"`
@@ -126,13 +141,23 @@ func saveJobsConfig(root string, cfg jobsConfig) error {
 	return os.Rename(tmp, filepath.Join(root, jobsConfigFile))
 }
 
-const jobsUsage = "usage: bay config jobs (--user NAME | --clear) [--max-jobs N] [--max-read-jobs N] [--fetch-ttl DURATION] [--root DIR]"
+const jobsUsage = "usage: bay config jobs [--user NAME (root only) | --clear] [--path PATH | --path-reset] [--max-jobs N] [--max-read-jobs N] [--fetch-ttl DURATION] [--root DIR]"
 
-// cmdConfigJobs is `bay config jobs --user NAME | --clear`: names the Unix
-// user process jobs run as. Read by `bay serve` on every job, so it needs no
-// restart.
+// jobsDefaultRoot is where a job's config lives when nothing names a root:
+// the daemon's root under root, the user's own state otherwise, where `bay
+// agent` keeps its state (#Q4640).
+func jobsDefaultRoot() string {
+	if os.Geteuid() == 0 {
+		return defaultRoot
+	}
+	return agentDefaultRoot()
+}
+
+// cmdConfigJobs is `bay config jobs`: the Unix user jobs run as (a Bay
+// running as root only), their PATH and their limits. Read on every job, so
+// it needs no restart.
 func cmdConfigJobs(args []string) error {
-	root, _ := resolveRoot(args, defaultRoot)
+	root, _ := resolveRoot(args, jobsDefaultRoot())
 	cfg, err := loadJobsConfig(root)
 	if err != nil {
 		return err
@@ -154,6 +179,18 @@ func cmdConfigJobs(args []string) error {
 			}
 		case "--clear":
 			clear = true
+		case "--path":
+			raw, err := value()
+			if err != nil {
+				return err
+			}
+			path, err := cleanJobPath(raw)
+			if err != nil {
+				return err
+			}
+			cfg.Path, changed = path, true
+		case "--path-reset":
+			cfg.Path, changed = "", true
 		case "--max-jobs":
 			raw, err := value()
 			if err != nil {
@@ -204,28 +241,66 @@ func cmdConfigJobs(args []string) error {
 	if name == "" && !changed {
 		return errors.New(jobsUsage)
 	}
+	root0 := os.Geteuid() == 0
 	if name != "" {
+		if !root0 {
+			// A normal user cannot become another one: jobs run as Bay's own
+			// user (#Q4640).
+			return errors.New("--user is for a bay running as root: a bay running as you runs its jobs as you")
+		}
 		u, err := user.Lookup(name)
 		if err != nil {
 			return fmt.Errorf("no Unix user %q on this host: create it first (useradd --create-home %s)", name, name)
 		}
-		// A dev build in the e2e suite runs jobs as itself (devSelf).
-		devSelf := version == "dev" && os.Getenv("BAY_DEV_JOBS_AS_SELF") == "1"
-		if err := checkJobsUser(u, os.Getuid()); err != nil && !devSelf {
+		if err := checkJobsUser(u, os.Getuid()); err != nil {
 			return err
 		}
 		cfg.User = name
 	}
-	if cfg.User == "" {
-		return errors.New("jobs need a jobs user: --user NAME")
+	if root0 && cfg.User == "" {
+		return errors.New("jobs need a jobs user when bay runs as root: --user NAME")
 	}
 	if err := saveJobsConfig(root, cfg); err != nil {
 		return err
 	}
-	fmt.Printf("jobs run as %s, %d changing code and %d others at a time, in workspaces under ~%s/bay-jobs; a mirror fetch is good for %s\n", cfg.User, cfg.jobsLimit(), cfg.readJobsLimit(), cfg.User, cfg.fetchTTL())
-	fmt.Printf("  an agent CLI (%s), git and gh must be on that user's PATH and signed in: sudo bay jobs setup walks through it\n", strings.Join(adapterNames(), ", "))
+	who := cfg.User
+	if !root0 {
+		if me, err := user.Current(); err == nil {
+			who = me.Username
+		}
+	}
+	fmt.Printf("jobs run as %s, %d changing code and %d others at a time, in workspaces under ~%s/bay-jobs; a mirror fetch is good for %s\n", who, cfg.jobsLimit(), cfg.readJobsLimit(), who, cfg.fetchTTL())
+	if cfg.Path != "" {
+		fmt.Printf("  their PATH: %s, then the agent CLIs' own directories\n", cfg.Path)
+	} else {
+		fmt.Println("  their PATH: the fixed list (bay doctor shows it); bay config jobs --path \"$PATH\" sets yours")
+	}
+	fmt.Printf("  %s and git must be on that PATH: bay doctor lists what it finds\n", strings.Join(adapterNames(), ", "))
 	fmt.Println("  ⚠ a host that runs process jobs should do nothing else: no production app, no other project's secrets")
 	return nil
+}
+
+// cleanJobPath checks a PATH a job runs with: absolute directories only, no
+// empty entry (which would mean the job's own directory), deduplicated.
+func cleanJobPath(raw string) (string, error) {
+	var dirs []string
+	seen := map[string]bool{}
+	for _, dir := range strings.Split(raw, ":") {
+		if dir == "" {
+			continue
+		}
+		if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\x00\n") {
+			return "", fmt.Errorf("%q is not an absolute directory: a job's PATH holds absolute directories only", dir)
+		}
+		if !seen[dir] {
+			seen[dir] = true
+			dirs = append(dirs, filepath.Clean(dir))
+		}
+	}
+	if len(dirs) == 0 {
+		return "", errors.New("--path names no directory: --path-reset goes back to the fixed list")
+	}
+	return strings.Join(dirs, ":"), nil
 }
 
 // jobsLimits is the `jobs-limits` command (#Q4543): Lore's ask to set the
@@ -253,9 +328,9 @@ func (a *actions) jobsLimits(cmd connector.Command) (status, step, reason string
 	if err != nil {
 		return "failed", "", "jobs.json is unreadable: " + err.Error()
 	}
-	if cfg.User == "" {
-		// The same refusal as `bay config jobs` without a user: a host with
-		// no jobs user runs no job, and its limits would mean nothing.
+	if cfg.User == "" && a.jobs != nil && a.jobs.runner.switchUser {
+		// The same refusal as `bay config jobs` without a user: a root Bay
+		// with no jobs user runs no job, and its limits would mean nothing.
 		return "failed", "", "this bay has no jobs user: bay config jobs --user NAME first"
 	}
 	if cmd.MaxJobs != 0 {
@@ -291,27 +366,23 @@ func checkJobsUser(u *user.User, selfUID int) error {
 }
 
 /*
-processRunner runs a job as the jobs user, on this host.
+processRunner runs a job on this host: as the jobs user when Bay is root, as
+Bay's own user otherwise (#Q4640).
 
-The fields after `root` are seams for the tests, which cannot switch users:
-`selfUID` is who Bay is, `switchUser` whether it can become another user
-(root only), and `allowSameUser` lets a test run the job as itself. In
-production they are what the process is, and the checks hold.
+The fields after `root` are seams for the tests. In production they are what
+the process is, and the checks hold.
 */
 type processRunner struct {
 	root string
 	// selfUID is the uid Bay runs as.
 	selfUID int
-	// switchUser is whether Bay can run a process as another user: it is
-	// root. Without it a job is refused rather than run as Bay.
+	// switchUser is whether Bay runs as root, and so runs a job as the
+	// configured jobs user; without it, a job runs as Bay's own user.
 	switchUser bool
-	// testRunAsSelf lets a test run the job as the current user, with
-	// nothing switched. Never set outside a test.
-	testRunAsSelf bool
-	// jobsBase overrides where job directories go (a test's temp dir);
-	// empty is `<home>/bay-jobs`.
+	// jobsBase overrides where job directories go (a test's temp dir, or a
+	// dev build's root); empty is `<home>/bay-jobs`.
 	jobsBase string
-	// pathDirs is where an agent CLI is looked for, for a user's home.
+	// pathDirs is a job's PATH, for a user's home.
 	pathDirs func(home string) []string
 	// killGrace is how long a killed job gets between SIGTERM and SIGKILL.
 	killGrace time.Duration
@@ -323,71 +394,98 @@ type processRunner struct {
 
 func newProcessRunner(root string) *processRunner {
 	r := &processRunner{root: root, selfUID: os.Getuid(), switchUser: os.Getuid() == 0,
-		pathDirs: defaultJobPath, killGrace: 10 * time.Second, settingsFiles: claudeSettingsFiles}
-	r.devSelf()
+		killGrace: 10 * time.Second, settingsFiles: claudeSettingsFiles}
+	r.pathDirs = r.configuredPath
+	if version == "dev" && !r.switchUser {
+		// A Bay built from source, run as a user (Lore's e2e suite): its
+		// workspaces under its own root, never in the developer's home.
+		r.jobsBase = filepath.Join(root, "dev-jobs")
+	}
 	return r
 }
 
 /*
-devSelf is the end-to-end suite's way in, and nothing else's: a Bay built
-from source (version "dev", never a release) with BAY_DEV_JOBS_AS_SELF=1
-runs jobs as the user it runs as, with BAY_DEV_JOBS_PATH searched first for
-agent CLIs, and job directories under its own root. Lore's e2e drives a
-real Bay with a stub agent this way. A released binary ignores both
-variables, so no host can be talked into running jobs as Bay's own user.
+configuredPath is the PATH a job runs with (#Q4640): the PATH recorded in the
+jobs config (the installing shell's, or `bay config jobs --path`) first, as
+the member chose it, then the agents' home bins it lacks (where their
+installers put them for one user); or the fixed list when none was recorded.
 */
-func (r *processRunner) devSelf() {
-	if version != "dev" || os.Getenv("BAY_DEV_JOBS_AS_SELF") != "1" {
-		return
+func (r *processRunner) configuredPath(home string) []string {
+	cfg, _ := loadJobsConfig(r.root)
+	if cfg.Path == "" {
+		return defaultJobPath(home)
 	}
-	r.testRunAsSelf = true
-	r.jobsBase = filepath.Join(r.root, "dev-jobs")
-	if extra := os.Getenv("BAY_DEV_JOBS_PATH"); extra != "" {
-		r.pathDirs = func(home string) []string {
-			return append([]string{extra}, defaultJobPath(home)...)
+	out := []string{}
+	seen := map[string]bool{}
+	for _, dir := range strings.Split(cfg.Path, ":") {
+		if dir != "" && !seen[dir] {
+			seen[dir] = true
+			out = append(out, dir)
 		}
 	}
+	for _, dir := range jobPathOf(home, nil) {
+		if !seen[dir] {
+			seen[dir] = true
+			out = append(out, dir)
+		}
+	}
+	return out
 }
 
-// defaultJobPath is the PATH a job runs with: where each adapter's
-// installers put its CLI for one user (adapters.go), then the system's.
+// defaultJobPath is the PATH of a job when none was recorded: the adapters'
+// home bins, then the system's.
 func defaultJobPath(home string) []string {
-	var dirs []string
+	return jobPathOf(home, []string{"/usr/local/bin", "/usr/bin", "/bin"})
+}
+
+// jobPathOf is the adapters' home bins, then dirs, each once.
+func jobPathOf(home string, dirs []string) []string {
+	var out []string
 	seen := map[string]bool{}
+	add := func(dir string) {
+		if dir != "" && !seen[dir] {
+			seen[dir] = true
+			out = append(out, dir)
+		}
+	}
 	for _, name := range adapterNames() {
 		for _, rel := range agentAdapters[name].HomeBin {
-			dir := filepath.Join(home, rel)
-			if !seen[dir] {
-				seen[dir] = true
-				dirs = append(dirs, dir)
-			}
+			add(filepath.Join(home, rel))
 		}
 	}
-	return append(dirs, "/usr/local/bin", "/usr/bin", "/bin")
+	for _, dir := range dirs {
+		add(dir)
+	}
+	return out
 }
 
-// jobsUser resolves the configured user and refuses one that may not run a
-// job. The reason is what the failed ack says.
+// jobsUser resolves the user a job runs as and refuses one that may not run
+// a job. The reason is what the failed ack says.
 func (r *processRunner) jobsUser() (*user.User, error) {
 	cfg, err := loadJobsConfig(r.root)
 	if err != nil {
 		return nil, fmt.Errorf("the jobs config is unreadable: %w", err)
 	}
+	if !r.switchUser {
+		// Not root: jobs run as Bay's own user (#Q4640).
+		me, err := user.Current()
+		if err != nil {
+			return nil, fmt.Errorf("bay cannot tell which user it runs as: %w", err)
+		}
+		if cfg.User != "" && cfg.User != me.Username {
+			return nil, fmt.Errorf("bay runs as %s and cannot run a job as %s: a jobs user is for a bay running as root (bay config jobs --clear)", me.Username, cfg.User)
+		}
+		return me, nil
+	}
 	if cfg.User == "" {
-		return nil, errors.New("this bay has no jobs user: its operator runs `bay config jobs --user <name>` with a dedicated Unix user first")
+		return nil, errors.New("this bay runs as root and has no jobs user: its operator runs `bay config jobs --user <name>` with a dedicated Unix user first (sudo bay jobs setup)")
 	}
 	u, err := user.Lookup(cfg.User)
 	if err != nil {
 		return nil, fmt.Errorf("the jobs user %q does not exist on this host", cfg.User)
 	}
-	if r.testRunAsSelf {
-		return u, nil
-	}
 	if err := checkJobsUser(u, r.selfUID); err != nil {
 		return nil, err
-	}
-	if !r.switchUser {
-		return nil, fmt.Errorf("bay is not running as root, so it cannot run a job as %s", u.Username)
 	}
 	return u, nil
 }
@@ -424,7 +522,7 @@ func (r *processRunner) command(ctx context.Context, u *user.User, dir, bin stri
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	cmd.Env = env
-	attr, err := jobSysProcAttr(u, r.switchUser && !r.testRunAsSelf)
+	attr, err := jobSysProcAttr(u, r.switchUser)
 	if err != nil {
 		return nil, err
 	}
@@ -959,7 +1057,8 @@ func (j *jobs) stop(id string) bool {
 	return true
 }
 
-// inventory is the jobs block of the inventory, nil without a jobs user.
+// inventory is the jobs block of the inventory: nil on a root Bay without a
+// jobs user; a Bay running as a user reports its own (#Q4640).
 // Nil-safe, like every read of the slot: an executor built without
 // newActions (a CLI path, a test) has no job runner and reports none.
 func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
@@ -967,12 +1066,19 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 		return nil
 	}
 	cfg, err := loadJobsConfig(j.runner.root)
-	if err != nil || cfg.User == "" {
+	if err != nil || (j.runner.switchUser && cfg.User == "") {
 		return nil
+	}
+	who := cfg.User
+	if !j.runner.switchUser {
+		// Jobs run as Bay's own user (#Q4640).
+		if me, err := user.Current(); err == nil {
+			who = me.Username
+		}
 	}
 	// Sources says this bay prepares a job's source (#Q4245): Lore sends a
 	// read or write job to no bay that does not say so.
-	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true, GitRemotes: true,
+	out := &connector.InventoryJobs{User: who, AsSelf: !j.runner.switchUser, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true, GitRemotes: true,
 		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit()}
 	// What the jobs user has, read again when older than ten minutes: a
 	// version command per tool is cheap, but not on every inventory.
