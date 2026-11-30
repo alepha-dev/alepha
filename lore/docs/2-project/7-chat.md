@@ -77,7 +77,7 @@ answer:
   what it ran.
 - A **write** you asked for (filing a quest, a comment, a folio) is done at
   once, and a line under the trace links what it wrote. A delete, a release's
-  publish, a feedback and a prompt's run wait for a card instead: everyone
+  publish, a feedback, a prompt's run and a deploy wait for a card instead: everyone
   sees the card; only you, who asked, can approve or decline it (see
   [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
 

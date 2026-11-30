@@ -45,10 +45,12 @@ connected to Lore uses, within what your rank allows and the project's
 capabilities turn on: epics and their reviews,
 folios, their history and tables, releases and their changelog, areas,
 requirements, personas and use cases, monitors, errors, jobs, a deploy's status,
-dashboards and the rest. Some stay out, on every model:
+dashboards and the rest. It can deploy too, behind a card: ship a build or a
+stack, roll one back, run, re-run or cancel a workflow ("deploy main"). Some
+stay out, on every model:
 
-- what deploys, rolls back, runs a workflow or reaches into a host, and
-  editing personas, which redeploys the apps that show them;
+- what reaches into a host, a job or a deployed copy's settings, a stack's
+  logs, and editing personas, which redeploys the apps that show them;
 - what mints, rotates or lists a credential: sigils, a persona's sign-in
   link;
 - what spans projects or reads your own inbox, since an answer in a room is
@@ -100,9 +102,12 @@ replaced.
 | Publishing a release                                 | Its contents are frozen once it is published |
 | Filing a feedback                                    | It may go to another project's members       |
 | Running a prompt on an Agent host                    | It starts a job on a machine                 |
+| Deploying, rolling back, running a workflow          | It changes what runs, for everyone           |
 
-For those, the assistant shows a card with exactly what it is about to do: the
-project, the fields it sets, the text it posts. Nothing happens until you
+For those, the assistant shows a card with exactly what it is about to do. Its
+title says it in a line, read from the call: "Deletes epic 3", "Deploys app
+web to production", "Runs workflow 12 on main". Under it are the project, the
+fields it sets, the text it posts. Nothing happens until you
 approve. Deny it and nothing runs. In a room, everyone sees the card; only the
 member who asked can approve it.
 

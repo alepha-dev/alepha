@@ -17,18 +17,15 @@ import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
+import { assistantConfirmTitle } from "./assistantConfirmTitle.ts";
+
 export interface AssistantWriteCardProps extends AiChatConfirmCardProps {
   /**
-   * The write tool the card asks about, which names its title.
+   * The write tool the card asks about, which names its title: the
+   * pending call's own name when absent.
    */
-  tool: AssistantWriteTool;
+  tool?: string;
 }
-
-/**
- * A write tool of the assistant that waits on Lore's own card (#Q3210,
- * #Q4611): the others run at once, or wait on `AiChat`'s generic card.
- */
-export type AssistantWriteTool = "feedback_submit";
 
 /**
  * Asks the member before the assistant writes (#Q3210). The card IS the
@@ -37,9 +34,14 @@ export type AssistantWriteTool = "feedback_submit";
  * It shows what an approval runs, the input the SERVER stored: the project
  * first, then every field the call sets, prose fields (a description, a
  * comment, a folio) rendered as Lore renders them, through `MarkdownView`.
- * Nothing is hidden. Since #Q4611 only a feedback filed from the chat,
- * which may go to another project, waits on it: the project it goes to is
- * named first, and flagged when it is not the one on screen.
+ * Nothing is hidden. The project is named first, and flagged when it is
+ * not the one on screen: a feedback filed from the chat may go to another
+ * project (#Q3971).
+ *
+ * Every write that waits gets it (#Q4631): a delete, a publish, a prompt's
+ * run, a deploy. Its title says what runs in a line read from the call
+ * ("Deletes epic 3", "Deploys app web to production"), by
+ * `assistantConfirmTitle`; a feedback keeps its own question.
  */
 const AssistantWriteCard = (props: AssistantWriteCardProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -48,6 +50,27 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
   const [project] = useStore(currentProjectAtom);
   const [overview] = useStore(userProjectsAtom);
   const input = props.pending.input;
+  const tool = props.tool ?? props.pending.name;
+  const title = () => {
+    if (tool === "feedback_submit") {
+      return tr("assistant.confirm.feedback_submit");
+    }
+    const described = assistantConfirmTitle(tool, input);
+    if (!described) {
+      return tr("assistant.confirm.generic", { args: [tool] });
+    }
+    const noun =
+      "key" in described.noun
+        ? tr(`assistant.confirm.noun.${described.noun.key}`)
+        : described.noun.words;
+    const thing = [noun, described.target].filter(Boolean).join(" ");
+    return [
+      tr(`assistant.confirm.verb.${described.verb}`, { args: [thing] }),
+      ...described.clauses.map((clause) =>
+        tr(`assistant.confirm.clause.${clause.key}`, { args: [clause.arg] }),
+      ),
+    ].join(" ");
+  };
   const projectId = input.project;
   // Another project is named by its title too, from the member's own list:
   // a feedback filed elsewhere (#Q3971) must say plainly where it goes.
@@ -72,9 +95,7 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
   return (
     <Card data-testid="assistant-confirm" className="gap-2">
       <CardHeader>
-        <CardTitle className="text-sm">
-          {tr(`assistant.confirm.${props.tool}`)}
-        </CardTitle>
+        <CardTitle className="text-sm">{title()}</CardTitle>
       </CardHeader>
       {/* Capped and scrolling on its own (#Q4303): a long quest drawn at
           full height filled the room and pushed the conversation away. The
@@ -83,17 +104,21 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
         className="flex max-h-80 flex-col gap-2 overflow-y-auto text-sm"
         data-testid="assistant-confirm-body"
       >
-        <div data-testid="assistant-confirm-project">
-          <span className="text-muted-foreground">
-            {tr("assistant.confirm.project")}
-          </span>{" "}
-          <span className="font-medium">{projectLabel}</span>
-          {elsewhere && (
-            <span className="text-destructive ml-1">
-              {tr("assistant.confirm.elsewhere")}
-            </span>
-          )}
-        </div>
+        {/* A tool that names no project (a monitor's delete, by its id)
+            shows no empty "In" row. */}
+        {projectLabel && (
+          <div data-testid="assistant-confirm-project">
+            <span className="text-muted-foreground">
+              {tr("assistant.confirm.project")}
+            </span>{" "}
+            <span className="font-medium">{projectLabel}</span>
+            {elsewhere && (
+              <span className="text-destructive ml-1">
+                {tr("assistant.confirm.elsewhere")}
+              </span>
+            )}
+          </div>
+        )}
         {fields.map(([key, value]) => (
           <div key={key} data-testid={`assistant-confirm-field-${key}`}>
             <div className="text-muted-foreground text-xs">{key}</div>

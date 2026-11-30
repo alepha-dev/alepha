@@ -60,7 +60,7 @@ export class LoreAiToolset {
    * revise.
    */
   public static readonly HOST =
-    "Deploys, undeploys, runs a workflow or reaches into a host: stays on its page.";
+    "Reaches into a host, a job or a deployed copy's settings, or reads a stack's logs: stays on its page.";
   public static readonly SECRET =
     "Mints, rotates or deletes a credential, or lists them: never through a chat.";
   public static readonly TOO_BIG =
@@ -101,8 +101,6 @@ export class LoreAiToolset {
     chat_message_list: LoreAiToolset.ROOM,
     chat_message_send: LoreAiToolset.ROOM,
     chat_room_list: LoreAiToolset.ROOM,
-    deploy_rollback: LoreAiToolset.HOST,
-    deploy_start: LoreAiToolset.HOST,
     epic_list: LoreAiToolset.TOO_BIG,
     feedback_attachment_get: LoreAiToolset.FILES,
     feedback_comment_add: LoreAiToolset.REPORTER,
@@ -135,16 +133,28 @@ export class LoreAiToolset {
     sigil_delete: LoreAiToolset.SECRET,
     sigil_list: LoreAiToolset.SECRET,
     sigil_rotate: LoreAiToolset.SECRET,
-    stack_deploy: LoreAiToolset.HOST,
     stack_logs: LoreAiToolset.HOST,
-    stack_rollback: LoreAiToolset.HOST,
     subscription_set: LoreAiToolset.AGENTS,
     threshold_set: LoreAiToolset.AGENTS,
     usecase_run_attachment_add: LoreAiToolset.FILES,
-    workflow_cancel: LoreAiToolset.HOST,
-    workflow_rerun: LoreAiToolset.HOST,
-    workflow_run: LoreAiToolset.HOST,
   };
+
+  /**
+   * The deploys, rollbacks and workflow runs a chat agent is offered behind
+   * a card, on a large-toolset vendor (#Q4631): the owner's answer, so
+   * "deploy main" works from a room. The card says what runs and where;
+   * the member who asked approves it, and the action's gate decides. The
+   * host, job and credential tools stay in {@link EXCLUDED}.
+   */
+  public static readonly CARDED: ReadonlySet<string> = new Set([
+    "deploy_start",
+    "deploy_rollback",
+    "stack_deploy",
+    "stack_rollback",
+    "workflow_run",
+    "workflow_rerun",
+    "workflow_cancel",
+  ]);
 
   /**
    * The three tables, built on first read and kept (#Q3398).
@@ -179,7 +189,8 @@ export class LoreAiToolset {
    * reads. Since #Q4611 most run at once, and only the entries marked
    * `confirm` wait on a card ({@link needsConfirmation}): a delete, a
    * release's publish, a feedback into another project and a prompt's run
-   * (#Q4512). Nothing that deploys or touches a host is offered.
+   * (#Q4512). A deploy is offered beyond the short list only, behind its
+   * card ({@link CARDED}).
    *
    * `quest_update` is offered whole, every field of its schema: the card
    * shows each one the call sets. A comment needs `quest:update`, not
@@ -247,8 +258,8 @@ export class LoreAiToolset {
       },
       { tool: dashboardTools.dashboard_metric_catalog },
       { tool: dashboardTools.dashboard_card_list },
-      // How the project's apps run (#Q4235): reads only. Resolving an error,
-      // deploying and rolling back stay on their pages.
+      // How the project's apps run (#Q4235): reads only. A deploy or a
+      // rollback is offered beyond the short list, behind its card.
       { tool: monitorTools.monitor_list },
       { tool: monitorTools.monitor_get },
       {
@@ -342,9 +353,11 @@ export class LoreAiToolset {
       )
       // A tool that declares it destroys something waits on a card, as
       // the short list's deletes do since #Q4297: a delete, a table's
-      // column set with the values under it.
+      // column set with the values under it. So does a deploy, a rollback
+      // or a workflow run ({@link CARDED}).
       .map((tool) =>
-        tool.options.annotations?.destructiveHint === true
+        tool.options.annotations?.destructiveHint === true ||
+        LoreAiToolset.CARDED.has(tool.name)
           ? { tool, confirm: true as const }
           : { tool },
       );
@@ -453,7 +466,8 @@ export class LoreAiToolset {
    * Whether a call waits for the member's approval (#Q4611): `$ai`'s
    * `confirm`. A write waits only when its entry says `confirm` (a delete,
    * a release's publish, a feedback into another project, a prompt's run,
-   * a tool beyond the short list declaring `destructiveHint`): the others are reversible and stay in the project,
+   * a tool beyond the short list declaring `destructiveHint`, a deploy, a
+   * rollback or a workflow run): the others are reversible and stay in the project,
    * and asking twice for what the member's own message asked was a click
    * for nothing. An agent's memory never waits (#Q4612). A read keeps
    * `$ai`'s own rule, and a name the toolset does not know waits.
@@ -561,7 +575,7 @@ export interface LoreAiTool {
   /**
    * A write that waits for the member's approval on its card (#Q4611): a
    * delete, a release's publish, a feedback into another project, a
-   * prompt's run. Any other write runs at once, and its answer says what
+   * prompt's run, a deploy. Any other write runs at once, and its answer says what
    * it wrote (`LoreAiToolset.summarize`).
    */
   confirm?: true;

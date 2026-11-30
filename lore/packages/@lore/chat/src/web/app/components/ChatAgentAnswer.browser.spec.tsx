@@ -1,3 +1,4 @@
+import type { AiChatConfirmCardProps } from "@alepha/ui/ai";
 import { I18n } from "@lore/core/web";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -5,6 +6,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import type { ComponentType } from "react";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
@@ -48,7 +50,10 @@ describe("ChatAgentAnswer", () => {
     alepha = undefined;
   });
 
-  const mount = async (me: string) => {
+  const mount = async (
+    me: string,
+    card?: ComponentType<AiChatConfirmCardProps>,
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -59,6 +64,7 @@ describe("ChatAgentAnswer", () => {
     alepha.inject(ChatAgentUiRegistry).register({
       useToolLabel: () => (name, state) =>
         name === "quest_list" && state === "done" ? "Listed quests" : undefined,
+      card,
     });
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
@@ -122,5 +128,17 @@ describe("ChatAgentAnswer", () => {
       ),
     ).toBe(true);
     expect(card.textContent).toContain("Waiting for Ada to decide.");
+  });
+
+  it("draws the registered fallback card for a write with no card of its own (#Q4631)", async ({
+    expect,
+  }) => {
+    await mount(MENTIONER, (props) => (
+      <div data-testid="fallback-card">Runs {props.pending.name}</div>
+    ));
+
+    expect(screen.getByTestId("fallback-card").textContent).toBe(
+      "Runs quest_create",
+    );
   });
 });

@@ -2,7 +2,7 @@ import { ChatAgentUiRegistry } from "@lore/chat/web";
 import { ShellExtensionRegistry } from "@lore/core/web";
 import { $inject } from "alepha";
 
-import { assistantConfirmCards } from "./assistantConfirmCards.ts";
+import { assistantConfirmCard } from "./assistantConfirmCard.ts";
 import AssistantHeaderButton from "./AssistantHeaderButton.tsx";
 import AssistantPanel from "./AssistantPanel.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
@@ -25,7 +25,7 @@ export class LoreAssistantShell {
     // `@lore` in a chat room shows the dock's own tool labels and write
     // cards (#Q3956): drawn once, in the app, and lent to chat.
     this.chatAgents.register({
-      cards: assistantConfirmCards,
+      card: assistantConfirmCard,
       useToolLabel: useAssistantToolLabel,
     });
   }

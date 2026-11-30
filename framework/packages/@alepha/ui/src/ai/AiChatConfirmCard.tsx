@@ -27,8 +27,8 @@ export interface AiChatConfirmCardProps {
  * Asks the user before the assistant runs a mutation, its input as a list of
  * fields. Approving or denying sends the call id only.
  *
- * An app replaces it for one tool with `AiChat`'s `confirmCards`, and gets
- * the same props.
+ * An app replaces it for one tool with `AiChat`'s `confirmCards`, or for
+ * every tool with `confirmCard`, and gets the same props.
  */
 export const AiChatConfirmCard = (props: AiChatConfirmCardProps) => {
   const { tr } = useI18n();

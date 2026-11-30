@@ -371,7 +371,9 @@ const InvoicePage = (props: InvoicePageProps) => {
 
 - `<AiChat />` holds the conversation: streamed markdown replies, the conversation history, and a
   confirmation card for every mutation, which shows the input the server stored and answers with
-  the call id only.
+  the call id only. `confirmCards` replaces that card for one tool, by name (a booking shown as a
+  booking), and `confirmCard` for every tool that has none there (one card that titles each call
+  from its input). Both get the pending call and the approve and deny callbacks.
 - `mode` says where it sits. `drawer` (the default) is a modal drawer over a dimmed page. `dock`
   is a panel beside the page, with no backdrop: the page stays readable and usable, and a link in a
   reply changes the page next to the conversation. Its edge drags to resize, and it minimizes into
