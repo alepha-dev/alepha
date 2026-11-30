@@ -52,6 +52,9 @@ const NAV_ROUTE_NAMES = [
   "projectReports",
   "projectSettingsBanner",
   "projectSettingsHosts",
+  // Settings > General > Agent accounts: its tab, and the run dialog's link
+  // when a project has none (#Q4637).
+  "projectSettingsAgentAccounts",
   // Reports' Quality tab (#Q4217): QualityShell.ts.
   "reportsQuality",
   // Apps section + the per-app tab bar — capabilityNav.ts, AppLayout.tsx,

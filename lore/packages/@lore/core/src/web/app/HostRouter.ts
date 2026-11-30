@@ -145,4 +145,18 @@ export class HostRouter {
     lazy: () =>
       import("./components/project/settings/ProjectSettingsHostsPage.tsx"),
   });
+
+  /**
+   * Settings > General > Agent accounts (#Q4637): what the project's jobs
+   * sign an agent CLI in with, beside the hosts they run on.
+   */
+  projectSettingsAgentAccounts = $pageProjectSettings({
+    name: "projectSettingsAgentAccounts",
+    path: "/agent-accounts",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Agent accounts`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsAgentAccountsPage.tsx"),
+  });
 }

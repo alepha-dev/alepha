@@ -48,10 +48,11 @@ const apiCall = async <T>(
 };
 
 /**
- * A machine that says yes to everything: hello, then a `done` ack with exit
- * 0 for every command Lore pushes, so the Agent host's check passes and a
- * run's job is picked up. `ws`, since the handshake carries the secret in a
- * header the WHATWG API cannot set.
+ * A machine that says yes to everything: hello, an inventory whose jobs user
+ * has Claude Code (an Agent host is available once its inventory reports an
+ * agent CLI found, #Q4636), then a `done` ack with exit 0 for every command
+ * Lore pushes, so a run's job is picked up. `ws`, since the handshake
+ * carries the secret in a header the WHATWG API cannot set.
  */
 const playMachine = (baseURL: string, secret: string): WebSocket => {
   const socket = new WebSocket(`${baseURL.replace(/^http/, "ws")}/ws/estates`, {
@@ -65,6 +66,23 @@ const playMachine = (baseURL: string, secret: string): WebSocket => {
         ? Buffer.concat(raw).toString("utf8")
         : Buffer.from(raw).toString("utf8");
     const frame = JSON.parse(text) as { type?: string; id?: string };
+    if (frame.type === "welcome") {
+      socket.send(
+        JSON.stringify({
+          type: "inventory",
+          at: new Date().toISOString(),
+          host: {},
+          apps: [],
+          jobs: {
+            user: "lore-jobs",
+            tools: [
+              { name: "claude", kind: "agent", found: true, version: "2.1.0" },
+            ],
+          },
+        }),
+      );
+      return;
+    }
     if (frame.type !== "command" || !frame.id) return;
     socket.send(
       JSON.stringify({ type: "ack", id: frame.id, status: "running" }),
@@ -254,7 +272,8 @@ test.describe("Settings > Prompts", () => {
           agentHost: true,
         },
       );
-      // Ready once its agent check came back: `listPromptHosts` names it.
+      // Available once its inventory reports an agent CLI found (#Q4636):
+      // `listPromptHosts` names it.
       await expect
         .poll(
           async () =>
@@ -269,11 +288,31 @@ test.describe("Settings > Prompts", () => {
           { timeout: 30_000 },
         )
         .toEqual(["agent-prompts"]);
+      // A run signs its agent in with an account (#Q4636): with none, the
+      // dialog says so and offers no Run (#Q4637). The project's first is
+      // its default, and the dialog opens on it.
+      await apiCall(
+        page,
+        "createAgentAccount",
+        "POST",
+        { projectId: project.id },
+        {
+          name: "team",
+          kind: "subscription",
+          secret: "sk-ant-oat01-e2e-prompts-0000",
+        },
+      );
       await page.goto(`/${project.slug}/settings/prompts`);
       await expect(rowOf("Security check")).toBeVisible({ timeout: 15_000 });
       await act("Security check", "Run");
       const dialog = page.getByTestId("prompt-run-dialog");
       await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByRole("combobox", { name: "Agent account" }),
+      ).toContainText("team", { timeout: 15_000 });
+      await expect(
+        dialog.getByRole("combobox", { name: "Agent host" }),
+      ).toContainText("agent-prompts");
       await dialog.getByTestId("prompt-run-submit").click();
       await expect(dialog).toBeHidden({ timeout: 20_000 });
       // Run stays on the page; the header's jobs button names the job.

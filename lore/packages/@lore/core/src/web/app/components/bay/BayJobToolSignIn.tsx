@@ -19,12 +19,25 @@ export interface BayJobToolSignInProps {
  * account), signed out (with the command that signs it in), or unknown when
  * the tool has no status command. `lore` reads the other way round: signed
  * in is a warning, since a CLI signed in on the jobs user reaches past a job
- * key's pins. git has no sign-in.
+ * key's pins. git, docker, node, bun and playwright-cli have no sign-in. An
+ * agent CLI is never signed in on the host since #E187: each job signs it in
+ * with the project's agent account, which is what the line says.
  */
 const BayJobToolSignIn = (props: BayJobToolSignInProps) => {
   const { tr } = useI18n<I18n, "en">();
   const { tool, user } = props;
-  if (tool.name === "git") return null;
+  if (tool.kind === "agent") {
+    return (
+      <span
+        className="text-muted-foreground"
+        data-testid="bay-job-tool-agent-account"
+      >
+        {tr("hosts.tools.agentAccount")}
+      </span>
+    );
+  }
+  if (["git", "docker", "node", "bun", "playwright-cli"].includes(tool.name))
+    return null;
   if (tool.name === "lore") {
     return tool.signedIn ? (
       <span className="text-danger" data-testid="bay-job-tool-lore-warning">

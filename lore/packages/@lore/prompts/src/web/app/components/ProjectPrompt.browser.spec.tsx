@@ -63,6 +63,13 @@ class FakeLinks extends LinkProvider {
       }),
       listPromptHosts: () => ({ hosts: world.hosts }),
       listPromptArgOptions: () => ({ items: [] }),
+      // The project's defaults (#Q4637).
+      listProjectAgentHosts: () => ({
+        items: [{ slug: "laptop", default: true, agents: [], tools: [] }],
+      }),
+      listAgentAccounts: () => ({
+        items: [{ name: "team", isDefault: true }],
+      }),
       getProjectEventCatalog: () => ({
         items: [
           {
@@ -252,6 +259,38 @@ describe("ProjectPrompt", () => {
     ).toContain("Read-only");
     expect(within(settings).queryByText("Words")).toBeNull();
     expect(within(settings).queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("names the host and the account a run takes on the Settings tab: the stored ones, or the project's defaults (#Q4637)", async ({
+    expect,
+  }) => {
+    world.items = [
+      prompt(),
+      prompt({ name: "pinned", host: "desktop", agentAccount: "ci" }),
+    ];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("prompt-settings-host").textContent).toBe(
+        "Project default (laptop)",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("prompt-settings-account").textContent).toBe(
+        "Project default (team)",
+      ),
+    );
+    cleanup();
+    await alepha?.stop();
+
+    await show("pinned");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    expect(
+      (await screen.findByTestId("prompt-settings-host")).textContent,
+    ).toBe("desktop");
+    expect(screen.getByTestId("prompt-settings-account").textContent).toBe(
+      "ci",
+    );
   });
 
   it("saves the source picked on the Settings tab, with no dialog", async ({

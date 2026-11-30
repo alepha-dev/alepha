@@ -223,12 +223,13 @@ describe("BaySettings", () => {
       },
       BayAgent,
     );
-    expect(screen.getByTestId("bay-job-tool-claude").textContent).toContain(
-      "signed in as ops@example.com",
-    );
-    expect(screen.getByTestId("bay-job-tool-copilot").textContent).toContain(
-      "sign-in unknown",
-    );
+    // An agent CLI signs in with each job's agent account (#E187): no
+    // sign-in state of the host's, whatever an older Bay reported.
+    for (const agent of ["claude", "copilot"]) {
+      const row = screen.getByTestId(`bay-job-tool-${agent}`).textContent;
+      expect(row).toContain("Signs in with each job's agent account");
+      expect(row).not.toContain("signed in as");
+    }
     expect(screen.getByTestId("bay-job-tool-git").textContent).not.toContain(
       "sign",
     );

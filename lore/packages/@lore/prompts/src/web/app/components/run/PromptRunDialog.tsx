@@ -9,17 +9,19 @@ import {
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { AGENT_MODELS, type PromptResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
+import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { z } from "alepha";
-import { useClient, useQuery } from "alepha/react";
+import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { Link, useRouter } from "alepha/react/router";
 import { useEffect } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import type { PromptHostAgent } from "../../../../api/schemas/promptHostAgentSchema.ts";
 import PromptArgSelect from "./PromptArgSelect.tsx";
+import { useAgentRunDefaults } from "./useAgentRunDefaults.ts";
 
 export interface PromptRunDialogProps {
   open: boolean;
@@ -57,12 +59,15 @@ export interface PromptRunDialogProps {
 /**
  * Copy or Run a prompt (#Q4280): one select per arg the page did not give,
  * listing only the items whose status the arg accepts (never free text),
- * and, for a run, the Agent host and, when the host has a signed-in agent
- * CLI with a known list (`AGENT_MODELS`), its model (#Q4504). Empty, a run
- * takes the host's first agent CLI and its default model; a model picked
- * names its agent CLI too. The source is the prompt's. `review-pr` adds
- * its fix and trust options. Shared with the pinned button and the
- * spotlight (#Q4284).
+ * and, for a run, the Agent host, the agent account and, when the agent
+ * has a known list (`AGENT_MODELS`), its model (#Q4504). The host and the
+ * account open on the project's defaults (#Q4637), or the prompt's own
+ * when it stores one; the account is sent by name. With no agent account
+ * in the project, a run cannot sign in: the dialog says so, links to
+ * Settings > Agent accounts and offers no Run. Empty, the model is the
+ * agent's default. The source is the prompt's. `review-pr` adds its fix
+ * and trust options. Shared with the pinned button and the spotlight
+ * (#Q4284).
  *
  * A member arg starts on the signed-in member (#Q4294), which is what the
  * server takes for a member left out, so the default is visible and one
@@ -74,8 +79,21 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   const api = useClient<PromptController>();
   const me = useAuth().user?.id;
   const missing = props.prompt.args.filter((arg) => !props.given?.[arg.name]);
+  // A page name another router declares: Settings is core's.
+  const router = useRouter<any>();
+  const [project] = useStore(currentProjectAtom);
+  const defaults = useAgentRunDefaults(
+    props.projectId,
+    props.open && props.mode === "run",
+  );
+  // Only once the list is read: unreadable, the server takes the default.
+  const noAccount =
+    props.mode === "run" && defaults.accounts !== undefined
+      ? defaults.accounts.length === 0
+      : false;
   const shape: Record<string, z.ZType> = {
     host: z.text({ maxLength: 64 }).optional(),
+    agentAccount: z.text({ maxLength: 64 }).optional(),
     model: z.text({ maxLength: 120 }).optional(),
     fix: z.boolean().optional(),
     trust: z.boolean().optional(),
@@ -111,6 +129,11 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
           values.host
             ? { host: values.host }
             : {}),
+          ...(props.mode === "run" &&
+          typeof values.agentAccount === "string" &&
+          values.agentAccount
+            ? { agentAccount: values.agentAccount }
+            : {}),
           ...(model ? { model } : {}),
           ...(values.fix ? { fix: true } : {}),
           ...(values.trust ? { trust: true } : {}),
@@ -121,6 +144,29 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   );
   const input = form.input as Record<string, never>;
   const values = useFormValues(form) as Record<string, unknown>;
+
+  // The host and the account open on what the prompt stores, else on the
+  // project's defaults, once they are read; a field already picked stays.
+  const startHost =
+    [props.prompt.host, defaults.defaultHost].find(
+      (host) => host && props.hosts?.includes(host),
+    ) ?? props.hosts?.[0];
+  const startAccount =
+    [props.prompt.agentAccount, defaults.defaultAccount].find(
+      (name) => name && defaults.accounts?.some((it) => it.name === name),
+    ) ?? defaults.accounts?.[0]?.name;
+  // `keepDirty` keeps a field the reader picked meanwhile.
+  useEffect(() => {
+    if (props.mode !== "run") return;
+    const current = form.currentValues as Record<string, unknown>;
+    if (current.host === startHost && current.agentAccount === startAccount) {
+      return;
+    }
+    form.setInitialValues(
+      { ...current, host: startHost, agentAccount: startAccount } as never,
+      { keepDirty: true },
+    );
+  }, [form, startHost, startAccount]);
   // The models of the agent the project's default account runs on the
   // chosen host (#Q4504, #Q4636).
   const chosenHost =
@@ -224,6 +270,38 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
               disabled={props.busy}
             />
           )}
+          {props.mode === "run" && (defaults.accounts?.length ?? 0) > 0 && (
+            <Control
+              input={input.agentAccount}
+              label={tr("prompts.run.account")}
+              select
+              items={(defaults.accounts ?? []).map((account) => ({
+                value: account.name,
+                label: account.name,
+              }))}
+              disabled={props.busy}
+              inputProps={{ "data-testid": "prompt-run-account" }}
+            />
+          )}
+          {noAccount && (
+            <p
+              className="text-muted-foreground text-sm"
+              data-testid="prompt-run-no-account"
+            >
+              {tr("prompts.run.noAccount")}{" "}
+              {project?.slug && (
+                <Link
+                  href={router.path("projectSettingsAgentAccounts", {
+                    params: { projectSlug: project.slug },
+                  })}
+                  className="text-foreground underline underline-offset-2"
+                  onClick={() => props.onOpenChange(false)}
+                >
+                  {tr("prompts.run.noAccount.link")}
+                </Link>
+              )}
+            </p>
+          )}
           {props.mode === "run" && models.length > 0 && (
             <Control
               input={input.model}
@@ -267,6 +345,7 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
               // (#Q4505): starting a job takes seconds, and a still button
               // read as broken.
               loading={props.busy}
+              disabled={noAccount}
               data-testid="prompt-run-submit"
             >
               {props.mode === "run" ? tr("prompts.run") : tr("prompts.copy")}

@@ -58,6 +58,23 @@ class FakeLinks extends LinkProvider {
       listPrompts: () => ({ items: [WORK_EPIC], pages: [] }),
       listPromptHosts: () => ({ hosts: FakeLinks.hosts, agents: [] }),
       runPrompt: () => FakeLinks.run,
+      // The project's default agent account (#Q4637): with none, the
+      // dialog offers no Run.
+      listAgentAccounts: () => ({
+        items: [
+          {
+            id: "00000000-0000-4000-8000-0000000000a1",
+            name: "team",
+            agent: "claude",
+            kind: "subscription",
+            hint: "abcd",
+            createdAt: "2026-11-01T10:00:00.000Z",
+            home: { id: 1, title: "Acme" },
+            isHome: true,
+            isDefault: true,
+          },
+        ],
+      }),
     };
     return new Proxy(
       {},

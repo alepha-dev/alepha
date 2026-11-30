@@ -7,7 +7,7 @@ import {
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Flag, Link2, Plus, Server, Unlink } from "lucide-react";
+import { Flag, Link2, Plus, Server, Star, Unlink } from "lucide-react";
 import { useState } from "react";
 
 import type {
@@ -46,8 +46,10 @@ import ProjectSettingsHostStatusCell from "./ProjectSettingsHostStatusCell.tsx";
  * server-side; the button is disabled here for a rank without it, with a
  * tooltip, a UX hint rather than a second authorization boundary.
  *
- * An Agent host (#Q3985) carries an `agent` pill in Capabilities. There is
- * no default one since #Q4223: a run names its host.
+ * An Agent host (#Q3985) carries an `agent` pill in Capabilities. The
+ * project's default one (#Q4636), the host a run that names none takes,
+ * carries a Default badge beside it, and "Set as default" makes another
+ * Agent host the default (`host:lend`, #Q4637).
  *
  * Detaching is offered to a rank with `host:lend` and to the host's own
  * owner, because both are legitimate: one gives up a capability, the other
@@ -74,7 +76,7 @@ const ProjectSettingsHostsPage = () => {
 
   // Local state seeded by the read, because attaching and detaching patch
   // the list in place. A failed read is toasted by the root listener.
-  useQuery(
+  const lentRead = useQuery(
     {
       enabled: project !== undefined,
       handler: () =>
@@ -164,14 +166,41 @@ const ProjectSettingsHostsPage = () => {
     [api, project, dialog, toaster, tr],
   );
 
+  const setDefaultAction = useAction<[host: LentHostResource], void>(
+    {
+      handler: async (_ctx, host) => {
+        if (!project) return;
+        await api.setDefaultAgentHost({
+          params: { projectId: project.id, hostId: host.id },
+        });
+        // The default is derived server-side: read the list again rather
+        // than guess which row lost it.
+        await lentRead.refetch();
+        toaster.success(tr("hosts.toast.default", { args: [host.slug] }));
+      },
+    },
+    [api, project, lentRead, toaster, tr],
+  );
+
   if (!project) return null;
 
-  const busy = lendAction.loading || detachAction.loading;
+  const busy =
+    lendAction.loading || detachAction.loading || setDefaultAction.loading;
 
   const rowActions = (
     row: ProjectHostTableRow,
   ): RowActionEntry<ProjectHostTableRow>[] => {
     const actions: RowActionEntry<ProjectHostTableRow>[] = [];
+    // An Agent host this project may run on, not the default yet.
+    if (canLend && row.loan?.agentHost && !row.loan.defaultAgentHost) {
+      const loan = row.loan;
+      actions.push({
+        icon: Star,
+        label: tr("hosts.action.setDefault"),
+        disabled: () => busy,
+        onClick: () => void setDefaultAction.run(loan),
+      });
+    }
     if (row.origin === "home" && !row.loan && canLend && row.owned) {
       const owned = row.owned;
       actions.push({
@@ -339,6 +368,14 @@ const ProjectSettingsHostsPage = () => {
                       // The Agent role (#Q4065).
                       agent={row.loan?.agentHost ? "available" : undefined}
                     />
+                    {row.loan?.defaultAgentHost && (
+                      <Badge
+                        variant="secondary"
+                        data-testid="host-default-agent"
+                      >
+                        {tr("hosts.default")}
+                      </Badge>
+                    )}
                     {row.origin === "home" && !row.loan && (
                       <span className="text-muted-foreground text-xs">
                         {tr("hosts.home.notLentHere")}

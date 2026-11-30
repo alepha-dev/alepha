@@ -13,8 +13,8 @@ import {
  * Hosts with Ship off (#E166, #Q4058): a project with Plan and Remember only
  * finds Hosts under Settings > General, is offered both kinds, adds a Bay
  * host that connects and reports its stats, reads it offline once it
- * leaves, names it its default Agent host, opens the job that check
- * started, and finds and cancels it on the console's Jobs tab (#Q4524). The offline ALERT waits five minutes of grace, so its proof is
+ * leaves, makes it an Agent host, runs a prompt on it, opens that job, and
+ * finds and cancels it on the console's Jobs tab (#Q4524). The offline ALERT waits five minutes of grace, so its proof is
  * `packages/@lore/core/test/host-monitor.spec.ts`, core alone.
  */
 const apiCall = async <T>(
@@ -87,6 +87,50 @@ const reportStats = (baseURL: string, secret: string): Promise<void> =>
     });
   });
 
+/**
+ * A fake Agent host that stays: hello, an inventory whose jobs user has
+ * Claude Code (what makes an Agent host available since #Q4636, with no
+ * check job), and a `running` ack for every command, so a job it is handed
+ * stays running until the test closes the socket.
+ */
+const holdAgentMachine = (baseURL: string, secret: string): WebSocket => {
+  const socket = new WebSocket(`${baseURL.replace(/^http/, "ws")}/ws/estates`, {
+    headers: { authorization: `Bearer ${secret}` },
+  });
+  socket.on("open", () => socket.send(JSON.stringify({ type: "hello" })));
+  socket.on("message", (raw) => {
+    const text = Buffer.isBuffer(raw)
+      ? raw.toString("utf8")
+      : Array.isArray(raw)
+        ? Buffer.concat(raw).toString("utf8")
+        : Buffer.from(raw as ArrayBuffer).toString("utf8");
+    const frame = JSON.parse(text) as { type?: string; id?: string };
+    if (frame.type === "welcome") {
+      socket.send(
+        JSON.stringify({
+          type: "inventory",
+          at: new Date().toISOString(),
+          host: {},
+          apps: [],
+          jobs: {
+            user: "lore-jobs",
+            tools: [
+              { name: "claude", kind: "agent", found: true, version: "2.1.0" },
+            ],
+          },
+        }),
+      );
+      return;
+    }
+    if (frame.type === "command" && frame.id) {
+      socket.send(
+        JSON.stringify({ type: "ack", id: frame.id, status: "running" }),
+      );
+    }
+  });
+  return socket;
+};
+
 test.describe("Hosts with Ship off", () => {
   test("a Plan and Remember project adds, connects, monitors and runs agent jobs on a host", async ({
     page,
@@ -145,7 +189,8 @@ test.describe("Hosts with Ship off", () => {
     await expect(tabs.getByText("Processes")).toHaveCount(0);
     await expect(tabs.getByText("Jobs", { exact: true })).toBeVisible();
 
-    // An Agent host (no default since #Q4223): its check is a job.
+    // An Agent host: available once its inventory reports Claude Code
+    // found, with no check job since #Q4636. A prompt run on it is the job.
     await apiCall(
       page,
       "updateHost",
@@ -154,13 +199,49 @@ test.describe("Hosts with Ship off", () => {
       { jobsAllowed: true },
     );
     await apiCall(page, "updateHost", "PATCH", { hostId }, { agentHost: true });
+    const machine = holdAgentMachine(baseURL ?? "", secret);
+    await expect
+      .poll(
+        async () =>
+          (
+            await apiCall<{ hosts: string[] }>(page, "listPromptHosts", "GET", {
+              projectId: project.id,
+            })
+          ).hosts,
+        { timeout: 30_000 },
+      )
+      .toEqual(["vps-ship-off"]);
+    const run = await apiCall<{ jobId?: string }>(
+      page,
+      "runPrompt",
+      "POST",
+      { projectId: project.id, name: "weekly-status" },
+      { host: "vps-ship-off" },
+    );
+    expect(run.jobId).toBeTruthy();
     const jobs = await apiCall<{ items: Array<{ id: string }> }>(
       page,
       "listProjectJobs",
       "GET",
       { projectId: project.id },
     );
-    expect(jobs.items.length).toBeGreaterThan(0);
+    expect(jobs.items.map((it) => it.id)).toContain(run.jobId);
+    // Handed to the machine, which said running; then it leaves.
+    await expect
+      .poll(
+        async () =>
+          (
+            await apiCall<{ items: Array<{ id: string; status: string }> }>(
+              page,
+              "listProjectJobs",
+              "GET",
+              { projectId: project.id },
+            )
+          ).items.find((it) => it.id === run.jobId)?.status,
+        { timeout: 20_000 },
+      )
+      .toBe("running");
+    machine.close();
 
     // The job page answers, not a 404.
     const response = await page.goto(
