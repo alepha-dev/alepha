@@ -165,3 +165,37 @@ export const personaCommentAddResultSchema = z.object({
   id: z.integer(),
   createdAt: z.datetime(),
 });
+
+export const personaSigninUrlParamsSchema = projectParamsSchema.extend({
+  number: numberSchema,
+  app: z
+    .string()
+    .max(120)
+    .optional()
+    .describe(
+      "The app copy to sign in on: its app name. Omit for the persona's own copy (environmentApp).",
+    ),
+  env: z
+    .string()
+    .max(120)
+    .optional()
+    .describe(
+      "The copy's environment. Omit for the persona's own (environmentEnv).",
+    ),
+  redirect: z
+    .string()
+    .max(2048)
+    .optional()
+    .describe("An in-app path to land on once signed in: `/orders`."),
+});
+
+export const personaSigninUrlResultSchema = z.object({
+  url: z
+    .string()
+    .describe(
+      "Open it in the browser at once: it signs the persona in and lands on the copy. Valid about 60 seconds, once. Never paste it anywhere else.",
+    ),
+  expiresAt: z.datetime(),
+  app: z.string(),
+  env: z.string(),
+});

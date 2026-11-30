@@ -92,6 +92,9 @@ const NOT_MOVED: Record<string, string> = {
   // A workflow started from the source (#Q4366): a dispatch of the source's
   // repository, read with its runs, which the target does not hold.
   workflow_dispatches: "the source repository's workflow dispatches",
+  // A persona sign-in ticket's record (#Q4599), dead within a minute: what
+  // was minted in the source, kept there as its activity is.
+  persona_tickets: "the source's sign-in tickets, as they were minted",
 };
 // The audit trail is not here because it has no `project_id`: `audits` is
 // scoped by `scope_type` / `scope_id`, and its rows stay with the source on

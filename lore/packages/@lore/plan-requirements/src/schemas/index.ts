@@ -8,6 +8,7 @@
  * @module
  */
 export { personas } from "../api/entities/personas.ts";
+export { personaTickets } from "../api/entities/personaTickets.ts";
 export {
   type PersonaKind,
   personaKindSchema,

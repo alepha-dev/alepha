@@ -44,14 +44,20 @@ export const personaChangesSchema = z.object({
 
 /**
  * Where "Open as" leads (#E153): the persona's app copy URL, or why there
- * is none. Lore signs no one in: the demo account and seed are shown to
- * copy.
+ * is none, and whether it opens signed in as the persona (#Q4599).
  */
 export const personaAppCopySchema = z.object({
   state: z.enum(["none", "ship_off", "missing", "production", "ready"]),
   app: z.string().optional(),
   env: z.string().optional(),
   url: z.string().optional(),
+  /**
+   * Whether Open as signs the persona in (#Q4599): the copy's persona mode
+   * is on, shipped, and confirmed on production. Otherwise it opens the bare
+   * address, and `reason` says why it cannot sign in.
+   */
+  signIn: z.boolean().optional(),
+  reason: z.string().optional(),
 });
 
 /**

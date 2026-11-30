@@ -5,7 +5,7 @@ import {
 } from "@lore/core/api";
 import { epics, quests, releases } from "@lore/plan/schemas";
 import { appInstances } from "@lore/ship/schemas";
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 
@@ -27,6 +27,7 @@ import type {
   PersonaShowcase,
   ShowcaseItem,
 } from "../schemas/personaInsightSchemas.ts";
+import { PersonaTicketService } from "./PersonaTicketService.ts";
 import { RequirementsBuckets } from "./RequirementsBuckets.ts";
 import { UseCaseService } from "./UseCaseService.ts";
 
@@ -37,6 +38,7 @@ import { UseCaseService } from "./UseCaseService.ts";
  * every release. All computed on read; nothing here is stored.
  */
 export class PersonaInsightService {
+  protected readonly alepha = $inject(Alepha);
   protected readonly actors = $repository(useCaseActors);
   protected readonly useCases = $repository(useCases);
   protected readonly runs = $repository(useCaseRuns);
@@ -223,7 +225,19 @@ export class PersonaInsightService {
     if (!app || !env) return { state: "none", app, env };
     const capabilities = await this.security.capabilitiesOf(persona.projectId);
     if (!capabilities.ship) return { state: "ship_off", app, env };
-    if (env === "production") return { state: "production", app, env };
+    // Signing in is the rule now (#Q4599): a copy whose persona mode is on,
+    // shipped and, on production, confirmed, is opened signed in, through a
+    // ticket minted on the click.
+    const ready = await this.alepha
+      .inject(PersonaTicketService)
+      .readiness(persona.projectId, app, env);
+    if (ready.ready) {
+      return { state: "ready", app, env, url: ready.copy.url, signIn: true };
+    }
+    // Production without a confirmed mode stays closed, as it always was.
+    if (env === "production") {
+      return { state: "production", app, env, reason: ready.message };
+    }
     const [copy] = await this.copies.findMany({
       where: {
         projectId: { eq: persona.projectId },
@@ -234,7 +248,14 @@ export class PersonaInsightService {
       limit: 1,
     });
     if (!copy?.url) return { state: "missing", app, env };
-    return { state: "ready", app, env, url: copy.url };
+    return {
+      state: "ready",
+      app,
+      env,
+      url: copy.url,
+      signIn: false,
+      reason: ready.message,
+    };
   }
 
   /**

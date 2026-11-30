@@ -13,6 +13,8 @@ import {
   personaGetResultSchema,
   personaListParamsSchema,
   personaListResultSchema,
+  personaSigninUrlParamsSchema,
+  personaSigninUrlResultSchema,
   personaUpdateParamsSchema,
   personaWriteResultSchema,
 } from "../schemas/personaSchemas.ts";
@@ -126,6 +128,31 @@ export class PersonaTools {
       return await this.personas.updatePersona({
         params: { id: persona.id },
         body,
+      });
+    },
+  });
+
+  persona_signin_url = $tool({
+    description:
+      "A URL that signs a persona in on its app copy, with no password: call it the moment you open the browser, then open the URL with playwright-cli. Valid about 60 seconds, once, so never put it in a message or a prompt, and ask for a new one each time. Refused, saying why, when the copy's persona sign-in is off, when it has not been deployed since it was turned on, or on an unconfirmed production copy. Works on a protected copy too: the ticket passes its gate. Needs `persona:signin`.",
+    title: "Sign in as a persona",
+    annotations: { readOnlyHint: false, idempotentHint: false },
+    schema: {
+      params: personaSigninUrlParamsSchema,
+      result: personaSigninUrlResultSchema,
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projectId(
+        params.project,
+        params.project_name,
+      );
+      return await this.personas.signInAsPersona({
+        params: { projectId, number: params.number },
+        body: {
+          ...(params.app ? { app: params.app } : {}),
+          ...(params.env ? { env: params.env } : {}),
+          ...(params.redirect ? { redirect: params.redirect } : {}),
+        },
       });
     },
   });

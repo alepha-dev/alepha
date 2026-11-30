@@ -109,6 +109,9 @@ export class LorePermissions {
     // Plan's Requirements (#E153): every member writes personas (answer 75).
     "persona:read",
     "persona:write",
+    // Sign in as a persona on a copy whose mode allows it (#Q4599): Verify
+    // runs are member work; the owner's gate is the copy's mode.
+    "persona:signin",
     "usecase:read",
     "usecase:write",
     "requirement:read",
@@ -613,6 +616,11 @@ export class LorePermissions {
     group: "persona",
     name: "write",
     label: "permission.persona.write",
+  });
+  personaSignin = $permission({
+    group: "persona",
+    name: "signin",
+    label: "permission.persona.signin",
   });
 
   usecaseRead = $permission({

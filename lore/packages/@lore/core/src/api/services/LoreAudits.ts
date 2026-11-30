@@ -258,8 +258,8 @@ export class LoreAudits {
    */
   readonly persona = $audit({
     type: "persona",
-    description: "Persona lifecycle",
-    actions: ["create", "update", "delete", "comment"],
+    description: "Persona lifecycle, and sign-in tickets minted (#Q4599)",
+    actions: ["create", "update", "delete", "comment", "signin"],
     coalesce: { actions: ["update"], window: "5m" },
   });
 

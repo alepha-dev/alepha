@@ -1,0 +1,347 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a5d83864-54ab-4927-b85f-097c0ec665cc",
+  "prevIds": ["37a2c2be-02fd-4990-b041-a123126cf2f4"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "persona_tickets"],
+      "writes": [
+        "s|tbl|public.persona_tickets",
+        "n|tbl|public.persona_tickets",
+        "e|tbl|public.persona_tickets",
+        "n|rel|public.persona_tickets",
+        "n|type|public.persona_tickets",
+        "n|rel|public.persona_tickets_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "persona_tickets",
+        "persona_tickets_project_id_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.persona_tickets_project_id_created_at_idx",
+        "n|idx|public.persona_tickets_project_id_created_at_idx",
+        "e|idx|public.persona_tickets_project_id_created_at_idx",
+        "n|rel|public.persona_tickets_project_id_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.persona_tickets",
+        "n|sch|public",
+        "n|col|public.persona_tickets.project_id",
+        "n|col|public.persona_tickets.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "persona_tickets",
+        "persona_tickets_persona_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.persona_tickets_persona_id_idx",
+        "n|idx|public.persona_tickets_persona_id_idx",
+        "e|idx|public.persona_tickets_persona_id_idx",
+        "n|rel|public.persona_tickets_persona_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.persona_tickets",
+        "n|sch|public",
+        "n|col|public.persona_tickets.persona_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "persona_tickets",
+        "persona_tickets_jti_idx"
+      ],
+      "writes": [
+        "s|idx|public.persona_tickets_jti_idx",
+        "n|idx|public.persona_tickets_jti_idx",
+        "e|idx|public.persona_tickets_jti_idx",
+        "n|rel|public.persona_tickets_jti_idx"
+      ],
+      "reads": [
+        "n|tbl|public.persona_tickets",
+        "n|sch|public",
+        "n|col|public.persona_tickets.jti"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "persona_tickets"],
+      "writes": [
+        "s|fk|public.persona_tickets.persona_tickets_project_id_projects_id_fkey",
+        "n|fk|public.persona_tickets.persona_tickets_project_id_projects_id_fkey",
+        "e|fk|public.persona_tickets.persona_tickets_project_id_projects_id_fkey",
+        "n|con|public.persona_tickets.persona_tickets_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.persona_tickets",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.persona_tickets.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "persona_tickets",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "persona_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "instance_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "caller_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "jti",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "persona_tickets_project_id_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "persona_tickets_persona_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "persona_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "persona_tickets_jti_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "jti",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "persona_tickets_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_tickets",
+        "name": "persona_tickets_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

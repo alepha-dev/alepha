@@ -54,6 +54,7 @@ export class DefaultRankService {
   public static readonly ADMIN_LATE_PERMISSIONS = [
     "persona:read",
     "persona:write",
+    "persona:signin",
     "usecase:read",
     "usecase:write",
     "usecase:validate",
