@@ -35,7 +35,7 @@ import {
   type BlogTerminalLine,
   blogHeadingId,
 } from "./blogData.ts";
-import BlogSprout from "./BlogSprout.tsx";
+import { BlogSproutFigure } from "./BlogSprout.tsx";
 import { BlogChart } from "./BlogVisuals.tsx";
 
 /**
@@ -683,12 +683,15 @@ export const BlogBlockView = (props: { block: BlogBlock }) => {
     case "code":
       return <BlogCode file={block.file} code={block.code} />;
     case "image":
-      return (
+      return block.sprout ? (
+        <BlogSproutFigure
+          src={block.src}
+          alt={block.alt}
+          sprout={block.sprout}
+        />
+      ) : (
         <figure className="eco-blog-image">
           <img src={block.src} alt={block.alt} width={960} height={600} />
-          {block.sprout ? (
-            <BlogSprout x={block.sprout.x} y={block.sprout.y} />
-          ) : null}
         </figure>
       );
     case "shot":
