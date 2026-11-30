@@ -35,7 +35,7 @@ Acceptance criteria:
 
 1. Work in a git worktree of your own, on a new branch.
 2. Write one test per acceptance criterion, each tagged \`@U{{number}}\` and naming its key (\`C2\`) in its title, so the Lore Playwright reporter (\`@alepha/lore/playwright\`) records the run from CI.
-3. Use the persona's demo account ({{demoAccount}}) through the app's own seed; never commit a password.
+3. Sign in as {{persona}} with the \`loginAs\` fixture of \`@alepha/lore/playwright/fixtures\`: \`await loginAs()\` signs a test tagged \`@U{{number}}\` in as the use case's first actor, \`await loginAs("A2")\` as another persona, through a sign-in URL Lore mints (\`LORE_API_KEY\`, an ordinary API key). Never an account the test creates, never a committed password.
 4. Push, open a pull request, wait for CI, and record the spec's path and tag on the use case with \`usecase_update\` (automatedTestPath, automatedTestTag).`;
 
   public static readonly personaExplore = `Explore the app as the persona {{reference}}, "{{title}}", of the Lore project {{project}} ({{url}}): {{persona}}.

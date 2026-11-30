@@ -129,6 +129,21 @@ export default defineConfig([
       dts: { neverBundle: [zod, /^@playwright\//] },
     },
   },
+  // The `loginAs` fixture (#Q4602): its own entry, since it imports
+  // `@playwright/test` at run time where the reporter needs its types alone.
+  {
+    entry: "src/playwright/fixtures/index.ts",
+    format: ["esm"],
+    platform: "node",
+    sourcemap: true,
+    fixedExtension: false,
+    outDir: "dist/playwright/fixtures",
+    dts: true,
+    deps: {
+      neverBundle: [zod, /^@playwright\//],
+      dts: { neverBundle: [zod, /^@playwright\//] },
+    },
+  },
   // The `lore` binary. `dts: false` is load-bearing rather than an
   // optimisation: a bin has no consumers, so its types are dead weight, and
   // emitting them hands `scripts/check-dts.ts` a new `.d.ts` to walk for the

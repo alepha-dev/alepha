@@ -65,6 +65,11 @@
       "import": "./src/playwright/index.ts",
       "default": "./src/playwright/index.ts"
     },
+    "./playwright/fixtures": {
+      "types": "./src/playwright/fixtures/index.ts",
+      "import": "./src/playwright/fixtures/index.ts",
+      "default": "./src/playwright/fixtures/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -109,6 +114,11 @@
         "types": "./dist/playwright/index.d.ts",
         "import": "./dist/playwright/index.js",
         "default": "./dist/playwright/index.js"
+      },
+      "./playwright/fixtures": {
+        "types": "./dist/playwright/fixtures/index.d.ts",
+        "import": "./dist/playwright/fixtures/index.js",
+        "default": "./dist/playwright/fixtures/index.js"
       },
       "./package.json": "./package.json"
     }
