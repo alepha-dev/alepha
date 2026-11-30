@@ -287,6 +287,21 @@ export { hostEvents } from "../api/entities/hostEvents.ts";
 export type { HostEvent } from "../api/entities/hostEvents.ts";
 export { hostInventories } from "../api/entities/hostInventories.ts";
 export { hostProjects } from "../api/entities/hostProjects.ts";
+export {
+  agentAccounts,
+  AGENT_ACCOUNT_AGENTS,
+  AGENT_ACCOUNT_KINDS,
+  type AgentAccount,
+  type AgentAccountAgent,
+  type AgentAccountKind,
+} from "../api/entities/agentAccounts.ts";
+export { agentAccountProjects } from "../api/entities/agentAccountProjects.ts";
+export {
+  agentAccountResourceSchema,
+  type AgentAccountResource,
+  createAgentAccountBodySchema,
+  type CreateAgentAccountBody,
+} from "../api/schemas/agentAccountResourceSchema.ts";
 export { hosts, HOST_TYPES } from "../api/entities/hosts.ts";
 export type { Host, HostType } from "../api/entities/hosts.ts";
 export type { HostInventoryStack } from "../api/schemas/hostInventoryStackSchema.ts";

@@ -120,6 +120,9 @@ describe.skipIf(onPostgres)("Project events", () => {
     expect(catalog.map((event) => event.name).sort()).toEqual([
       "agent.job.failed",
       "agent.job.succeeded",
+      "agent_account.created",
+      "agent_account.deleted",
+      "agent_account.revoked",
       "coverage.dropped",
       "deploy.failed",
       "deploy.succeeded",
@@ -162,7 +165,7 @@ describe.skipIf(onPostgres)("Project events", () => {
       "workflow_run.failed",
     ]);
     for (const event of catalog) {
-      expect(event.permission).toMatch(/^[a-z]+:read$/);
+      expect(event.permission).toMatch(/^[a-z_]+:read$/);
       expect(event.label).not.toBe("");
     }
     expect(

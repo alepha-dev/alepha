@@ -80,6 +80,9 @@ export class LoreOAuthScopes {
     "artifact",
     "deploy",
     "host",
+    // Agent accounts (#Q4635): listed and managed from the CLI and the MCP,
+    // never a secret through either.
+    "agent_account",
     // Prompts (#E174): set up from the member's own coding agent, through
     // the CLI and the MCP first.
     "prompt",

@@ -5199,6 +5199,11 @@ export default {
   "permission.host.delete":
     "Delete a host of the project, or move it to another",
   "permission.group.prompt": "Prompts",
+  "permission.group.agent_account": "Agent accounts",
+  "permission.agent_account.read":
+    "See the agent accounts the project's jobs sign in with",
+  "permission.agent_account.manage":
+    "Add, lend, revoke and delete agent accounts",
   "permission.prompt.manage":
     "Create, change and delete the project's prompts, their triggers and where they are pinned",
   "permission.group.feedback": "Feedback",

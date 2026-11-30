@@ -33,6 +33,7 @@ import { HostJobController } from "./controllers/HostJobController.ts";
 import { HostSocketController } from "./controllers/HostSocketController.ts";
 import { InvitationController } from "./controllers/InvitationController.ts";
 import { NotificationPreferenceController } from "./controllers/NotificationPreferenceController.ts";
+import { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
 import { ProjectAnalyticsController } from "./controllers/ProjectAnalyticsController.ts";
 import { ProjectCapabilityController } from "./controllers/ProjectCapabilityController.ts";
 import { ProjectChannelController } from "./controllers/ProjectChannelController.ts";
@@ -86,6 +87,8 @@ import { LoreRankBounds } from "./security/LoreRankBounds.ts";
 import { ProjectRankPresets } from "./security/ProjectRankPresets.ts";
 import { ActivityChannel } from "./services/ActivityChannel.ts";
 import { ActivityFeedMetric } from "./services/ActivityFeedMetric.ts";
+import { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
+import { AgentAccountService } from "./services/AgentAccountService.ts";
 import { AgentJobs } from "./services/AgentJobs.ts";
 import { AgentJobSteps } from "./services/AgentJobSteps.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
@@ -252,6 +255,8 @@ export const LoreCoreApi = $module({
     BayReleaseTarget,
     // The host project events (#Q4115): Core, so they exist with Ship off.
     HostProjectEvents,
+    // The agent account project events (#Q4635).
+    AgentAccountProjectEvents,
     // A host's machine secret, minted and verified (#E166). Deliberately not
     // `SigilTokenService` with a different table, see its doc: the two
     // credentials are one grep apart and mean different things.
@@ -396,6 +401,10 @@ export const LoreCoreApi = $module({
     // pulls. Ship keeps the deploy pulls (`HostPullController`).
     HostController,
     ProjectHostController,
+    // Agent accounts (#Q4635, epic #E187): what a project's jobs sign an
+    // agent CLI in with, sealed, lent like hosts.
+    ProjectAgentAccountController,
+    AgentAccountService,
     AdminHostController,
     HostEnrolController,
     HostSocketController,
@@ -933,6 +942,9 @@ export type { HostResource } from "./controllers/HostController.ts";
 export { HostEnrolController } from "./controllers/HostEnrolController.ts";
 export { HostSocketController } from "./controllers/HostSocketController.ts";
 export { ProjectHostController } from "./controllers/ProjectHostController.ts";
+export { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
+export { AgentAccountService } from "./services/AgentAccountService.ts";
+export { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
 export type { LentHostResource } from "./controllers/ProjectHostController.ts";
 export { WebSocketHostCommandTransport } from "./services/WebSocketHostCommandTransport.ts";
 export { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
