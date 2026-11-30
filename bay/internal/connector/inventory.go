@@ -71,6 +71,10 @@ type InventoryJobs struct {
 	// everything it sends back. Lore sends `agentAccount` only to a bay that
 	// says so; an older one refuses the field and uses the host's sign-in.
 	AgentAccounts bool `json:"agentAccounts,omitempty"`
+	// GitRemotes is true on a bay that prepares a job's source from any git
+	// remote with the jobs user's own credentials (#Q4644), not GitHub alone.
+	// Lore sends a non-GitHub repository only to a bay that says so.
+	GitRemotes bool `json:"gitRemotes,omitempty"`
 }
 
 /*

@@ -87,6 +87,12 @@ export const hostInventoryJobsSchema = z.object({
    * refuses the field and runs the agent on the host's own sign-in.
    */
   agentAccounts: z.boolean().optional(),
+  /**
+   * The machine prepares a job's source from any git remote with its jobs
+   * user's own credentials (#Q4644): Lore sends a repository that is not on
+   * GitHub only to a host that says so.
+   */
+  gitRemotes: z.boolean().optional(),
 });
 
 export type HostInventoryJobs = Infer<typeof hostInventoryJobsSchema>;

@@ -161,7 +161,7 @@ describe("the agent job", () => {
     });
     // Lore's preamble above the caller's words (#Q4248).
     expect(job.input.prompt).toMatch(
-      /^## Where things are\n[\s\S]*names no GitHub repository[\s\S]*\n\nTriage feedback 4\.$/,
+      /^## Where things are\n[\s\S]*names no repository[\s\S]*\n\nTriage feedback 4\.$/,
     );
     // Every job is told it may use a browser, whatever its prompt (#Q4429).
     expect(job.input.prompt).toContain(
@@ -528,25 +528,20 @@ describe("the agent job", () => {
       expect(none.input.source).toEqual({ mode: "none" });
     });
 
-    it("refuses a read or write without a GitHub repository, or on a Bay that predates sources, before queueing", async ({
+    it("refuses a read or write without a repository, or on a Bay that predates sources, before queueing", async ({
       expect,
     }) => {
       await makeAgentHost(w);
       const before = (await w.repos.jobs.findMany({})).length;
       await expect(triage(w, { source: { mode: "read" } })).rejects.toThrow(
-        "needs the project's repository on GitHub",
+        "needs the project's repository: set its Repository URL to a git remote",
       );
-      await withRepository("https://gitlab.com/acme/web");
-      await expect(triage(w, { source: { mode: "write" } })).rejects.toThrow(
-        "needs the project's repository on GitHub",
-      );
-      // A default on a project off GitHub works from Lore, as before.
-      expect((await triage(w)).input.source).toEqual({ mode: "none" });
       await withRepository();
       await expect(triage(w)).rejects.toThrow(
         'Host "agent-1" runs a Bay that does not prepare job sources: upgrade Bay on agent-1',
       );
-      // Its jobs user's gh signed out (#Q4256): the mirror could not fetch.
+      // Its jobs user's gh signed out (#Q4256), on a Bay whose mirror
+      // fetches through gh: the job could not fetch.
       await w.repos.hosts.updateById(w.host.id, {
         jobsSources: true,
         jobsUser: "bay-agent",
@@ -562,7 +557,38 @@ describe("the agent job", () => {
       expect(
         (await triage(w, { source: { mode: "none" } })).input.source,
       ).toEqual({ mode: "none" });
+      // A Bay that clones any remote uses the host's own git credentials
+      // (#Q4644): gh is not asked about.
+      await w.repos.hosts.updateById(w.host.id, { jobsGitRemotes: true });
+      expect((await triage(w)).input.source).toEqual({ mode: "read" });
       expect((await w.repos.jobs.findMany({})).length).toBe(before + 2);
+    });
+
+    it("runs a job on any git remote only on a Bay that clones one, with no GitHub token (#Q4644)", async ({
+      expect,
+    }) => {
+      await makeAgentHost(w);
+      await withSources();
+      await withRepository("git@git.example.com:acme/web.git");
+      await expect(triage(w)).rejects.toThrow(
+        'Host "agent-1" runs a Bay that clones GitHub repositories only: upgrade Bay on agent-1 for git@git.example.com:acme/web.git',
+      );
+      await w.repos.hosts.updateById(w.host.id, {
+        jobsGitRemotes: true,
+        jobsGitHubTokens: true,
+      });
+      const job = await triage(w, { source: { mode: "write" } });
+      const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+      const spec = await w.hostRows.spec(row, "https://lore.test");
+      expect(spec.source).toMatchObject({
+        mode: "write",
+        repository: "git@git.example.com:acme/web.git",
+      });
+      expect(spec).not.toHaveProperty("github");
+      // The preamble names the remote, whatever its forge.
+      expect(job.input.prompt).toContain(
+        "git worktree of git@git.example.com:acme/web.git",
+      );
     });
 
     it("never lets a triggered run skip a pull request author's check (#Q4251, #Q4277)", async ({

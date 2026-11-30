@@ -3635,7 +3635,6 @@ export default {
   "hosts.agent.tools.link": "See the jobs user's tools",
   "hosts.agent.tools.noAgent":
     "No agent CLI answers for the jobs user: this host cannot run agent jobs.",
-  "hosts.agent.check": "Check now",
   "hosts.agent.running": "$1 of $2 jobs running",
   "hosts.agent.running.lanes":
     "$1 jobs running, of $2 that change code and $3 others at once",

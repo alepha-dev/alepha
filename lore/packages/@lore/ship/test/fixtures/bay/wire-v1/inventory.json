@@ -251,6 +251,7 @@
     "sources": true,
     "maxJobs": 2,
     "maxReadJobs": 8,
-    "agentAccounts": true
+    "agentAccounts": true,
+    "gitRemotes": true
   }
 }

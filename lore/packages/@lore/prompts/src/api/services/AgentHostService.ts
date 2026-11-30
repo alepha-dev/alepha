@@ -61,6 +61,7 @@ export class AgentHostService {
             ...(host.jobsUser ? { jobsUser: host.jobsUser } : {}),
             ...(host.jobsGitHubTokens ? { githubTokens: true } : {}),
             ...(host.jobsAgentAccounts ? { agentAccounts: true } : {}),
+            ...(host.jobsGitRemotes ? { gitRemotes: true } : {}),
             ...(host.jobsTools?.some(
               (tool) => tool.name === "gh" && tool.signedIn === false,
             )

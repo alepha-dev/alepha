@@ -363,7 +363,7 @@ func sampleInventoryFrame() Inventory {
 		Jobs: &InventoryJobs{User: "bay-agent",
 			Running: "5a7c9e1b-3d2f-4a6b-8c1e-9f0a2b3c4d5e",
 			Sources: true,
-			MaxJobs: 2, MaxReadJobs: 8, AgentAccounts: true,
+			MaxJobs: 2, MaxReadJobs: 8, AgentAccounts: true, GitRemotes: true,
 			Tools: []InventoryTool{
 				{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7"},
 				{Name: "node", Kind: "tool", Error: "node is not on the jobs user's PATH"},

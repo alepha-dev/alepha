@@ -52,6 +52,7 @@ export const hostResourceSchema = hosts.schema
     jobsSources: true,
     jobsGitHubTokens: true,
     jobsAgentAccounts: true,
+    jobsGitRemotes: true,
     jobsResult: true,
     jobsUser: true,
     jobsMaxJobs: true,

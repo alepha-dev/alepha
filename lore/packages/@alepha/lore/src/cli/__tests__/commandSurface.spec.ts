@@ -269,6 +269,7 @@ describe("the Lore CLI command surface", () => {
         "report",
         "create",
         "link",
+        "repository",
         "merge",
         "delete",
         "capability",

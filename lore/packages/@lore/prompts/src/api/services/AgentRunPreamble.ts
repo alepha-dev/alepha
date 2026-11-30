@@ -73,7 +73,7 @@ export class AgentRunPreamble {
               "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
             ]
           : [
-              "- **This project names no GitHub repository** in Lore, so the workspace holds no code. Work from Lore alone, unless the project's procedure below says where its code lives.",
+              "- **This project names no repository** in Lore, so the workspace holds no code. Work from Lore alone, unless the project's procedure below says where its code lives.",
             ];
     return [
       "## Where things are",

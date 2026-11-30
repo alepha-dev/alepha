@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -67,17 +68,21 @@ touch "`+w.bin+`/ran"
 		}
 	})
 
-	t.Run("a read or write job fails when gh is signed out; a job with no source does not need gh", func(t *testing.T) {
+	t.Run("a job asking GitHub about a pull request fails when gh is signed out; a plain read needs no gh", func(t *testing.T) {
 		origin := originRepo(t)
 		w := newJobWorld(t)
 		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\ntrue\n")
 		w.stub(t, "gh", "#!/bin/sh\necho 'You are not logged into any GitHub hosts.' >&2\nexit 1\n")
-		read := w.run("job-1", w.agentSpec(map[string]any{"source": map[string]any{"mode": "read", "repository": origin}})).last()
+		// git runs with the jobs user's own credentials (#Q4644): no gh.
+		if plain := w.run("job-0", w.agentSpec(map[string]any{"source": map[string]any{"mode": "read", "repository": origin}})).last(); plain.Status != "done" {
+			t.Fatalf("a read with gh signed out = %+v", plain)
+		}
+		read := w.run("job-1", w.agentSpec(map[string]any{"workspace": "pr", "source": map[string]any{"mode": "read", "repository": origin, "ref": "pull/1/head", "trust": "pr-author-writes"}})).last()
 		u, _ := w.acts.jobs.runner.jobsUser()
 		if read.Status != "failed" || read.Reason != "the jobs user's gh CLI is signed out: sudo -iu "+u.Username+" gh auth login" {
 			t.Fatalf("ack = %+v", read)
 		}
-		if fileExists(w.work + "/acme/" + mirrorName) {
+		if strings.Contains(w.frames.textOf("job-1", "stderr"), "mirror") {
 			t.Fatal("a job failed on gh still touched git")
 		}
 		if none := w.run("job-2", w.agentSpec(nil)).last(); none.Status != "done" {

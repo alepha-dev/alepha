@@ -3656,7 +3656,6 @@ export default {
   "hosts.agent.tools.link": "Voir les outils de l'utilisateur des tâches",
   "hosts.agent.tools.noAgent":
     "Aucune CLI d'agent ne répond pour l'utilisateur des jobs : cet hôte ne peut pas exécuter de jobs d'agent.",
-  "hosts.agent.check": "Vérifier",
   "hosts.agent.running": "$1 tâche(s) sur $2 en cours",
   "hosts.agent.running.lanes":
     "$1 tâche(s) en cours, sur $2 qui modifient le code et $3 autres à la fois",

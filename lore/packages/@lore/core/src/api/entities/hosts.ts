@@ -251,6 +251,12 @@ export const hosts = $entity({
      */
     jobsAgentAccounts: z.boolean().optional(),
     /**
+     * Whether the machine's Bay prepares a job's source from any git remote
+     * with its jobs user's own credentials (#Q4644), from its inventory: a
+     * job of a project whose repository is not on GitHub runs only there.
+     */
+    jobsGitRemotes: z.boolean().optional(),
+    /**
      * The Unix user its jobs run as, from its inventory (#Q4254): empty when
      * the machine reported and named none (no `bay config jobs --user`),
      * absent when it never reported. The Tools section tells those apart.
