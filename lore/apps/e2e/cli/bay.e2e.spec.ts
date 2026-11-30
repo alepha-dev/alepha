@@ -820,17 +820,27 @@ describe("Bay connector against a real Lore", () => {
       90_000,
     );
     expect(announced.jobsAgentAccounts).toBe(true);
-    const agentHosts = await ok<{
-      items: Array<{ slug: string; status?: string; default: boolean }>;
-    }>(
-      call(lore, owner, "listProjectAgentHosts", {
-        params: { projectId: homeId },
-      }),
+    // Available once an inventory read with the recorded PATH finds the stub
+    // claude: asked for, since the last inventory may predate the PATH and
+    // the tick is minutes away, then polled.
+    await ok(call(lore, owner, "refreshHost", { params: { hostId: host.id } }));
+    const agentHost = await until(
+      "the Agent host to be available",
+      async () => {
+        const listed = await ok<{
+          items: Array<{ slug: string; status?: string; default: boolean }>;
+        }>(
+          call(lore, owner, "listProjectAgentHosts", {
+            params: { projectId: homeId },
+          }),
+        );
+        return listed.items[0]?.status === "available"
+          ? listed.items[0]
+          : undefined;
+      },
+      90_000,
     );
-    expect(agentHosts.items[0]).toMatchObject({
-      status: "available",
-      default: true,
-    });
+    expect(agentHost).toMatchObject({ status: "available", default: true });
     const account = await ok<{ name: string; isDefault: boolean }>(
       call(lore, owner, "createAgentAccount", {
         params: { projectId: homeId },
