@@ -2558,6 +2558,8 @@ export default {
   "app.deploy.rollback.what":
     "Lore deploys $1 ($2) in place of $3, which runs here now.",
   "app.deploy.rollback.whatNoCurrent": "Lore deploys $1 ($2) here.",
+  "app.deploy.rollback.environment":
+    "It also brings back the environment that version shipped with: its site protection credential and its persona sign-in, as they were then.",
   "app.deploy.rollback.code":
     "Only the code changes. The database, the environment variables and the stored files stay as they are.",
   "app.deploy.rollback.planning": "Checking what a rollback would take...",
@@ -4224,6 +4226,7 @@ export default {
   "requirements.persona.field.attributes": "Attributes",
   "requirements.persona.field.attributes.helper":
     "Handed to the app when the persona signs in: one key=value per line, at most 20.",
+  "requirements.persona.aside.redeployBlocked": "Copy not redeployed",
   "requirements.persona.aside.signInEmail": "Signs in as",
   "requirements.persona.avatar.upload": "Upload a picture",
   "requirements.persona.avatar.remove": "Remove",

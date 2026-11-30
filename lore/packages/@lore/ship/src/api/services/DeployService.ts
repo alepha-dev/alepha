@@ -38,7 +38,14 @@ declare module "alepha" {
      * module writes what the copy's secret set must carry for it. Throwing
      * refuses the deploy.
      */
-    "ship:deploy:queue:before": { instance: AppInstance };
+    "ship:deploy:queue:before": {
+      instance: AppInstance;
+      /**
+       * Lore queued it itself, to carry a change to the copy's environment
+       * (#Q4603), rather than a person or CI deploying a build.
+       */
+      redeploy?: boolean;
+    };
   }
 }
 
@@ -107,7 +114,10 @@ export class DeployService {
     // (#Q4605: the personas snapshot of a public demo copy). Before anything
     // is queued or uploaded, so a refusal refuses the deploy while the caller
     // still holds the request.
-    await this.alepha.events.emit("ship:deploy:queue:before", { instance });
+    await this.alepha.events.emit("ship:deploy:queue:before", {
+      instance,
+      redeploy: input.reason !== undefined,
+    });
     // A member of a stack deploys through it: its host is the stack
     // environment's, and only its own service is redeployed (#Q2695).
     if (instance.stackEnvironmentId) {

@@ -2555,6 +2555,8 @@ export default {
   "app.deploy.rollback.what":
     "Lore déploie $1 ($2) à la place de $3, qui tourne ici actuellement.",
   "app.deploy.rollback.whatNoCurrent": "Lore déploie $1 ($2) ici.",
+  "app.deploy.rollback.environment":
+    "Elle rétablit aussi l'environnement avec lequel cette version a été livrée : ses identifiants de protection du site et sa connexion par persona, tels qu'ils étaient alors.",
   "app.deploy.rollback.code":
     "Seul le code change. La base de données, les variables d\u2019environnement et les fichiers stockés restent tels quels.",
   "app.deploy.rollback.planning":
@@ -4252,6 +4254,7 @@ export default {
   "requirements.persona.field.attributes": "Attributs",
   "requirements.persona.field.attributes.helper":
     "Transmis à l’app quand la persona se connecte : une paire clé=valeur par ligne, 20 au plus.",
+  "requirements.persona.aside.redeployBlocked": "Copie non redéployée",
   "requirements.persona.aside.signInEmail": "Se connecte en tant que",
   "requirements.persona.avatar.upload": "Téléverser une image",
   "requirements.persona.avatar.remove": "Retirer",

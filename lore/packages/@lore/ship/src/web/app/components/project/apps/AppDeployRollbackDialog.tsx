@@ -186,6 +186,12 @@ const AppDeployRollbackDialog = (props: AppDeployRollbackDialogProps) => {
               <p className="text-muted-foreground">
                 {tr("app.deploy.rollback.code")}
               </p>
+              {/* The version keeps the bindings it shipped with (#Q4603). */}
+              {plan.data.path === "version" ? (
+                <p className="text-muted-foreground">
+                  {tr("app.deploy.rollback.environment")}
+                </p>
+              ) : null}
               {/*
                 ⚠️ The warning the dialog exists for. Code goes back; the
                 schema does not.

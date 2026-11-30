@@ -92,6 +92,21 @@ const PersonaAside = (props: PersonaAsideProps) => {
           },
         ]
       : []),
+    ...(persona.redeployBlocked
+      ? [
+          {
+            label: tr("requirements.persona.aside.redeployBlocked"),
+            value: (
+              <span
+                data-testid="persona-redeploy-blocked"
+                className="text-warning text-xs"
+              >
+                {persona.redeployBlocked}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(persona.realm
       ? [
           {

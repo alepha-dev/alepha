@@ -21,6 +21,11 @@ export const personaResourceSchema = personas.schema
      * an e-mail, else `persona-<number>.<project slug>@personas.invalid`.
      */
     signInEmail: z.string().optional(),
+    /**
+     * Why the redeploy its copy owes is blocked (#Q4603): a snapshot over
+     * its cap, a persona whose role the copy does not run. Absent otherwise.
+     */
+    redeployBlocked: z.string().optional(),
   });
 
 export type PersonaResource = Infer<typeof personaResourceSchema>;

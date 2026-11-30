@@ -3,6 +3,7 @@ import { CryptoProvider } from "alepha/crypto";
 import { BadRequestError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
+import { AppRedeployService } from "./AppRedeployService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 
 /**
@@ -22,6 +23,7 @@ import { AppSecretService } from "./AppSecretService.ts";
 export class AppProtectionService {
   protected readonly secrets = $inject(AppSecretService);
   protected readonly crypto = $inject(CryptoProvider);
+  protected readonly redeploys = $inject(AppRedeployService);
 
   public static readonly USERNAME = "SITE_GATE_USERNAME";
   public static readonly PASSWORD = "SITE_GATE_PASSWORD";
@@ -77,6 +79,8 @@ export class AppProtectionService {
       value: password,
       updatedBy: input.updatedBy,
     });
+    // The gate changes at the next deploy, owed now (#Q4603).
+    await this.redeploys.schedule(instance, "protection changed");
     return { username, password, generated: !typed };
   }
 
@@ -92,6 +96,7 @@ export class AppProtectionService {
       instance.id,
       AppProtectionService.PASSWORD,
     );
+    await this.redeploys.schedule(instance, "protection changed");
   }
 
   /**
