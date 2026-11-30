@@ -9,6 +9,13 @@
  * `LoreAiToolAccess` to offer a member what their rank lets them run.
  */
 export const assistantToolGates: Record<string, string[][]> = {
+  agent_account_delete: [["agent_account:manage"]],
+  agent_account_lend: [["agent_account:manage"]],
+  agent_account_list: [["agent_account:read"]],
+  agent_account_rename: [["agent_account:manage"]],
+  agent_account_revoke: [["agent_account:manage"]],
+  agent_account_set_default: [["agent_account:manage"]],
+  agent_account_unlend: [["agent_account:read"]],
   agent_hosts: [["host:read"]],
   app_instance_create: [["app:manage"]],
   app_instance_delete: [["app:manage"]],
