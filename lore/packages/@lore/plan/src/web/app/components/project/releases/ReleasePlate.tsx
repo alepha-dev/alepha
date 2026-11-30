@@ -168,7 +168,13 @@ const ReleasePlate = (props: ReleasePlateProps) => {
 
   return (
     <div className="flex flex-wrap items-start gap-5 px-6 pt-[22px] pb-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+      {/* ⚠️ A 16rem basis, not `flex-1`'s 0 (#Q4576). A row wraps on each
+          item's basis: at 0 this column never asked for a line of its own,
+          so on a phone it shrank to a sliver beside the progress card, the
+          tag ran under the card and the facts wrapped one word per line.
+          With a basis it takes the row alone once the card no longer fits
+          beside it, and grows as before on a wide screen. */}
+      <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-3">
           {/* The tag is the release's identity AND the join key to its
               artifacts, so it gets display weight rather than the small
@@ -205,9 +211,14 @@ const ReleasePlate = (props: ReleasePlateProps) => {
           {meta.map((entry, index) => (
             <span key={entry.text} className="flex items-center gap-4">
               {/* A rule between GROUPS, not between every pair: the date is
-                  one fact, the three counts are one set. */}
+                  one fact, the three counts are one set. Not on a phone,
+                  where the line wraps and a rule would lead its second
+                  row. */}
               {index > 0 && entry.divide && (
-                <span className="bg-border h-3.5 w-px" aria-hidden />
+                <span
+                  className="bg-border hidden h-3.5 w-px sm:block"
+                  aria-hidden
+                />
               )}
               <span className="flex items-center gap-1.5">
                 <entry.icon className="size-[13px] shrink-0" aria-hidden />
@@ -218,7 +229,8 @@ const ReleasePlate = (props: ReleasePlateProps) => {
         </div>
       </div>
 
-      <div className="bg-card border-border flex w-70 shrink-0 flex-col gap-2 rounded-[10px] border px-[14px] py-3">
+      {/* The whole row on a phone, where it sits under the tag. */}
+      <div className="bg-card border-border flex w-full shrink-0 flex-col gap-2 rounded-[10px] border px-[14px] py-3 sm:w-70">
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground text-[10.5px] font-semibold tracking-[0.1em] uppercase">
             {/* A published release's counts are the record of what shipped,
@@ -234,7 +246,9 @@ const ReleasePlate = (props: ReleasePlateProps) => {
         <ReleaseProgressBar buckets={buckets} />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      {/* Wraps: on a phone, three buttons in a longer language outgrow the
+          row (#Q4576). */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {/* Hidden rather than disabled once published. A published release
             is a record: the server refuses every write to it, and an
             affordance that always fails is worse than no affordance. */}
