@@ -370,8 +370,11 @@ printf '{"type":"result","is_error":false,"result":"done with %s"}\n' "$CLAUDE_C
 		if _, err := os.Stat(filepath.Join(w.bin, "claude.ran")); err == nil {
 			t.Fatal("the agent ran")
 		}
-		// An API key account outranks the helper: only a token or a cloud
-		// provider would win over it.
+		// An API key account outranks the helper: only a token, a cloud
+		// provider or the same variable in settings would win over it.
+		if err := os.WriteFile(w.settings, []byte(`{"model":"opus","apiKeyHelper":"/bin/key"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		if last := w.run("job-apikey", w.agentSpec(map[string]any{
 			"agentAccount": map[string]any{"env": "ANTHROPIC_API_KEY", "value": "sk-ant-api03-0123456789abcdef"}})).last(); last.Status != "done" {
 			t.Fatalf("an API key account under a host apiKeyHelper = %+v", last)
@@ -634,6 +637,28 @@ func TestJobRunRefusals(t *testing.T) {
 		last := w.run("job-nouser", w.agentSpec(nil)).last()
 		if last.Status != "failed" || !strings.Contains(last.Reason, "bay config jobs --user") {
 			t.Fatalf("ack = %+v", last)
+		}
+	})
+
+	t.Run("reads the tools again when the recorded PATH changes, without waiting out the cache", func(t *testing.T) {
+		w := newJobWorld(t)
+		r := w.acts.jobs.runner
+		r.pathDirs = r.configuredPath
+		other := t.TempDir()
+		if inv, _ := w.acts.Inventory(context.Background()); inv.Jobs == nil {
+			t.Fatal("no jobs block")
+		}
+		if err := os.WriteFile(filepath.Join(other, "claude"), []byte("#!/bin/sh\necho '3.0.0 (Claude Code)'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cfg, _ := loadJobsConfig(w.f.root)
+		cfg.Path = other + ":/usr/bin:/bin"
+		if err := saveJobsConfig(w.f.root, cfg); err != nil {
+			t.Fatal(err)
+		}
+		inv, _ := w.acts.Inventory(context.Background())
+		if c := inv.Jobs.Tools[0]; c.Name != "claude" || c.Version != "3.0.0" {
+			t.Fatalf("claude = %+v", c)
 		}
 	})
 

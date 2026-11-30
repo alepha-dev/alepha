@@ -273,14 +273,17 @@ export class HostJobService {
       if (Array.isArray(claimed) ? claimed.length === 0 : !claimed) {
         continue;
       }
-      free[lane] -= 1;
-      if (this.lane(next) === "write") held.add(workspace);
-      const refusal = await this.refusalOf(host, next);
+      const refusal = await this.refusalOf(host, next).catch((error) =>
+        error instanceof Error
+          ? `Lore could not check the job before it started: ${error.message}`
+          : "Lore could not check the job before it started",
+      );
       if (refusal) {
-        free[lane] += 1;
         await this.end(next.id, { status: "failed", reason: refusal });
         continue;
       }
+      free[lane] -= 1;
+      if (this.lane(next) === "write") held.add(workspace);
       try {
         const command = await this.commands.enqueue(
           host,

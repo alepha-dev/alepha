@@ -24,7 +24,7 @@ flowchart LR
 | app ports               | loopback only       | bound to `127.0.0.1`, never to every interface                                   |
 | control socket          | root, `bay-control` | a unix socket; no TCP port, no token                                             |
 | SSH                     | whoever you allow   | the only remote way to drive Bay                                                 |
-| Lore connector          | nothing inbound     | the host dials out; twelve fixed verbs                                           |
+| Lore connector          | nothing inbound     | the host dials out; twenty fixed verbs                                           |
 
 Apps bind to loopback deliberately. Docker publishes on every interface by
 default, and its iptables rules run before the host firewall's, so a default
@@ -145,10 +145,35 @@ it) is lost.
 
 An enrolled host keeps an outbound websocket to Lore, and nothing listens for
 it. The host secret is stored at mode `0600` and authenticates the machine;
-what Lore can ask is a closed list of twelve verbs, none of which takes a path,
+what Lore can ask is a closed list of twenty verbs, none of which takes a path,
 a command or an argument list, and deploys stay refused until somebody who
 manages the host in its Lore project allows them. Exec is never a verb. See
 [Lore connector](/bay/docs/guides-lore-connector).
+
+## Agent jobs
+
+A host that runs Lore's agent jobs trusts the prompts it runs and whoever
+owns them: there is no sandbox. A job has its user's shell, network and
+credentials on the machine.
+
+- **Who a job runs as.** Bay running as root runs a job as a dedicated jobs
+  user (`bay-agent`, made by `sudo bay jobs setup`), never root and never
+  Bay's own user. Bay running as a normal user (`bay agent`) runs a job as
+  that user. Either way it is a guard against accidents, a job writing over
+  Bay's files or running as root, not a security boundary.
+- **The agent account.** The agent signs in with the account Lore holds for
+  the project and sends with the job. Bay puts it in the agent's environment
+  only, never on a command line or in a file, and replaces its value with
+  `[redacted]` in the log, the reply and every message it sends Lore about the
+  job. Nothing is signed in on the host. A credential in the jobs user's
+  Claude Code settings that would be used instead of the account fails the
+  job, naming the setting.
+- **Git.** A project connected to GitHub in Lore gives each job a token of one
+  hour, for its one repository. Any other repository is reached with the jobs
+  user's own git credentials, so give that user keys and helpers for the
+  repositories its jobs need, and nothing more.
+
+See [Jobs](/bay/docs/guides-lore-connector#jobs).
 
 ## A checklist for a new host
 

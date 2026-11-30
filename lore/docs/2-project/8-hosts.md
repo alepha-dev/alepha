@@ -92,11 +92,12 @@ Once Bay has connected, the host shows as **online**. See
 [Lore connector](/bay/docs/guides-lore-connector) in the Bay documentation for
 the server's side.
 
-A machine you only want to watch, with no app on it and no root access, runs
-Bay as a monitor: add `BAY_MONITOR_ONLY=1` to the installer line and drop
-`sudo`. It reports the host's CPU, memory and disk, opens no port and takes no
-command, and its console shows **Monitor only**. See
-[Monitor only](/bay/docs/guides-lore-connector#monitor-only).
+A machine with no app on it and no root access (a desktop, a support
+account, a Mac) runs Bay as a user: add `BAY_USER=1` to the installer line and
+drop `sudo` (a Mac needs neither). It reports the host's CPU, memory and disk,
+opens no port, and runs the project's [agent jobs](/lore/docs/agents-jobs) as
+that user once jobs are allowed; it takes no deploy. See
+[Bay as a user](/bay/docs/guides-lore-connector#bay-as-a-user).
 
 ### A Cloudflare host
 

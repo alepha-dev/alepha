@@ -403,6 +403,9 @@ cp "`+release+`/$(basename "$url")" "$out"
 	if err != nil {
 		t.Fatalf("no user unit: %v\n%s", err, out)
 	}
+	if !strings.Contains(string(unit), "Environment=BAY_SUPERVISED=1") {
+		t.Fatalf("the unit does not say it supervises bay:\n%s", unit)
+	}
 	if want := "ExecStart=" + prefix + "/bin/bay agent --root " + prefix + "/data"; !strings.Contains(string(unit), want) {
 		t.Fatalf("unit lacks %q:\n%s", want, unit)
 	}
@@ -481,7 +484,7 @@ cp "`+release+`/$(basename "$url")" "$out"
 	if err != nil {
 		t.Fatalf("no LaunchAgent: %v\n%s", err, out)
 	}
-	for _, want := range []string{"<string>" + prefix + "/bin/bay</string>", "<string>agent</string>", "<key>KeepAlive</key><true/>", "<key>RunAtLoad</key><true/>"} {
+	for _, want := range []string{"<string>" + prefix + "/bin/bay</string>", "<string>agent</string>", "<key>KeepAlive</key><true/>", "<key>RunAtLoad</key><true/>", "<key>BAY_SUPERVISED</key><string>1</string>"} {
 		if !strings.Contains(string(plist), want) {
 			t.Fatalf("the LaunchAgent lacks %q:\n%s", want, plist)
 		}

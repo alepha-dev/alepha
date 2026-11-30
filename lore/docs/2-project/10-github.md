@@ -110,12 +110,13 @@ GitHub token, made when its host picks the job up and renewed while it runs:
   requests, post reviews, and read checks, statuses and workflow runs;
 - its commits and pull requests are made by the App's bot,
   `<app-name>[bot]`;
-- nothing needs signing in on the host: the jobs user's `gh` is used only for
-  projects that are not connected.
+- nothing needs signing in on the host: the jobs user's own git credentials
+  are used only for projects that are not connected.
 
 The job's page says which credential it ran with: **The GitHub App's token**,
-or **The host's gh login**. The host needs a Bay recent enough to take job
-tokens; an older one runs jobs on the jobs user's own `gh` login, as before.
+or **The host's gh login**, which means the jobs user's own credentials. The
+host needs a Bay recent enough to take job tokens; an older one runs jobs on
+the jobs user's own `gh` login, as before.
 
 ## What Lore does not do
 

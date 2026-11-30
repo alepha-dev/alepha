@@ -82,9 +82,10 @@ type jobAgentAccount struct {
 }
 
 // accountValuePattern is a credential's value: printable ASCII with no space,
-// so it never splits a line or an environment entry, and long enough that
-// redacting it from a log never blanks ordinary words.
-var accountValuePattern = regexp.MustCompile(`^[\x21-\x7e]+$`)
+// so it never splits a line or an environment entry, and no quote or
+// backslash, which a JSON log would escape past the redaction; long enough
+// that redacting it from a log never blanks ordinary words.
+var accountValuePattern = regexp.MustCompile(`^[\x21\x23-\x5b\x5d-\x7e]+$`)
 
 // validate refuses an account the spec's adapter does not read.
 func (a *jobAgentAccount) validate(adapter agentAdapter) error {

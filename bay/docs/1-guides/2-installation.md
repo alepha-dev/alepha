@@ -8,9 +8,26 @@ has is SSH: `alepha deploy` drives your own `ssh` binary and talks to Bay's
 control socket on the other side. There is no admin panel and no inbound
 control port.
 
+## What a host needs, by role
+
+A host enrolled in Lore plays one or more roles, and each needs its own
+minimum:
+
+| Role        | What to install                                                                  |
+| ----------- | -------------------------------------------------------------------------------- |
+| **monitor** | nothing beyond Bay: it reports CPU, memory, disk and load                        |
+| **jobs**    | `git`, Claude Code, and what the projects' checks use (Node, Bun, Docker, ...)   |
+| **deploy**  | Docker, Bay running as root, Linux                                               |
+
+A host that only monitors or runs jobs can run Bay as a normal user, with no
+root and no Docker: see [Bay as a user](#bay-as-a-user) below, or
+[A Mac as an agent host](/bay/docs/guides-mac-host) for a Mac. The rest of this
+page installs the deploy role.
+
 ## Requirements
 
-- Linux on `amd64` or `arm64`.
+- Linux on `amd64` or `arm64`. Bay also ships macOS builds, for
+  [a Mac as an agent host](/bay/docs/guides-mac-host): deploys stay Linux only.
 - **Docker Engine 25 or newer** with the **compose plugin**, on **cgroup v2**:
   Bay runs every app in a container. The installer sets Docker up when it is
   missing.
@@ -47,6 +64,7 @@ and the deploy group need decisions a `curl | sh` cannot make for you.
 | `BAY_BIN_LINK`       | `/usr/local/bin/bay` | symlink put on the PATH                      |
 | `BAY_INSTALL_DOCKER` | `yes`                | `no` stops instead of installing Docker      |
 | `BAY_UPDATE_UNIT`    | `no`                 | `yes` adds the handoff drop-in to a host that already has a unit |
+| `BAY_USER`           | unset                | `1` installs Bay as you, for monitoring and jobs: see [Bay as a user](#bay-as-a-user) |
 
 Re-running the script upgrades in place: the binary is replaced atomically and
 a running `bay` service is restarted. See [Upgrading Bay](#upgrading-bay) for
@@ -231,6 +249,29 @@ alepha deploy --env production
 
 The adapter's own options are documented in
 [Bay Deployment](/docs/guides-deployment-bay).
+
+## Bay as a user
+
+On a machine Bay deploys nothing to (a desktop, a support account), Bay runs
+as the user who installs it: it reports the host to Lore and runs Lore's agent
+jobs as that user. No `sudo`, no Docker:
+
+```bash
+curl -sSL https://alepha.dev/bay/install.sh \
+  | BAY_USER=1 LORE_URL=https://lore.alepha.app LORE_ESTATE_SECRET=est_... sh
+```
+
+It installs Bay under `~/.local/share/bay`, links `~/.local/bin/bay`, records
+the PATH of the shell it ran in as the jobs PATH, writes a systemd user unit
+named `bay` (`~/.config/systemd/user/bay.service`) running `bay agent`, starts
+it and enrols it. `BAY_MONITOR_ONLY=1`, its earlier name, still works. To keep
+it running after you log out, an administrator runs
+`loginctl enable-linger <user>` once. Re-running the line upgrades it, and so
+does Lore's **Upgrade Bay** once jobs are allowed on the host.
+
+On a Mac the installer takes no flag and refuses `sudo`: see
+[A Mac as an agent host](/bay/docs/guides-mac-host). What a job needs, and the
+jobs PATH, are in [Jobs](/bay/docs/guides-lore-connector#jobs).
 
 ## Upgrading Bay
 

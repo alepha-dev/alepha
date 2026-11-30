@@ -1,8 +1,23 @@
 /**
- * The three ways a Bay says it can be upgraded, on its inventory's host
- * block. Only `handoff` takes the `upgrade` command.
+ * The ways a Bay says it can be upgraded, on its inventory's host block.
+ * `handoff` (the root daemon under systemd) and `supervised` (`bay agent`
+ * under systemd --user or launchd, #Q4640, #Q4641) take the `upgrade`
+ * command.
  */
-export const BAY_UPGRADE_MODES = ["handoff", "restart", "manual"] as const;
+export const BAY_UPGRADE_MODES = [
+  "handoff",
+  "supervised",
+  "restart",
+  "manual",
+] as const;
+
+/**
+ * The modes that take the `upgrade` command from Lore.
+ */
+export const BAY_UPGRADABLE_MODES: readonly string[] = [
+  "handoff",
+  "supervised",
+];
 
 export type BayUpgradeMode = (typeof BAY_UPGRADE_MODES)[number];
 
@@ -101,7 +116,8 @@ export class BayUpgrade {
       (BayUpgrade.compare(input.bayVersion, input.target) ?? 0) < 0;
     return {
       upgradeAvailable: behind,
-      upgradeByHand: behind && input.upgradeMode !== "handoff",
+      upgradeByHand:
+        behind && !BAY_UPGRADABLE_MODES.includes(input.upgradeMode ?? ""),
     };
   }
 

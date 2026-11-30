@@ -292,6 +292,8 @@ if [ "$USER_MODE" = "1" ]; then
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <key>EnvironmentVariables</key>
+  <dict><key>BAY_SUPERVISED</key><string>1</string></dict>
   <key>StandardOutPath</key><string>$DATA/bay.log</string>
   <key>StandardErrorPath</key><string>$DATA/bay.log</string>
 </dict>
@@ -337,6 +339,7 @@ After=network-online.target
 Type=simple
 Restart=always
 RestartSec=5
+Environment=BAY_SUPERVISED=1
 ExecStart=$BAY_PREFIX/bin/bay agent --root $DATA
 
 [Install]

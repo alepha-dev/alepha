@@ -102,7 +102,7 @@ an instance this Bay does not run:
 | `job-cancel`    | stops the running job it names                                                                                                                                                          |
 | `job-message`   | writes a member's message to the running job it names, on an agent that reads messages while it runs (Claude Code). Refused for any other                                                |
 | `job-workspace-remove` | deletes a project's job workspace, or all of them; refused while a job runs in it |
-| `jobs-limits`   | sets how many jobs run at once, those that change code and the others, each from 1 to 16, in the same file as `bay config jobs --max-jobs` and `--max-read-jobs`. Refused on a host with no jobs user |
+| `jobs-limits`   | sets how many jobs run at once, those that change code and the others, each from 1 to 16, in the same file as `bay config jobs --max-jobs` and `--max-read-jobs`. Refused on a Bay running as root with no jobs user |
 | `upgrade`       | replaces Bay's own binary with a newer release, named by its version, and hands over to it without closing a port. See [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay)     |
 
 ⚠️ **This list is a security boundary, not a menu.** It is all that Lore, or
@@ -154,30 +154,55 @@ and base domain, which replace those set with `bay stack route`.
 ## Jobs
 
 A job is not an app: it runs once, to an exit, under a deadline. The first kind
-is an **agent job**: an agent CLI (Claude Code or Gemini CLI) run on a prompt in
-a workspace directory, which Lore starts from its own pages. Before the agent
-starts, Bay prepares the code the job asks for (its **source**, below). The log
-is the agent's raw output and the status its exit code. The agent works in Lore
+is an **agent job**: an agent CLI (Claude Code) run on a prompt in a workspace
+directory, which Lore starts from its own pages. Before the agent starts, Bay
+prepares the code the job asks for (its **source**, below). The log is the
+agent's raw output and the status its exit code. The agent works in Lore
 itself, through Lore's MCP server. The one thing Bay reads from what it prints
 is its **final reply**: the line of its stream that ends the run (Claude Code's
-`result` event; for Gemini CLI, the text it wrote after its last tool call,
-closed by its `result` event), kept as the stream passes, so a log cut at its
-size limit still has it. Claude Code's `result` event also says what the run
-cost: its turns, its tokens in (the cache's reads and writes counted) and out,
-and its cost in dollars. Bay sends them with the job's end, a failed run's
-too, and Lore shows them on the job's page and its list of jobs.
+`result` event), kept as the stream passes, so a log cut at its size limit
+still has it. That event also says what the run cost: its turns, its tokens in
+(the cache's reads and writes counted) and out, and its cost in dollars. Bay
+sends them with the job's end, a failed run's too, and Lore shows them on the
+job's page and its list of jobs.
 
 A `job-run` carries nothing but its id. The machine pulls the job's spec over
 HTTPS by that id and checks every field before anything runs: the kind, the
-agent (one of the CLIs Bay has an adapter for), the model, the project and
-workspace names, the source, the Lore MCP URL (on the Lore this machine is
-connected to), the prompt and the timeout. Bay builds the command line itself from the agent's
-adapter, so nothing Lore sends is run as written. A field Bay does not know
-refuses the job.
+agent (one of the CLIs Bay has an adapter for), the model, the agent account,
+the project and workspace names, the source, the Lore MCP URL (on the Lore this
+machine is connected to), the prompt and the timeout. Bay builds the command
+line itself from the agent's adapter, so nothing Lore sends is run as written.
+A field Bay does not know refuses the job.
 
 The job's Lore key reaches the agent in its environment only: each adapter's
 MCP configuration names the variable, never the key, so it is on no command line
 `ps` shows and in no file.
+
+### The agent account
+
+The agent signs in with the **agent account** the job carries, which Lore holds
+for the project: a Claude subscription token, set as `CLAUDE_CODE_OAUTH_TOKEN`,
+or an Anthropic API key, set as `ANTHROPIC_API_KEY`. Nothing is signed in on
+the host, and nothing has to be: there is no `claude` login to keep alive.
+
+- The value is put in the agent's environment only: never on a command line,
+  never in a file.
+- Bay **redacts** it from everything it sends Lore about the job: the log, both
+  streams, the final reply, the warning and the reason of a failure. A job
+  that prints its environment shows `[redacted]` where the value was.
+- Claude Code also reads credentials from its settings files. When the jobs
+  user's `~/.claude/settings.json`, or the machine's managed settings, set one
+  that Claude Code would use instead of the account (a cloud provider
+  variable, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` or `apiKeyHelper`), the
+  job fails at start and names the setting to remove. The rest of those
+  settings stays the host's: the default model a job runs with when it names
+  none comes from there.
+
+A Bay too old to take an agent account says so in its inventory, and Lore
+sends it no account: such a host still runs jobs with its own sign-in. On a
+host whose Bay takes accounts, a job with none fails before it starts.
+
+### Running a job
 
 The output goes back up the connection as it is printed, with Bay's own
 timestamped steps (mirror fetched, workspace ready, agent started, agent
@@ -186,9 +211,9 @@ a kept worktree's warning, and the agent's final reply (up to 32 KB, marked when
 it was cut). An agent that ended on an error has no reply: its words are the
 failure's reason. A job that printed no final line simply has none. The
 machine's inventory says it returns replies, so Lore can tell a host running an
-older Bay. If the link
-drops mid-job, the job keeps running and its output waits on disk until Lore is
-back. A timeout kills the job's whole process group; so does `job-cancel`.
+older Bay. If the link drops mid-job, the job keeps running and its output
+waits on disk until Lore is back. A timeout kills the job's whole process
+group; so does `job-cancel`.
 
 A Claude Code job takes its prompt on its standard input rather than its
 command line, and that input stays open while the job runs: `job-message`
@@ -212,59 +237,94 @@ start yet (its slots are full, its workspace is held) is acknowledged **busy**,
 and Lore sends it again once one of the host's jobs ends. A job never makes a
 deploy wait. A host that only runs jobs needs no Docker.
 
-### The jobs user
+### Who a job runs as
 
-Bay runs a job as a **dedicated Unix user**, never root and never the user Bay
-runs as. One command makes a host ready:
+- **Bay running as root** (`bay serve`, a server that may also deploy): a job
+  runs as a **dedicated Unix user**, the jobs user, never root and never the
+  user Bay runs as.
+- **Bay running as a normal user** (`bay agent`, a desktop or a Mac, see
+  [Bay as a user](#bay-as-a-user)): a job runs as that same user. There is no
+  jobs user to create.
+
+The jobs user is a guard against accidents (a job writing over Bay's files, a
+job running as root), not a security boundary: the host and the prompts it
+runs are trusted by whoever owns them.
+
+On a server, one command makes the host ready:
 
 ```bash
 sudo bay jobs setup                    # or: --user NAME
 ```
 
 It creates `bay-agent` when no jobs user is configured (or takes the account
-`--user` names) and saves it, lists each tool that user lacks (`git`, `gh`, an
-agent CLI) with the line that installs it, installs nothing, then runs the
-sign-in of each installed tool that is signed out, as that user on your
-terminal: the agent CLI, then `gh`. It ends on the `bay doctor` tool list and
-exits non-zero while a required tool is missing or signed out, so running it
-again picks up where it stopped. A host already configured keeps its user.
+`--user` names) and saves it, lists each tool that user lacks (`git` and
+`claude`, which jobs need, and `gh`, which they may use) with the line that
+installs it, and installs nothing. When `gh` is installed and signed out, it
+runs `gh`'s sign-in as that user on your terminal. It ends on the `bay doctor`
+tool list and exits non-zero while `git` or `claude` is missing, so running it
+again picks up where it stopped. A host already configured keeps its user. Run
+as a normal user, `bay jobs setup` only says what is missing.
 
-By hand, the same work: create the user, install an agent CLI for it and sign
-it in as that user. Lore never configures the agent and never sees its
-sign-in.
+By hand, the same work: create the user, install Claude Code for it, and name
+it to Bay. Nothing is signed in: the job brings its agent account.
 
 ```bash
 sudo useradd --create-home bay-agent
-sudo -iu bay-agent claude              # or: gemini
+sudo -iu bay-agent bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
 sudo bay config jobs --user bay-agent
 ```
 
-The agent must be on that user's `PATH` (`~/.local/bin`, `~/.npm-global/bin`,
-`~/bin`, `/usr/local/bin` or `/usr/bin`). Install `git` and `gh` there too.
+### The jobs PATH
 
-A job of a project **connected to GitHub** in Lore carries its own GitHub token:
-one hour, one repository, renewed by Bay while the job runs. Bay's fetches and
-pushes for that job, and the agent's `git` and `gh`, use it, and its commits
-are authored by the Lore instance's GitHub App bot. The jobs user needs no
-GitHub sign-in for it. The token lives in a directory only the jobs user can
-read, removed when the job ends, and never in the project's shared clone, a
-log or a command line.
-
-A job of a project that is not connected uses the jobs user's own `gh` login,
-so for those **sign `gh` in**:
+A job runs with a recorded PATH, then the directories where the agent CLIs'
+installers put them for one user (`~/.local/bin`, `~/.claude/local`,
+`~/.npm-global/bin`, `~/bin`). The installer for a Bay running as a user records
+the PATH of the shell it ran in. After installing a tool somewhere new (a Node
+version through nvm, a Homebrew prefix), record it again from a shell that
+finds it:
 
 ```bash
-sudo -iu bay-agent gh auth login
+bay config jobs --path "$PATH"
 ```
 
+`bay config jobs --path-reset` goes back to the fixed list, which is what a
+root install uses unless `--path` is set: the agent CLIs' directories, then
+`/usr/local/bin`, `/usr/bin` and `/bin`. `bay doctor` shows the jobs PATH and
+the tools it finds on it.
+
+### Tools and repositories
+
 `bay doctor` lists what the jobs user has, and the host reports the same list
-to Lore: each agent CLI, `git`, `gh`, `cf` (Cloudflare's CLI) and `lore`, with
-a version or the error of its version command, and whether each is signed in,
-read with the tool's own status command. A job fails at once, before any git,
-when a tool it needs says it is signed out: its agent CLI, and `gh` for a job
-with code that carries no GitHub token. `lore` is the exception: it must **not** be signed in as the jobs
-user, since a job reaches Lore with a key held to its project, and `bay doctor`
-warns when it is (`sudo -iu bay-agent lore logout`).
+to Lore: `claude`, then `docker`, `node`, `bun`, `git`, `gh`, `playwright-cli`,
+`cf` (Cloudflare's CLI) and `lore`, each with a version or the error of its
+version command, and, for `gh`, `cf` and `lore`, whether it is signed in, read
+with the tool's own status command. Only `claude` and, for a job with code,
+`git` are required. The host is ready for agent jobs when Claude Code answers
+its version. `lore` must **not** be signed in as the jobs user, since a job
+reaches Lore with a key held to its project, and `bay doctor` warns when it is
+(`sudo -iu bay-agent lore logout`).
+
+A job's repository is any git remote: `https://...`, `ssh://...` or
+`user@host:path`.
+
+- A project **connected to GitHub** in Lore: each job carries its own GitHub
+  token, one hour, one repository, renewed by Bay while the job runs. Bay's
+  fetches and pushes for that job, and the agent's `git` and `gh`, use it, and
+  its commits are authored by the Lore instance's GitHub App bot. The token
+  lives in a directory only the jobs user can read, removed when the job ends,
+  and never in the project's shared clone, a log or a command line.
+- **Any other repository** (GitLab, Azure DevOps Server or TFS, GitHub without Lore's
+  integration): plain git, with the jobs user's own credentials. A job's
+  environment is closed and holds no `SSH_AUTH_SOCK`, so an SSH key must work
+  without an agent: a key with no passphrase, or `IdentityFile` in
+  `~/.ssh/config` (with `UseKeychain yes` on macOS). An HTTPS remote needs a
+  credential helper in the jobs user's `~/.gitconfig` (Git Credential Manager,
+  for Azure DevOps Server or TFS).
+
+Pull request refs (`pull/<n>/head`) and the author check below are GitHub's
+only. `gh` is needed only for a job on a pull request of a project that is
+not connected: a job that needs it fails at once when it says it is signed
+out.
 
 `bay config jobs --max-jobs 2` lets two jobs that change code run at once (one
 by default). `bay config jobs --max-read-jobs 4` sets how many of the others run
@@ -273,10 +333,11 @@ Agent section in Lore, which writes them into the same file, so neither copy
 can disagree with the other.
 `bay config jobs --fetch-ttl 30s` is how long a fetch of a project's repository
 is good for (30 seconds by default, `0` fetches before every job).
-`bay config jobs --clear` makes the host refuse every job again.
+`bay config jobs --clear` resets the whole file (jobs user, PATH, limits), and
+a Bay running as root then refuses every job again.
 
 ⚠️ **There is no sandbox.** A job has the jobs user's shell on the machine, its
-network and its sign-ins. Give that user only what the jobs need, and run the
+network and its credentials. Give that user only what the jobs need, and run the
 jobs on a machine you would trust a colleague with for the same work. Lore
 gives an agent no text written outside the project's team until a member has
 trusted it.
@@ -293,12 +354,12 @@ agent never clones or fetches:
   together; `./src` moves to a newer commit only when no job holds the
   workspace;
 - **write**: a git worktree on the job's branch, which continues the branch on
-  GitHub when it exists and starts from the ref otherwise.
+  the remote when it exists and starts from the ref otherwise.
 
 Bay keeps one **mirror** of each project's repository,
-`~/bay-jobs/<project>/.mirror`, a bare clone fetched as the jobs user with
-`gh` as its credential helper, at most once per `--fetch-ttl`. Read trees and
-worktrees are made from it.
+`~/bay-jobs/<project>/.mirror`, a bare clone fetched as the jobs user, with
+the job's GitHub token or the user's own git credentials, at most once per
+`--fetch-ttl`. Read trees and worktrees are made from it.
 
 A job runs in `~/bay-jobs/<project>/<workspace>`, kept between runs. Lore names
 the workspace (`triage`, `review`, `q<number>` for a quest's work, `job-<id>`
@@ -312,7 +373,7 @@ so in the log and in the job's warning, and refuses the next job on that
 workspace until someone pushes or removes it.
 
 A job at `pull/<n>/head` may ask Bay to check its author: Bay asks GitHub, with
-the jobs user's `gh`, whether the author can write to the repository, and fails
+the job's GitHub token or the jobs user's `gh`, whether the author can write to the repository, and fails
 the job before its agent starts when they cannot. A write job on a pull
 request works on the pull request's own branch, and is refused for a fork.
 
@@ -341,29 +402,39 @@ there):
 Its apps table also answers what the host cannot answer alone: an instance Lore
 expects that the machine did not report is a failed deploy or a removed unit.
 
-## Monitor only
+## Bay as a user
 
-`bay agent` runs the connector and nothing else, for a machine Bay does not run
-apps on: it reports the host's CPU, memory, disk and load to Lore, and Lore's
-host page shows them. It opens no port (no proxy, no TLS, no ACME, no control
-socket), needs no Docker, and runs as a plain user, with its data under the
-user's home (`~/.local/state/bay`, or `--root`).
+`bay agent` runs Bay as a normal user, for a machine Bay does not deploy apps
+on: a desktop, a Mac, a support account. It reports the host's CPU, memory,
+disk and load to Lore, and, while somebody who manages the host has allowed
+jobs, runs Lore's agent jobs as that same user (see [Jobs](#jobs)). It opens no
+port (no proxy, no TLS, no ACME, no control socket), needs no Docker and no
+root, and keeps its data under the user's home.
 
-Every command Lore sends it is refused on the machine, whatever its kind: a
-deploy, a restart, a backup, an upgrade. Lore shows the host as **Monitor
-only** and queues no command for it.
+It takes the job commands (`job-run`, `job-cancel`, `job-message`,
+`job-workspace-remove`, `jobs-limits`) and `upgrade`, and refuses everything
+else on the machine: a deploy, a restart, a backup. An upgrade from Lore is held
+to the jobs switch: Bay replaces its binary and exits, and its supervisor
+(systemd's user instance, or launchd on a Mac) starts the new one.
 
 The installer sets it up for the user who runs it, with no `sudo`:
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh \
-  | BAY_MONITOR_ONLY=1 LORE_URL=https://lore.alepha.app LORE_ESTATE_SECRET=est_... sh
+  | BAY_USER=1 LORE_URL=https://lore.alepha.app LORE_ESTATE_SECRET=est_... sh
 ```
 
-It installs Bay under `~/.local/share/bay`, writes a systemd user unit
-(`~/.config/systemd/user/bay-agent.service`) running `bay agent`, starts it and
-enrols it. To keep it running after the user logs out, an administrator runs
-`loginctl enable-linger <user>` once. By hand, without the installer:
+`BAY_MONITOR_ONLY=1`, its earlier name, still works. It installs Bay under
+`~/.local/share/bay`, records the PATH of the shell it ran in as the jobs PATH,
+writes a systemd user unit (`~/.config/systemd/user/bay.service`) running
+`bay agent`, starts it and enrols it. A unit named `bay-agent` from an earlier
+install is replaced. To keep it running after the user logs out, an
+administrator runs `loginctl enable-linger <user>` once.
+
+On a Mac the installer needs no flag, refuses `sudo`, and writes a LaunchAgent
+instead: see [A Mac as an agent host](/bay/docs/guides-mac-host).
+
+By hand, without the installer:
 
 ```bash
 bay agent --root ~/.local/state/bay &
@@ -371,7 +442,9 @@ bay connector set --root ~/.local/state/bay <lore-url> <secret>
 ```
 
 The agent reads the connector file before each dial, so it connects at its
-next attempt whichever runs first. Upgrade it by running the installer again.
+next attempt whichever runs first. Every `bay config jobs`, `bay jobs` and
+`bay doctor` command takes the same `--root`: the installer's is
+`~/.local/share/bay/data`.
 
 ## Rotating and revoking
 

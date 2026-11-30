@@ -37,6 +37,8 @@ export type BayVersionState =
 interface HostFacts {
   online: boolean;
   deployAllowed: boolean;
+  /** The switch a Bay running as a user is upgraded under (#Q4640). */
+  jobsAllowed?: boolean;
   lastSeenAt?: string;
 }
 
@@ -124,7 +126,9 @@ export const bayVersionState = (
     kind: "upgradable",
     from: version,
     to: target,
-    ...(!host.deployAllowed
+    ...(!(inventory.upgradeMode === "supervised"
+      ? host.jobsAllowed
+      : host.deployAllowed)
       ? { blocked: "deploysOff" as const }
       : !host.online
         ? { blocked: "offline" as const }
