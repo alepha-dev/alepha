@@ -44,6 +44,21 @@ describe("@alepha/lore packaging", () => {
     );
   });
 
+  /**
+   * The login page cards (#Q4600) are the one part that imports `@alepha/ui`:
+   * a subpath of their own, `@alepha/ui` an optional peer, so an app that
+   * only reports through the sigil installs nothing more.
+   */
+  it("exports ./personas/cards, with @alepha/ui an optional peer", () => {
+    const cards = manifest.exports["./personas/cards"];
+    expect(cards.browser).toBeDefined();
+    expect(manifest.publishConfig.exports["./personas/cards"].types).toMatch(
+      /^\.\/dist\/personas\/cards\//,
+    );
+    expect(manifest.peerDependencies["@alepha/ui"]).toBeDefined();
+    expect(manifest.peerDependenciesMeta["@alepha/ui"].optional).toBe(true);
+  });
+
   it("resolves ./personas through the exports map", async () => {
     const personas = await import("@alepha/lore/personas");
     expect(personas.AlephaLorePersonas).toBeDefined();

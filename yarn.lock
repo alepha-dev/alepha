@@ -132,6 +132,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/lore@workspace:lore/packages/@alepha/lore"
   dependencies:
+    "@alepha/ui": "npm:0.37.0"
     "@playwright/test": "npm:^1.65.1"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
@@ -148,6 +149,7 @@ __metadata:
     vite: "npm:^8.3.8"
     vitest: "npm:^5.1.1"
   peerDependencies:
+    "@alepha/ui": "*"
     "@lore/chat": "*"
     "@lore/core": "*"
     "@lore/plan": "*"
@@ -160,6 +162,8 @@ __metadata:
     react: "*"
     react-dom: "*"
   peerDependenciesMeta:
+    "@alepha/ui":
+      optional: true
     "@lore/chat":
       optional: true
     "@lore/core":
@@ -240,7 +244,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@alepha/ui@workspace:*, @alepha/ui@workspace:^, @alepha/ui@workspace:framework/packages/@alepha/ui":
+"@alepha/ui@npm:0.37.0, @alepha/ui@workspace:*, @alepha/ui@workspace:^, @alepha/ui@workspace:framework/packages/@alepha/ui":
   version: 0.0.0-use.local
   resolution: "@alepha/ui@workspace:framework/packages/@alepha/ui"
   dependencies:

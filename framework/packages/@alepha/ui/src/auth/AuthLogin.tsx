@@ -4,7 +4,7 @@ void React;
 
 import { AlephaError, SchemaValidationError, z } from "alepha";
 import type { RealmConfig } from "alepha/api/users";
-import { useInject } from "alepha/react";
+import { useAlepha, useInject } from "alepha/react";
 import {
   type MfaChallenge,
   MfaRequiredError,
@@ -26,6 +26,7 @@ import { Separator } from "../core/Separator.tsx";
 import { Control } from "../form/Control.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
 import { AuthLink } from "./AuthLink.tsx";
+import { AuthLoginSlots } from "./AuthLoginSlots.ts";
 import { AuthMfaStep } from "./AuthMfaStep.tsx";
 import { AuthPasskeyAutofill } from "./AuthPasskeyAutofill.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
@@ -80,6 +81,12 @@ export const AuthLogin = (props: AuthLoginProps) => {
   const router = useRouter<any>();
   const { tr } = useI18n();
   const redirect = safeRedirect(router.query.redirect);
+  // Only when a module filled it: injecting it here would register it after
+  // the container locked.
+  const alepha = useAlepha();
+  const slots = alepha.has(AuthLoginSlots)
+    ? alepha.inject(AuthLoginSlots).below
+    : [];
   const error = router.query.error;
 
   /**
@@ -485,6 +492,11 @@ export const AuthLogin = (props: AuthLoginProps) => {
           </CardContent>
         </Card>
       </AuthCardFrame>
+      {/* What modules put under the card (`AuthLoginSlots`): demo accounts
+          to sign in as, a notice. Each renders nothing when it has nothing
+          to say. */}
+      {!challenge &&
+        slots.map((Slot, index) => <Slot key={index} redirect={redirect} />)}
       {props.cancelPath !== false && (
         <Button
           variant="minimal"

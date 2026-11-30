@@ -39,6 +39,12 @@
       "import": "./src/personas/index.ts",
       "default": "./src/personas/index.ts"
     },
+    "./personas/cards": {
+      "types": "./src/personas/cards/index.ts",
+      "browser": "./src/personas/cards/index.browser.ts",
+      "import": "./src/personas/cards/index.ts",
+      "default": "./src/personas/cards/index.ts"
+    },
     "./cli": {
       "types": "./src/cli/index.ts",
       "import": "./src/cli/index.ts",
@@ -78,6 +84,12 @@
         "import": "./dist/personas/index.js",
         "default": "./dist/personas/index.js"
       },
+      "./personas/cards": {
+        "types": "./dist/personas/cards/index.d.ts",
+        "browser": "./dist/personas/cards/index.browser.js",
+        "import": "./dist/personas/cards/index.js",
+        "default": "./dist/personas/cards/index.js"
+      },
       "./cli": {
         "types": "./dist/cli/index.d.ts",
         "import": "./dist/cli/index.js",
@@ -108,6 +120,7 @@
     "build": "tsdown && node scripts/check-dts.ts && node scripts/check-bin.ts"
   },
   "devDependencies": {
+    "@alepha/ui": "0.37.0",
     "@playwright/test": "^1.65.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -125,6 +138,7 @@
     "vitest": "^5.1.1"
   },
   "peerDependencies": {
+    "@alepha/ui": "*",
     "@lore/chat": "*",
     "@lore/core": "*",
     "@lore/plan": "*",
@@ -138,6 +152,9 @@
     "react-dom": "*"
   },
   "peerDependenciesMeta": {
+    "@alepha/ui": {
+      "optional": true
+    },
     "@lore/chat": {
       "optional": true
     },
