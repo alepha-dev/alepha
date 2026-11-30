@@ -89,7 +89,13 @@ describe("Verify prompts", () => {
       "C1 (e2e): Given a product, when she creates a code, then it is listed",
     );
     expect(out.prompt).toContain("#A1 Léa (Shop manager)");
-    expect(out.prompt).toContain("lea@acme.test");
+    // Signing in goes through persona_signin_url (#Q4601), never a password,
+    // and here says why it cannot: the project has no such copy.
+    expect(out.prompt).toContain(
+      '`persona_signin_url` (project_name "acme", number 1, app "shop", env "staging")',
+    );
+    expect(out.prompt).toContain("has no app copy shop/staging");
+    expect(out.prompt).not.toContain("ask for the password");
     expect(out.prompt).toContain("shop staging");
     expect(out.command).toBe(
       "lore usecase prompt U1 --mode test --app shop --env staging -p acme",

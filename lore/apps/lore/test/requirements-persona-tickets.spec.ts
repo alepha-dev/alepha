@@ -3,6 +3,9 @@ import { ProjectCapabilityController } from "@lore/core/api";
 import {
   PersonaController,
   PersonaInsightController,
+  RequirementsPromptController,
+  RunController,
+  UseCaseController,
 } from "@lore/plan-requirements/api";
 import { personaTickets } from "@lore/plan-requirements/schemas";
 import { AppController, AppSecretService } from "@lore/ship/api";
@@ -218,6 +221,113 @@ describe("persona sign-in tickets", () => {
       state: "ready",
       signIn: true,
       url: "https://staging.shop.example",
+    });
+  });
+
+  describe("agents (#Q4601)", () => {
+    const useCase = async (personaId: number) =>
+      await ctx.alepha.inject(UseCaseController).createUseCase.fetch(
+        {
+          params: { projectId: ctx.projectId },
+          body: {
+            title: "Create a promo code",
+            actors: [{ personaId }],
+            steps: [{ actorPersonaId: personaId, text: "Opens Promotions" }],
+            criteria: [
+              {
+                givenText: "a product",
+                whenText: "she creates a code",
+                thenText: "it is listed",
+                method: "e2e",
+              },
+            ],
+          },
+        },
+        ctx.as(ctx.owner),
+      );
+
+    const prompt = async (app: string, env: string) =>
+      (
+        await ctx.alepha
+          .inject(RequirementsPromptController)
+          .renderRequirementsPrompt.fetch(
+            {
+              params: { projectId: ctx.projectId },
+              query: {
+                kind: "useCaseTest",
+                useCaseNumber: 1,
+                app,
+                env,
+              } as never,
+            },
+            ctx.as(ctx.owner),
+          )
+      ).data.prompt;
+
+    it("sends the agent to persona_signin_url on a ready copy, with no ticket in the prompt", async ({
+      expect,
+    }) => {
+      const made = await copy();
+      await shipped(made.id, "agents");
+      const lea = await persona();
+      await useCase(lea.id);
+
+      const text = await prompt("shop", "staging");
+      expect(text).toContain(
+        "Sign in as Léa Martin with `persona_signin_url` (project_name",
+      );
+      expect(text).toContain(
+        `number ${lea.number}, app "shop", env "staging")`,
+      );
+      expect(text).toContain("Never type a password, never sign up");
+      expect(text).not.toContain("ticket=");
+      // Rendering the prompt minted nothing.
+      expect(await ctx.alepha.inject(Rows).tickets.findMany({})).toEqual([]);
+    });
+
+    it("keeps not_run, with the reason, for a copy whose sign-in is off", async ({
+      expect,
+    }) => {
+      await copy("staging", "off");
+      const lea = await persona();
+      await useCase(lea.id);
+      expect(await prompt("shop", "staging")).toContain(
+        'is not_run, with the reason "persona sign-in is off on shop/staging"',
+      );
+    });
+
+    it("links a recorded run to the ticket minted for the same caller, persona and copy", async ({
+      expect,
+    }) => {
+      const member = await ctx.seat("member");
+      const made = await copy();
+      await shipped(made.id, "agents");
+      const lea = await persona();
+      await useCase(lea.id);
+      await mint(member, lea.number);
+      const [ticket] = await ctx.alepha.inject(Rows).tickets.findMany({});
+
+      const record = (user: string, env = "staging") =>
+        ctx.alepha.inject(RunController).recordUseCaseRun.fetch(
+          {
+            params: { projectId: ctx.projectId },
+            body: {
+              useCaseNumber: 1,
+              by: "agent",
+              app: "shop",
+              env,
+              results: [{ key: "C1", result: "passed" }],
+            },
+          },
+          ctx.as(user),
+        );
+      const linked = (await record(member)).data.run;
+      expect(linked.signInTicketId).toBe(ticket!.id);
+      expect(linked.signInPersonaId).toBe(lea.id);
+
+      // Another caller's run is not linked to this member's ticket.
+      const other = (await record(ctx.owner)).data.run;
+      expect(other.signInTicketId).toBeUndefined();
     });
   });
 });

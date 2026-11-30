@@ -17,16 +17,19 @@ The persona's environment: ${environment}. Find its copy and URL with \`app_inst
 Play it in a real browser, as the persona would: with \`playwright-cli\` when it is on the host (\`command -v playwright-cli\`), opening only that copy. Without a browser, say what you could not play and why: reading the code is not a run.`;
 
 /**
- * How a run signs in (#Q4343): nobody can hand it a password mid-run, and
- * Lore stores none, so it makes its own account when it was given none.
+ * How a run signs in (#Q4343, rewritten by #Q4601): through a sign-in URL
+ * Lore mints the moment the browser opens, never a password and never an
+ * account of its own. ⚠️ No ticket goes in the prompt itself: it leaves Lore
+ * on a clipboard or in a job, and a 60-second ticket is dead before a job
+ * starts. An agent job's key works on Lore's MCP only, so the tool comes
+ * first.
  */
-const signInRule = (demoAccount: string) => `## Signing in
+const signInRule = (who: string) => `## Signing in
 
-The persona's demo account is ${demoAccount}; Lore never holds its password.
+Sign in as ${who} with \`persona_signin_url\` (project_name "{{project}}", the persona's number: 2 for #A2, and the app and env of the copy you play) the moment you open the browser, then open the URL it answers with \`playwright-cli\`: it lands you signed in, on a protected copy too. It is valid about a minute, once: request a new one each time, and never paste it anywhere. Without MCP, \`lore persona signin <persona>\` prints the same URL.
 
-- If this run was given that account's credentials (in the environment, or in a seed the repository documents), sign in with them.
-- Otherwise create a fresh account through the app's own sign-up, with an e-mail address and a password you generate for this run, and give it the persona's role if the app lets a new account take it. Never write that password into Lore, a commit, a comment or your reply.
-- If the app has no sign-up, needs a step you cannot take (an e-mail you cannot read, an invitation), or the new account cannot reach the persona's role, do what you can without it and say so: what you could not reach is \`not_run\`, with the reason.`;
+- Never type a password and never sign up: the persona's account is the one Lore signs you into.
+- If \`persona_signin_url\` answers that persona sign-in is off on that copy, everything that needs the persona's role is \`not_run\`, with that reason. Any other refusal (not deployed since, no address): say what it answered, and the same criteria are \`not_run\` with it.`;
 
 export const testUseCasePromptText = `You are testing use case {{useCase.reference}}, "{{useCase.title}}", of the Lore project "{{project}}" ({{useCase.url}}). Play it; fix nothing.
 
@@ -40,7 +43,7 @@ Acceptance criteria:
 
 ${whereRule("{{useCase.environment}}")}
 
-${signInRule("{{useCase.demoAccount}}")}
+${signInRule("{{useCase.persona}}")}
 
 ## The run
 
@@ -85,7 +88,7 @@ Their use cases:
 
 ${whereRule("{{persona.environment}}")}
 
-${signInRule("{{persona.demoAccount}}")}
+${signInRule("{{persona.reference}} {{persona.title}}")}
 
 ## The run
 

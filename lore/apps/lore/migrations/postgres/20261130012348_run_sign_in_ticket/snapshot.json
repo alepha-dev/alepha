@@ -1,0 +1,73 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2f8cc6cb-c622-4b7b-a66e-54e718a97145",
+  "prevIds": ["a5d83864-54ab-4927-b85f-097c0ec665cc"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "use_case_runs",
+        "sign_in_ticket_id"
+      ],
+      "writes": [
+        "s|col|public.use_case_runs.sign_in_ticket_id",
+        "n|col|public.use_case_runs.sign_in_ticket_id",
+        "e|col|public.use_case_runs.sign_in_ticket_id"
+      ],
+      "reads": ["n|tbl|public.use_case_runs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "use_case_runs",
+        "sign_in_persona_id"
+      ],
+      "writes": [
+        "s|col|public.use_case_runs.sign_in_persona_id",
+        "n|col|public.use_case_runs.sign_in_persona_id",
+        "e|col|public.use_case_runs.sign_in_persona_id"
+      ],
+      "reads": ["n|tbl|public.use_case_runs", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "use_case_runs",
+        "name": "sign_in_ticket_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "use_case_runs",
+        "name": "sign_in_persona_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
