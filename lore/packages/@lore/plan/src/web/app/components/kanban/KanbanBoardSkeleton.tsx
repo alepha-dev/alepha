@@ -11,25 +11,46 @@ import { Skeleton } from "@alepha/ui";
  * `canManageColumns` draws the board's Add column strip after the last
  * column, which the board shows to a reader allowed to add one: without it
  * every column would narrow by its 40px once the board loads.
+ *
+ * `filterSlots` draws the bar's filters, for the same reason: the bar wraps
+ * to two rows on a narrow board, and a skeleton bar of another width would
+ * drop the columns by a row once the board loads.
  */
 const KanbanBoardSkeleton = ({
   canManageColumns = false,
+  filterSlots = 3,
 }: {
   canManageColumns?: boolean;
+  /**
+   * How many filters the board's bar leads with: search, then Areas when the
+   * project has areas, then Tags when it has tags. Three by default.
+   */
+  filterSlots?: number;
 }) => (
   <div
     data-testid="kanban-board-skeleton"
     aria-busy="true"
     className="flex flex-1 flex-col overflow-hidden"
   >
-    <div className="border-border chrome flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
-      <Skeleton className="h-7 w-44" />
-      <Skeleton className="h-7 w-36" />
-      <Skeleton className="h-7 w-36" />
-      <div className="ml-auto flex gap-1">
-        <Skeleton className="h-7 w-20" />
-        <Skeleton className="h-7 w-20" />
-        <Skeleton className="h-7 w-20" />
+    {/* The board's filter bar, slot for slot (#Q4606): the same two
+        `flex-wrap` groups, a `FilterSlot` floor per filter and the selects'
+        own widths, so the placeholders wrap to a second row exactly where
+        the real controls do and the column headers stay put when the board
+        replaces them. */}
+    <div className="border-border chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
+      <div className="flex flex-1 flex-wrap items-center gap-2">
+        {Array.from({ length: filterSlots }, (_, slot) => (
+          <div key={slot} className="max-w-full min-w-[13.2rem]">
+            <Skeleton className="h-7 w-full" />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-7 w-32" />
+        {/* The toolbar spinner's slot, always there on the board. */}
+        <div className="size-3.5" />
       </div>
     </div>
     <div className="flex flex-1 overflow-x-auto overflow-y-hidden">

@@ -3,7 +3,9 @@ import { useClient, useQuery, useStore } from "alepha/react";
 import { useEffect } from "react";
 
 import type { KanbanController } from "../../../../api/controllers/KanbanController.ts";
+import type { QuestController } from "../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
+import { currentAreasAtom } from "../../atoms/currentAreasAtom.ts";
 import KanbanBoard from "../kanban/KanbanBoard.tsx";
 import KanbanBoardSkeleton from "../kanban/KanbanBoardSkeleton.tsx";
 import { preloadQuestView } from "./quest/LazyQuestView.tsx";
@@ -29,7 +31,9 @@ import { preloadQuestView } from "./quest/LazyQuestView.tsx";
  */
 const ProjectKanbanPage = () => {
   const [project] = useStore(currentProjectAtom);
+  const [areas] = useStore(currentAreasAtom);
   const kanbanApi = useClient<KanbanController>();
+  const questApi = useClient<QuestController>();
 
   // Every card on this board opens `QuestView` behind a chunk boundary.
   // Fetching that chunk while the board is being read is what keeps the
@@ -60,6 +64,20 @@ const ProjectKanbanPage = () => {
     },
     [kanbanApi, project?.id],
   );
+  // The project's tags, read beside the board under the key the board reads
+  // them by (#Q4606): the skeleton draws a Tags slot only when the board
+  // will, and the board finds them cached on its first frame. Quiet: the
+  // filter offers nothing without them.
+  const tags = useQuery(
+    {
+      key: ["quest-tags", project?.id],
+      enabled: !!project?.id,
+      handler: () =>
+        questApi.listQuestTags({ query: { projectId: project?.id as number } }),
+      onError: () => {},
+    },
+    [questApi, project?.id],
+  );
   const quests: QuestResource[] | undefined =
     boardQuery.data?.projectId === project?.id
       ? boardQuery.data?.quests
@@ -70,8 +88,15 @@ const ProjectKanbanPage = () => {
   // The board's shape while the first read is in flight, never a blank
   // page under the tabs.
   if (!project || !quests) {
+    // The bar's filters as the board draws them: search, then Areas and
+    // Tags when the project has some. Tags still in flight count as there:
+    // most projects have some, and they usually land before the board.
+    const hasTags = tags.data === undefined || tags.data.length > 0;
     return (
-      <KanbanBoardSkeleton canManageColumns={kanbanApi.addKanbanColumn.can()} />
+      <KanbanBoardSkeleton
+        canManageColumns={kanbanApi.addKanbanColumn.can()}
+        filterSlots={1 + ((areas?.length ?? 0) > 0 ? 1 : 0) + (hasTags ? 1 : 0)}
+      />
     );
   }
 
