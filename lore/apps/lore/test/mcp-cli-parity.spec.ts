@@ -56,6 +56,8 @@ const ALIASES: Record<string, string> = {
   pull_request_trust: "pull-request trust",
   // The URL is the tool's answer; the command is `lore persona signin` (#Q4599).
   persona_signin_url: "persona signin",
+  // `lore agent account default <name>` (#Q4638).
+  agent_account_set_default: "agent account default",
 };
 
 const GAPS: string[] = [];
@@ -121,6 +123,11 @@ const NOT_A_FLAG: Record<string, string[]> = {
   // A scope object is `--app`, `--epic`, `--release` or `--viewer` (#Q4206).
   dashboard_card_add: ["scope"],
   dashboard_card_update: ["scope"],
+  // Positional: `lore agent account rename <name> <new-name>`, and
+  // `lend` / `unlend <name> <project>` (#Q4638).
+  agent_account_rename: ["new_name"],
+  agent_account_lend: ["to"],
+  agent_account_unlend: ["to"],
 };
 
 const tools = (): any[] => {

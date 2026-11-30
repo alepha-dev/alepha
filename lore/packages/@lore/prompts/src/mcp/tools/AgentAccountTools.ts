@@ -1,0 +1,173 @@
+import { ProjectAgentAccountController } from "@lore/core/api";
+import { ProjectTools } from "@lore/core/mcp";
+import { $inject } from "alepha";
+import { $tool } from "alepha/mcp";
+
+import {
+  agentAccountLendParamsSchema,
+  agentAccountListParamsSchema,
+  agentAccountListResultSchema,
+  agentAccountNameParamsSchema,
+  agentAccountOkSchema,
+  agentAccountRenameParamsSchema,
+  agentAccountResultSchema,
+} from "../schemas/agentAccountSchemas.ts";
+
+/**
+ * The project's agent accounts over MCP (#Q4638), the twins of `lore agent
+ * account ...`, by name only.
+ *
+ * ⚠️ **No tool takes or returns a secret**, so there is no create tool: a
+ * token passed as a tool argument would land in the agent's transcript. An
+ * account is added with `lore agent account add <name> --claude` (or
+ * `--api-key`) in a terminal, which reads the secret without echo; the
+ * descriptions say so.
+ */
+export class AgentAccountTools {
+  protected readonly projects = $inject(ProjectTools);
+  protected readonly accounts = $inject(ProjectAgentAccountController);
+
+  protected async projectOf(params: {
+    project?: number;
+    project_name?: string;
+  }): Promise<number> {
+    return this.projects.resolveProjectId(params.project, params.project_name);
+  }
+
+  agent_account_list = $tool({
+    title: "List agent accounts",
+    description:
+      "The agent accounts the project's jobs sign an agent CLI in with on its Agent hosts: its own and the ones lent to it, each with its name, agent, kind (a Claude subscription token or an Anthropic API key), the last four characters of its secret, whether it is the project's default, revoked, when it was last used and where it is lent. No secret is ever returned. To add one, the member runs `lore agent account add <name> --claude` (or `--api-key`) in a terminal: there is no tool for it, since a secret given to a tool would land in the transcript.",
+    annotations: { readOnlyHint: true },
+    schema: {
+      params: agentAccountListParamsSchema,
+      result: agentAccountListResultSchema,
+    },
+    handler: async ({ params }) => {
+      const { items } = await this.accounts.listAgentAccounts({
+        params: { projectId: await this.projectOf(params) },
+      });
+      return { accounts: items };
+    },
+  });
+
+  agent_account_set_default = $tool({
+    title: "Set the default agent account",
+    description:
+      "Make an agent account, own or lent, the project's default: what a run that names none signs in with. Needs agent_account:manage.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: agentAccountNameParamsSchema,
+      result: agentAccountResultSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.setDefaultAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+        },
+      }),
+  });
+
+  agent_account_rename = $tool({
+    title: "Rename an agent account",
+    description:
+      "Rename an agent account of this project (not one lent to it). Prompts that store the old name stop finding it. Needs agent_account:manage.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: agentAccountRenameParamsSchema,
+      result: agentAccountResultSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.renameAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+        },
+        body: { name: params.new_name },
+      }),
+  });
+
+  agent_account_lend = $tool({
+    title: "Lend an agent account",
+    description:
+      "Lend an agent account of this project to another one: the borrower's jobs then run with its token, on hosts the borrower trusts. Needs agent_account:manage in both projects.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: agentAccountLendParamsSchema,
+      result: agentAccountResultSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.lendAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+        },
+        body: { projectId: await this.borrowerOf(params.to) },
+      }),
+  });
+
+  agent_account_unlend = $tool({
+    title: "End an agent account's loan",
+    description:
+      "End a loan of an agent account, from its home project or from the borrower (agent_account:manage on either side).",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: agentAccountLendParamsSchema,
+      result: agentAccountOkSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.unlendAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+          borrowerId: await this.borrowerOf(params.to),
+        },
+      }),
+  });
+
+  agent_account_revoke = $tool({
+    title: "Revoke an agent account",
+    description:
+      "Revoke an agent account of this project: kept as a record, never usable again, and the jobs that would use it fail. Revoke the token on Anthropic's side too. Needs agent_account:manage.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: {
+      params: agentAccountNameParamsSchema,
+      result: agentAccountResultSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.revokeAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+        },
+      }),
+  });
+
+  agent_account_delete = $tool({
+    title: "Delete an agent account",
+    description:
+      "Delete an agent account of this project and its loans. Jobs that ran with it keep its name. Needs agent_account:manage.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: {
+      params: agentAccountNameParamsSchema,
+      result: agentAccountOkSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.deleteAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+        },
+      }),
+  });
+
+  /**
+   * The borrowing project, by slug or id.
+   */
+  protected async borrowerOf(ref: string): Promise<number> {
+    return /^\d+$/.test(ref)
+      ? this.projects.resolveProjectId(Number(ref), undefined)
+      : this.projects.resolveProjectId(undefined, ref);
+  }
+}

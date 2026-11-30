@@ -207,7 +207,7 @@ describe("the Lore CLI command surface", () => {
       ],
       insights: ["read"],
       job: ["list", "get", "cancel", "poke", "logs"],
-      agent: ["hosts"],
+      agent: ["hosts", "account"],
       prompt: [
         "list",
         "get",
