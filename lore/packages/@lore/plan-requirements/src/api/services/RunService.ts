@@ -5,10 +5,13 @@ import {
 } from "@lore/core/api";
 import { quests } from "@lore/plan/schemas";
 import { RunErrorService } from "@lore/ship/api";
+import { appInstances } from "@lore/ship/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 
+import { personaTickets } from "../entities/personaTickets.ts";
+import { useCaseActors } from "../entities/useCaseActors.ts";
 import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import {
   type UseCaseRunResult,
@@ -42,6 +45,9 @@ export class RunService {
   protected readonly errors = $inject(RunErrorService);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly bound = $inject(BoundParameters);
+  protected readonly actors = $repository(useCaseActors);
+  protected readonly copies = $repository(appInstances);
+  protected readonly tickets = $repository(personaTickets);
 
   /**
    * The latest run of each use case, with its results.
@@ -148,6 +154,63 @@ export class RunService {
   }
 
   /**
+   * How long before a run is recorded its sign-in may have been minted
+   * (#Q4601): an agent's run of a use case, from opening the browser to
+   * recording, fits well inside two hours.
+   */
+  public static readonly SIGN_IN_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+  /**
+   * The ticket minted for this run, if any: same caller, the copy the run
+   * played (when it names one), one of the use case's actors, newest first
+   * within {@link SIGN_IN_WINDOW_MS}.
+   */
+  protected async signInTicketOf(input: {
+    useCase: UseCase;
+    byUserId?: string;
+    app?: string;
+    env?: string;
+  }): Promise<{ id: string; personaId: number } | undefined> {
+    if (!input.byUserId) return undefined;
+    const actors = (
+      await this.actors.findMany({
+        where: { useCaseId: { eq: input.useCase.id } },
+        columns: ["personaId"],
+      })
+    ).map((it) => it.personaId);
+    if (actors.length === 0) return undefined;
+    let instanceId: string | undefined;
+    if (input.app && input.env) {
+      const [copy] = await this.copies.findMany({
+        where: {
+          projectId: { eq: input.useCase.projectId },
+          app: { eq: input.app },
+          env: { eq: input.env },
+        },
+        columns: ["id"],
+        limit: 1,
+      });
+      if (!copy) return undefined;
+      instanceId = copy.id;
+    }
+    const since = new Date(
+      this.dt.nowMillis() - RunService.SIGN_IN_WINDOW_MS,
+    ).toISOString();
+    const [ticket] = await this.tickets.findMany({
+      where: {
+        projectId: { eq: input.useCase.projectId },
+        callerId: { eq: input.byUserId },
+        personaId: { inArray: actors },
+        createdAt: { gte: since },
+        ...(instanceId ? { instanceId: { eq: instanceId } } : {}),
+      },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit: 1,
+    });
+    return ticket ? { id: ticket.id, personaId: ticket.personaId } : undefined;
+  }
+
+  /**
    * Record a run, its results, and the errors they open or resolve.
    * Answers the run, its results, and how many errors were opened.
    */
@@ -180,6 +243,7 @@ export class RunService {
         .map((it) => [it.key.toUpperCase(), it]),
     );
     const at = this.dt.nowISOString();
+    const ticket = await this.signInTicketOf(input);
     const run = await this.runs.create({
       projectId: input.useCase.projectId,
       useCaseId: input.useCase.id,
@@ -191,6 +255,9 @@ export class RunService {
       note: input.note,
       ranAt: at,
       scenarioVersion: input.useCase.scenarioVersion,
+      ...(ticket
+        ? { signInTicketId: ticket.id, signInPersonaId: ticket.personaId }
+        : {}),
     });
     // Every criterion gets a row: one the run did not name was not run.
     const results = await this.results.createMany(

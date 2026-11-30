@@ -188,7 +188,7 @@ describe("Requirements built-in prompts", () => {
     }
   });
 
-  it("fills a use case's scenario, persona and demo account, and signs up a throwaway account when it has no credentials", async ({
+  it("fills a use case's scenario and persona, and signs in through persona_signin_url, never a password (#Q4601)", async ({
     expect,
   }) => {
     const text = await render("test-use-case", { useCase: "#U1" });
@@ -198,10 +198,12 @@ describe("Requirements built-in prompts", () => {
       "C1 (e2e): Given a product, when she creates a code, then it is listed",
     );
     expect(text).toContain("As: #A1 Léa (Shop manager)");
-    expect(text).toContain('demo account is "lea@acme.test"');
-    expect(text).toContain(
-      "create a fresh account through the app's own sign-up",
-    );
+    expect(text).toContain("`persona_signin_url`");
+    expect(text).toContain("Never type a password and never sign up");
+    expect(text).toContain("persona sign-in is off on that copy");
+    expect(text).not.toContain("create a fresh account");
+    // No ticket ever goes in a prompt.
+    expect(text).not.toContain("_lore/persona?ticket=");
     expect(text).toContain("Never play it against production");
     // A run plays the app in a browser when the host has one (#Q4429).
     expect(text).toContain("Play it in a real browser");
@@ -230,7 +232,7 @@ describe("Requirements built-in prompts", () => {
     const explore = await render("explore-as-persona", { persona: "A1" });
     expect(explore).toContain('persona #A1, "Léa"');
     expect(explore).toContain("- #U1 Create a promo code");
-    expect(explore).toContain("create a fresh account");
+    expect(explore).toContain("Sign in as #A1 Léa with `persona_signin_url`");
 
     const folio = (
       await ctx.alepha.inject(FolioController).create.fetch(

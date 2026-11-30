@@ -9,7 +9,9 @@ export class RequirementsPromptDefaults {
   public static readonly useCaseTest = `You are testing use case {{reference}}, "{{title}}", of the Lore project {{project}} ({{url}}). Play it; fix nothing.
 
 Where: {{app}} {{env}} {{appUrl}}
-As: {{persona}} (demo account: {{demoAccount}}; the password is never in Lore, ask for it)
+As: {{persona}}
+
+Signing in: {{signIn}}
 
 Scenario:
 {{steps}}
@@ -38,7 +40,9 @@ Acceptance criteria:
 
   public static readonly personaExplore = `Explore the app as the persona {{reference}}, "{{title}}", of the Lore project {{project}} ({{url}}): {{persona}}.
 
-Where: {{app}} {{env}} {{appUrl}} (demo account: {{demoAccount}}; ask for the password)
+Where: {{app}} {{env}} {{appUrl}}
+
+Signing in: {{signIn}}
 
 Their use cases:
 {{steps}}
@@ -51,7 +55,9 @@ Their use cases:
   public static readonly useCaseDemo = `Prepare a demo of use case {{reference}}, "{{title}}", of the Lore project {{project}} ({{url}}).
 
 Where: {{app}} {{env}} {{appUrl}}
-As: {{persona}} (demo account: {{demoAccount}})
+As: {{persona}}
+
+Signing in: {{signIn}}
 
 Scenario:
 {{steps}}

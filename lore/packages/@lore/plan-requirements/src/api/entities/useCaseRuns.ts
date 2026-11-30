@@ -34,6 +34,15 @@ export const useCaseRuns = $entity({
     scenarioVersion: z.integer().min(1),
     note: z.string().max(4000).optional(),
     evidence: db.default(z.array(runEvidenceSchema), []),
+    /**
+     * The sign-in ticket Lore minted for this run (#Q4601): for the same
+     * caller, on the copy the run played, for one of the use case's actors,
+     * within {@link RunService.SIGN_IN_WINDOW_MS} before it was recorded.
+     * Proves the ticket was minted for the run, not that the app accepted
+     * it: the run's evidence shows who was signed in.
+     */
+    signInTicketId: z.uuid().optional(),
+    signInPersonaId: z.integer().optional(),
   }),
   indexes: [
     { columns: ["useCaseId", "ranAt"] },

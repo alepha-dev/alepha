@@ -68,6 +68,12 @@ export interface AgentPromptScenarioSubject extends AgentPromptItemSubject {
   persona: string;
   /** Its demo login, never a password, or empty. */
   demoAccount: string;
+  /**
+   * How the run signs in as that persona (#Q4601): the `persona_signin_url`
+   * call with its arguments, or why it cannot. Never a ticket or a URL that
+   * signs in: a prompt leaves Lore on a clipboard or in a job.
+   */
+  signIn?: string;
   /** The app copy played on: its app name, its environment, its URL. */
   app: string;
   env: string;
@@ -110,6 +116,7 @@ const SCENARIO_PLACEHOLDERS = new Set<string>([
   "criteria",
   "persona",
   "demoAccount",
+  "signIn",
   "app",
   "env",
   "appUrl",

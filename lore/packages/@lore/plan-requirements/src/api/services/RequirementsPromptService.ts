@@ -12,13 +12,14 @@ import { $inject, Alepha } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
-import { personas } from "../entities/personas.ts";
+import { type Persona, personas } from "../entities/personas.ts";
 import { requirements } from "../entities/requirements.ts";
 import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
 import { RequirementsPromptDefaults } from "../schemas/RequirementsPromptDefaults.ts";
 import type { RequirementsPromptKind } from "../schemas/requirementsPromptKindSchema.ts";
 import type { UseCaseResource } from "../schemas/useCaseResourceSchema.ts";
+import { PersonaTicketService } from "./PersonaTicketService.ts";
 import { UseCaseService } from "./UseCaseService.ts";
 
 /**
@@ -73,6 +74,7 @@ export class RequirementsPromptService {
     };
     let subject: AgentPromptScenarioSubject;
     let ref: string;
+    let signingIn: Persona | undefined = played;
 
     if (input.kind === "useCaseDraft") {
       // From a coverage gap (#Q3774): a requirement to verify, or an epic
@@ -266,6 +268,7 @@ export class RequirementsPromptService {
         demoAccount: persona.demoAccount ?? "",
         ...where,
       };
+      signingIn = persona;
     } else {
       if (input.useCaseNumber === undefined) {
         throw new NotFoundError("This prompt names a use case");
@@ -305,7 +308,13 @@ export class RequirementsPromptService {
         demoAccount: primary?.demoAccount ?? "",
         ...where,
       };
+      signingIn = primary;
     }
+
+    subject.signIn = await this.signInText(input.project, signingIn, {
+      app: input.app,
+      env: input.env,
+    });
 
     const mode = {
       useCaseTest: "test",
@@ -340,6 +349,37 @@ export class RequirementsPromptService {
       prompt: renderPromptTemplate(template, subject),
       command,
     };
+  }
+
+  /**
+   * The sign-in step of a prompt (#Q4601): the `persona_signin_url` call that
+   * signs the run in as the persona, on the copy it plays, or why it cannot.
+   * ⚠️ Never a ticket: a prompt leaves Lore on a clipboard or in a job, and a
+   * 60-second ticket is dead before an agent job has started. Agent job keys
+   * work on Lore's MCP only, so the tool comes first and the CLI second.
+   */
+  public async signInText(
+    project: Project,
+    persona: Persona | undefined,
+    copy: { app?: string; env?: string },
+  ): Promise<string> {
+    if (!persona) {
+      return "No persona is played: use the app as an anonymous visitor, or say what needs an account.";
+    }
+    const app = copy.app ?? persona.environmentApp;
+    const env = copy.env ?? persona.environmentEnv;
+    const ready = await this.alepha
+      .inject(PersonaTicketService)
+      .readiness(project.id, app, env);
+    const name = project.slug || project.title;
+    const call = `\`persona_signin_url\` (project_name "${name}", number ${persona.number}${app ? `, app "${app}"` : ""}${env ? `, env "${env}"` : ""})`;
+    if (ready.ready) {
+      return `Sign in as ${persona.name} with ${call} the moment you open the browser, then open the URL it answers with \`playwright-cli\`: it lands you signed in. It is valid about a minute, once: request a new one each time, and never paste it anywhere. Without MCP, \`lore persona signin A${persona.number}\` prints the same URL. Never type a password, never sign up.`;
+    }
+    if (ready.reason === "off") {
+      return `${ready.message} Do not type a password or sign up instead: every criterion that needs ${persona.name}'s role is not_run, with the reason "persona sign-in is off on ${app}/${env}".`;
+    }
+    return `${ready.message} Until then, ${call} answers why it cannot sign in. Do not type a password or sign up instead: what needs ${persona.name}'s role is not_run, with that reason.`;
   }
 
   public stepsText(useCase: UseCaseResource): string {
