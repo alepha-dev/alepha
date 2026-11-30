@@ -13,6 +13,7 @@ import {
 import { hostProjects } from "../entities/hostProjects.ts";
 import { type Host, hosts } from "../entities/hosts.ts";
 import { projects } from "../entities/projects.ts";
+import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
 import { createHostBodySchema } from "../schemas/createHostBodySchema.ts";
 import {
   type LentHostResource,
@@ -23,6 +24,7 @@ import {
 import { ownedHostResourceSchema } from "../schemas/ownedHostResourceSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostInventoryService } from "../services/HostInventoryService.ts";
+import { HostJobs } from "../services/HostJobs.ts";
 import { HostService } from "../services/HostService.ts";
 import { HostTypeRegistry } from "../services/HostTypeRegistry.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
@@ -69,6 +71,7 @@ export class ProjectHostController {
   protected readonly types = $inject(HostTypeRegistry);
   protected readonly inventories = $inject(HostInventoryService);
   protected readonly audits = $inject(LoreAudits);
+  protected readonly hostJobs = $inject(HostJobs);
 
   /**
    * Every host this project may deploy onto, newest loan first: the deploy
@@ -215,6 +218,33 @@ export class ProjectHostController {
         body,
       );
       return { ...(await this.lend(params.projectId, host, user)), secret };
+    },
+  });
+
+  /**
+   * Makes one of the project's Agent hosts its default (#Q4636): the host a
+   * run that names none takes. `host:lend`, the permission that decides
+   * which hosts the project uses.
+   */
+  setDefaultAgentHost = $action({
+    use: [$ownsProject({ requires: "host:lend", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/hosts/:hostId/default",
+    schema: {
+      params: z.object({ projectId: z.integer(), hostId: z.uuid() }),
+      response: okSchema,
+    },
+    handler: async ({ params }) => {
+      const hosts = await this.hostJobs.agentHosts(params.projectId);
+      if (!hosts.some((host) => host.id === params.hostId)) {
+        throw new NotFoundError(
+          "Not one of this project's Agent hosts: make it an Agent host, or lend it here, first",
+        );
+      }
+      await this.projects.updateById(params.projectId, {
+        defaultHostId: params.hostId,
+      });
+      return { ok: true };
     },
   });
 
@@ -375,6 +405,13 @@ export class ProjectHostController {
     const summaries = await this.inventories.summariesFor(
       loans.map(({ host }) => host.id),
     );
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    const defaultHost = await this.hostJobs.defaultAgentHost(
+      projectId,
+      project?.defaultHostId,
+    );
     return loans.map(({ host, lentAt }) => {
       const home = homes.find((project) => project.id === host.projectId);
       const summary = summaries.get(host.id);
@@ -386,7 +423,10 @@ export class ProjectHostController {
         online: this.service.isOnline(host),
         deployAllowed: host.deployAllowed,
         agentHost: host.agentHost,
-        ...(host.agentStatus ? { agentStatus: host.agentStatus } : {}),
+        ...(defaultHost?.id === host.id ? { defaultAgentHost: true } : {}),
+        ...(agentHostStatusOf(host).status
+          ? { agentStatus: agentHostStatusOf(host).status }
+          : {}),
         acceptedRuntimes: this.service.acceptedRuntimes(host.type),
         credentialStatus: this.types.credentialStatus(host),
         lastSeenAt: host.lastSeenAt ?? undefined,

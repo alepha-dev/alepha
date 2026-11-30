@@ -183,7 +183,7 @@ export const questListResultSchema = z.object({
       agentName: z
         .string()
         .describe(
-          "The agent CLI the job in `agentJobId` runs (`claude`, `gemini`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
+          "The agent CLI the job in `agentJobId` runs (`claude`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
         )
         .optional(),
       completedAt: z.datetime().optional(),
@@ -382,7 +382,7 @@ export const questGetResultSchema = z.object({
   agentName: z
     .string()
     .describe(
-      "The agent CLI the job in `agentJobId` runs (`claude`, `gemini`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
+      "The agent CLI the job in `agentJobId` runs (`claude`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
     )
     .optional(),
   completedAt: z.datetime().optional(),

@@ -1,4 +1,4 @@
-import { AGENT_MODELS } from "@lore/core/schemas";
+import { AGENT_MODELS, modelBelongsTo } from "@lore/core/schemas";
 import { describe, it } from "vitest";
 
 import { PromptRunService } from "../src/api/services/PromptRunService.ts";
@@ -14,9 +14,6 @@ describe("PromptRunService.modelOf", () => {
     const opus = AGENT_MODELS.claude!.find((it) => it.alias === "claude-opus")!;
     expect(PromptRunService.modelOf("claude", "claude-opus")).toBe(opus.model);
     expect(PromptRunService.modelOf(undefined, "claude-opus")).toBe(opus.model);
-    expect(PromptRunService.modelOf("gemini", "gemini-pro")).toBe(
-      "gemini-2.5-pro",
-    );
   });
 
   it("keeps an id, a name it does not know and an absent model as given", ({
@@ -26,9 +23,31 @@ describe("PromptRunService.modelOf", () => {
       "claude-opus-5-5",
     );
     expect(PromptRunService.modelOf("claude", "sonnet")).toBe("sonnet");
-    expect(PromptRunService.modelOf("gemini", "claude-opus")).toBe(
+    expect(PromptRunService.modelOf("copilot", "claude-opus")).toBe(
       "claude-opus",
     );
     expect(PromptRunService.modelOf("claude", undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * A model belongs to the account's agent (#Q4636): a stored model of
+ * another agent fails the job at start.
+ */
+describe("modelBelongsTo", () => {
+  it("takes Claude's ids, family aliases and short aliases, and nothing else", ({
+    expect,
+  }) => {
+    for (const model of [
+      "claude-opus-5-5",
+      "claude-opus",
+      "opus",
+      "sonnet[1m]",
+      "haiku",
+    ])
+      expect(modelBelongsTo("claude", model)).toBe(true);
+    for (const model of ["gemini-2.5-pro", "gpt-5", "flash"])
+      expect(modelBelongsTo("claude", model)).toBe(false);
+    expect(Object.keys(AGENT_MODELS)).toEqual(["claude"]);
   });
 });

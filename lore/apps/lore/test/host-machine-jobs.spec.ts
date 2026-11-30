@@ -45,7 +45,7 @@ const SECRET = "Rewrite the billing module of the borrower";
  * - `bob` reads the hosts of Home (`host:read`) and nothing more;
  * - `grace` is a member of Borrower alone.
  *
- * Two jobs ran on it: Home's capability check, then Borrower's agent job.
+ * Two jobs ran on it: Home's own agent job, then Borrower's.
  */
 const setup = async () => {
   const alepha = Alepha.create({
@@ -112,14 +112,14 @@ const setup = async () => {
   });
   await createTestMemberByProjectId(alepha, borrower.id, grace.id);
 
-  const check = await repos.jobs.create({
+  const ours = await repos.jobs.create({
     projectId: homeId,
     hostId: host.id,
-    kind: "check",
+    kind: "agent",
     status: "succeeded",
-    input: { timeoutSeconds: 120 },
-    subjectType: "host",
-    subjectId: host.id,
+    input: { prompt: "Triage the inbox.", timeoutSeconds: 120 },
+    subjectType: "prompt",
+    subjectId: "triage",
     queuedAt: "2026-11-26T10:00:00.000Z",
     startedAt: "2026-11-26T10:00:01.000Z",
     endedAt: "2026-11-26T10:00:09.000Z",
@@ -162,7 +162,7 @@ const setup = async () => {
     hostId: host.id,
     homeId,
     borrower,
-    check,
+    ours,
     theirs,
   };
 };
@@ -187,7 +187,7 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
       { params: { hostId: w.hostId }, query: {} },
       { user: w.ada },
     );
-    expect(items.map((it) => it.id)).toEqual([w.theirs.id, w.check.id]);
+    expect(items.map((it) => it.id)).toEqual([w.theirs.id, w.ours.id]);
     expect(items.map((it) => it.project.id)).toEqual([w.borrower.id, w.homeId]);
   });
 
@@ -250,9 +250,9 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
       { params: { hostId: w.hostId }, query: {} },
       { user: w.bob },
     );
-    expect(items.find((it) => it.id === w.check.id)).toMatchObject({
+    expect(items.find((it) => it.id === w.ours.id)).toMatchObject({
       readable: true,
-      subjectType: "host",
+      subjectType: "prompt",
     });
     expect(items.find((it) => it.id === w.theirs.id)?.readable).toBe(false);
   });

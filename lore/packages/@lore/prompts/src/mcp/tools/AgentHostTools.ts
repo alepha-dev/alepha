@@ -20,7 +20,7 @@ export class AgentHostTools {
   agent_hosts = $tool({
     title: "List Agent hosts",
     description:
-      "The project's Agent hosts, its own and those lent to it: each one's last check (available or not, and why), the agent CLIs it reports (what agent_run's `agent` names), and every tool its jobs user has (agent CLIs, git, gh, lore) with a version or the error of its version command. Whether a tool is signed in is not checked. Readable by members whose rank grants host:read.",
+      "The project's Agent hosts, its own and those lent to it: each one's status (available when an agent CLI answers, and why not otherwise), whether it is the project's default, the agent CLIs it reports, and every tool its jobs user has (agent CLIs, docker, node, bun, git, gh, playwright-cli, cf, lore) with a version or the error of its version command. A job signs its agent in with the project's agent account (agent_account_list), never the host's. Readable by members whose rank grants host:read.",
     annotations: { readOnlyHint: true },
     schema: { params: agentHostsParamsSchema, result: agentHostsResultSchema },
     handler: async ({ params }) => {

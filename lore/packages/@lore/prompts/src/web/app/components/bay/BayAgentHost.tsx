@@ -1,10 +1,9 @@
-import { Badge, Button, Card, CardContent, Switch, TimeAgo } from "@alepha/ui";
+import { Badge, Card, CardContent, Switch } from "@alepha/ui";
 import type { HostController } from "@lore/core/api";
 import { type I18n, currentHostAtom } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
-import type { AgentHostController } from "../../../../api/controllers/AgentHostController.ts";
 import BayAgentLimits from "./BayAgentLimits.tsx";
 
 export interface BayAgentHostProps {
@@ -14,24 +13,17 @@ export interface BayAgentHostProps {
 
 /**
  * The host as an **Agent host** (#Q3985): the switch that makes it run agent
- * CLI jobs (it needs jobs allowed), the last capability check (available or
- * not, with the agent's message), how many jobs it runs (#Q4249) and of how
- * many per lane (#Q4525), those limits, editable (#Q4543), and a link
- * to the Tools section (#Q4254), which lists what the jobs user has. Lore
- * never sees a credential; the operator installs and signs in the tools by
- * hand for Bay's jobs user.
+ * CLI jobs (it needs jobs allowed), its status with the agent CLI's version,
+ * derived from its inventory (#Q4636: no check job, no sign-in state, since
+ * a job signs in with the project's agent account), how many jobs it runs
+ * (#Q4249) and of how many per lane (#Q4525), those limits, editable
+ * (#Q4543), and a link to the Tools section (#Q4254), which lists what the
+ * jobs user has.
  */
 const BayAgentHost = ({ canUpdate }: BayAgentHostProps) => {
   const { tr } = useI18n<I18n, "en">();
   const api = useClient<HostController>();
-  const agentApi = useClient<AgentHostController>();
   const [host, setHost] = useStore(currentHostAtom);
-
-  const reread = async () => {
-    if (!host) return;
-    const fresh = await api.getHost({ params: { hostId: host.id } });
-    setHost({ ...fresh, projects: host.projects });
-  };
 
   const toggle = useAction<[on: boolean], void>(
     {
@@ -47,19 +39,12 @@ const BayAgentHost = ({ canUpdate }: BayAgentHostProps) => {
     [api, host],
   );
 
-  const check = useAction<[], void>(
-    {
-      handler: async () => {
-        if (!host) return;
-        await agentApi.checkAgentHost({ params: { hostId: host.id } });
-        await reread();
-      },
-    },
-    [agentApi, host],
-  );
-
   if (!host || host.type !== "bay") return null;
-  const busy = toggle.loading || check.loading;
+  const busy = toggle.loading;
+  // The agent CLI that answers, with its version (#Q4636).
+  const agentTool = host.jobsTools?.find(
+    (tool) => tool.kind === "agent" && tool.found && !tool.error,
+  );
 
   return (
     <Card data-testid="bay-agent-host">
@@ -104,22 +89,13 @@ const BayAgentHost = ({ canUpdate }: BayAgentHostProps) => {
                       ? tr("hosts.agent.status.checking")
                       : tr("hosts.agent.status.unknown")}
               </Badge>
-              {host.agentCheckedAt && (
-                <span className="text-muted-foreground text-xs">
-                  <TimeAgo value={host.agentCheckedAt} />
-                </span>
-              )}
-              {canUpdate && (
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  disabled={busy || host.agentStatus === "checking"}
-                  loading={check.loading}
-                  onClick={() => void check.run()}
-                  data-testid="bay-agent-check"
+              {agentTool && (
+                <span
+                  className="text-muted-foreground font-mono text-xs"
+                  data-testid="bay-agent-version"
                 >
-                  {tr("hosts.agent.check")}
-                </Button>
+                  {agentTool.name} {agentTool.version}
+                </span>
               )}
             </div>
             {host.agentError && (

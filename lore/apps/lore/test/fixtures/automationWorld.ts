@@ -52,7 +52,7 @@ import { ManualCronProvider } from "./ManualCronProvider.ts";
 
 /**
  * The world a prompt run or trigger spec runs in (#E172, #E174): Lore's api and mcp, a
- * project whose one Agent host reports `claude` and answered its check, and
+ * project whose one Agent host reports `claude`, available, and
  * helpers to file feedback and to end a job as its host would.
  */
 class ConnectedTransport extends HostCommandTransport {
@@ -130,12 +130,6 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
       true,
     );
   const commands = alepha.inject(HostCommandService);
-  const [check] = await repos.jobs.findMany({
-    where: { kind: { eq: "check" } },
-  });
-  if (check?.commandId) {
-    await commands.ack(host.id, { id: check.commandId, status: "done" });
-  }
   let shortIds = 0;
   const baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
   return {

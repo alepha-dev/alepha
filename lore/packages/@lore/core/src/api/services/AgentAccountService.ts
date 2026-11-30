@@ -338,6 +338,124 @@ export class AgentAccountService {
   }
 
   /**
+   * The accounts a project may run jobs with right now: its own and the ones
+   * lent to it, revoked ones left out, each with when it came to the project
+   * (created, or lent), oldest first.
+   */
+  public async usable(
+    projectId: number,
+  ): Promise<Array<{ account: AgentAccount; addedAt: string }>> {
+    const own = await this.accounts.findMany({
+      where: { projectId: { eq: projectId }, revokedAt: { isNull: true } },
+    });
+    const loans = await this.loans.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    const lent = loans.length
+      ? await this.accounts.findMany({
+          where: {
+            id: { inArray: loans.map((loan) => loan.accountId) },
+            revokedAt: { isNull: true },
+          },
+        })
+      : [];
+    return [
+      ...own.map((account) => ({
+        account,
+        addedAt: String(account.createdAt),
+      })),
+      ...lent.map((account) => ({
+        account,
+        addedAt: String(
+          loans.find((loan) => loan.accountId === account.id)!.createdAt,
+        ),
+      })),
+    ].sort((a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt));
+  }
+
+  /**
+   * The project's default account (#Q4636): the one set by hand while it is
+   * usable, else the oldest usable one, so a project that has one always has
+   * a default. Undefined with none.
+   */
+  public async defaultFor(
+    projectId: number,
+  ): Promise<AgentAccount | undefined> {
+    const usable = await this.usable(projectId);
+    if (!usable.length) return undefined;
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return (
+      usable.find((it) => it.account.id === project?.defaultAgentAccountId)
+        ?.account ?? usable[0]!.account
+    );
+  }
+
+  /**
+   * Makes an account the project's default: one of its own or lent ones,
+   * not revoked.
+   */
+  public async setDefault(
+    projectId: number,
+    ref: string,
+  ): Promise<AgentAccountResource> {
+    const account = await this.find(projectId, ref);
+    if (account.revokedAt) {
+      throw new ConflictError(`"${account.name}" is revoked`);
+    }
+    await this.projects.updateById(projectId, {
+      defaultAgentAccountId: account.id,
+    });
+    const [resource] = await this.toResources([account], projectId);
+    return resource!;
+  }
+
+  /**
+   * Why a job's account cannot run it now (#Q4636), or undefined when it
+   * can: deleted, revoked, or no longer lent to the job's project. The job
+   * fails with this reason rather than switching to another account.
+   */
+  public async refusalFor(
+    projectId: number,
+    ref: { id: string; name: string },
+  ): Promise<string | undefined> {
+    const account = await this.accounts.findById(ref.id);
+    if (!account) {
+      return `The agent account "${ref.name}" was deleted: pick another one, or add one in Settings > Agent accounts`;
+    }
+    if (account.revokedAt) {
+      return `The agent account "${account.name}" is revoked: pick another one, or add one in Settings > Agent accounts`;
+    }
+    if (account.projectId !== projectId) {
+      const loan = await this.loans.findOne({
+        where: { accountId: { eq: account.id }, projectId: { eq: projectId } },
+      });
+      if (!loan) {
+        return `The agent account "${account.name}" is no longer lent to this project`;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * One account by id, whatever its project: the job spec's, once
+   * `refusalFor` said the job may use it.
+   */
+  public async get(id: string): Promise<AgentAccount> {
+    return this.accounts.getById(id);
+  }
+
+  /**
+   * Stamps an account's last use: a job pulled its spec with it.
+   */
+  public async touch(accountId: string): Promise<void> {
+    await this.accounts.updateById(accountId, {
+      lastUsedAt: this.dateTime.nowISOString(),
+    });
+  }
+
+  /**
    * The credential a job runs with: the variable it reaches the agent in and
    * its value, opened from its seal. Only the job spec a host pulls calls it
    * (#Q4636); nothing else may hold the cleartext.
@@ -421,6 +539,7 @@ export class AgentAccountService {
           columns: ["id", "username", "firstName"],
         })
       : [];
+    const defaultId = (await this.defaultFor(projectId))?.id;
     const ref = (id: number) => {
       const project = known.find((row) => row.id === id);
       return {
@@ -446,6 +565,7 @@ export class AgentAccountService {
         ...(row.revokedAt ? { revokedAt: row.revokedAt } : {}),
         home: ref(row.projectId),
         isHome: row.projectId === projectId,
+        isDefault: defaultId === row.id,
         ...(row.projectId === projectId
           ? {
               lentTo: loans

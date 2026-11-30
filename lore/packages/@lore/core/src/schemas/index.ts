@@ -273,7 +273,12 @@ export {
 export {
   AGENT_MODELS,
   type AgentModelChoice,
+  modelBelongsTo,
 } from "../api/schemas/agentModels.ts";
+export {
+  type AgentHostStatus,
+  agentHostStatusOf,
+} from "../api/schemas/agentHostStatus.ts";
 export {
   type PromptResource,
   promptResourceSchema,

@@ -9,7 +9,7 @@
  */
 export interface AgentModelChoice {
   /**
-   * The family: `claude-opus`, `gemini-pro`. A run may name it instead of
+   * The family: `claude-opus`. A run may name it instead of
    * the id; the server resolves it to `model`.
    */
   alias: string;
@@ -22,7 +22,8 @@ export interface AgentModelChoice {
 /**
  * The model families per agent CLI, by Bay's adapter name (#Q4504). An agent
  * CLI with no list here offers no model select: its runs take its own
- * default model. Gemini's is best effort.
+ * default model. Claude Code is the only agent since Gemini CLI went
+ * (#Q4636); GitHub Copilot CLI is next (#E188).
  */
 export const AGENT_MODELS: Record<string, readonly AgentModelChoice[]> = {
   claude: [
@@ -31,8 +32,23 @@ export const AGENT_MODELS: Record<string, readonly AgentModelChoice[]> = {
     { alias: "claude-opus", model: "claude-opus-5-5" },
     { alias: "claude-fable", model: "claude-fable-5-2" },
   ],
-  gemini: [
-    { alias: "gemini-pro", model: "gemini-2.5-pro" },
-    { alias: "gemini-flash", model: "gemini-2.5-flash" },
-  ],
 };
+
+/**
+ * The names each agent CLI takes as a model beside its families' ids and
+ * aliases: Claude Code's own short aliases.
+ */
+const AGENT_MODEL_PATTERNS: Record<string, RegExp> = {
+  claude: /^(?:claude-|opus|sonnet|haiku|fable|default|best)/,
+};
+
+/**
+ * Whether a model belongs to an agent CLI (#Q4636): a run's model is the
+ * account's agent's, and a stored model of another agent fails the job at
+ * start rather than reaching a CLI that would refuse it.
+ */
+export const modelBelongsTo = (agent: string, model: string): boolean =>
+  (AGENT_MODELS[agent] ?? []).some(
+    (it) => it.alias === model || it.model === model,
+  ) ||
+  (AGENT_MODEL_PATTERNS[agent]?.test(model) ?? false);

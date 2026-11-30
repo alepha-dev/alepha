@@ -33,6 +33,11 @@ export const agentAccountResourceSchema = z.object({
   }),
   isHome: z.boolean(),
   /**
+   * The project's default account (#Q4636): what a run that names none
+   * takes.
+   */
+  isDefault: z.boolean(),
+  /**
    * The projects it is lent to: on a home project's own accounts only.
    */
   lentTo: z

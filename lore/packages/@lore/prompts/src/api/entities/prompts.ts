@@ -66,7 +66,12 @@ export const prompts = $entity({
     source: z.enum(PROMPT_SOURCES).meta({ mode: "text" }).optional(),
     ref: z.string().max(200).optional(),
     host: z.string().max(64).optional(),
-    agent: z.string().max(32).optional(),
+    /**
+     * The agent account its runs use, by name (#Q4636), as `host` names its
+     * host by slug: absent, the project's default. The account decides the
+     * agent CLI.
+     */
+    agentAccount: z.string().max(64).optional(),
     model: z.string().max(96).optional(),
     /**
      * The project events it listens to, catalog keys.

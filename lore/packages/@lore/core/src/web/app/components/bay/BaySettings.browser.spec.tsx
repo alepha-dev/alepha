@@ -203,7 +203,7 @@ describe("BaySettings", () => {
             signedIn: true,
             account: "ops@example.com",
           },
-          { name: "gemini", kind: "agent", found: true, version: "0.9.0" },
+          { name: "copilot", kind: "agent", found: true, version: "0.9.0" },
           { name: "git", kind: "tool", found: true, version: "2.43.0" },
           {
             name: "gh",
@@ -226,7 +226,7 @@ describe("BaySettings", () => {
     expect(screen.getByTestId("bay-job-tool-claude").textContent).toContain(
       "signed in as ops@example.com",
     );
-    expect(screen.getByTestId("bay-job-tool-gemini").textContent).toContain(
+    expect(screen.getByTestId("bay-job-tool-copilot").textContent).toContain(
       "sign-in unknown",
     );
     expect(screen.getByTestId("bay-job-tool-git").textContent).not.toContain(

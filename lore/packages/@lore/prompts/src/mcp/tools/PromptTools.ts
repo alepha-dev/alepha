@@ -142,7 +142,7 @@ export class PromptTools {
   });
 
   prompt_update = $tool({
-    description: `Change a prompt in one call: a custom one's words, title, description and args; on any prompt, built-in included, its source and ref, where it runs (host, agent, model), its trigger (on, check, a stored value per arg with set, its two ceilings, its settle window), whether it is enabled, the pages it is pinned to, and a run's time (timeout_seconds). Only the fields given change. The events of a trigger are event_catalog's. Needs prompt:manage. ${PromptTools.WHAT}`,
+    description: `Change a prompt in one call: a custom one's words, title, description and args; on any prompt, built-in included, its source and ref, where it runs (host, agent account, model), its trigger (on, check, a stored value per arg with set, its two ceilings, its settle window), whether it is enabled, the pages it is pinned to, and a run's time (timeout_seconds). Only the fields given change. The events of a trigger are event_catalog's. Needs prompt:manage. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptUpdateParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) => {
@@ -157,7 +157,9 @@ export class PromptTools {
         ...(params.source ? { source: params.source } : {}),
         ...(params.ref === undefined ? {} : { ref: params.ref || null }),
         ...(params.host === undefined ? {} : { host: params.host || null }),
-        ...(params.agent === undefined ? {} : { agent: params.agent || null }),
+        ...(params.agentAccount === undefined
+          ? {}
+          : { agentAccount: params.agentAccount || null }),
         ...(params.model === undefined ? {} : { model: params.model || null }),
         ...(params.enabled === undefined ? {} : { enabled: params.enabled }),
         ...(params.on ? { on: params.on } : {}),
@@ -239,7 +241,7 @@ export class PromptTools {
             ? { args: PromptTools.setOf(params.set) }
             : {}),
           ...(params.host ? { host: params.host } : {}),
-          ...(params.agent ? { agent: params.agent } : {}),
+          ...(params.agentAccount ? { agentAccount: params.agentAccount } : {}),
           ...(params.model ? { model: params.model } : {}),
           ...(params.fix ? { fix: true } : {}),
           ...(params.trust ? { trust: true } : {}),

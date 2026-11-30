@@ -2,11 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  HostCommandService,
-  HostCommandTransport,
-  JobKeyService,
-} from "@lore/core/api";
+import { HostCommandTransport, JobKeyService } from "@lore/core/api";
 import { hostJobs, hosts, type JobKey } from "@lore/core/schemas";
 import { createTestHost } from "@lore/core/testing/hosts";
 import { EpicAgentService } from "@lore/plan/api";
@@ -68,14 +64,6 @@ const setup = async () => {
     await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
     true,
   );
-  const [check] = await repos.jobs.findMany({
-    where: { kind: { eq: "check" } },
-  });
-  if (check?.commandId) {
-    await alepha
-      .inject(HostCommandService)
-      .ack(host.id, { id: check.commandId, status: "done" });
-  }
   const epic = await repos.epics.create({
     projectId: host.projectId,
     number: 3,

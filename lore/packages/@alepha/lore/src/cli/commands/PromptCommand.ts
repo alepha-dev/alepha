@@ -393,7 +393,7 @@ export class PromptCommand {
   public readonly update = $command({
     name: "update",
     description:
-      "Change a prompt: a custom one's words, title, description and args; any prompt's source, ref, host, agent, model, trigger, pins and switch",
+      "Change a prompt: a custom one's words, title, description and args; any prompt's source, ref, host, agent account, model, trigger, pins and switch",
     args: PromptCommand.NAME,
     flags: z.object({
       ...PromptCommand.PROJECT,
@@ -401,8 +401,11 @@ export class PromptCommand {
       host: z
         .text({ description: "The Agent host its runs use; empty clears it." })
         .optional(),
-      agent: z
-        .text({ description: "The agent CLI its runs use; empty clears it." })
+      "agent-account": z
+        .text({
+          description:
+            "The agent account its runs use, by name; empty clears it (the project's default)",
+        })
         .optional(),
       model: z
         .text({ description: "The model its runs use; empty clears it." })
@@ -439,9 +442,9 @@ export class PromptCommand {
             ...(flags.source ? { source: flags.source } : {}),
             ...(flags.ref === undefined ? {} : { ref: flags.ref || null }),
             ...(flags.host === undefined ? {} : { host: flags.host || null }),
-            ...(flags.agent === undefined
+            ...(flags["agent-account"] === undefined
               ? {}
-              : { agent: flags.agent || null }),
+              : { agentAccount: flags["agent-account"] || null }),
             ...(flags.model === undefined
               ? {}
               : { model: flags.model || null }),
@@ -551,12 +554,13 @@ export class PromptCommand {
       ...PromptCommand.ARG_FLAGS,
       host: z
         .text({
-          description: "The Agent host, by slug; needed with several",
+          description: "The Agent host, by slug; absent, the project's default",
         })
         .optional(),
-      agent: z
+      "agent-account": z
         .text({
-          description: "The agent CLI; absent, the first the host reports",
+          description:
+            "The agent account, by name; absent, the prompt's or the project's default",
         })
         .optional(),
       model: z
@@ -601,7 +605,9 @@ export class PromptCommand {
               : { args: values }),
             ...(flags.continue ? { continue: flags.continue } : {}),
             ...(flags.host ? { host: flags.host } : {}),
-            ...(flags.agent ? { agent: flags.agent } : {}),
+            ...(flags["agent-account"]
+              ? { agentAccount: flags["agent-account"] }
+              : {}),
             ...(flags.model ? { model: flags.model } : {}),
             ...(flags.fix ? { fix: true } : {}),
             ...(flags.trust ? { trust: true } : {}),

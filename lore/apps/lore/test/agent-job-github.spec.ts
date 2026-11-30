@@ -133,12 +133,6 @@ const prepare = async (w: World, options: { tokens?: boolean } = {}) => {
   await w.repos.hosts.updateById(w.host.id, { jobsAllowed: true });
   const row = await w.repos.hosts.getOne({ where: { id: { eq: w.host.id } } });
   await w.agents.setAgentHost(row, true);
-  const [check] = await w.repos.jobs.findMany({
-    where: { kind: { eq: "check" } },
-  });
-  if (check?.commandId) {
-    await w.commands.ack(w.host.id, { id: check.commandId, status: "done" });
-  }
   await w.repos.hosts.updateById(w.host.id, {
     jobsSources: true,
     jobsGitHubTokens: options.tokens ?? true,

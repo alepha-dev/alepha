@@ -90,9 +90,11 @@ export const promptUpdateParamsSchema = promptCreateParamsSchema
       .text({ maxLength: 64 })
       .describe("The Agent host its runs use, by slug.")
       .optional(),
-    agent: z
-      .text({ maxLength: 32 })
-      .describe("The agent CLI its runs use.")
+    agentAccount: z
+      .text({ maxLength: 64 })
+      .describe(
+        "The agent account its runs use, by name (agent_account_list); empty clears it, absent the project's default. The account decides the agent CLI.",
+      )
       .optional(),
     model: z.text({ maxLength: 96 }).optional(),
     enabled: z
@@ -140,11 +142,15 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
   set: set.optional(),
   host: z
     .text({ maxLength: 64 })
-    .describe("The Agent host, by slug; agent_hosts lists them.")
+    .describe(
+      "The Agent host, by slug; agent_hosts lists them. Absent, the project's default.",
+    )
     .optional(),
-  agent: z
-    .text({ maxLength: 32 })
-    .describe("The agent CLI; absent, the first the host reports.")
+  agentAccount: z
+    .text({ maxLength: 64 })
+    .describe(
+      "The agent account, by name (agent_account_list); absent, the prompt's or the project's default. It decides the agent CLI.",
+    )
     .optional(),
   model: z
     .text({ maxLength: 96 })

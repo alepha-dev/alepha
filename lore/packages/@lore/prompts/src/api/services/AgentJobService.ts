@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  AgentAccountService,
   AgentJobGitHub,
   type AgentHostRef,
   type AgentJobRequest,
   AgentJobs,
   type AgentRunOption,
+  type AgentRunPick,
+  type AgentRunResolved,
   type HostJobSummary,
   HostJobs,
   JobKeyService,
 } from "@lore/core/api";
 import {
+  type AgentAccount,
   AGENT_JOB_MAX_TIMEOUT_SECONDS,
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
   AGENT_JOB_TIMEOUT_SECONDS,
@@ -75,6 +79,7 @@ export class AgentJobService {
   protected readonly projects = $repository(projects);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly github = $inject(AgentJobGitHub);
+  protected readonly accounts = $inject(AgentAccountService);
 
   constructor() {
     // The runner of core's port (#E175): Plan reaches it through
@@ -86,7 +91,10 @@ export class AgentJobService {
    * Starts an agent job on the project's Agent host.
    */
   public async start(request: AgentJobRequest): Promise<HostJobSummary> {
-    const { host, agent } = await this.resolve(request.projectId, request);
+    const { host, agent, account } = await this.resolve(request.projectId, {
+      ...(request.host ? { host: request.host } : {}),
+      ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
+    });
     if (request.untrusted) {
       // Text from outside the team reaches no agent before a member trusted
       // it (#Q4216, #Q4233); the callers leave such items out, and this is
@@ -184,7 +192,8 @@ export class AgentJobService {
           }
         : {}),
       input: {
-        ...(agent ? { agent } : {}),
+        agent,
+        ...(account ? { agentAccount: account } : {}),
         ...(request.model ? { model: request.model } : {}),
         workspace,
         prompt,
@@ -285,17 +294,18 @@ export class AgentJobService {
   }
 
   /**
-   * The host and agent a run uses (#Q4223, no default host): the one it
-   * names, or the project's only Agent host; the agent it names, or the
-   * host's only agent CLI. Several and none named is refused with the list
-   * to pick from; an agent the host does not report is refused before
-   * anything is queued (#Q4220). A host that reported no tools yet takes
-   * the named agent, or Bay's default.
+   * The host, agent account and agent a run uses (#Q4636): the host it
+   * names, else the project's default Agent host; the account it names,
+   * else the project's default one. The account decides the agent CLI. A
+   * named host or account that is not the project's is refused before
+   * anything is queued; a project with no account at all resolves to none,
+   * which only a host that does not announce agent accounts runs (the job
+   * fails at dispatch otherwise, `HostJobService.refusalOf`).
    */
   public async resolve(
     projectId: number,
-    run: { host?: string; agent?: string; firstAgent?: boolean },
-  ): Promise<{ host: AgentHostRef; agent?: string }> {
+    run: AgentRunPick,
+  ): Promise<AgentRunResolved> {
     const hosts = await this.port.agentHosts(projectId);
     if (!hosts.length) {
       throw new ForbiddenError(
@@ -310,54 +320,58 @@ export class AgentJobService {
           `No Agent host "${run.host}" in this project: it has ${hosts.map((it) => it.slug).join(", ")}`,
         );
       }
-    } else if (hosts.length === 1) {
-      host = hosts[0];
     } else {
-      throw new BadRequestError(
-        `This project has ${hosts.length} Agent hosts: name one of ${hosts.map((it) => it.slug).join(", ")}`,
+      const project = await this.projects.findOne({
+        where: { id: { eq: projectId } },
+      });
+      host = await this.port.defaultAgentHost(
+        projectId,
+        project?.defaultHostId,
       );
     }
     if (!host) throw new BadRequestError("No Agent host");
-    const agents = host.agents;
-    if (run.agent) {
-      if (agents && !agents.includes(run.agent)) {
+    let account: AgentAccount | undefined;
+    if (run.agentAccount) {
+      account = await this.accounts.find(projectId, run.agentAccount);
+      if (account.revokedAt) {
         throw new BadRequestError(
-          `Host "${host.slug}" reports no ${run.agent} agent: it has ${agents.length ? agents.join(", ") : "none"}`,
+          `The agent account "${account.name}" is revoked: pick another one`,
         );
       }
-      return { host, agent: run.agent };
+    } else {
+      account = await this.accounts.defaultFor(projectId);
     }
-    // A prompt's run takes the host's first agent (#Q4275): the page, the
-    // CLI and the MCP behave alike.
-    if (agents && agents.length > 1 && !run.firstAgent) {
+    const agent = account?.agent ?? AgentJobService.DEFAULT_AGENT;
+    if (host.agents && !host.agents.includes(agent)) {
       throw new BadRequestError(
-        `Host "${host.slug}" reports ${agents.length} agents: name one of ${agents.join(", ")}`,
+        `Host "${host.slug}" reports no ${agent} agent: it has ${host.agents.length ? host.agents.join(", ") : "none"}`,
       );
     }
-    return { host, agent: agents?.[0] };
+    return {
+      host,
+      agent,
+      ...(account ? { account: { id: account.id, name: account.name } } : {}),
+    };
   }
 
   /**
+   * The agent CLI a job runs when the project has no agent account, on a
+   * host that does not announce them: Claude Code, the only one.
+   */
+  public static readonly DEFAULT_AGENT = "claude";
+
+  /**
    * What a run may pick from (#Q4223): each available Agent host of the
-   * project with each agent it reports, or the host alone when it reported
-   * none yet. The agent entries offer one click when there is one choice,
-   * a small picker otherwise.
+   * project, with the agent its default account runs.
    */
   public async choices(projectId: number): Promise<AgentRunOption[]> {
     const hosts = await this.port.agentHosts(projectId);
+    const agent =
+      (await this.accounts.defaultFor(projectId))?.agent ??
+      AgentJobService.DEFAULT_AGENT;
     return hosts
       .filter((host) => host.status === "available")
-      .flatMap((host) =>
-        host.agents?.length
-          ? host.agents.map((agent) => ({
-              host: host.slug,
-              agent,
-              ...(host.signedIn?.[agent] === undefined
-                ? {}
-                : { signedIn: host.signedIn[agent] }),
-            }))
-          : [{ host: host.slug }],
-      );
+      .map((host) => ({ host: host.slug, agent }));
   }
 
   /**

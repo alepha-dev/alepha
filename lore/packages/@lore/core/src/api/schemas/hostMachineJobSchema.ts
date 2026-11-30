@@ -51,6 +51,8 @@ export const hostMachineJobSchema = z.object({
   subjectType: z.string().optional(),
   subjectId: z.string().optional(),
   startedByName: z.string().optional(),
+  /** The agent account it ran with, by name (#Q4636). */
+  agentAccount: z.string().optional(),
   reason: z.string().optional(),
 });
 

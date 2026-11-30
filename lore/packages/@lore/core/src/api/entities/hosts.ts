@@ -206,10 +206,10 @@ export const hosts = $entity({
      */
     jobsAllowed: db.default(z.boolean(), false),
     /**
-     * An **Agent host** (#Q3985): this host runs Claude Code jobs, with a
-     * credential its operator set up by hand for Bay's jobs user. Lore never
-     * configures Claude Code nor sees the credential; it checks the capability
-     * with a trivial prompt (`agentStatus` and the fields below). Requires
+     * An **Agent host** (#Q3985): this host runs agent CLI jobs. Since
+     * #E187 a job signs its agent in with the project's agent account,
+     * sent in its spec; the host's status comes from the agent CLIs its
+     * inventory reports (`agentStatusOf`), with no check job. Requires
      * `jobsAllowed`. Lent like everything else on a host.
      */
     agentHost: db.default(z.boolean(), false),
@@ -244,6 +244,13 @@ export const hosts = $entity({
      */
     jobsLanes: z.boolean().optional(),
     /**
+     * Whether the machine's Bay signs a job's agent CLI in with the agent
+     * account its spec carries (#Q4639, #Q4636), from its inventory: the
+     * spec carries `agentAccount` only then, and a job with no account is
+     * refused only there.
+     */
+    jobsAgentAccounts: z.boolean().optional(),
+    /**
      * The Unix user its jobs run as, from its inventory (#Q4254): empty when
      * the machine reported and named none (no `bay config jobs --user`),
      * absent when it never reported. The Tools section tells those apart.
@@ -262,18 +269,6 @@ export const hosts = $entity({
      * whose Bay has one limit for every job, which then keeps one lane.
      */
     jobsMaxReadJobs: z.integer().optional(),
-    /**
-     * The last capability check: `checking` while one runs, then `available`
-     * or `unavailable` with the CLI's message in `agentError` (an expired
-     * token, a reached usage limit). A usage limit clears itself at the next
-     * passing check. Absent until the first check.
-     */
-    agentStatus: z
-      .enum(["checking", "available", "unavailable"])
-      .meta({ mode: "text" })
-      .optional(),
-    agentCheckedAt: z.string().optional(),
-    agentError: z.string().max(2000).optional(),
     /**
      * How often the connector pushes its gauge, in seconds. Reaches the
      * machine in the `welcome` frame (#1782). A UX choice, not a cost one.

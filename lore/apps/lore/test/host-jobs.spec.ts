@@ -834,39 +834,42 @@ describe("HostJobService", () => {
     expect(keys[0]?.revokedAt).toBeDefined();
   });
 
-  it("walks the chain a job was started by", async ({ expect }) => {
-    const parent = await start(w);
-    const check = await w.service.start({
-      projectId: w.projectId,
-      hostId: w.host.id,
-      kind: "check",
-      input: { timeoutSeconds: 60 },
-      startedByJobId: parent.id,
-    });
-    expect(await w.service.chainHolds(check.id, "agent")).toBe(true);
-    expect(await w.service.chainHolds(parent.id, "check")).toBe(false);
-  });
-
-  it("sends a check its agent and model, and nothing in reach (#Q4219)", async ({
+  it("walks the chain a job was started by, and holds nothing for a job it does not know", async ({
     expect,
   }) => {
-    const check = await w.service.start({
+    const parent = await start(w);
+    const child = await w.service.start({
       projectId: w.projectId,
       hostId: w.host.id,
-      kind: "check",
-      input: {
-        timeoutSeconds: 60,
-        agent: "gemini",
-        model: "gemini-2.5-pro",
-      },
+      kind: "agent",
+      input: { ...input, workspace: "child" },
+      startedByJobId: parent.id,
     });
-    const row = await w.repos.jobs.getOne({ where: { id: { eq: check.id } } });
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: child.id } } });
+    expect(row.startedByJobId).toBe(parent.id);
+    expect(await w.service.chainHolds(child.id, "agent")).toBe(true);
+    expect(
+      await w.service.chainHolds(
+        "00000000-0000-4000-8000-000000000000",
+        "agent",
+      ),
+    ).toBe(false);
+  });
+
+  it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {
+    const job = await w.service.start({
+      projectId: w.projectId,
+      hostId: w.host.id,
+      kind: "agent",
+      input: { ...input, agent: "claude", model: "claude-sonnet-5-5" },
+    });
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     const spec = await w.service.spec(row, "https://lore.test");
-    expect(spec).toEqual({
-      kind: "check",
-      agent: "gemini",
-      model: "gemini-2.5-pro",
-      timeoutSeconds: 60,
+    expect(spec).toMatchObject({
+      kind: "agent",
+      agent: "claude",
+      model: "claude-sonnet-5-5",
+      timeoutSeconds: 900,
     });
   });
 });

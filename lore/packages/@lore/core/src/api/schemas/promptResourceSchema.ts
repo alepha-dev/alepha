@@ -22,7 +22,8 @@ export const promptResourceSchema = z.object({
   source: z.enum(PROMPT_SOURCES),
   ref: z.text({ maxLength: 200 }).optional(),
   host: z.text({ maxLength: 64 }).optional(),
-  agent: z.text({ maxLength: 32 }).optional(),
+  /** The agent account its runs use, by name (#Q4636): absent, the default. */
+  agentAccount: z.text({ maxLength: 64 }).optional(),
   model: z.text({ maxLength: 96 }).optional(),
   enabled: z.boolean(),
   /**

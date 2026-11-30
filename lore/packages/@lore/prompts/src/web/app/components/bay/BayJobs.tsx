@@ -172,11 +172,19 @@ const BayJobs = () => {
                 </span>
                 {job.readable && (
                   <span className="text-muted-foreground truncate text-xs">
-                    {/* A check's subject is this very host: nothing to say. */}
                     {argsText(job) ||
                       (job.subjectType && job.subjectType !== "host"
                         ? `${job.subjectType} ${job.subjectId ?? ""}`
                         : "")}
+                    {/* The agent account it ran with (#Q4636). */}
+                    {job.agentAccount && (
+                      <span data-testid="host-job-account">
+                        {" "}
+                        {tr("jobs.field.accountInline", {
+                          args: [job.agentAccount],
+                        })}
+                      </span>
+                    )}
                   </span>
                 )}
               </span>

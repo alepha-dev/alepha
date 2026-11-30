@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostCommandTransport, HostCommandService } from "@lore/core/api";
+import { HostCommandTransport } from "@lore/core/api";
 import { comments, hostJobs, hosts, projects } from "@lore/core/schemas";
 import { createTestHost } from "@lore/core/testing/hosts";
 import { FeedbackAgentService } from "@lore/plan/api";
@@ -70,14 +70,6 @@ const setup = async () => {
     await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
     true,
   );
-  const [check] = await repos.jobs.findMany({
-    where: { kind: { eq: "check" } },
-  });
-  if (check?.commandId) {
-    await alepha
-      .inject(HostCommandService)
-      .ack(host.id, { id: check.commandId, status: "done" });
-  }
   return {
     alepha,
     dataDir,
@@ -255,23 +247,30 @@ describe("feedback triaged by an agent job", () => {
     ]);
   });
 
-  it("offers the Agent host only while its agent check passes, with the agents it reports (#Q4223)", async ({
+  it("offers the Agent host only while an agent CLI answers on it, with the agent its account runs (#Q4223, #Q4636)", async ({
     expect,
   }) => {
+    // No inventory yet: still checking, so not offered.
+    expect(await w.triage.agentChoices(w.projectId)).toEqual([]);
     await w.repos.hosts.updateById(w.hostId, {
-      agentStatus: "available",
       jobsTools: [
         { name: "claude", kind: "agent", found: true, version: "2.1.7" },
-        { name: "gemini", kind: "agent", found: true, version: "0.70.0" },
       ],
     });
     expect(await w.triage.agentChoices(w.projectId)).toEqual([
       { host: "agent-1", agent: "claude" },
-      { host: "agent-1", agent: "gemini" },
     ]);
-    await w.repos.hosts.updateById(w.hostId, { agentStatus: "unavailable" });
-    expect(await w.triage.agentChoices(w.projectId)).toEqual([]);
-    await w.repos.hosts.updateById(w.hostId, { agentStatus: "checking" });
+    // Its agent CLI fails its version command: unavailable, not offered.
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          error: "claude: command crashed",
+        },
+      ],
+    });
     expect(await w.triage.agentChoices(w.projectId)).toEqual([]);
   });
 });

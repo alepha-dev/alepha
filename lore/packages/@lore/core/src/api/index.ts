@@ -780,6 +780,8 @@ export type {
   AgentJobRequest,
   AgentJobRunner,
   AgentRunOption,
+  AgentRunPick,
+  AgentRunResolved,
 } from "./services/AgentJobs.ts";
 export { AgentJobSteps } from "./services/AgentJobSteps.ts";
 export type {

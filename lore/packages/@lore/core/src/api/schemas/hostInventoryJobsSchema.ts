@@ -17,7 +17,7 @@ export const hostJobToolSchema = z.object({
   error: z.string().max(500).optional(),
   /**
    * Whether it says it is signed in (#Q4256), from its own status command;
-   * absent when it has none (gemini, git) or none could be read. `lore`
+   * absent when it has none (git) or none could be read. `lore`
    * must not be: a signed-in CLI would reach past a job key's pins.
    */
   signedIn: z.boolean().optional(),

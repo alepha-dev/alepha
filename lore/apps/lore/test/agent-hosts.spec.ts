@@ -1,15 +1,5 @@
-import {
-  HostCommandTransport,
-  HostCommandService,
-  HostJobService,
-} from "@lore/core/api";
-import {
-  projects,
-  hostCommands,
-  hostJobs,
-  type Host,
-  hosts,
-} from "@lore/core/schemas";
+import { HostCommandTransport, HostService } from "@lore/core/api";
+import { projects, hostJobs, type Host, hosts } from "@lore/core/schemas";
 import { createTestHost } from "@lore/core/testing/hosts";
 import { AgentHostService, LorePromptsApi } from "@lore/prompts/api";
 import { LoreShipApi } from "@lore/ship/api";
@@ -32,7 +22,6 @@ class ConnectedTransport extends HostCommandTransport {
 class Repos {
   hosts = $repository(hosts);
   jobs = $repository(hostJobs);
-  commands = $repository(hostCommands);
   projects = $repository(projects);
 }
 
@@ -58,8 +47,7 @@ const setup = async () => {
     alepha,
     repos,
     agents: alepha.inject(AgentHostService),
-    jobs: alepha.inject(HostJobService),
-    commands: alepha.inject(HostCommandService),
+    hostService: alepha.inject(HostService),
     hostId: minted.id,
     projectId: minted.projectId,
   };
@@ -69,31 +57,6 @@ type World = Awaited<ReturnType<typeof setup>>;
 
 const host = (w: World) =>
   w.repos.hosts.getOne({ where: { id: { eq: w.hostId } } });
-
-/**
- * Ends the host's running check the way Bay would: its stdout, then its ack.
- */
-const finishCheck = async (
-  w: World,
-  output: string,
-  status: "done" | "failed",
-  stream: "stdout" | "stderr" = "stdout",
-) => {
-  const [job] = await w.repos.jobs.findMany({
-    where: { hostId: { eq: w.hostId }, kind: { eq: "check" } },
-    orderBy: [{ column: "queuedAt", direction: "desc" }],
-    limit: 1,
-  });
-  if (!job?.commandId) throw new Error("no running check");
-  await w.jobs.appendLog(await host(w), {
-    type: "log",
-    id: job.commandId,
-    stream,
-    offset: 0,
-    data: output,
-  });
-  await w.commands.ack(w.hostId, { id: job.commandId, status });
-};
 
 describe("Agent hosts", () => {
   let w: World;
@@ -109,51 +72,60 @@ describe("Agent hosts", () => {
     );
   });
 
-  it("checks a new Agent host, and passes it on exit 0 whatever the agent printed (#Q4222)", async ({
+  it("derives its status from the agent CLIs its inventory reports, with no check job (#Q4636)", async ({
     expect,
   }) => {
+    const status = async () => {
+      const resource = w.hostService.toResource(await host(w));
+      return { status: resource.agentStatus, error: resource.agentError };
+    };
+    // Not an Agent host: no agent status at all.
+    expect(await status()).toEqual({ status: undefined, error: undefined });
+
     await w.repos.hosts.updateById(w.hostId, { jobsAllowed: true });
     await w.agents.setAgentHost(await host(w), true);
-    expect((await host(w)).agentStatus).toBe("checking");
-    const [check] = await w.repos.jobs.findMany({
-      where: { kind: { eq: "check" } },
+    // No inventory yet: checking, and nothing queued on the host.
+    expect(await status()).toEqual({ status: "checking", error: undefined });
+    expect(
+      await w.repos.jobs.findMany({ where: { hostId: { eq: w.hostId } } }),
+    ).toEqual([]);
+
+    // An agent CLI found, answering its version command: available.
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsTools: [
+        { name: "claude", kind: "agent", found: true, version: "2.1.0" },
+      ],
     });
-    // No Claude vocabulary in the check: Bay's adapter asks its question.
-    expect(check?.input).toEqual({ timeoutSeconds: 120 });
-    await finishCheck(w, "not JSON at all\n", "done");
-    const checked = await host(w);
-    expect(checked.agentStatus).toBe("available");
-    expect(checked.agentError).toBeFalsy();
-    expect(checked.agentCheckedAt).toBeDefined();
-    expect(checked).not.toHaveProperty("agentCliVersion");
+    expect(await status()).toEqual({ status: "available", error: undefined });
   });
 
-  it("marks it unavailable with the tail of the agent's stderr, and a passing check clears it", async ({
+  it("reads unavailable with the agent CLI's error, or why none answers", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.hostId, { jobsAllowed: true });
-    await w.agents.setAgentHost(await host(w), true);
-    await finishCheck(
-      w,
-      "bay: 12:00:00.000 agent claude started\nInvalid API key · Please run /login\n",
-      "failed",
-      "stderr",
-    );
-    const failed = await host(w);
-    expect(failed.agentStatus).toBe("unavailable");
-    expect(failed.agentError).toBe("Invalid API key · Please run /login");
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsAllowed: true,
+      agentHost: true,
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          error: "claude: command crashed",
+        },
+        { name: "git", kind: "vcs", found: true, version: "2.47.0" },
+      ],
+    });
+    let resource = w.hostService.toResource(await host(w));
+    expect(resource.agentStatus).toBe("unavailable");
+    expect(resource.agentError).toBe("claude: command crashed");
 
-    await w.agents.check(w.hostId);
-    await finishCheck(w, "OK\n", "done");
-    const cleared = await host(w);
-    expect(cleared.agentStatus).toBe("available");
-    expect(cleared.agentError).toBeFalsy();
-  });
-
-  it("starts no second check while one is in flight", async ({ expect }) => {
-    await w.repos.hosts.updateById(w.hostId, { jobsAllowed: true });
-    await w.agents.setAgentHost(await host(w), true);
-    expect(await w.agents.check(w.hostId)).toBeUndefined();
+    // No agent CLI on the host at all: unavailable, saying what to install.
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsTools: [{ name: "git", kind: "vcs", found: true }],
+    });
+    resource = w.hostService.toResource(await host(w));
+    expect(resource.agentStatus).toBe("unavailable");
+    expect(resource.agentError).toMatch(/install Claude Code/);
   });
 
   it("lists the project's Agent hosts, and none once the host stops being one (#Q4223)", async ({

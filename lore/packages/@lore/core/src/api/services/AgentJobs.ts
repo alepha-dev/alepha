@@ -16,20 +16,17 @@ export interface AgentJobRequest {
   projectId: number;
   prompt: string;
   /**
-   * The Agent host, by slug or id (#Q4223): absent, the project's only one.
+   * The Agent host, by slug or id (#Q4223): absent, the project's default
+   * one (#Q4636).
    */
   host?: string;
   /**
-   * The agent CLI, by Bay's adapter name (`claude`, `gemini`), and its
-   * model. Absent, the host's only agent and the CLI's own default model.
+   * The agent account, by name or id (#Q4636): absent, the project's
+   * default one. The account decides the agent CLI the job runs; `model`
+   * is that agent's, or absent for its own default.
    */
-  agent?: string;
+  agentAccount?: string;
   model?: string;
-  /**
-   * With no agent named, the first agent CLI the host reports rather than a
-   * refusal when it reports several (#Q4275): a prompt's run.
-   */
-  firstAgent?: boolean;
   /**
    * A prompt's run (#Q4275): the prompt's name, its args as run and what
    * started it, recorded on the job. A run gets a session id of its own,
@@ -119,22 +116,36 @@ export interface AgentJobRequest {
  */
 export interface AgentJobRunner {
   start(request: AgentJobRequest): Promise<HostJobSummary>;
-  resolve(
-    projectId: number,
-    run: { host?: string; agent?: string; firstAgent?: boolean },
-  ): Promise<{ host: AgentHostRef; agent?: string }>;
+  resolve(projectId: number, run: AgentRunPick): Promise<AgentRunResolved>;
   choices(projectId: number): Promise<AgentRunOption[]>;
 }
 
 /**
- * One host and agent CLI a run may pick, and whether the CLI says it is
- * signed in (#Q4504): absent when it has no status command or an older Bay
- * sent none.
+ * What a run names (#Q4636): its host and its agent account, each optional.
+ */
+export interface AgentRunPick {
+  host?: string;
+  agentAccount?: string;
+}
+
+/**
+ * What a run resolves to (#Q4636): its host, its agent account (absent on a
+ * project with none, which only a host that does not announce accounts
+ * runs), and the agent CLI that account signs in.
+ */
+export interface AgentRunResolved {
+  host: AgentHostRef;
+  account?: { id: string; name: string };
+  agent: string;
+}
+
+/**
+ * One host a run may pick, and the agent CLI the project's default account
+ * runs there (#Q4223, #Q4636).
  */
 export interface AgentRunOption {
   host: string;
   agent?: string;
-  signedIn?: boolean;
 }
 
 /**
@@ -182,8 +193,8 @@ export class AgentJobs {
    */
   public async resolve(
     projectId: number,
-    run: { host?: string; agent?: string; firstAgent?: boolean },
-  ): Promise<{ host: AgentHostRef; agent?: string }> {
+    run: AgentRunPick,
+  ): Promise<AgentRunResolved> {
     return (await this.need(projectId)).resolve(projectId, run);
   }
 

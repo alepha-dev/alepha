@@ -700,7 +700,6 @@ export default {
   "quest.agent.card.endedNotice":
     "This job has ended. The agent stays on the quest until it goes back to To do; this is expected.",
   "quest.agent.cli.claude": "Claude Code",
-  "quest.agent.cli.gemini": "Gemini CLI",
   "board.filter.assignee.agent": "An agent",
   "board.filter.priority": "Priority",
   "board.filter.allPriorities": "All priorities",
@@ -3571,6 +3570,8 @@ export default {
   "jobs.field.reply": "Final reply",
   "jobs.field.replyCut": "The reply was cut at 32 KB: the log has the rest.",
   "jobs.field.agent": "Agent",
+  "jobs.field.agentAccount": "Agent account",
+  "jobs.field.accountInline": "with $1",
   "jobs.steps.aria": "$1 of $2 steps done",
   "jobs.steps.quest": "Quest $1 of $2",
   "jobs.steps.objective": "Objective $1 of $2",

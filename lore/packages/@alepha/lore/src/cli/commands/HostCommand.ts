@@ -5,7 +5,6 @@ import type {
   HostJobController,
   ProjectHostController,
 } from "@lore/core/api";
-import type { AgentHostController } from "@lore/prompts/api";
 import { $inject, AlephaError, z } from "alepha";
 import {
   $command,
@@ -80,7 +79,6 @@ export class HostCommand {
   protected readonly commands = $client<HostCommandController>(
     this.client.scope(),
   );
-  protected readonly agents = $client<AgentHostController>(this.client.scope());
   protected readonly hostJobs = $client<HostJobController>(this.client.scope());
 
   protected readonly projectFlag = z
@@ -827,7 +825,7 @@ export class HostCommand {
       "agent-host": z
         .boolean()
         .describe(
-          "Make it an Agent host, which runs Claude Code jobs and is checked with a one-turn prompt; needs jobs allowed",
+          "Make it an Agent host, which runs Claude Code jobs signed in with the project's agent account; needs jobs allowed",
         )
         .optional(),
       "alert-disk": z
@@ -1287,43 +1285,6 @@ export class HostCommand {
   });
 
   /**
-   * `lore host check <slug>`: checks an Agent host now (#Q3985), the
-   * one-turn prompt the daily pass sends.
-   */
-  public readonly check = $command({
-    name: "check",
-    description:
-      "Check an Agent host now: Claude Code is asked to reply OK, and the host says available or not, with the CLI's message",
-    args: z.text({
-      title: "host",
-      description:
-        "The host's slug, among the hosts the project is the home of",
-    }),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const { id } = await this.owned.managed(args, projectId, project);
-        const started = await this.agents.checkAgentHost({
-          params: { hostId: id },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          started,
-          started.jobId
-            ? `Checking ${args}: job ${started.jobId} (lore job get ${started.jobId})`
-            : `A check of ${args} is already queued or running`,
-        );
-      });
-    },
-  });
-
-  /**
    * Every job of a machine, whatever its project (#Q4524), the twin of
    * `host_jobs`: `host:read` in the host's home project. A job of a project
    * the caller cannot read comes with its project, status and times alone.
@@ -1433,7 +1394,6 @@ export class HostCommand {
       this.lend,
       this.unlend,
       this.update,
-      this.check,
       this.jobs,
       this.upgrade,
       this.rotate,

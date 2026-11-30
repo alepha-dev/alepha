@@ -78,6 +78,23 @@ export class ProjectAgentAccountController {
       this.service.revoke(params.projectId, params.account, user!),
   });
 
+  /**
+   * Makes an account, own or lent, the project's default (#Q4636).
+   */
+  setDefaultAgentAccount = $action({
+    use: [
+      $ownsProject({ requires: "agent_account:manage", param: "projectId" }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/agent-accounts/:account/default",
+    schema: {
+      params: z.object({ projectId: z.integer(), account: z.string() }),
+      response: agentAccountResourceSchema,
+    },
+    handler: async ({ params }) =>
+      this.service.setDefault(params.projectId, params.account),
+  });
+
   deleteAgentAccount = $action({
     use: [
       $ownsProject({ requires: "agent_account:manage", param: "projectId" }),

@@ -107,6 +107,8 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
         job.input.model ?? job.model ?? props.sessionModel,
       ),
     ),
+    // The agent account it signed in with (#Q4636).
+    ...row(tr("jobs.field.agentAccount"), job.input.agentAccount?.name),
     ...row(
       tr(job.startedAt ? "jobs.field.started" : "jobs.field.queued"),
       <Tooltip>

@@ -991,7 +991,6 @@ export default {
   "quest.agent.card.endedNotice":
     "Ce job est terminé. L'agent reste sur la quête jusqu'à son retour dans À faire ; c'est normal.",
   "quest.agent.cli.claude": "Claude Code",
-  "quest.agent.cli.gemini": "Gemini CLI",
   "board.filter.assignee.agent": "Un agent",
   "board.filter.priority": "Priorité",
   "board.filter.allPriorities": "Toutes les priorités",
@@ -3590,6 +3589,8 @@ export default {
   "jobs.field.replyCut":
     "La réponse a été coupée à 32 Ko : le journal a la suite.",
   "jobs.field.agent": "Agent",
+  "jobs.field.agentAccount": "Compte d'agent",
+  "jobs.field.accountInline": "avec $1",
   "jobs.steps.aria": "$1 étapes sur $2 faites",
   "jobs.steps.quest": "Quête $1 sur $2",
   "jobs.steps.objective": "Objectif $1 sur $2",
