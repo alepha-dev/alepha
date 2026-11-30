@@ -1,0 +1,697 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "8639687f-cef3-4e73-809e-14a12bc2750f",
+  "prevIds": ["3a722df7-8bb9-4e66-903a-8952cbd9f5c1"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "agent_account_projects"],
+      "writes": [
+        "s|tbl|public.agent_account_projects",
+        "n|tbl|public.agent_account_projects",
+        "e|tbl|public.agent_account_projects",
+        "n|rel|public.agent_account_projects",
+        "n|type|public.agent_account_projects",
+        "n|rel|public.agent_account_projects_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "agent_accounts"],
+      "writes": [
+        "s|tbl|public.agent_accounts",
+        "n|tbl|public.agent_accounts",
+        "e|tbl|public.agent_accounts",
+        "n|rel|public.agent_accounts",
+        "n|type|public.agent_accounts",
+        "n|rel|public.agent_accounts_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "agent_account_projects",
+        "agent_account_projects_account_id_project_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.agent_account_projects_account_id_project_id_idx",
+        "n|idx|public.agent_account_projects_account_id_project_id_idx",
+        "e|idx|public.agent_account_projects_account_id_project_id_idx",
+        "n|rel|public.agent_account_projects_account_id_project_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.agent_account_projects",
+        "n|sch|public",
+        "n|col|public.agent_account_projects.account_id",
+        "n|col|public.agent_account_projects.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "agent_account_projects",
+        "agent_account_projects_project_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.agent_account_projects_project_id_idx",
+        "n|idx|public.agent_account_projects_project_id_idx",
+        "e|idx|public.agent_account_projects_project_id_idx",
+        "n|rel|public.agent_account_projects_project_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.agent_account_projects",
+        "n|sch|public",
+        "n|col|public.agent_account_projects.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "agent_accounts",
+        "agent_accounts_project_id_name_idx"
+      ],
+      "writes": [
+        "s|idx|public.agent_accounts_project_id_name_idx",
+        "n|idx|public.agent_accounts_project_id_name_idx",
+        "e|idx|public.agent_accounts_project_id_name_idx",
+        "n|rel|public.agent_accounts_project_id_name_idx"
+      ],
+      "reads": [
+        "n|tbl|public.agent_accounts",
+        "n|sch|public",
+        "n|col|public.agent_accounts.project_id",
+        "n|col|public.agent_accounts.name"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agent_account_projects"],
+      "writes": [
+        "s|fk|public.agent_account_projects.agent_account_projects_account_id_agent_accounts_id_fkey",
+        "n|fk|public.agent_account_projects.agent_account_projects_account_id_agent_accounts_id_fkey",
+        "e|fk|public.agent_account_projects.agent_account_projects_account_id_agent_accounts_id_fkey",
+        "n|con|public.agent_account_projects.agent_account_projects_account_id_agent_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_account_projects",
+        "n|sch|public",
+        "n|tbl|public.agent_accounts",
+        "n|sch|public",
+        "n|col|public.agent_account_projects.account_id",
+        "n|col|public.agent_accounts.id",
+        "e|uniqueness|public.agent_accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agent_account_projects"],
+      "writes": [
+        "s|fk|public.agent_account_projects.agent_account_projects_project_id_projects_id_fkey",
+        "n|fk|public.agent_account_projects.agent_account_projects_project_id_projects_id_fkey",
+        "e|fk|public.agent_account_projects.agent_account_projects_project_id_projects_id_fkey",
+        "n|con|public.agent_account_projects.agent_account_projects_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_account_projects",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.agent_account_projects.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agent_account_projects"],
+      "writes": [
+        "s|fk|public.agent_account_projects.agent_account_projects_created_by_users_id_fkey",
+        "n|fk|public.agent_account_projects.agent_account_projects_created_by_users_id_fkey",
+        "e|fk|public.agent_account_projects.agent_account_projects_created_by_users_id_fkey",
+        "n|con|public.agent_account_projects.agent_account_projects_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_account_projects",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.agent_account_projects.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agent_accounts"],
+      "writes": [
+        "s|fk|public.agent_accounts.agent_accounts_project_id_projects_id_fkey",
+        "n|fk|public.agent_accounts.agent_accounts_project_id_projects_id_fkey",
+        "e|fk|public.agent_accounts.agent_accounts_project_id_projects_id_fkey",
+        "n|con|public.agent_accounts.agent_accounts_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_accounts",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.agent_accounts.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agent_accounts"],
+      "writes": [
+        "s|fk|public.agent_accounts.agent_accounts_created_by_users_id_fkey",
+        "n|fk|public.agent_accounts.agent_accounts_created_by_users_id_fkey",
+        "e|fk|public.agent_accounts.agent_accounts_created_by_users_id_fkey",
+        "n|con|public.agent_accounts.agent_accounts_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_accounts",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.agent_accounts.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "agent_account_projects",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "agent_accounts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "agent_account_projects_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "account_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "agent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "secret",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "secret_key_version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "hint",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "last_used_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "revoked_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "agent_account_projects_account_id_project_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "agent_account_projects_project_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "agent_accounts_project_id_name_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "agent_account_projects_account_id_agent_accounts_id_fkey",
+        "nameExplicit": false,
+        "columns": ["account_id"],
+        "schemaTo": "public",
+        "tableTo": "agent_accounts",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "agent_account_projects_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "agent_account_projects_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["created_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "agent_accounts_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "agent_accounts_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["created_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_account_projects",
+        "name": "agent_account_projects_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_accounts",
+        "name": "agent_accounts_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

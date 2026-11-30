@@ -5239,6 +5239,11 @@ export default {
   "permission.host.delete":
     "Supprimer un hébergement du projet, ou le déplacer vers un autre",
   "permission.group.prompt": "Prompts",
+  "permission.group.agent_account": "Comptes d'agent",
+  "permission.agent_account.read":
+    "Voir les comptes d'agent avec lesquels les tâches du projet se connectent",
+  "permission.agent_account.manage":
+    "Ajouter, prêter, révoquer et supprimer des comptes d'agent",
   "permission.prompt.manage":
     "Créer, modifier et supprimer les prompts du projet, leurs déclencheurs et les pages où ils sont épinglés",
   "permission.group.feedback": "Retours",

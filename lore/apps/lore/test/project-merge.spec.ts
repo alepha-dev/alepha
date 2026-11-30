@@ -59,6 +59,12 @@ const NOT_MOVED: Record<string, string> = {
   // A host job ran for the project that started it (#Q3984), with that
   // project's key, prompt and subject: its record stays with the source.
   host_jobs: "the source's runs, as they ran",
+  // An agent account's token is its home project's to hand over (#Q4635):
+  // moved, the target's members would spend a subscription nobody lent
+  // them, and two names could collide. The owner adds it, or lends it, to
+  // the target.
+  agent_accounts: "the source's tokens, handed over only by its owner",
+  agent_account_projects: "loans of the source's accounts, which stay",
   // A job key is pinned to the project it was minted for (#Q3995), and dies
   // with its job: moved, it would widen to the target.
   job_keys: "the source's keys, pinned to the source",

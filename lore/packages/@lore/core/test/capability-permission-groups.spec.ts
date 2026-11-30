@@ -36,6 +36,9 @@ const ALWAYS_SHOWN = [
   "subscription",
   // Hosts are Core since #E166 (#Q4115): they work with Ship off.
   "host",
+  // Agent accounts are Core like hosts (#Q4635): what an Agent host's jobs
+  // sign in with.
+  "agent_account",
 ];
 
 interface Ctx {

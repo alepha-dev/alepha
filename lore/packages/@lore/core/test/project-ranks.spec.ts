@@ -177,6 +177,8 @@ describe("Lore's rank resource", () => {
       "folio:read",
       // Hosts are Core since #E166: a Viewer reads them with Ship off.
       "host:read",
+      // Agent accounts are Core like hosts (#Q4635).
+      "agent_account:read",
       "subscription:read",
     ]);
 
@@ -550,6 +552,8 @@ describe("Lore's rank resource", () => {
       "folio:read",
       // Hosts are Core since #E166: a Viewer reads them with Ship off.
       "host:read",
+      // Agent accounts are Core like hosts (#Q4635).
+      "agent_account:read",
       "subscription:read",
     ]);
     // The floor survives every narrowing.

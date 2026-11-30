@@ -105,6 +105,9 @@ export class LorePermissions {
     "quality:read",
     "quality:push",
     "host:read",
+    // Which agent accounts the project's jobs may sign in with (#Q4635):
+    // their names and kinds, never a secret.
+    "agent_account:read",
     "feedback:read",
     // Plan's Requirements (#E153): every member writes personas (answer 75).
     "persona:read",
@@ -152,6 +155,11 @@ export class LorePermissions {
     "host:create",
     "host:update",
     "host:delete",
+    // Agent accounts (#Q4635): adding, renaming, lending, revoking and
+    // deleting what the project's jobs spend. Its own pair, not `host:*`:
+    // who may spend a subscription or lend its token is not who manages
+    // machines. The migration gives it to the ranks holding `host:update`.
+    "agent_account:manage",
     // Prompts (#E174): the project's prompts, their triggers and pins, which
     // run on its Agent hosts, unattended, on whose subscription. Reading and
     // copying one is every member's.
@@ -563,6 +571,28 @@ export class LorePermissions {
     group: "host",
     name: "delete",
     label: "permission.host.delete",
+  });
+
+  /**
+   * The project's agent accounts (#Q4635): reading their names, kinds and
+   * hints. No secret is ever readable, with any permission.
+   */
+  agentAccountRead = $permission({
+    group: "agent_account",
+    name: "read",
+    label: "permission.agent_account.read",
+    groupLabel: "permission.group.agent_account",
+    groupOrder: 36,
+  });
+
+  /**
+   * Adding, renaming, lending, revoking and deleting them. Lending asks it
+   * in the borrowing project too.
+   */
+  agentAccountManage = $permission({
+    group: "agent_account",
+    name: "manage",
+    label: "permission.agent_account.manage",
   });
 
   /**
