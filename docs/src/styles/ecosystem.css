@@ -3082,11 +3082,77 @@
   }
 }
 
+/* The wind: `BlogWind` bends the stem and turns the leaves in place, and
+   draws the dust, the mist and the torn leaves on this canvas. Calm grows
+   the leaves back, faster than the first time. */
+.eco-sprout-air {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.eco-sprout.is-regrown .eco-sprout-leaf.is-left {
+  animation-delay: 0s;
+}
+
+.eco-sprout.is-regrown .eco-sprout-leaf.is-right {
+  animation-delay: 0.2s;
+}
+
+.eco-sprout.is-regrown .eco-sprout-leaf.is-small {
+  animation-delay: 0.4s;
+}
+
+/* The wind's toggle, in the picture's top right corner. */
+.eco-blog-image-wind {
+  position: relative;
+  margin: 0 0 28px;
+}
+
+.eco-blog-image-wind .eco-blog-image {
+  margin: 0;
+}
+
+.eco-sprout-wind-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(255 255 255 / 0.6);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.eco-sprout-wind-toggle:hover {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+
+.eco-sprout-wind-toggle:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .eco-sprout-plant,
   .eco-sprout-stem,
   .eco-sprout-leaf {
     animation: none;
+  }
+
+  .eco-sprout.is-bare .eco-sprout-leafpos {
+    opacity: 0;
   }
 
   .eco-sprout-stem {
