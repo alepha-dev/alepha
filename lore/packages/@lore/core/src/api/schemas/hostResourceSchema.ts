@@ -48,12 +48,10 @@ export const hostResourceSchema = hosts.schema
     deployAllowed: true,
     jobsAllowed: true,
     agentHost: true,
-    agentStatus: true,
-    agentCheckedAt: true,
-    agentError: true,
     jobsTools: true,
     jobsSources: true,
     jobsGitHubTokens: true,
+    jobsAgentAccounts: true,
     jobsResult: true,
     jobsUser: true,
     jobsMaxJobs: true,
@@ -81,6 +79,12 @@ export const hostResourceSchema = hosts.schema
     statsAt: true,
   })
   .extend({
+    /**
+     * An Agent host's status, derived from its inventory's agent CLIs
+     * (#Q4636, `agentHostStatusOf`): no check job writes it any more.
+     */
+    agentStatus: z.enum(["checking", "available", "unavailable"]).optional(),
+    agentError: z.string().optional(),
     online: z.boolean(),
     /**
      * Past its `expiresAt` (#Q3138). Derived at read time, like `online`,

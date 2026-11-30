@@ -2,11 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  HostCommandService,
-  HostCommandTransport,
-  HostJobService,
-} from "@lore/core/api";
+import { HostCommandTransport, HostJobService } from "@lore/core/api";
 import { hostJobs, hosts, jobKeys } from "@lore/core/schemas";
 import { createTestHost } from "@lore/core/testing/hosts";
 import { AgentHostService, PromptController } from "@lore/prompts/api";
@@ -88,14 +84,6 @@ const setup = async () => {
       await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
       true,
     );
-  const [check] = await repos.jobs.findMany({
-    where: { kind: { eq: "check" } },
-  });
-  if (check?.commandId) {
-    await alepha
-      .inject(HostCommandService)
-      .ack(host.id, { id: check.commandId, status: "done" });
-  }
   const projectId = host.projectId;
   const file = (over: Record<string, unknown> = {}) =>
     repos.errors.create({

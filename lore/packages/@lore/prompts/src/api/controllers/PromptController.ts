@@ -250,8 +250,8 @@ export class PromptController {
       response: z.object({
         hosts: z.array(z.string()),
         /**
-         * Each host's agent CLIs and whether each says it is signed in
-         * (#Q4504): the run dialog's Model select reads them.
+         * Each host with the agent CLI the project's default account runs
+         * there (#Q4636): the run dialog's Model select reads them.
          */
         agents: z.array(promptHostAgentSchema),
       }),
@@ -261,17 +261,7 @@ export class PromptController {
       return {
         hosts: [...new Set(choices.map((it) => it.host))],
         agents: choices.flatMap((it) =>
-          it.agent
-            ? [
-                {
-                  host: it.host,
-                  agent: it.agent,
-                  ...(it.signedIn === undefined
-                    ? {}
-                    : { signedIn: it.signedIn }),
-                },
-              ]
-            : [],
+          it.agent ? [{ host: it.host, agent: it.agent }] : [],
         ),
       };
     },
@@ -332,7 +322,7 @@ export class PromptController {
           .record(z.text({ maxLength: 32 }), z.text({ maxLength: 120 }))
           .optional(),
         host: agentRunSchema.shape.host,
-        agent: agentRunSchema.shape.agent,
+        agentAccount: agentRunSchema.shape.agentAccount,
         model: agentRunSchema.shape.model,
         fix: z.boolean().optional(),
         trust: z.boolean().optional(),

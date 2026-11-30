@@ -307,6 +307,9 @@ export class HostJobController {
               ...(row.subjectType ? { subjectType: row.subjectType } : {}),
               ...(row.subjectId ? { subjectId: row.subjectId } : {}),
               ...(starter ? { startedByName: starter } : {}),
+              ...(row.input.agentAccount
+                ? { agentAccount: row.input.agentAccount.name }
+                : {}),
               ...(row.reason ? { reason: row.reason } : {}),
             }
           : {}),

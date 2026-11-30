@@ -24,7 +24,7 @@ const OTHER = "00000000-0000-4000-8000-00000000000b";
 
 const world = {
   members: [] as { value: string; label: string }[],
-  agents: [] as { host: string; agent: string; signedIn?: boolean }[],
+  agents: [] as { host: string; agent: string }[],
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -49,7 +49,7 @@ describe("PromptRunDialog", () => {
   const submitted: {
     args: Record<string, string>;
     host?: string;
-    agent?: string;
+    agentAccount?: string;
     model?: string;
   }[] = [];
 
@@ -134,10 +134,10 @@ describe("PromptRunDialog", () => {
     await waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0].args).toEqual({});
   });
-  it("offers the models of a signed-in Claude host, and the run carries the one picked (#Q4504)", async ({
+  it("offers the models of the chosen host's agent, and the run carries only the model picked (#Q4504, #Q4636)", async ({
     expect,
   }) => {
-    world.agents = [{ host: "desktop", agent: "claude", signedIn: true }];
+    world.agents = [{ host: "desktop", agent: "claude" }];
     await show("run");
 
     const model = await screen.findByRole("combobox", { name: /Model/ });
@@ -155,28 +155,34 @@ describe("PromptRunDialog", () => {
     await waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0]).toMatchObject({
       host: "desktop",
-      agent: "claude",
       model: "claude-opus-5-5",
     });
+    // The account decides the agent: the dialog never sends one.
+    expect(submitted[0]).not.toHaveProperty("agent");
   });
 
-  it("offers no model for a signed-out CLI, nor in copy, and a run then keeps the host's default (#Q4504)", async ({
+  it("offers no model when the chosen host runs no agent with models, nor in copy, and a run then keeps the default (#Q4504)", async ({
     expect,
   }) => {
-    world.agents = [{ host: "desktop", agent: "claude", signedIn: false }];
+    // Another host's agent, and an agent CLI with no model list.
+    world.agents = [
+      { host: "laptop", agent: "claude" },
+      { host: "desktop", agent: "copilot" },
+    ];
     await show("run");
     expect(screen.queryByRole("combobox", { name: /Model/ })).toBeNull();
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0].model).toBeUndefined();
-    expect(submitted[0].agent).toBeUndefined();
+    expect(submitted[0]).not.toHaveProperty("agent");
     cleanup();
     await alepha?.stop();
 
-    world.agents = [{ host: "desktop", agent: "claude", signedIn: true }];
+    world.agents = [{ host: "desktop", agent: "claude" }];
     await show("copy");
     expect(screen.queryByRole("combobox", { name: /Model/ })).toBeNull();
   });
+
   it("spins its submit button while the run is in flight, and only then (#Q4505)", async ({
     expect,
   }) => {

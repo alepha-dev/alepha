@@ -1,4 +1,7 @@
-import { HostCommandService } from "@lore/core/api";
+import {
+  HostCommandService,
+  ProjectAgentAccountController,
+} from "@lore/core/api";
 import { createTestMember } from "@lore/core/testing";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptController } from "@lore/prompts/api";
@@ -222,22 +225,63 @@ describe("prompt runs", () => {
     ).rejects.toThrow();
   });
 
-  it("takes the host's first agent when it reports several and the run names none", async ({
+  it("runs the account a run names, else the prompt's, else the project's default, with its agent (#Q4636)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsTools: [
-        { name: "claude", kind: "agent", found: true, version: "2" },
-        { name: "gemini", kind: "agent", found: true, version: "1" },
-      ],
+    // Agent accounts are sealed with the app's secret.
+    await w.stop();
+    w = await automationWorld({
+      APP_SECRET: "a-strong-unique-secret-for-the-prompt-runs-spec",
     });
-    const row = await job((await run("weekly-status")).jobId);
-    expect(row.input.agent).toBe("claude");
-    expect(row.input.workspace).toBe("status");
-    const named = await job(
-      (await run("security-check", { agent: "gemini" })).jobId,
+    prompts = w.alepha.inject(PromptController);
+    const accounts = w.alepha.inject(ProjectAgentAccountController);
+    const add = (name: string) =>
+      accounts.createAgentAccount(
+        {
+          params: { projectId: w.projectId },
+          body: {
+            name,
+            kind: "subscription",
+            secret: `sk-ant-oat01-${name.replace(" ", "")}-0123456789abcdef`,
+          },
+        },
+        { user: w.owner },
+      );
+    const max = await add("Team Max");
+    const pro = await add("Team Pro");
+
+    // None named anywhere: the project's default, the oldest here.
+    const plain = await job((await run("weekly-status")).jobId);
+    expect(plain.input).toMatchObject({
+      agent: "claude",
+      agentAccount: { id: max.id, name: "Team Max" },
+      workspace: "status",
+    });
+    await w.repos.jobs.updateById(plain.id, { status: "succeeded" });
+
+    // The prompt's own account.
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "security-check" },
+        body: { agentAccount: "Team Pro" } as never,
+      },
+      { user: w.owner },
     );
-    expect(named.input.agent).toBe("gemini");
+    const stored = await job((await run("security-check")).jobId);
+    expect(stored.input.agentAccount).toEqual({
+      id: pro.id,
+      name: "Team Pro",
+    });
+    await w.repos.jobs.updateById(stored.id, { status: "succeeded" });
+
+    // A run naming one wins over the prompt's.
+    const named = await job(
+      (await run("security-check", { agentAccount: "Team Max" })).jobId,
+    );
+    expect(named.input.agentAccount).toEqual({
+      id: max.id,
+      name: "Team Max",
+    });
   });
 
   it("gives each built-in its key pin, workspace and time", async ({

@@ -4,11 +4,12 @@
  */
 
 /**
- * The kinds of one-shot job a host runs. `agent` is Claude Code against a
- * fresh clone; `check` is the Agent host's capability check, Claude Code
- * asked to reply OK with nothing in reach.
+ * The kinds of one-shot job a host runs. `agent` is an agent CLI on a
+ * prompt in a workspace. The capability check (`check`) went with #Q4636:
+ * an Agent host's status comes from its inventory, and the migration
+ * deleted the check jobs that ran.
  */
-export const HOST_JOB_KINDS = ["agent", "check"] as const;
+export const HOST_JOB_KINDS = ["agent"] as const;
 
 export type HostJobKind = (typeof HOST_JOB_KINDS)[number];
 

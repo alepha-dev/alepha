@@ -1,8 +1,11 @@
-import { $ownsProject } from "@lore/core/api";
-import { type Host, hostJobToolSchema, hosts } from "@lore/core/schemas";
+import { $ownsProject, HostJobs } from "@lore/core/api";
+import {
+  agentHostStatusOf,
+  hostJobToolSchema,
+  projects,
+} from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
-import { OwnedResourceProvider } from "alepha/security";
 import { $action } from "alepha/server";
 
 import { AgentHostService } from "../services/AgentHostService.ts";
@@ -14,8 +17,8 @@ import { AgentHostService } from "../services/AgentHostService.ts";
  */
 export class AgentHostController {
   protected readonly agents = $inject(AgentHostService);
-  protected readonly hostRows = $repository(hosts);
-  protected readonly owned = $inject(OwnedResourceProvider);
+  protected readonly projects = $repository(projects);
+  protected readonly hostJobs = $inject(HostJobs);
 
   /**
    * The project's Agent hosts (#Q4225): its own and those lent to it, each
@@ -40,8 +43,9 @@ export class AgentHostController {
             id: z.uuid(),
             slug: z.string(),
             status: z.string().optional(),
-            checkedAt: z.string().optional(),
             error: z.string().optional(),
+            /** The project's default Agent host (#Q4636). */
+            default: z.boolean(),
             agents: z.array(z.string()),
             tools: z.array(hostJobToolSchema),
           }),
@@ -50,42 +54,23 @@ export class AgentHostController {
     },
     handler: async ({ params }) => {
       const hosts = await this.agents.list(params.projectId);
+      const project = await this.projects.findOne({
+        where: { id: { eq: params.projectId } },
+      });
+      const fallback = await this.hostJobs.defaultAgentHost(
+        params.projectId,
+        project?.defaultHostId,
+      );
       return {
         items: hosts.map((host) => ({
           id: host.id,
           slug: host.slug,
-          ...(host.agentStatus ? { status: host.agentStatus } : {}),
-          ...(host.agentCheckedAt ? { checkedAt: host.agentCheckedAt } : {}),
-          ...(host.agentError ? { error: host.agentError } : {}),
+          ...agentHostStatusOf(host),
+          default: fallback?.id === host.id,
           agents: AgentHostService.agentsOf(host.jobsTools),
           tools: host.jobsTools ?? [],
         })),
       };
-    },
-  });
-
-  /**
-   * Checks an Agent host now. Answers the check job's id, or nothing when a
-   * check is already queued or running.
-   */
-  checkAgentHost = $action({
-    use: [
-      $ownsProject({
-        repository: () => this.hostRows,
-        param: "hostId",
-        requires: "host:update",
-      }),
-    ],
-    method: "POST",
-    path: "/hosts/:hostId/agent-check",
-    schema: {
-      params: z.object({ hostId: z.uuid() }),
-      response: z.object({ jobId: z.uuid().optional() }),
-    },
-    handler: async ({ user }) => {
-      const host = this.owned.get<Host>();
-      const jobId = await this.agents.check(host.id, user?.id);
-      return jobId ? { jobId } : {};
     },
   });
 }

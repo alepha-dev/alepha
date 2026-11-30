@@ -6,10 +6,18 @@ import {
   HostCommandTransport,
   HostCommandService,
   HostJobService,
+  ProjectAgentAccountController,
   ProjectCapabilityController,
+  ProjectHostController,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { jobKeys, projects, hostJobs, hosts } from "@lore/core/schemas";
+import {
+  agentAccounts,
+  jobKeys,
+  projects,
+  hostJobs,
+  hosts,
+} from "@lore/core/schemas";
 import { createTestHost } from "@lore/core/testing/hosts";
 import { AgentJobService, AgentHostService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
@@ -40,12 +48,19 @@ class Repos {
   hosts = $repository(hosts);
   projects = $repository(projects);
   keys = $repository(jobKeys);
+  accounts = $repository(agentAccounts);
 }
 
 const setup = async () => {
   const dataDir = await mkdtemp(join(tmpdir(), "lore-agent-job-"));
   const alepha = Alepha.create({
-    env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", DATA_DIR: dataDir },
+    env: {
+      LOG_LEVEL: "error",
+      DATABASE_URL: ":memory:",
+      DATA_DIR: dataDir,
+      // Agent accounts are sealed with it (#Q4635).
+      APP_SECRET: "a-strong-unique-secret-for-the-agent-job-spec",
+    },
   });
   alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
   alepha.with(AlephaOrm);
@@ -81,13 +96,6 @@ const makeAgentHost = async (w: World) => {
   await w.repos.hosts.updateById(w.host.id, { jobsAllowed: true });
   const row = await w.repos.hosts.getOne({ where: { id: { eq: w.host.id } } });
   await w.agents.setAgentHost(row, true);
-  // The check the switch started, answered, so the agent job is next.
-  const [check] = await w.repos.jobs.findMany({
-    where: { kind: { eq: "check" } },
-  });
-  if (check?.commandId) {
-    await w.commands.ack(w.host.id, { id: check.commandId, status: "done" });
-  }
 };
 
 // The triage prompt names its workspace (`PlanPrompts.prepareTriage`): a job
@@ -182,20 +190,19 @@ describe("the agent job", () => {
     expect(key).not.toHaveProperty("tools");
   });
 
-  it("names its agent and model, runs a quest in q<n>, and clamps its time", async ({
+  it("runs Claude with its model, runs a quest in q<n>, and clamps its time", async ({
     expect,
   }) => {
     await makeAgentHost(w);
     const job = await triage(w, {
-      agent: "gemini",
-      model: "gemini-2.5-pro",
+      model: "claude-opus-5-5",
       questNumber: 12,
       feedbackNumber: undefined,
       timeoutSeconds: 99_999,
     });
     expect(job.input).toMatchObject({
-      agent: "gemini",
-      model: "gemini-2.5-pro",
+      agent: "claude",
+      model: "claude-opus-5-5",
       workspace: "q12",
       timeoutSeconds: AgentJobService.MAX_TIMEOUT_SECONDS,
       key: { questId: 12 },
@@ -229,81 +236,226 @@ describe("the agent job", () => {
     expect(job).toMatchObject({ kind: "agent", hostId: w.host.id });
   });
 
-  it("refuses an agent the host does not report, before anything is queued (#Q4220)", async ({
+  it("refuses a host that reports no agent CLI for the account's agent, before anything is queued (#Q4220)", async ({
     expect,
   }) => {
     await makeAgentHost(w);
     await w.repos.hosts.updateById(w.host.id, {
-      jobsTools: [
-        { name: "claude", kind: "agent", found: true, version: "2.1.7" },
-        { name: "gemini", kind: "agent", found: false },
-      ],
+      jobsTools: [{ name: "claude", kind: "agent", found: false }],
     });
-    await expect(triage(w, { agent: "gemini" })).rejects.toThrow(
-      'Host "agent-1" reports no gemini agent: it has claude',
+    await expect(triage(w)).rejects.toThrow(
+      'Host "agent-1" reports no claude agent: it has none',
     );
     expect(
       await w.repos.jobs.findMany({ where: { kind: { eq: "agent" } } }),
     ).toHaveLength(0);
-    const job = await triage(w, { agent: "claude" });
+    await w.repos.hosts.updateById(w.host.id, {
+      jobsTools: [
+        { name: "claude", kind: "agent", found: true, version: "2.1.7" },
+      ],
+    });
+    const job = await triage(w);
     expect(job.input.agent).toBe("claude");
   });
 
-  it("implies the only host and agent, and asks to name one among several (#Q4223)", async ({
-    expect,
-  }) => {
-    await makeAgentHost(w);
-    const second = await createTestHost(
-      w.alepha,
-      w.owner,
-      { slug: "agent-2" },
-      { projectId: w.host.projectId },
-    );
-    await w.repos.hosts.updateById(second.id, {
-      jobsAllowed: true,
-      agentHost: true,
-      jobsTools: [
-        { name: "claude", kind: "agent", found: true, version: "2.1.7" },
-        { name: "gemini", kind: "agent", found: true, version: "0.70.0" },
-      ],
+  describe("its host and agent account (#Q4636)", () => {
+    const TOKEN = "sk-ant-oat01-AGENT-JOB-SPEC-0123456789abcdef";
+
+    const addAccount = (name: string, secret = TOKEN) =>
+      w.alepha.inject(ProjectAgentAccountController).createAgentAccount(
+        {
+          params: { projectId: w.host.projectId },
+          body: { name, kind: "subscription", secret },
+        },
+        { user: w.owner },
+      );
+
+    /**
+     * A second Agent host in the project, named to sort before agent-1 but
+     * added after it, so "oldest" never reads as "first by slug".
+     */
+    const addSecondHost = async () => {
+      const second = await createTestHost(
+        w.alepha,
+        w.owner,
+        { slug: "agent-0" },
+        { projectId: w.host.projectId },
+      );
+      await w.repos.hosts.updateById(second.id, {
+        jobsAllowed: true,
+        agentHost: true,
+        createdAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+      return second;
+    };
+
+    const jobRow = (id: string) =>
+      w.repos.jobs.getOne({ where: { id: { eq: id } } });
+
+    it("takes the oldest Agent host when a run names none, the default once one is set, and refuses a host not the project's", async ({
+      expect,
+    }) => {
+      await makeAgentHost(w);
+      const second = await addSecondHost();
+
+      expect((await triage(w)).hostId).toBe(w.host.id);
+      expect((await triage(w, { host: "agent-0" })).hostId).toBe(second.id);
+      await expect(triage(w, { host: "nope" })).rejects.toThrow(
+        'No Agent host "nope" in this project: it has agent-0, agent-1',
+      );
+
+      await w.alepha
+        .inject(ProjectHostController)
+        .setDefaultAgentHost(
+          { params: { projectId: w.host.projectId, hostId: second.id } },
+          { user: w.owner },
+        );
+      expect((await triage(w)).hostId).toBe(second.id);
+      // A name still wins over the default.
+      expect((await triage(w, { host: "agent-1" })).hostId).toBe(w.host.id);
+
+      // Only an available host is offered, with the agent of the default
+      // account (none here: Claude Code).
+      const service = w.alepha.inject(AgentJobService);
+      expect(await service.choices(w.host.projectId)).toEqual([]);
+      await w.repos.hosts.updateById(second.id, {
+        jobsTools: [
+          { name: "claude", kind: "agent", found: true, version: "2.1.7" },
+        ],
+      });
+      expect(await service.choices(w.host.projectId)).toEqual([
+        { host: "agent-0", agent: "claude" },
+      ]);
     });
-    await expect(triage(w)).rejects.toThrow(
-      "This project has 2 Agent hosts: name one of agent-1, agent-2",
-    );
-    await expect(triage(w, { host: "nope" })).rejects.toThrow(
-      'No Agent host "nope" in this project: it has agent-1, agent-2',
-    );
-    // A host that reported no tools yet takes Bay's default agent.
-    const first = await triage(w, { host: "agent-1" });
-    expect(first.hostId).toBe(w.host.id);
-    expect(first.input.agent).toBeUndefined();
-    await expect(triage(w, { host: "agent-2" })).rejects.toThrow(
-      'Host "agent-2" reports 2 agents: name one of claude, gemini',
-    );
-    const named = await triage(w, {
-      host: "agent-2",
-      agent: "gemini",
-      model: "gemini-2.5-pro",
+
+    it("takes the default account when a run names none, and records it by id and name with its agent", async ({
+      expect,
+    }) => {
+      await makeAgentHost(w);
+      const first = await addAccount("Team Max");
+      const second = await addAccount("Team Pro");
+
+      // The oldest usable account, with no default set.
+      const job = await triage(w);
+      expect(job.input.agent).toBe("claude");
+      expect(job.input.agentAccount).toEqual({
+        id: first.id,
+        name: "Team Max",
+      });
+
+      await w.alepha
+        .inject(ProjectAgentAccountController)
+        .setDefaultAgentAccount(
+          { params: { projectId: w.host.projectId, account: "Team Pro" } },
+          { user: w.owner },
+        );
+      expect((await triage(w)).input.agentAccount).toEqual({
+        id: second.id,
+        name: "Team Pro",
+      });
+      // A run naming one takes it, by name or by id.
+      expect(
+        (await triage(w, { agentAccount: "Team Max" })).input.agentAccount,
+      ).toEqual({ id: first.id, name: "Team Max" });
+      await expect(triage(w, { agentAccount: "Nobody" })).rejects.toThrow();
     });
-    expect(named.hostId).toBe(second.id);
-    expect(named.input).toMatchObject({
-      agent: "gemini",
-      model: "gemini-2.5-pro",
+
+    it("hands the account's secret to a host that announces agent accounts, in the spec only, and stamps its last use", async ({
+      expect,
+    }) => {
+      await makeAgentHost(w);
+      const account = await addAccount("Team Max");
+
+      // A host that does not announce agent accounts gets none.
+      const before = await triage(w);
+      const plain = await w.hostRows.spec(
+        await jobRow(before.id),
+        "https://lore.test",
+      );
+      expect(plain).not.toHaveProperty("agentAccount");
+
+      await w.repos.hosts.updateById(w.host.id, { jobsAgentAccounts: true });
+      const job = await triage(w);
+      const row = await jobRow(job.id);
+      const spec = await w.hostRows.spec(row, "https://lore.test");
+      expect(spec.agentAccount).toEqual({
+        env: "CLAUDE_CODE_OAUTH_TOKEN",
+        value: TOKEN,
+      });
+      // The job's stored input names the account, never its secret.
+      expect(row.input.agentAccount).toEqual({
+        id: account.id,
+        name: "Team Max",
+      });
+      expect(JSON.stringify(row)).not.toContain(TOKEN);
+      expect(JSON.stringify(await jobRow(job.id))).not.toContain(TOKEN);
+      const [stamped] = await w.repos.accounts.findMany({
+        where: { id: { eq: account.id } },
+      });
+      expect(stamped?.lastUsedAt).toBeTruthy();
     });
-    // Only an available host is offered: agent-1 passed its check, with no
-    // tools reported yet; agent-2 has not.
-    expect(
-      await w.alepha.inject(AgentJobService).choices(w.host.projectId),
-    ).toEqual([{ host: "agent-1" }]);
-    await w.repos.hosts.updateById(second.id, { agentStatus: "available" });
-    expect(
-      await w.alepha.inject(AgentJobService).choices(w.host.projectId),
-    ).toEqual(
-      expect.arrayContaining([
-        { host: "agent-2", agent: "claude" },
-        { host: "agent-2", agent: "gemini" },
-      ]),
-    );
+
+    it("fails a job with no account on a host that announces agent accounts, and dispatches it on one that does not", async ({
+      expect,
+    }) => {
+      await makeAgentHost(w);
+      // No account in the project: dispatched as before.
+      const plain = await triage(w);
+      expect((await jobRow(plain.id)).commandId).toBeTruthy();
+      expect((await jobRow(plain.id)).status).toBe("running");
+      await w.commands.ack(w.host.id, {
+        id: (await jobRow(plain.id)).commandId as string,
+        status: "done",
+        exitCode: 0,
+      });
+
+      await w.repos.hosts.updateById(w.host.id, { jobsAgentAccounts: true });
+      const refused = await triage(w);
+      await w.hostRows.pump(w.host.id);
+      const ended = await jobRow(refused.id);
+      expect(ended.status).toBe("failed");
+      expect(ended.reason).toBe(HostJobService.NO_AGENT_ACCOUNT);
+      expect(ended.commandId).toBeFalsy();
+    });
+
+    it("fails a queued job at dispatch once its account is revoked, or when its model is not its agent's", async ({
+      expect,
+    }) => {
+      await makeAgentHost(w);
+      await w.repos.hosts.updateById(w.host.id, { jobsAgentAccounts: true });
+      await addAccount("Team Max");
+
+      // One slot: the first job runs, the second waits in the queue.
+      const running = await triage(w);
+      const queued = await triage(w, { workspace: "other" });
+      expect((await jobRow(queued.id)).status).toBe("queued");
+      await w.alepha
+        .inject(ProjectAgentAccountController)
+        .revokeAgentAccount(
+          { params: { projectId: w.host.projectId, account: "Team Max" } },
+          { user: w.owner },
+        );
+      // The running job ends, which pumps the queue.
+      await w.commands.ack(w.host.id, {
+        id: (await jobRow(running.id)).commandId as string,
+        status: "done",
+        exitCode: 0,
+      });
+      const revoked = await jobRow(queued.id);
+      expect(revoked.status).toBe("failed");
+      expect(revoked.reason).toMatch(/"Team Max" is revoked/);
+      expect(revoked.commandId).toBeFalsy();
+
+      // A stored model of another agent: refused at dispatch, never sent.
+      await addAccount("Team Pro");
+      const gemini = await triage(w, { model: "gemini-2.5-pro" });
+      const failed = await jobRow(gemini.id);
+      expect(failed.status).toBe("failed");
+      expect(failed.reason).toMatch(
+        /^The model gemini-2\.5-pro is not a claude model/,
+      );
+      expect(failed.commandId).toBeFalsy();
+    });
   });
 
   describe("its source (#E173)", () => {

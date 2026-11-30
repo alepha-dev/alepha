@@ -47,7 +47,7 @@ export interface PromptRunDialogProps {
   onSubmit: (body: {
     args: Record<string, string>;
     host?: string;
-    agent?: string;
+    agentAccount?: string;
     model?: string;
     fix?: boolean;
     trust?: boolean;
@@ -98,8 +98,9 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
           const value = values[`arg_${arg.name}`];
           if (typeof value === "string" && value) args[arg.name] = value;
         }
-        // `<agent>|<model>`, one of the chosen host's (#Q4504).
-        const [agent, model] =
+        // `<agent>|<model>`, one of the chosen host's (#Q4504): the account
+        // decides the agent (#Q4636), so only the model is sent.
+        const [, model] =
           props.mode === "run" && typeof values.model === "string"
             ? values.model.split("|")
             : [];
@@ -110,7 +111,7 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
           values.host
             ? { host: values.host }
             : {}),
-          ...(agent && model ? { agent, model } : {}),
+          ...(model ? { model } : {}),
           ...(values.fix ? { fix: true } : {}),
           ...(values.trust ? { trust: true } : {}),
         });
@@ -120,14 +121,14 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   );
   const input = form.input as Record<string, never>;
   const values = useFormValues(form) as Record<string, unknown>;
-  // The models of the chosen host's agent CLIs that are signed in, or say
-  // nothing of it (#Q4504): a CLI signed out offers none.
+  // The models of the agent the project's default account runs on the
+  // chosen host (#Q4504, #Q4636).
   const chosenHost =
     typeof values.host === "string" && values.host
       ? values.host
       : props.hosts?.[0];
   const models = (props.agents ?? [])
-    .filter((it) => it.host === chosenHost && it.signedIn !== false)
+    .filter((it) => it.host === chosenHost)
     .flatMap((it) =>
       (AGENT_MODELS[it.agent] ?? []).map((choice) => ({
         value: `${it.agent}|${choice.model}`,

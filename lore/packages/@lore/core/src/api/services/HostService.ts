@@ -12,6 +12,7 @@ import { type Host, type HostType, hosts } from "../entities/hosts.ts";
 import { projects } from "../entities/projects.ts";
 import { HostCredentialRefused } from "../errors/HostCredentialRefused.ts";
 import { acceptedRuntimes } from "../schemas/acceptedRuntimes.ts";
+import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
 import {
   type HostResource,
   hostResourceSchema,
@@ -146,9 +147,12 @@ export class HostService {
    * on purpose (#1629).
    */
   toResource(host: Host): HostResource {
+    const agent = agentHostStatusOf(host);
     return hostResourceSchema.parse({
       can: [],
       ...host,
+      ...(agent.status ? { agentStatus: agent.status } : {}),
+      ...(agent.error ? { agentError: agent.error } : {}),
       online: this.isOnline(host),
       overdue: this.isOverdue(host),
       acceptedRuntimes: this.acceptedRuntimes(host.type),

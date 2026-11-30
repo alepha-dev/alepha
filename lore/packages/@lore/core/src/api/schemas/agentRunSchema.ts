@@ -1,17 +1,15 @@
 import { type Infer, z } from "alepha";
 
 /**
- * What a member picks when starting an agent job (#Q4223): the Agent host by
- * slug, the agent CLI by Bay's adapter name, and the model passed to it.
- * Each may be left out: the project's only host, the host's only agent, the
- * CLI's own default model.
+ * What a member picks when starting an agent job (#Q4223, #Q4636): the Agent
+ * host by slug, the agent account by name (or id), and the model passed to
+ * the account's agent CLI. Each may be left out: the project's default host,
+ * its default agent account, the CLI's own default model. The account
+ * decides the agent.
  */
 export const agentRunSchema = z.object({
   host: z.text({ maxLength: 64 }).optional(),
-  agent: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9_-]{0,31}$/)
-    .optional(),
+  agentAccount: z.text({ maxLength: 64 }).optional(),
   model: z
     .string()
     .regex(/^[a-z0-9][a-z0-9.-]{0,79}(?:\[1m\])?$/)
@@ -35,7 +33,8 @@ export const agentRunSourceSchema = z.object({
 });
 
 /**
- * One host and agent a run may pick, as the agent entries offer them.
+ * One host a run may pick, as the agent entries offer them, and the agent
+ * its default account runs.
  */
 export const agentRunChoiceSchema = z.object({
   host: z.text({ maxLength: 64 }),
@@ -45,7 +44,7 @@ export const agentRunChoiceSchema = z.object({
 export type AgentRunChoice = Infer<typeof agentRunChoiceSchema>;
 
 /**
- * A run as a service takes it: the host, agent and model, and the source a
+ * A run as a service takes it: the host, agent account and model, and the source a
  * member asked for, if any (#E173).
  */
 export type AgentRunRequest = AgentRun & {

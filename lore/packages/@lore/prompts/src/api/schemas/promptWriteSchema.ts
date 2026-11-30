@@ -12,7 +12,7 @@ import { type Infer, z } from "alepha";
 
 /**
  * The fields of a prompt a write sets (#Q4274). On a built-in only `source`,
- * `ref`, `host`, `agent`, `model` and `enabled` are writable; its title,
+ * `ref`, `host`, `agentAccount`, `model` and `enabled` are writable; its title,
  * description, text, args and concurrency are refused. `null` clears an optional field.
  */
 export const promptWriteSchema = z.object({
@@ -23,7 +23,10 @@ export const promptWriteSchema = z.object({
   source: agentRunSourceSchema.shape.source.unwrap().optional(),
   ref: agentRunSourceSchema.shape.ref.unwrap().nullable().optional(),
   host: agentRunSchema.shape.host.unwrap().nullable().optional(),
-  agent: agentRunSchema.shape.agent.unwrap().nullable().optional(),
+  agentAccount: agentRunSchema.shape.agentAccount
+    .unwrap()
+    .nullable()
+    .optional(),
   model: agentRunSchema.shape.model.unwrap().nullable().optional(),
   enabled: z.boolean().optional(),
   /**

@@ -12,6 +12,7 @@ import { hostProjects } from "../entities/hostProjects.ts";
 import { type Host, hosts } from "../entities/hosts.ts";
 import { projects } from "../entities/projects.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
+import { modelBelongsTo } from "../schemas/agentModels.ts";
 import { AgentTranscript } from "../schemas/AgentTranscript.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
@@ -19,6 +20,7 @@ import type { HostJobKind } from "../schemas/hostJobValues.ts";
 import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
 import type { HostLogFrame } from "../schemas/hostLogFrameSchema.ts";
 import { jobRepositoryOf } from "../schemas/jobRepository.ts";
+import { AgentAccountService } from "./AgentAccountService.ts";
 import {
   AgentJobGitHub,
   type AgentJobGitHubCredential,
@@ -92,6 +94,7 @@ export class HostJobService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
   protected readonly github = $inject(AgentJobGitHub);
+  protected readonly agentAccounts = $inject(AgentAccountService);
 
   constructor() {
     this.port.registerQueue({
@@ -269,6 +272,12 @@ export class HostJobService {
       }
       free[lane] -= 1;
       if (this.lane(next) === "write") held.add(workspace);
+      const refusal = await this.refusalOf(host, next);
+      if (refusal) {
+        free[lane] += 1;
+        await this.end(next.id, { status: "failed", reason: refusal });
+        continue;
+      }
       try {
         const command = await this.commands.enqueue(
           host,
@@ -322,13 +331,10 @@ export class HostJobService {
       agent: input.agent ?? HostJobService.DEFAULT_AGENT,
       ...(input.model ? { model: input.model } : {}),
     };
-    if (job.kind === "check") {
-      return {
-        kind: "check",
-        ...agent,
-        timeoutSeconds: input.timeoutSeconds,
-      };
-    }
+    // The agent account (#Q4636), opened now into the spec and nowhere else:
+    // never in the job's record, its log or an event. Only to a Bay that
+    // announces agent accounts; an older one refuses the field.
+    const agentAccount = await this.agentAccountFor(job);
     const key = input.key
       ? await this.port.mintKey(this.summary(job), input.key)
       : undefined;
@@ -340,6 +346,7 @@ export class HostJobService {
     return {
       kind: job.kind,
       ...agent,
+      ...(agentAccount ? { agentAccount } : {}),
       // The workspace directory (#Q4218): `<jobs base>/<project>/<workspace>`
       // on the host, kept between runs; its code is the source's (#E173).
       project: await this.projectDirName(job.projectId),
@@ -357,6 +364,63 @@ export class HostJobService {
       ...((await this.lanesNamed(job)) ? { lane: this.lane(job) } : {}),
     };
   }
+
+  /**
+   * The agent account of a job's spec (#Q4636): its variable and value, on a
+   * host whose Bay announces agent accounts. Refused, so the pull fails and
+   * the job with it, when the account went since the job was queued.
+   */
+  protected async agentAccountFor(
+    job: HostJob,
+  ): Promise<{ env: string; value: string } | undefined> {
+    const ref = job.input.agentAccount;
+    if (!ref) return undefined;
+    const [host] = await this.hosts.findMany({
+      where: { id: { eq: job.hostId } },
+      columns: ["id", "jobsAgentAccounts"],
+      limit: 1,
+    });
+    if (host?.jobsAgentAccounts !== true) return undefined;
+    const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
+    if (refusal) throw new BadRequestError(refusal);
+    const account = await this.agentAccounts.get(ref.id);
+    await this.bestEffort.run("agent account last use", () =>
+      this.agentAccounts.touch(account.id),
+    );
+    return this.agentAccounts.credentialOf(account);
+  }
+
+  /**
+   * Why a queued agent job cannot start (#Q4636), checked as it is
+   * dispatched so the refusal is a failed job its prompt's history shows:
+   * no agent account on a host that announces them, its account gone, or a
+   * model that is not its agent's.
+   */
+  protected async refusalOf(
+    host: { jobsAgentAccounts?: boolean | null },
+    job: HostJob,
+  ): Promise<string | undefined> {
+    if (job.kind !== "agent") return undefined;
+    const ref = job.input.agentAccount;
+    if (!ref && host.jobsAgentAccounts === true) {
+      return HostJobService.NO_AGENT_ACCOUNT;
+    }
+    if (ref) {
+      const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
+      if (refusal) return refusal;
+    }
+    const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
+    if (job.input.model && !modelBelongsTo(agent, job.input.model)) {
+      return `The model ${job.input.model} is not a ${agent} model, and ${ref ? `the account ${ref.name}` : "this job"} runs ${agent}: pick one of its models, or none for its default`;
+    }
+    return undefined;
+  }
+
+  /**
+   * What a job with no agent account says on a host that needs one.
+   */
+  public static readonly NO_AGENT_ACCOUNT =
+    "No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude`";
 
   /**
    * Whether the job's host claims a job in the lane its spec names.

@@ -283,7 +283,6 @@ describe("the Lore CLI command surface", () => {
         "lend",
         "unlend",
         "update",
-        "check",
         "jobs",
         "upgrade",
         "rotate",

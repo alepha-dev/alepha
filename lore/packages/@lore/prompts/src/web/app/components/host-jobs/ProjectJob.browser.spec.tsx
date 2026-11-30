@@ -437,7 +437,7 @@ describe("ProjectJob", () => {
     world.jobs = [
       job({
         status: "succeeded",
-        input: { profile: "read", agent: "gemini" } as never,
+        input: { profile: "read", agent: "copilot" } as never,
       }),
     ];
     world.logs = {

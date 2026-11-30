@@ -48,6 +48,13 @@ export const hostJobSourceSchema = z.object({
 export type HostJobSource = Infer<typeof hostJobSourceSchema>;
 
 export const hostJobInputSchema = z.object({
+  /**
+   * The agent account the job signs its agent CLI in with (#Q4636): its id,
+   * and its name kept so a deleted account still reads on old jobs. Absent
+   * on a job of a host that does not announce agent accounts, which signs
+   * in with the host's own login.
+   */
+  agentAccount: z.object({ id: z.uuid(), name: z.string().max(64) }).optional(),
   agent: z
     .string()
     .regex(/^[a-z0-9][a-z0-9_-]{0,31}$/)

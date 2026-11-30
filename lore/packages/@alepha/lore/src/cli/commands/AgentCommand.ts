@@ -33,7 +33,7 @@ export class AgentCommand {
   public readonly hosts = $command({
     name: "hosts",
     description:
-      "The project's Agent hosts, each with its last check, its agent CLIs and the tools its jobs user has",
+      "The project's Agent hosts, each with its status, whether it is the default, its agent CLIs and the tools its jobs user has",
     flags: z.object({
       project: z
         .text({
@@ -58,7 +58,7 @@ export class AgentCommand {
           print,
           items.map((host) => ({
             handle: host.slug,
-            title: host.status ?? "unchecked",
+            title: `${host.status ?? "unknown"}${host.default ? ", default" : ""}`,
             fields: [
               host.agents.length
                 ? `agents: ${host.agents.join(", ")}`

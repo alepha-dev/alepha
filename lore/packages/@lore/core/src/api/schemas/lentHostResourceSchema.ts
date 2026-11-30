@@ -29,6 +29,11 @@ export const lentHostResourceSchema = z.object({
    */
   agentHost: z.boolean().optional(),
   agentStatus: z.enum(["checking", "available", "unavailable"]).optional(),
+  /**
+   * The project's default Agent host (#Q4636): what a run that names none
+   * takes.
+   */
+  defaultAgentHost: z.boolean().optional(),
   acceptedRuntimes: z.array(z.string()),
   /**
    * Cloudflare only, and the one thing a member deciding whether to deploy

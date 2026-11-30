@@ -74,6 +74,15 @@ export const projects = $entity({
     promptsPausedAt: z.string().optional(),
     repositoryUrl: z.string().max(200).optional(),
     /**
+     * The Agent host and the agent account a run takes when it names none
+     * (#Q4636): set by an explicit action. Absent, or no longer usable, the
+     * oldest usable one stands in (`AgentAccountService.defaultFor`, the
+     * Agent host directory), so a project that has one always has a default.
+     * No foreign key: a removed host or account simply stops being usable.
+     */
+    defaultHostId: z.uuid().optional(),
+    defaultAgentAccountId: z.uuid().optional(),
+    /**
      * Errors retention window, in days. A daily purge cron deletes `open`
      * errors whose `lastSeenAt` is older than this many days (resolved and
      * `quest:`-forwarded errors are kept as audit trail). `null`/absent

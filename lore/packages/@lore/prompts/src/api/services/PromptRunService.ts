@@ -177,7 +177,17 @@ export class PromptRunService {
       })) ?? {};
     const { after, skipped, ...changes } = plan;
     const host = previous?.hostId ?? body.host ?? prompt.host;
-    const agent = body.agent ?? previous?.input.agent ?? prompt.agent;
+    // The account a run names, else the job it continues ran with, else
+    // the prompt's; absent, the project's default (#Q4636). The account
+    // decides the agent, so the model is resolved for it.
+    const agentAccount =
+      body.agentAccount ??
+      previous?.input.agentAccount?.name ??
+      prompt.agentAccount;
+    const { agent } = await this.agents.resolve(projectId, {
+      ...(host ? { host } : {}),
+      ...(agentAccount ? { agentAccount } : {}),
+    });
     // A family alias (`claude-opus`) is its latest model id (#Q4504).
     const model = PromptRunService.modelOf(agent, body.model ?? prompt.model);
     const timeoutSet = await this.prompts.timeoutSet(projectId, name);
@@ -188,9 +198,8 @@ export class PromptRunService {
       projectId,
       prompt: [AgentRunPreamble.MARKER, "", text].join("\n"),
       ...(host ? { host } : {}),
-      ...(agent ? { agent } : {}),
+      ...(agentAccount ? { agentAccount } : {}),
       ...(model ? { model } : {}),
-      firstAgent: true,
       source,
       timeoutSeconds: prompt.timeoutSeconds,
       startedBy: user.id,
@@ -369,7 +378,7 @@ export class PromptRunService {
         key,
         ...(body.args ? { args: body.args } : {}),
         ...(body.host ? { host: body.host } : {}),
-        ...(body.agent ? { agent: body.agent } : {}),
+        ...(body.agentAccount ? { agentAccount: body.agentAccount } : {}),
         ...(body.model ? { model: body.model } : {}),
         userId: user.id,
         cause,
@@ -409,7 +418,8 @@ export class PromptRunService {
 export interface PromptRunBody {
   args?: Record<string, string>;
   host?: string;
-  agent?: string;
+  /** The agent account, by name (#Q4636): absent, the prompt's or the default. */
+  agentAccount?: string;
   model?: string;
   /**
    * `review-pr` only, by hand only: a write job at the pull request's head,

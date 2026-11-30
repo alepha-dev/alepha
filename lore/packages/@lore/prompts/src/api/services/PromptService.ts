@@ -607,26 +607,27 @@ export class PromptService {
   }
 
   /**
-   * A host or agent the project does not have is refused, as a run would.
+   * A host or agent account the project does not have is refused, as a run
+   * would.
    */
   protected async assertWhere(
     projectId: number,
-    body: { host?: string | null; agent?: string | null },
+    body: { host?: string | null; agentAccount?: string | null },
   ): Promise<void> {
-    if (body.host || body.agent) {
+    if (body.host || body.agentAccount) {
       await this.agents.resolve(projectId, {
         ...(body.host ? { host: body.host } : {}),
-        ...(body.agent ? { agent: body.agent } : {}),
+        ...(body.agentAccount ? { agentAccount: body.agentAccount } : {}),
       });
     }
   }
 
   /**
-   * `ref`, `host`, `agent` and `model` as given: `null` clears one.
+   * `ref`, `host`, `agentAccount` and `model` as given: `null` clears one.
    */
   protected wherePatch(body: PromptWrite): Record<string, unknown> {
     const patch: Record<string, unknown> = {};
-    for (const key of ["ref", "host", "agent", "model"] as const) {
+    for (const key of ["ref", "host", "agentAccount", "model"] as const) {
       if (body[key] !== undefined) patch[key] = body[key] ?? null;
     }
     return patch;
@@ -646,7 +647,7 @@ export class PromptService {
       source: row?.source ?? builtin?.source ?? "read",
       ...(row?.ref ? { ref: row.ref } : {}),
       ...(row?.host ? { host: row.host } : {}),
-      ...(row?.agent ? { agent: row.agent } : {}),
+      ...(row?.agentAccount ? { agentAccount: row.agentAccount } : {}),
       ...(row?.model ? { model: row.model } : {}),
       enabled: row?.enabled ?? true,
       permission: builtin?.permission ?? "host:update",

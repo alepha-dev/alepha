@@ -175,10 +175,10 @@ describe("HostInventoryService", () => {
     const tools = [
       { name: "claude", kind: "agent", found: true, version: "2.1.7" },
       {
-        name: "gemini",
+        name: "copilot",
         kind: "agent",
         found: false,
-        error: "gemini is not on the jobs user's PATH",
+        error: "copilot is not on the jobs user's PATH",
       },
       { name: "git", kind: "tool", found: true, version: "2.43.0" },
     ];

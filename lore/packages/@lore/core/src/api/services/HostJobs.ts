@@ -63,11 +63,16 @@ export interface HostJobRequest {
 export interface HostJobInput {
   /**
    * The agent CLI the job runs, by the name of Bay's adapter (`claude`,
-   * `gemini`, #Q4219), and the model passed to it; no model leaves the
+   * #Q4219), and the model passed to it; no model leaves the
    * CLI's own default.
    */
   agent?: string;
   model?: string;
+  /**
+   * The agent account the job signs its agent in with (#Q4636), by id and
+   * name: never its secret, which only the spec a host pulls carries.
+   */
+  agentAccount?: { id: string; name: string };
   /**
    * The workspace an agent job runs in on the host (#Q4218), a short key
    * such as `triage` or `q12`: Bay runs it in
@@ -216,10 +221,15 @@ export interface AgentHostRef {
    */
   agents?: string[];
   /**
-   * Whether each agent CLI says it is signed in (#Q4504), by adapter name:
-   * only those whose status command answered.
+   * When the host came to the project: created there, or lent to it. The
+   * oldest is the default when none was set (#Q4636).
    */
-  signedIn?: Record<string, boolean>;
+  addedAt?: string;
+  /**
+   * The host's Bay signs a job's agent in with the account its spec carries
+   * (#Q4639): a job with no agent account is refused there.
+   */
+  agentAccounts?: boolean;
   /**
    * The host's Bay prepares a job's source (#E173). A read or write job is
    * refused on a host that does not say so.
@@ -241,8 +251,8 @@ export interface AgentHostRef {
 
 /**
  * What core's Agent host service registers (#Q3985): the Agent hosts a
- * project may run its agent jobs on, its own and those lent to it. There is
- * no default one since #Q4223: a run names its host when there are several.
+ * project may run its agent jobs on, its own and those lent to it. A run
+ * that names none takes the project's default (#Q4636).
  */
 export interface AgentHostDirectory {
   list(projectId: number): Promise<AgentHostRef[]>;
@@ -310,6 +320,24 @@ export class HostJobs {
    */
   public async agentHosts(projectId: number): Promise<AgentHostRef[]> {
     return (await this.agents?.list(projectId)) ?? [];
+  }
+
+  /**
+   * The project's default Agent host (#Q4636): the one set by hand while it
+   * is still one of its Agent hosts, else the oldest of them (created or
+   * lent first), so a project that has one always has a default.
+   */
+  public async defaultAgentHost(
+    projectId: number,
+    defaultHostId?: string | null,
+  ): Promise<AgentHostRef | undefined> {
+    const hosts = await this.agentHosts(projectId);
+    return (
+      hosts.find((host) => host.id === defaultHostId) ??
+      [...hosts].sort(
+        (a, b) => Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
+      )[0]
+    );
   }
 
   /**

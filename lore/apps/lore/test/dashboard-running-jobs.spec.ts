@@ -102,15 +102,11 @@ describe("dashboard running jobs card", () => {
       type: "bay",
       slug: "nfo1",
     });
-    const job = (
-      status: "queued" | "running" | "succeeded",
-      prompt: string,
-      kind: "agent" | "check" = "agent",
-    ) =>
+    const job = (status: "queued" | "running" | "succeeded", prompt: string) =>
       repos.jobs.create({
         projectId: project.id,
         hostId: host.id,
-        kind,
+        kind: "agent",
         status,
         input: { timeoutSeconds: 600 },
         prompt,
@@ -120,7 +116,6 @@ describe("dashboard running jobs card", () => {
     const waiting = await job("queued", "triage");
     const running = await job("running", "work-loose-quests");
     await job("succeeded", "review-epic");
-    await job("running", "check", "check");
 
     const value = await resolve(project);
 

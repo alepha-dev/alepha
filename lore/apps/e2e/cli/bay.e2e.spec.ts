@@ -58,6 +58,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const BAY_DIR = process.env.BAY_DIR ?? join(ROOT, "..", "bay");
 const LORE_DIR = join(ROOT, "apps", "lore");
 const PASSWORD = "GoodPassw0rd!";
+/**
+ * The agent account's token (#Q4636): reaches the stub agent's env, and
+ * never Lore's copy of the log.
+ */
+const AGENT_TOKEN = "sk-ant-oat01-e2e-0123456789abcdefTOKEN";
 
 // ---------------------------------------------------------------------------
 // processes
@@ -651,6 +656,9 @@ describe("Bay connector against a real Lore", () => {
         `if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi`,
         // An agent job runs in its workspace with the key in its env only.
         `if [ -n "$LORE_JOB_KEY" ]; then echo "agent ran in $(basename "$PWD") with a key"; touch agent-ran; fi`,
+        // The agent account reaches it in its env (#Q4636), and an agent
+        // printing it leaves only Bay's mark in the log.
+        `if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then echo "signed in with $CLAUDE_CODE_OAUTH_TOKEN"; fi`,
         // A read job finds its code at ./src, already checked out (#E173).
         `if [ -d src ]; then echo "src at $(git -C src rev-parse HEAD)"; fi`,
         `echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'`,
@@ -782,7 +790,7 @@ describe("Bay connector against a real Lore", () => {
    * the tick alone would eventually produce a later stamp anyway. Bay's own
    * 5 s coalescing floor is why this waits rather than reads once.
    */
-  it("runs a job on an Agent host: the check job pulls its spec, runs claude, streams its log and marks the host available (#Q3986)", async () => {
+  it("makes an Agent host whose status comes from its inventory, and an agent account the project's jobs sign in with (#Q4636)", async () => {
     const jobs = await bayCli(bay, [
       "config",
       "jobs",
@@ -798,34 +806,37 @@ describe("Bay connector against a real Lore", () => {
         body: { jobsAllowed: true, agentHost: true },
       }),
     );
-    const checked = await until(
-      "the Agent host check to finish",
+    // No check job (#Q4636): the stub claude in the inventory makes it
+    // available, and the Bay announces agent accounts.
+    const announced = await until(
+      "the host to announce agent accounts",
       async () => {
         const row = (await readHost()) as HostRow & {
-          agentStatus?: string;
-          agentError?: string;
+          jobsAgentAccounts?: boolean;
         };
-        return row.agentStatus === "available" ||
-          row.agentStatus === "unavailable"
-          ? row
-          : undefined;
+        return row.jobsAgentAccounts ? row : undefined;
       },
       90_000,
     );
-    expect(
-      checked.agentStatus,
-      `${checked.agentError}\n${bay.log.slice(-2000)}`,
-    ).toBe("available");
-
-    const listed = await ok<{
-      items: Array<{ id: string; kind: string; status: string }>;
-    }>(call(lore, owner, "listProjectJobs", { params: { projectId: homeId } }));
-    const check = listed.items.find((job) => job.kind === "check");
-    expect(check?.status).toBe("succeeded");
-    const log = await ok<{ stdout: string }>(
-      call(lore, owner, "getJobLog", { params: { jobId: check?.id ?? "" } }),
+    expect(announced.jobsAgentAccounts).toBe(true);
+    const agentHosts = await ok<{
+      items: Array<{ slug: string; status?: string; default: boolean }>;
+    }>(
+      call(lore, owner, "listProjectAgentHosts", {
+        params: { projectId: homeId },
+      }),
     );
-    expect(log.stdout).toContain('"result":"OK"');
+    expect(agentHosts.items[0]).toMatchObject({
+      status: "available",
+      default: true,
+    });
+    const account = await ok<{ name: string; isDefault: boolean }>(
+      call(lore, owner, "createAgentAccount", {
+        params: { projectId: homeId },
+        body: { name: "e2e", kind: "subscription", secret: AGENT_TOKEN },
+      }),
+    );
+    expect(account).toMatchObject({ name: "e2e", isDefault: true });
 
     // The inventory says what the jobs user has (#Q4220): the stub agent
     // with its version, the agents and tools it lacks as not found.
@@ -854,7 +865,8 @@ describe("Bay connector against a real Lore", () => {
   });
 
   it("runs an agent job in a durable workspace: no repository, the key in the agent's env, the end by its exit code (#Q4218, #Q4222)", async () => {
-    // No default Agent host (#Q4223): the project's only one is implied.
+    // The project's default Agent host and agent account (#Q4636): the run
+    // names neither.
     await ok(
       call(lore, owner, "setCapability", {
         params: { projectId: homeId, key: "plan" },
@@ -901,6 +913,9 @@ describe("Bay connector against a real Lore", () => {
     // triage's (#Q4587).
     const workspace = `job-${ended.id.slice(0, 8)}`;
     expect(log.stdout).toContain(`agent ran in ${workspace} with a key`);
+    // The account reached the agent, and only its redacted mark the log.
+    expect(log.stdout).toContain("signed in with [redacted]");
+    expect(`${log.stdout}${log.stderr}`).not.toContain(AGENT_TOKEN);
     expect(log.stderr).toMatch(
       new RegExp(`bay: \\S+ workspace \\S+/${workspace} ready`),
     );
@@ -956,7 +971,11 @@ describe("Bay connector against a real Lore", () => {
             reason?: string;
             commit?: string;
             result?: string;
-            input: { workspace?: string; source?: { mode: string } };
+            input: {
+              workspace?: string;
+              source?: { mode: string };
+              agentAccount?: { name: string };
+            };
           }>;
         }>(
           call(lore, owner, "listProjectJobs", {
@@ -974,6 +993,8 @@ describe("Bay connector against a real Lore", () => {
       "succeeded",
     );
     expect(ended.input.source).toEqual({ mode: "read" });
+    // The job records the account it ran with (#Q4636).
+    expect(ended.input.agentAccount?.name).toBe("e2e");
     // A job naming no workspace gets one of its own (#Q4587).
     expect(ended.input.workspace).toBe(`job-${ended.id.slice(0, 8)}`);
     expect(ended.commit).toBe(originHead);

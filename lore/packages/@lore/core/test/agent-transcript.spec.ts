@@ -355,7 +355,7 @@ describe("AgentTranscript", () => {
   it("shows every line as text for an agent CLI with no parser", ({
     expect,
   }) => {
-    const out = AgentTranscript.parse('{"type":"message"}\nplain\n', "gemini");
+    const out = AgentTranscript.parse('{"type":"message"}\nplain\n', "copilot");
     expect(out.parsed).toBe(false);
     expect(out.entries).toEqual([
       { kind: "raw", line: '{"type":"message"}' },
@@ -376,6 +376,6 @@ describe("AgentTranscript", () => {
     expect(AgentTranscript.sessionModel("no init here\n", "claude")).toBe(
       undefined,
     );
-    expect(AgentTranscript.sessionModel(log, "gemini")).toBe(undefined);
+    expect(AgentTranscript.sessionModel(log, "copilot")).toBe(undefined);
   });
 });
