@@ -577,6 +577,10 @@ describe("the agent job", () => {
         jobsGitRemotes: true,
         jobsGitHubTokens: true,
       });
+      // A pull request ref is GitHub's: refused before anything is queued.
+      await expect(
+        triage(w, { source: { mode: "read", ref: "pull/3/head" } }),
+      ).rejects.toThrow("is not on GitHub");
       const job = await triage(w, { source: { mode: "write" } });
       const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
       const spec = await w.hostRows.spec(row, "https://lore.test");

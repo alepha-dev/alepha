@@ -12,7 +12,8 @@ the Alepha project), and its history came with it.
 - `go test ./...` on a Mac runs most of the suite, the tests against a real
   Docker daemon included (they skip without one; `BAY_REQUIRE_DOCKER=1`, set
   in CI and `compose.yml`, makes that a failure). The host gauge in
-  `internal/connector` is `//go:build linux` and only runs in the container.
+  `internal/connector` has a `//go:build linux` file, which only runs in the
+  container, and a `//go:build darwin` one (#Q4641), which runs on a Mac.
 - `./test-linux.sh` runs gofmt, vet, build, the tests and the cross-compile in
   a Linux container (`compose.yml`, `Dockerfile`, `ci.sh`). Docker must be
   running.
@@ -35,9 +36,10 @@ the Alepha project), and its history came with it.
 ## Releases
 
 Bay ships in the repository's one release (#Q2776): `release.yml` at the root
-tests Bay, builds the linux amd64 and arm64 binaries with the shared version
-stamped in (`-X main.version`), and attaches them with `SHA256SUMS` to the
-GitHub release of that bare `x.y.z` tag. Bay's version is the framework's, so
+tests Bay, builds the linux and darwin (since #Q4641) amd64 and arm64
+binaries with the shared version stamped in (`-X main.version`), and attaches
+them with `SHA256SUMS` to the GitHub release of that bare `x.y.z` tag. Deploys
+(`bay serve`) stay Linux only: a darwin build runs `bay agent`. Bay's version is the framework's, so
 it jumped from 0.31.0 to the next shared one. `install.sh` takes the newest
 release carrying a Bay binary; 0.34.0 is the oldest one, since the repository
 that served the earlier binaries no longer exists. The install address is

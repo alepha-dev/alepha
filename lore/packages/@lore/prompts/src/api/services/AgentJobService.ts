@@ -123,6 +123,13 @@ export class AgentJobService {
           `Host "${host.slug}" runs a Bay that does not prepare job sources: upgrade Bay on ${host.slug}`,
         );
       }
+      // A pull request ref is GitHub's (#Q4644): refused here, before
+      // anything is queued, rather than by Bay's spec check.
+      if (source.ref?.startsWith("pull/") && !isGitHubRepository(repository)) {
+        throw new BadRequestError(
+          `${source.ref} is a GitHub pull request ref, and ${repository} is not on GitHub`,
+        );
+      }
       // Any git remote but GitHub's needs a Bay that clones one (#Q4644).
       if (!isGitHubRepository(repository) && !host.gitRemotes) {
         throw new BadRequestError(

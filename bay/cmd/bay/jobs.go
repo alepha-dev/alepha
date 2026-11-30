@@ -290,7 +290,9 @@ func cleanJobPath(raw string) (string, error) {
 			continue
 		}
 		if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\x00\n") {
-			return "", fmt.Errorf("%q is not an absolute directory: a job's PATH holds absolute directories only", dir)
+			// A shell's PATH may hold `.` or a literal `~/bin`: left out,
+			// never a reason to refuse the rest (install.sh passes $PATH).
+			continue
 		}
 		if !seen[dir] {
 			seen[dir] = true
@@ -912,6 +914,9 @@ type jobs struct {
 	toolsMu sync.Mutex
 	tools   []connector.InventoryTool
 	toolsAt time.Time
+	// toolsPath is the jobs PATH the tools were read with: a new one
+	// (`bay config jobs --path`) reads them again at once.
+	toolsPath string
 }
 
 // jobSecond is what a spec's timeoutSeconds counts in: a second, and a
@@ -1084,7 +1089,8 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 	// version command per tool is cheap, but not on every inventory.
 	j.toolsMu.Lock()
 	defer j.toolsMu.Unlock()
-	if time.Since(j.toolsAt) > 10*time.Minute {
+	if time.Since(j.toolsAt) > 10*time.Minute || cfg.Path != j.toolsPath {
+		j.toolsPath = cfg.Path
 		j.tools = nil
 		if u, err := j.runner.jobsUser(); err == nil {
 			j.tools = j.runner.tools(ctx, u)

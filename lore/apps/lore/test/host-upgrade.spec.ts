@@ -311,6 +311,31 @@ describe("Upgrading a Bay host from Lore", () => {
     expect(await rowsOf(ctx, host)).toEqual([]);
   });
 
+  it("upgrades a Bay running as a user under its jobs switch, not the deploy one (#Q4640)", async ({
+    expect,
+  }) => {
+    const { owner, host } = await hostOf(ctx, {
+      upgradeMode: "supervised",
+      deployAllowed: false,
+    });
+    await expect(upgrade(ctx, host, owner)).rejects.toThrow(
+      /does not run jobs/,
+    );
+    await ctx.repos.hosts.updateById(host.id, { jobsAllowed: true });
+    const fresh = await ctx.repos.hosts.getOne({
+      where: { id: { eq: host.id } },
+    });
+    const command = await upgrade(ctx, fresh, owner);
+    expect(command.kind).toBe("upgrade");
+    expect(
+      BayUpgrade.status({
+        bayVersion: "0.39.0",
+        upgradeMode: "supervised",
+        target: "0.40.0",
+      }),
+    ).toEqual({ upgradeAvailable: true, upgradeByHand: false });
+  });
+
   it("refuses an offline host instead of queueing for it", async ({
     expect,
   }) => {

@@ -3,7 +3,7 @@ import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import type { HostCommand } from "../entities/hostCommands.ts";
 import type { Host } from "../entities/hosts.ts";
-import { BayUpgrade } from "../schemas/BayUpgrade.ts";
+import { BAY_UPGRADABLE_MODES, BayUpgrade } from "../schemas/BayUpgrade.ts";
 import { BayReleaseTarget } from "./BayReleaseTarget.ts";
 import { HostCommandService } from "./HostCommandService.ts";
 import { HostInventoryService } from "./HostInventoryService.ts";
@@ -33,9 +33,11 @@ export class HostUpgradeService {
     version: string | undefined,
     requestedBy?: string,
   ): Promise<HostCommand> {
-    // The Cloudflare refusal and the deploy switch, in the words every other
-    // gated verb uses.
-    this.commands.assertAccepts(host, "upgrade");
+    // The Cloudflare refusal, in the words every other gated verb uses. The
+    // switch an upgrade is held to depends on the Bay's mode, checked below
+    // once its inventory is read (#Q4640).
+    if (host.type === "cloudflare")
+      this.commands.assertAccepts(host, "upgrade");
 
     // An offline host is refused rather than queued, like a log tail: a root
     // binary replaced hours later, when nobody is watching, is the wrong
@@ -80,7 +82,18 @@ export class HostUpgradeService {
     }
 
     const upgradeMode = inventory?.machine.upgradeMode;
-    if (upgradeMode !== "handoff") {
+    // `bay agent` deploys nothing: its upgrade is held to the jobs switch,
+    // the root daemon's to the deploy one (#Q4640).
+    if (
+      upgradeMode === "supervised" ? !host.jobsAllowed : !host.deployAllowed
+    ) {
+      throw new ForbiddenError(
+        upgradeMode === "supervised"
+          ? `Host "${host.slug}" does not run jobs, so Lore does not upgrade its Bay; its home project has to allow jobs first`
+          : `Host "${host.slug}" does not accept deploys; its home project has to allow them first`,
+      );
+    }
+    if (!BAY_UPGRADABLE_MODES.includes(upgradeMode ?? "")) {
       throw new BadRequestError(
         `Host "${host.slug}" cannot be upgraded from Lore: ${BayUpgrade.byHandReason(upgradeMode)}. Upgrade it on the machine, once, and the next upgrade can be started from here: ${BayUpgrade.byHandCommand(wanted)}`,
       );

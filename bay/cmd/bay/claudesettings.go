@@ -64,8 +64,8 @@ func claudeSettingsFiles(home string) []string {
 /*
 claudeSettingsOverride answers why the host's Claude settings would win over
 an account given as accountEnv, or "" when nothing there does. A file that is
-absent sets nothing; one that does not parse is said, since Claude Code would
-not read it either and the owner should know.
+absent sets nothing; one that does not parse fails the job too, saying so,
+since what it holds cannot be checked.
 */
 func claudeSettingsOverride(files []string, accountEnv string) string {
 	rank, ok := claudeCredentialRank[accountEnv]
@@ -79,18 +79,21 @@ func claudeSettingsOverride(files []string, accountEnv string) string {
 		}
 		var settings struct {
 			Env          map[string]any `json:"env"`
-			APIKeyHelper string         `json:"apiKeyHelper"`
+			APIKeyHelper any            `json:"apiKeyHelper"`
 		}
 		if err := json.Unmarshal(raw, &settings); err != nil {
-			continue
+			return fmt.Sprintf("%s does not parse (%v): fix it, so nothing in it can sign Claude Code in instead of the job's agent account", file, err)
 		}
 		var found []string
 		for name, value := range settings.Env {
-			if r, ok := claudeCredentialRank[name]; ok && r < rank && settingSet(value) {
+			// The same variable as the account's counts too: a settings
+			// `env` is applied over the process's own, so it would replace
+			// the account's value.
+			if r, ok := claudeCredentialRank[name]; ok && r <= rank && settingSet(value) {
 				found = append(found, "env."+name)
 			}
 		}
-		if strings.TrimSpace(settings.APIKeyHelper) != "" && claudeCredentialRank["apiKeyHelper"] < rank {
+		if settingSet(settings.APIKeyHelper) && claudeCredentialRank["apiKeyHelper"] < rank {
 			found = append(found, "apiKeyHelper")
 		}
 		if len(found) > 0 {

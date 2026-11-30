@@ -206,7 +206,10 @@ export class HostCommandService {
         kind === "remove" ||
         kind === "stack-remove" ||
         kind === "upgrade") &&
-      !host.deployAllowed
+      !host.deployAllowed &&
+      // A Bay running as a user is upgraded under the jobs switch (#Q4640):
+      // HostUpgradeService holds each mode to its own switch.
+      !(kind === "upgrade" && host.jobsAllowed)
     ) {
       throw new ForbiddenError(
         `Host "${host.slug}" does not accept deploys; its home project has to allow them first`,

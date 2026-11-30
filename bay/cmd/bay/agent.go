@@ -74,6 +74,13 @@ func agentDefaultRoot() string {
 	if os.Geteuid() == 0 {
 		return installerRoot
 	}
+	// Where install.sh puts it (BAY_USER=1, macOS), when it did.
+	if home, err := os.UserHomeDir(); err == nil {
+		installed := filepath.Join(home, ".local", "share", "bay", "data")
+		if _, err := os.Stat(filepath.Join(installed, "state.json")); err == nil {
+			return installed
+		}
+	}
 	if dir := os.Getenv("XDG_STATE_HOME"); dir != "" {
 		return filepath.Join(dir, "bay")
 	}
@@ -85,12 +92,14 @@ func agentDefaultRoot() string {
 
 /*
 supervisedMode is how `bay agent` can be upgraded from Lore: `supervised`
-when a supervisor starts it again once it exits (systemd, which sets
-INVOCATION_ID in a unit's environment, or launchd, which sets
-XPC_SERVICE_NAME), `manual` otherwise.
+when the unit or LaunchAgent install.sh wrote starts it, which sets
+BAY_SUPERVISED=1 and starts it again once it exits; `manual` otherwise. An
+environment variable a terminal or another service also sets (INVOCATION_ID,
+XPC_SERVICE_NAME) would make a Bay run by hand exit on an upgrade with
+nothing to start it again.
 */
 func supervisedMode() string {
-	if os.Getenv("INVOCATION_ID") != "" || (os.Getenv("XPC_SERVICE_NAME") != "" && os.Getenv("XPC_SERVICE_NAME") != "0") {
+	if os.Getenv("BAY_SUPERVISED") == "1" {
 		return upgradeSupervised
 	}
 	return "manual"

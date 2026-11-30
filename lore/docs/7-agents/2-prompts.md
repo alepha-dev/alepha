@@ -201,12 +201,14 @@ there too.
 ## Running a prompt
 
 **Run** is offered when the project has an Agent host that is ready. It asks
-the args, then the host when there are several, then the **Model** when the
-host's agent CLI is signed in: `claude-haiku`, `claude-sonnet`,
-`claude-opus` or `claude-fable` for Claude, each the latest version of that
-family. Left on **The host's default**, the run takes the first agent CLI the
-host reports, with its default model. The code the run finds is the
-prompt's own setting.
+the args, then the **Agent host** and the **Agent account**, which open on the
+prompt's own choices or the project's defaults (see
+[Agent jobs](/lore/docs/agents-jobs#agent-accounts)), then the **Model**:
+`claude-haiku`, `claude-sonnet`, `claude-opus` or `claude-fable` for Claude,
+each the latest version of that family. Left on **The host's default**, the
+run takes the model the host's Claude Code settings name. With no agent
+account in the project, the dialog says so, links to Settings and offers no
+Run. The code the run finds is the prompt's own setting.
 
 The run leaves you on the page you were on. **Jobs**, the robot button beside
 the bell, says the job is queued, counts the jobs in flight with a ring turning

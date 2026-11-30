@@ -1,7 +1,7 @@
 # Agent jobs
 
-An agent job is an agent CLI, Claude Code or Gemini CLI, run by Lore on one of
-your own hosts: a [prompt](/lore/docs/agents-prompts) run there, to triage the
+An agent job is an agent CLI, Claude Code today, run by Lore on one of your
+own hosts: a [prompt](/lore/docs/agents-prompts) run there, to triage the
 feedback inbox and the open errors into quests, review an epic's plan, or
 work a quest into a pull request. You
 provide the machine and install the tools; Lore says what to run, starts it,
@@ -14,40 +14,46 @@ runs your jobs while Prompts is on in yours. With Prompts off, no job starts
 and the pages offer none, but the jobs already run stay listed with their
 logs.
 
-Your agent's sign-in never leaves your host. Lore asks the host to run a job,
-the host pulls what to run, and the agent CLI uses the sign-in of the host's
-jobs user.
+The agent signs in with one of the project's
+[agent accounts](#agent-accounts), which Lore holds: Lore sends it with each
+job, the host hands it to the agent and keeps it out of the job's log. Nothing
+is signed in on the host.
 
 ## Set up an Agent host
 
 An agent job runs on a host enrolled with Bay (see
 [Hosts](/lore/docs/project-hosts)). There is no sandbox: a job runs as a Unix
-user of that host, with that user's tools and sign-ins. Pick a machine you
-would hand to a colleague for the same work, and give the jobs user only the
+user of that host, with that user's tools and credentials. Pick a machine you
+would hand to a colleague for the same work, and give that user only the
 access the jobs need.
 
-**1. Install Bay.** Follow [Bay's install guide](/bay/docs/guides-installation).
-Docker is needed only if the host also deploys apps; a host that runs agent
-jobs alone does without it.
+**1. Install Bay.** On a server, follow
+[Bay's install guide](/bay/docs/guides-installation): Bay runs as root, and
+its jobs run as a dedicated jobs user. Docker is needed only if the host also
+deploys apps. On a desktop or a support account, install Bay as yourself
+instead, with `BAY_USER=1` on the installer line and no `sudo`
+([Bay as a user](/bay/docs/guides-installation#bay-as-a-user)): its jobs run as
+you, and there is no jobs user to create. A Mac always installs that way, see
+[A Mac as an agent host](/bay/docs/guides-mac-host).
 
-**2. Run the setup.** One command makes the host ready for jobs:
+**2. Make it ready for jobs.** On a server, one command does it:
 
 ```bash
 sudo bay jobs setup
 ```
 
 It creates the jobs user, `bay-agent` (or the one `--user NAME` names), when
-the host has none, and saves it. It lists each tool the user lacks (`git`,
-`gh`, an agent CLI) with the line that installs it, and installs nothing
-itself. It then signs each installed tool that is signed out in as that
-user, on your terminal: the agent CLI, then `gh`. It ends on the list
-`bay doctor` prints, and fails while a tool is missing or signed out: install
-what it named and run it again, it picks up where it stopped. Then go to step 3.
+the host has none, and saves it. It lists each tool the user lacks (`git` and
+Claude Code, which jobs need, and `gh`, which they may use) with the line that
+installs it, and installs nothing itself. It ends on the list `bay doctor`
+prints, and fails while `git` or Claude Code is missing: install what it named
+and run it again, it picks up where it stopped. Then go to step 3.
 
 The steps below are the same work by hand, and what to read to change any of
 it.
 
-**Create the jobs user, and tell Bay about it.**
+**Create the jobs user, and tell Bay about it.** On a server only: a Bay
+running as you runs its jobs as you.
 
 ```bash
 sudo useradd --create-home bay-agent
@@ -57,17 +63,19 @@ sudo useradd --create-home bay-agent
 sudo bay config jobs --user bay-agent
 ```
 
-Bay never runs a job as root or as its own user. A host runs its jobs in two
-lanes, each with its own limit, and Lore sends it up to that many of each:
+Bay running as root never runs a job as root or as its own user. The jobs user
+guards against accidents, a job writing over Bay's files or running as root;
+it is not a security boundary. A host runs its jobs in two lanes, each with
+its own limit, and Lore sends it up to that many of each:
 
 - the jobs that **change code**, one at a time unless `--max-jobs` says more
   (`--max-jobs 2` runs two at once). Each runs the project's checks, so the
   machine's cores decide how many it takes. A prompt whose source is write
   is one, even in a project with no repository, where its job finds no code
   prepared and clones it as the project says.
-- **every other job**, one that reads the code or takes none, and the host's
-  own check: 8 at a time, or what `--max-read-jobs` says (16 at most). Such a
-  job mostly waits on its model.
+- **every other job**, one that reads the code or takes none: 8 at a time, or
+  what `--max-read-jobs` says (16 at most). Such a job mostly waits on its
+  model.
 
 Both limits are also on the host's **Agent** tab, under **Jobs that change code
 at once** and **Other jobs at once**. A member who may update the host clicks
@@ -80,32 +88,24 @@ So a triage or a review never waits behind a job that works a quest. Jobs that
 only read the code share a workspace; a job that changes code has its
 workspace to itself.
 
-**Install an agent CLI, and sign it in as the jobs user.** Claude Code or
-Gemini CLI, or both. Sign in as that user, the way you do on your own machine:
+**Install Claude Code for the jobs user.** There is nothing to sign in: each
+job brings its agent account.
 
 ```bash
-sudo -iu bay-agent claude
+sudo -iu bay-agent bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
 ```
 
-```bash
-sudo -iu bay-agent gemini
-```
+The jobs user's `~/.claude/settings.json` still sets the model a job runs with
+when it names none. A credential set there (or in the machine's managed
+settings) that Claude Code would use instead of the agent account, such as
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `apiKeyHelper` or a cloud
+provider's variable, fails every job at start, naming the setting to remove.
 
-**Install `git` and `gh`.** A job that reads or changes the project's code
-needs the project's repository on GitHub. When the project is connected to
-[GitHub](/lore/docs/project-github), each job carries its own short-lived
-token, scoped to that one repository: Bay fetches the code with it, the job pushes and opens
-pull requests with it, and its commits are signed by the instance's GitHub App.
-Nothing needs signing in on the host, and the job's page says which credential
-it ran with.
-
-For a project that is not connected, sign `gh` in as the jobs user: Bay and
-the job then use that login. Install `cf` too if your prompts deploy with
-Cloudflare's CLI, and sign it in the same way.
-
-```bash
-sudo -iu bay-agent gh auth login
-```
+**Install `git`.** A job that reads or changes the project's code needs it,
+and the project's repository (see [Repositories](#repositories)). Install `gh`
+too if a job works on GitHub pull requests of a project that is not connected
+to Lore's GitHub integration, and `cf` if your prompts deploy with
+Cloudflare's CLI.
 
 Install the `lore` CLI only if a prompt asks for it, and **never sign it in**
 as the jobs user: a job reaches Lore with a key held to its project and its
@@ -137,15 +137,19 @@ for end-to-end suites the browser they drive (`npx playwright install chromium`
 for a Playwright suite).
 A check the host cannot run fails the job's work, not the host.
 
+A job finds its tools on the jobs PATH, which Bay records: the installer for
+a Bay running as you records your shell's, and
+`bay config jobs --path "$PATH"` records it again after you install a tool
+somewhere new.
+
 There is no sandbox: the app a job starts and the browser it opens reach
 whatever the jobs user reaches, on this machine and on the network.
 
-**Check what the host has.** `bay doctor` lists the jobs user's tools: each
-agent CLI, `git`, `gh`, `cf`, `lore` and `playwright-cli`, with its version
-and whether it is signed in, and says plainly when no agent CLI answers or when `lore` is signed
-in. A job fails at once, before its agent starts, when a tool it needs says it
-is signed out: its agent CLI, and `gh` for a job that reads or changes code.
-The reason names the tool and the command that signs it in.
+**Check what the host has.** `bay doctor` shows the jobs PATH and lists the
+tools found on it: Claude Code, then `docker`, `node`, `bun`, `git`, `gh`,
+`playwright-cli`, `cf` and `lore`, each with its version, and whether `gh`,
+`cf` and `lore` are signed in. It says plainly when Claude Code is missing or
+when `lore` is signed in.
 
 ```bash
 sudo bay doctor
@@ -153,13 +157,11 @@ sudo bay doctor
 
 **3. Allow jobs, and make it an Agent host.** On the host's page in Lore,
 turn on **Allow jobs** in its **Settings** tab, then **Agent host** in its
-**Agent** tab. Lore checks the host at once: the
-agent prints its version, then answers a one-line prompt. The host shows
-**Available**, or **Unavailable** with the agent's own message. The check runs
-again once a day and on **Check now**. The **Agent** tab's **Tools** section lists what
-the jobs user has, installed or not, with its version and its sign-in, and the
-**Agent host** card says how many jobs run, of how many the host allows in
-each lane.
+**Agent** tab. The host shows **Available** once Claude Code answers its
+version on it, from the tools the host reports, or **Unavailable** with the
+error. The **Agent** tab's **Tools** section lists what the jobs user has,
+installed or not, with its version, and the **Agent host** card says how many
+jobs run, of how many the host allows in each lane.
 
 From the CLI:
 
@@ -168,17 +170,102 @@ lore host update agent-1 --allow-jobs --agent-host
 ```
 
 ```bash
-lore host check agent-1
-```
-
-```bash
 lore agent hosts
 ```
 
-A project uses its own Agent hosts and the ones lent to it. There is no
-default one: with a single host, a run goes there; with several, **Run** asks
-which. A run takes the first agent CLI the host reports, with its default
-model.
+**4. Add an agent account.** See [Agent accounts](#agent-accounts).
+
+A project uses its own Agent hosts and the ones lent to it. Its **default
+Agent host** is the one set by hand, with **Set as default** in **Settings ▸
+General ▸ Hosts**, else the oldest. A run that names no host goes there, and
+**Run** opens on it.
+
+## Agent accounts
+
+An agent account is what a job's agent signs in with. Lore holds it for the
+project, sealed, and sends it with each job; the host puts it in the agent's
+environment only and replaces it with `[redacted]` in the job's log, its reply
+and everything else it sends back. Once added, the secret is never shown
+again: Lore shows its last 4 characters only.
+
+Two kinds, both for Claude Code:
+
+- **Subscription**: a Claude subscription token, from `claude setup-token`.
+  The agent gets it as `CLAUDE_CODE_OAUTH_TOKEN`.
+- **API key**: an Anthropic API key. The agent gets it as `ANTHROPIC_API_KEY`.
+
+The account decides the agent CLI a job runs. A model stored on a prompt that
+is not one of that agent's fails the job.
+
+Add one in **Settings ▸ General ▸ Agent accounts**, with **Add an account**,
+or from a terminal, which reads the secret without printing it:
+
+```bash
+lore agent account add "Team subscription" --claude
+```
+
+```bash
+lore agent account add "Billing key" --api-key
+```
+
+`--claude` says where the token comes from, then reads it from the terminal
+without echo, or from stdin when it is piped. The secret is never taken from
+an argument, where the shell history would keep it.
+
+**Defaults.** A project's **default agent account** is the one set by hand
+(**Set as default**, or `lore agent account default <name>`), else the oldest.
+A run that names no account, by hand, on a schedule, from the CLI or from an
+agent, takes it, and **Run** opens on it. A prompt may store its own account in
+its settings, or keep **Project default**. `lore prompt run` and
+`lore prompt update` take `--agent-account <name>`.
+
+**Lending.** An account is lent to another project like a host:
+`lore agent account lend <name> <project>`, or **Lend to a project**. Lending
+hands the secret to the borrower's jobs, on the hosts the borrower trusts, so
+it needs `agent_account:manage` in both projects. Either side ends the loan
+(`lore agent account unlend`).
+
+**Revoking.** **Revoke** (`lore agent account revoke <name>`) stops the account
+for good: it stays listed as a record, and every job that uses it fails from
+then on. **Delete** erases the secret and the account.
+
+`lore agent account list` lists the project's accounts, its own and the ones
+lent to it, and `lore agent account rename` renames one.
+
+| Permission             | Lets a member                                              |
+| ---------------------- | ---------------------------------------------------------- |
+| `agent_account:read`   | see the accounts the project's jobs sign in with (members) |
+| `agent_account:manage` | add, lend, revoke and delete them (owner, admin)           |
+
+**No agent account, no job.** On a host whose Bay takes agent accounts, a job
+with none fails at start:
+
+```
+No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude`
+```
+
+A host whose Bay is older still runs jobs with its own sign-in: upgrade it to
+use the project's accounts.
+
+## Repositories
+
+A job that reads or changes code needs the project's repository, set in the
+project's settings or with `lore project repository <url>`. It may be any git
+remote: `https://...`, `ssh://...` or `user@host:path`.
+
+- A project connected to [GitHub](/lore/docs/project-github): each job carries
+  its own short-lived token, scoped to that one repository. The host fetches
+  the code with it, the job pushes and opens pull requests with it, and its
+  commits are signed by the instance's GitHub App. Nothing needs signing in on
+  the host, and the job's page says which credential it ran with.
+- Any other repository (GitLab, Azure DevOps Server or TFS, GitHub without the
+  integration): plain git, with the jobs user's own credentials on the host. A
+  job's environment is closed, with no SSH agent, so an SSH key must work
+  without one: a key with no passphrase, or `IdentityFile` in `~/.ssh/config`
+  (with `UseKeychain yes` on macOS). An HTTPS remote needs a credential helper
+  in the jobs user's `~/.gitconfig`, such as Git Credential Manager.
+
+Pull requests (**Review PR**, a pull request's ref) are GitHub's only.
 
 ## Sources and workspaces
 
@@ -191,19 +278,18 @@ never clones, fetches or resets. Each job has a **source**:
   up to the host's `--max-read-jobs`.
 - **write**: a git worktree on a branch Lore names, `lore/q<number>` for a job
   on one quest and `lore/job-<id>` for any other. When the branch is already on
-  GitHub the worktree continues it, so a follow-up on a quest (a CI fix, review
+  the remote the worktree continues it, so a follow-up on a quest (a CI fix, review
   comments) finds its work again. Working a quest, an epic or a feedback item,
   and a dependency update, write.
-- **none**: an empty workspace, for a project with no GitHub repository. Its
-  jobs work from Lore alone.
+- **none**: an empty workspace, for a project with no repository. Its jobs
+  work from Lore alone.
 
 Read-only is a guard against a run changing the code other runs read, not a
 sandbox: the jobs user can undo it.
 
-Read and write need the project's **Repository URL** on GitHub
-(`https://github.com/<owner>/<name>`), set in the project's settings. Without
-one, a job that asks for read or write is refused before it is queued, and the
-others run with no code.
+Read and write need the project's repository (see
+[Repositories](#repositories)). Without one, a job that asks for read or write
+is refused before it is queued, and the others run with no code.
 
 The source is set on the prompt, never at a run: a built-in comes with its
 own, and your own prompts say theirs. A prompt's **ref** names a branch, a tag
@@ -402,9 +488,10 @@ lore prompt run work-quest --quest Q42
 lore prompt run review-pr --pr 118
 ```
 
-`--host`, `--agent` and `--model` pick the host, the agent CLI and its model.
-Without them, the project's only host, its first agent CLI and that CLI's own
-default model apply.
+`--host`, `--agent-account` and `--model` pick the host, the agent account and
+its model. Without them, the prompt's own choices apply, then the project's
+default Agent host and default agent account, and the model the host's Claude
+Code settings name.
 
 `--continue <job>` is **Run again** on a job that ended unfinished: the same
 host, workspace, branch and items, and its session resumed.
@@ -430,7 +517,10 @@ it did is what it wrote to Lore.
 ## From an agent
 
 `prompt_run` starts a job and `agent_hosts` lists the Agent hosts, the twins
-of `lore prompt run` and `lore agent hosts`; `job_list`, `job_get` and
+of `lore prompt run` and `lore agent hosts`; the `agent_account_*` tools list,
+set as default, rename, lend, unlend, revoke and delete agent accounts by name.
+No tool adds one: a secret given to a tool would land in the agent's
+transcript, so adding stays with Settings and `lore agent account add`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, and `job_poke` pokes a running one. Called
 with an agent job's own key, `prompt_run` and `job_poke` are refused: a job
 never drives a job. `prompt_run` and `agent_hosts` need Prompts on in the
@@ -475,11 +565,12 @@ agent reads it until a member trusts it.**
 
 ## What Lore never sees
 
-- **Your agent's sign-in, and your `gh` sign-in.** They stay with the jobs
-  user on the host.
+- **Your host's own credentials**: its SSH keys, git credential helpers and
+  `gh` sign-in stay with the jobs user on the host.
 - **Your host's other files and secrets.** A job pulls its spec and nothing
   else; what the jobs user can reach on the host is yours to decide.
-- **Your agent account.** Usage and billing stay between you and the agent's
-  vendor.
+- **Your usage and billing.** They stay between you and the agent's vendor.
+  Lore holds the agent account's secret, sealed, to send it with jobs, and
+  never shows it again.
 
 What Lore does keep: the prompt it sent and the job's log, up to a size cap.

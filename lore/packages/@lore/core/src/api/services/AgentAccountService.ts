@@ -90,8 +90,13 @@ export class AgentAccountService {
     user: UserAccountToken,
   ): Promise<AgentAccountResource> {
     const secret = body.secret.trim();
-    if (/\s/.test(secret)) {
-      throw new BadRequestError("A token or key holds no whitespace");
+    // What Bay passes to an agent (`accountValuePattern`): printable ASCII
+    // with no space and no quote or backslash, which a JSON log would escape
+    // past the redaction.
+    if (!/^[\x21-\x7e]{16,4096}$/.test(secret) || /["\\]/.test(secret)) {
+      throw new BadRequestError(
+        "A token or key is 16 to 4096 printable characters, with no space, quote or backslash",
+      );
     }
     const name = body.name.trim();
     await this.assertNameFree(projectId, name);
@@ -173,7 +178,11 @@ export class AgentAccountService {
       });
       if (lent) return lent;
     }
-    throw new NotFoundError("Agent account not found");
+    throw new NotFoundError(
+      isId
+        ? "Agent account not found"
+        : `No agent account "${ref}" in this project: it was renamed, deleted or is no longer lent here. Pick another one, or add one in Settings > Agent accounts`,
+    );
   }
 
   /**
