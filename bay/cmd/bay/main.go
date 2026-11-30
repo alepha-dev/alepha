@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -593,6 +594,11 @@ type server struct {
 }
 
 func cmdServe(args []string) (err error) {
+	if runtime.GOOS == "darwin" && version != "dev" {
+		// The deploy role is Linux's (#Q4641): systemd, Docker, ports 80 and
+		// 443. A Mac runs Bay as the logged-in user, monitor and jobs.
+		return errors.New("bay serve, the deploy role, runs on Linux only: on a Mac run bay agent (install.sh installs it as a LaunchAgent)")
+	}
 	root, addr := defaultRoot, defaultProxyAddr
 	tlsAddr, acmeCA, acmeEmail, acmeCARoot := defaultTLSAddr, "", "", ""
 	acmeHTTPPort, acmeTLSPort := 0, 0 // 0 = CertMagic defaults, i.e. 80 and 443

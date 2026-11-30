@@ -313,14 +313,17 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p "$RUNNER_TEMP/bay"
-          for arch in amd64 arm64; do
-            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build \
-              -trimpath \
-              -ldflags "-s -w -X main.version=${VERSION}" \
-              -o "$RUNNER_TEMP/bay/bay-linux-${arch}" \
-              ./cmd/bay
+          # Linux for every role, macOS for monitor and jobs (#Q4641).
+          for os in linux darwin; do
+            for arch in amd64 arm64; do
+              GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build \
+                -trimpath \
+                -ldflags "-s -w -X main.version=${VERSION}" \
+                -o "$RUNNER_TEMP/bay/bay-${os}-${arch}" \
+                ./cmd/bay
+            done
           done
-          cd "$RUNNER_TEMP/bay" && sha256sum bay-linux-amd64 bay-linux-arm64 > SHA256SUMS && cat SHA256SUMS
+          cd "$RUNNER_TEMP/bay" && sha256sum bay-linux-amd64 bay-linux-arm64 bay-darwin-amd64 bay-darwin-arm64 > SHA256SUMS && cat SHA256SUMS
 
       # The image is built here, before anything is public, and published
       # after the tag: an image that does not build stops the release while
@@ -444,6 +447,8 @@ jobs:
           files: |
             ${{ runner.temp }}/bay/bay-linux-amd64
             ${{ runner.temp }}/bay/bay-linux-arm64
+            ${{ runner.temp }}/bay/bay-darwin-amd64
+            ${{ runner.temp }}/bay/bay-darwin-arm64
             ${{ runner.temp }}/bay/SHA256SUMS
 
       # ──────────────────────────────────────────────────────────────

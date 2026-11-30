@@ -147,7 +147,8 @@ func (a *actions) upgrade(ctx context.Context, cmd connector.Command, send func(
 	}
 
 	progress := func(step string) { _ = send(connector.NewAck(cmd.ID, "running", step, "")) }
-	asset := "bay-linux-" + runtime.GOARCH
+	// The release carries one binary per system (#Q4641).
+	asset := releaseAsset()
 	base := releaseBase + "/" + cmd.Version
 
 	// Next to the executable, so the rename below never crosses a filesystem.
@@ -342,4 +343,10 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return os.Rename(tmp, dst)
+}
+
+// releaseAsset is this system's binary in a release: `bay-<os>-<arch>`, Linux
+// and macOS on amd64 and arm64 (#Q4641).
+func releaseAsset() string {
+	return "bay-" + runtime.GOOS + "-" + runtime.GOARCH
 }

@@ -422,3 +422,79 @@ cp "`+release+`/$(basename "$url")" "$out"
 		t.Fatalf("the installing shell's PATH was not recorded for jobs: %+v %v", jobs, err)
 	}
 }
+
+// On macOS (#Q4641) the installer installs as the user, never as root,
+// writes a LaunchAgent running `bay agent`, bootstraps it in the user's GUI
+// session, records the installing shell's PATH and enrols, with no Docker.
+func TestInstallScriptOnMacWritesALaunchAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install.sh is a POSIX shell script")
+	}
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	release := filepath.Join(dir, "release")
+	stubs := filepath.Join(dir, "stubs")
+	for _, d := range []string{home, release, stubs} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asset := "bay-darwin-arm64"
+	if out, err := exec.Command("go", "build", "-o", filepath.Join(release, asset), ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	bin, err := os.ReadFile(filepath.Join(release, asset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(bin)
+	writeInstallFile(t, filepath.Join(release, "SHA256SUMS"), hex.EncodeToString(sum[:])+"  "+asset+"\n", 0o644)
+	stub := func(name, body string) {
+		writeInstallFile(t, filepath.Join(stubs, name), "#!/bin/sh\n"+body, 0o755)
+	}
+	stub("uname", `case "$1" in -m) echo arm64 ;; *) echo Darwin ;; esac`+"\n")
+	stub("id", `case "$1" in -un) echo me ;; *) echo 501 ;; esac`+"\n")
+	stub("curl", `out=""; url=""
+while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done
+cp "`+release+`/$(basename "$url")" "$out"
+`)
+	stub("docker", "echo docker was called >&2; exit 97\n")
+	stub("launchctl", `echo "$*" >>"`+dir+`/launchctl.log"; exit 0`+"\n")
+
+	cmd := exec.Command("sh", "../../install.sh")
+	cmd.Env = append(os.Environ(),
+		"PATH="+stubs+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"HOME="+home, "BAY_PREFIX=", "BAY_BIN_LINK=", "BAY_UNIT=", "BAY_ROOT=", "BAY_USER=", "BAY_MONITOR_ONLY=",
+		"BAY_VERSION=0.0.0",
+		"LORE_URL=https://lore.example.com", "LORE_ESTATE_SECRET="+installSecret,
+	)
+	raw, err := cmd.CombinedOutput()
+	out := string(raw)
+	if err != nil {
+		t.Fatalf("install.sh: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "docker was called") || strings.Contains(out, installSecret[4:]) {
+		t.Fatalf("a Mac install touched Docker or printed the secret:\n%s", out)
+	}
+	prefix := filepath.Join(home, ".local", "share", "bay")
+	plist, err := os.ReadFile(filepath.Join(home, "Library", "LaunchAgents", "dev.alepha.bay.plist"))
+	if err != nil {
+		t.Fatalf("no LaunchAgent: %v\n%s", err, out)
+	}
+	for _, want := range []string{"<string>" + prefix + "/bin/bay</string>", "<string>agent</string>", "<key>KeepAlive</key><true/>", "<key>RunAtLoad</key><true/>"} {
+		if !strings.Contains(string(plist), want) {
+			t.Fatalf("the LaunchAgent lacks %q:\n%s", want, plist)
+		}
+	}
+	calls, _ := os.ReadFile(filepath.Join(dir, "launchctl.log"))
+	if !strings.Contains(string(calls), "bootstrap gui/501") {
+		t.Fatalf("the agent was not started in the user's session: %s", calls)
+	}
+	jobs, err := loadJobsConfig(filepath.Join(prefix, "data"))
+	if err != nil || !strings.HasPrefix(jobs.Path, stubs) {
+		t.Fatalf("the installing shell's PATH was not recorded: %+v %v", jobs, err)
+	}
+	if cfg, ok, err := connector.NewStore(filepath.Join(prefix, "data")).Load(); err != nil || !ok || cfg.Sink != "https://lore.example.com" {
+		t.Fatalf("not enrolled: %+v %v %v", cfg, ok, err)
+	}
+}
