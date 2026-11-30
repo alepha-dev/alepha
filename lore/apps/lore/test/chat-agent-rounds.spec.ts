@@ -26,11 +26,15 @@ import { MeteredAiProvider } from "./fixtures/MeteredAiProvider.ts";
  * third of `turnTokens` leaves a run on a cold cache one round, and fails it.
  */
 describe("a chat agent's rounds of tool calls", () => {
-  const boot = async () => {
+  const boot = async (options: { largeToolsets?: boolean } = {}) => {
     const ctx = await bootAssistant({
       enabled: "1",
       extra: (alepha) => {
         alepha.with({ provide: AiProvider, use: MeteredAiProvider });
+        // Read when the assistant is built: set before it is.
+        if (options.largeToolsets) {
+          alepha.inject(AiProvider).largeToolsets = true;
+        }
       },
     });
     // Every capability on, as in a project that uses all of Lore: the
@@ -164,6 +168,26 @@ describe("a chat agent's rounds of tool calls", () => {
     );
     // What the bound was counting four times over: the prefix of every call.
     expect(ctx.ai.prefixes[0]).toBeGreaterThan(20_000);
+  });
+
+  it("runs five reads on a large-toolset vendor offered every tool, its cache cold on the first (#Q4631)", async ({
+    expect,
+  }) => {
+    const ctx = await boot({ largeToolsets: true });
+    const { list, get } = ctx.script();
+    list("c4", "regression");
+    get("c5", ctx.waiting.shortId + 1);
+    ctx.ai.script([{ type: "text", text: "It asks which storage to use." }]);
+
+    const answer = await ctx.ask("@berry any news?");
+
+    expect(answer?.agentRun).toMatchObject({ status: "done" });
+    expect(ctx.toolResults()).toHaveLength(5);
+    expect(
+      ctx.toolResults().some((it) => it.content.includes(AI_TURN_WRAP_UP)),
+    ).toBe(false);
+    // The whole toolset: well past what the short list weighs.
+    expect(ctx.ai.prefixes[0]).toBeGreaterThan(60_000);
   });
 
   it("still ends a run at the bound on a vendor with no prompt cache", async ({

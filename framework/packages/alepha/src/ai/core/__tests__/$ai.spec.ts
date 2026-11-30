@@ -631,7 +631,20 @@ describe("$ai", () => {
     ai.script([{ type: "text", text: "ok" }]);
     const result = await support.run({ messages: ask("list"), user: member });
     const tool = result.messages.find((m) => m.role === "tool");
-    expect(tool?.content).toMatch(/^.{10}\.\.\.\[truncated\]$/);
+    // Too short for any JSON to fit: the text is cut, with a note.
+    expect(tool?.content.length).toBeLessThanOrEqual(10);
+  });
+
+  it("defaults the cut to the provider's toolResultLength", async ({
+    expect,
+  }) => {
+    const { support, ai } = await setup();
+    ai.toolResultLength = 12;
+    ai.script([{ type: "tool_call", id: "c1", name: "list", input: {} }]);
+    ai.script([{ type: "text", text: "ok" }]);
+    const result = await support.run({ messages: ask("list"), user: member });
+    const tool = result.messages.find((m) => m.role === "tool");
+    expect(tool?.content.length).toBeLessThanOrEqual(12);
   });
 
   it("wraps up before turnTokens: the last results ask for the answer, and a call after it is not run", async ({

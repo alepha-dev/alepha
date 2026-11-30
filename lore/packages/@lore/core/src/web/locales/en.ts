@@ -5600,6 +5600,8 @@ export default {
     "File quests for the work this folio describes",
   "assistant.tool.failed": "$1 failed",
   "assistant.tool.denied": "$1 cancelled",
+  "assistant.tool.generic.running": "Running $1",
+  "assistant.tool.generic.done": "Ran $1",
   "assistant.tool.project_list.running": "Listing your projects",
   "assistant.tool.project_list.done": "Listed your projects",
   "assistant.tool.project_info.running": "Reading the project",

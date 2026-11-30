@@ -5,6 +5,7 @@ import { AiProvider } from "./providers/AiProvider.ts";
 import { MemoryAiProvider } from "./providers/MemoryAiProvider.ts";
 import { AiContextBlock } from "./services/AiContextBlock.ts";
 import { AiHttpErrors } from "./services/AiHttpErrors.ts";
+import { AiToolResultText } from "./services/AiToolResultText.ts";
 import { AiToolSchema } from "./services/AiToolSchema.ts";
 import { ChatCompletionFormat } from "./services/ChatCompletionFormat.ts";
 import { SseReader } from "./services/SseReader.ts";
@@ -22,6 +23,7 @@ export * from "./providers/AiProvider.ts";
 export * from "./providers/MemoryAiProvider.ts";
 export * from "./services/AiContextBlock.ts";
 export * from "./services/AiHttpErrors.ts";
+export * from "./services/AiToolResultText.ts";
 export * from "./services/AiToolSchema.ts";
 export * from "./services/AiUsageWeight.ts";
 export * from "./services/ChatCompletionFormat.ts";
@@ -59,6 +61,7 @@ export const AlephaAi = $module({
     AiProvider,
     AiContextBlock,
     AiHttpErrors,
+    AiToolResultText,
     AiToolSchema,
     ChatCompletionFormat,
     SseReader,

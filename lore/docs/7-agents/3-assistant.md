@@ -39,6 +39,28 @@ times the error was seen and when, and that someone has to trust it first.
 
 ## What it can do
 
+**On Anthropic, it has the tools of Lore's
+[MCP server](/lore/docs/agents-connecting)**, the ones a coding agent
+connected to Lore uses, within what your rank allows and the project's
+capabilities turn on: epics and their reviews,
+folios, their history and tables, releases and their changelog, areas,
+requirements, personas and use cases, monitors, errors, jobs, a deploy's status,
+dashboards and the rest. Some stay out, on every model:
+
+- what deploys, rolls back, runs a workflow or reaches into a host, and
+  editing personas, which redeploys the apps that show them;
+- what mints, rotates or lists a credential: sigils, a persona's sign-in
+  link;
+- what spans projects or reads your own inbox, since an answer in a room is
+  read by the room;
+- other chat rooms, and what changes how agents, prompts and notifications
+  run;
+- moving a file, connecting the project to GitHub, and trusting a pull
+  request for agents.
+
+**On Workers AI, it has a shorter list**, since a small model picks worse
+among many tools:
+
 - **Read** a project: its quests, epics, folios, releases and feedback, and
   Lore's search. "What is still open in the API area?", "What does this epic
   still lack?", "Summarise folio #F12."
@@ -50,6 +72,9 @@ times the error was seen and when, and that someone has to trust it first.
   Agent host: "run dependency-update". Removing or reordering cards stays on
   the board, a table's rows are changed on the folio's page, writing or
   pausing a prompt stays on its page, and nothing that deploys is offered.
+
+On either model it can:
+
 - **File a feedback**, here or into another project you belong to that accepts
   feedback, from any page or room: "report this to Acme". The card names the
   project it goes to, since its members will read what is filed.
@@ -57,22 +82,24 @@ times the error was seen and when, and that someone has to trust it first.
   read.
 
 **What you ask for is done at once.** Filing, commenting on, updating,
-accepting, shelving or completing a quest, creating an epic, writing or
-updating a folio, adding or changing a dashboard card, and accepting or
-rejecting a feedback run as soon as the assistant calls them, since you asked
-for them in your own words. Under the line that traces its tools, a line per
+accepting, shelving or completing a quest, creating or updating an epic,
+writing or updating a folio, adding or changing a dashboard card, accepting
+or rejecting a feedback, and on Anthropic every other write that destroys
+nothing, run as soon as the assistant calls them, since you asked for them
+in your own words. Under the line that traces its tools, a line per
 write says what it did and links it: "Filed a quest #Q12". Each of these can
 be undone from its page, and a folio's history keeps the text an update
 replaced.
 
 **Some writes wait for your approval:**
 
-| Write                             | Why it waits                                 |
-| --------------------------------- | -------------------------------------------- |
-| Deleting a quest or a folio       | It cannot be undone from the chat            |
-| Publishing a release              | Its contents are frozen once it is published |
-| Filing a feedback                 | It may go to another project's members       |
-| Running a prompt on an Agent host | It starts a job on a machine                 |
+| Write                                                | Why it waits                                 |
+| ---------------------------------------------------- | -------------------------------------------- |
+| Deleting a quest or a folio                          | It cannot be undone from the chat            |
+| Deleting anything else, or setting a table's columns | It cannot be undone from the chat            |
+| Publishing a release                                 | Its contents are frozen once it is published |
+| Filing a feedback                                    | It may go to another project's members       |
+| Running a prompt on an Agent host                    | It starts a job on a machine                 |
 
 For those, the assistant shows a card with exactly what it is about to do: the
 project, the fields it sets, the text it posts. Nothing happens until you
@@ -81,6 +108,10 @@ member who asked can approve it.
 
 Whatever it writes is marked as written by the assistant, and it never does
 more than your rank allows.
+
+A tool's answer that is too long for the model is cut to what fits, a list
+keeping its first items, and the model is told what was left out and to ask
+for less: ask for a filter or the next page.
 
 Its answers are short on purpose: a list names each item by its reference and
 title, a handful at a time, and says when there are more. An answer has a
@@ -120,11 +151,11 @@ name with the agent badge and the client `lore-ai`.
 - Each user has a token budget (1,000,000 tokens per 24 hours by default) and a
   limit of 20 messages a minute. Past either, the assistant refuses until the
   window moves on. Every tool it runs makes the question cost more, so one
-  answer stops reading at 100,000 tokens, after nine rounds of tools, or
-  before your budget runs out, and answers from what it has read so far. A
-  token the model reads back from its cache, such as the list of tools sent
-  with every question, counts as a tenth of one, in the 100,000 as in your
-  budget. On Workers AI, which has no such cache, the list counts in full
+  answer stops reading at 100,000 tokens (250,000 on Anthropic, whose list
+  of tools is the longer one), after nine rounds of tools, or before your
+  budget runs out, and answers from what it has read so far. A token the
+  model reads back from its cache, such as the list of tools sent with
+  every question, counts as a tenth of one, in that bound as in your budget. On Workers AI, which has no such cache, the list counts in full
   every round, and an answer stops reading after two.
 
 ## Turning it on

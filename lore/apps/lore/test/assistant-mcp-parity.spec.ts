@@ -6,10 +6,11 @@ import { LoreAiToolset } from "@/assistant/index.ts";
 import { bootAssistant } from "./fixtures/bootAssistant.ts";
 
 /**
- * The chat agents' tools against the MCP's (#Q4297): every MCP tool is
- * either offered to a chat agent or listed in `LoreAiToolset.EXCLUDED`
- * with the reason it is not, so a new `$tool` fails here until someone
- * decides.
+ * The chat agents' tools against the MCP's (#Q4297, #Q4631): every MCP
+ * tool is either offered to a chat agent (the short list, or beyond it on a
+ * large-toolset vendor) or listed in `LoreAiToolset.EXCLUDED` with the
+ * reason it is not. A new `$tool` is offered on a large-toolset vendor
+ * unless it is listed there.
  */
 describe("the chat agent toolset against the MCP", () => {
   const boot = async () => {

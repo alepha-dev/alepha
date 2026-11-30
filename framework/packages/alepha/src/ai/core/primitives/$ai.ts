@@ -30,6 +30,7 @@ import {
   AiContextBlock,
   type AiPageContext,
 } from "../services/AiContextBlock.ts";
+import { AiToolResultText } from "../services/AiToolResultText.ts";
 import { AiToolSchema } from "../services/AiToolSchema.ts";
 import { AiUsageWeight } from "../services/AiUsageWeight.ts";
 
@@ -242,11 +243,15 @@ export interface AiPrimitiveOptions {
   maxCallsPerTool?: number;
 
   /**
-   * Characters of one tool result the model reads; the rest is cut with
-   * `...[truncated]`. A result is resent on every later call of the turn,
-   * so this bounds the cost of a large read.
+   * Characters of one tool result the model reads. A JSON result over it
+   * is shrunk to valid JSON (a list's last items dropped, a long text
+   * shortened) and wrapped as `{ truncated, result }`, the note saying what
+   * was cut and to ask for less; other text is cut, with the same note. A
+   * result is resent on every later call of the turn, so this bounds the
+   * cost of a large read.
    *
-   * @default 32768
+   * @default the provider's `toolResultLength`: 32768, more on a vendor
+   * with a large context window
    */
   maxResultLength?: number;
 
@@ -444,6 +449,7 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
 
   protected readonly provider = $inject(AiProvider);
   protected readonly toolSchema = $inject(AiToolSchema);
+  protected readonly resultText = $inject(AiToolResultText);
   protected readonly actionToolSchema = $inject(ActionToolSchema);
   protected readonly contextBlock = $inject(AiContextBlock);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -1041,14 +1047,16 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
   }
 
   /**
-   * A tool result as text for the model, capped at `maxResultLength` so one
-   * large list cannot fill the context window.
+   * A tool result as text for the model, capped at `maxResultLength` (or
+   * the provider's `toolResultLength`) so one large list cannot fill the
+   * context window. A JSON result stays valid JSON: `AiToolResultText`
+   * drops a list's last items rather than cutting mid-string.
    */
   protected serializeResult(result: unknown): string {
-    const text =
-      typeof result === "string" ? result : JSON.stringify(result ?? null);
-    const cap = this.options.maxResultLength ?? 32 * 1024;
-    return text.length > cap ? `${text.slice(0, cap)}...[truncated]` : text;
+    return this.resultText.fit(
+      result,
+      this.options.maxResultLength ?? this.provider.toolResultLength,
+    );
   }
 
   /**

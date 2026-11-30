@@ -5656,6 +5656,8 @@ export default {
     "Crée les quêtes du travail que décrit ce folio",
   "assistant.tool.failed": "Échec : $1",
   "assistant.tool.denied": "Annulé : $1",
+  "assistant.tool.generic.running": "Exécution : $1",
+  "assistant.tool.generic.done": "Exécuté : $1",
   "assistant.tool.project_list.running": "Liste de vos projets",
   "assistant.tool.project_list.done": "Projets listés",
   "assistant.tool.project_info.running": "Lecture du projet",

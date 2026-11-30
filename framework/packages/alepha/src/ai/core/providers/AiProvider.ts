@@ -66,6 +66,20 @@ export abstract class AiProvider {
   public abstract readonly name: string;
 
   /**
+   * Characters of one tool result a `$ai` keeps for the model when it sets
+   * no `maxResultLength`. A vendor with a large context window raises it.
+   */
+  public toolResultLength: number = 32 * 1024;
+
+  /**
+   * Whether the vendor's models choose well among a long tool list (a
+   * hundred tools and more), as a large hosted model does. An app reads it
+   * to offer its whole toolset there, and a short list to a small model,
+   * which picks worse past about twenty-five tools.
+   */
+  public largeToolsets: boolean = false;
+
+  /**
    * Stream one model response.
    *
    * The stream yields `text` deltas and `tool_call` events as the model
