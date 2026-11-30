@@ -1340,11 +1340,11 @@ class WebhookController {
 }
 ```
 
-Uses timing-safe comparison to prevent timing attacks. Returns 401 with `WWW-Authenticate` header on failure.
+Uses timing-safe comparison to prevent timing attacks. Returns 401 with `WWW-Authenticate` header on failure. A script whose own `Authorization` header carries something else (a bearer token) sends the credential as `x-site-gate: <username>:<password>` instead. Once checked, the credential is removed from the request, so the handler and the app's own authentication never see it.
 
 An empty password is refused when the middleware is declared, so an app whose secret is unset fails to start rather than letting in anyone who sends the username with no password. Declare the variable as required, as above, rather than reading an optional one as `?? ""`.
 
-To put a whole path family behind the same credentials (pages and static files included, not only actions), hand it to `$middleware`:
+To put the whole site behind one username and password, use the [site gate](#site-gate) below: it needs no code. To put one path family behind its own credentials (pages and static files included, not only actions), hand `$basicAuth` to `$middleware`:
 
 ```typescript
 import { $env, z } from "alepha";
@@ -1361,6 +1361,52 @@ class SiteAuth {
   });
 }
 ```
+
+## Site gate
+
+Every server app has a site gate, off until two environment variables turn it on: the whole site goes behind HTTP basic auth, for a staging or a private demo, with no code and no rebuild.
+
+```bash
+SITE_GATE_USERNAME=acme
+SITE_GATE_PASSWORD=a-long-random-password
+```
+
+- Both set: the gate is on. Neither: it is off. Only one: the app refuses to start, since a gate half configured is a gate someone believes is on.
+- Every route answers 401 with a `WWW-Authenticate` challenge until the credential is sent: pages rendered on the server, actions, and the static files the app serves itself.
+- A browser is asked once, then carries a gate cookie for 30 days: `HttpOnly`, `Secure`, signed with a key derived from `SITE_GATE_PASSWORD` and `APP_SECRET`, so changing the password signs every browser out of the gate.
+- A script sends `x-site-gate: <username>:<password>`, beside its own `Authorization` header, which the gate leaves alone. A basic credential the gate checked is removed from the request before the app sees it.
+- The health probes `/health`, `/healthz`, `/readyz` and `/livez` stay open, so a supervisor's checks keep working. `/version` is behind the gate.
+
+A module opens a path whose own credential replaces the gate's, a signed link or a webhook signature, through `ServerSiteGateProvider`:
+
+```typescript
+import { $hook, $inject } from "alepha";
+import { $route, ServerSiteGateProvider } from "alepha/server";
+
+class SignInLinks {
+  protected readonly gate = $inject(ServerSiteGateProvider);
+
+  protected readonly open = $hook({
+    on: "start",
+    handler: () => this.gate.allow("/magic-link"),
+  });
+
+  link = $route({
+    path: "/magic-link",
+    handler: async ({ reply }) => {
+      // ...the link checked: let this browser through the gate from now on.
+      await this.gate.pass(reply);
+      reply.redirect("/");
+    },
+  });
+}
+```
+
+`allow(prefix)` opens the prefix and everything under it (`/magic-link/x`, not `/magic-links`); `pass(reply)` sets the gate cookie on a response.
+
+On Cloudflare Workers, the gate covers what the Worker serves. The files of the build's `public/` folder (bundles, images and prerendered pages) are served by Cloudflare before the Worker runs, and stay public.
+
+A redirect taken from a request, after a sign-in or through a link, goes through `safeRedirectPath` (`alepha/server/auth`), which keeps it on the site: a protocol-relative URL, another origin or a backslash trick falls back to `/`.
 
 ## Service Accounts
 

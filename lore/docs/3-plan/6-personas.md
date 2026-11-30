@@ -25,17 +25,33 @@ case, and the use cases never run.
 
 **New persona** (also in the **Create** menu) opens the form:
 
-| Field                           | What it holds                                               |
-| ------------------------------- | ----------------------------------------------------------- |
-| **Name**                        | How everyone calls them: `Léa`, `Indexer`.                  |
-| **Kind**                        | **Human**, **System** or **Agent**.                         |
-| **Role**                        | What they do, in a few words.                               |
-| **Who they are**                | A paragraph, in Markdown.                                   |
-| **Goals**, **Frustrations**     | What they come for, and what gets in their way.             |
-| **Alepha role**                 | The role the app gives them, as text.                       |
-| **Demo account**, **Demo seed** | The login a tester uses, and the seed file that creates it. |
-| **App**, **Environment**        | The app copy they use: what **Open as** opens.              |
-| **Areas**                       | The areas of the project they touch.                        |
+| Field                           | What it holds                                              |
+| ------------------------------- | ---------------------------------------------------------- |
+| **Name**                        | How everyone calls them: `Léa`, `Indexer`.                 |
+| **Kind**                        | **Human**, **System** or **Agent**.                        |
+| **Role**                        | What they do, in a few words.                              |
+| **Who they are**                | A paragraph, in Markdown.                                  |
+| **Goals**, **Frustrations**     | What they come for, and what gets in their way.            |
+| **App**, **Environment**        | The app copy they use: what **Open as** opens.             |
+| **Realm**                       | The realm they sign into, among those the copy reports.    |
+| **Alepha role**                 | The role the app gives them, among those the copy reports. |
+| **Attributes**                  | `key=value` lines handed to the app when they sign in.     |
+| **Demo account**, **Demo seed** | The e-mail they sign in with, and the seed of their data.  |
+| **Areas**                       | The areas of the project they touch.                       |
+
+On edit, the form also takes a **picture**, which their card shows on a
+public demo's login page.
+
+**Realm** and **Alepha role** are pickers once the app copy has reported its
+roles, which an app built with Alepha does through its telemetry key at its
+first report after a deploy. Until then the role is free text, and the form
+says why. A role the copy does not run, an older free-text one included, is
+flagged on the persona and in the coverage gaps of
+[Traceability](/lore/docs/plan-traceability).
+
+A persona with no demo account signs in as
+`persona-<number>.<project>@personas.invalid`, an address no mail ever leaves
+for.
 
 Reading personas needs `persona:read`, which every rank has, the **Viewer**
 included. Writing needs `persona:write`.
@@ -63,9 +79,44 @@ persona when the copy's **Persona sign-in** is on and has been deployed: Lore
 mints a sign-in link valid about a minute, used once. On a copy where it is
 off, the button opens the bare address, and its tooltip says why. The button
 is hidden when the persona names no copy, or the copy is gone, and is refused
-on a production copy whose persona sign-in was not confirmed. The robot button, **Verify**, offers **Test** and
+on a production copy whose persona sign-in was not confirmed. The robot
+button, **Verify**, offers **Test** and
 **Explore**, and opens the [Verify dialog](/lore/docs/plan-verify) for all the
 persona's use cases. **Delete** is under the three dots.
+
+## Signing in as a persona
+
+An app built with Alepha signs its personas in with no password once its
+copy allows it. Each copy has a **Persona sign-in** setting, on its
+**Settings** tab (see [App instances](/lore/docs/ship-instances)):
+
+| Access          | Who signs in as a persona                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| **Off**         | Nobody: the default.                                                                             |
+| **Agents only** | Lore: **Open as**, agents running a use case, and end-to-end tests, each through a sign-in link. |
+| **Public demo** | The same, and anyone reaching the copy's login page, through a card per persona.                 |
+
+- A setting other than **Off** on a copy named `production` asks you to
+  confirm it, since anyone holding a link, or reaching the login page of a
+  public demo, signs in with no password.
+- It takes effect when the copy is next deployed: Lore redeploys it on its
+  own a minute after the change, with the build it already runs.
+- A **Public demo** that is not protected says so: anyone reaching its login
+  page signs in as any of its personas. [Protect the
+  app](/lore/docs/ship-deploying) puts a password in front of it.
+- A persona signs into an account of its own, which the app creates the
+  first time and updates afterwards. Lore never signs a persona into an
+  account somebody else made: an e-mail already taken refuses the sign-in.
+
+### The cards of a public demo
+
+A public demo copy's login page shows a card per persona bound to it: its
+picture, name, role and title, grouped by role, with a search past twelve.
+Lore writes them into the copy when it deploys it, at most 5,000 characters of
+cards: past that, the deploy is refused, saying how many personas fit, rather
+than leaving some out. Editing a persona bound to a public demo redeploys the
+copy a minute later, so its cards follow; a persona whose role the copy does
+not run blocks that redeploy, and the persona's card in Lore says why.
 
 ## From the command line
 
@@ -74,6 +125,7 @@ lore persona list --project acme
 lore persona create --name "Léa" --kind human --role "Shop manager"
 lore persona get A1
 lore persona comment add A1 --body "Interviewed on Tuesday"
+lore persona signin A1   # prints a sign-in link, valid about a minute
 ```
 
 See [The lore CLI](/lore/docs/reference-cli).
@@ -82,7 +134,9 @@ See [The lore CLI](/lore/docs/reference-cli).
 
 An agent reads and writes personas with `persona_list`, `persona_get`,
 `persona_create`, `persona_update`, `persona_delete` and
-`persona_comment_add`. A persona is referenced as `[[#A2]]` in any quest,
+`persona_comment_add`. It signs in as one with `persona_signin_url`, called
+the moment it opens the browser: the link it answers is valid about a minute,
+once, and is never written into a prompt or a message. A persona is referenced as `[[#A2]]` in any quest,
 epic, folio or comment, and the reference becomes a link. The full list is in
 [MCP tools](/lore/docs/reference-mcp-tools).
 
