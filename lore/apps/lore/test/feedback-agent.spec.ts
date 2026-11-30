@@ -137,9 +137,7 @@ describe("feedback triaged by an agent job", () => {
     expect(job.input.prompt).toContain("## Where things are");
     expect(job.input.prompt).toContain("Lore is reached through its MCP tools");
     expect(job.input.prompt).toContain("The `lore` CLI is not signed in");
-    expect(job.input.prompt).toContain(
-      "This project names no GitHub repository",
-    );
+    expect(job.input.prompt).toContain("This project names no repository");
   });
 
   it("refuses an untrusted item no member trusted, and works it once one did (#Q4216)", async ({

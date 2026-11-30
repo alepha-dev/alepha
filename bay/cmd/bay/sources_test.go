@@ -113,6 +113,12 @@ func TestJobSourceValidation(t *testing.T) {
 		"write on a branch":    {"mode": "write", "repository": repo, "branch": "lore/q12"},
 		"write from a ref":     {"mode": "write", "repository": repo, "branch": "lore/job-0b3c", "ref": "main"},
 		"write that resumes":   {"mode": "write", "repository": repo, "branch": "lore/job-0b3c", "resume": true},
+		// Any git remote (#Q4644), cloned with the jobs user's credentials.
+		"a repository off GitHub":    {"mode": "read", "repository": "https://gitlab.com/acme/app"},
+		"a TFS repository":           {"mode": "write", "repository": "https://dev.azure.com/acme/web/_git/app", "branch": "lore/q1"},
+		"an scp-like ssh repository": {"mode": "read", "repository": "git@github.com:acme/app.git"},
+		"an ssh URL with a port":     {"mode": "read", "repository": "ssh://git@git.example.com:2222/acme/app.git"},
+		"a PR head on GitHub by ssh": {"mode": "read", "repository": "git@github.com:acme/app.git", "ref": "pull/7/head"},
 	}
 	for name, source := range accepted {
 		if err := parse(base(source)); err != nil {
@@ -123,9 +129,14 @@ func TestJobSourceValidation(t *testing.T) {
 		"an unknown mode":           {"mode": "clone", "repository": repo},
 		"an unknown field":          {"mode": "read", "repository": repo, "depth": 1},
 		"read with no repository":   {"mode": "read"},
-		"a repository off GitHub":   {"mode": "read", "repository": "https://gitlab.com/acme/app"},
-		"an ssh repository":         {"mode": "read", "repository": "git@github.com:acme/app.git"},
 		"a repository with a path":  {"mode": "read", "repository": "https://github.com/acme/app/tree/main"},
+		"a file URL":                {"mode": "read", "repository": "file:///srv/repo"},
+		"an ext transport":          {"mode": "read", "repository": "ext::sh -c touch% /tmp/pwned"},
+		"an option":                 {"mode": "read", "repository": "-oProxyCommand=sh"},
+		"a password in the URL":     {"mode": "read", "repository": "https://me:secret@git.example.com/acme/app"},
+		"an http URL":               {"mode": "read", "repository": "http://git.example.com/acme/app"},
+		"a remote climbing":         {"mode": "read", "repository": "git@git.example.com:../etc"},
+		"a PR head off GitHub":      {"mode": "read", "repository": "https://gitlab.com/acme/app", "ref": "pull/1/head"},
 		"a repository climbing":     {"mode": "read", "repository": "https://github.com/acme/.."},
 		"a local path, released":    {"mode": "read", "repository": "/srv/repo"},
 		"a ref that is an option":   {"mode": "read", "repository": repo, "ref": "--upload-pack=sh"},
@@ -184,8 +195,9 @@ func TestJobMirror(t *testing.T) {
 			"refs/remotes/origin/HEAD", "refs/remotes/origin/feature", "refs/remotes/origin/main", "refs/tags/v1"}, "\n") {
 			t.Fatalf("the mirror's refs are\n%s", got)
 		}
-		if got := gitT(t, mirror, "config", "--local", "--get-all", "credential.https://github.com.helper"); got != "!gh auth git-credential" { // after an empty helper, trimmed
-			t.Fatalf("the mirror's credential helper is %q", got)
+		// No helper of Bay's (#Q4644): git uses the jobs user's own config.
+		if out, err := exec.Command("git", "-C", mirror, "config", "--local", "--get-all", "credential.https://github.com.helper").CombinedOutput(); err == nil {
+			t.Fatalf("the mirror has a credential helper: %s", out)
 		}
 
 		if last := w.run("job-2", w.agentSpec(map[string]any{"source": src})).last(); last.Status != "done" {

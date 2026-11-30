@@ -972,7 +972,7 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 	}
 	// Sources says this bay prepares a job's source (#Q4245): Lore sends a
 	// read or write job to no bay that does not say so.
-	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true,
+	out := &connector.InventoryJobs{User: cfg.User, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true, GitRemotes: true,
 		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit()}
 	// What the jobs user has, read again when older than ten minutes: a
 	// version command per tool is cheap, but not on every inventory.

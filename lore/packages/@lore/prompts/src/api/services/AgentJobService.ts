@@ -19,6 +19,7 @@ import {
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
   AGENT_JOB_TIMEOUT_SECONDS,
   type HostJobSource,
+  isGitHubRepository,
   jobRepositoryOf,
   projects,
 } from "@lore/core/schemas";
@@ -114,7 +115,7 @@ export class AgentJobService {
     if (source.mode !== "none") {
       if (!repository) {
         throw new BadRequestError(
-          "A read or write job needs the project's repository on GitHub: set its Repository URL to https://github.com/<owner>/<name> in the project's settings",
+          "A read or write job needs the project's repository: set its Repository URL to a git remote (https://..., ssh://... or user@host:path) in the project's settings",
         );
       }
       if (!host.sources) {
@@ -122,10 +123,17 @@ export class AgentJobService {
           `Host "${host.slug}" runs a Bay that does not prepare job sources: upgrade Bay on ${host.slug}`,
         );
       }
-      // The mirror fetches through gh (#Q4256): the job would fail there,
-      // unless it carries its own GitHub token (#Q4365): a Bay that runs
-      // job tokens, for a project connected to GitHub.
+      // Any git remote but GitHub's needs a Bay that clones one (#Q4644).
+      if (!isGitHubRepository(repository) && !host.gitRemotes) {
+        throw new BadRequestError(
+          `Host "${host.slug}" runs a Bay that clones GitHub repositories only: upgrade Bay on ${host.slug} for ${repository}`,
+        );
+      }
+      // An older Bay's mirror fetches through gh (#Q4256): the job would
+      // fail there, unless it carries its own GitHub token (#Q4365). A Bay
+      // that clones any remote uses the host's own git credentials instead.
       if (
+        !host.gitRemotes &&
         host.ghSignedOut &&
         !(host.githubTokens && (await this.github.covers(request.projectId)))
       ) {

@@ -1,5 +1,7 @@
 import { AlephaError, z } from "alepha";
 
+import { gitRemoteOf } from "./jobRepository.ts";
+
 /**
  * The one repository a project's commits live in, on its forge (#Q4217,
  * back after Lore's own git hosting went).
@@ -20,6 +22,11 @@ import { AlephaError, z } from "alepha";
  * without guessing whether it already has one. Query and hash are refused for
  * the same reason: everything after the repository root is Lore's to add.
  *
+ * Any git remote is accepted since #Q4644, typed by hand: an http(s) URL as
+ * before, or an `ssh://` or scp-like `user@host:path` remote, which agent jobs
+ * clone with the host's own credentials. Never a `file://` URL, an `ext::`
+ * transport, a local path or a value that starts with a dash.
+ *
  * ⚠️ Enforced on **write only**, like `projectTitleSchema`. Never validate a
  * stored value on read.
  */
@@ -30,12 +37,21 @@ export const projectRepositoryUrlSchema = z
   .transform((value) => value.replace(/\/+$/, ""))
   .refine(
     (value) => {
+      // An ssh remote, which `new URL` would misread or refuse (#Q4644).
+      if (/^ssh:\/\//i.test(value) || /^[^/:]+@[^/:]+:/.test(value)) {
+        if (!gitRemoteOf(value)) {
+          throw new AlephaError(
+            "The repository must be a git remote, such as git@git.example.com:team/app.git or ssh://git@git.example.com/team/app.git",
+          );
+        }
+        return true;
+      }
       let url: URL;
       try {
         url = new URL(value);
       } catch {
         throw new AlephaError(
-          "The repository must be a full URL, such as https://github.com/you/your-repo",
+          "The repository must be a full URL or a git remote, such as https://github.com/you/your-repo or git@git.example.com:team/app.git",
         );
       }
       if (url.protocol !== "https:" && url.protocol !== "http:") {

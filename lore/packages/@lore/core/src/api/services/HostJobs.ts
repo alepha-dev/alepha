@@ -231,6 +231,12 @@ export interface AgentHostRef {
    */
   agentAccounts?: boolean;
   /**
+   * The host's Bay clones any git remote with its jobs user's credentials
+   * (#Q4644): a job of a project whose repository is not on GitHub runs only
+   * there.
+   */
+  gitRemotes?: boolean;
+  /**
    * The host's Bay prepares a job's source (#E173). A read or write job is
    * refused on a host that does not say so.
    */

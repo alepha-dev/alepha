@@ -85,6 +85,8 @@ export class HostInventoryService {
     const lanesNamed = frame.jobs?.lanes === true;
     // Whether it signs a job's agent in with the spec's account (#Q4636).
     const agentAccounts = frame.jobs?.agentAccounts === true;
+    // Whether it clones any git remote, not GitHub alone (#Q4644).
+    const gitRemotes = frame.jobs?.gitRemotes === true;
     // How many jobs it runs at once, and runs now (#Q4249).
     const maxJobs = frame.jobs?.maxJobs ?? null;
     // How many of the jobs that change no code it runs beside them (#Q4525).
@@ -101,6 +103,7 @@ export class HostInventoryService {
       (host.jobsGitHubTokens ?? false) !== githubTokens ||
       (host.jobsLanes ?? false) !== lanesNamed ||
       (host.jobsAgentAccounts ?? false) !== agentAccounts ||
+      (host.jobsGitRemotes ?? false) !== gitRemotes ||
       (host.jobsMaxJobs ?? null) !== maxJobs ||
       (host.jobsMaxReadJobs ?? null) !== maxReadJobs ||
       (host.jobsRunning ?? null) !== running ||
@@ -112,6 +115,7 @@ export class HostInventoryService {
         jobsGitHubTokens: githubTokens,
         jobsLanes: lanesNamed,
         jobsAgentAccounts: agentAccounts,
+        jobsGitRemotes: gitRemotes,
         jobsMaxJobs: maxJobs,
         jobsMaxReadJobs: maxReadJobs,
         jobsRunning: running,

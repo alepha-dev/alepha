@@ -19,7 +19,10 @@ import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import type { HostJobKind } from "../schemas/hostJobValues.ts";
 import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
 import type { HostLogFrame } from "../schemas/hostLogFrameSchema.ts";
-import { jobRepositoryOf } from "../schemas/jobRepository.ts";
+import {
+  isGitHubRepository,
+  jobRepositoryOf,
+} from "../schemas/jobRepository.ts";
 import { AgentAccountService } from "./AgentAccountService.ts";
 import {
   AgentJobGitHub,
@@ -342,7 +345,12 @@ export class HostJobService {
     // The job's GitHub token (#Q4365), minted now like the key, never
     // stored: only for a job with code, of a connected project, on a host
     // whose Bay runs job tokens (an older one refuses the field).
-    const github = source ? await this.githubFor(job) : undefined;
+    // Only on GitHub (#Q4644): any other remote is cloned with the host's
+    // own credentials.
+    const github =
+      source && (await this.onGitHub(job.projectId))
+        ? await this.githubFor(job)
+        : undefined;
     return {
       kind: job.kind,
       ...agent,
@@ -487,8 +495,10 @@ export class HostJobService {
     const project = await this.projects.findOne({
       where: { id: { eq: job.projectId } },
     });
-    const github = jobRepositoryOf(project?.repositoryUrl);
-    const repository = github ? (this.localRepository() ?? github) : undefined;
+    // Any git remote since #Q4644, as the project names it: GitHub's in
+    // its canonical form, anything else as typed.
+    const remote = jobRepositoryOf(project?.repositoryUrl);
+    const repository = remote ? (this.localRepository() ?? remote) : undefined;
     return {
       mode: source.mode,
       ...(repository ? { repository } : {}),
@@ -499,6 +509,18 @@ export class HostJobService {
       // it refuses the field.
       ...(source.resume ? { resume: true } : {}),
     };
+  }
+
+  /**
+   * Whether the project's repository is on GitHub, where a job token and pull
+   * request refs exist (#Q4644).
+   */
+  protected async onGitHub(projectId: number): Promise<boolean> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    const remote = jobRepositoryOf(project?.repositoryUrl);
+    return remote !== undefined && isGitHubRepository(remote);
   }
 
   /**

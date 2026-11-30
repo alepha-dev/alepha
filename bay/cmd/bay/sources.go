@@ -24,8 +24,13 @@ A spec's `source` is one of:
     read-only;
   - `write`: a git worktree from the mirror on the job's `branch`.
 
-Read and write need the project's repository on GitHub, reached through the
-jobs user's `gh`: a repository URL alone reaches only a public repository.
+Read and write need the project's repository: any git remote (#Q4644),
+`https://`, `ssh://` or scp-like `user@host:path`. On GitHub with Lore's
+integration the job carries a token of its own (jobgithub.go); anywhere else,
+GitHub without the integration included, git runs with the jobs user's own
+credentials: an SSH key usable without an agent (the job's environment holds
+no SSH_AUTH_SOCK), or a credential helper in its ~/.gitconfig. `gh` is
+optional, needed only to ask GitHub about a pull request.
 
 The mirror is one bare clone per project on the host,
 `<jobs base>/<project>/.mirror`. It is NOT a `git clone --mirror`: a mirror
@@ -35,9 +40,9 @@ checked out. So it fetches remote branches into `refs/remotes/origin/*`, tags
 into `refs/tags/*` and pull request heads into `refs/pull/<n>/head`, and
 `refs/heads/*` belongs to write worktrees alone.
 
-Every git command runs AS THE JOBS USER, with `gh` as git's credential helper
-for github.com, set in the mirror's own config: Bay holds no credential, and a
-worktree pushes with the same login. Fetches and every `git worktree` change
+Every git command runs AS THE JOBS USER, with its own git configuration: Bay
+holds no credential and sets no helper on the mirror, and a worktree pushes
+with the same login. Fetches and every `git worktree` change
 on the mirror are serialised by the mirror lock, a file under Bay's root
 beside the workspace locks, held for that step only, never for a run.
 */
@@ -100,6 +105,13 @@ func (s *jobSource) mode() string {
 var (
 	// githubRepoPattern is a GitHub repository as Lore sends it.
 	githubRepoPattern = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
+	// The other git remotes a source may name (#Q4644): https and ssh URLs
+	// with a host and a path, and scp-like `user@host:path`. No password in
+	// a URL, no `file://`, no `ext::` transport, no local path, nothing that
+	// starts with a dash.
+	httpsRemotePattern = regexp.MustCompile(`^https://[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?/[A-Za-z0-9._~%+/-]{1,400}$`)
+	sshRemotePattern   = regexp.MustCompile(`^ssh://(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?/[A-Za-z0-9._~%+/-]{1,400}$`)
+	scpRemotePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[A-Za-z0-9._~%+/][A-Za-z0-9._~%+/-]{0,400}$`)
 	// refNamePattern is the characters a branch or tag name may hold here: a
 	// strict subset of what git takes, with no leading dash or dot.
 	refNamePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$`)
@@ -141,7 +153,23 @@ func validRepository(repository string) bool {
 		name := repository[strings.LastIndex(repository, "/")+1:]
 		return name != "." && name != ".." && !strings.Contains(name, "..")
 	}
+	if strings.HasPrefix(repository, "https://github.com/") {
+		// GitHub over https is the one form Lore's integration names.
+		return false
+	}
+	if httpsRemotePattern.MatchString(repository) || sshRemotePattern.MatchString(repository) || scpRemotePattern.MatchString(repository) {
+		return !strings.Contains(repository, "..") && !strings.Contains(repository, "::")
+	}
 	return localRepositoriesAllowed() && filepath.IsAbs(repository) && filepath.Clean(repository) == repository
+}
+
+// onGitHub is whether a repository is GitHub's, in any of its URL forms:
+// where pull request refs and gh exist.
+func onGitHub(repository string) bool {
+	return githubRepoPattern.MatchString(repository) ||
+		strings.HasPrefix(repository, "git@github.com:") ||
+		strings.HasPrefix(repository, "ssh://git@github.com/") ||
+		(localRepositoriesAllowed() && filepath.IsAbs(repository))
 }
 
 // validate refuses a source this bay would not prepare.
@@ -160,10 +188,13 @@ func (s *jobSource) validate() error {
 		return fmt.Errorf("unknown source mode %q: this bay prepares none, read and write", s.Mode)
 	}
 	if !validRepository(s.Repository) {
-		return fmt.Errorf("%q is not a GitHub repository (https://github.com/<owner>/<name>)", s.Repository)
+		return fmt.Errorf("%q is not a git remote this bay clones (https://..., ssh://... or user@host:path)", s.Repository)
 	}
 	if s.Ref != "" && !validRef(s.Ref) {
 		return fmt.Errorf("%q is not a branch, a tag, a commit or pull/<n>/head", s.Ref)
+	}
+	if pullRefPattern.MatchString(s.Ref) && !onGitHub(s.Repository) {
+		return fmt.Errorf("%s is a GitHub pull request ref, and %s is not on GitHub", s.Ref, s.Repository)
 	}
 	switch {
 	case s.Mode == sourceWrite && s.Branch == "" && !pullRefPattern.MatchString(s.Ref):
@@ -317,9 +348,11 @@ var mirrorRefspecs = []string{
 }
 
 /*
-configureMirror sets the mirror's remote, its refspecs and `gh` as its
-credential helper for github.com. Run on the first clone, and again when the
-project's repository changed.
+configureMirror sets the mirror's remote and its refspecs. Run on the first
+clone, and again when the project's repository changed. It sets no
+credential helper (#Q4644): git uses the jobs user's own configuration, and
+a job's GitHub token is given per call (jobgithub.go). The `gh` helper an
+older Bay wrote into a mirror is removed.
 */
 func (r *processRunner) configureMirror(ctx context.Context, u *user.User, dir, repository string) error {
 	steps := [][]string{
@@ -330,11 +363,8 @@ func (r *processRunner) configureMirror(ctx context.Context, u *user.User, dir, 
 		steps = append(steps, []string{"config", "--add", "remote.origin.fetch", spec})
 	}
 	steps = append(steps,
-		// An empty helper first clears any helper of the jobs user's global
-		// config for github.com; then gh answers.
+		// What a Bay before #Q4644 set: gone, so the user's own helper answers.
 		[]string{"config", "--unset-all", "credential.https://github.com.helper"},
-		[]string{"config", "--add", "credential.https://github.com.helper", ""},
-		[]string{"config", "--add", "credential.https://github.com.helper", "!gh auth git-credential"},
 	)
 	for _, args := range steps {
 		if _, err := r.git(ctx, u, dir, args...); err != nil {

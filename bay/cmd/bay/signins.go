@@ -107,9 +107,10 @@ func loreSignedInWarning(account, username string) string {
 
 /*
 requireSignedIn fails a job at once, before any git and before its agent
-starts, when a tool it needs says it is signed out: gh for a read or write job
-that carries no GitHub token, since the mirror fetches through it. The agent
-CLI signs in with the job's agent account (#Q4639), never checked here. It reads a fresh
+starts, when a tool it needs says it is signed out: gh for a job that asks
+GitHub about a pull request (checkPullRequest) and carries no GitHub token.
+git uses the jobs user's own credentials (#Q4644), and the agent CLI signs in
+with the job's agent account (#Q4639): neither is checked here. It reads a fresh
 probe, never the inventory's ten-minute cache. A tool the job does not need
 never fails it, and an unknown sign-in lets it run.
 */
@@ -121,7 +122,8 @@ func (r *processRunner) requireSignedIn(ctx context.Context, u *user.User, spec 
 	defer cancel()
 	var needs []string
 	// A job that carries its GitHub token needs no gh login (#Q4361).
-	if spec.Source.mode() != sourceNone && spec.GitHub == nil {
+	if src := spec.Source; src != nil && spec.GitHub == nil && pullRefPattern.MatchString(src.Ref) &&
+		(src.Trust != "" || (src.Mode == sourceWrite && src.Branch == "")) {
 		needs = append(needs, "gh")
 	}
 	for _, name := range needs {

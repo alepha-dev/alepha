@@ -790,10 +790,72 @@ export class ProjectCommand {
     },
   });
 
+  /**
+   * `lore project repository [url]`: the project's repository, read or set
+   * by hand (#Q4644): any git remote, `https://...`, `ssh://...` or
+   * `user@host:path`. Agent jobs clone it, with the host's own credentials
+   * when it is not on GitHub. `--clear` removes it.
+   */
+  public readonly repository = $command({
+    name: "repository",
+    description:
+      "Read or set the project's repository: any git remote (https://..., ssh://... or user@host:path); --clear removes it",
+    args: z
+      .text({
+        title: "url",
+        description: "The repository's URL or git remote",
+      })
+      .optional(),
+    flags: z.object({
+      project: z
+        .text({
+          aliases: ["p"],
+          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
+        })
+        .optional(),
+      clear: z.boolean().describe("Remove the repository").optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        if (args === undefined && !flags.clear) {
+          const found = await this.projectApi.getProjectById({
+            params: { id: projectId },
+          });
+          if (flags.output === "json") {
+            this.render.json(print, {
+              repositoryUrl: found.repositoryUrl ?? null,
+            });
+            return;
+          }
+          print(found.repositoryUrl ?? "No repository.");
+          return;
+        }
+        const updated = await this.projectApi.updateProjectById({
+          params: { id: projectId },
+          body: { repositoryUrl: flags.clear ? null : args },
+        });
+        if (flags.output === "json") {
+          this.render.json(print, {
+            repositoryUrl: updated.repositoryUrl ?? null,
+          });
+          return;
+        }
+        print(
+          updated.repositoryUrl
+            ? `Repository: ${updated.repositoryUrl}`
+            : "Repository removed.",
+        );
+      });
+    },
+  });
+
   public readonly project = $command({
     name: "project",
     description:
-      "The projects you belong to: list, look at one, orient yourself, read what moved, read its reports, create one, merge one, delete one, or link this directory to one",
+      "The projects you belong to: list, look at one, orient yourself, read what moved, read its reports, create one, set its repository, merge one, delete one, or link this directory to one",
     children: [
       this.list,
       this.info,
@@ -802,6 +864,7 @@ export class ProjectCommand {
       this.report,
       this.create,
       this.linkProject,
+      this.repository,
       this.merge,
       this.delete,
       this.capability,

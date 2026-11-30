@@ -456,7 +456,11 @@ export {
   hostInventoryJobsSchema,
   hostJobToolSchema,
 } from "../api/schemas/hostInventoryJobsSchema.ts";
-export { jobRepositoryOf } from "../api/schemas/jobRepository.ts";
+export {
+  gitRemoteOf,
+  isGitHubRepository,
+  jobRepositoryOf,
+} from "../api/schemas/jobRepository.ts";
 export {
   type ProjectEventFields,
   projectEventFieldsSchema,
