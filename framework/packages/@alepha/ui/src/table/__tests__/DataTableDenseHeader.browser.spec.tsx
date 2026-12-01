@@ -63,6 +63,24 @@ describe("DataTable (dense header)", () => {
     }
   });
 
+  it("gives a sortable column's button label the band's case", async () => {
+    await mount(
+      <DataTable<Row>
+        data={[{ id: 1, title: "Alpha" }]}
+        columns={{ title: { ...columns.title, sortable: true } }}
+        denseHeader
+      />,
+    );
+    const table = document.querySelector("table")!;
+    expect(table.querySelector("th button")).toBeTruthy();
+    for (const name of [
+      "[&_th_button]:uppercase",
+      "[&_th_button]:tracking-wide",
+    ]) {
+      expect(table.classList.contains(name)).toBe(true);
+    }
+  });
+
   it("keeps the default header without it", async () => {
     await mount(
       <DataTable<Row> data={[{ id: 1, title: "Alpha" }]} columns={columns} />,
