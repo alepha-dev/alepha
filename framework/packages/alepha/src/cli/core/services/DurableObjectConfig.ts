@@ -166,12 +166,10 @@ export class DurableObjectConfig {
       );
       if (await this.fs.exists(path)) {
         const schema = JSON.parse(await this.fs.readTextFile(path));
-        if (
-          !(
-            schema.properties?.exports ??
-            schema.definitions?.RawConfig?.properties?.exports
-          )
-        )
+        if (!(
+          schema.properties?.exports ??
+          schema.definitions?.RawConfig?.properties?.exports
+        ))
           throw new AlephaError(
             "Installed Wrangler does not support declarative Durable Object exports. Upgrade Wrangler or configure explicit legacy migrations.",
           );
