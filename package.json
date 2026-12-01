@@ -13,5 +13,16 @@
     "v:framework": "yarn workspace alepha-monorepo v",
     "v:lore": "yarn workspace lore-monorepo v",
     "v:bay": "cd bay && go vet ./... && go test ./..."
+  },
+  "dependenciesMeta": {
+    "esbuild": {
+      "built": false
+    },
+    "node-pty": {
+      "built": false
+    },
+    "workerd": {
+      "built": false
+    }
   }
 }

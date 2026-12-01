@@ -20,6 +20,9 @@ ignores:
   - "vitest"
   - "react-is"
   - "@playwright/test"
+  # Never imported: the e2e provides it because `@axe-core/playwright` peers
+  # on it, and without it `yarn install` warns (YN0002).
+  - "playwright-core"
   - "wrangler"
   - "tailwindcss"
   - "@tailwindcss/vite"
