@@ -438,6 +438,92 @@ export class HostService {
   }
 
   /**
+   * Lets go of what pins this host in each of these projects, once they
+   * lost it (#Q4652): its loan withdrawn, the host deleted, or moved out of
+   * its home. Call it after the change. A pin names a host by slug or by
+   * id, as a run resolves it: a project that still reaches a host of the
+   * same slug, its own or another loan, keeps its slug pins, since they
+   * still resolve. The answer is what each project unpinned, for its audit
+   * row; a project that unpinned nothing is absent.
+   *
+   * Not a transaction (D1 has none): the change has already landed, and a
+   * pin left behind by a failure here fails its run as before, saying why.
+   */
+  async releasePins(
+    host: { id: string; slug: string },
+    projectIds: number[],
+  ): Promise<Map<number, string[]>> {
+    const released = new Map<number, string[]>();
+    for (const projectId of new Set(projectIds)) {
+      const values = (await this.reachesSlug(projectId, host.slug))
+        ? [host.id]
+        : [host.id, host.slug];
+      const names = await this.usage.releasePins(values, projectId);
+      if (names.length) released.set(projectId, names);
+    }
+    return released;
+  }
+
+  /**
+   * A deleted host's `delete` row, once per project that unpinned
+   * something, on its own Activity page: the delete's own row is app-layer, read on no project's feed.
+   */
+  async logUnpinned(
+    unpinned: Map<number, string[]>,
+    host: { id: string; slug: string },
+    user: UserAccountToken,
+  ): Promise<void> {
+    for (const [projectId, names] of unpinned) {
+      await this.audits.host.logSuccess("delete", {
+        ...this.audits.actor(user),
+        ...this.audits.scope(projectId),
+        severity: "warning",
+        resourceType: "host",
+        resourceId: host.id,
+        description: host.slug,
+        metadata: { unpinned: names },
+      });
+    }
+  }
+
+  /**
+   * The projects that reach a host: its home, and those it is lent to.
+   * Read before a delete, whose cascade drops the loans.
+   */
+  async projectsReaching(host: Host): Promise<number[]> {
+    const loans = await this.grants.findMany({
+      where: { hostId: { eq: host.id } },
+      columns: ["projectId"],
+    });
+    return [
+      ...(host.projectId == null ? [] : [host.projectId]),
+      ...loans.map((loan) => loan.projectId),
+    ];
+  }
+
+  /**
+   * Whether a project still has a host of this slug: homed there, or lent.
+   */
+  protected async reachesSlug(projectId: number, slug: string) {
+    const own = await this.hosts.findOne({
+      where: { projectId: { eq: projectId }, slug: { eq: slug } },
+    });
+    if (own) return true;
+    const loans = await this.grants.findMany({
+      where: { projectId: { eq: projectId } },
+      columns: ["hostId"],
+    });
+    if (!loans.length) return false;
+    const lent = await this.hosts.findOne({
+      where: {
+        id: { inArray: loans.map((loan) => loan.hostId) },
+        slug: { eq: slug },
+      },
+    });
+    return !!lent;
+  }
+
+  /**
    * The list with the projects each host is lent to (#1838), its home
    * project, who added it, and what the caller may do with it.
    *

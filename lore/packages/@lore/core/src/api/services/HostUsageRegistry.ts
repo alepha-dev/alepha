@@ -9,13 +9,19 @@
  *   Optionally scoped to one project, for a detach.
  * - **tracked apps**: the copies Lore expects on a host, which the
  *   inventory reconciles against what the machine reports.
+ * - **pins** (#Q4652): what names a host, by slug or id, in a project and must let
+ *   go of it once the project can no longer reach it (a loan withdrawn, the
+ *   host deleted or moved out). Prompts register here: a prompt pinned to a
+ *   host it lost is unpinned, so its runs go to the default Agent host
+ *   instead of failing on every trigger.
  *
- * Both answer empty with nothing registered: a Lore without Ship has no
+ * All answer empty with nothing registered: a Lore without Ship has no
  * deploy target to protect and no copy to expect.
  */
 export class HostUsageRegistry {
   protected readonly referenceReaders: HostReferenceReader[] = [];
   protected readonly trackedReaders: HostTrackedAppReader[] = [];
+  protected readonly pinReleasers: HostPinReleaser[] = [];
 
   public registerReferences(reader: HostReferenceReader): void {
     this.referenceReaders.push(reader);
@@ -23,6 +29,27 @@ export class HostUsageRegistry {
 
   public registerTrackedApps(reader: HostTrackedAppReader): void {
     this.trackedReaders.push(reader);
+  }
+
+  public registerPins(releaser: HostPinReleaser): void {
+    this.pinReleasers.push(releaser);
+  }
+
+  /**
+   * Lets go of every pin in this project holding one of these values (the
+   * host's id, and its slug unless another host of the project answers to
+   * it), the project having lost the host. The names of what was unpinned,
+   * in registration order. Called by `HostService.releasePins`.
+   */
+  public async releasePins(
+    values: string[],
+    projectId: number,
+  ): Promise<string[]> {
+    const released: string[] = [];
+    for (const releaser of this.pinReleasers) {
+      released.push(...(await releaser(values, projectId)));
+    }
+    return released;
   }
 
   /**
@@ -52,6 +79,11 @@ export class HostUsageRegistry {
 export type HostReferenceReader = (
   hostId: string,
   projectId?: number,
+) => Promise<string[]>;
+
+export type HostPinReleaser = (
+  values: string[],
+  projectId: number,
 ) => Promise<string[]>;
 
 export type HostTrackedAppReader = (

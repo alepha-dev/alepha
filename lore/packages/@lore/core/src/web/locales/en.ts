@@ -5125,6 +5125,7 @@ export default {
   "activity.resource.monitor": "Monitor",
   "activity.resource.project": "Project",
   "activity.resource.code": "Code",
+  "activity.host.unpinned": "prompts $1 unpinned from this host",
   "activity.fields": "changed $1",
   "activity.capability.enabled": "turned on $1",
   "activity.capability.disabled": "turned off $1",

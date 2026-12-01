@@ -763,8 +763,14 @@ export class HostController {
         host,
         body.projectId,
       );
+      // The home it left may pin it in its prompts (#Q4652).
+      const unpinned =
+        from === undefined
+          ? new Map<number, string[]>()
+          : await this.service.releasePins(host, [from]);
       for (const projectId of [from, body.projectId]) {
         if (projectId === undefined) continue;
+        const released = unpinned.get(projectId);
         await this.audits.host.logSuccess("move", {
           ...this.audits.actor(user),
           ...this.audits.scope(projectId),
@@ -772,7 +778,11 @@ export class HostController {
           resourceType: "host",
           resourceId: host.id,
           description: host.slug,
-          metadata: { from: from ?? null, to: body.projectId },
+          metadata: {
+            from: from ?? null,
+            to: body.projectId,
+            ...(released ? { unpinned: released } : {}),
+          },
         });
       }
       const serverElsewhere =
@@ -838,8 +848,10 @@ export class HostController {
     handler: async ({ params, user }) => {
       const host = this.host();
       await this.service.assertUnreferenced(host.id);
+      const reached = await this.service.projectsReaching(host);
 
       await this.hosts.deleteById(host.id);
+      const unpinned = await this.service.releasePins(host, reached);
 
       await this.audits.host.logSuccess("delete", {
         ...this.audits.actor(user),
@@ -848,6 +860,7 @@ export class HostController {
         resourceId: host.id,
         description: host.slug,
       });
+      await this.service.logUnpinned(unpinned, host, user);
 
       return { ok: true };
     },

@@ -27,6 +27,7 @@ import {
 import { promptQueue, prompts } from "@lore/prompts/schemas";
 import { projectErrors, sigils } from "@lore/ship/schemas";
 import { Alepha, AlephaError } from "alepha";
+import { audits } from "alepha/api/audits";
 import {
   JobProvider,
   JobQueueProvider,
@@ -85,6 +86,7 @@ export class AutomationRepos {
   comments = $repository(comments);
   inbox = $repository(notificationInboxEntity);
   subscriptions = $repository(eventSubscriptions);
+  audits = $repository(audits);
 }
 
 export const automationWorld = async (env: Record<string, unknown> = {}) => {
