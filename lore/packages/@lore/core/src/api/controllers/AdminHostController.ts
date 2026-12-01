@@ -185,10 +185,10 @@ export class AdminHostController {
   /**
    * Assign a host a home project (#Q3280): for a host the migration
    * could not place, normally to the project it is lent to, and as a
-   * backstop for any host. Same rules on the target as a move (Apps on, no
-   * slug collision, the anchor set to the project's owner), and the loans
-   * are untouched. Still no credential crosses: the answer is the new home
-   * and the loans.
+   * backstop for any host. Same rules on the target as a move (any
+   * project, no slug collision, the anchor set to the project's owner),
+   * and the loans are untouched. Still no credential crosses: the answer
+   * is the new home and the loans.
    */
   public readonly assignHost = $action({
     path: `${this.url}/:id/assign`,
