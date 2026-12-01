@@ -1,3 +1,4 @@
+import { rewriteWikiLinks } from "@lore/core/web";
 import { describe, it } from "vitest";
 
 import { chatMarkdown } from "./chatMarkdown.ts";
@@ -23,5 +24,39 @@ describe("chatMarkdown mentions", () => {
     const out = chatMarkdown("@ghost `@nfo`", { projectSlug: "acme", members });
 
     expect(out).toBe("@ghost `@nfo`");
+  });
+});
+
+/**
+ * A message listing quests the way the assistant used to (#Q4686): each
+ * reference followed by its title. The reference reads as the title, so
+ * the room shows each title once, and each item keeps its own line.
+ */
+describe("chatMarkdown references with their title", () => {
+  it("renders each title once, one item per line", ({ expect }) => {
+    const body = chatMarkdown("**To do**\n#Q12 Fix the cart\n#Q13 - Ship it", {
+      projectSlug: "acme",
+      members: [],
+    });
+    const out = rewriteWikiLinks(body, {
+      projectSlug: "acme",
+      kinds: [
+        {
+          kind: "quest",
+          href: (slug: string, ref: { number: number }) =>
+            `/${slug}/quests/${ref.number}`,
+        } as never,
+      ],
+      refs: {
+        quest: [
+          { number: 12, title: "Fix the cart" },
+          { number: 13, title: "Ship it" },
+        ],
+      },
+    });
+
+    expect(out).toBe(
+      "**To do**  \n[Fix the cart](/acme/quests/12)  \n[Ship it](/acme/quests/13)",
+    );
   });
 });

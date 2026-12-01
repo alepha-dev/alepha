@@ -102,11 +102,56 @@ const rewriteSegment = (
   // Step 1 — every `[[...]]` token. A blank one is not a reference and is
   // left exactly as typed; anything else resolves to a link or to a broken
   // marker, never back to prose.
-  return withAssets.replace(/\[\[([^\]\n]+)\]\]/g, (_full, body: string) => {
+  //
+  // A resolved reference reads as its title, so the title written right
+  // after it (`[[#Q12]] Fix the cart`, `#Q12: Fix the cart`, as a list of
+  // quests is naturally written) is dropped, or the reader sees it twice
+  // (#Q4686).
+  const token = /\[\[([^\]\n]+)\]\]/g;
+  let out = "";
+  let from = 0;
+  for (let match = token.exec(withAssets); match;) {
+    const body = match[1];
     const target = resolver.resolve(body);
-    if (!target) return `[[${body}]]`;
-    return `[${escapeMarkdownLabel(target.label)}](${target.href})`;
-  });
+    out += withAssets.slice(from, match.index);
+    from = match.index + match[0].length;
+    if (!target) {
+      out += `[[${body}]]`;
+    } else {
+      out += `[${escapeMarkdownLabel(target.label)}](${target.href})`;
+      if (target.kind !== "broken") {
+        from += repeatedTitleLength(withAssets.slice(from), target.label);
+      }
+    }
+    token.lastIndex = from;
+    match = token.exec(withAssets);
+  }
+  return out + withAssets.slice(from);
+};
+
+/**
+ * How many characters at the start of `rest` repeat `title`: the separator
+ * a writer puts between a reference and its title (a space, a colon, a
+ * hyphen or a dash), then the title itself, as a whole phrase and in any
+ * case. Zero when `rest` does not start with it.
+ */
+// A string, not a literal: the formatter would write the dashes' escapes
+// out as the characters themselves.
+const TITLE_SEPARATOR = new RegExp("^[ \\t]*(?:[:\\-\\u2013\\u2014][ \\t]*)?");
+
+const repeatedTitleLength = (rest: string, title: string): number => {
+  const name = title.trim();
+  if (!name) return 0;
+  const separator = TITLE_SEPARATOR.exec(rest)![0];
+  if (!separator) return 0;
+  const candidate = rest.slice(
+    separator.length,
+    separator.length + name.length,
+  );
+  if (candidate.toLowerCase() !== name.toLowerCase()) return 0;
+  const next = rest.charAt(separator.length + name.length);
+  if (/[\p{L}\p{N}_]/u.test(next)) return 0;
+  return separator.length + name.length;
 };
 
 /**
