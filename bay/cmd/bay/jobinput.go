@@ -31,6 +31,9 @@ type jobInput struct {
 	w      io.WriteCloser
 	closed bool
 	wmu    sync.Mutex
+	// acp is the protocol client of an agent driven over ACP (#Q4647): a
+	// message is one more prompt, and the client closes the input.
+	acp *acpClient
 }
 
 var (
@@ -64,14 +67,27 @@ func (in *jobInput) open(w io.WriteCloser, prompt string) {
 	}()
 }
 
+// openACP hands the input an ACP run's client (#Q4647).
+func (in *jobInput) openACP(c *acpClient) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.acp = c
+}
+
 // send writes one user message to the running agent.
 func (in *jobInput) send(text string) error {
 	if in == nil {
 		return errJobInputNone
 	}
 	in.mu.Lock()
-	w, closed := in.w, in.closed
+	w, closed, acp := in.w, in.closed, in.acp
 	in.mu.Unlock()
+	if acp != nil {
+		if closed {
+			return errJobInputClosed
+		}
+		return acp.poke(text)
+	}
 	if w == nil {
 		return errJobInputNone
 	}
@@ -90,6 +106,9 @@ func (in *jobInput) send(text string) error {
 func (in *jobInput) close() {
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	if in.acp != nil {
+		in.acp.close()
+	}
 	if in.w != nil && !in.closed {
 		_ = in.w.Close()
 	}

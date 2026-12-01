@@ -213,6 +213,14 @@ func (spec jobSpec) validate(sink string) error {
 		if spec.Output != "" && spec.Output != "json" {
 			return fmt.Errorf("unknown output %q: this bay prints json or the stream", spec.Output)
 		}
+		// A chat agent's run (#Q4250) on a CLI that has none, refused behind
+		// Lore's own refusal (#Q4647): Copilot runs stream jobs only.
+		if spec.Output == "json" && !adapter.JSON {
+			return fmt.Errorf("%s runs no JSON run: a chat agent needs claude", adapter.Name)
+		}
+		if spec.Session != nil && !adapter.Sessions {
+			return fmt.Errorf("%s runs no session: a chat agent needs claude", adapter.Name)
+		}
 		if spec.Session != nil && !sessionPattern.MatchString(spec.Session.ID) {
 			return errors.New("a session id is a lowercase uuid")
 		}
@@ -229,6 +237,11 @@ func (spec jobSpec) validate(sink string) error {
 			return errors.New("a job with a write source runs in the write lane")
 		}
 	case jobKindCheck:
+		if adapter.ACP {
+			// Lore sends no check since #Q4636, and an ACP CLI takes no
+			// one-line prompt (#Q4647).
+			return fmt.Errorf("%s runs no check: its host status comes from the inventory", adapter.Name)
+		}
 		// A check asks its fixed question with nothing in reach: no
 		// workspace, no key, no MCP server, no prompt of Lore's.
 		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil || spec.Lane != "" || spec.AgentAccount != nil {
@@ -269,6 +282,6 @@ func agentRunOf(spec jobSpec) agentRun {
 	if err == nil && a.Sessions && spec.Session != nil {
 		run.SessionID, run.Resume = spec.Session.ID, spec.Session.Resume
 	}
-	run.Input = err == nil && a.Messages && !run.JSON
+	run.Input = err == nil && a.Messages && !a.ACP && !run.JSON
 	return run
 }

@@ -392,11 +392,13 @@ type processRunner struct {
 	// home: read for a credential that would win over the job's agent
 	// account (#Q4639).
 	settingsFiles func(home string) []string
+	// copilotHome is the jobs user's Copilot directory (#Q4647), a test's own.
+	copilotHome func(home string) string
 }
 
 func newProcessRunner(root string) *processRunner {
 	r := &processRunner{root: root, selfUID: os.Getuid(), switchUser: os.Getuid() == 0,
-		killGrace: 10 * time.Second, settingsFiles: claudeSettingsFiles}
+		killGrace: 10 * time.Second, settingsFiles: claudeSettingsFiles, copilotHome: copilotHomeOf}
 	r.pathDirs = r.configuredPath
 	if version == "dev" && !r.switchUser {
 		// A Bay built from source, run as a user (Lore's e2e suite): its
@@ -603,10 +605,16 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	if err != nil {
 		return nil, out, fmt.Errorf("the agent CLI %s is not installed for %s: %w", adapter.Binary, u.Username, err)
 	}
-	if spec.AgentAccount != nil && r.settingsFiles != nil {
+	if spec.AgentAccount != nil && adapter.Name == "claude" && r.settingsFiles != nil {
 		// The account is the job's sign-in, and nothing of the host's may
 		// silently take its place (#Q4639).
 		if why := claudeSettingsOverride(r.settingsFiles(u.HomeDir), spec.AgentAccount.Env); why != "" {
+			return nil, out, errors.New(why)
+		}
+	}
+	if adapter.Name == "copilot" && spec.Kind == jobKindAgent {
+		// No model provider of the host's in place of Copilot's (#Q4647).
+		if why := copilotProviderOverride(r.copilotHome(u.HomeDir)); why != "" {
 			return nil, out, errors.New(why)
 		}
 	}
@@ -653,9 +661,11 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 
 	run := agentRunOf(spec)
 	env := append(r.jobEnv(u), adapter.Env...)
-	if spec.Kind == jobKindAgent {
+	if spec.Kind == jobKindAgent && !adapter.ACP {
 		// The key in the environment only, where the adapter's MCP config
-		// expands it: never on a command line `ps` shows.
+		// expands it: never on a command line `ps` shows. An ACP run takes
+		// it in the protocol instead (jobacp.go), out of the environment its
+		// tools see.
 		env = append(env, jobKeyEnv+"="+spec.Key)
 	}
 	if spec.AgentAccount != nil {
@@ -694,9 +704,36 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		scanner = newResultScanner(adapter.Result())
 		cmd.Stdout = teeWriter{stripper, scanner}
 	}
+	// An agent driven over ACP (#Q4647): Bay is its client on its stdin and
+	// stdout, and its own lines join the log between the agent's.
+	var acp *acpClient
+	var merger *lineMerger
+	if spec.Kind == jobKindAgent && adapter.ACP {
+		merger = &lineMerger{w: stripper}
+		acp = newACPClient(merger, dir, run.Prompt, run.MCPURL, spec.Key)
+		var logged io.Writer = merger
+		if scanner != nil {
+			logged = teeWriter{merger, scanner}
+		}
+		cmd.Stdout = teeWriter{logged, acp}
+		defer acp.close()
+		if input != nil {
+			input.openACP(acp)
+		}
+		if names := copilotHostMCPServers(r.copilotHome(u.HomeDir)); len(names) > 0 {
+			// The host's own servers load beside Lore's: no flag keeps them
+			// out (#Q4645), so the log names them.
+			log.Note("the jobs user's Copilot MCP servers load beside Lore's: " + strings.Join(names, ", "))
+		}
+	}
 	// A run that takes messages (#Q4456) has its prompt on stdin, which
 	// stays open until a turn ends with no background task left.
 	var stdin io.WriteCloser
+	if acp != nil {
+		if stdin, err = cmd.StdinPipe(); err != nil {
+			return nil, out, err
+		}
+	}
 	if run.Input && input != nil {
 		if stdin, err = cmd.StdinPipe(); err != nil {
 			return nil, out, err
@@ -714,10 +751,16 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	}
 	log.Step("agent " + adapter.Name + " started")
 	code, err := r.wait(ctx, cmd, func() {
-		if stdin != nil {
+		switch {
+		case acp != nil:
+			acp.start(stdin)
+		case stdin != nil:
 			input.open(stdin, run.Prompt)
 		}
 	})
+	if merger != nil {
+		merger.end()
+	}
 	if stripper != nil {
 		stripper.Flush()
 	}
@@ -736,6 +779,18 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		// well or not: the tokens were spent either way (#Q4293).
 		if totals, ok := scanner.Totals(); ok {
 			out.Totals = &totals
+		}
+	}
+	if acp != nil {
+		if why := acp.failure(); why != "" && out.ErrorResult == "" {
+			out.ErrorResult = why
+		}
+		// An ACP agent ends its session and exits 0 whatever its last turn
+		// said: a turn it could not run fails the job (#Q4647).
+		if out.ErrorResult != "" && code != nil && *code == 0 {
+			one := 1
+			code = &one
+			log.Note("the agent's last turn ended on an error")
 		}
 	}
 	return code, out, err

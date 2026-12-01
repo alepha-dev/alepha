@@ -863,6 +863,7 @@ describe("Bay connector against a real Lore", () => {
     );
     expect(tools.map((tool) => tool.name)).toEqual([
       "claude",
+      "copilot",
       "docker",
       "node",
       "bun",

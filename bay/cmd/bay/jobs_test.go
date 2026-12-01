@@ -984,8 +984,13 @@ func TestJobsInventory(t *testing.T) {
 		byName[tool.Name] = tool
 		names = append(names, tool.Name)
 	}
-	if strings.Join(names, ",") != "claude,docker,node,bun,git,gh,playwright-cli,cf,lore" {
+	if strings.Join(names, ",") != "claude,copilot,docker,node,bun,git,gh,playwright-cli,cf,lore" {
 		t.Fatalf("tools = %v", names)
+	}
+	// Copilot reads messages over ACP (#Q4647), as Claude Code does on its
+	// stdin.
+	if c := byName["copilot"]; c.Kind != "agent" || !c.Messages || c.SignedIn != nil {
+		t.Fatalf("copilot = %+v", c)
 	}
 	if c := byName["claude"]; c.Kind != "agent" || !c.Found || c.Version != "2.0.14" {
 		t.Fatalf("claude = %+v", c)

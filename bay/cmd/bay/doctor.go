@@ -122,7 +122,13 @@ func jobChecks(root string) []check {
 	if cfg.Path == "" {
 		path.Detail += " (the fixed list: bay config jobs --path \"$PATH\" records yours)"
 	}
-	checks := append([]check{path}, toolChecks(r.tools(context.Background(), u), u.Username)...)
+	tools := r.tools(context.Background(), u)
+	checks := append([]check{path}, toolChecks(tools, u.Username)...)
+	for _, t := range tools {
+		if t.Name == "copilot" && t.Found {
+			checks = append(checks, copilotMCPCheck(copilotHostMCPServers(r.copilotHome(u.HomeDir))))
+		}
+	}
 	for _, c := range checks {
 		if c.Warn && strings.HasPrefix(c.Detail, "not installed for") {
 			checks = append(checks, check{Name: "jobs PATH", Warn: true,
@@ -195,6 +201,17 @@ func toolChecks(tools []connector.InventoryTool, username string) []check {
 			Detail: fmt.Sprintf("no supported agent CLI (%s) answers for %s: this host cannot run agent jobs (sudo bay jobs setup says how to install one)", strings.Join(adapterNames(), ", "), username)})
 	}
 	return checks
+}
+
+// copilotMCPCheck names the servers the jobs user's Copilot loads beside
+// Lore's in every job (#Q4647): no flag keeps them out, and the host is
+// trusted, so they are shown, never refused.
+func copilotMCPCheck(names []string) check {
+	c := check{Name: "copilot MCP servers", OK: true, Detail: "none besides Lore's"}
+	if len(names) > 0 {
+		c.Detail = strings.Join(names, ", ") + ": loaded beside Lore's in every Copilot job (~/.copilot/mcp-config.json)"
+	}
+	return c
 }
 
 /*
