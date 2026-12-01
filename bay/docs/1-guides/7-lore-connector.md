@@ -209,8 +209,14 @@ be: there is no `claude` or `copilot` login to keep alive, and a stored
   job on that provider instead of the account: the job fails at start and
   names the file. The default model (`model` in `settings.json`) stays the
   host's. A job's environment is built from nothing, so `GH_TOKEN`,
-  `GITHUB_TOKEN`, `COPILOT_PROVIDER_*` and `COPILOT_HOME` set on the host never
-  reach it.
+  `GITHUB_TOKEN`, `GH_HOST`, `COPILOT_GH_HOST`, `COPILOT_PROVIDER_*` and
+  `COPILOT_HOME` set on the host never reach it.
+- Copilot signs in to github.com. A company on GitHub Enterprise Cloud with
+  data residency names its tenant on the host instead,
+  `bay config jobs --copilot-host acme.ghe.com`: a hostname only, no scheme
+  or path. Bay sets it as `COPILOT_GH_HOST` on Copilot jobs, never on Claude
+  ones and never as `GH_HOST`, which `gh` and `git` in the job would read
+  too; `bay doctor` shows it. `--copilot-host-reset` removes it.
 
 A Bay too old to take an agent account says so in its inventory, and Lore
 sends it no account: such a host still runs jobs with its own sign-in. On a

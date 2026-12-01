@@ -86,6 +86,12 @@ type jobsConfig struct {
 	// FetchTTLSeconds is how long a fetch of a project's mirror is good for
 	// (#Q4245); absent is 30 s, zero fetches before every job.
 	FetchTTLSeconds *int `json:"fetchTTLSeconds,omitempty"`
+	// CopilotHost is the GitHub host Copilot jobs sign in to (#Q4653), set
+	// as COPILOT_GH_HOST on their runs only: a company on GitHub Enterprise
+	// Cloud with data residency names its `<tenant>.ghe.com`. A host serves
+	// one company, so it is the host's, not the agent account's. Empty is
+	// github.com, Copilot's own default.
+	CopilotHost string `json:"copilotHost,omitempty"`
 }
 
 // maxJobsCeiling bounds `--max-jobs`: each job is an agent CLI with its own
@@ -141,7 +147,7 @@ func saveJobsConfig(root string, cfg jobsConfig) error {
 	return os.Rename(tmp, filepath.Join(root, jobsConfigFile))
 }
 
-const jobsUsage = "usage: bay config jobs [--user NAME (root only) | --clear] [--path PATH | --path-reset] [--max-jobs N] [--max-read-jobs N] [--fetch-ttl DURATION] [--root DIR]"
+const jobsUsage = "usage: bay config jobs [--user NAME (root only) | --clear] [--path PATH | --path-reset] [--max-jobs N] [--max-read-jobs N] [--fetch-ttl DURATION] [--copilot-host HOST | --copilot-host-reset] [--root DIR]"
 
 // jobsDefaultRoot is where a job's config lives when nothing names a root:
 // the daemon's root under root, the user's own state otherwise, where `bay
@@ -221,6 +227,18 @@ func cmdConfigJobs(args []string) error {
 				return err
 			}
 			cfg.FetchTTLSeconds, changed = &n, true
+		case "--copilot-host":
+			raw, err := value()
+			if err != nil {
+				return err
+			}
+			host, err := cleanCopilotHost(raw)
+			if err != nil {
+				return err
+			}
+			cfg.CopilotHost, changed = host, true
+		case "--copilot-host-reset":
+			cfg.CopilotHost, changed = "", true
 		case "--root", "--control-socket":
 			// Read by resolveRoot, or not needed: the file is read per job.
 			i++
@@ -275,9 +293,34 @@ func cmdConfigJobs(args []string) error {
 	} else {
 		fmt.Println("  their PATH: the fixed list (bay doctor shows it); bay config jobs --path \"$PATH\" sets yours")
 	}
+	if cfg.CopilotHost != "" {
+		fmt.Printf("  copilot jobs sign in to %s\n", cfg.CopilotHost)
+	}
 	fmt.Printf("  %s and git must be on that PATH: bay doctor lists what it finds\n", strings.Join(adapterNames(), ", "))
 	fmt.Println("  ⚠ a host that runs process jobs should do nothing else: no production app, no other project's secrets")
 	return nil
+}
+
+// cleanCopilotHost checks the GitHub host Copilot jobs sign in to (#Q4653): a
+// bare hostname (`acme.ghe.com`), lower-cased, with no scheme, port or path,
+// since it lands in a job's environment as is.
+func cleanCopilotHost(raw string) (string, error) {
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
+	bad := fmt.Errorf("--copilot-host is a hostname, such as acme.ghe.com: %q is not one", raw)
+	if len(host) > 253 || !strings.Contains(host, ".") {
+		return "", bad
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return "", bad
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return "", bad
+			}
+		}
+	}
+	return host, nil
 }
 
 // cleanJobPath checks a PATH a job runs with: absolute directories only, no
@@ -661,6 +704,13 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 
 	run := agentRunOf(spec)
 	env := append(r.jobEnv(u), adapter.Env...)
+	if adapter.Name == "copilot" {
+		// The host's GitHub, for Copilot alone (#Q4653): never GH_HOST, which
+		// gh and git in the job would read too.
+		if cfg, _ := loadJobsConfig(r.root); cfg.CopilotHost != "" {
+			env = append(env, "COPILOT_GH_HOST="+cfg.CopilotHost)
+		}
+	}
 	if spec.Kind == jobKindAgent && !adapter.ACP {
 		// The key in the environment only, where the adapter's MCP config
 		// expands it: never on a command line `ps` shows. An ACP run takes
