@@ -80,6 +80,14 @@ describe("lore agent account", () => {
         setDefaultAgentAccount: record("default"),
         renameAgentAccount: record("rename"),
         lendAgentAccount: record("lend"),
+        moveAgentAccount: record("move", {
+          account: {
+            ...account,
+            home: { id: 9, title: "Other", slug: "other" },
+          },
+          from: { id: 7, title: "Hello", slug: "hello" },
+          wasDefault: true,
+        }),
         unlendAgentAccount: record("unlend", { ok: true }),
         revokeAgentAccount: record("revoke"),
         deleteAgentAccount: record("delete", { ok: true }),
@@ -206,5 +214,24 @@ describe("lore agent account", () => {
       ["revoke", { params: { projectId: 7, account: "team" } }],
       ["delete", { params: { projectId: 7, account: "team" } }],
     ]);
+  });
+
+  it("moves an account with --to, and says it was the default of the project it left (#Q4672)", async ({
+    expect,
+  }) => {
+    const { run, calls, printed } = create();
+    await run("accountMove", "team --to other --project hello");
+    expect(calls).toEqual([
+      {
+        name: "move",
+        request: {
+          params: { projectId: 7, account: "team" },
+          body: { projectId: 9 },
+        },
+      },
+    ]);
+    const out = printed.join("\n");
+    expect(out).toContain("Moved team to other.");
+    expect(out).toContain("It was the default account of hello");
   });
 });

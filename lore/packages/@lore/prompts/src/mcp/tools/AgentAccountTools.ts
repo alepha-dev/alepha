@@ -7,6 +7,8 @@ import {
   agentAccountLendParamsSchema,
   agentAccountListParamsSchema,
   agentAccountListResultSchema,
+  agentAccountMoveParamsSchema,
+  agentAccountMoveResultSchema,
   agentAccountNameParamsSchema,
   agentAccountOkSchema,
   agentAccountRenameParamsSchema,
@@ -123,6 +125,25 @@ export class AgentAccountTools {
           account: params.name,
           borrowerId: await this.borrowerOf(params.to),
         },
+      }),
+  });
+
+  agent_account_move = $tool({
+    title: "Move an agent account",
+    description:
+      "Give an agent account of this project another home project, as a host moves: same token, id and loans, and the new home's members manage it. Refused if the new home already has an account of that name. The project it leaves stops using it: the answer says whether it was that project's default (a default set by hand is cleared), and its prompts that name the account fail until they name another. Needs agent_account:manage in both projects.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: agentAccountMoveParamsSchema,
+      result: agentAccountMoveResultSchema,
+    },
+    handler: async ({ params }) =>
+      this.accounts.moveAgentAccount({
+        params: {
+          projectId: await this.projectOf(params),
+          account: params.name,
+        },
+        body: { projectId: await this.borrowerOf(params.to) },
       }),
   });
 

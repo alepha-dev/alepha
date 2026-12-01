@@ -258,6 +258,51 @@ export class AgentCommand {
     },
   });
 
+  /**
+   * `lore agent account move` (#Q4672): give an account another home, as
+   * `lore host move` does a host. Its token, id and loans stay.
+   */
+  public readonly accountMove = $command({
+    name: "move",
+    description:
+      "Move an agent account of this project to another project; its token and its loans stay",
+    args: z.text({ title: "name", description: "The account's name" }),
+    flags: z.object({
+      project: this.projectFlag,
+      to: z.text({ description: "The project it moves to, by slug or id" }),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      await this.inProject(flags.project, async (projectId) => {
+        const context: LoreRefusalContext = {};
+        const { projectId: targetId } = await this.projects.named(
+          flags.to,
+          context,
+        );
+        const result = await this.accountsApi.moveAgentAccount({
+          params: { projectId, account: args },
+          body: { projectId: targetId },
+        });
+        if (flags.output === "json") {
+          this.render.json(print, result);
+          return;
+        }
+        const lentTo = result.account.lentTo ?? [];
+        print(`Moved ${result.account.name} to ${flags.to}.`);
+        print(
+          lentTo.length
+            ? `Still lent to: ${lentTo.map((loan) => loan.slug ?? loan.title).join(", ")}.`
+            : "It is lent to no project.",
+        );
+        if (result.wasDefault) {
+          print(
+            `It was the default account of ${result.from.slug ?? result.from.title}, which now runs its jobs with its next account.`,
+          );
+        }
+      });
+    },
+  });
+
   public readonly accountUnlend = $command({
     name: "unlend",
     description:
@@ -337,6 +382,7 @@ export class AgentCommand {
       this.accountDefault,
       this.accountRename,
       this.accountLend,
+      this.accountMove,
       this.accountUnlend,
       this.accountRevoke,
       this.accountDelete,
