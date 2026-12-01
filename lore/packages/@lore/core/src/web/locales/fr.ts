@@ -3552,6 +3552,8 @@ export default {
   "jobs.poke.title": "Interpeller la tâche",
   "jobs.poke.description":
     "L'agent lit votre message après l'appel d'outil en cours, ou tout de suite s'il attend une tâche de fond. Une commande bloquée n'est pas débloquée : Annuler l'arrête.",
+  "jobs.poke.description.copilot":
+    "Copilot arrête l'appel d'outil en cours, une commande bloquée comprise, et lit votre message tout de suite, avec toute la conversation.",
   "jobs.poke.wakeUp": "Réveil",
   "jobs.poke.message": "Message",
   "jobs.poke.placeholder": "Ce que vous voulez dire à l'agent",
@@ -3577,6 +3579,8 @@ export default {
   "jobs.transcript.rawLess": "Afficher moins",
   "jobs.transcript.title": "Ce que l'agent a fait",
   "jobs.transcript.failed": "La tâche a échoué",
+  "jobs.transcript.quotaExceeded":
+    "La tâche a échoué : le quota du compte d'agent est dépassé",
   "jobs.transcript.timedOut": "La tâche a dépassé son délai",
   "jobs.transcript.replyLater":
     "La réponse s'affiche quand la tâche se termine.",
@@ -5964,6 +5968,7 @@ export default {
   "agentAccounts.table.lastUsed": "Dernière utilisation",
   "agentAccounts.kind.subscription": "Abonnement",
   "agentAccounts.kind.api_key": "Clé d'API",
+  "agentAccounts.kind.github_token": "Jeton GitHub (Copilot)",
   "agentAccounts.default": "Par défaut",
   "agentAccounts.revoked": "Révoqué",
   "agentAccounts.origin.home": "Ce projet",
@@ -6004,6 +6009,9 @@ export default {
   "agentAccounts.toast.unlent": "Prêt terminé",
   "agentAccounts.addDialog.title": "Ajouter un compte d'agent",
   "agentAccounts.addDialog.secret.subscription": "Jeton d'abonnement",
+  "agentAccounts.addDialog.secret.github_token": "Jeton GitHub",
+  "agentAccounts.addDialog.hint.github_token":
+    "Un jeton GitHub à granularité fine avec la permission Copilot. Jamais réaffiché.",
   "agentAccounts.addDialog.hint.subscription":
     "Obtenez-en un avec claude setup-token. Jamais réaffiché.",
   "agentAccounts.addDialog.hint.api_key":

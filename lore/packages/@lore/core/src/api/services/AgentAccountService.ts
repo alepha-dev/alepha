@@ -14,6 +14,7 @@ import {
 import { agentAccountProjects } from "../entities/agentAccountProjects.ts";
 import {
   type AgentAccount,
+  type AgentAccountAgent,
   type AgentAccountKind,
   agentAccounts,
 } from "../entities/agentAccounts.ts";
@@ -62,6 +63,17 @@ export class AgentAccountService {
   public static readonly ENV: Record<AgentAccountKind, string> = {
     subscription: "CLAUDE_CODE_OAUTH_TOKEN",
     api_key: "ANTHROPIC_API_KEY",
+    github_token: "COPILOT_GITHUB_TOKEN",
+  };
+
+  /**
+   * The agent CLI each kind signs in (#Q4648): a kind belongs to one agent,
+   * so an account's agent follows from its kind.
+   */
+  public static readonly AGENT: Record<AgentAccountKind, AgentAccountAgent> = {
+    subscription: "claude",
+    api_key: "claude",
+    github_token: "copilot",
   };
 
   /**
@@ -98,6 +110,12 @@ export class AgentAccountService {
         "A token or key is 16 to 4096 printable characters, with no space, quote or backslash",
       );
     }
+    const agent = AgentAccountService.AGENT[body.kind];
+    if (body.agent && body.agent !== agent) {
+      throw new BadRequestError(
+        `A ${body.kind} account signs in ${agent}, not ${body.agent}`,
+      );
+    }
     const name = body.name.trim();
     await this.assertNameFree(projectId, name);
     const project = await this.projects.getById(projectId);
@@ -105,7 +123,7 @@ export class AgentAccountService {
       {
         projectId,
         name,
-        agent: body.agent ?? "claude",
+        agent,
         kind: body.kind,
         secret: await this.seal.seal(secret, AgentAccountService.PURPOSE),
         secretKeyVersion: CredentialSealService.KEY_VERSION,

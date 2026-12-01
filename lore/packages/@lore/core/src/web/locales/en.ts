@@ -3535,6 +3535,8 @@ export default {
   "jobs.poke.title": "Poke the job",
   "jobs.poke.description":
     "The agent reads your message after the tool call it is running, or at once if it is waiting on a background task. A command that hangs is not unblocked: Cancel stops it.",
+  "jobs.poke.description.copilot":
+    "Copilot stops the tool call it is running, a command that hangs included, and reads your message at once, with the whole conversation.",
   "jobs.poke.wakeUp": "Wake up",
   "jobs.poke.message": "Message",
   "jobs.poke.placeholder": "What to tell the agent",
@@ -3560,6 +3562,8 @@ export default {
   "jobs.transcript.rawLess": "Show less",
   "jobs.transcript.title": "What the agent did",
   "jobs.transcript.failed": "The job failed",
+  "jobs.transcript.quotaExceeded":
+    "The job failed: the agent account's quota is exceeded",
   "jobs.transcript.timedOut": "The job ran past its timeout",
   "jobs.transcript.replyLater": "The reply shows when the job ends.",
   "jobs.transcript.noReply": "The agent ended with no reply.",
@@ -5900,6 +5904,7 @@ export default {
   "agentAccounts.table.lastUsed": "Last used",
   "agentAccounts.kind.subscription": "Subscription",
   "agentAccounts.kind.api_key": "API key",
+  "agentAccounts.kind.github_token": "GitHub token (Copilot)",
   "agentAccounts.default": "Default",
   "agentAccounts.revoked": "Revoked",
   "agentAccounts.origin.home": "This project",
@@ -5939,6 +5944,9 @@ export default {
   "agentAccounts.toast.unlent": "Loan ended",
   "agentAccounts.addDialog.title": "Add an agent account",
   "agentAccounts.addDialog.secret.subscription": "Subscription token",
+  "agentAccounts.addDialog.secret.github_token": "GitHub token",
+  "agentAccounts.addDialog.hint.github_token":
+    "A fine-grained GitHub token with the Copilot permission. Never shown again.",
   "agentAccounts.addDialog.hint.subscription":
     "Run claude setup-token to get one. Never shown again.",
   "agentAccounts.addDialog.hint.api_key":

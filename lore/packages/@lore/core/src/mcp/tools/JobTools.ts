@@ -81,7 +81,7 @@ export class JobTools {
   job_poke = $tool({
     title: "Poke a running host job",
     description:
-      "Sends a message to a running agent job, which its agent reads after the tool call it is running, or at once when it sits waiting on a background task. It does not unblock a command that hangs: job_cancel does. Claude Code jobs only, on a host whose Bay reads messages. Without `message`, the Wake up preset. Refused under a job's own key: a job never drives a job.",
+      "Sends a message to a running agent job. Claude Code reads it after the tool call it is running, or at once when it sits waiting on a background task; Copilot CLI stops the tool call it is running, a hanging command included, and reads it at once. On Claude Code it does not unblock a command that hangs: job_cancel does. Claude Code and Copilot CLI jobs, on a host whose Bay reads messages for that agent. Without `message`, the Wake up preset. Refused under a job's own key: a job never drives a job.",
     schema: { params: jobPokeParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
       if (await this.keys.current()) {

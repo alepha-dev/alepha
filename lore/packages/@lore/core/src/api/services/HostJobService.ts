@@ -395,6 +395,11 @@ export class HostJobService {
     const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
     if (refusal) throw new BadRequestError(refusal);
     const account = await this.agentAccounts.get(ref.id);
+    const mismatch = this.agentMismatch(
+      account,
+      job.input.agent ?? HostJobService.DEFAULT_AGENT,
+    );
+    if (mismatch) throw new BadRequestError(mismatch);
     await this.bestEffort.run("agent account last use", () =>
       this.agentAccounts.touch(account.id),
     );
@@ -416,11 +421,16 @@ export class HostJobService {
     if (!ref && host.jobsAgentAccounts === true) {
       return HostJobService.NO_AGENT_ACCOUNT;
     }
+    const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     if (ref) {
       const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
       if (refusal) return refusal;
+      const mismatch = this.agentMismatch(
+        await this.agentAccounts.get(ref.id),
+        agent,
+      );
+      if (mismatch) return mismatch;
     }
-    const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     if (job.input.model && !modelBelongsTo(agent, job.input.model)) {
       return `The model ${job.input.model} is not a ${agent} model, and ${ref ? `the account ${ref.name}` : "this job"} runs ${agent}: pick one of its models, or none for its default`;
     }
@@ -428,10 +438,22 @@ export class HostJobService {
   }
 
   /**
+   * Why an account cannot sign in a job's agent CLI (#Q4648): a Copilot
+   * account never reaches a `claude` run, nor a Claude one a `copilot` run.
+   */
+  protected agentMismatch(
+    account: { name: string; agent: string },
+    agent: string,
+  ): string | undefined {
+    if (account.agent === agent) return undefined;
+    return `The agent account "${account.name}" signs in ${account.agent}, and this job runs ${agent}: pick a ${agent} account`;
+  }
+
+  /**
    * What a job with no agent account says on a host that needs one.
    */
   public static readonly NO_AGENT_ACCOUNT =
-    "No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude`";
+    "No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude` (or `--copilot`)";
 
   /**
    * Whether the job's host claims a job in the lane its spec names.
@@ -681,7 +703,7 @@ export class HostJobService {
     }
     if (!this.pokeable(job, host)) {
       throw new BadRequestError(
-        `This job's agent takes no message while it runs on host "${host.slug}": Poke needs Claude Code on an up to date Bay`,
+        `This job's agent takes no message while it runs on host "${host.slug}": Poke needs an agent whose Bay reads messages (Claude Code or Copilot CLI, on an up to date Bay)`,
       );
     }
     await this.commands.enqueue(

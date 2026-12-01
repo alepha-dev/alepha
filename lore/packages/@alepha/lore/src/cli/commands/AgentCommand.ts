@@ -26,6 +26,15 @@ import { LoreSecretInput } from "../services/LoreSecretInput.ts";
  * agent's transcript.
  */
 export class AgentCommand {
+  /**
+   * How each kind of account reads in a line (#Q4648).
+   */
+  public static readonly KIND_LABEL: Record<string, string> = {
+    subscription: "subscription",
+    api_key: "API key",
+    github_token: "GitHub token, Copilot",
+  };
+
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refusals = $inject(LoreRefusals);
@@ -67,7 +76,7 @@ export class AgentCommand {
   public readonly accountAdd = $command({
     name: "add",
     description:
-      "Add an agent account: --claude for a subscription token (claude setup-token), --api-key for an Anthropic API key. The secret is read from stdin or typed at the terminal without echo, never from an argument, and never printed",
+      "Add an agent account: --claude for a subscription token (claude setup-token), --api-key for an Anthropic API key, --copilot for a fine-grained GitHub token with the Copilot permission. The secret is read from stdin or typed at the terminal without echo, never from an argument, and never printed",
     args: z.text({ title: "name", description: "The account's name" }),
     flags: z.object({
       project: this.projectFlag,
@@ -76,13 +85,28 @@ export class AgentCommand {
         .describe("A Claude subscription token from `claude setup-token`")
         .optional(),
       "api-key": z.boolean().describe("An Anthropic API key").optional(),
+      copilot: z
+        .boolean()
+        .describe(
+          "A fine-grained GitHub token with the Copilot permission, for GitHub Copilot CLI",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      if (!!flags.claude === !!flags["api-key"]) {
-        throw new AlephaError("Name the kind of secret: --claude or --api-key");
+      const named = [flags.claude, flags["api-key"], flags.copilot].filter(
+        Boolean,
+      ).length;
+      if (named !== 1) {
+        throw new AlephaError(
+          "Name the kind of secret: --claude, --api-key or --copilot",
+        );
       }
-      const kind = flags.claude ? "subscription" : "api_key";
+      const kind = flags.claude
+        ? "subscription"
+        : flags.copilot
+          ? "github_token"
+          : "api_key";
       await this.inProject(flags.project, async (projectId) => {
         if (flags.claude) {
           // `claude setup-token` is an interactive screen that prints the
@@ -92,8 +116,14 @@ export class AgentCommand {
             "Run `claude setup-token` in a terminal, then paste the token it prints.",
           );
         }
+        if (flags.copilot) {
+          // A classic `ghp_` token does not sign Copilot CLI in.
+          print(
+            "Create a fine-grained GitHub token with the Copilot permission, then paste it.",
+          );
+        }
         const secret = await this.secrets.read(
-          flags.claude ? "Token (hidden): " : "API key (hidden): ",
+          flags["api-key"] ? "API key (hidden): " : "Token (hidden): ",
         );
         const created = await this.accountsApi.createAgentAccount({
           params: { projectId },
@@ -103,7 +133,7 @@ export class AgentCommand {
           print,
           flags.output,
           created,
-          `Added the agent account ${created.name} (${created.kind === "subscription" ? "subscription" : "API key"}, ...${created.hint})${created.isDefault ? ", the project's default" : ""}`,
+          `Added the agent account ${created.name} (${AgentCommand.KIND_LABEL[created.kind]}, ...${created.hint})${created.isDefault ? ", the project's default" : ""}`,
         );
       });
     },
@@ -128,7 +158,7 @@ export class AgentCommand {
           items.map((account) => ({
             handle: account.name,
             title: [
-              account.kind === "subscription" ? "subscription" : "API key",
+              AgentCommand.KIND_LABEL[account.kind],
               `...${account.hint}`,
               ...(account.isDefault ? ["default"] : []),
               ...(account.revokedAt ? ["revoked"] : []),

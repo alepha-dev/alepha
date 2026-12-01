@@ -48,6 +48,16 @@ describe("modelBelongsTo", () => {
       expect(modelBelongsTo("claude", model)).toBe(true);
     for (const model of ["gemini-2.5-pro", "gpt-5", "flash"])
       expect(modelBelongsTo("claude", model)).toBe(false);
-    expect(Object.keys(AGENT_MODELS)).toEqual(["claude"]);
+    expect(Object.keys(AGENT_MODELS)).toEqual(["claude", "copilot"]);
+  });
+
+  it("takes Copilot's auto and the ids its run showed, and no Claude alias (#Q4648)", ({
+    expect,
+  }) => {
+    for (const model of ["auto", "mai-code-2-flash"])
+      expect(modelBelongsTo("copilot", model)).toBe(true);
+    for (const model of ["claude-opus-5-5", "opus", "gpt-5"])
+      expect(modelBelongsTo("copilot", model)).toBe(false);
+    expect(modelBelongsTo("claude", "auto")).toBe(false);
   });
 });

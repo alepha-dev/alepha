@@ -456,6 +456,121 @@ describe("the agent job", () => {
       );
       expect(failed.commandId).toBeFalsy();
     });
+
+    describe("a Copilot account (#Q4648)", () => {
+      const GITHUB = "github_pat_11AGENTJOBSPEC0123456789abcdef";
+
+      const addCopilot = (name: string) =>
+        w.alepha.inject(ProjectAgentAccountController).createAgentAccount(
+          {
+            params: { projectId: w.host.projectId },
+            body: { name, kind: "github_token", secret: GITHUB },
+          },
+          { user: w.owner },
+        );
+
+      it("runs copilot with COPILOT_GITHUB_TOKEN, and its kind decides its agent", async ({
+        expect,
+      }) => {
+        await makeAgentHost(w);
+        await w.repos.hosts.updateById(w.host.id, {
+          jobsAgentAccounts: true,
+        });
+        const account = await addCopilot("Team Copilot");
+        expect(account.agent).toBe("copilot");
+        await expect(
+          w.alepha.inject(ProjectAgentAccountController).createAgentAccount(
+            {
+              params: { projectId: w.host.projectId },
+              body: {
+                name: "Mixed",
+                agent: "claude",
+                kind: "github_token",
+                secret: GITHUB,
+              },
+            },
+            { user: w.owner },
+          ),
+        ).rejects.toThrow(
+          "A github_token account signs in copilot, not claude",
+        );
+
+        const job = await triage(w, { model: "auto" });
+        expect(job.input.agent).toBe("copilot");
+        const spec = await w.hostRows.spec(
+          await jobRow(job.id),
+          "https://lore.test",
+        );
+        expect(spec).toMatchObject({
+          agent: "copilot",
+          model: "auto",
+          agentAccount: { env: "COPILOT_GITHUB_TOKEN", value: GITHUB },
+        });
+        expect(spec).not.toHaveProperty("session");
+        // A model of another agent is refused at dispatch.
+        const claudeModel = await triage(w, {
+          workspace: "other",
+          model: "claude-opus-5-5",
+        });
+        await w.commands.ack(w.host.id, {
+          id: (await jobRow(job.id)).commandId as string,
+          status: "done",
+          exitCode: 0,
+        });
+        expect((await jobRow(claudeModel.id)).reason).toMatch(
+          /^The model claude-opus-5-5 is not a copilot model/,
+        );
+      });
+
+      it("refuses a chat agent's run, a JSON run or a session, on a Copilot account", async ({
+        expect,
+      }) => {
+        await makeAgentHost(w);
+        await addCopilot("Team Copilot");
+        for (const extra of [
+          { output: "json" },
+          { session: { id: "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d" } },
+        ]) {
+          await expect(triage(w, extra)).rejects.toThrow(
+            "This account runs Copilot; chat agents need Claude for now",
+          );
+        }
+      });
+
+      it("fails a job whose account signs in another agent than the one it runs", async ({
+        expect,
+      }) => {
+        await makeAgentHost(w);
+        await w.repos.hosts.updateById(w.host.id, {
+          jobsAgentAccounts: true,
+        });
+        await addCopilot("Team Copilot");
+        // One slot: the first job runs, the second waits, and is made a
+        // claude run with the Copilot account before its dispatch.
+        const running = await triage(w);
+        const queued = await triage(w, { workspace: "other" });
+        const row = await jobRow(queued.id);
+        await w.repos.jobs.updateById(queued.id, {
+          input: { ...row.input, agent: "claude" },
+        });
+        await expect(
+          w.hostRows.spec(await jobRow(queued.id), "https://lore.test"),
+        ).rejects.toThrow(
+          'The agent account "Team Copilot" signs in copilot, and this job runs claude',
+        );
+        await w.commands.ack(w.host.id, {
+          id: (await jobRow(running.id)).commandId as string,
+          status: "done",
+          exitCode: 0,
+        });
+        const failed = await jobRow(queued.id);
+        expect(failed.status).toBe("failed");
+        expect(failed.reason).toBe(
+          'The agent account "Team Copilot" signs in copilot, and this job runs claude: pick a claude account',
+        );
+        expect(failed.commandId).toBeFalsy();
+      });
+    });
   });
 
   describe("its source (#E173)", () => {

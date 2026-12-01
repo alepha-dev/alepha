@@ -352,10 +352,143 @@ describe("AgentTranscript", () => {
     expect(out.unknown).toBeUndefined();
   });
 
+  it("reads a poked Copilot ACP run: the session, the poke, the tool calls, the reply and the usage (#Q4648)", ({
+    expect,
+  }) => {
+    // Recorded on Copilot CLI 1.0.117 (#Q4645): a `sleep 12` the poke
+    // interrupted, run again, then Lore's `ping`.
+    const out = AgentTranscript.parse(
+      log("copilot-acp-poked.jsonl"),
+      "copilot",
+    );
+    expect(out.parsed).toBe(true);
+    expect(out.unknown).toBeUndefined();
+    expect(out.entries.map((it) => it.kind)).toEqual([
+      "session",
+      "tools",
+      "message",
+      "text",
+      "tools",
+      "text",
+    ]);
+    expect(out.entries[0]).toEqual({
+      kind: "session",
+      cwd: "/home/bay-agent/bay-jobs/acme/triage",
+    });
+    const first = out.entries[1];
+    expect(first?.kind === "tools" && first.tools).toEqual([
+      expect.objectContaining({
+        name: "sleep 12 && echo first-done",
+        state: "failed",
+        result: "Interrupted",
+      }),
+    ]);
+    expect(out.entries[2]).toEqual({
+      kind: "message",
+      text: "Poke: when you give your final reply, end it with the word BANANA.",
+    });
+    expect(out.entries[3]).toEqual({
+      kind: "text",
+      text: "Info: Operation cancelled by user",
+    });
+    const again = out.entries[4];
+    expect(again?.kind === "tools" && again.tools).toEqual([
+      expect.objectContaining({
+        name: "sleep 12 && echo first-done",
+        state: "done",
+        result: expect.stringContaining("first-done"),
+      }),
+      expect.objectContaining({
+        name: "lore-ping",
+        state: "done",
+        result: "pong",
+      }),
+    ]);
+    expect(out.entries[5]).toEqual({
+      kind: "text",
+      text: "The command returned `first-done`; Lore returned `pong`. BANANA",
+    });
+    expect(out.totals).toEqual({ inputTokens: 63038, outputTokens: 164 });
+  });
+
+  it("keeps a poke's cancel notice apart from the next turn's reply, and never takes Bay's own refusal for the run's error (#Q4648)", ({
+    expect,
+  }) => {
+    const update = (text: string) =>
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text },
+          },
+        },
+      });
+    const out = AgentTranscript.parse(
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "session/prompt",
+          params: { prompt: [{ type: "text", text: "Go." }] },
+        }),
+        update("Working"),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          method: "session/prompt",
+          params: { prompt: [{ type: "text", text: "Stop and summarise." }] },
+        }),
+        update("Info: Operation cancelled by user"),
+        update("Summary."),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 101,
+          error: {
+            code: -32601,
+            message:
+              "bay answers no fs/read_text_file: a job runs with no person to ask",
+          },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          result: {
+            stopReason: "end_turn",
+            usage: { inputTokens: 5, outputTokens: 1 },
+          },
+        }),
+        "",
+      ].join("\n"),
+      "copilot",
+    );
+    expect(out.entries).toEqual([
+      { kind: "text", text: "Working" },
+      { kind: "message", text: "Stop and summarise." },
+      { kind: "text", text: "Info: Operation cancelled by user" },
+      { kind: "text", text: "Summary." },
+    ]);
+    expect(out.totals).toEqual({ inputTokens: 5, outputTokens: 1 });
+  });
+
+  it("reads a Copilot turn that could not run as the run's error (#Q4648)", ({
+    expect,
+  }) => {
+    const out = AgentTranscript.parse(
+      log("copilot-acp-error.jsonl"),
+      "copilot",
+    );
+    expect(out.unknown).toBeUndefined();
+    expect(out.totals).toEqual({
+      error: 'Execution failed: Model "no-such-model" is not available.',
+    });
+  });
+
   it("shows every line as text for an agent CLI with no parser", ({
     expect,
   }) => {
-    const out = AgentTranscript.parse('{"type":"message"}\nplain\n', "copilot");
+    const out = AgentTranscript.parse('{"type":"message"}\nplain\n', "codex");
     expect(out.parsed).toBe(false);
     expect(out.entries).toEqual([
       { kind: "raw", line: '{"type":"message"}' },

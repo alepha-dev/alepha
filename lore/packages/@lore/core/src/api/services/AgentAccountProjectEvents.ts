@@ -34,9 +34,11 @@ export class AgentAccountProjectEvents {
         message: (it) => ({
           title: `The agent account ${typeof it.account === "string" ? it.account : ""} ${verb}`,
           text:
-            it.kind === "api_key"
-              ? "An Anthropic API key."
-              : "A Claude subscription token.",
+            it.kind === "github_token"
+              ? "A GitHub token for Copilot."
+              : it.kind === "api_key"
+                ? "An Anthropic API key."
+                : "A Claude subscription token.",
         }),
       });
     }

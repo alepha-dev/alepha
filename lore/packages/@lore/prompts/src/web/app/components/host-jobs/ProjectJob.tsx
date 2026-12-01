@@ -274,6 +274,7 @@ const ProjectJob = (props: ProjectJobProps) => {
         open={poking}
         onOpenChange={setPoking}
         sending={poke.loading}
+        agent={row?.input.agent}
         onSend={async (message) => (await poke.run(message)).ok}
       />
     </>

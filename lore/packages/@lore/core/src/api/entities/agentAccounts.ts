@@ -5,18 +5,23 @@ import { $entity, db } from "alepha/orm";
 import { projects } from "./projects.ts";
 
 /**
- * The agent CLIs an account signs in (#E187). Claude Code only, until GitHub
- * Copilot CLI joins it (#E188).
+ * The agent CLIs an account signs in (#E187): Claude Code, and GitHub
+ * Copilot CLI since #E188.
  */
-export const AGENT_ACCOUNT_AGENTS = ["claude"] as const;
+export const AGENT_ACCOUNT_AGENTS = ["claude", "copilot"] as const;
 
 export type AgentAccountAgent = (typeof AGENT_ACCOUNT_AGENTS)[number];
 
 /**
- * What an account holds: a subscription token from `claude setup-token`, or
- * an Anthropic API key.
+ * What an account holds: a subscription token from `claude setup-token` or
+ * an Anthropic API key (Claude Code), or a fine-grained GitHub token with the
+ * Copilot permission (Copilot CLI, #Q4648).
  */
-export const AGENT_ACCOUNT_KINDS = ["subscription", "api_key"] as const;
+export const AGENT_ACCOUNT_KINDS = [
+  "subscription",
+  "api_key",
+  "github_token",
+] as const;
 
 export type AgentAccountKind = (typeof AGENT_ACCOUNT_KINDS)[number];
 

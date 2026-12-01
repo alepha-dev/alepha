@@ -23,14 +23,20 @@ export interface ProjectJobPokeDialogProps {
    */
   onSend: (message: string) => Promise<boolean>;
   sending?: boolean;
+  /**
+   * The job's agent CLI: Copilot stops the tool call it is running to read a
+   * poke (#Q4648), which the dialog says.
+   */
+  agent?: string;
 }
 
 type Choice = "wake" | "text";
 
 /**
- * Poke (#Q4456): a message to a running Claude Code job, which its agent
- * reads after the tool call it is running, or at once when it waits on a
- * background task. Two choices, the Wake up preset, shown as the agent will
+ * Poke (#Q4456): a message to a running agent job. Claude Code reads it after
+ * the tool call it is running, or at once when it waits on a background
+ * task; Copilot CLI stops the tool call it is running and reads it at once
+ * (#Q4648). Two choices, the Wake up preset, shown as the agent will
  * read it, and a member's own words.
  */
 const ProjectJobPokeDialog = (props: ProjectJobPokeDialogProps) => {
@@ -55,7 +61,11 @@ const ProjectJobPokeDialog = (props: ProjectJobPokeDialogProps) => {
       <DialogContent className="sm:max-w-lg" data-testid="job-poke-dialog">
         <DialogHeader>
           <DialogTitle>{tr("jobs.poke.title")}</DialogTitle>
-          <DialogDescription>{tr("jobs.poke.description")}</DialogDescription>
+          <DialogDescription>
+            {props.agent === "copilot"
+              ? tr("jobs.poke.description.copilot")
+              : tr("jobs.poke.description")}
+          </DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"

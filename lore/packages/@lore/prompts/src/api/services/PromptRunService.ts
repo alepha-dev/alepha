@@ -194,6 +194,11 @@ export class PromptRunService {
     const resumed = previous
       ? await this.resumeOf(previous, changes.source ?? source)
       : undefined;
+    // A conversation is resumed on an agent that keeps one (#Q4648): a run
+    // continued on a Copilot account starts afresh in the same workspace.
+    if (resumed?.session && !AgentJobService.SESSIONS.includes(agent)) {
+      delete resumed.session;
+    }
     const job = await this.agents.start({
       projectId,
       prompt: [AgentRunPreamble.MARKER, "", text].join("\n"),
