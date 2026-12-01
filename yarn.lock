@@ -4228,8 +4228,8 @@ __metadata:
     cloudflare: "npm:^7.3.0"
     cron-schedule: "npm:^8.0.1"
     dayjs: "npm:^1.11.23"
-    drizzle-kit: "npm:1.0.0-rc.5"
-    drizzle-orm: "npm:1.0.0-rc.5"
+    drizzle-kit: "npm:1.0.0-rc.6"
+    drizzle-orm: "npm:1.0.0-rc.6"
     jose: "npm:^6.2.18"
     jsdom: "npm:^31.0.1"
     magic-string: "npm:^1.4.5"
@@ -5504,29 +5504,31 @@ __metadata:
   languageName: node
   linkType: hard
 
-"drizzle-kit@npm:1.0.0-rc.5":
-  version: 1.0.0-rc.5
-  resolution: "drizzle-kit@npm:1.0.0-rc.5"
+"drizzle-kit@npm:1.0.0-rc.6":
+  version: 1.0.0-rc.6
+  resolution: "drizzle-kit@npm:1.0.0-rc.6"
   peerDependencies:
     drizzle-orm: ">=1.0.0-rc.5"
+    oxc-parser: ^0.157.0
   peerDependenciesMeta:
     drizzle-orm:
       optional: true
+    oxc-parser:
+      optional: true
   bin:
-    drizzle-kit: bin.cjs
-  checksum: 10c0/cc7187d7f1def963a6f0515c2e42137cf6030779b0149a20c9b24981aa100632d96ed902ea2731039e403ff1655b9f30485f5d4cc8a1be23b523d7e79f50bb2c
+    drizzle-kit: bin.js
+  checksum: 10c0/c87ccf092d98ce5da62b2c287477899dfc8a602b186f0a8d5e29a1df5afdf99ad9a29c1209d2f4e80efb3e13240586643f8878ac5386bfa2175eb3cd1acb2145
   languageName: node
   linkType: hard
 
-"drizzle-orm@npm:1.0.0-rc.5":
-  version: 1.0.0-rc.5
-  resolution: "drizzle-orm@npm:1.0.0-rc.5"
+"drizzle-orm@npm:1.0.0-rc.6":
+  version: 1.0.0-rc.6
+  resolution: "drizzle-orm@npm:1.0.0-rc.6"
   peerDependencies:
     "@aws-sdk/client-rds-data": ">=3"
     "@aws/aurora-dsql-node-postgres-connector": ">=0.1.9"
     "@aws/aurora-dsql-postgresjs-connector": ">=0.3.0"
     "@cloudflare/workers-types": ">=4"
-    "@drizzle-team/minipg": ">=0.4.2"
     "@effect/sql-d1": ">=4.0.0"
     "@effect/sql-libsql": ">=4.0.0"
     "@effect/sql-mysql2": ">=4.0.0"
@@ -5552,10 +5554,9 @@ __metadata:
     "@tursodatabase/serverless": ">=1.4.0"
     "@tursodatabase/sync": ">=0.7.1"
     "@types/better-sqlite3": "*"
-    "@types/mssql": ^9.1.4
+    "@types/mssql": ">=9.1.11"
     "@types/pg": "*"
     "@types/sql.js": "*"
-    "@upstash/redis": ">=1.34.7"
     "@vercel/postgres": ">=0.8.0"
     "@xata.io/client": "*"
     arktype: ">=2.0.0"
@@ -5563,7 +5564,7 @@ __metadata:
     bun-types: "*"
     effect: ">=4.0.0"
     expo-sqlite: ">=14.0.0"
-    mssql: ^11.0.1
+    mssql: ">=11.0.1"
     mysql2: ">=2"
     pg: ">=8"
     postgres: ">=3"
@@ -5580,8 +5581,6 @@ __metadata:
     "@aws/aurora-dsql-postgresjs-connector":
       optional: true
     "@cloudflare/workers-types":
-      optional: true
-    "@drizzle-team/minipg":
       optional: true
     "@effect/sql-d1":
       optional: true
@@ -5639,8 +5638,6 @@ __metadata:
       optional: true
     "@types/sql.js":
       optional: true
-    "@upstash/redis":
-      optional: true
     "@vercel/postgres":
       optional: true
     "@xata.io/client":
@@ -5673,7 +5670,7 @@ __metadata:
       optional: true
     zod:
       optional: true
-  checksum: 10c0/2b1694cad67b2b6c3f0f265581b04e2ee750984003a5b71c01e1ea47a3c74a13a336945667c956acce95ff0ff6347cf948dd152732c0ce234346d9d7ca914f3d
+  checksum: 10c0/52b9d983137cc543fd07966536d6afa0349bbbbaa12152c25577ddeda8d46da4d5e24e6bddc884bfc1d1755f8181611fd24ab4e9c3a89d86e87006034d5eadf8
   languageName: node
   linkType: hard
 
@@ -9469,7 +9466,7 @@ __metadata:
   resolution: "relations@workspace:framework/apps/examples/relations"
   dependencies:
     alepha: "npm:^0.37.0"
-    drizzle-orm: "npm:1.0.0-rc.5"
+    drizzle-orm: "npm:1.0.0-rc.6"
     miniflare: "npm:5.20261103.0-beta"
   languageName: unknown
   linkType: soft

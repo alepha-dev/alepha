@@ -1,6 +1,6 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "8a17cca0-819c-4e48-b464-752046d2051f",
   "prevIds": ["3b24fbb6-0cee-4c79-86dd-1ef3110150b8"],
@@ -68,7 +68,6 @@
         "where": "(((\"deleted_at\" is null)) and ((\"held_at\" is not null)) and ((\"held_until\" is not null)))",
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     }

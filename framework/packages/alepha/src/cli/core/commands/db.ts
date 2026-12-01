@@ -129,6 +129,7 @@ export class DbCommand {
             continue;
           }
 
+          await this.upgradeSnapshots(rootDir, dialect, migrationDir);
           let lastSnapshot = await this.resolveLastSnapshot(migrationDir);
           // drizzle-kit writes a later Postgres snapshot as a diff of the one
           // before: the state is rebuilt from the whole folder (#Q3509).
@@ -926,6 +927,13 @@ export class DbCommand {
 
       const migrationsDir = this.fs.join(rootDir, "migrations", providerName);
       const isGenerate = options.command === "generate";
+      if (isGenerate) {
+        await this.upgradeSnapshots(
+          rootDir,
+          dialect as "postgresql" | "sqlite",
+          migrationsDir,
+        );
+      }
 
       // Snapshot the directory so the destructive-migration guard below only
       // inspects files THIS run created, not the whole applied history.
@@ -1005,7 +1013,8 @@ export class DbCommand {
    * It takes both mechanisms, because drizzle-kit reaches for the package
    * down two different paths:
    *
-   * - `NODE_PATH` covers the CJS `require` in `bin.cjs`.
+   * - `NODE_PATH` covers the CJS `require` its ESM bundle still makes
+   *   through `createRequire`.
    * - the resolve hook covers `await import(...)`, which the ESM resolver
    *   handles and which ignores `NODE_PATH` entirely.
    *
@@ -1634,6 +1643,67 @@ if (typeof registerHooks === "function") {
     this.log.info("  alepha db baseline create");
     this.log.info("  alepha infra db baseline mark --env <env> --reset");
     this.log.info("");
+  }
+
+  /**
+   * The Postgres snapshot format drizzle-kit writes and reads.
+   */
+  protected readonly postgresSnapshotVersion = 10;
+
+  /**
+   * Bring a Postgres migrations folder to drizzle-kit's current snapshot
+   * format before reading it.
+   *
+   * drizzle-kit refuses to `reconstruct` or `generate` over a folder holding
+   * an older format, and asks for `drizzle-kit up`, a command the project
+   * never installed (it ships inside alepha). rc.6 moved Postgres from format
+   * 9 to 10 (#Q4679), so every committed folder needs it once. The payload's
+   * own `up` takes full states only, while later Postgres snapshots are
+   * diffs, so the folder is upgraded by drizzle-kit's `up` command, which
+   * rewrites the `snapshot.json` files in place and leaves the SQL alone.
+   */
+  protected async upgradeSnapshots(
+    rootDir: string,
+    dialect: "postgresql" | "sqlite",
+    migrationDir: string,
+  ): Promise<void> {
+    if (dialect !== "postgresql") {
+      return;
+    }
+    let stale = 0;
+    for (const entry of await this.fs.ls(migrationDir).catch(() => [])) {
+      const name = entry.split("/").pop() as string;
+      const path = this.fs.join(migrationDir, name, "snapshot.json");
+      if (!(await this.fs.exists(path))) continue;
+      const { version } = JSON.parse(await this.fs.readTextFile(path));
+      if (Number(version) < this.postgresSnapshotVersion) stale++;
+    }
+    if (stale === 0) {
+      return;
+    }
+
+    const drizzleKit = this.utils.resolveBin("drizzle-kit");
+    const drizzleOrm = await this.prepareDrizzleOrmResolution(rootDir);
+    await this.execDrizzleKit(
+      `node "${drizzleKit}" up --dialect postgresql --out "${migrationDir}"`,
+      "up",
+      "postgres",
+      {
+        global: true,
+        env: {
+          NODE_PATH: drizzleOrm.nodePath,
+          NODE_OPTIONS: [
+            process.env.NODE_OPTIONS,
+            `--import "${drizzleOrm.hookUrl}"`,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        },
+      },
+    );
+    this.log.warn(
+      `Upgraded ${stale} snapshot(s) in '${migrationDir}' to drizzle-kit's format ${this.postgresSnapshotVersion}. The SQL is unchanged: commit the snapshot.json files.`,
+    );
   }
 
   /**

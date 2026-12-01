@@ -428,15 +428,15 @@ class AlephaPackageBuilderCli {
         });
       }
 
-      // drizzle-kit is a devDependency: its package is 105 MB, 18 copies of
-      // one ~5 MB bundle (9 entry points, CJS and ESM, every dialect), and
-      // alepha runs three of them (#Q3088). Those ship in `dist/vendor`, with
-      // a `vendor.json` naming the bin, so the CLI finds it the way it finds
-      // any embedded package. Not a `package.json`: Yarn's `packages/**/*`
-      // workspace glob would adopt it as a workspace named `drizzle-kit`.
-      // Each file is self-contained: it requires
-      // `drizzle-orm`, which alepha depends on, Node builtins, and database
-      // drivers only when a config names one.
+      // drizzle-kit is a devDependency (#Q3088): it ships in `dist/vendor`,
+      // with a `vendor.json` naming the bin, so the CLI finds it the way it
+      // finds any embedded package. Not a `package.json`: Yarn's
+      // `packages/**/*` workspace glob would adopt it as a workspace named
+      // `drizzle-kit`. Since rc.6 it is ESM only, its entries importing
+      // shared `chunks/` (#Q4679): every `.js` file is copied with its
+      // layout, about 7 MB, and alepha's `"type": "module"` loads them as the
+      // ESM they are. They import `drizzle-orm`, which alepha depends on,
+      // Node builtins, and database drivers only when a config names one.
       if (packageName === "alepha") {
         await run("vendored drizzle-kit", async () => {
           const require = createRequire(join(root, "package.json"));
@@ -451,14 +451,17 @@ class AlephaPackageBuilderCli {
           );
           const dest = this.fs.join(root, this.dist, "vendor/drizzle-kit");
           await this.fs.mkdir(dest, { recursive: true });
-          // The payloads are CommonJS named `.js`, which alepha's
-          // `"type": "module"` would load as ESM: they ship as `.cjs`.
-          for (const [file, as] of [
-            ["bin.cjs", "bin.cjs"],
-            ["payload-postgres.js", "payload-postgres.cjs"],
-            ["payload-sqlite.js", "payload-sqlite.cjs"],
-          ]) {
-            await this.fs.cp(join(source, file), join(dest, as));
+          const files = (await readdir(source, { recursive: true })).filter(
+            (file) => file.endsWith(".js") && !file.startsWith("node_modules"),
+          );
+          for (const file of files) {
+            await this.fs.mkdir(dirname(join(dest, file)), { recursive: true });
+            await this.fs.cp(join(source, file), join(dest, file));
+          }
+          const bin =
+            typeof kit.bin === "string" ? kit.bin : kit.bin?.["drizzle-kit"];
+          if (!bin || !files.includes(bin.replace(/^\.\//, ""))) {
+            throw new AlephaError(`drizzle-kit's bin '${bin}' was not copied`);
           }
           await this.fs.writeFile(
             join(dest, "vendor.json"),
@@ -468,7 +471,7 @@ class AlephaPackageBuilderCli {
                 version: kit.version,
                 license: kit.license,
                 homepage: kit.homepage,
-                bin: { "drizzle-kit": "./bin.cjs" },
+                bin: { "drizzle-kit": bin },
               },
               null,
               2,
