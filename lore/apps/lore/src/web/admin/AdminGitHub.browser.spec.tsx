@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -39,6 +40,7 @@ const STORED = {
  */
 class GitHubLinkProvider extends LinkProvider {
   public static status: Record<string, unknown> = { configured: false };
+  public static deliveries: Array<Record<string, unknown>> = [];
   public calls: Array<{ name: string; request: unknown }> = [];
 
   override client(): any {
@@ -49,6 +51,9 @@ class GitHubLinkProvider extends LinkProvider {
           Object.assign(
             async (request?: unknown) => {
               this.calls.push({ name, request });
+              if (name === "listGitHubDeliveries") {
+                return { items: GitHubLinkProvider.deliveries };
+              }
               if (name === "completeGitHubAppManifest") {
                 GitHubLinkProvider.status = STORED;
                 return STORED;
@@ -80,6 +85,7 @@ describe("AdminGitHub", () => {
   afterEach(async () => {
     await alepha?.stop();
     alepha = undefined;
+    GitHubLinkProvider.deliveries = [];
     window.history.replaceState({}, "", "/");
   });
 
@@ -218,5 +224,38 @@ describe("AdminGitHub", () => {
       body: { code: "abc123", state: "s.sig" },
     });
     expect(window.location.search).toBe("");
+  });
+
+  it("lists the deliveries in a table, with the last error on the outcome (#Q4661)", async ({
+    expect,
+  }) => {
+    GitHubLinkProvider.status = STORED;
+    GitHubLinkProvider.deliveries = Array.from({ length: 50 }, (_, i) => ({
+      id: `d${i}`,
+      deliveryId: `guid-${i}`,
+      event: "pull_request",
+      action: i === 0 ? "opened" : null,
+      repository: "acme/crm",
+      status: i === 0 ? "failed" : "handled",
+      attempts: i === 0 ? 3 : 1,
+      lastError: i === 0 ? "DB_TIMEOUT" : null,
+      receivedAt: "2026-11-28T10:00:00.000Z",
+    }));
+    await show();
+
+    const table = await waitFor(() =>
+      within(screen.getByTestId("admin-github-deliveries")).getByRole("table"),
+    );
+    // Every one of the 50, on one page: the table scrolls, nothing pages.
+    await waitFor(() =>
+      expect(within(table).getAllByText("acme/crm")).toHaveLength(50),
+    );
+    expect(within(table).getByText("pull_request.opened")).toBeTruthy();
+    expect(
+      within(table)
+        .getByText("failed")
+        .closest("[title]")
+        ?.getAttribute("title"),
+    ).toBe("DB_TIMEOUT");
   });
 });
