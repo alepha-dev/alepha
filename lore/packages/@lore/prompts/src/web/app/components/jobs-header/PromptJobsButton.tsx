@@ -18,7 +18,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { ArrowUpRight, Bot } from "lucide-react";
+import { ArrowUpRight, Bot, Coffee } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
@@ -268,18 +268,27 @@ const PromptJobsButton = () => {
           </span>
         </div>
         {/* With nothing listed, a line between the header and the link
-            rather than their two borders against each other (#Q4570).
-            Text alone: the companion is drawn for 120 px and up, too big
-            for a 24rem popover (#F1559). */}
+            rather than their two borders against each other (#Q4570),
+            drawn like the dashboard's empty Running jobs tile: its small
+            muted Coffee icon centred above the line (#Q4660). A 20 px
+            lucide icon, not the companion, which is drawn for 120 px and
+            up and is too big for a 24rem popover (#F1559). */}
         {listed.length === 0 && (
-          <p
-            className="text-muted-foreground px-3 py-6 text-center text-xs text-balance"
+          <div
+            className="text-muted-foreground flex flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-[12.5px] text-balance"
             data-testid="jobs-header-empty"
           >
-            {tr("jobs.header.empty", {
-              args: [String(PromptJobsButton.RECENT_MS / 60_000)],
-            })}
-          </p>
+            <Coffee
+              className="text-muted-foreground/60 size-5"
+              aria-hidden
+              data-testid="jobs-header-empty-icon"
+            />
+            <span>
+              {tr("jobs.header.empty", {
+                args: [String(PromptJobsButton.RECENT_MS / 60_000)],
+              })}
+            </span>
+          </div>
         )}
         {listed.length > 0 && (
           <ul className="max-h-[28rem] overflow-y-auto">
