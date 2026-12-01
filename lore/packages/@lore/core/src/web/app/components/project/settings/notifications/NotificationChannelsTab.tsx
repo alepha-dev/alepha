@@ -195,103 +195,102 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
       className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6"
       data-testid={props.testId ?? "notification-channels"}
     >
-      {items !== undefined && (
-        <DataTable<ProjectChannelResource, typeof fields>
-          key={project.id}
-          className="min-h-0 flex-1"
-          flat
-          persistenceKey={`lore.notification-channels.${project.id}`}
-          data={items}
-          pagination={false}
-          rowKey={(channel) => channel.id}
-          filters={{ fields }}
-          filter={(channel, values) => {
-            const search = values.search?.trim().toLowerCase();
-            if (
-              search &&
-              ![channel.name, channel.url ?? "", kindLabel(channel.kind)]
-                .join(" ")
-                .toLowerCase()
-                .includes(search)
-            )
-              return false;
-            if (values.kind?.length && !values.kind.includes(channel.kind))
-              return false;
-            return true;
-          }}
-          actions={
-            canManage
-              ? [
-                  {
-                    icon: Plus,
-                    label: tr("notifications.channels.add"),
-                    primary: true,
-                    disabled: busy,
-                    onClick: () => setEditing(null),
-                  },
-                ]
-              : []
-          }
-          rowActions={rowActions}
-          emptyState={{ title: tr("notifications.channels.empty") }}
-          noMatchState={{ title: tr("notifications.channels.emptyFilter") }}
-          columns={{
-            name: {
-              label: tr("notifications.channels.name"),
-              sortable: true,
-              cell: (channel) => (
-                <span
-                  className="flex min-w-0 items-center gap-2"
-                  data-testid={`notification-channel-${channel.builtIn ? channel.id : channel.name}`}
-                >
-                  {icon(channel)}
-                  <span className="truncate font-medium">{channel.name}</span>
+      <DataTable<ProjectChannelResource, typeof fields>
+        key={project.id}
+        className="min-h-0 flex-1"
+        flat
+        persistenceKey={`lore.notification-channels.${project.id}`}
+        data={items ?? []}
+        loading={items === undefined}
+        pagination={false}
+        rowKey={(channel) => channel.id}
+        filters={{ fields }}
+        filter={(channel, values) => {
+          const search = values.search?.trim().toLowerCase();
+          if (
+            search &&
+            ![channel.name, channel.url ?? "", kindLabel(channel.kind)]
+              .join(" ")
+              .toLowerCase()
+              .includes(search)
+          )
+            return false;
+          if (values.kind?.length && !values.kind.includes(channel.kind))
+            return false;
+          return true;
+        }}
+        actions={
+          canManage
+            ? [
+                {
+                  icon: Plus,
+                  label: tr("notifications.channels.add"),
+                  primary: true,
+                  disabled: busy,
+                  onClick: () => setEditing(null),
+                },
+              ]
+            : []
+        }
+        rowActions={rowActions}
+        emptyState={{ title: tr("notifications.channels.empty") }}
+        noMatchState={{ title: tr("notifications.channels.emptyFilter") }}
+        columns={{
+          name: {
+            label: tr("notifications.channels.name"),
+            sortable: true,
+            cell: (channel) => (
+              <span
+                className="flex min-w-0 items-center gap-2"
+                data-testid={`notification-channel-${channel.builtIn ? channel.id : channel.name}`}
+              >
+                {icon(channel)}
+                <span className="truncate font-medium">{channel.name}</span>
+              </span>
+            ),
+          },
+          kind: {
+            label: tr("notifications.channels.kind"),
+            sortable: true,
+            sortValue: (channel) => kindLabel(channel.kind),
+            cell: (channel) => (
+              <Badge variant="outline">{kindLabel(channel.kind)}</Badge>
+            ),
+          },
+          status: {
+            label: tr("notifications.table.status"),
+            cell: (channel) =>
+              channel.builtIn ? (
+                <span className="text-muted-foreground text-sm">
+                  {tr("notifications.channels.builtIn")}
                 </span>
+              ) : channel.status === "disabled" ? (
+                <Badge variant="destructive">
+                  <BellOff className="size-3" />
+                  {channel.disabledReason === "room_archived"
+                    ? tr("notifications.channels.roomArchived")
+                    : tr("notifications.channels.switchedOff")}
+                </Badge>
+              ) : (
+                // A tag, as on the subscriptions table (#Q4188).
+                <Badge variant="outline">
+                  <BellRing className="size-3" />
+                  {tr("notifications.status.active")}
+                </Badge>
               ),
-            },
-            kind: {
-              label: tr("notifications.channels.kind"),
-              sortable: true,
-              sortValue: (channel) => kindLabel(channel.kind),
-              cell: (channel) => (
-                <Badge variant="outline">{kindLabel(channel.kind)}</Badge>
-              ),
-            },
-            status: {
-              label: tr("notifications.table.status"),
-              cell: (channel) =>
-                channel.builtIn ? (
-                  <span className="text-muted-foreground text-sm">
-                    {tr("notifications.channels.builtIn")}
-                  </span>
-                ) : channel.status === "disabled" ? (
-                  <Badge variant="destructive">
-                    <BellOff className="size-3" />
-                    {channel.disabledReason === "room_archived"
-                      ? tr("notifications.channels.roomArchived")
-                      : tr("notifications.channels.switchedOff")}
-                  </Badge>
-                ) : (
-                  // A tag, as on the subscriptions table (#Q4188).
-                  <Badge variant="outline">
-                    <BellRing className="size-3" />
-                    {tr("notifications.status.active")}
-                  </Badge>
-                ),
-            },
-            url: {
-              label: tr("notifications.channels.url"),
-              // A chat room channel's room in place of a URL (#Q4052).
-              cell: (channel) =>
-                channel.url || channel.roomName ? (
-                  <span className="text-muted-foreground block max-w-80 truncate text-sm">
-                    {channel.url ?? `# ${channel.roomName}`}
-                  </span>
-                ) : null,
-            },
-          }}
-        />
-      )}
+          },
+          url: {
+            label: tr("notifications.channels.url"),
+            // A chat room channel's room in place of a URL (#Q4052).
+            cell: (channel) =>
+              channel.url || channel.roomName ? (
+                <span className="text-muted-foreground block max-w-80 truncate text-sm">
+                  {channel.url ?? `# ${channel.roomName}`}
+                </span>
+              ) : null,
+          },
+        }}
+      />
       <NotificationChannelDialog
         open={editing !== undefined}
         onOpenChange={(open) => {
