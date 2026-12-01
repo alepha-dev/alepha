@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "a38ebd11-77c6-4286-8e55-f9042e1cd424",
-  "prevIds": ["aafa16f8-140f-4170-b332-b16b7145f586"],
+  "prevIds": [
+    "aafa16f8-140f-4170-b332-b16b7145f586"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "prompt_queue"],
+      "statementTarget": [
+        "table",
+        "public",
+        "prompt_queue"
+      ],
       "writes": [
         "s|tbl|public.prompt_queue",
         "n|tbl|public.prompt_queue",
@@ -16,47 +22,81 @@
         "n|type|public.prompt_queue",
         "n|rel|public.prompt_queue_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "prompts", "concurrency"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompts",
+        "concurrency"
+      ],
       "writes": [
         "s|col|public.prompts.concurrency",
         "n|col|public.prompts.concurrency",
         "e|col|public.prompts.concurrency"
       ],
-      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "prompts", "settle_seconds"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompts",
+        "settle_seconds"
+      ],
       "writes": [
         "s|col|public.prompts.settle_seconds",
         "n|col|public.prompts.settle_seconds",
         "e|col|public.prompts.settle_seconds"
       ],
-      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "prompts", "pending"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompts",
+        "pending"
+      ],
       "writes": [
         "s|col|public.prompts.pending",
         "n|col|public.prompts.pending",
         "e|col|public.prompts.pending"
       ],
-      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "prompts", "pending_job_id"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompts",
+        "pending_job_id"
+      ],
       "writes": [
         "s|col|public.prompts.pending_job_id",
         "n|col|public.prompts.pending_job_id",
         "e|col|public.prompts.pending_job_id"
       ],
-      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -82,7 +122,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "prompt_queue"],
+      "statementTarget": [
+        "table",
+        "public",
+        "prompt_queue"
+      ],
       "writes": [
         "s|fk|public.prompt_queue.prompt_queue_project_id_projects_id_fkey",
         "n|fk|public.prompt_queue.prompt_queue_project_id_projects_id_fkey",
@@ -101,7 +145,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "prompt_queue"],
+      "statementTarget": [
+        "table",
+        "public",
+        "prompt_queue"
+      ],
       "writes": [
         "s|fk|public.prompt_queue.prompt_queue_user_id_users_id_fkey",
         "n|fk|public.prompt_queue.prompt_queue_user_id_users_id_fkey",
@@ -371,7 +419,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -382,10 +429,14 @@
         "table": "prompt_queue",
         "name": "prompt_queue_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -398,10 +449,14 @@
         "table": "prompt_queue",
         "name": "prompt_queue_user_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["user_id"],
+        "columns": [
+          "user_id"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -413,7 +468,9 @@
         "schema": "public",
         "table": "prompt_queue",
         "name": "prompt_queue_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

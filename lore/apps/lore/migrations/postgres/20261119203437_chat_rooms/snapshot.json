@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "6cea6d2b-e597-4a20-8b58-d521e513dd18",
-  "prevIds": ["592fe6b8-a5bf-405f-99d2-5b6f4248b5aa"],
+  "prevIds": [
+    "592fe6b8-a5bf-405f-99d2-5b6f4248b5aa"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "chat_room_members"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_room_members"
+      ],
       "writes": [
         "s|tbl|public.chat_room_members",
         "n|tbl|public.chat_room_members",
@@ -16,11 +22,17 @@
         "n|type|public.chat_room_members",
         "n|rel|public.chat_room_members_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "chat_rooms"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_rooms"
+      ],
       "writes": [
         "s|tbl|public.chat_rooms",
         "n|tbl|public.chat_rooms",
@@ -29,7 +41,9 @@
         "n|type|public.chat_rooms",
         "n|rel|public.chat_rooms_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -95,7 +109,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_room_members"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_room_members"
+      ],
       "writes": [
         "s|fk|public.chat_room_members.chat_room_members_room_id_chat_rooms_id_fkey",
         "n|fk|public.chat_room_members.chat_room_members_room_id_chat_rooms_id_fkey",
@@ -114,7 +132,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_room_members"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_room_members"
+      ],
       "writes": [
         "s|fk|public.chat_room_members.chat_room_members_user_id_users_id_fkey",
         "n|fk|public.chat_room_members.chat_room_members_user_id_users_id_fkey",
@@ -133,7 +155,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_rooms"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_rooms"
+      ],
       "writes": [
         "s|fk|public.chat_rooms.chat_rooms_project_id_projects_id_fkey",
         "n|fk|public.chat_rooms.chat_rooms_project_id_projects_id_fkey",
@@ -152,7 +178,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_rooms"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_rooms"
+      ],
       "writes": [
         "s|fk|public.chat_rooms.chat_rooms_created_by_users_id_fkey",
         "n|fk|public.chat_rooms.chat_rooms_created_by_users_id_fkey",
@@ -440,7 +470,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -464,7 +493,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -495,7 +523,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -506,10 +533,14 @@
         "table": "chat_room_members",
         "name": "chat_room_members_room_id_chat_rooms_id_fkey",
         "nameExplicit": false,
-        "columns": ["room_id"],
+        "columns": [
+          "room_id"
+        ],
         "schemaTo": "public",
         "tableTo": "chat_rooms",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -522,10 +553,14 @@
         "table": "chat_room_members",
         "name": "chat_room_members_user_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["user_id"],
+        "columns": [
+          "user_id"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -538,10 +573,14 @@
         "table": "chat_rooms",
         "name": "chat_rooms_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -554,10 +593,14 @@
         "table": "chat_rooms",
         "name": "chat_rooms_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["created_by"],
+        "columns": [
+          "created_by"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -569,7 +612,9 @@
         "schema": "public",
         "table": "chat_room_members",
         "name": "chat_room_members_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -580,7 +625,9 @@
         "schema": "public",
         "table": "chat_rooms",
         "name": "chat_rooms_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

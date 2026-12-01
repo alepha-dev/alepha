@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "4b34dcb2-3aa6-4e97-b6be-4dd29c6ee597",
-  "prevIds": ["6a8fcf55-9175-4cc8-9471-66a16bea139f"],
+  "prevIds": [
+    "6a8fcf55-9175-4cc8-9471-66a16bea139f"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "project_error_events"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_error_events"
+      ],
       "writes": [
         "s|tbl|public.project_error_events",
         "n|tbl|public.project_error_events",
@@ -16,7 +22,9 @@
         "n|type|public.project_error_events",
         "n|rel|public.project_error_events_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -41,7 +49,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "project_error_events"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_error_events"
+      ],
       "writes": [
         "s|fk|public.project_error_events.project_error_events_project_error_id_project_errors_id_fkey",
         "n|fk|public.project_error_events.project_error_events_project_error_id_project_errors_id_fkey",
@@ -60,7 +72,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "project_error_events"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_error_events"
+      ],
       "writes": [
         "s|fk|public.project_error_events.project_error_events_actor_id_users_id_fkey",
         "n|fk|public.project_error_events.project_error_events_actor_id_users_id_fkey",
@@ -220,7 +236,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -231,10 +246,14 @@
         "table": "project_error_events",
         "name": "project_error_events_project_error_id_project_errors_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_error_id"],
+        "columns": [
+          "project_error_id"
+        ],
         "schemaTo": "public",
         "tableTo": "project_errors",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -247,10 +266,14 @@
         "table": "project_error_events",
         "name": "project_error_events_actor_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["actor_id"],
+        "columns": [
+          "actor_id"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -262,7 +285,9 @@
         "schema": "public",
         "table": "project_error_events",
         "name": "project_error_events_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

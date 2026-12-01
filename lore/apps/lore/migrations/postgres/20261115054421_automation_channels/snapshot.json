@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "22aaae3f-268e-441d-b661-cc0b27af6d7c",
-  "prevIds": ["469ec70e-76d0-4048-8d05-95b7b86f543e"],
+  "prevIds": [
+    "469ec70e-76d0-4048-8d05-95b7b86f543e"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "automation_channels"],
+      "statementTarget": [
+        "table",
+        "public",
+        "automation_channels"
+      ],
       "writes": [
         "s|tbl|public.automation_channels",
         "n|tbl|public.automation_channels",
@@ -16,7 +22,9 @@
         "n|type|public.automation_channels",
         "n|rel|public.automation_channels_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -41,7 +49,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "automation_channels"],
+      "statementTarget": [
+        "table",
+        "public",
+        "automation_channels"
+      ],
       "writes": [
         "s|fk|public.automation_channels.automation_channels_project_id_projects_id_fkey",
         "n|fk|public.automation_channels.automation_channels_project_id_projects_id_fkey",
@@ -60,7 +72,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "automation_channels"],
+      "statementTarget": [
+        "table",
+        "public",
+        "automation_channels"
+      ],
       "writes": [
         "s|fk|public.automation_channels.automation_channels_created_by_users_id_fkey",
         "n|fk|public.automation_channels.automation_channels_created_by_users_id_fkey",
@@ -259,7 +275,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -270,10 +285,14 @@
         "table": "automation_channels",
         "name": "automation_channels_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -286,10 +305,14 @@
         "table": "automation_channels",
         "name": "automation_channels_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["created_by"],
+        "columns": [
+          "created_by"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -301,7 +324,9 @@
         "schema": "public",
         "table": "automation_channels",
         "name": "automation_channels_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

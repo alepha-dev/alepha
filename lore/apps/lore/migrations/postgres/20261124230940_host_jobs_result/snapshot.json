@@ -1,19 +1,29 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "8caca2c8-972b-4c44-a2da-61812aedd060",
-  "prevIds": ["6685d9ab-8d30-47b7-97ca-b09f89a6d56c"],
+  "prevIds": [
+    "6685d9ab-8d30-47b7-97ca-b09f89a6d56c"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "hosts", "jobs_result"],
+      "statementTarget": [
+        "column",
+        "public",
+        "hosts",
+        "jobs_result"
+      ],
       "writes": [
         "s|col|public.hosts.jobs_result",
         "n|col|public.hosts.jobs_result",
         "e|col|public.hosts.jobs_result"
       ],
-      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.hosts",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

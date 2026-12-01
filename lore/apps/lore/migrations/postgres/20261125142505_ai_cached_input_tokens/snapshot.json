@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "8f20d6e4-abf0-4218-9a6e-1cd860a3ce5a",
-  "prevIds": ["492f88c8-0629-4c5b-a985-cec2240de2fb"],
+  "prevIds": [
+    "492f88c8-0629-4c5b-a985-cec2240de2fb"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
@@ -18,7 +20,10 @@
         "n|col|public.ai_messages.cached_input_tokens",
         "e|col|public.ai_messages.cached_input_tokens"
       ],
-      "reads": ["n|tbl|public.ai_messages", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.ai_messages",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

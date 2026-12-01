@@ -1,29 +1,47 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "fba95ed9-9215-4f1b-bcd7-312d9c4c75c9",
-  "prevIds": ["f35cea27-acae-4801-ad44-211293134777"],
+  "prevIds": [
+    "f35cea27-acae-4801-ad44-211293134777"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "chat_rooms", "personal_of"],
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_rooms",
+        "personal_of"
+      ],
       "writes": [
         "s|col|public.chat_rooms.personal_of",
         "n|col|public.chat_rooms.personal_of",
         "e|col|public.chat_rooms.personal_of"
       ],
-      "reads": ["n|tbl|public.chat_rooms", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_rooms",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "chat_rooms", "agent"],
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_rooms",
+        "agent"
+      ],
       "writes": [
         "s|col|public.chat_rooms.agent",
         "n|col|public.chat_rooms.agent",
         "e|col|public.chat_rooms.agent"
       ],
-      "reads": ["n|tbl|public.chat_rooms", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_rooms",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -48,7 +66,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_rooms"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_rooms"
+      ],
       "writes": [
         "s|fk|public.chat_rooms.chat_rooms_personal_of_users_id_fkey",
         "n|fk|public.chat_rooms.chat_rooms_personal_of_users_id_fkey",
@@ -126,7 +148,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -137,10 +158,14 @@
         "table": "chat_rooms",
         "name": "chat_rooms_personal_of_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["personal_of"],
+        "columns": [
+          "personal_of"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"

@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "e4a7e89f-c614-43ef-991c-764bf93b6f1a",
-  "prevIds": ["f6b1c298-bea9-4cd2-b8ee-e147a83d58d0"],
+  "prevIds": [
+    "f6b1c298-bea9-4cd2-b8ee-e147a83d58d0"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "chat_agent_budgets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_agent_budgets"
+      ],
       "writes": [
         "s|tbl|public.chat_agent_budgets",
         "n|tbl|public.chat_agent_budgets",
@@ -16,11 +22,17 @@
         "n|type|public.chat_agent_budgets",
         "n|rel|public.chat_agent_budgets_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "chat_agent_charges"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_agent_charges"
+      ],
       "writes": [
         "s|tbl|public.chat_agent_charges",
         "n|tbl|public.chat_agent_charges",
@@ -29,7 +41,9 @@
         "n|type|public.chat_agent_charges",
         "n|rel|public.chat_agent_charges_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -95,7 +109,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_agent_budgets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_agent_budgets"
+      ],
       "writes": [
         "s|fk|public.chat_agent_budgets.chat_agent_budgets_project_id_projects_id_fkey",
         "n|fk|public.chat_agent_budgets.chat_agent_budgets_project_id_projects_id_fkey",
@@ -114,7 +132,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_agent_budgets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_agent_budgets"
+      ],
       "writes": [
         "s|fk|public.chat_agent_budgets.chat_agent_budgets_updated_by_users_id_fkey",
         "n|fk|public.chat_agent_budgets.chat_agent_budgets_updated_by_users_id_fkey",
@@ -133,7 +155,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_agent_charges"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_agent_charges"
+      ],
       "writes": [
         "s|fk|public.chat_agent_charges.chat_agent_charges_project_id_projects_id_fkey",
         "n|fk|public.chat_agent_charges.chat_agent_charges_project_id_projects_id_fkey",
@@ -366,7 +392,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -397,7 +422,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -428,7 +452,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -439,10 +462,14 @@
         "table": "chat_agent_budgets",
         "name": "chat_agent_budgets_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -455,10 +482,14 @@
         "table": "chat_agent_budgets",
         "name": "chat_agent_budgets_updated_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["updated_by"],
+        "columns": [
+          "updated_by"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -471,10 +502,14 @@
         "table": "chat_agent_charges",
         "name": "chat_agent_charges_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -486,7 +521,9 @@
         "schema": "public",
         "table": "chat_agent_budgets",
         "name": "chat_agent_budgets_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -497,7 +534,9 @@
         "schema": "public",
         "table": "chat_agent_charges",
         "name": "chat_agent_charges_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

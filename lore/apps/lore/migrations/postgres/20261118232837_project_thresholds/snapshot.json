@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "9d23c238-9ab9-44d2-b5e7-169ed20bb392",
-  "prevIds": ["08ecdc94-1c6f-42c5-929d-6d7b8696ea82"],
+  "prevIds": [
+    "08ecdc94-1c6f-42c5-929d-6d7b8696ea82"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "project_thresholds"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_thresholds"
+      ],
       "writes": [
         "s|tbl|public.project_thresholds",
         "n|tbl|public.project_thresholds",
@@ -16,7 +22,9 @@
         "n|type|public.project_thresholds",
         "n|rel|public.project_thresholds_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -40,7 +48,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "project_thresholds"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_thresholds"
+      ],
       "writes": [
         "s|fk|public.project_thresholds.project_thresholds_project_id_projects_id_fkey",
         "n|fk|public.project_thresholds.project_thresholds_project_id_projects_id_fkey",
@@ -184,7 +196,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -195,10 +206,14 @@
         "table": "project_thresholds",
         "name": "project_thresholds_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -210,7 +225,9 @@
         "schema": "public",
         "table": "project_thresholds",
         "name": "project_thresholds_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

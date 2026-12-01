@@ -1,29 +1,47 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "3c53c4da-8b4a-4e86-81ec-0bd99318781a",
-  "prevIds": ["1b3d985f-aabf-4c90-be7f-95b62770e5dd"],
+  "prevIds": [
+    "1b3d985f-aabf-4c90-be7f-95b62770e5dd"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "job_executions", "result"],
+      "statementTarget": [
+        "column",
+        "public",
+        "job_executions",
+        "result"
+      ],
       "writes": [
         "s|col|public.job_executions.result",
         "n|col|public.job_executions.result",
         "e|col|public.job_executions.result"
       ],
-      "reads": ["n|tbl|public.job_executions", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.job_executions",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "job_executions", "expires_at"],
+      "statementTarget": [
+        "column",
+        "public",
+        "job_executions",
+        "expires_at"
+      ],
       "writes": [
         "s|col|public.job_executions.expires_at",
         "n|col|public.job_executions.expires_at",
         "e|col|public.job_executions.expires_at"
       ],
-      "reads": ["n|tbl|public.job_executions", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.job_executions",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

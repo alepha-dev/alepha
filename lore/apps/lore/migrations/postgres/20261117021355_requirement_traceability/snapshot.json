@@ -1,19 +1,33 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "26e5215e-2d14-453a-b6b1-6adb95864586",
-  "prevIds": ["47dd8784-ff3f-4f00-9a95-71cf312b03bb"],
+  "prevIds": [
+    "47dd8784-ff3f-4f00-9a95-71cf312b03bb"
+  ],
   "footprints": [
     {
       "statementType": "alter_enum",
-      "statementTarget": ["enum", "public", "project_prompts_kind_enum"],
-      "writes": ["s|enum|public.project_prompts_kind_enum"],
-      "reads": ["n|sch|public"]
+      "statementTarget": [
+        "enum",
+        "public",
+        "project_prompts_kind_enum"
+      ],
+      "writes": [
+        "s|enum|public.project_prompts_kind_enum"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "requirement_technical_epics"],
+      "statementTarget": [
+        "table",
+        "public",
+        "requirement_technical_epics"
+      ],
       "writes": [
         "s|tbl|public.requirement_technical_epics",
         "n|tbl|public.requirement_technical_epics",
@@ -22,7 +36,9 @@
         "n|type|public.requirement_technical_epics",
         "n|rel|public.requirement_technical_epics_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -46,7 +62,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "requirement_technical_epics"],
+      "statementTarget": [
+        "table",
+        "public",
+        "requirement_technical_epics"
+      ],
       "writes": [
         "s|fk|public.requirement_technical_epics.requirement_technical_epics_project_id_projects_id_fkey",
         "n|fk|public.requirement_technical_epics.requirement_technical_epics_project_id_projects_id_fkey",
@@ -65,7 +85,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "requirement_technical_epics"],
+      "statementTarget": [
+        "table",
+        "public",
+        "requirement_technical_epics"
+      ],
       "writes": [
         "s|fk|public.requirement_technical_epics.requirement_technical_epics_epic_id_epics_id_fkey",
         "n|fk|public.requirement_technical_epics.requirement_technical_epics_epic_id_epics_id_fkey",
@@ -186,7 +210,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -197,10 +220,14 @@
         "table": "requirement_technical_epics",
         "name": "requirement_technical_epics_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -213,10 +240,14 @@
         "table": "requirement_technical_epics",
         "name": "requirement_technical_epics_epic_id_epics_id_fkey",
         "nameExplicit": false,
-        "columns": ["epic_id"],
+        "columns": [
+          "epic_id"
+        ],
         "schemaTo": "public",
         "tableTo": "epics",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -228,7 +259,9 @@
         "schema": "public",
         "table": "requirement_technical_epics",
         "name": "requirement_technical_epics_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

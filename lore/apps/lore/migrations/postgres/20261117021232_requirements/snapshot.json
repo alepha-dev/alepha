@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "20d996e1-a939-4927-8718-8583cf3ff418",
-  "prevIds": ["3b015b98-5ab9-4f95-8cab-4185c0811d21"],
+  "prevIds": [
+    "3b015b98-5ab9-4f95-8cab-4185c0811d21"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "requirements"],
+      "statementTarget": [
+        "table",
+        "public",
+        "requirements"
+      ],
       "writes": [
         "s|tbl|public.requirements",
         "n|tbl|public.requirements",
@@ -16,7 +22,9 @@
         "n|type|public.requirements",
         "n|rel|public.requirements_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -41,7 +49,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "requirements"],
+      "statementTarget": [
+        "table",
+        "public",
+        "requirements"
+      ],
       "writes": [
         "s|fk|public.requirements.requirements_project_id_projects_id_fkey",
         "n|fk|public.requirements.requirements_project_id_projects_id_fkey",
@@ -60,7 +72,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "requirements"],
+      "statementTarget": [
+        "table",
+        "public",
+        "requirements"
+      ],
       "writes": [
         "s|fk|public.requirements.requirements_target_release_id_releases_id_fkey",
         "n|fk|public.requirements.requirements_target_release_id_releases_id_fkey",
@@ -380,7 +396,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -391,10 +406,14 @@
         "table": "requirements",
         "name": "requirements_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -407,10 +426,14 @@
         "table": "requirements",
         "name": "requirements_target_release_id_releases_id_fkey",
         "nameExplicit": false,
-        "columns": ["target_release_id"],
+        "columns": [
+          "target_release_id"
+        ],
         "schemaTo": "public",
         "tableTo": "releases",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -422,7 +445,9 @@
         "schema": "public",
         "table": "requirements",
         "name": "requirements_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

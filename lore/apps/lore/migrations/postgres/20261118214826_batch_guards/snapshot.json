@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "5b541120-9dbd-410f-bffe-91385c473e17",
-  "prevIds": ["cee83c8a-ffe0-4523-a3ec-807611233d1e"],
+  "prevIds": [
+    "cee83c8a-ffe0-4523-a3ec-807611233d1e"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "batch_guards"],
+      "statementTarget": [
+        "table",
+        "public",
+        "batch_guards"
+      ],
       "writes": [
         "s|tbl|public.batch_guards",
         "n|tbl|public.batch_guards",
@@ -16,7 +22,9 @@
         "n|type|public.batch_guards",
         "n|rel|public.batch_guards_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [
@@ -67,7 +75,9 @@
         "schema": "public",
         "table": "batch_guards",
         "name": "batch_guards_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

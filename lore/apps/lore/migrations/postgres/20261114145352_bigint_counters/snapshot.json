@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "f16a6af4-815e-4068-8734-92e838a479b1",
-  "prevIds": ["c7ccae59-0bff-462d-9ef9-1cb739225ddd"],
+  "prevIds": [
+    "c7ccae59-0bff-462d-9ef9-1cb739225ddd"
+  ],
   "footprints": [
     {
       "statementType": "alter_column",
@@ -26,7 +28,12 @@
     },
     {
       "statementType": "alter_column",
-      "statementTarget": ["column", "public", "project_errors", "count"],
+      "statementTarget": [
+        "column",
+        "public",
+        "project_errors",
+        "count"
+      ],
       "writes": [
         "s|colprop|public.project_errors.count.type",
         "s|colprop|public.project_errors.count.default"
@@ -40,7 +47,12 @@
     },
     {
       "statementType": "alter_column",
-      "statementTarget": ["column", "public", "sigil_error_groups", "count"],
+      "statementTarget": [
+        "column",
+        "public",
+        "sigil_error_groups",
+        "count"
+      ],
       "writes": [
         "s|colprop|public.sigil_error_groups.count.type",
         "s|colprop|public.sigil_error_groups.count.default"

@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "19041894-1554-4b6f-8f51-a7dc3e97d7cd",
-  "prevIds": ["d2fb5bd6-ef06-477a-99fd-0800bb585a25"],
+  "prevIds": [
+    "d2fb5bd6-ef06-477a-99fd-0800bb585a25"
+  ],
   "footprints": [
     {
       "statementType": "drop_table",
-      "statementTarget": ["table", "public", "project_prompts"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_prompts"
+      ],
       "writes": [
         "s|tbl|public.project_prompts",
         "n|tbl|public.project_prompts",
@@ -15,18 +21,26 @@
         "n|rel|public.project_prompts",
         "n|type|public.project_prompts"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_enum",
-      "statementTarget": ["enum", "public", "project_prompts_kind_enum"],
+      "statementTarget": [
+        "enum",
+        "public",
+        "project_prompts_kind_enum"
+      ],
       "writes": [
         "s|enum|public.project_prompts_kind_enum",
         "n|enum|public.project_prompts_kind_enum",
         "e|enum|public.project_prompts_kind_enum",
         "n|type|public.project_prompts_kind_enum"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

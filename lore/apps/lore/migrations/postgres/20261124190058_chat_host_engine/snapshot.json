@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "b55fd86f-43d2-47f9-864e-de3c57c4d8cb",
-  "prevIds": ["19ce649e-ecd5-4d21-8cef-67068ce31373"],
+  "prevIds": [
+    "19ce649e-ecd5-4d21-8cef-67068ce31373"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "chat_lore_engines"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_lore_engines"
+      ],
       "writes": [
         "s|tbl|public.chat_lore_engines",
         "n|tbl|public.chat_lore_engines",
@@ -16,47 +22,81 @@
         "n|type|public.chat_lore_engines",
         "n|rel|public.chat_lore_engines_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "chat_agents", "engine"],
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_agents",
+        "engine"
+      ],
       "writes": [
         "s|col|public.chat_agents.engine",
         "n|col|public.chat_agents.engine",
         "e|col|public.chat_agents.engine"
       ],
-      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_agents",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "chat_agents", "engine_host"],
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_agents",
+        "engine_host"
+      ],
       "writes": [
         "s|col|public.chat_agents.engine_host",
         "n|col|public.chat_agents.engine_host",
         "e|col|public.chat_agents.engine_host"
       ],
-      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_agents",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "chat_agents", "engine_agent"],
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_agents",
+        "engine_agent"
+      ],
       "writes": [
         "s|col|public.chat_agents.engine_agent",
         "n|col|public.chat_agents.engine_agent",
         "e|col|public.chat_agents.engine_agent"
       ],
-      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_agents",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "chat_agents", "engine_model"],
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_agents",
+        "engine_model"
+      ],
       "writes": [
         "s|col|public.chat_agents.engine_model",
         "n|col|public.chat_agents.engine_model",
         "e|col|public.chat_agents.engine_model"
       ],
-      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_agents",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -71,7 +111,10 @@
         "n|col|public.chat_room_members.host_sessions",
         "e|col|public.chat_room_members.host_sessions"
       ],
-      "reads": ["n|tbl|public.chat_room_members", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.chat_room_members",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -95,7 +138,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "chat_lore_engines"],
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_lore_engines"
+      ],
       "writes": [
         "s|fk|public.chat_lore_engines.chat_lore_engines_project_id_projects_id_fkey",
         "n|fk|public.chat_lore_engines.chat_lore_engines_project_id_projects_id_fkey",
@@ -335,7 +382,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -346,10 +392,14 @@
         "table": "chat_lore_engines",
         "name": "chat_lore_engines_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -361,7 +411,9 @@
         "schema": "public",
         "table": "chat_lore_engines",
         "name": "chat_lore_engines_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

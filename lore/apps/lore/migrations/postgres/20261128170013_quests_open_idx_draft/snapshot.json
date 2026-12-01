@@ -1,13 +1,20 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "ddcf3649-6fbb-4de1-b59c-e9120bf879cf",
-  "prevIds": ["d0579854-418c-4f41-9e1b-9dfa1d42a91c"],
+  "prevIds": [
+    "d0579854-418c-4f41-9e1b-9dfa1d42a91c"
+  ],
   "footprints": [
     {
       "statementType": "recreate_index",
-      "statementTarget": ["index", "public", "quests", "quests_open_idx"],
+      "statementTarget": [
+        "index",
+        "public",
+        "quests",
+        "quests_open_idx"
+      ],
       "writes": [
         "s|idx|public.quests_open_idx",
         "n|idx|public.quests_open_idx",

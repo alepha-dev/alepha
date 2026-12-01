@@ -1,33 +1,55 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "6a98af58-4deb-46d5-be8a-4b75035b84a4",
-  "prevIds": ["146e5cfe-34d7-485f-acd2-fe6b0ebe7847"],
+  "prevIds": [
+    "146e5cfe-34d7-485f-acd2-fe6b0ebe7847"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "feedback", "trusted_at"],
+      "statementTarget": [
+        "column",
+        "public",
+        "feedback",
+        "trusted_at"
+      ],
       "writes": [
         "s|col|public.feedback.trusted_at",
         "n|col|public.feedback.trusted_at",
         "e|col|public.feedback.trusted_at"
       ],
-      "reads": ["n|tbl|public.feedback", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.feedback",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "feedback", "trusted_by"],
+      "statementTarget": [
+        "column",
+        "public",
+        "feedback",
+        "trusted_by"
+      ],
       "writes": [
         "s|col|public.feedback.trusted_by",
         "n|col|public.feedback.trusted_by",
         "e|col|public.feedback.trusted_by"
       ],
-      "reads": ["n|tbl|public.feedback", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.feedback",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "feedback"],
+      "statementTarget": [
+        "table",
+        "public",
+        "feedback"
+      ],
       "writes": [
         "s|fk|public.feedback.feedback_trusted_by_users_id_fkey",
         "n|fk|public.feedback.feedback_trusted_by_users_id_fkey",
@@ -85,10 +107,14 @@
         "table": "feedback",
         "name": "feedback_trusted_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["trusted_by"],
+        "columns": [
+          "trusted_by"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"

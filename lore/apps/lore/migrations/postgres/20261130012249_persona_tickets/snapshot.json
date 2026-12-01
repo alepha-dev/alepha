@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "a5d83864-54ab-4927-b85f-097c0ec665cc",
-  "prevIds": ["37a2c2be-02fd-4990-b041-a123126cf2f4"],
+  "prevIds": [
+    "37a2c2be-02fd-4990-b041-a123126cf2f4"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "persona_tickets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "persona_tickets"
+      ],
       "writes": [
         "s|tbl|public.persona_tickets",
         "n|tbl|public.persona_tickets",
@@ -16,7 +22,9 @@
         "n|type|public.persona_tickets",
         "n|rel|public.persona_tickets_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -81,7 +89,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "persona_tickets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "persona_tickets"
+      ],
       "writes": [
         "s|fk|public.persona_tickets.persona_tickets_project_id_projects_id_fkey",
         "n|fk|public.persona_tickets.persona_tickets_project_id_projects_id_fkey",
@@ -264,7 +276,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -288,7 +299,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -312,7 +322,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -323,10 +332,14 @@
         "table": "persona_tickets",
         "name": "persona_tickets_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -338,7 +351,9 @@
         "schema": "public",
         "table": "persona_tickets",
         "name": "persona_tickets_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

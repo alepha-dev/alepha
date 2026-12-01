@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "3b015b98-5ab9-4f95-8cab-4185c0811d21",
-  "prevIds": ["f9ce140d-754c-4efd-aa51-b72e9b536182"],
+  "prevIds": [
+    "f9ce140d-754c-4efd-aa51-b72e9b536182"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
@@ -18,17 +20,28 @@
         "n|col|public.use_cases.validation_requested_at",
         "e|col|public.use_cases.validation_requested_at"
       ],
-      "reads": ["n|tbl|public.use_cases", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.use_cases",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "use_cases", "validation_note"],
+      "statementTarget": [
+        "column",
+        "public",
+        "use_cases",
+        "validation_note"
+      ],
       "writes": [
         "s|col|public.use_cases.validation_note",
         "n|col|public.use_cases.validation_note",
         "e|col|public.use_cases.validation_note"
       ],
-      "reads": ["n|tbl|public.use_cases", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.use_cases",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

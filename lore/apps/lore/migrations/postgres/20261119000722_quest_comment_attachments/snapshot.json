@@ -1,19 +1,29 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "8ae3c511-f594-493b-a624-793d20669660",
-  "prevIds": ["cee83c8a-ffe0-4523-a3ec-807611233d1e"],
+  "prevIds": [
+    "cee83c8a-ffe0-4523-a3ec-807611233d1e"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "quest_comments", "attachments"],
+      "statementTarget": [
+        "column",
+        "public",
+        "quest_comments",
+        "attachments"
+      ],
       "writes": [
         "s|col|public.quest_comments.attachments",
         "n|col|public.quest_comments.attachments",
         "e|col|public.quest_comments.attachments"
       ],
-      "reads": ["n|tbl|public.quest_comments", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.quest_comments",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

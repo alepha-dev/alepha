@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "4323edee-8917-4e00-9fd2-9be239b42047",
-  "prevIds": ["5b8cb699-832a-4b62-a3b4-b918d5d9c594"],
+  "prevIds": [
+    "5b8cb699-832a-4b62-a3b4-b918d5d9c594"
+  ],
   "footprints": [
     {
       "statementType": "drop_table",
-      "statementTarget": ["table", "public", "project_exclusions"],
+      "statementTarget": [
+        "table",
+        "public",
+        "project_exclusions"
+      ],
       "writes": [
         "s|tbl|public.project_exclusions",
         "n|tbl|public.project_exclusions",
@@ -15,17 +21,27 @@
         "n|rel|public.project_exclusions",
         "n|type|public.project_exclusions"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "projects", "join_policy"],
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "join_policy"
+      ],
       "writes": [
         "s|col|public.projects.join_policy",
         "n|col|public.projects.join_policy",
         "e|col|public.projects.join_policy"
       ],
-      "reads": ["n|tbl|public.projects", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

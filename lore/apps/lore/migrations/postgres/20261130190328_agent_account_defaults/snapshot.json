@@ -1,29 +1,47 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "4c20811e-90a8-49ba-819e-6ce5525b33e2",
-  "prevIds": ["8639687f-cef3-4e73-809e-14a12bc2750f"],
+  "prevIds": [
+    "8639687f-cef3-4e73-809e-14a12bc2750f"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "hosts", "jobs_agent_accounts"],
+      "statementTarget": [
+        "column",
+        "public",
+        "hosts",
+        "jobs_agent_accounts"
+      ],
       "writes": [
         "s|col|public.hosts.jobs_agent_accounts",
         "n|col|public.hosts.jobs_agent_accounts",
         "e|col|public.hosts.jobs_agent_accounts"
       ],
-      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.hosts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "projects", "default_host_id"],
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "default_host_id"
+      ],
       "writes": [
         "s|col|public.projects.default_host_id",
         "n|col|public.projects.default_host_id",
         "e|col|public.projects.default_host_id"
       ],
-      "reads": ["n|tbl|public.projects", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -38,77 +56,136 @@
         "n|col|public.projects.default_agent_account_id",
         "e|col|public.projects.default_agent_account_id"
       ],
-      "reads": ["n|tbl|public.projects", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "prompt_queue", "agent_account"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompt_queue",
+        "agent_account"
+      ],
       "writes": [
         "s|col|public.prompt_queue.agent_account",
         "n|col|public.prompt_queue.agent_account",
         "e|col|public.prompt_queue.agent_account"
       ],
-      "reads": ["n|tbl|public.prompt_queue", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompt_queue",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "prompts", "agent_account"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompts",
+        "agent_account"
+      ],
       "writes": [
         "s|col|public.prompts.agent_account",
         "n|col|public.prompts.agent_account",
         "e|col|public.prompts.agent_account"
       ],
-      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "hosts", "agent_status"],
+      "statementTarget": [
+        "column",
+        "public",
+        "hosts",
+        "agent_status"
+      ],
       "writes": [
         "s|col|public.hosts.agent_status",
         "n|col|public.hosts.agent_status",
         "e|col|public.hosts.agent_status"
       ],
-      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.hosts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "hosts", "agent_checked_at"],
+      "statementTarget": [
+        "column",
+        "public",
+        "hosts",
+        "agent_checked_at"
+      ],
       "writes": [
         "s|col|public.hosts.agent_checked_at",
         "n|col|public.hosts.agent_checked_at",
         "e|col|public.hosts.agent_checked_at"
       ],
-      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.hosts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "hosts", "agent_error"],
+      "statementTarget": [
+        "column",
+        "public",
+        "hosts",
+        "agent_error"
+      ],
       "writes": [
         "s|col|public.hosts.agent_error",
         "n|col|public.hosts.agent_error",
         "e|col|public.hosts.agent_error"
       ],
-      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.hosts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "prompt_queue", "agent"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompt_queue",
+        "agent"
+      ],
       "writes": [
         "s|col|public.prompt_queue.agent",
         "n|col|public.prompt_queue.agent",
         "e|col|public.prompt_queue.agent"
       ],
-      "reads": ["n|tbl|public.prompt_queue", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompt_queue",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "prompts", "agent"],
+      "statementTarget": [
+        "column",
+        "public",
+        "prompts",
+        "agent"
+      ],
       "writes": [
         "s|col|public.prompts.agent",
         "n|col|public.prompts.agent",
         "e|col|public.prompts.agent"
       ],
-      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.prompts",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

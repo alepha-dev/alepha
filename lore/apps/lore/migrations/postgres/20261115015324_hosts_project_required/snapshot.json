@@ -1,14 +1,23 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "f1577489-b4fa-41c6-87eb-25aafdde8820",
-  "prevIds": ["c8294839-f3a4-43d7-96bc-ff433a71364a"],
+  "prevIds": [
+    "c8294839-f3a4-43d7-96bc-ff433a71364a"
+  ],
   "footprints": [
     {
       "statementType": "alter_column",
-      "statementTarget": ["column", "public", "hosts", "project_id"],
-      "writes": ["s|colprop|public.hosts.project_id.notNull"],
+      "statementTarget": [
+        "column",
+        "public",
+        "hosts",
+        "project_id"
+      ],
+      "writes": [
+        "s|colprop|public.hosts.project_id.notNull"
+      ],
       "reads": [
         "n|tbl|public.hosts",
         "n|sch|public",

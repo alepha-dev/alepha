@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "3418aea4-e8f9-447a-9621-b59317eb6fc4",
-  "prevIds": ["c8b7d64f-9b45-482a-8b4d-bd76bf731cff"],
+  "prevIds": [
+    "c8b7d64f-9b45-482a-8b4d-bd76bf731cff"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "commit_quest_sets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "commit_quest_sets"
+      ],
       "writes": [
         "s|tbl|public.commit_quest_sets",
         "n|tbl|public.commit_quest_sets",
@@ -16,37 +22,63 @@
         "n|type|public.commit_quest_sets",
         "n|rel|public.commit_quest_sets_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "artifacts", "dirty"],
+      "statementTarget": [
+        "column",
+        "public",
+        "artifacts",
+        "dirty"
+      ],
       "writes": [
         "s|col|public.artifacts.dirty",
         "n|col|public.artifacts.dirty",
         "e|col|public.artifacts.dirty"
       ],
-      "reads": ["n|tbl|public.artifacts", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.artifacts",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "deployments", "commit_sha"],
+      "statementTarget": [
+        "column",
+        "public",
+        "deployments",
+        "commit_sha"
+      ],
       "writes": [
         "s|col|public.deployments.commit_sha",
         "n|col|public.deployments.commit_sha",
         "e|col|public.deployments.commit_sha"
       ],
-      "reads": ["n|tbl|public.deployments", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.deployments",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "deployments", "dirty"],
+      "statementTarget": [
+        "column",
+        "public",
+        "deployments",
+        "dirty"
+      ],
       "writes": [
         "s|col|public.deployments.dirty",
         "n|col|public.deployments.dirty",
         "e|col|public.deployments.dirty"
       ],
-      "reads": ["n|tbl|public.deployments", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.deployments",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -71,7 +103,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "commit_quest_sets"],
+      "statementTarget": [
+        "table",
+        "public",
+        "commit_quest_sets"
+      ],
       "writes": [
         "s|fk|public.commit_quest_sets.commit_quest_sets_project_id_projects_id_fkey",
         "n|fk|public.commit_quest_sets.commit_quest_sets_project_id_projects_id_fkey",
@@ -286,7 +322,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -297,10 +332,14 @@
         "table": "commit_quest_sets",
         "name": "commit_quest_sets_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -312,7 +351,9 @@
         "schema": "public",
         "table": "commit_quest_sets",
         "name": "commit_quest_sets_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

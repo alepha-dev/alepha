@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "3a722df7-8bb9-4e66-903a-8952cbd9f5c1",
-  "prevIds": ["2f8cc6cb-c622-4b7b-a66e-54e718a97145"],
+  "prevIds": [
+    "2f8cc6cb-c622-4b7b-a66e-54e718a97145"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
@@ -18,7 +20,10 @@
         "n|col|public.app_instances.redeploy_due_at",
         "e|col|public.app_instances.redeploy_due_at"
       ],
-      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.app_instances",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -33,7 +38,10 @@
         "n|col|public.app_instances.redeploy_reason",
         "e|col|public.app_instances.redeploy_reason"
       ],
-      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.app_instances",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -48,7 +56,10 @@
         "n|col|public.app_instances.redeploy_error",
         "e|col|public.app_instances.redeploy_error"
       ],
-      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.app_instances",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

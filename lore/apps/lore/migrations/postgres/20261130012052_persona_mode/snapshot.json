@@ -1,35 +1,54 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "e5a782b1-98d5-4937-a0a1-ec758609ef3c",
-  "prevIds": ["deca2b4e-7755-451b-a052-acc4ac1d8f8d"],
+  "prevIds": [
+    "deca2b4e-7755-451b-a052-acc4ac1d8f8d"
+  ],
   "footprints": [
     {
       "statementType": "create_enum",
-      "statementTarget": ["enum", "public", "app_instances_persona_mode_enum"],
+      "statementTarget": [
+        "enum",
+        "public",
+        "app_instances_persona_mode_enum"
+      ],
       "writes": [
         "s|enum|public.app_instances_persona_mode_enum",
         "n|enum|public.app_instances_persona_mode_enum",
         "e|enum|public.app_instances_persona_mode_enum",
         "n|type|public.app_instances_persona_mode_enum"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": ["enum", "public", "deployments_persona_mode_enum"],
+      "statementTarget": [
+        "enum",
+        "public",
+        "deployments_persona_mode_enum"
+      ],
       "writes": [
         "s|enum|public.deployments_persona_mode_enum",
         "n|enum|public.deployments_persona_mode_enum",
         "e|enum|public.deployments_persona_mode_enum",
         "n|type|public.deployments_persona_mode_enum"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "app_instances", "persona_mode"],
+      "statementTarget": [
+        "column",
+        "public",
+        "app_instances",
+        "persona_mode"
+      ],
       "writes": [
         "s|col|public.app_instances.persona_mode",
         "n|col|public.app_instances.persona_mode",
@@ -54,11 +73,19 @@
         "n|col|public.app_instances.persona_mode_confirmed",
         "e|col|public.app_instances.persona_mode_confirmed"
       ],
-      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.app_instances",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "deployments", "persona_mode"],
+      "statementTarget": [
+        "column",
+        "public",
+        "deployments",
+        "persona_mode"
+      ],
       "writes": [
         "s|col|public.deployments.persona_mode",
         "n|col|public.deployments.persona_mode",
@@ -77,7 +104,11 @@
       "row": {
         "schema": "public",
         "name": "app_instances_persona_mode_enum",
-        "values": ["off", "agents", "public"],
+        "values": [
+          "off",
+          "agents",
+          "public"
+        ],
         "entityType": "enums"
       }
     },
@@ -86,7 +117,11 @@
       "row": {
         "schema": "public",
         "name": "deployments_persona_mode_enum",
-        "values": ["off", "agents", "public"],
+        "values": [
+          "off",
+          "agents",
+          "public"
+        ],
         "entityType": "enums"
       }
     },

@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "e28c8970-2a1d-49c6-83d3-77fea60c5ce8",
-  "prevIds": ["7eda0427-eb50-45c7-8515-a968ec3d21a6"],
+  "prevIds": [
+    "7eda0427-eb50-45c7-8515-a968ec3d21a6"
+  ],
   "footprints": [
     {
       "statementType": "create_index",
@@ -47,7 +49,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     }

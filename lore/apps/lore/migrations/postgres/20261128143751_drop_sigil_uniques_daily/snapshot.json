@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "7eda0427-eb50-45c7-8515-a968ec3d21a6",
-  "prevIds": ["c24327af-d918-4f7e-90ae-52a54db738fb"],
+  "prevIds": [
+    "c24327af-d918-4f7e-90ae-52a54db738fb"
+  ],
   "footprints": [
     {
       "statementType": "drop_table",
-      "statementTarget": ["table", "public", "sigil_uniques_daily"],
+      "statementTarget": [
+        "table",
+        "public",
+        "sigil_uniques_daily"
+      ],
       "writes": [
         "s|tbl|public.sigil_uniques_daily",
         "n|tbl|public.sigil_uniques_daily",
@@ -15,7 +21,9 @@
         "n|rel|public.sigil_uniques_daily",
         "n|type|public.sigil_uniques_daily"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "c24327af-d918-4f7e-90ae-52a54db738fb",
-  "prevIds": ["934eaa63-72bf-4176-8e30-d2d2ebb1001f"],
+  "prevIds": [
+    "934eaa63-72bf-4176-8e30-d2d2ebb1001f"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
@@ -19,7 +21,9 @@
         "n|rel|public.analytics_sigil_pageviews_events",
         "n|type|public.analytics_sigil_pageviews_events"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -359,7 +363,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -370,10 +373,14 @@
         "table": "analytics_sigil_pageviews_events",
         "name": "analytics_sigil_pageviews_events_sigil_id_sigils_id_fkey",
         "nameExplicit": false,
-        "columns": ["sigil_id"],
+        "columns": [
+          "sigil_id"
+        ],
         "schemaTo": "public",
         "tableTo": "sigils",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"

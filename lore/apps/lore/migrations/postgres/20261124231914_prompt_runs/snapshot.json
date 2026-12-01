@@ -1,59 +1,101 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "c73c73d4-0c4e-48b4-b904-a221be03fbd5",
-  "prevIds": ["8caca2c8-972b-4c44-a2da-61812aedd060"],
+  "prevIds": [
+    "8caca2c8-972b-4c44-a2da-61812aedd060"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "host_jobs", "prompt"],
+      "statementTarget": [
+        "column",
+        "public",
+        "host_jobs",
+        "prompt"
+      ],
       "writes": [
         "s|col|public.host_jobs.prompt",
         "n|col|public.host_jobs.prompt",
         "e|col|public.host_jobs.prompt"
       ],
-      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "host_jobs", "args"],
+      "statementTarget": [
+        "column",
+        "public",
+        "host_jobs",
+        "args"
+      ],
       "writes": [
         "s|col|public.host_jobs.args",
         "n|col|public.host_jobs.args",
         "e|col|public.host_jobs.args"
       ],
-      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "host_jobs", "cause"],
+      "statementTarget": [
+        "column",
+        "public",
+        "host_jobs",
+        "cause"
+      ],
       "writes": [
         "s|col|public.host_jobs.cause",
         "n|col|public.host_jobs.cause",
         "e|col|public.host_jobs.cause"
       ],
-      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "host_jobs", "result"],
+      "statementTarget": [
+        "column",
+        "public",
+        "host_jobs",
+        "result"
+      ],
       "writes": [
         "s|col|public.host_jobs.result",
         "n|col|public.host_jobs.result",
         "e|col|public.host_jobs.result"
       ],
-      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "host_jobs", "result_truncated"],
+      "statementTarget": [
+        "column",
+        "public",
+        "host_jobs",
+        "result_truncated"
+      ],
       "writes": [
         "s|col|public.host_jobs.result_truncated",
         "n|col|public.host_jobs.result_truncated",
         "e|col|public.host_jobs.result_truncated"
       ],
-      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -193,7 +235,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     }

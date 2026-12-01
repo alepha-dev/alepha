@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "f6b1c298-bea9-4cd2-b8ee-e147a83d58d0",
-  "prevIds": ["312e9a8c-08c7-4f39-b88d-2410a1ae9ed3"],
+  "prevIds": [
+    "312e9a8c-08c7-4f39-b88d-2410a1ae9ed3"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
@@ -18,7 +20,10 @@
         "n|col|public.agent_automations.max_runs_per_hour",
         "e|col|public.agent_automations.max_runs_per_hour"
       ],
-      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.agent_automations",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -33,7 +38,10 @@
         "n|col|public.agent_automations.max_runs_per_day",
         "e|col|public.agent_automations.max_runs_per_day"
       ],
-      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.agent_automations",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -48,7 +56,10 @@
         "n|col|public.project_thresholds.automation_builds_per_day",
         "e|col|public.project_thresholds.automation_builds_per_day"
       ],
-      "reads": ["n|tbl|public.project_thresholds", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.project_thresholds",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -63,7 +74,10 @@
         "n|col|public.projects.automations_paused_at",
         "e|col|public.projects.automations_paused_at"
       ],
-      "reads": ["n|tbl|public.projects", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

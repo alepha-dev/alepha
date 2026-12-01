@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "177d9a8c-f558-44b9-a2b9-17e488fa3102",
-  "prevIds": ["f5c29dab-ac8b-4b63-ae3d-3efdc66b836d"],
+  "prevIds": [
+    "f5c29dab-ac8b-4b63-ae3d-3efdc66b836d"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "code_repositories"],
+      "statementTarget": [
+        "table",
+        "public",
+        "code_repositories"
+      ],
       "writes": [
         "s|tbl|public.code_repositories",
         "n|tbl|public.code_repositories",
@@ -16,7 +22,9 @@
         "n|type|public.code_repositories",
         "n|rel|public.code_repositories_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -41,7 +49,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "code_repositories"],
+      "statementTarget": [
+        "table",
+        "public",
+        "code_repositories"
+      ],
       "writes": [
         "s|fk|public.code_repositories.code_repositories_project_id_projects_id_fkey",
         "n|fk|public.code_repositories.code_repositories_project_id_projects_id_fkey",
@@ -60,7 +72,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "code_repositories"],
+      "statementTarget": [
+        "table",
+        "public",
+        "code_repositories"
+      ],
       "writes": [
         "s|fk|public.code_repositories.code_repositories_created_by_users_id_fkey",
         "n|fk|public.code_repositories.code_repositories_created_by_users_id_fkey",
@@ -259,7 +275,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -270,10 +285,14 @@
         "table": "code_repositories",
         "name": "code_repositories_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "RESTRICT",
         "entityType": "fks"
@@ -286,10 +305,14 @@
         "table": "code_repositories",
         "name": "code_repositories_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["created_by"],
+        "columns": [
+          "created_by"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -301,7 +324,9 @@
         "schema": "public",
         "table": "code_repositories",
         "name": "code_repositories_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "68392034-3195-479f-a159-c441f1b15cf9",
-  "prevIds": ["f16a6af4-815e-4068-8734-92e838a479b1"],
+  "prevIds": [
+    "f16a6af4-815e-4068-8734-92e838a479b1"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "folio_columns"],
+      "statementTarget": [
+        "table",
+        "public",
+        "folio_columns"
+      ],
       "writes": [
         "s|tbl|public.folio_columns",
         "n|tbl|public.folio_columns",
@@ -16,11 +22,17 @@
         "n|type|public.folio_columns",
         "n|rel|public.folio_columns_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "folio_rows"],
+      "statementTarget": [
+        "table",
+        "public",
+        "folio_rows"
+      ],
       "writes": [
         "s|tbl|public.folio_rows",
         "n|tbl|public.folio_rows",
@@ -29,17 +41,27 @@
         "n|type|public.folio_rows",
         "n|rel|public.folio_rows_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "folios", "type"],
+      "statementTarget": [
+        "column",
+        "public",
+        "folios",
+        "type"
+      ],
       "writes": [
         "s|col|public.folios.type",
         "n|col|public.folios.type",
         "e|col|public.folios.type"
       ],
-      "reads": ["n|tbl|public.folios", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.folios",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -127,7 +149,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "folio_columns"],
+      "statementTarget": [
+        "table",
+        "public",
+        "folio_columns"
+      ],
       "writes": [
         "s|fk|public.folio_columns.folio_columns_folio_id_folios_id_fkey",
         "n|fk|public.folio_columns.folio_columns_folio_id_folios_id_fkey",
@@ -146,7 +172,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "folio_rows"],
+      "statementTarget": [
+        "table",
+        "public",
+        "folio_rows"
+      ],
       "writes": [
         "s|fk|public.folio_rows.folio_rows_folio_id_folios_id_fkey",
         "n|fk|public.folio_rows.folio_rows_folio_id_folios_id_fkey",
@@ -165,7 +195,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "folio_rows"],
+      "statementTarget": [
+        "table",
+        "public",
+        "folio_rows"
+      ],
       "writes": [
         "s|fk|public.folio_rows.folio_rows_updated_by_user_id_users_id_fkey",
         "n|fk|public.folio_rows.folio_rows_updated_by_user_id_users_id_fkey",
@@ -549,7 +583,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -580,7 +613,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -611,7 +643,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -642,7 +673,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -653,10 +683,14 @@
         "table": "folio_columns",
         "name": "folio_columns_folio_id_folios_id_fkey",
         "nameExplicit": false,
-        "columns": ["folio_id"],
+        "columns": [
+          "folio_id"
+        ],
         "schemaTo": "public",
         "tableTo": "folios",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -669,10 +703,14 @@
         "table": "folio_rows",
         "name": "folio_rows_folio_id_folios_id_fkey",
         "nameExplicit": false,
-        "columns": ["folio_id"],
+        "columns": [
+          "folio_id"
+        ],
         "schemaTo": "public",
         "tableTo": "folios",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -685,10 +723,14 @@
         "table": "folio_rows",
         "name": "folio_rows_updated_by_user_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": ["updated_by_user_id"],
+        "columns": [
+          "updated_by_user_id"
+        ],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -700,7 +742,9 @@
         "schema": "public",
         "table": "folio_columns",
         "name": "folio_columns_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -711,7 +755,9 @@
         "schema": "public",
         "table": "folio_rows",
         "name": "folio_rows_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

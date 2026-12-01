@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "5f9d957e-a240-4714-85e2-52a3f7877c30",
-  "prevIds": ["f1217ea7-ca9a-4a01-88d6-0d03549db55e"],
+  "prevIds": [
+    "f1217ea7-ca9a-4a01-88d6-0d03549db55e"
+  ],
   "footprints": [
     {
       "statementType": "rename_table",
-      "statementTarget": ["table", "public", "automation_channels"],
+      "statementTarget": [
+        "table",
+        "public",
+        "automation_channels"
+      ],
       "writes": [
         "s|tbl|public.automation_channels",
         "n|tbl|public.automation_channels",
@@ -18,7 +24,9 @@
         "n|rel|public.notification_channels",
         "n|type|public.notification_channels"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "rename_index",
@@ -56,11 +64,18 @@
         "n|col|public.event_subscriptions.channel_id",
         "e|col|public.event_subscriptions.channel_id"
       ],
-      "reads": ["n|tbl|public.event_subscriptions", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.event_subscriptions",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "event_subscriptions"],
+      "statementTarget": [
+        "table",
+        "public",
+        "event_subscriptions"
+      ],
       "writes": [
         "s|fk|public.event_subscriptions.event_subscriptions_channel_id_notification_channels_id_fkey",
         "n|fk|public.event_subscriptions.event_subscriptions_channel_id_notification_channels_id_fkey",
@@ -116,10 +131,14 @@
         "table": "event_subscriptions",
         "name": "event_subscriptions_channel_id_notification_channels_id_fkey",
         "nameExplicit": false,
-        "columns": ["channel_id"],
+        "columns": [
+          "channel_id"
+        ],
         "schemaTo": "public",
         "tableTo": "notification_channels",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"

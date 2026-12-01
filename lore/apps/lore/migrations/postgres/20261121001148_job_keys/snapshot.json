@@ -1,13 +1,19 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "57868378-bd84-4e1d-a8bc-92e4fc982508",
-  "prevIds": ["efe4073d-4615-4d62-9d1a-2521d586c19c"],
+  "prevIds": [
+    "efe4073d-4615-4d62-9d1a-2521d586c19c"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "job_keys"],
+      "statementTarget": [
+        "table",
+        "public",
+        "job_keys"
+      ],
       "writes": [
         "s|tbl|public.job_keys",
         "n|tbl|public.job_keys",
@@ -16,7 +22,9 @@
         "n|type|public.job_keys",
         "n|rel|public.job_keys_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -40,7 +48,12 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": ["index", "public", "job_keys", "job_keys_job_id_idx"],
+      "statementTarget": [
+        "index",
+        "public",
+        "job_keys",
+        "job_keys_job_id_idx"
+      ],
       "writes": [
         "s|idx|public.job_keys_job_id_idx",
         "n|idx|public.job_keys_job_id_idx",
@@ -55,7 +68,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "job_keys"],
+      "statementTarget": [
+        "table",
+        "public",
+        "job_keys"
+      ],
       "writes": [
         "s|fk|public.job_keys.job_keys_project_id_projects_id_fkey",
         "n|fk|public.job_keys.job_keys_project_id_projects_id_fkey",
@@ -311,7 +328,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -335,7 +351,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -346,10 +361,14 @@
         "table": "job_keys",
         "name": "job_keys_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": ["project_id"],
+        "columns": [
+          "project_id"
+        ],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -361,7 +380,9 @@
         "schema": "public",
         "table": "job_keys",
         "name": "job_keys_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

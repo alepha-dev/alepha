@@ -77,6 +77,26 @@ export class NodePostgresProvider extends PostgresProvider {
   }
 
   /**
+   * drizzle-orm rc.6 stopped installing text parsers on the postgres.js
+   * client, so a raw statement (`execute`, an atomic batch read back by
+   * `decodeRow`) received postgres.js's own `Date` for `date`, `timestamp`
+   * and `timestamptz` where every caller expects Postgres's text. Mapped
+   * queries are unaffected: drizzle decodes those from raw text itself.
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  protected static temporalAsText<T extends postgres.Sql<any>>(client: T): T {
+    const parsers = client.options.parsers as Record<
+      string,
+      (value: string) => unknown
+    >;
+    for (const oid of ["1082", "1114", "1184"]) {
+      parsers[oid] = (value) => value;
+    }
+    return client;
+  }
+
+  /**
    * The postgres.js client and its drizzle adapter, loaded on the first
    * connect or migrate, never at boot: Postgres is part of every app, and a
    * SQLite app must not evaluate a driver it never opens. Loaded once.
@@ -93,8 +113,8 @@ export class NodePostgresProvider extends PostgresProvider {
       const factory = (pg.default ?? pg) as typeof postgres;
       return {
         postgres: ((options: postgres.Options<any>) =>
-          NodePostgresProvider.jsonPassThrough(
-            factory(options),
+          NodePostgresProvider.temporalAsText(
+            NodePostgresProvider.jsonPassThrough(factory(options)),
           )) as unknown as typeof postgres,
         drizzle: drizzleModule.drizzle,
         migrate: migrator.migrate,

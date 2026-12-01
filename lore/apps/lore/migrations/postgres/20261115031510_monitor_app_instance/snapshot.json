@@ -1,19 +1,29 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "c47fbcd7-94e7-4e91-b1fa-bd1c6f279e8a",
-  "prevIds": ["7f3cb614-68ed-4423-aa9e-dc72fb278142"],
+  "prevIds": [
+    "7f3cb614-68ed-4423-aa9e-dc72fb278142"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "monitors", "app_instance_id"],
+      "statementTarget": [
+        "column",
+        "public",
+        "monitors",
+        "app_instance_id"
+      ],
       "writes": [
         "s|col|public.monitors.app_instance_id",
         "n|col|public.monitors.app_instance_id",
         "e|col|public.monitors.app_instance_id"
       ],
-      "reads": ["n|tbl|public.monitors", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.monitors",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -37,7 +47,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "monitors"],
+      "statementTarget": [
+        "table",
+        "public",
+        "monitors"
+      ],
       "writes": [
         "s|fk|public.monitors.monitors_app_instance_id_app_instances_id_fkey",
         "n|fk|public.monitors.monitors_app_instance_id_app_instances_id_fkey",
@@ -92,7 +106,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -103,10 +116,14 @@
         "table": "monitors",
         "name": "monitors_app_instance_id_app_instances_id_fkey",
         "nameExplicit": false,
-        "columns": ["app_instance_id"],
+        "columns": [
+          "app_instance_id"
+        ],
         "schemaTo": "public",
         "tableTo": "app_instances",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"

@@ -1,9 +1,11 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "2f8cc6cb-c622-4b7b-a66e-54e718a97145",
-  "prevIds": ["a5d83864-54ab-4927-b85f-097c0ec665cc"],
+  "prevIds": [
+    "a5d83864-54ab-4927-b85f-097c0ec665cc"
+  ],
   "footprints": [
     {
       "statementType": "add_column",
@@ -18,7 +20,10 @@
         "n|col|public.use_case_runs.sign_in_ticket_id",
         "e|col|public.use_case_runs.sign_in_ticket_id"
       ],
-      "reads": ["n|tbl|public.use_case_runs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.use_case_runs",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "add_column",
@@ -33,7 +38,10 @@
         "n|col|public.use_case_runs.sign_in_persona_id",
         "e|col|public.use_case_runs.sign_in_persona_id"
       ],
-      "reads": ["n|tbl|public.use_case_runs", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.use_case_runs",
+        "n|sch|public"
+      ]
     }
   ],
   "deltas": [

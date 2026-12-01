@@ -1,20 +1,28 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "9be13d54-3f7f-49a7-a2b3-65300a2e0c49",
-  "prevIds": ["5f9d957e-a240-4714-85e2-52a3f7877c30"],
+  "prevIds": [
+    "5f9d957e-a240-4714-85e2-52a3f7877c30"
+  ],
   "footprints": [
     {
       "statementType": "create_enum",
-      "statementTarget": ["enum", "public", "webhook_deliveries_status_enum"],
+      "statementTarget": [
+        "enum",
+        "public",
+        "webhook_deliveries_status_enum"
+      ],
       "writes": [
         "s|enum|public.webhook_deliveries_status_enum",
         "n|enum|public.webhook_deliveries_status_enum",
         "e|enum|public.webhook_deliveries_status_enum",
         "n|type|public.webhook_deliveries_status_enum"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_enum",
@@ -29,22 +37,34 @@
         "e|enum|public.webhook_endpoints_disabled_reason_enum",
         "n|type|public.webhook_endpoints_disabled_reason_enum"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": ["enum", "public", "webhook_endpoints_status_enum"],
+      "statementTarget": [
+        "enum",
+        "public",
+        "webhook_endpoints_status_enum"
+      ],
       "writes": [
         "s|enum|public.webhook_endpoints_status_enum",
         "n|enum|public.webhook_endpoints_status_enum",
         "e|enum|public.webhook_endpoints_status_enum",
         "n|type|public.webhook_endpoints_status_enum"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "webhook_deliveries"],
+      "statementTarget": [
+        "table",
+        "public",
+        "webhook_deliveries"
+      ],
       "writes": [
         "s|tbl|public.webhook_deliveries",
         "n|tbl|public.webhook_deliveries",
@@ -53,11 +73,18 @@
         "n|type|public.webhook_deliveries",
         "n|rel|public.webhook_deliveries_pkey"
       ],
-      "reads": ["n|sch|public", "n|enum|public.webhook_deliveries_status_enum"]
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.webhook_deliveries_status_enum"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "webhook_endpoints"],
+      "statementTarget": [
+        "table",
+        "public",
+        "webhook_endpoints"
+      ],
       "writes": [
         "s|tbl|public.webhook_endpoints",
         "n|tbl|public.webhook_endpoints",
@@ -85,7 +112,10 @@
         "n|col|public.notification_channels.endpoint_id",
         "e|col|public.notification_channels.endpoint_id"
       ],
-      "reads": ["n|tbl|public.notification_channels", "n|sch|public"]
+      "reads": [
+        "n|tbl|public.notification_channels",
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -191,7 +221,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "webhook_deliveries"],
+      "statementTarget": [
+        "table",
+        "public",
+        "webhook_deliveries"
+      ],
       "writes": [
         "s|fk|public.webhook_deliveries.webhook_deliveries_endpoint_id_webhook_endpoints_id_fkey",
         "n|fk|public.webhook_deliveries.webhook_deliveries_endpoint_id_webhook_endpoints_id_fkey",
@@ -233,7 +267,11 @@
       "row": {
         "schema": "public",
         "name": "webhook_deliveries_status_enum",
-        "values": ["pending", "delivered", "failed"],
+        "values": [
+          "pending",
+          "delivered",
+          "failed"
+        ],
         "entityType": "enums"
       }
     },
@@ -242,7 +280,11 @@
       "row": {
         "schema": "public",
         "name": "webhook_endpoints_disabled_reason_enum",
-        "values": ["gone", "failing", "secret"],
+        "values": [
+          "gone",
+          "failing",
+          "secret"
+        ],
         "entityType": "enums"
       }
     },
@@ -251,7 +293,11 @@
       "row": {
         "schema": "public",
         "name": "webhook_endpoints_status_enum",
-        "values": ["active", "paused", "disabled"],
+        "values": [
+          "active",
+          "paused",
+          "disabled"
+        ],
         "entityType": "enums"
       }
     },
@@ -810,7 +856,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -841,7 +886,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -865,7 +909,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -889,7 +932,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -913,7 +955,6 @@
         "where": null,
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     },
@@ -924,10 +965,14 @@
         "table": "webhook_deliveries",
         "name": "webhook_deliveries_endpoint_id_webhook_endpoints_id_fkey",
         "nameExplicit": false,
-        "columns": ["endpoint_id"],
+        "columns": [
+          "endpoint_id"
+        ],
         "schemaTo": "public",
         "tableTo": "webhook_endpoints",
-        "columnsTo": ["id"],
+        "columnsTo": [
+          "id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -939,7 +984,9 @@
         "schema": "public",
         "table": "webhook_deliveries",
         "name": "webhook_deliveries_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -950,7 +997,9 @@
         "schema": "public",
         "table": "webhook_endpoints",
         "name": "webhook_endpoints_pkey",
-        "columns": ["id"],
+        "columns": [
+          "id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }
