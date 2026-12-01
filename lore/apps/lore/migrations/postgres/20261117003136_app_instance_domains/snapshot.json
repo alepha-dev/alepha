@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "878063bb-c5f4-4305-a015-f199dcb7d076",
-  "prevIds": [
-    "2279f025-bb4c-4bd9-894b-ab02c049689e"
-  ],
+  "prevIds": ["2279f025-bb4c-4bd9-894b-ab02c049689e"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "app_instances",
-        "domains"
-      ],
+      "statementTarget": ["column", "public", "app_instances", "domains"],
       "writes": [
         "s|col|public.app_instances.domains",
         "n|col|public.app_instances.domains",
         "e|col|public.app_instances.domains"
       ],
-      "reads": [
-        "n|tbl|public.app_instances",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
     }
   ],
   "deltas": [

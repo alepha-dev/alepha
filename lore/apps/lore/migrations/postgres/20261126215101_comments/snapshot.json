@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "6a8fcf55-9175-4cc8-9471-66a16bea139f",
-  "prevIds": [
-    "0319173a-b0b1-4f30-aea8-f18e23cdff61"
-  ],
+  "prevIds": ["0319173a-b0b1-4f30-aea8-f18e23cdff61"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "comments"
-      ],
+      "statementTarget": ["table", "public", "comments"],
       "writes": [
         "s|tbl|public.comments",
         "n|tbl|public.comments",
@@ -22,9 +16,7 @@
         "n|type|public.comments",
         "n|rel|public.comments_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -71,11 +63,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "comments"
-      ],
+      "statementTarget": ["table", "public", "comments"],
       "writes": [
         "s|fk|public.comments.comments_project_id_projects_id_fkey",
         "n|fk|public.comments.comments_project_id_projects_id_fkey",
@@ -94,11 +82,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "comments"
-      ],
+      "statementTarget": ["table", "public", "comments"],
       "writes": [
         "s|fk|public.comments.comments_author_id_users_id_fkey",
         "n|fk|public.comments.comments_author_id_users_id_fkey",
@@ -385,14 +369,10 @@
         "table": "comments",
         "name": "comments_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -405,14 +385,10 @@
         "table": "comments",
         "name": "comments_author_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "author_id"
-        ],
+        "columns": ["author_id"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -424,9 +400,7 @@
         "schema": "public",
         "table": "comments",
         "name": "comments_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

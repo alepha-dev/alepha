@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "2ad6b9ed-8029-4e6b-be9c-d329d8f530bb",
-  "prevIds": [
-    "c4ff611f-f9a9-42a0-994e-c405ffc8370c"
-  ],
+  "prevIds": ["c4ff611f-f9a9-42a0-994e-c405ffc8370c"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "workflow_dispatches"
-      ],
+      "statementTarget": ["table", "public", "workflow_dispatches"],
       "writes": [
         "s|tbl|public.workflow_dispatches",
         "n|tbl|public.workflow_dispatches",
@@ -22,9 +16,7 @@
         "n|type|public.workflow_dispatches",
         "n|rel|public.workflow_dispatches_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -70,11 +62,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "workflow_dispatches"
-      ],
+      "statementTarget": ["table", "public", "workflow_dispatches"],
       "writes": [
         "s|fk|public.workflow_dispatches.workflow_dispatches_project_id_projects_id_fkey",
         "n|fk|public.workflow_dispatches.workflow_dispatches_project_id_projects_id_fkey",
@@ -93,11 +81,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "workflow_dispatches"
-      ],
+      "statementTarget": ["table", "public", "workflow_dispatches"],
       "writes": [
         "s|fk|public.workflow_dispatches.workflow_dispatches_requested_by_users_id_fkey",
         "n|fk|public.workflow_dispatches.workflow_dispatches_requested_by_users_id_fkey",
@@ -416,14 +400,10 @@
         "table": "workflow_dispatches",
         "name": "workflow_dispatches_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -436,14 +416,10 @@
         "table": "workflow_dispatches",
         "name": "workflow_dispatches_requested_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "requested_by"
-        ],
+        "columns": ["requested_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -455,9 +431,7 @@
         "schema": "public",
         "table": "workflow_dispatches",
         "name": "workflow_dispatches_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

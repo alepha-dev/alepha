@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "d3e6359c-3262-4597-bc99-b103e2e6f6c9",
-  "prevIds": [
-    "22aaae3f-268e-441d-b661-cc0b27af6d7c"
-  ],
+  "prevIds": ["22aaae3f-268e-441d-b661-cc0b27af6d7c"],
   "footprints": [
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "monitors",
-        "notifications"
-      ],
+      "statementTarget": ["column", "public", "monitors", "notifications"],
       "writes": [
         "s|col|public.monitors.notifications",
         "n|col|public.monitors.notifications",
         "e|col|public.monitors.notifications"
       ],
-      "reads": [
-        "n|tbl|public.monitors",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.monitors", "n|sch|public"]
     }
   ],
   "deltas": [

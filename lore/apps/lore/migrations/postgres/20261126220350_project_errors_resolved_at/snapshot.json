@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "c9e3a961-1854-40d7-8f8f-ee0d287ea8de",
-  "prevIds": [
-    "3a7cb90c-a025-404c-ba74-f8982fa35297"
-  ],
+  "prevIds": ["3a7cb90c-a025-404c-ba74-f8982fa35297"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "project_errors",
-        "resolved_at"
-      ],
+      "statementTarget": ["column", "public", "project_errors", "resolved_at"],
       "writes": [
         "s|col|public.project_errors.resolved_at",
         "n|col|public.project_errors.resolved_at",
         "e|col|public.project_errors.resolved_at"
       ],
-      "reads": [
-        "n|tbl|public.project_errors",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
     }
   ],
   "deltas": [

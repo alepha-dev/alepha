@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "8639687f-cef3-4e73-809e-14a12bc2750f",
-  "prevIds": [
-    "3a722df7-8bb9-4e66-903a-8952cbd9f5c1"
-  ],
+  "prevIds": ["3a722df7-8bb9-4e66-903a-8952cbd9f5c1"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_account_projects"
-      ],
+      "statementTarget": ["table", "public", "agent_account_projects"],
       "writes": [
         "s|tbl|public.agent_account_projects",
         "n|tbl|public.agent_account_projects",
@@ -22,17 +16,11 @@
         "n|type|public.agent_account_projects",
         "n|rel|public.agent_account_projects_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_accounts"
-      ],
+      "statementTarget": ["table", "public", "agent_accounts"],
       "writes": [
         "s|tbl|public.agent_accounts",
         "n|tbl|public.agent_accounts",
@@ -41,9 +29,7 @@
         "n|type|public.agent_accounts",
         "n|rel|public.agent_accounts_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -109,11 +95,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_account_projects"
-      ],
+      "statementTarget": ["table", "public", "agent_account_projects"],
       "writes": [
         "s|fk|public.agent_account_projects.agent_account_projects_account_id_agent_accounts_id_fkey",
         "n|fk|public.agent_account_projects.agent_account_projects_account_id_agent_accounts_id_fkey",
@@ -132,11 +114,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_account_projects"
-      ],
+      "statementTarget": ["table", "public", "agent_account_projects"],
       "writes": [
         "s|fk|public.agent_account_projects.agent_account_projects_project_id_projects_id_fkey",
         "n|fk|public.agent_account_projects.agent_account_projects_project_id_projects_id_fkey",
@@ -155,11 +133,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_account_projects"
-      ],
+      "statementTarget": ["table", "public", "agent_account_projects"],
       "writes": [
         "s|fk|public.agent_account_projects.agent_account_projects_created_by_users_id_fkey",
         "n|fk|public.agent_account_projects.agent_account_projects_created_by_users_id_fkey",
@@ -178,11 +152,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_accounts"
-      ],
+      "statementTarget": ["table", "public", "agent_accounts"],
       "writes": [
         "s|fk|public.agent_accounts.agent_accounts_project_id_projects_id_fkey",
         "n|fk|public.agent_accounts.agent_accounts_project_id_projects_id_fkey",
@@ -201,11 +171,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_accounts"
-      ],
+      "statementTarget": ["table", "public", "agent_accounts"],
       "writes": [
         "s|fk|public.agent_accounts.agent_accounts_created_by_users_id_fkey",
         "n|fk|public.agent_accounts.agent_accounts_created_by_users_id_fkey",
@@ -629,14 +595,10 @@
         "table": "agent_account_projects",
         "name": "agent_account_projects_account_id_agent_accounts_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "account_id"
-        ],
+        "columns": ["account_id"],
         "schemaTo": "public",
         "tableTo": "agent_accounts",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -649,14 +611,10 @@
         "table": "agent_account_projects",
         "name": "agent_account_projects_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -669,14 +627,10 @@
         "table": "agent_account_projects",
         "name": "agent_account_projects_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "created_by"
-        ],
+        "columns": ["created_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -689,14 +643,10 @@
         "table": "agent_accounts",
         "name": "agent_accounts_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -709,14 +659,10 @@
         "table": "agent_accounts",
         "name": "agent_accounts_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "created_by"
-        ],
+        "columns": ["created_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -728,9 +674,7 @@
         "schema": "public",
         "table": "agent_account_projects",
         "name": "agent_account_projects_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -741,9 +685,7 @@
         "schema": "public",
         "table": "agent_accounts",
         "name": "agent_accounts_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

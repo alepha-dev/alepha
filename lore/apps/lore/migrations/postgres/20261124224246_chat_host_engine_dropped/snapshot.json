@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "9c62d38e-8b53-4184-9813-86a43e80682f",
-  "prevIds": [
-    "e91df59f-f047-4835-9d7e-7f99b8d9529a"
-  ],
+  "prevIds": ["e91df59f-f047-4835-9d7e-7f99b8d9529a"],
   "footprints": [
     {
       "statementType": "drop_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_lore_engines"
-      ],
+      "statementTarget": ["table", "public", "chat_lore_engines"],
       "writes": [
         "s|tbl|public.chat_lore_engines",
         "n|tbl|public.chat_lore_engines",
@@ -21,99 +15,57 @@
         "n|rel|public.chat_lore_engines",
         "n|type|public.chat_lore_engines"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "agent_automations",
-        "room"
-      ],
+      "statementTarget": ["column", "public", "agent_automations", "room"],
       "writes": [
         "s|col|public.agent_automations.room",
         "n|col|public.agent_automations.room",
         "e|col|public.agent_automations.room"
       ],
-      "reads": [
-        "n|tbl|public.agent_automations",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_agents",
-        "engine"
-      ],
+      "statementTarget": ["column", "public", "chat_agents", "engine"],
       "writes": [
         "s|col|public.chat_agents.engine",
         "n|col|public.chat_agents.engine",
         "e|col|public.chat_agents.engine"
       ],
-      "reads": [
-        "n|tbl|public.chat_agents",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_agents",
-        "engine_host"
-      ],
+      "statementTarget": ["column", "public", "chat_agents", "engine_host"],
       "writes": [
         "s|col|public.chat_agents.engine_host",
         "n|col|public.chat_agents.engine_host",
         "e|col|public.chat_agents.engine_host"
       ],
-      "reads": [
-        "n|tbl|public.chat_agents",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_agents",
-        "engine_agent"
-      ],
+      "statementTarget": ["column", "public", "chat_agents", "engine_agent"],
       "writes": [
         "s|col|public.chat_agents.engine_agent",
         "n|col|public.chat_agents.engine_agent",
         "e|col|public.chat_agents.engine_agent"
       ],
-      "reads": [
-        "n|tbl|public.chat_agents",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_agents",
-        "engine_model"
-      ],
+      "statementTarget": ["column", "public", "chat_agents", "engine_model"],
       "writes": [
         "s|col|public.chat_agents.engine_model",
         "n|col|public.chat_agents.engine_model",
         "e|col|public.chat_agents.engine_model"
       ],
-      "reads": [
-        "n|tbl|public.chat_agents",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
@@ -128,10 +80,7 @@
         "n|col|public.chat_room_members.host_sessions",
         "e|col|public.chat_room_members.host_sessions"
       ],
-      "reads": [
-        "n|tbl|public.chat_room_members",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_room_members", "n|sch|public"]
     }
   ],
   "deltas": [

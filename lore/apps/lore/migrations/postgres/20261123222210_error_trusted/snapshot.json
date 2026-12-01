@@ -3,45 +3,27 @@
   "version": "10",
   "dialect": "postgres",
   "id": "67203158-758e-47a2-8ae2-50f58f2dfbcd",
-  "prevIds": [
-    "a812ca10-a561-4a24-98f5-095eefd9d2d8"
-  ],
+  "prevIds": ["a812ca10-a561-4a24-98f5-095eefd9d2d8"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "project_errors",
-        "trusted_at"
-      ],
+      "statementTarget": ["column", "public", "project_errors", "trusted_at"],
       "writes": [
         "s|col|public.project_errors.trusted_at",
         "n|col|public.project_errors.trusted_at",
         "e|col|public.project_errors.trusted_at"
       ],
-      "reads": [
-        "n|tbl|public.project_errors",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "project_errors",
-        "trusted_by"
-      ],
+      "statementTarget": ["column", "public", "project_errors", "trusted_by"],
       "writes": [
         "s|col|public.project_errors.trusted_by",
         "n|col|public.project_errors.trusted_by",
         "e|col|public.project_errors.trusted_by"
       ],
-      "reads": [
-        "n|tbl|public.project_errors",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
     }
   ],
   "deltas": [

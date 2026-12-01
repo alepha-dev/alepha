@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "787769a5-731e-45ea-92c0-b4db8cc240a5",
-  "prevIds": [
-    "4e60fe92-d29d-4d0f-9a0a-da2ab113e4d1"
-  ],
+  "prevIds": ["4e60fe92-d29d-4d0f-9a0a-da2ab113e4d1"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_reactions"
-      ],
+      "statementTarget": ["table", "public", "chat_reactions"],
       "writes": [
         "s|tbl|public.chat_reactions",
         "n|tbl|public.chat_reactions",
@@ -22,27 +16,17 @@
         "n|type|public.chat_reactions",
         "n|rel|public.chat_reactions_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_messages",
-        "attachments"
-      ],
+      "statementTarget": ["column", "public", "chat_messages", "attachments"],
       "writes": [
         "s|col|public.chat_messages.attachments",
         "n|col|public.chat_messages.attachments",
         "e|col|public.chat_messages.attachments"
       ],
-      "reads": [
-        "n|tbl|public.chat_messages",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -88,11 +72,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_reactions"
-      ],
+      "statementTarget": ["table", "public", "chat_reactions"],
       "writes": [
         "s|fk|public.chat_reactions.chat_reactions_message_id_chat_messages_id_fkey",
         "n|fk|public.chat_reactions.chat_reactions_message_id_chat_messages_id_fkey",
@@ -111,11 +91,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_reactions"
-      ],
+      "statementTarget": ["table", "public", "chat_reactions"],
       "writes": [
         "s|fk|public.chat_reactions.chat_reactions_room_id_chat_rooms_id_fkey",
         "n|fk|public.chat_reactions.chat_reactions_room_id_chat_rooms_id_fkey",
@@ -134,11 +110,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_reactions"
-      ],
+      "statementTarget": ["table", "public", "chat_reactions"],
       "writes": [
         "s|fk|public.chat_reactions.chat_reactions_user_id_users_id_fkey",
         "n|fk|public.chat_reactions.chat_reactions_user_id_users_id_fkey",
@@ -345,14 +317,10 @@
         "table": "chat_reactions",
         "name": "chat_reactions_message_id_chat_messages_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "message_id"
-        ],
+        "columns": ["message_id"],
         "schemaTo": "public",
         "tableTo": "chat_messages",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -365,14 +333,10 @@
         "table": "chat_reactions",
         "name": "chat_reactions_room_id_chat_rooms_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "room_id"
-        ],
+        "columns": ["room_id"],
         "schemaTo": "public",
         "tableTo": "chat_rooms",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -385,14 +349,10 @@
         "table": "chat_reactions",
         "name": "chat_reactions_user_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "user_id"
-        ],
+        "columns": ["user_id"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -404,9 +364,7 @@
         "schema": "public",
         "table": "chat_reactions",
         "name": "chat_reactions_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

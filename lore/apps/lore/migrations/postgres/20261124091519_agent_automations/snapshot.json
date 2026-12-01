@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "a7155b56-22dc-46ab-ab8c-8be6e1428558",
-  "prevIds": [
-    "a0c8dd65-5ae6-4099-9f29-c1052f7b5835"
-  ],
+  "prevIds": ["a0c8dd65-5ae6-4099-9f29-c1052f7b5835"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_automations"
-      ],
+      "statementTarget": ["table", "public", "agent_automations"],
       "writes": [
         "s|tbl|public.agent_automations",
         "n|tbl|public.agent_automations",
@@ -22,27 +16,17 @@
         "n|type|public.agent_automations",
         "n|rel|public.agent_automations_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "host_jobs",
-        "automation_id"
-      ],
+      "statementTarget": ["column", "public", "host_jobs", "automation_id"],
       "writes": [
         "s|col|public.host_jobs.automation_id",
         "n|col|public.host_jobs.automation_id",
         "e|col|public.host_jobs.automation_id"
       ],
-      "reads": [
-        "n|tbl|public.host_jobs",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -88,11 +72,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_automations"
-      ],
+      "statementTarget": ["table", "public", "agent_automations"],
       "writes": [
         "s|fk|public.agent_automations.agent_automations_project_id_projects_id_fkey",
         "n|fk|public.agent_automations.agent_automations_project_id_projects_id_fkey",
@@ -111,11 +91,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_automations"
-      ],
+      "statementTarget": ["table", "public", "agent_automations"],
       "writes": [
         "s|fk|public.agent_automations.agent_automations_created_by_users_id_fkey",
         "n|fk|public.agent_automations.agent_automations_created_by_users_id_fkey",
@@ -498,14 +474,10 @@
         "table": "agent_automations",
         "name": "agent_automations_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -518,14 +490,10 @@
         "table": "agent_automations",
         "name": "agent_automations_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "created_by"
-        ],
+        "columns": ["created_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -537,9 +505,7 @@
         "schema": "public",
         "table": "agent_automations",
         "name": "agent_automations_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

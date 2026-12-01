@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "3ce67ba2-5c70-4663-be66-d92d0153b308",
-  "prevIds": [
-    "878063bb-c5f4-4305-a015-f199dcb7d076"
-  ],
+  "prevIds": ["878063bb-c5f4-4305-a015-f199dcb7d076"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "personas"
-      ],
+      "statementTarget": ["table", "public", "personas"],
       "writes": [
         "s|tbl|public.personas",
         "n|tbl|public.personas",
@@ -22,17 +16,11 @@
         "n|type|public.personas",
         "n|rel|public.personas_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "requirements_comments"
-      ],
+      "statementTarget": ["table", "public", "requirements_comments"],
       "writes": [
         "s|tbl|public.requirements_comments",
         "n|tbl|public.requirements_comments",
@@ -41,9 +29,7 @@
         "n|type|public.requirements_comments",
         "n|rel|public.requirements_comments_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -90,11 +76,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "personas"
-      ],
+      "statementTarget": ["table", "public", "personas"],
       "writes": [
         "s|fk|public.personas.personas_project_id_projects_id_fkey",
         "n|fk|public.personas.personas_project_id_projects_id_fkey",
@@ -113,11 +95,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "requirements_comments"
-      ],
+      "statementTarget": ["table", "public", "requirements_comments"],
       "writes": [
         "s|fk|public.requirements_comments.requirements_comments_project_id_projects_id_fkey",
         "n|fk|public.requirements_comments.requirements_comments_project_id_projects_id_fkey",
@@ -136,11 +114,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "requirements_comments"
-      ],
+      "statementTarget": ["table", "public", "requirements_comments"],
       "writes": [
         "s|fk|public.requirements_comments.requirements_comments_author_id_users_id_fkey",
         "n|fk|public.requirements_comments.requirements_comments_author_id_users_id_fkey",
@@ -717,14 +691,10 @@
         "table": "personas",
         "name": "personas_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -737,14 +707,10 @@
         "table": "requirements_comments",
         "name": "requirements_comments_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -757,14 +723,10 @@
         "table": "requirements_comments",
         "name": "requirements_comments_author_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "author_id"
-        ],
+        "columns": ["author_id"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -776,9 +738,7 @@
         "schema": "public",
         "table": "personas",
         "name": "personas_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -789,9 +749,7 @@
         "schema": "public",
         "table": "requirements_comments",
         "name": "requirements_comments_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

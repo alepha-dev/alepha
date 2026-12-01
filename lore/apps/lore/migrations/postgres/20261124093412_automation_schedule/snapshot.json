@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "11358e7a-259b-4f50-9639-ca156d0fb2b7",
-  "prevIds": [
-    "a2dadf5e-5911-48ac-90fe-9e7b802cb19a"
-  ],
+  "prevIds": ["a2dadf5e-5911-48ac-90fe-9e7b802cb19a"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "agent_automations",
-        "schedule"
-      ],
+      "statementTarget": ["column", "public", "agent_automations", "schedule"],
       "writes": [
         "s|col|public.agent_automations.schedule",
         "n|col|public.agent_automations.schedule",
         "e|col|public.agent_automations.schedule"
       ],
-      "reads": [
-        "n|tbl|public.agent_automations",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -38,10 +28,7 @@
         "n|col|public.agent_automations.daily_hour",
         "e|col|public.agent_automations.daily_hour"
       ],
-      "reads": [
-        "n|tbl|public.agent_automations",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -56,10 +43,7 @@
         "n|col|public.agent_automations.next_run_at",
         "e|col|public.agent_automations.next_run_at"
       ],
-      "reads": [
-        "n|tbl|public.agent_automations",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -74,10 +58,7 @@
         "n|col|public.agent_automations.last_skipped_at",
         "e|col|public.agent_automations.last_skipped_at"
       ],
-      "reads": [
-        "n|tbl|public.agent_automations",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -92,10 +73,7 @@
         "n|col|public.agent_automations.last_skipped_reason",
         "e|col|public.agent_automations.last_skipped_reason"
       ],
-      "reads": [
-        "n|tbl|public.agent_automations",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.agent_automations", "n|sch|public"]
     },
     {
       "statementType": "create_index",

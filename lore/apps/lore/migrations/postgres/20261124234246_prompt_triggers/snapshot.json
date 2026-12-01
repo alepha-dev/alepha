@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "e16c1452-80e9-4c36-8e79-1620daa627d3",
-  "prevIds": [
-    "c73c73d4-0c4e-48b4-b904-a221be03fbd5"
-  ],
+  "prevIds": ["c73c73d4-0c4e-48b4-b904-a221be03fbd5"],
   "footprints": [
     {
       "statementType": "drop_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "agent_automations"
-      ],
+      "statementTarget": ["table", "public", "agent_automations"],
       "writes": [
         "s|tbl|public.agent_automations",
         "n|tbl|public.agent_automations",
@@ -21,9 +15,7 @@
         "n|rel|public.agent_automations",
         "n|type|public.agent_automations"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "rename_column",
@@ -39,10 +31,7 @@
         "s|col|public.projects.prompts_paused_at",
         "n|col|public.projects.prompts_paused_at"
       ],
-      "reads": [
-        "n|tbl|public.projects",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
     },
     {
       "statementType": "drop_index",
@@ -68,219 +57,123 @@
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "event_keys"
-      ],
+      "statementTarget": ["column", "public", "prompts", "event_keys"],
       "writes": [
         "s|col|public.prompts.event_keys",
         "n|col|public.prompts.event_keys",
         "e|col|public.prompts.event_keys"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "settle_seconds"
-      ],
+      "statementTarget": ["column", "public", "prompts", "settle_seconds"],
       "writes": [
         "s|col|public.prompts.settle_seconds",
         "n|col|public.prompts.settle_seconds",
         "e|col|public.prompts.settle_seconds"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "pending"
-      ],
+      "statementTarget": ["column", "public", "prompts", "pending"],
       "writes": [
         "s|col|public.prompts.pending",
         "n|col|public.prompts.pending",
         "e|col|public.prompts.pending"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "pending_job_id"
-      ],
+      "statementTarget": ["column", "public", "prompts", "pending_job_id"],
       "writes": [
         "s|col|public.prompts.pending_job_id",
         "n|col|public.prompts.pending_job_id",
         "e|col|public.prompts.pending_job_id"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "schedule"
-      ],
+      "statementTarget": ["column", "public", "prompts", "schedule"],
       "writes": [
         "s|col|public.prompts.schedule",
         "n|col|public.prompts.schedule",
         "e|col|public.prompts.schedule"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "daily_hour"
-      ],
+      "statementTarget": ["column", "public", "prompts", "daily_hour"],
       "writes": [
         "s|col|public.prompts.daily_hour",
         "n|col|public.prompts.daily_hour",
         "e|col|public.prompts.daily_hour"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "weekday"
-      ],
+      "statementTarget": ["column", "public", "prompts", "weekday"],
       "writes": [
         "s|col|public.prompts.weekday",
         "n|col|public.prompts.weekday",
         "e|col|public.prompts.weekday"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "next_run_at"
-      ],
+      "statementTarget": ["column", "public", "prompts", "next_run_at"],
       "writes": [
         "s|col|public.prompts.next_run_at",
         "n|col|public.prompts.next_run_at",
         "e|col|public.prompts.next_run_at"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "check"
-      ],
+      "statementTarget": ["column", "public", "prompts", "check"],
       "writes": [
         "s|col|public.prompts.check",
         "n|col|public.prompts.check",
         "e|col|public.prompts.check"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "arg_values"
-      ],
+      "statementTarget": ["column", "public", "prompts", "arg_values"],
       "writes": [
         "s|col|public.prompts.arg_values",
         "n|col|public.prompts.arg_values",
         "e|col|public.prompts.arg_values"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "max_runs_per_hour"
-      ],
+      "statementTarget": ["column", "public", "prompts", "max_runs_per_hour"],
       "writes": [
         "s|col|public.prompts.max_runs_per_hour",
         "n|col|public.prompts.max_runs_per_hour",
         "e|col|public.prompts.max_runs_per_hour"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "max_runs_per_day"
-      ],
+      "statementTarget": ["column", "public", "prompts", "max_runs_per_day"],
       "writes": [
         "s|col|public.prompts.max_runs_per_day",
         "n|col|public.prompts.max_runs_per_day",
         "e|col|public.prompts.max_runs_per_day"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -295,100 +188,57 @@
         "n|col|public.prompts.consecutive_failures",
         "e|col|public.prompts.consecutive_failures"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "last_job_id"
-      ],
+      "statementTarget": ["column", "public", "prompts", "last_job_id"],
       "writes": [
         "s|col|public.prompts.last_job_id",
         "n|col|public.prompts.last_job_id",
         "e|col|public.prompts.last_job_id"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "last_run_at"
-      ],
+      "statementTarget": ["column", "public", "prompts", "last_run_at"],
       "writes": [
         "s|col|public.prompts.last_run_at",
         "n|col|public.prompts.last_run_at",
         "e|col|public.prompts.last_run_at"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "last_skipped_at"
-      ],
+      "statementTarget": ["column", "public", "prompts", "last_skipped_at"],
       "writes": [
         "s|col|public.prompts.last_skipped_at",
         "n|col|public.prompts.last_skipped_at",
         "e|col|public.prompts.last_skipped_at"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "prompts",
-        "last_skipped_reason"
-      ],
+      "statementTarget": ["column", "public", "prompts", "last_skipped_reason"],
       "writes": [
         "s|col|public.prompts.last_skipped_reason",
         "n|col|public.prompts.last_skipped_reason",
         "e|col|public.prompts.last_skipped_reason"
       ],
-      "reads": [
-        "n|tbl|public.prompts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "host_jobs",
-        "automation_id"
-      ],
+      "statementTarget": ["column", "public", "host_jobs", "automation_id"],
       "writes": [
         "s|col|public.host_jobs.automation_id",
         "n|col|public.host_jobs.automation_id",
         "e|col|public.host_jobs.automation_id"
       ],
-      "reads": [
-        "n|tbl|public.host_jobs",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
@@ -403,10 +253,7 @@
         "n|col|public.project_thresholds.automation_builds_per_day",
         "e|col|public.project_thresholds.automation_builds_per_day"
       ],
-      "reads": [
-        "n|tbl|public.project_thresholds",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.project_thresholds", "n|sch|public"]
     },
     {
       "statementType": "create_index",

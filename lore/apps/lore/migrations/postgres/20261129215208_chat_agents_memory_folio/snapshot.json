@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "01e14150-8630-4789-bd8b-a0f65bd56604",
-  "prevIds": [
-    "a291884c-1d23-4d2d-ad09-be995ecbbdf2"
-  ],
+  "prevIds": ["a291884c-1d23-4d2d-ad09-be995ecbbdf2"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_agents",
-        "memory_folio_id"
-      ],
+      "statementTarget": ["column", "public", "chat_agents", "memory_folio_id"],
       "writes": [
         "s|col|public.chat_agents.memory_folio_id",
         "n|col|public.chat_agents.memory_folio_id",
         "e|col|public.chat_agents.memory_folio_id"
       ],
-      "reads": [
-        "n|tbl|public.chat_agents",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
     }
   ],
   "deltas": [

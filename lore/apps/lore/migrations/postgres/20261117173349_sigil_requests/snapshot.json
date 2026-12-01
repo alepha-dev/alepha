@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "5b8cb699-832a-4b62-a3b4-b918d5d9c594",
-  "prevIds": [
-    "47373b00-0b6e-46c3-83d0-d730896ca8db"
-  ],
+  "prevIds": ["47373b00-0b6e-46c3-83d0-d730896ca8db"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_requests_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_requests_raw"],
       "writes": [
         "s|tbl|public.analytics_sigil_requests_raw",
         "n|tbl|public.analytics_sigil_requests_raw",
@@ -21,17 +15,11 @@
         "n|rel|public.analytics_sigil_requests_raw",
         "n|type|public.analytics_sigil_requests_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_requests_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_requests_rolled"],
       "writes": [
         "s|tbl|public.analytics_sigil_requests_rolled",
         "n|tbl|public.analytics_sigil_requests_rolled",
@@ -39,9 +27,7 @@
         "n|rel|public.analytics_sigil_requests_rolled",
         "n|type|public.analytics_sigil_requests_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -95,11 +81,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_requests_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_requests_raw"],
       "writes": [
         "s|fk|public.analytics_sigil_requests_raw.analytics_sigil_requests_raw_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_requests_raw.analytics_sigil_requests_raw_sigil_id_sigils_id_fkey",
@@ -118,11 +100,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_requests_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_requests_rolled"],
       "writes": [
         "s|fk|public.analytics_sigil_requests_rolled.analytics_sigil_requests_rolled_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_requests_rolled.analytics_sigil_requests_rolled_sigil_id_sigils_id_fkey",
@@ -506,14 +484,10 @@
         "table": "analytics_sigil_requests_raw",
         "name": "analytics_sigil_requests_raw_sigil_id_sigils_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "sigil_id"
-        ],
+        "columns": ["sigil_id"],
         "schemaTo": "public",
         "tableTo": "sigils",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -526,14 +500,10 @@
         "table": "analytics_sigil_requests_rolled",
         "name": "analytics_sigil_requests_rolled_sigil_id_sigils_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "sigil_id"
-        ],
+        "columns": ["sigil_id"],
         "schemaTo": "public",
         "tableTo": "sigils",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"

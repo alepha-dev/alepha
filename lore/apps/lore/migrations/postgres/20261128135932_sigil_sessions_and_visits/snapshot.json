@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "934eaa63-72bf-4176-8e30-d2d2ebb1001f",
-  "prevIds": [
-    "3cb0fda7-bf03-468c-9616-2c9218f0591c"
-  ],
+  "prevIds": ["3cb0fda7-bf03-468c-9616-2c9218f0591c"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_sessions"
-      ],
+      "statementTarget": ["table", "public", "sigil_sessions"],
       "writes": [
         "s|tbl|public.sigil_sessions",
         "n|tbl|public.sigil_sessions",
@@ -22,17 +16,11 @@
         "n|type|public.sigil_sessions",
         "n|rel|public.sigil_sessions_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_visits"
-      ],
+      "statementTarget": ["table", "public", "sigil_visits"],
       "writes": [
         "s|tbl|public.sigil_visits",
         "n|tbl|public.sigil_visits",
@@ -41,9 +29,7 @@
         "n|type|public.sigil_visits",
         "n|rel|public.sigil_visits_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -171,11 +157,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_sessions"
-      ],
+      "statementTarget": ["table", "public", "sigil_sessions"],
       "writes": [
         "s|fk|public.sigil_sessions.sigil_sessions_sigil_id_sigils_id_fkey",
         "n|fk|public.sigil_sessions.sigil_sessions_sigil_id_sigils_id_fkey",
@@ -194,11 +176,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_visits"
-      ],
+      "statementTarget": ["table", "public", "sigil_visits"],
       "writes": [
         "s|fk|public.sigil_visits.sigil_visits_sigil_id_sigils_id_fkey",
         "n|fk|public.sigil_visits.sigil_visits_sigil_id_sigils_id_fkey",
@@ -217,11 +195,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_visits"
-      ],
+      "statementTarget": ["table", "public", "sigil_visits"],
       "writes": [
         "s|fk|public.sigil_visits.sigil_visits_session_id_sigil_sessions_id_fkey",
         "n|fk|public.sigil_visits.sigil_visits_session_id_sigil_sessions_id_fkey",
@@ -831,14 +805,10 @@
         "table": "sigil_sessions",
         "name": "sigil_sessions_sigil_id_sigils_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "sigil_id"
-        ],
+        "columns": ["sigil_id"],
         "schemaTo": "public",
         "tableTo": "sigils",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -851,14 +821,10 @@
         "table": "sigil_visits",
         "name": "sigil_visits_sigil_id_sigils_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "sigil_id"
-        ],
+        "columns": ["sigil_id"],
         "schemaTo": "public",
         "tableTo": "sigils",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -871,14 +837,10 @@
         "table": "sigil_visits",
         "name": "sigil_visits_session_id_sigil_sessions_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "session_id"
-        ],
+        "columns": ["session_id"],
         "schemaTo": "public",
         "tableTo": "sigil_sessions",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -890,9 +852,7 @@
         "schema": "public",
         "table": "sigil_sessions",
         "name": "sigil_sessions_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -903,9 +863,7 @@
         "schema": "public",
         "table": "sigil_visits",
         "name": "sigil_visits_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

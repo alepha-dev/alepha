@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "dda6fa80-129a-4a75-b6ce-9b67d93dc9b6",
-  "prevIds": [
-    "d41722c0-2416-4fbe-ab94-9125bf19e319"
-  ],
+  "prevIds": ["d41722c0-2416-4fbe-ab94-9125bf19e319"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "pull_requests"
-      ],
+      "statementTarget": ["table", "public", "pull_requests"],
       "writes": [
         "s|tbl|public.pull_requests",
         "n|tbl|public.pull_requests",
@@ -22,9 +16,7 @@
         "n|type|public.pull_requests",
         "n|rel|public.pull_requests_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -91,11 +83,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "pull_requests"
-      ],
+      "statementTarget": ["table", "public", "pull_requests"],
       "writes": [
         "s|fk|public.pull_requests.pull_requests_project_id_projects_id_fkey",
         "n|fk|public.pull_requests.pull_requests_project_id_projects_id_fkey",
@@ -114,11 +102,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "pull_requests"
-      ],
+      "statementTarget": ["table", "public", "pull_requests"],
       "writes": [
         "s|fk|public.pull_requests.pull_requests_trusted_by_users_id_fkey",
         "n|fk|public.pull_requests.pull_requests_trusted_by_users_id_fkey",
@@ -707,14 +691,10 @@
         "table": "pull_requests",
         "name": "pull_requests_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -727,14 +707,10 @@
         "table": "pull_requests",
         "name": "pull_requests_trusted_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "trusted_by"
-        ],
+        "columns": ["trusted_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -746,9 +722,7 @@
         "schema": "public",
         "table": "pull_requests",
         "name": "pull_requests_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

@@ -3,45 +3,27 @@
   "version": "10",
   "dialect": "postgres",
   "id": "db9bdd6d-3337-4140-95b2-ac2aa018d453",
-  "prevIds": [
-    "01e9c885-2905-4aaa-811d-bed13ac50334"
-  ],
+  "prevIds": ["01e9c885-2905-4aaa-811d-bed13ac50334"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "host_jobs",
-        "steps"
-      ],
+      "statementTarget": ["column", "public", "host_jobs", "steps"],
       "writes": [
         "s|col|public.host_jobs.steps",
         "n|col|public.host_jobs.steps",
         "e|col|public.host_jobs.steps"
       ],
-      "reads": [
-        "n|tbl|public.host_jobs",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "quests",
-        "worked_by_job_id"
-      ],
+      "statementTarget": ["column", "public", "quests", "worked_by_job_id"],
       "writes": [
         "s|col|public.quests.worked_by_job_id",
         "n|col|public.quests.worked_by_job_id",
         "e|col|public.quests.worked_by_job_id"
       ],
-      "reads": [
-        "n|tbl|public.quests",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
     },
     {
       "statementType": "create_index",

@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "08ecdc94-1c6f-42c5-929d-6d7b8696ea82",
-  "prevIds": [
-    "9be13d54-3f7f-49a7-a2b3-65300a2e0c49"
-  ],
+  "prevIds": ["9be13d54-3f7f-49a7-a2b3-65300a2e0c49"],
   "footprints": [
     {
       "statementType": "drop_index",

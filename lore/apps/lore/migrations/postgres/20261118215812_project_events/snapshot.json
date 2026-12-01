@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "eed0e97e-23be-4b14-ae3f-d4e77400fd61",
-  "prevIds": [
-    "5b541120-9dbd-410f-bffe-91385c473e17"
-  ],
+  "prevIds": ["5b541120-9dbd-410f-bffe-91385c473e17"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_events"
-      ],
+      "statementTarget": ["table", "public", "project_events"],
       "writes": [
         "s|tbl|public.project_events",
         "n|tbl|public.project_events",
@@ -22,9 +16,7 @@
         "n|type|public.project_events",
         "n|rel|public.project_events_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -69,11 +61,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_events"
-      ],
+      "statementTarget": ["table", "public", "project_events"],
       "writes": [
         "s|fk|public.project_events.project_events_project_id_projects_id_fkey",
         "n|fk|public.project_events.project_events_project_id_projects_id_fkey",
@@ -273,14 +261,10 @@
         "table": "project_events",
         "name": "project_events_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -292,9 +276,7 @@
         "schema": "public",
         "table": "project_events",
         "name": "project_events_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

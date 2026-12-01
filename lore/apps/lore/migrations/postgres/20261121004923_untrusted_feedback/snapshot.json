@@ -3,63 +3,37 @@
   "version": "10",
   "dialect": "postgres",
   "id": "0e0ee8f3-f19b-4f8a-9363-890462afb3c2",
-  "prevIds": [
-    "501b92bb-7bbb-407f-8f94-00dde9ca57e4"
-  ],
+  "prevIds": ["501b92bb-7bbb-407f-8f94-00dde9ca57e4"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "feedback",
-        "untrusted"
-      ],
+      "statementTarget": ["column", "public", "feedback", "untrusted"],
       "writes": [
         "s|col|public.feedback.untrusted",
         "n|col|public.feedback.untrusted",
         "e|col|public.feedback.untrusted"
       ],
-      "reads": [
-        "n|tbl|public.feedback",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.feedback", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "hosts",
-        "jobs_runner"
-      ],
+      "statementTarget": ["column", "public", "hosts", "jobs_runner"],
       "writes": [
         "s|col|public.hosts.jobs_runner",
         "n|col|public.hosts.jobs_runner",
         "e|col|public.hosts.jobs_runner"
       ],
-      "reads": [
-        "n|tbl|public.hosts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "quests",
-        "untrusted"
-      ],
+      "statementTarget": ["column", "public", "quests", "untrusted"],
       "writes": [
         "s|col|public.quests.untrusted",
         "n|col|public.quests.untrusted",
         "e|col|public.quests.untrusted"
       ],
-      "reads": [
-        "n|tbl|public.quests",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -74,10 +48,7 @@
         "n|col|public.quests.untrusted_confirmed_at",
         "e|col|public.quests.untrusted_confirmed_at"
       ],
-      "reads": [
-        "n|tbl|public.quests",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -92,18 +63,11 @@
         "n|col|public.quests.untrusted_confirmed_by",
         "e|col|public.quests.untrusted_confirmed_by"
       ],
-      "reads": [
-        "n|tbl|public.quests",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_untrusted_confirmed_by_users_id_fkey",
         "n|fk|public.quests.quests_untrusted_confirmed_by_users_id_fkey",
@@ -209,14 +173,10 @@
         "table": "quests",
         "name": "quests_untrusted_confirmed_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "untrusted_confirmed_by"
-        ],
+        "columns": ["untrusted_confirmed_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"

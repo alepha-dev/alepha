@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "d41722c0-2416-4fbe-ab94-9125bf19e319",
-  "prevIds": [
-    "74d9266a-e4e2-4bf4-a3df-628322eaa90d"
-  ],
+  "prevIds": ["74d9266a-e4e2-4bf4-a3df-628322eaa90d"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "github_deliveries"
-      ],
+      "statementTarget": ["table", "public", "github_deliveries"],
       "writes": [
         "s|tbl|public.github_deliveries",
         "n|tbl|public.github_deliveries",
@@ -22,17 +16,11 @@
         "n|type|public.github_deliveries",
         "n|rel|public.github_deliveries_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "github_redeliveries"
-      ],
+      "statementTarget": ["table", "public", "github_redeliveries"],
       "writes": [
         "s|tbl|public.github_redeliveries",
         "n|tbl|public.github_redeliveries",
@@ -41,9 +29,7 @@
         "n|type|public.github_redeliveries",
         "n|rel|public.github_redeliveries_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -464,9 +450,7 @@
         "schema": "public",
         "table": "github_deliveries",
         "name": "github_deliveries_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -477,9 +461,7 @@
         "schema": "public",
         "table": "github_redeliveries",
         "name": "github_redeliveries_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

@@ -3,81 +3,47 @@
   "version": "10",
   "dialect": "postgres",
   "id": "37a2c2be-02fd-4990-b041-a123126cf2f4",
-  "prevIds": [
-    "e5a782b1-98d5-4937-a0a1-ec758609ef3c"
-  ],
+  "prevIds": ["e5a782b1-98d5-4937-a0a1-ec758609ef3c"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "personas",
-        "realm"
-      ],
+      "statementTarget": ["column", "public", "personas", "realm"],
       "writes": [
         "s|col|public.personas.realm",
         "n|col|public.personas.realm",
         "e|col|public.personas.realm"
       ],
-      "reads": [
-        "n|tbl|public.personas",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.personas", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "personas",
-        "avatar_file_id"
-      ],
+      "statementTarget": ["column", "public", "personas", "avatar_file_id"],
       "writes": [
         "s|col|public.personas.avatar_file_id",
         "n|col|public.personas.avatar_file_id",
         "e|col|public.personas.avatar_file_id"
       ],
-      "reads": [
-        "n|tbl|public.personas",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.personas", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "personas",
-        "avatar_hash"
-      ],
+      "statementTarget": ["column", "public", "personas", "avatar_hash"],
       "writes": [
         "s|col|public.personas.avatar_hash",
         "n|col|public.personas.avatar_hash",
         "e|col|public.personas.avatar_hash"
       ],
-      "reads": [
-        "n|tbl|public.personas",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.personas", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "personas",
-        "attributes"
-      ],
+      "statementTarget": ["column", "public", "personas", "attributes"],
       "writes": [
         "s|col|public.personas.attributes",
         "n|col|public.personas.attributes",
         "e|col|public.personas.attributes"
       ],
-      "reads": [
-        "n|tbl|public.personas",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.personas", "n|sch|public"]
     }
   ],
   "deltas": [

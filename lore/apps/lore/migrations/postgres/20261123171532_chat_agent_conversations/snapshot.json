@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "146e5cfe-34d7-485f-acd2-fe6b0ebe7847",
-  "prevIds": [
-    "18e3695f-3926-48e8-b045-42b5ffd80190"
-  ],
+  "prevIds": ["18e3695f-3926-48e8-b045-42b5ffd80190"],
   "footprints": [
     {
       "statementType": "add_column",
@@ -20,10 +18,7 @@
         "n|col|public.chat_room_members.ai_conversations",
         "e|col|public.chat_room_members.ai_conversations"
       ],
-      "reads": [
-        "n|tbl|public.chat_room_members",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_room_members", "n|sch|public"]
     }
   ],
   "deltas": [

@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "18e3695f-3926-48e8-b045-42b5ffd80190",
-  "prevIds": [
-    "69c8847e-3872-4b8e-92dd-58fd742318de"
-  ],
+  "prevIds": ["69c8847e-3872-4b8e-92dd-58fd742318de"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_agents"
-      ],
+      "statementTarget": ["table", "public", "chat_agents"],
       "writes": [
         "s|tbl|public.chat_agents",
         "n|tbl|public.chat_agents",
@@ -22,45 +16,27 @@
         "n|type|public.chat_agents",
         "n|rel|public.chat_agents_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_mentions",
-        "agent_id"
-      ],
+      "statementTarget": ["column", "public", "chat_mentions", "agent_id"],
       "writes": [
         "s|col|public.chat_mentions.agent_id",
         "n|col|public.chat_mentions.agent_id",
         "e|col|public.chat_mentions.agent_id"
       ],
-      "reads": [
-        "n|tbl|public.chat_mentions",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_mentions", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_messages",
-        "agent_id"
-      ],
+      "statementTarget": ["column", "public", "chat_messages", "agent_id"],
       "writes": [
         "s|col|public.chat_messages.agent_id",
         "n|col|public.chat_messages.agent_id",
         "e|col|public.chat_messages.agent_id"
       ],
-      "reads": [
-        "n|tbl|public.chat_messages",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -85,11 +61,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_agents"
-      ],
+      "statementTarget": ["table", "public", "chat_agents"],
       "writes": [
         "s|fk|public.chat_agents.chat_agents_project_id_projects_id_fkey",
         "n|fk|public.chat_agents.chat_agents_project_id_projects_id_fkey",
@@ -108,11 +80,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "chat_agents"
-      ],
+      "statementTarget": ["table", "public", "chat_agents"],
       "writes": [
         "s|fk|public.chat_agents.chat_agents_created_by_users_id_fkey",
         "n|fk|public.chat_agents.chat_agents_created_by_users_id_fkey",
@@ -385,14 +353,10 @@
         "table": "chat_agents",
         "name": "chat_agents_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -405,14 +369,10 @@
         "table": "chat_agents",
         "name": "chat_agents_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "created_by"
-        ],
+        "columns": ["created_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -424,9 +384,7 @@
         "schema": "public",
         "table": "chat_agents",
         "name": "chat_agents_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "aba04f73-1e32-4fc2-9dee-fc10e1cd54f2",
-  "prevIds": [
-    "9882b082-e494-49d6-b5c8-cc1f6b3b63e5"
-  ],
+  "prevIds": ["9882b082-e494-49d6-b5c8-cc1f6b3b63e5"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_views"
-      ],
+      "statementTarget": ["table", "public", "folio_views"],
       "writes": [
         "s|tbl|public.folio_views",
         "n|tbl|public.folio_views",
@@ -22,9 +16,7 @@
         "n|type|public.folio_views",
         "n|rel|public.folio_views_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -48,11 +40,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_views"
-      ],
+      "statementTarget": ["table", "public", "folio_views"],
       "writes": [
         "s|fk|public.folio_views.folio_views_folio_id_folios_id_fkey",
         "n|fk|public.folio_views.folio_views_folio_id_folios_id_fkey",
@@ -206,14 +194,10 @@
         "table": "folio_views",
         "name": "folio_views_folio_id_folios_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "folio_id"
-        ],
+        "columns": ["folio_id"],
         "schemaTo": "public",
         "tableTo": "folios",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -225,9 +209,7 @@
         "schema": "public",
         "table": "folio_views",
         "name": "folio_views_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

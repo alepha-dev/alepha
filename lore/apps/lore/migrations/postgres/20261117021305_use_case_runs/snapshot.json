@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "30c5c5e9-bc8e-4e9b-9371-7da8a6d9324e",
-  "prevIds": [
-    "2f4b248d-0b7d-470d-91f4-d7b4af9b89b0"
-  ],
+  "prevIds": ["2f4b248d-0b7d-470d-91f4-d7b4af9b89b0"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_run_results"
-      ],
+      "statementTarget": ["table", "public", "use_case_run_results"],
       "writes": [
         "s|tbl|public.use_case_run_results",
         "n|tbl|public.use_case_run_results",
@@ -22,17 +16,11 @@
         "n|type|public.use_case_run_results",
         "n|rel|public.use_case_run_results_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_runs"
-      ],
+      "statementTarget": ["table", "public", "use_case_runs"],
       "writes": [
         "s|tbl|public.use_case_runs",
         "n|tbl|public.use_case_runs",
@@ -41,9 +29,7 @@
         "n|type|public.use_case_runs",
         "n|rel|public.use_case_runs_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -58,10 +44,7 @@
         "n|col|public.project_errors.use_case_run_id",
         "e|col|public.project_errors.use_case_run_id"
       ],
-      "reads": [
-        "n|tbl|public.project_errors",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -76,10 +59,7 @@
         "n|col|public.project_errors.criterion_key",
         "e|col|public.project_errors.criterion_key"
       ],
-      "reads": [
-        "n|tbl|public.project_errors",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -146,11 +126,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_run_results"
-      ],
+      "statementTarget": ["table", "public", "use_case_run_results"],
       "writes": [
         "s|fk|public.use_case_run_results.use_case_run_results_run_id_use_case_runs_id_fkey",
         "n|fk|public.use_case_run_results.use_case_run_results_run_id_use_case_runs_id_fkey",
@@ -169,11 +145,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_runs"
-      ],
+      "statementTarget": ["table", "public", "use_case_runs"],
       "writes": [
         "s|fk|public.use_case_runs.use_case_runs_project_id_projects_id_fkey",
         "n|fk|public.use_case_runs.use_case_runs_project_id_projects_id_fkey",
@@ -192,11 +164,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_runs"
-      ],
+      "statementTarget": ["table", "public", "use_case_runs"],
       "writes": [
         "s|fk|public.use_case_runs.use_case_runs_use_case_id_use_cases_id_fkey",
         "n|fk|public.use_case_runs.use_case_runs_use_case_id_use_cases_id_fkey",
@@ -668,14 +636,10 @@
         "table": "use_case_run_results",
         "name": "use_case_run_results_run_id_use_case_runs_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "run_id"
-        ],
+        "columns": ["run_id"],
         "schemaTo": "public",
         "tableTo": "use_case_runs",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -688,14 +652,10 @@
         "table": "use_case_runs",
         "name": "use_case_runs_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -708,14 +668,10 @@
         "table": "use_case_runs",
         "name": "use_case_runs_use_case_id_use_cases_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "use_case_id"
-        ],
+        "columns": ["use_case_id"],
         "schemaTo": "public",
         "tableTo": "use_cases",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -727,9 +683,7 @@
         "schema": "public",
         "table": "use_case_run_results",
         "name": "use_case_run_results_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -740,9 +694,7 @@
         "schema": "public",
         "table": "use_case_runs",
         "name": "use_case_runs_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

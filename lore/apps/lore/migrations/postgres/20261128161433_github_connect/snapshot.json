@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "74d9266a-e4e2-4bf4-a3df-628322eaa90d",
-  "prevIds": [
-    "941ce497-192f-4853-89f1-cd1101697350"
-  ],
+  "prevIds": ["941ce497-192f-4853-89f1-cd1101697350"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_repositories"
-      ],
+      "statementTarget": ["table", "public", "project_repositories"],
       "writes": [
         "s|tbl|public.project_repositories",
         "n|tbl|public.project_repositories",
@@ -22,9 +16,7 @@
         "n|type|public.project_repositories",
         "n|rel|public.project_repositories_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -39,10 +31,7 @@
         "n|col|public.github_states.installation_id",
         "e|col|public.github_states.installation_id"
       ],
-      "reads": [
-        "n|tbl|public.github_states",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.github_states", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -57,10 +46,7 @@
         "n|col|public.github_states.repository_ids",
         "e|col|public.github_states.repository_ids"
       ],
-      "reads": [
-        "n|tbl|public.github_states",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.github_states", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -75,10 +61,7 @@
         "n|col|public.github_states.github_user_id",
         "e|col|public.github_states.github_user_id"
       ],
-      "reads": [
-        "n|tbl|public.github_states",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.github_states", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -142,11 +125,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_repositories"
-      ],
+      "statementTarget": ["table", "public", "project_repositories"],
       "writes": [
         "s|fk|public.project_repositories.project_repositories_project_id_projects_id_fkey",
         "n|fk|public.project_repositories.project_repositories_project_id_projects_id_fkey",
@@ -165,11 +144,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_repositories"
-      ],
+      "statementTarget": ["table", "public", "project_repositories"],
       "writes": [
         "s|fk|public.project_repositories.project_repositories_connected_by_users_id_fkey",
         "n|fk|public.project_repositories.project_repositories_connected_by_users_id_fkey",
@@ -561,14 +536,10 @@
         "table": "project_repositories",
         "name": "project_repositories_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -581,14 +552,10 @@
         "table": "project_repositories",
         "name": "project_repositories_connected_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "connected_by"
-        ],
+        "columns": ["connected_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -600,9 +567,7 @@
         "schema": "public",
         "table": "project_repositories",
         "name": "project_repositories_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

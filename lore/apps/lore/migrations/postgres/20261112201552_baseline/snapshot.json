@@ -3,162 +3,106 @@
   "version": "10",
   "dialect": "postgres",
   "id": "ee5e5343-bae6-4b44-8384-afa16d56882a",
-  "prevIds": [
-    "00000000-0000-0000-0000-000000000000"
-  ],
+  "prevIds": ["00000000-0000-0000-0000-000000000000"],
   "footprints": [
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "ai_messages_role_enum"
-      ],
+      "statementTarget": ["enum", "public", "ai_messages_role_enum"],
       "writes": [
         "s|enum|public.ai_messages_role_enum",
         "n|enum|public.ai_messages_role_enum",
         "e|enum|public.ai_messages_role_enum",
         "n|type|public.ai_messages_role_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "audits_severity_enum"
-      ],
+      "statementTarget": ["enum", "public", "audits_severity_enum"],
       "writes": [
         "s|enum|public.audits_severity_enum",
         "n|enum|public.audits_severity_enum",
         "e|enum|public.audits_severity_enum",
         "n|type|public.audits_severity_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "automation_adoptions_policy_enum"
-      ],
+      "statementTarget": ["enum", "public", "automation_adoptions_policy_enum"],
       "writes": [
         "s|enum|public.automation_adoptions_policy_enum",
         "n|enum|public.automation_adoptions_policy_enum",
         "e|enum|public.automation_adoptions_policy_enum",
         "n|type|public.automation_adoptions_policy_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "automation_adoptions_state_enum"
-      ],
+      "statementTarget": ["enum", "public", "automation_adoptions_state_enum"],
       "writes": [
         "s|enum|public.automation_adoptions_state_enum",
         "n|enum|public.automation_adoptions_state_enum",
         "e|enum|public.automation_adoptions_state_enum",
         "n|type|public.automation_adoptions_state_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "deployments_status_enum"
-      ],
+      "statementTarget": ["enum", "public", "deployments_status_enum"],
       "writes": [
         "s|enum|public.deployments_status_enum",
         "n|enum|public.deployments_status_enum",
         "e|enum|public.deployments_status_enum",
         "n|type|public.deployments_status_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "job_executions_status_enum"
-      ],
+      "statementTarget": ["enum", "public", "job_executions_status_enum"],
       "writes": [
         "s|enum|public.job_executions_status_enum",
         "n|enum|public.job_executions_status_enum",
         "e|enum|public.job_executions_status_enum",
         "n|type|public.job_executions_status_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "monitors_kind_enum"
-      ],
+      "statementTarget": ["enum", "public", "monitors_kind_enum"],
       "writes": [
         "s|enum|public.monitors_kind_enum",
         "n|enum|public.monitors_kind_enum",
         "e|enum|public.monitors_kind_enum",
         "n|type|public.monitors_kind_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "monitors_last_result_enum"
-      ],
+      "statementTarget": ["enum", "public", "monitors_last_result_enum"],
       "writes": [
         "s|enum|public.monitors_last_result_enum",
         "n|enum|public.monitors_last_result_enum",
         "e|enum|public.monitors_last_result_enum",
         "n|type|public.monitors_last_result_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "monitors_status_enum"
-      ],
+      "statementTarget": ["enum", "public", "monitors_status_enum"],
       "writes": [
         "s|enum|public.monitors_status_enum",
         "n|enum|public.monitors_status_enum",
         "e|enum|public.monitors_status_enum",
         "n|type|public.monitors_status_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
@@ -173,9 +117,7 @@
         "e|enum|public.notification_deliveries_skip_reason_enum",
         "n|type|public.notification_deliveries_skip_reason_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
@@ -190,9 +132,7 @@
         "e|enum|public.notification_deliveries_status_enum",
         "n|type|public.notification_deliveries_status_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
@@ -207,9 +147,7 @@
         "e|enum|public.notification_suppressions_reason_enum",
         "n|type|public.notification_suppressions_reason_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
@@ -224,26 +162,18 @@
         "e|enum|public.oauth_clients_application_type_enum",
         "n|type|public.oauth_clients_application_type_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "oauth_clients_type_enum"
-      ],
+      "statementTarget": ["enum", "public", "oauth_clients_type_enum"],
       "writes": [
         "s|enum|public.oauth_clients_type_enum",
         "n|enum|public.oauth_clients_type_enum",
         "e|enum|public.oauth_clients_type_enum",
         "n|type|public.oauth_clients_type_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
@@ -258,68 +188,44 @@
         "e|enum|public.organization_invitations_status_enum",
         "n|type|public.organization_invitations_status_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "project_prompts_kind_enum"
-      ],
+      "statementTarget": ["enum", "public", "project_prompts_kind_enum"],
       "writes": [
         "s|enum|public.project_prompts_kind_enum",
         "n|enum|public.project_prompts_kind_enum",
         "e|enum|public.project_prompts_kind_enum",
         "n|type|public.project_prompts_kind_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "stack_deployments_status_enum"
-      ],
+      "statementTarget": ["enum", "public", "stack_deployments_status_enum"],
       "writes": [
         "s|enum|public.stack_deployments_status_enum",
         "n|enum|public.stack_deployments_status_enum",
         "e|enum|public.stack_deployments_status_enum",
         "n|type|public.stack_deployments_status_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_enum",
-      "statementTarget": [
-        "enum",
-        "public",
-        "verification_type_enum"
-      ],
+      "statementTarget": ["enum", "public", "verification_type_enum"],
       "writes": [
         "s|enum|public.verification_type_enum",
         "n|enum|public.verification_type_enum",
         "e|enum|public.verification_type_enum",
         "n|type|public.verification_type_enum"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "ai_conversations"
-      ],
+      "statementTarget": ["table", "public", "ai_conversations"],
       "writes": [
         "s|tbl|public.ai_conversations",
         "n|tbl|public.ai_conversations",
@@ -328,17 +234,11 @@
         "n|type|public.ai_conversations",
         "n|rel|public.ai_conversations_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "ai_messages"
-      ],
+      "statementTarget": ["table", "public", "ai_messages"],
       "writes": [
         "s|tbl|public.ai_messages",
         "n|tbl|public.ai_messages",
@@ -347,18 +247,11 @@
         "n|type|public.ai_messages",
         "n|rel|public.ai_messages_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.ai_messages_role_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.ai_messages_role_enum"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "alepha_sequences"
-      ],
+      "statementTarget": ["table", "public", "alepha_sequences"],
       "writes": [
         "s|tbl|public.alepha_sequences",
         "n|tbl|public.alepha_sequences",
@@ -367,17 +260,11 @@
         "n|type|public.alepha_sequences",
         "n|rel|public.alepha_sequences_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_estate_stats_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_estate_stats_raw"],
       "writes": [
         "s|tbl|public.analytics_estate_stats_raw",
         "n|tbl|public.analytics_estate_stats_raw",
@@ -385,17 +272,11 @@
         "n|rel|public.analytics_estate_stats_raw",
         "n|type|public.analytics_estate_stats_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_estate_stats_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_estate_stats_rolled"],
       "writes": [
         "s|tbl|public.analytics_estate_stats_rolled",
         "n|tbl|public.analytics_estate_stats_rolled",
@@ -403,17 +284,11 @@
         "n|rel|public.analytics_estate_stats_rolled",
         "n|type|public.analytics_estate_stats_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_mcp_calls_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_mcp_calls_raw"],
       "writes": [
         "s|tbl|public.analytics_mcp_calls_raw",
         "n|tbl|public.analytics_mcp_calls_raw",
@@ -421,17 +296,11 @@
         "n|rel|public.analytics_mcp_calls_raw",
         "n|type|public.analytics_mcp_calls_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_mcp_calls_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_mcp_calls_rolled"],
       "writes": [
         "s|tbl|public.analytics_mcp_calls_rolled",
         "n|tbl|public.analytics_mcp_calls_rolled",
@@ -439,17 +308,11 @@
         "n|rel|public.analytics_mcp_calls_rolled",
         "n|type|public.analytics_mcp_calls_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_project_activity_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_project_activity_raw"],
       "writes": [
         "s|tbl|public.analytics_project_activity_raw",
         "n|tbl|public.analytics_project_activity_raw",
@@ -457,9 +320,7 @@
         "n|rel|public.analytics_project_activity_raw",
         "n|type|public.analytics_project_activity_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
@@ -475,17 +336,11 @@
         "n|rel|public.analytics_project_activity_rolled",
         "n|type|public.analytics_project_activity_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_prune_floors"
-      ],
+      "statementTarget": ["table", "public", "analytics_prune_floors"],
       "writes": [
         "s|tbl|public.analytics_prune_floors",
         "n|tbl|public.analytics_prune_floors",
@@ -494,17 +349,11 @@
         "n|type|public.analytics_prune_floors",
         "n|rel|public.analytics_prune_floors_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_errors_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_errors_raw"],
       "writes": [
         "s|tbl|public.analytics_sigil_errors_raw",
         "n|tbl|public.analytics_sigil_errors_raw",
@@ -512,17 +361,11 @@
         "n|rel|public.analytics_sigil_errors_raw",
         "n|type|public.analytics_sigil_errors_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_errors_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_errors_rolled"],
       "writes": [
         "s|tbl|public.analytics_sigil_errors_rolled",
         "n|tbl|public.analytics_sigil_errors_rolled",
@@ -530,17 +373,11 @@
         "n|rel|public.analytics_sigil_errors_rolled",
         "n|type|public.analytics_sigil_errors_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_views_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_views_raw"],
       "writes": [
         "s|tbl|public.analytics_sigil_views_raw",
         "n|tbl|public.analytics_sigil_views_raw",
@@ -548,17 +385,11 @@
         "n|rel|public.analytics_sigil_views_raw",
         "n|type|public.analytics_sigil_views_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_views_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_views_rolled"],
       "writes": [
         "s|tbl|public.analytics_sigil_views_rolled",
         "n|tbl|public.analytics_sigil_views_rolled",
@@ -566,17 +397,11 @@
         "n|rel|public.analytics_sigil_views_rolled",
         "n|type|public.analytics_sigil_views_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_vitals_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_vitals_raw"],
       "writes": [
         "s|tbl|public.analytics_sigil_vitals_raw",
         "n|tbl|public.analytics_sigil_vitals_raw",
@@ -584,17 +409,11 @@
         "n|rel|public.analytics_sigil_vitals_raw",
         "n|type|public.analytics_sigil_vitals_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_vitals_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_vitals_rolled"],
       "writes": [
         "s|tbl|public.analytics_sigil_vitals_rolled",
         "n|tbl|public.analytics_sigil_vitals_rolled",
@@ -602,17 +421,11 @@
         "n|rel|public.analytics_sigil_vitals_rolled",
         "n|type|public.analytics_sigil_vitals_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_uptime_probes_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_uptime_probes_raw"],
       "writes": [
         "s|tbl|public.analytics_uptime_probes_raw",
         "n|tbl|public.analytics_uptime_probes_raw",
@@ -620,17 +433,11 @@
         "n|rel|public.analytics_uptime_probes_raw",
         "n|type|public.analytics_uptime_probes_raw"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_uptime_probes_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_uptime_probes_rolled"],
       "writes": [
         "s|tbl|public.analytics_uptime_probes_rolled",
         "n|tbl|public.analytics_uptime_probes_rolled",
@@ -638,17 +445,11 @@
         "n|rel|public.analytics_uptime_probes_rolled",
         "n|type|public.analytics_uptime_probes_rolled"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "api_keys"
-      ],
+      "statementTarget": ["table", "public", "api_keys"],
       "writes": [
         "s|tbl|public.api_keys",
         "n|tbl|public.api_keys",
@@ -657,17 +458,11 @@
         "n|type|public.api_keys",
         "n|rel|public.api_keys_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_instances"
-      ],
+      "statementTarget": ["table", "public", "app_instances"],
       "writes": [
         "s|tbl|public.app_instances",
         "n|tbl|public.app_instances",
@@ -676,17 +471,11 @@
         "n|type|public.app_instances",
         "n|rel|public.app_instances_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_secrets"
-      ],
+      "statementTarget": ["table", "public", "app_secrets"],
       "writes": [
         "s|tbl|public.app_secrets",
         "n|tbl|public.app_secrets",
@@ -695,17 +484,11 @@
         "n|type|public.app_secrets",
         "n|rel|public.app_secrets_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "areas"
-      ],
+      "statementTarget": ["table", "public", "areas"],
       "writes": [
         "s|tbl|public.areas",
         "n|tbl|public.areas",
@@ -714,17 +497,11 @@
         "n|type|public.areas",
         "n|rel|public.areas_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "artifacts"
-      ],
+      "statementTarget": ["table", "public", "artifacts"],
       "writes": [
         "s|tbl|public.artifacts",
         "n|tbl|public.artifacts",
@@ -733,17 +510,11 @@
         "n|type|public.artifacts",
         "n|rel|public.artifacts_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "audits"
-      ],
+      "statementTarget": ["table", "public", "audits"],
       "writes": [
         "s|tbl|public.audits",
         "n|tbl|public.audits",
@@ -752,18 +523,11 @@
         "n|type|public.audits",
         "n|rel|public.audits_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.audits_severity_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.audits_severity_enum"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_adoptions"
-      ],
+      "statementTarget": ["table", "public", "automation_adoptions"],
       "writes": [
         "s|tbl|public.automation_adoptions",
         "n|tbl|public.automation_adoptions",
@@ -780,11 +544,7 @@
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_events"
-      ],
+      "statementTarget": ["table", "public", "automation_events"],
       "writes": [
         "s|tbl|public.automation_events",
         "n|tbl|public.automation_events",
@@ -793,17 +553,11 @@
         "n|type|public.automation_events",
         "n|rel|public.automation_events_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_receipts"
-      ],
+      "statementTarget": ["table", "public", "automation_receipts"],
       "writes": [
         "s|tbl|public.automation_receipts",
         "n|tbl|public.automation_receipts",
@@ -812,17 +566,11 @@
         "n|type|public.automation_receipts",
         "n|rel|public.automation_receipts_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_runs"
-      ],
+      "statementTarget": ["table", "public", "automation_runs"],
       "writes": [
         "s|tbl|public.automation_runs",
         "n|tbl|public.automation_runs",
@@ -831,17 +579,11 @@
         "n|type|public.automation_runs",
         "n|rel|public.automation_runs_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_variables"
-      ],
+      "statementTarget": ["table", "public", "automation_variables"],
       "writes": [
         "s|tbl|public.automation_variables",
         "n|tbl|public.automation_variables",
@@ -850,17 +592,11 @@
         "n|type|public.automation_variables",
         "n|rel|public.automation_variables_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "automations"
-      ],
+      "statementTarget": ["table", "public", "automations"],
       "writes": [
         "s|tbl|public.automations",
         "n|tbl|public.automations",
@@ -869,17 +605,11 @@
         "n|type|public.automations",
         "n|rel|public.automations_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "blight_ignore_rules"
-      ],
+      "statementTarget": ["table", "public", "blight_ignore_rules"],
       "writes": [
         "s|tbl|public.blight_ignore_rules",
         "n|tbl|public.blight_ignore_rules",
@@ -888,17 +618,11 @@
         "n|type|public.blight_ignore_rules",
         "n|rel|public.blight_ignore_rules_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "blights"
-      ],
+      "statementTarget": ["table", "public", "blights"],
       "writes": [
         "s|tbl|public.blights",
         "n|tbl|public.blights",
@@ -907,17 +631,11 @@
         "n|type|public.blights",
         "n|rel|public.blights_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "cache_entries"
-      ],
+      "statementTarget": ["table", "public", "cache_entries"],
       "writes": [
         "s|tbl|public.cache_entries",
         "n|tbl|public.cache_entries",
@@ -926,17 +644,11 @@
         "n|type|public.cache_entries",
         "n|rel|public.cache_entries_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "dashboard_cards"
-      ],
+      "statementTarget": ["table", "public", "dashboard_cards"],
       "writes": [
         "s|tbl|public.dashboard_cards",
         "n|tbl|public.dashboard_cards",
@@ -945,17 +657,11 @@
         "n|type|public.dashboard_cards",
         "n|rel|public.dashboard_cards_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "dashboard_settings"
-      ],
+      "statementTarget": ["table", "public", "dashboard_settings"],
       "writes": [
         "s|tbl|public.dashboard_settings",
         "n|tbl|public.dashboard_settings",
@@ -964,17 +670,11 @@
         "n|type|public.dashboard_settings",
         "n|rel|public.dashboard_settings_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "deployments"
-      ],
+      "statementTarget": ["table", "public", "deployments"],
       "writes": [
         "s|tbl|public.deployments",
         "n|tbl|public.deployments",
@@ -983,18 +683,11 @@
         "n|type|public.deployments",
         "n|rel|public.deployments_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.deployments_status_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.deployments_status_enum"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_review_items"
-      ],
+      "statementTarget": ["table", "public", "epic_review_items"],
       "writes": [
         "s|tbl|public.epic_review_items",
         "n|tbl|public.epic_review_items",
@@ -1003,17 +696,11 @@
         "n|type|public.epic_review_items",
         "n|rel|public.epic_review_items_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_reviews"
-      ],
+      "statementTarget": ["table", "public", "epic_reviews"],
       "writes": [
         "s|tbl|public.epic_reviews",
         "n|tbl|public.epic_reviews",
@@ -1022,17 +709,11 @@
         "n|type|public.epic_reviews",
         "n|rel|public.epic_reviews_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "epics"
-      ],
+      "statementTarget": ["table", "public", "epics"],
       "writes": [
         "s|tbl|public.epics",
         "n|tbl|public.epics",
@@ -1041,17 +722,11 @@
         "n|type|public.epics",
         "n|rel|public.epics_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_commands"
-      ],
+      "statementTarget": ["table", "public", "estate_commands"],
       "writes": [
         "s|tbl|public.estate_commands",
         "n|tbl|public.estate_commands",
@@ -1060,17 +735,11 @@
         "n|type|public.estate_commands",
         "n|rel|public.estate_commands_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_events"
-      ],
+      "statementTarget": ["table", "public", "estate_events"],
       "writes": [
         "s|tbl|public.estate_events",
         "n|tbl|public.estate_events",
@@ -1079,17 +748,11 @@
         "n|type|public.estate_events",
         "n|rel|public.estate_events_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_inventories"
-      ],
+      "statementTarget": ["table", "public", "estate_inventories"],
       "writes": [
         "s|tbl|public.estate_inventories",
         "n|tbl|public.estate_inventories",
@@ -1098,17 +761,11 @@
         "n|type|public.estate_inventories",
         "n|rel|public.estate_inventories_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_projects"
-      ],
+      "statementTarget": ["table", "public", "estate_projects"],
       "writes": [
         "s|tbl|public.estate_projects",
         "n|tbl|public.estate_projects",
@@ -1117,17 +774,11 @@
         "n|type|public.estate_projects",
         "n|rel|public.estate_projects_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "estates"
-      ],
+      "statementTarget": ["table", "public", "estates"],
       "writes": [
         "s|tbl|public.estates",
         "n|tbl|public.estates",
@@ -1136,17 +787,11 @@
         "n|type|public.estates",
         "n|rel|public.estates_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback"
-      ],
+      "statementTarget": ["table", "public", "feedback"],
       "writes": [
         "s|tbl|public.feedback",
         "n|tbl|public.feedback",
@@ -1155,17 +800,11 @@
         "n|type|public.feedback",
         "n|rel|public.feedback_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback_comments"
-      ],
+      "statementTarget": ["table", "public", "feedback_comments"],
       "writes": [
         "s|tbl|public.feedback_comments",
         "n|tbl|public.feedback_comments",
@@ -1174,17 +813,11 @@
         "n|type|public.feedback_comments",
         "n|rel|public.feedback_comments_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "files"
-      ],
+      "statementTarget": ["table", "public", "files"],
       "writes": [
         "s|tbl|public.files",
         "n|tbl|public.files",
@@ -1193,17 +826,11 @@
         "n|type|public.files",
         "n|rel|public.files_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_blobs"
-      ],
+      "statementTarget": ["table", "public", "folio_blobs"],
       "writes": [
         "s|tbl|public.folio_blobs",
         "n|tbl|public.folio_blobs",
@@ -1212,17 +839,11 @@
         "n|type|public.folio_blobs",
         "n|rel|public.folio_blobs_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_directories"
-      ],
+      "statementTarget": ["table", "public", "folio_directories"],
       "writes": [
         "s|tbl|public.folio_directories",
         "n|tbl|public.folio_directories",
@@ -1231,17 +852,11 @@
         "n|type|public.folio_directories",
         "n|rel|public.folio_directories_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_links"
-      ],
+      "statementTarget": ["table", "public", "folio_links"],
       "writes": [
         "s|tbl|public.folio_links",
         "n|tbl|public.folio_links",
@@ -1250,17 +865,11 @@
         "n|type|public.folio_links",
         "n|rel|public.folio_links_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_names"
-      ],
+      "statementTarget": ["table", "public", "folio_names"],
       "writes": [
         "s|tbl|public.folio_names",
         "n|tbl|public.folio_names",
@@ -1269,17 +878,11 @@
         "n|type|public.folio_names",
         "n|rel|public.folio_names_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_revisions"
-      ],
+      "statementTarget": ["table", "public", "folio_revisions"],
       "writes": [
         "s|tbl|public.folio_revisions",
         "n|tbl|public.folio_revisions",
@@ -1288,17 +891,11 @@
         "n|type|public.folio_revisions",
         "n|rel|public.folio_revisions_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "folios"
-      ],
+      "statementTarget": ["table", "public", "folios"],
       "writes": [
         "s|tbl|public.folios",
         "n|tbl|public.folios",
@@ -1307,17 +904,11 @@
         "n|type|public.folios",
         "n|rel|public.folios_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "identities"
-      ],
+      "statementTarget": ["table", "public", "identities"],
       "writes": [
         "s|tbl|public.identities",
         "n|tbl|public.identities",
@@ -1326,17 +917,11 @@
         "n|type|public.identities",
         "n|rel|public.identities_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "job_cron_claims"
-      ],
+      "statementTarget": ["table", "public", "job_cron_claims"],
       "writes": [
         "s|tbl|public.job_cron_claims",
         "n|tbl|public.job_cron_claims",
@@ -1345,17 +930,11 @@
         "n|type|public.job_cron_claims",
         "n|rel|public.job_cron_claims_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "job_executions"
-      ],
+      "statementTarget": ["table", "public", "job_executions"],
       "writes": [
         "s|tbl|public.job_executions",
         "n|tbl|public.job_executions",
@@ -1364,18 +943,11 @@
         "n|type|public.job_executions",
         "n|rel|public.job_executions_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.job_executions_status_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.job_executions_status_enum"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "monitor_heartbeats"
-      ],
+      "statementTarget": ["table", "public", "monitor_heartbeats"],
       "writes": [
         "s|tbl|public.monitor_heartbeats",
         "n|tbl|public.monitor_heartbeats",
@@ -1384,17 +956,11 @@
         "n|type|public.monitor_heartbeats",
         "n|rel|public.monitor_heartbeats_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "monitor_incidents"
-      ],
+      "statementTarget": ["table", "public", "monitor_incidents"],
       "writes": [
         "s|tbl|public.monitor_incidents",
         "n|tbl|public.monitor_incidents",
@@ -1403,17 +969,11 @@
         "n|type|public.monitor_incidents",
         "n|rel|public.monitor_incidents_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "monitors"
-      ],
+      "statementTarget": ["table", "public", "monitors"],
       "writes": [
         "s|tbl|public.monitors",
         "n|tbl|public.monitors",
@@ -1431,11 +991,7 @@
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "notification_deliveries"
-      ],
+      "statementTarget": ["table", "public", "notification_deliveries"],
       "writes": [
         "s|tbl|public.notification_deliveries",
         "n|tbl|public.notification_deliveries",
@@ -1452,11 +1008,7 @@
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "notification_inbox"
-      ],
+      "statementTarget": ["table", "public", "notification_inbox"],
       "writes": [
         "s|tbl|public.notification_inbox",
         "n|tbl|public.notification_inbox",
@@ -1465,17 +1017,11 @@
         "n|type|public.notification_inbox",
         "n|rel|public.notification_inbox_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "notification_preferences"
-      ],
+      "statementTarget": ["table", "public", "notification_preferences"],
       "writes": [
         "s|tbl|public.notification_preferences",
         "n|tbl|public.notification_preferences",
@@ -1484,17 +1030,11 @@
         "n|type|public.notification_preferences",
         "n|rel|public.notification_preferences_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "notification_suppressions"
-      ],
+      "statementTarget": ["table", "public", "notification_suppressions"],
       "writes": [
         "s|tbl|public.notification_suppressions",
         "n|tbl|public.notification_suppressions",
@@ -1510,11 +1050,7 @@
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "oauth_clients"
-      ],
+      "statementTarget": ["table", "public", "oauth_clients"],
       "writes": [
         "s|tbl|public.oauth_clients",
         "n|tbl|public.oauth_clients",
@@ -1531,11 +1067,7 @@
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_invitations"
-      ],
+      "statementTarget": ["table", "public", "organization_invitations"],
       "writes": [
         "s|tbl|public.organization_invitations",
         "n|tbl|public.organization_invitations",
@@ -1551,11 +1083,7 @@
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_members"
-      ],
+      "statementTarget": ["table", "public", "organization_members"],
       "writes": [
         "s|tbl|public.organization_members",
         "n|tbl|public.organization_members",
@@ -1564,17 +1092,11 @@
         "n|type|public.organization_members",
         "n|rel|public.organization_members_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_ranks"
-      ],
+      "statementTarget": ["table", "public", "organization_ranks"],
       "writes": [
         "s|tbl|public.organization_ranks",
         "n|tbl|public.organization_ranks",
@@ -1583,17 +1105,11 @@
         "n|type|public.organization_ranks",
         "n|rel|public.organization_ranks_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "organizations"
-      ],
+      "statementTarget": ["table", "public", "organizations"],
       "writes": [
         "s|tbl|public.organizations",
         "n|tbl|public.organizations",
@@ -1602,17 +1118,11 @@
         "n|type|public.organizations",
         "n|rel|public.organizations_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "parameters"
-      ],
+      "statementTarget": ["table", "public", "parameters"],
       "writes": [
         "s|tbl|public.parameters",
         "n|tbl|public.parameters",
@@ -1621,17 +1131,11 @@
         "n|type|public.parameters",
         "n|rel|public.parameters_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_capabilities"
-      ],
+      "statementTarget": ["table", "public", "project_capabilities"],
       "writes": [
         "s|tbl|public.project_capabilities",
         "n|tbl|public.project_capabilities",
@@ -1640,17 +1144,11 @@
         "n|type|public.project_capabilities",
         "n|rel|public.project_capabilities_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_dashboard_cards"
-      ],
+      "statementTarget": ["table", "public", "project_dashboard_cards"],
       "writes": [
         "s|tbl|public.project_dashboard_cards",
         "n|tbl|public.project_dashboard_cards",
@@ -1659,17 +1157,11 @@
         "n|type|public.project_dashboard_cards",
         "n|rel|public.project_dashboard_cards_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_dashboards"
-      ],
+      "statementTarget": ["table", "public", "project_dashboards"],
       "writes": [
         "s|tbl|public.project_dashboards",
         "n|tbl|public.project_dashboards",
@@ -1678,17 +1170,11 @@
         "n|type|public.project_dashboards",
         "n|rel|public.project_dashboards_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_prompts"
-      ],
+      "statementTarget": ["table", "public", "project_prompts"],
       "writes": [
         "s|tbl|public.project_prompts",
         "n|tbl|public.project_prompts",
@@ -1697,18 +1183,11 @@
         "n|type|public.project_prompts",
         "n|rel|public.project_prompts_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.project_prompts_kind_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.project_prompts_kind_enum"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "projects"
-      ],
+      "statementTarget": ["table", "public", "projects"],
       "writes": [
         "s|tbl|public.projects",
         "n|tbl|public.projects",
@@ -1717,17 +1196,11 @@
         "n|type|public.projects",
         "n|rel|public.projects_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "quality_runs"
-      ],
+      "statementTarget": ["table", "public", "quality_runs"],
       "writes": [
         "s|tbl|public.quality_runs",
         "n|tbl|public.quality_runs",
@@ -1736,17 +1209,11 @@
         "n|type|public.quality_runs",
         "n|rel|public.quality_runs_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "quest_comments"
-      ],
+      "statementTarget": ["table", "public", "quest_comments"],
       "writes": [
         "s|tbl|public.quest_comments",
         "n|tbl|public.quest_comments",
@@ -1755,17 +1222,11 @@
         "n|type|public.quest_comments",
         "n|rel|public.quest_comments_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "quest_flow_daily"
-      ],
+      "statementTarget": ["table", "public", "quest_flow_daily"],
       "writes": [
         "s|tbl|public.quest_flow_daily",
         "n|tbl|public.quest_flow_daily",
@@ -1774,17 +1235,11 @@
         "n|type|public.quest_flow_daily",
         "n|rel|public.quest_flow_daily_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|tbl|public.quests",
         "n|tbl|public.quests",
@@ -1793,17 +1248,11 @@
         "n|type|public.quests",
         "n|rel|public.quests_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "registry_credentials"
-      ],
+      "statementTarget": ["table", "public", "registry_credentials"],
       "writes": [
         "s|tbl|public.registry_credentials",
         "n|tbl|public.registry_credentials",
@@ -1812,17 +1261,11 @@
         "n|type|public.registry_credentials",
         "n|rel|public.registry_credentials_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "releases"
-      ],
+      "statementTarget": ["table", "public", "releases"],
       "writes": [
         "s|tbl|public.releases",
         "n|tbl|public.releases",
@@ -1831,17 +1274,11 @@
         "n|type|public.releases",
         "n|rel|public.releases_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "sessions"
-      ],
+      "statementTarget": ["table", "public", "sessions"],
       "writes": [
         "s|tbl|public.sessions",
         "n|tbl|public.sessions",
@@ -1850,17 +1287,11 @@
         "n|type|public.sessions",
         "n|rel|public.sessions_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_error_groups"
-      ],
+      "statementTarget": ["table", "public", "sigil_error_groups"],
       "writes": [
         "s|tbl|public.sigil_error_groups",
         "n|tbl|public.sigil_error_groups",
@@ -1869,17 +1300,11 @@
         "n|type|public.sigil_error_groups",
         "n|rel|public.sigil_error_groups_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_uniques_daily"
-      ],
+      "statementTarget": ["table", "public", "sigil_uniques_daily"],
       "writes": [
         "s|tbl|public.sigil_uniques_daily",
         "n|tbl|public.sigil_uniques_daily",
@@ -1888,17 +1313,11 @@
         "n|type|public.sigil_uniques_daily",
         "n|rel|public.sigil_uniques_daily_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigils"
-      ],
+      "statementTarget": ["table", "public", "sigils"],
       "writes": [
         "s|tbl|public.sigils",
         "n|tbl|public.sigils",
@@ -1907,17 +1326,11 @@
         "n|type|public.sigils",
         "n|rel|public.sigils_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_deployments"
-      ],
+      "statementTarget": ["table", "public", "stack_deployments"],
       "writes": [
         "s|tbl|public.stack_deployments",
         "n|tbl|public.stack_deployments",
@@ -1926,18 +1339,11 @@
         "n|type|public.stack_deployments",
         "n|rel|public.stack_deployments_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.stack_deployments_status_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.stack_deployments_status_enum"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_environment_routes"
-      ],
+      "statementTarget": ["table", "public", "stack_environment_routes"],
       "writes": [
         "s|tbl|public.stack_environment_routes",
         "n|tbl|public.stack_environment_routes",
@@ -1946,17 +1352,11 @@
         "n|type|public.stack_environment_routes",
         "n|rel|public.stack_environment_routes_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_environments"
-      ],
+      "statementTarget": ["table", "public", "stack_environments"],
       "writes": [
         "s|tbl|public.stack_environments",
         "n|tbl|public.stack_environments",
@@ -1965,17 +1365,11 @@
         "n|type|public.stack_environments",
         "n|rel|public.stack_environments_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_revisions"
-      ],
+      "statementTarget": ["table", "public", "stack_revisions"],
       "writes": [
         "s|tbl|public.stack_revisions",
         "n|tbl|public.stack_revisions",
@@ -1984,17 +1378,11 @@
         "n|type|public.stack_revisions",
         "n|rel|public.stack_revisions_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_variables"
-      ],
+      "statementTarget": ["table", "public", "stack_variables"],
       "writes": [
         "s|tbl|public.stack_variables",
         "n|tbl|public.stack_variables",
@@ -2003,17 +1391,11 @@
         "n|type|public.stack_variables",
         "n|rel|public.stack_variables_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "stacks"
-      ],
+      "statementTarget": ["table", "public", "stacks"],
       "writes": [
         "s|tbl|public.stacks",
         "n|tbl|public.stacks",
@@ -2022,17 +1404,11 @@
         "n|type|public.stacks",
         "n|rel|public.stacks_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "user_docks"
-      ],
+      "statementTarget": ["table", "public", "user_docks"],
       "writes": [
         "s|tbl|public.user_docks",
         "n|tbl|public.user_docks",
@@ -2041,17 +1417,11 @@
         "n|type|public.user_docks",
         "n|rel|public.user_docks_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "users"
-      ],
+      "statementTarget": ["table", "public", "users"],
       "writes": [
         "s|tbl|public.users",
         "n|tbl|public.users",
@@ -2060,17 +1430,11 @@
         "n|type|public.users",
         "n|rel|public.users_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "verification"
-      ],
+      "statementTarget": ["table", "public", "verification"],
       "writes": [
         "s|tbl|public.verification",
         "n|tbl|public.verification",
@@ -2079,10 +1443,7 @@
         "n|type|public.verification",
         "n|rel|public.verification_pkey"
       ],
-      "reads": [
-        "n|sch|public",
-        "n|enum|public.verification_type_enum"
-      ]
+      "reads": ["n|sch|public", "n|enum|public.verification_type_enum"]
     },
     {
       "statementType": "create_index",
@@ -2873,12 +2234,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "audits",
-        "audits_created_at_idx"
-      ],
+      "statementTarget": ["index", "public", "audits", "audits_created_at_idx"],
       "writes": [
         "s|idx|public.audits_created_at_idx",
         "n|idx|public.audits_created_at_idx",
@@ -3784,12 +3140,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "epics",
-        "epics_release_id_idx"
-      ],
+      "statementTarget": ["index", "public", "epics", "epics_release_id_idx"],
       "writes": [
         "s|idx|public.epics_release_id_idx",
         "n|idx|public.epics_release_id_idx",
@@ -4159,12 +3510,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "files",
-        "files_bucket_idx"
-      ],
+      "statementTarget": ["index", "public", "files", "files_bucket_idx"],
       "writes": [
         "s|idx|public.files_bucket_idx",
         "n|idx|public.files_bucket_idx",
@@ -4179,12 +3525,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "files",
-        "files_creator_idx"
-      ],
+      "statementTarget": ["index", "public", "files", "files_creator_idx"],
       "writes": [
         "s|idx|public.files_creator_idx",
         "n|idx|public.files_creator_idx",
@@ -4199,12 +3540,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "files",
-        "files_created_at_idx"
-      ],
+      "statementTarget": ["index", "public", "files", "files_created_at_idx"],
       "writes": [
         "s|idx|public.files_created_at_idx",
         "n|idx|public.files_created_at_idx",
@@ -4219,12 +3555,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "files",
-        "files_mime_type_idx"
-      ],
+      "statementTarget": ["index", "public", "files", "files_mime_type_idx"],
       "writes": [
         "s|idx|public.files_mime_type_idx",
         "n|idx|public.files_mime_type_idx",
@@ -5426,12 +4757,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "projects",
-        "projects_slug_idx"
-      ],
+      "statementTarget": ["index", "public", "projects", "projects_slug_idx"],
       "writes": [
         "s|idx|public.projects_slug_idx",
         "n|idx|public.projects_slug_idx",
@@ -5657,12 +4983,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "quests",
-        "quests_release_id_idx"
-      ],
+      "statementTarget": ["index", "public", "quests", "quests_release_id_idx"],
       "writes": [
         "s|idx|public.quests_release_id_idx",
         "n|idx|public.quests_release_id_idx",
@@ -5677,12 +4998,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "quests",
-        "quests_epic_id_idx"
-      ],
+      "statementTarget": ["index", "public", "quests", "quests_epic_id_idx"],
       "writes": [
         "s|idx|public.quests_epic_id_idx",
         "n|idx|public.quests_epic_id_idx",
@@ -5718,12 +5034,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "quests",
-        "quests_open_idx"
-      ],
+      "statementTarget": ["index", "public", "quests", "quests_open_idx"],
       "writes": [
         "s|idx|public.quests_open_idx",
         "n|idx|public.quests_open_idx",
@@ -6013,12 +5324,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "sigils",
-        "sigils_project_id_idx"
-      ],
+      "statementTarget": ["index", "public", "sigils", "sigils_project_id_idx"],
       "writes": [
         "s|idx|public.sigils_project_id_idx",
         "n|idx|public.sigils_project_id_idx",
@@ -6033,12 +5339,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "sigils",
-        "sigils_token_hash_idx"
-      ],
+      "statementTarget": ["index", "public", "sigils", "sigils_token_hash_idx"],
       "writes": [
         "s|idx|public.sigils_token_hash_idx",
         "n|idx|public.sigils_token_hash_idx",
@@ -6074,12 +5375,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "sigils",
-        "sigils_created_by_idx"
-      ],
+      "statementTarget": ["index", "public", "sigils", "sigils_created_by_idx"],
       "writes": [
         "s|idx|public.sigils_created_by_idx",
         "n|idx|public.sigils_created_by_idx",
@@ -6280,12 +5576,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "stacks",
-        "stacks_estate_id_idx"
-      ],
+      "statementTarget": ["index", "public", "stacks", "stacks_estate_id_idx"],
       "writes": [
         "s|idx|public.stacks_estate_id_idx",
         "n|idx|public.stacks_estate_id_idx",
@@ -6340,12 +5631,7 @@
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "users",
-        "users_realm_email_idx"
-      ],
+      "statementTarget": ["index", "public", "users", "users_realm_email_idx"],
       "writes": [
         "s|idx|public.users_realm_email_idx",
         "n|idx|public.users_realm_email_idx",
@@ -6423,11 +5709,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_estate_stats_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_estate_stats_raw"],
       "writes": [
         "s|fk|public.analytics_estate_stats_raw.analytics_estate_stats_raw_estate_id_estates_id_fkey",
         "n|fk|public.analytics_estate_stats_raw.analytics_estate_stats_raw_estate_id_estates_id_fkey",
@@ -6446,11 +5728,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_estate_stats_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_estate_stats_rolled"],
       "writes": [
         "s|fk|public.analytics_estate_stats_rolled.analytics_estate_stats_rolled_estate_id_estates_id_fkey",
         "n|fk|public.analytics_estate_stats_rolled.analytics_estate_stats_rolled_estate_id_estates_id_fkey",
@@ -6469,11 +5747,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_errors_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_errors_raw"],
       "writes": [
         "s|fk|public.analytics_sigil_errors_raw.analytics_sigil_errors_raw_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_errors_raw.analytics_sigil_errors_raw_sigil_id_sigils_id_fkey",
@@ -6492,11 +5766,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_errors_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_errors_rolled"],
       "writes": [
         "s|fk|public.analytics_sigil_errors_rolled.analytics_sigil_errors_rolled_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_errors_rolled.analytics_sigil_errors_rolled_sigil_id_sigils_id_fkey",
@@ -6515,11 +5785,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_views_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_views_raw"],
       "writes": [
         "s|fk|public.analytics_sigil_views_raw.analytics_sigil_views_raw_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_views_raw.analytics_sigil_views_raw_sigil_id_sigils_id_fkey",
@@ -6538,11 +5804,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_views_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_views_rolled"],
       "writes": [
         "s|fk|public.analytics_sigil_views_rolled.analytics_sigil_views_rolled_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_views_rolled.analytics_sigil_views_rolled_sigil_id_sigils_id_fkey",
@@ -6561,11 +5823,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_vitals_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_vitals_raw"],
       "writes": [
         "s|fk|public.analytics_sigil_vitals_raw.analytics_sigil_vitals_raw_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_vitals_raw.analytics_sigil_vitals_raw_sigil_id_sigils_id_fkey",
@@ -6584,11 +5842,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_sigil_vitals_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_sigil_vitals_rolled"],
       "writes": [
         "s|fk|public.analytics_sigil_vitals_rolled.analytics_sigil_vitals_rolled_sigil_id_sigils_id_fkey",
         "n|fk|public.analytics_sigil_vitals_rolled.analytics_sigil_vitals_rolled_sigil_id_sigils_id_fkey",
@@ -6607,11 +5861,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_uptime_probes_raw"
-      ],
+      "statementTarget": ["table", "public", "analytics_uptime_probes_raw"],
       "writes": [
         "s|fk|public.analytics_uptime_probes_raw.analytics_uptime_probes_raw_monitor_id_monitors_id_fkey",
         "n|fk|public.analytics_uptime_probes_raw.analytics_uptime_probes_raw_monitor_id_monitors_id_fkey",
@@ -6630,11 +5880,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "analytics_uptime_probes_rolled"
-      ],
+      "statementTarget": ["table", "public", "analytics_uptime_probes_rolled"],
       "writes": [
         "s|fk|public.analytics_uptime_probes_rolled.analytics_uptime_probes_rolled_monitor_id_monitors_id_fkey",
         "n|fk|public.analytics_uptime_probes_rolled.analytics_uptime_probes_rolled_monitor_id_monitors_id_fkey",
@@ -6653,11 +5899,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_instances"
-      ],
+      "statementTarget": ["table", "public", "app_instances"],
       "writes": [
         "s|fk|public.app_instances.app_instances_project_id_projects_id_fkey",
         "n|fk|public.app_instances.app_instances_project_id_projects_id_fkey",
@@ -6676,11 +5918,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_instances"
-      ],
+      "statementTarget": ["table", "public", "app_instances"],
       "writes": [
         "s|fk|public.app_instances.app_instances_sigil_id_sigils_id_fkey",
         "n|fk|public.app_instances.app_instances_sigil_id_sigils_id_fkey",
@@ -6699,11 +5937,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_instances"
-      ],
+      "statementTarget": ["table", "public", "app_instances"],
       "writes": [
         "s|fk|public.app_instances.app_instances_estate_id_estates_id_fkey",
         "n|fk|public.app_instances.app_instances_estate_id_estates_id_fkey",
@@ -6722,11 +5956,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_instances"
-      ],
+      "statementTarget": ["table", "public", "app_instances"],
       "writes": [
         "s|fk|public.app_instances.app_instances_created_by_users_id_fkey",
         "n|fk|public.app_instances.app_instances_created_by_users_id_fkey",
@@ -6745,11 +5975,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_instances"
-      ],
+      "statementTarget": ["table", "public", "app_instances"],
       "writes": [
         "s|fk|public.app_instances.app_instances_stack_environment_id_stack_environments_id_fkey",
         "n|fk|public.app_instances.app_instances_stack_environment_id_stack_environments_id_fkey",
@@ -6768,11 +5994,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "app_secrets"
-      ],
+      "statementTarget": ["table", "public", "app_secrets"],
       "writes": [
         "s|fk|public.app_secrets.app_secrets_instance_id_app_instances_id_fkey",
         "n|fk|public.app_secrets.app_secrets_instance_id_app_instances_id_fkey",
@@ -6791,11 +6013,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "areas"
-      ],
+      "statementTarget": ["table", "public", "areas"],
       "writes": [
         "s|fk|public.areas.areas_project_id_projects_id_fkey",
         "n|fk|public.areas.areas_project_id_projects_id_fkey",
@@ -6814,11 +6032,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "artifacts"
-      ],
+      "statementTarget": ["table", "public", "artifacts"],
       "writes": [
         "s|fk|public.artifacts.artifacts_project_id_projects_id_fkey",
         "n|fk|public.artifacts.artifacts_project_id_projects_id_fkey",
@@ -6837,11 +6051,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_adoptions"
-      ],
+      "statementTarget": ["table", "public", "automation_adoptions"],
       "writes": [
         "s|fk|public.automation_adoptions.automation_adoptions_project_id_projects_id_fkey",
         "n|fk|public.automation_adoptions.automation_adoptions_project_id_projects_id_fkey",
@@ -6860,11 +6070,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_adoptions"
-      ],
+      "statementTarget": ["table", "public", "automation_adoptions"],
       "writes": [
         "s|fk|public.automation_adoptions.automation_adoptions_automation_id_automations_id_fkey",
         "n|fk|public.automation_adoptions.automation_adoptions_automation_id_automations_id_fkey",
@@ -6883,11 +6089,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_adoptions"
-      ],
+      "statementTarget": ["table", "public", "automation_adoptions"],
       "writes": [
         "s|fk|public.automation_adoptions.automation_adoptions_author_user_id_users_id_fkey",
         "n|fk|public.automation_adoptions.automation_adoptions_author_user_id_users_id_fkey",
@@ -6906,11 +6108,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_events"
-      ],
+      "statementTarget": ["table", "public", "automation_events"],
       "writes": [
         "s|fk|public.automation_events.automation_events_project_id_projects_id_fkey",
         "n|fk|public.automation_events.automation_events_project_id_projects_id_fkey",
@@ -6929,11 +6127,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_receipts"
-      ],
+      "statementTarget": ["table", "public", "automation_receipts"],
       "writes": [
         "s|fk|public.automation_receipts.automation_receipts_project_id_projects_id_fkey",
         "n|fk|public.automation_receipts.automation_receipts_project_id_projects_id_fkey",
@@ -6952,11 +6146,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_receipts"
-      ],
+      "statementTarget": ["table", "public", "automation_receipts"],
       "writes": [
         "s|fk|public.automation_receipts.automation_receipts_automation_id_automations_id_fkey",
         "n|fk|public.automation_receipts.automation_receipts_automation_id_automations_id_fkey",
@@ -6975,11 +6165,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_runs"
-      ],
+      "statementTarget": ["table", "public", "automation_runs"],
       "writes": [
         "s|fk|public.automation_runs.automation_runs_project_id_projects_id_fkey",
         "n|fk|public.automation_runs.automation_runs_project_id_projects_id_fkey",
@@ -6998,11 +6184,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_runs"
-      ],
+      "statementTarget": ["table", "public", "automation_runs"],
       "writes": [
         "s|fk|public.automation_runs.automation_runs_automation_id_automations_id_fkey",
         "n|fk|public.automation_runs.automation_runs_automation_id_automations_id_fkey",
@@ -7021,11 +6203,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automation_variables"
-      ],
+      "statementTarget": ["table", "public", "automation_variables"],
       "writes": [
         "s|fk|public.automation_variables.automation_variables_project_id_projects_id_fkey",
         "n|fk|public.automation_variables.automation_variables_project_id_projects_id_fkey",
@@ -7044,11 +6222,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automations"
-      ],
+      "statementTarget": ["table", "public", "automations"],
       "writes": [
         "s|fk|public.automations.automations_project_id_projects_id_fkey",
         "n|fk|public.automations.automations_project_id_projects_id_fkey",
@@ -7067,11 +6241,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "automations"
-      ],
+      "statementTarget": ["table", "public", "automations"],
       "writes": [
         "s|fk|public.automations.automations_author_user_id_users_id_fkey",
         "n|fk|public.automations.automations_author_user_id_users_id_fkey",
@@ -7090,11 +6260,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "blight_ignore_rules"
-      ],
+      "statementTarget": ["table", "public", "blight_ignore_rules"],
       "writes": [
         "s|fk|public.blight_ignore_rules.blight_ignore_rules_project_id_projects_id_fkey",
         "n|fk|public.blight_ignore_rules.blight_ignore_rules_project_id_projects_id_fkey",
@@ -7113,11 +6279,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "blight_ignore_rules"
-      ],
+      "statementTarget": ["table", "public", "blight_ignore_rules"],
       "writes": [
         "s|fk|public.blight_ignore_rules.blight_ignore_rules_created_by_users_id_fkey",
         "n|fk|public.blight_ignore_rules.blight_ignore_rules_created_by_users_id_fkey",
@@ -7136,11 +6298,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "blights"
-      ],
+      "statementTarget": ["table", "public", "blights"],
       "writes": [
         "s|fk|public.blights.blights_project_id_projects_id_fkey",
         "n|fk|public.blights.blights_project_id_projects_id_fkey",
@@ -7159,11 +6317,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "blights"
-      ],
+      "statementTarget": ["table", "public", "blights"],
       "writes": [
         "s|fk|public.blights.blights_sigil_id_sigils_id_fkey",
         "n|fk|public.blights.blights_sigil_id_sigils_id_fkey",
@@ -7182,11 +6336,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "dashboard_cards"
-      ],
+      "statementTarget": ["table", "public", "dashboard_cards"],
       "writes": [
         "s|fk|public.dashboard_cards.dashboard_cards_user_id_users_id_fkey",
         "n|fk|public.dashboard_cards.dashboard_cards_user_id_users_id_fkey",
@@ -7205,11 +6355,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "dashboard_settings"
-      ],
+      "statementTarget": ["table", "public", "dashboard_settings"],
       "writes": [
         "s|fk|public.dashboard_settings.dashboard_settings_user_id_users_id_fkey",
         "n|fk|public.dashboard_settings.dashboard_settings_user_id_users_id_fkey",
@@ -7228,11 +6374,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "deployments"
-      ],
+      "statementTarget": ["table", "public", "deployments"],
       "writes": [
         "s|fk|public.deployments.deployments_project_id_projects_id_fkey",
         "n|fk|public.deployments.deployments_project_id_projects_id_fkey",
@@ -7251,11 +6393,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "deployments"
-      ],
+      "statementTarget": ["table", "public", "deployments"],
       "writes": [
         "s|fk|public.deployments.deployments_instance_id_app_instances_id_fkey",
         "n|fk|public.deployments.deployments_instance_id_app_instances_id_fkey",
@@ -7274,11 +6412,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_review_items"
-      ],
+      "statementTarget": ["table", "public", "epic_review_items"],
       "writes": [
         "s|fk|public.epic_review_items.epic_review_items_review_id_epic_reviews_id_fkey",
         "n|fk|public.epic_review_items.epic_review_items_review_id_epic_reviews_id_fkey",
@@ -7297,11 +6431,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_review_items"
-      ],
+      "statementTarget": ["table", "public", "epic_review_items"],
       "writes": [
         "s|fk|public.epic_review_items.epic_review_items_epic_id_epics_id_fkey",
         "n|fk|public.epic_review_items.epic_review_items_epic_id_epics_id_fkey",
@@ -7320,11 +6450,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_review_items"
-      ],
+      "statementTarget": ["table", "public", "epic_review_items"],
       "writes": [
         "s|fk|public.epic_review_items.epic_review_items_answered_by_users_id_fkey",
         "n|fk|public.epic_review_items.epic_review_items_answered_by_users_id_fkey",
@@ -7343,11 +6469,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_review_items"
-      ],
+      "statementTarget": ["table", "public", "epic_review_items"],
       "writes": [
         "s|fk|public.epic_review_items.epic_review_items_created_by_users_id_fkey",
         "n|fk|public.epic_review_items.epic_review_items_created_by_users_id_fkey",
@@ -7366,11 +6488,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_reviews"
-      ],
+      "statementTarget": ["table", "public", "epic_reviews"],
       "writes": [
         "s|fk|public.epic_reviews.epic_reviews_project_id_projects_id_fkey",
         "n|fk|public.epic_reviews.epic_reviews_project_id_projects_id_fkey",
@@ -7389,11 +6507,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_reviews"
-      ],
+      "statementTarget": ["table", "public", "epic_reviews"],
       "writes": [
         "s|fk|public.epic_reviews.epic_reviews_epic_id_epics_id_fkey",
         "n|fk|public.epic_reviews.epic_reviews_epic_id_epics_id_fkey",
@@ -7412,11 +6526,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epic_reviews"
-      ],
+      "statementTarget": ["table", "public", "epic_reviews"],
       "writes": [
         "s|fk|public.epic_reviews.epic_reviews_created_by_users_id_fkey",
         "n|fk|public.epic_reviews.epic_reviews_created_by_users_id_fkey",
@@ -7435,11 +6545,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epics"
-      ],
+      "statementTarget": ["table", "public", "epics"],
       "writes": [
         "s|fk|public.epics.epics_project_id_projects_id_fkey",
         "n|fk|public.epics.epics_project_id_projects_id_fkey",
@@ -7458,11 +6564,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epics"
-      ],
+      "statementTarget": ["table", "public", "epics"],
       "writes": [
         "s|fk|public.epics.epics_release_id_releases_id_fkey",
         "n|fk|public.epics.epics_release_id_releases_id_fkey",
@@ -7481,11 +6583,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "epics"
-      ],
+      "statementTarget": ["table", "public", "epics"],
       "writes": [
         "s|fk|public.epics.epics_depends_on_epics_id_fkey",
         "n|fk|public.epics.epics_depends_on_epics_id_fkey",
@@ -7504,11 +6602,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_commands"
-      ],
+      "statementTarget": ["table", "public", "estate_commands"],
       "writes": [
         "s|fk|public.estate_commands.estate_commands_estate_id_estates_id_fkey",
         "n|fk|public.estate_commands.estate_commands_estate_id_estates_id_fkey",
@@ -7527,11 +6621,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_commands"
-      ],
+      "statementTarget": ["table", "public", "estate_commands"],
       "writes": [
         "s|fk|public.estate_commands.estate_commands_requested_by_users_id_fkey",
         "n|fk|public.estate_commands.estate_commands_requested_by_users_id_fkey",
@@ -7550,11 +6640,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_events"
-      ],
+      "statementTarget": ["table", "public", "estate_events"],
       "writes": [
         "s|fk|public.estate_events.estate_events_estate_id_estates_id_fkey",
         "n|fk|public.estate_events.estate_events_estate_id_estates_id_fkey",
@@ -7573,11 +6659,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_inventories"
-      ],
+      "statementTarget": ["table", "public", "estate_inventories"],
       "writes": [
         "s|fk|public.estate_inventories.estate_inventories_estate_id_estates_id_fkey",
         "n|fk|public.estate_inventories.estate_inventories_estate_id_estates_id_fkey",
@@ -7596,11 +6678,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_projects"
-      ],
+      "statementTarget": ["table", "public", "estate_projects"],
       "writes": [
         "s|fk|public.estate_projects.estate_projects_estate_id_estates_id_fkey",
         "n|fk|public.estate_projects.estate_projects_estate_id_estates_id_fkey",
@@ -7619,11 +6697,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_projects"
-      ],
+      "statementTarget": ["table", "public", "estate_projects"],
       "writes": [
         "s|fk|public.estate_projects.estate_projects_project_id_projects_id_fkey",
         "n|fk|public.estate_projects.estate_projects_project_id_projects_id_fkey",
@@ -7642,11 +6716,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estate_projects"
-      ],
+      "statementTarget": ["table", "public", "estate_projects"],
       "writes": [
         "s|fk|public.estate_projects.estate_projects_created_by_users_id_fkey",
         "n|fk|public.estate_projects.estate_projects_created_by_users_id_fkey",
@@ -7665,11 +6735,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estates"
-      ],
+      "statementTarget": ["table", "public", "estates"],
       "writes": [
         "s|fk|public.estates.estates_owner_user_id_users_id_fkey",
         "n|fk|public.estates.estates_owner_user_id_users_id_fkey",
@@ -7688,11 +6754,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estates"
-      ],
+      "statementTarget": ["table", "public", "estates"],
       "writes": [
         "s|fk|public.estates.estates_project_id_projects_id_fkey",
         "n|fk|public.estates.estates_project_id_projects_id_fkey",
@@ -7711,11 +6773,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "estates"
-      ],
+      "statementTarget": ["table", "public", "estates"],
       "writes": [
         "s|fk|public.estates.estates_created_by_users_id_fkey",
         "n|fk|public.estates.estates_created_by_users_id_fkey",
@@ -7734,11 +6792,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback"
-      ],
+      "statementTarget": ["table", "public", "feedback"],
       "writes": [
         "s|fk|public.feedback.feedback_project_id_projects_id_fkey",
         "n|fk|public.feedback.feedback_project_id_projects_id_fkey",
@@ -7757,11 +6811,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback"
-      ],
+      "statementTarget": ["table", "public", "feedback"],
       "writes": [
         "s|fk|public.feedback.feedback_reporter_user_id_users_id_fkey",
         "n|fk|public.feedback.feedback_reporter_user_id_users_id_fkey",
@@ -7780,11 +6830,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback"
-      ],
+      "statementTarget": ["table", "public", "feedback"],
       "writes": [
         "s|fk|public.feedback.feedback_triaged_by_users_id_fkey",
         "n|fk|public.feedback.feedback_triaged_by_users_id_fkey",
@@ -7803,11 +6849,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback_comments"
-      ],
+      "statementTarget": ["table", "public", "feedback_comments"],
       "writes": [
         "s|fk|public.feedback_comments.feedback_comments_feedback_id_feedback_id_fkey",
         "n|fk|public.feedback_comments.feedback_comments_feedback_id_feedback_id_fkey",
@@ -7826,11 +6868,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "feedback_comments"
-      ],
+      "statementTarget": ["table", "public", "feedback_comments"],
       "writes": [
         "s|fk|public.feedback_comments.feedback_comments_author_id_users_id_fkey",
         "n|fk|public.feedback_comments.feedback_comments_author_id_users_id_fkey",
@@ -7849,11 +6887,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_blobs"
-      ],
+      "statementTarget": ["table", "public", "folio_blobs"],
       "writes": [
         "s|fk|public.folio_blobs.folio_blobs_project_id_projects_id_fkey",
         "n|fk|public.folio_blobs.folio_blobs_project_id_projects_id_fkey",
@@ -7872,11 +6906,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_blobs"
-      ],
+      "statementTarget": ["table", "public", "folio_blobs"],
       "writes": [
         "s|fk|public.folio_blobs.folio_blobs_folio_id_folios_id_fkey",
         "n|fk|public.folio_blobs.folio_blobs_folio_id_folios_id_fkey",
@@ -7895,11 +6925,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_directories"
-      ],
+      "statementTarget": ["table", "public", "folio_directories"],
       "writes": [
         "s|fk|public.folio_directories.folio_directories_project_id_projects_id_fkey",
         "n|fk|public.folio_directories.folio_directories_project_id_projects_id_fkey",
@@ -7918,11 +6944,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_directories"
-      ],
+      "statementTarget": ["table", "public", "folio_directories"],
       "writes": [
         "s|fk|public.folio_directories.folio_directories_parent_id_folio_directories_id_fkey",
         "n|fk|public.folio_directories.folio_directories_parent_id_folio_directories_id_fkey",
@@ -7941,11 +6963,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_revisions"
-      ],
+      "statementTarget": ["table", "public", "folio_revisions"],
       "writes": [
         "s|fk|public.folio_revisions.folio_revisions_folio_id_folios_id_fkey",
         "n|fk|public.folio_revisions.folio_revisions_folio_id_folios_id_fkey",
@@ -7964,11 +6982,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folio_revisions"
-      ],
+      "statementTarget": ["table", "public", "folio_revisions"],
       "writes": [
         "s|fk|public.folio_revisions.folio_revisions_by_user_id_users_id_fkey",
         "n|fk|public.folio_revisions.folio_revisions_by_user_id_users_id_fkey",
@@ -7987,11 +7001,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folios"
-      ],
+      "statementTarget": ["table", "public", "folios"],
       "writes": [
         "s|fk|public.folios.folios_project_id_projects_id_fkey",
         "n|fk|public.folios.folios_project_id_projects_id_fkey",
@@ -8010,11 +7020,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "folios"
-      ],
+      "statementTarget": ["table", "public", "folios"],
       "writes": [
         "s|fk|public.folios.folios_directory_id_folio_directories_id_fkey",
         "n|fk|public.folios.folios_directory_id_folio_directories_id_fkey",
@@ -8033,11 +7039,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "identities"
-      ],
+      "statementTarget": ["table", "public", "identities"],
       "writes": [
         "s|fk|public.identities.identities_user_id_users_id_fkey",
         "n|fk|public.identities.identities_user_id_users_id_fkey",
@@ -8056,11 +7058,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "monitor_heartbeats"
-      ],
+      "statementTarget": ["table", "public", "monitor_heartbeats"],
       "writes": [
         "s|fk|public.monitor_heartbeats.monitor_heartbeats_monitor_id_monitors_id_fkey",
         "n|fk|public.monitor_heartbeats.monitor_heartbeats_monitor_id_monitors_id_fkey",
@@ -8079,11 +7077,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "monitor_incidents"
-      ],
+      "statementTarget": ["table", "public", "monitor_incidents"],
       "writes": [
         "s|fk|public.monitor_incidents.monitor_incidents_monitor_id_monitors_id_fkey",
         "n|fk|public.monitor_incidents.monitor_incidents_monitor_id_monitors_id_fkey",
@@ -8102,11 +7096,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "monitors"
-      ],
+      "statementTarget": ["table", "public", "monitors"],
       "writes": [
         "s|fk|public.monitors.monitors_project_id_projects_id_fkey",
         "n|fk|public.monitors.monitors_project_id_projects_id_fkey",
@@ -8125,11 +7115,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "notification_preferences"
-      ],
+      "statementTarget": ["table", "public", "notification_preferences"],
       "writes": [
         "s|fk|public.notification_preferences.notification_preferences_user_id_users_id_fkey",
         "n|fk|public.notification_preferences.notification_preferences_user_id_users_id_fkey",
@@ -8148,11 +7134,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_invitations"
-      ],
+      "statementTarget": ["table", "public", "organization_invitations"],
       "writes": [
         "s|fk|public.organization_invitations.organization_invitations_organization_id_organizations_id_fkey",
         "n|fk|public.organization_invitations.organization_invitations_organization_id_organizations_id_fkey",
@@ -8171,11 +7153,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_members"
-      ],
+      "statementTarget": ["table", "public", "organization_members"],
       "writes": [
         "s|fk|public.organization_members.organization_members_organization_id_organizations_id_fkey",
         "n|fk|public.organization_members.organization_members_organization_id_organizations_id_fkey",
@@ -8194,11 +7172,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_members"
-      ],
+      "statementTarget": ["table", "public", "organization_members"],
       "writes": [
         "s|fk|public.organization_members.organization_members_user_id_users_id_fkey",
         "n|fk|public.organization_members.organization_members_user_id_users_id_fkey",
@@ -8217,11 +7191,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "organization_ranks"
-      ],
+      "statementTarget": ["table", "public", "organization_ranks"],
       "writes": [
         "s|fk|public.organization_ranks.organization_ranks_organization_id_organizations_id_fkey",
         "n|fk|public.organization_ranks.organization_ranks_organization_id_organizations_id_fkey",
@@ -8240,11 +7210,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_capabilities"
-      ],
+      "statementTarget": ["table", "public", "project_capabilities"],
       "writes": [
         "s|fk|public.project_capabilities.project_capabilities_project_id_projects_id_fkey",
         "n|fk|public.project_capabilities.project_capabilities_project_id_projects_id_fkey",
@@ -8263,11 +7229,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_dashboard_cards"
-      ],
+      "statementTarget": ["table", "public", "project_dashboard_cards"],
       "writes": [
         "s|fk|public.project_dashboard_cards.project_dashboard_cards_project_id_projects_id_fkey",
         "n|fk|public.project_dashboard_cards.project_dashboard_cards_project_id_projects_id_fkey",
@@ -8286,11 +7248,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_dashboard_cards"
-      ],
+      "statementTarget": ["table", "public", "project_dashboard_cards"],
       "writes": [
         "s|fk|public.project_dashboard_cards.project_dashboard_cards_dashboard_id_project_dashboards_id_fkey",
         "n|fk|public.project_dashboard_cards.project_dashboard_cards_dashboard_id_project_dashboards_id_fkey",
@@ -8309,11 +7267,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_dashboards"
-      ],
+      "statementTarget": ["table", "public", "project_dashboards"],
       "writes": [
         "s|fk|public.project_dashboards.project_dashboards_project_id_projects_id_fkey",
         "n|fk|public.project_dashboards.project_dashboards_project_id_projects_id_fkey",
@@ -8332,11 +7286,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "project_prompts"
-      ],
+      "statementTarget": ["table", "public", "project_prompts"],
       "writes": [
         "s|fk|public.project_prompts.project_prompts_project_id_projects_id_fkey",
         "n|fk|public.project_prompts.project_prompts_project_id_projects_id_fkey",
@@ -8355,11 +7305,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "projects"
-      ],
+      "statementTarget": ["table", "public", "projects"],
       "writes": [
         "s|fk|public.projects.projects_organization_id_organizations_id_fkey",
         "n|fk|public.projects.projects_organization_id_organizations_id_fkey",
@@ -8378,11 +7324,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quality_runs"
-      ],
+      "statementTarget": ["table", "public", "quality_runs"],
       "writes": [
         "s|fk|public.quality_runs.quality_runs_project_id_projects_id_fkey",
         "n|fk|public.quality_runs.quality_runs_project_id_projects_id_fkey",
@@ -8401,11 +7343,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quest_comments"
-      ],
+      "statementTarget": ["table", "public", "quest_comments"],
       "writes": [
         "s|fk|public.quest_comments.quest_comments_quest_id_quests_id_fkey",
         "n|fk|public.quest_comments.quest_comments_quest_id_quests_id_fkey",
@@ -8424,11 +7362,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quest_comments"
-      ],
+      "statementTarget": ["table", "public", "quest_comments"],
       "writes": [
         "s|fk|public.quest_comments.quest_comments_author_id_users_id_fkey",
         "n|fk|public.quest_comments.quest_comments_author_id_users_id_fkey",
@@ -8447,11 +7381,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quest_flow_daily"
-      ],
+      "statementTarget": ["table", "public", "quest_flow_daily"],
       "writes": [
         "s|fk|public.quest_flow_daily.quest_flow_daily_project_id_projects_id_fkey",
         "n|fk|public.quest_flow_daily.quest_flow_daily_project_id_projects_id_fkey",
@@ -8470,11 +7400,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_shelved_by_users_id_fkey",
         "n|fk|public.quests.quests_shelved_by_users_id_fkey",
@@ -8493,11 +7419,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_held_by_users_id_fkey",
         "n|fk|public.quests.quests_held_by_users_id_fkey",
@@ -8516,11 +7438,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_project_id_projects_id_fkey",
         "n|fk|public.quests.quests_project_id_projects_id_fkey",
@@ -8539,11 +7457,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_release_id_releases_id_fkey",
         "n|fk|public.quests.quests_release_id_releases_id_fkey",
@@ -8562,11 +7476,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_feedback_id_feedback_id_fkey",
         "n|fk|public.quests.quests_feedback_id_feedback_id_fkey",
@@ -8585,11 +7495,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_created_by_users_id_fkey",
         "n|fk|public.quests.quests_created_by_users_id_fkey",
@@ -8608,11 +7514,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_accepted_by_users_id_fkey",
         "n|fk|public.quests.quests_accepted_by_users_id_fkey",
@@ -8631,11 +7533,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_completed_by_users_id_fkey",
         "n|fk|public.quests.quests_completed_by_users_id_fkey",
@@ -8654,11 +7552,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_depends_on_quests_id_fkey",
         "n|fk|public.quests.quests_depends_on_quests_id_fkey",
@@ -8677,11 +7571,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "quests"
-      ],
+      "statementTarget": ["table", "public", "quests"],
       "writes": [
         "s|fk|public.quests.quests_epic_id_epics_id_fkey",
         "n|fk|public.quests.quests_epic_id_epics_id_fkey",
@@ -8700,11 +7590,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "registry_credentials"
-      ],
+      "statementTarget": ["table", "public", "registry_credentials"],
       "writes": [
         "s|fk|public.registry_credentials.registry_credentials_project_id_projects_id_fkey",
         "n|fk|public.registry_credentials.registry_credentials_project_id_projects_id_fkey",
@@ -8723,11 +7609,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "releases"
-      ],
+      "statementTarget": ["table", "public", "releases"],
       "writes": [
         "s|fk|public.releases.releases_project_id_projects_id_fkey",
         "n|fk|public.releases.releases_project_id_projects_id_fkey",
@@ -8746,11 +7628,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sessions"
-      ],
+      "statementTarget": ["table", "public", "sessions"],
       "writes": [
         "s|fk|public.sessions.sessions_user_id_users_id_fkey",
         "n|fk|public.sessions.sessions_user_id_users_id_fkey",
@@ -8769,11 +7647,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_error_groups"
-      ],
+      "statementTarget": ["table", "public", "sigil_error_groups"],
       "writes": [
         "s|fk|public.sigil_error_groups.sigil_error_groups_sigil_id_sigils_id_fkey",
         "n|fk|public.sigil_error_groups.sigil_error_groups_sigil_id_sigils_id_fkey",
@@ -8792,11 +7666,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigil_uniques_daily"
-      ],
+      "statementTarget": ["table", "public", "sigil_uniques_daily"],
       "writes": [
         "s|fk|public.sigil_uniques_daily.sigil_uniques_daily_sigil_id_sigils_id_fkey",
         "n|fk|public.sigil_uniques_daily.sigil_uniques_daily_sigil_id_sigils_id_fkey",
@@ -8815,11 +7685,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigils"
-      ],
+      "statementTarget": ["table", "public", "sigils"],
       "writes": [
         "s|fk|public.sigils.sigils_project_id_projects_id_fkey",
         "n|fk|public.sigils.sigils_project_id_projects_id_fkey",
@@ -8838,11 +7704,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "sigils"
-      ],
+      "statementTarget": ["table", "public", "sigils"],
       "writes": [
         "s|fk|public.sigils.sigils_created_by_users_id_fkey",
         "n|fk|public.sigils.sigils_created_by_users_id_fkey",
@@ -8861,11 +7723,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_deployments"
-      ],
+      "statementTarget": ["table", "public", "stack_deployments"],
       "writes": [
         "s|fk|public.stack_deployments.stack_deployments_project_id_projects_id_fkey",
         "n|fk|public.stack_deployments.stack_deployments_project_id_projects_id_fkey",
@@ -8884,11 +7742,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_deployments"
-      ],
+      "statementTarget": ["table", "public", "stack_deployments"],
       "writes": [
         "s|fk|public.stack_deployments.stack_deployments_environment_id_stack_environments_id_fkey",
         "n|fk|public.stack_deployments.stack_deployments_environment_id_stack_environments_id_fkey",
@@ -8907,11 +7761,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_environment_routes"
-      ],
+      "statementTarget": ["table", "public", "stack_environment_routes"],
       "writes": [
         "s|fk|public.stack_environment_routes.stack_environment_routes_leTk7gzWCIFX_fkey",
         "n|fk|public.stack_environment_routes.stack_environment_routes_leTk7gzWCIFX_fkey",
@@ -8930,11 +7780,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_environments"
-      ],
+      "statementTarget": ["table", "public", "stack_environments"],
       "writes": [
         "s|fk|public.stack_environments.stack_environments_stack_id_stacks_id_fkey",
         "n|fk|public.stack_environments.stack_environments_stack_id_stacks_id_fkey",
@@ -8953,11 +7799,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_environments"
-      ],
+      "statementTarget": ["table", "public", "stack_environments"],
       "writes": [
         "s|fk|public.stack_environments.stack_environments_estate_id_estates_id_fkey",
         "n|fk|public.stack_environments.stack_environments_estate_id_estates_id_fkey",
@@ -8976,11 +7818,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_revisions"
-      ],
+      "statementTarget": ["table", "public", "stack_revisions"],
       "writes": [
         "s|fk|public.stack_revisions.stack_revisions_stack_id_stacks_id_fkey",
         "n|fk|public.stack_revisions.stack_revisions_stack_id_stacks_id_fkey",
@@ -8999,11 +7837,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_revisions"
-      ],
+      "statementTarget": ["table", "public", "stack_revisions"],
       "writes": [
         "s|fk|public.stack_revisions.stack_revisions_created_by_users_id_fkey",
         "n|fk|public.stack_revisions.stack_revisions_created_by_users_id_fkey",
@@ -9022,11 +7856,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stack_variables"
-      ],
+      "statementTarget": ["table", "public", "stack_variables"],
       "writes": [
         "s|fk|public.stack_variables.stack_variables_environment_id_stack_environments_id_fkey",
         "n|fk|public.stack_variables.stack_variables_environment_id_stack_environments_id_fkey",
@@ -9045,11 +7875,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stacks"
-      ],
+      "statementTarget": ["table", "public", "stacks"],
       "writes": [
         "s|fk|public.stacks.stacks_project_id_projects_id_fkey",
         "n|fk|public.stacks.stacks_project_id_projects_id_fkey",
@@ -9068,11 +7894,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stacks"
-      ],
+      "statementTarget": ["table", "public", "stacks"],
       "writes": [
         "s|fk|public.stacks.stacks_estate_id_estates_id_fkey",
         "n|fk|public.stacks.stacks_estate_id_estates_id_fkey",
@@ -9091,11 +7913,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "stacks"
-      ],
+      "statementTarget": ["table", "public", "stacks"],
       "writes": [
         "s|fk|public.stacks.stacks_created_by_users_id_fkey",
         "n|fk|public.stacks.stacks_created_by_users_id_fkey",
@@ -9114,11 +7932,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "user_docks"
-      ],
+      "statementTarget": ["table", "public", "user_docks"],
       "writes": [
         "s|fk|public.user_docks.user_docks_user_id_users_id_fkey",
         "n|fk|public.user_docks.user_docks_user_id_users_id_fkey",
@@ -9698,75 +8512,43 @@
     {
       "schema": "public",
       "name": "ai_messages_role_enum",
-      "values": [
-        "user",
-        "assistant",
-        "tool"
-      ],
+      "values": ["user", "assistant", "tool"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "audits_severity_enum",
-      "values": [
-        "info",
-        "warning",
-        "critical"
-      ],
+      "values": ["info", "warning", "critical"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "automation_adoptions_policy_enum",
-      "values": [
-        "quest-reminders",
-        "release-notifications"
-      ],
+      "values": ["quest-reminders", "release-notifications"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "automation_adoptions_state_enum",
-      "values": [
-        "pending",
-        "adopted"
-      ],
+      "values": ["pending", "adopted"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "deployments_status_enum",
-      "values": [
-        "queued",
-        "running",
-        "succeeded",
-        "failed",
-        "cancelled"
-      ],
+      "values": ["queued", "running", "succeeded", "failed", "cancelled"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "job_executions_status_enum",
-      "values": [
-        "pending",
-        "running",
-        "scheduled",
-        "ok",
-        "error",
-        "cancelled"
-      ],
+      "values": ["pending", "running", "scheduled", "ok", "error", "cancelled"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "monitors_kind_enum",
-      "values": [
-        "http",
-        "tcp",
-        "cert",
-        "push"
-      ],
+      "values": ["http", "tcp", "cert", "push"],
       "entityType": "enums"
     },
     {
@@ -9786,22 +8568,13 @@
     {
       "schema": "public",
       "name": "monitors_status_enum",
-      "values": [
-        "up",
-        "down",
-        "pending",
-        "paused"
-      ],
+      "values": ["up", "down", "pending", "paused"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "notification_deliveries_skip_reason_enum",
-      "values": [
-        "suppressed",
-        "declined",
-        "unavailable"
-      ],
+      "values": ["suppressed", "declined", "unavailable"],
       "entityType": "enums"
     },
     {
@@ -9822,41 +8595,25 @@
     {
       "schema": "public",
       "name": "notification_suppressions_reason_enum",
-      "values": [
-        "unsubscribed",
-        "bounced",
-        "complained"
-      ],
+      "values": ["unsubscribed", "bounced", "complained"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "oauth_clients_application_type_enum",
-      "values": [
-        "native",
-        "web"
-      ],
+      "values": ["native", "web"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "oauth_clients_type_enum",
-      "values": [
-        "public",
-        "confidential"
-      ],
+      "values": ["public", "confidential"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "organization_invitations_status_enum",
-      "values": [
-        "pending",
-        "accepted",
-        "declined",
-        "expired",
-        "revoked"
-      ],
+      "values": ["pending", "accepted", "declined", "expired", "revoked"],
       "entityType": "enums"
     },
     {
@@ -9877,21 +8634,13 @@
     {
       "schema": "public",
       "name": "stack_deployments_status_enum",
-      "values": [
-        "queued",
-        "running",
-        "succeeded",
-        "failed"
-      ],
+      "values": ["queued", "running", "succeeded", "failed"],
       "entityType": "enums"
     },
     {
       "schema": "public",
       "name": "verification_type_enum",
-      "values": [
-        "code",
-        "link"
-      ],
+      "values": ["code", "link"],
       "entityType": "enums"
     },
     {
@@ -29467,14 +28216,10 @@
       "table": "analytics_estate_stats_raw",
       "name": "analytics_estate_stats_raw_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29484,14 +28229,10 @@
       "table": "analytics_estate_stats_rolled",
       "name": "analytics_estate_stats_rolled_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29501,14 +28242,10 @@
       "table": "analytics_sigil_errors_raw",
       "name": "analytics_sigil_errors_raw_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29518,14 +28255,10 @@
       "table": "analytics_sigil_errors_rolled",
       "name": "analytics_sigil_errors_rolled_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29535,14 +28268,10 @@
       "table": "analytics_sigil_views_raw",
       "name": "analytics_sigil_views_raw_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29552,14 +28281,10 @@
       "table": "analytics_sigil_views_rolled",
       "name": "analytics_sigil_views_rolled_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29569,14 +28294,10 @@
       "table": "analytics_sigil_vitals_raw",
       "name": "analytics_sigil_vitals_raw_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29586,14 +28307,10 @@
       "table": "analytics_sigil_vitals_rolled",
       "name": "analytics_sigil_vitals_rolled_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29603,14 +28320,10 @@
       "table": "analytics_uptime_probes_raw",
       "name": "analytics_uptime_probes_raw_monitor_id_monitors_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "monitor_id"
-      ],
+      "columns": ["monitor_id"],
       "schemaTo": "public",
       "tableTo": "monitors",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29620,14 +28333,10 @@
       "table": "analytics_uptime_probes_rolled",
       "name": "analytics_uptime_probes_rolled_monitor_id_monitors_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "monitor_id"
-      ],
+      "columns": ["monitor_id"],
       "schemaTo": "public",
       "tableTo": "monitors",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29637,14 +28346,10 @@
       "table": "app_instances",
       "name": "app_instances_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29654,14 +28359,10 @@
       "table": "app_instances",
       "name": "app_instances_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -29671,14 +28372,10 @@
       "table": "app_instances",
       "name": "app_instances_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -29688,14 +28385,10 @@
       "table": "app_instances",
       "name": "app_instances_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -29705,14 +28398,10 @@
       "table": "app_instances",
       "name": "app_instances_stack_environment_id_stack_environments_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "stack_environment_id"
-      ],
+      "columns": ["stack_environment_id"],
       "schemaTo": "public",
       "tableTo": "stack_environments",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -29722,14 +28411,10 @@
       "table": "app_secrets",
       "name": "app_secrets_instance_id_app_instances_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "instance_id"
-      ],
+      "columns": ["instance_id"],
       "schemaTo": "public",
       "tableTo": "app_instances",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29739,14 +28424,10 @@
       "table": "areas",
       "name": "areas_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29756,14 +28437,10 @@
       "table": "artifacts",
       "name": "artifacts_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29773,14 +28450,10 @@
       "table": "automation_adoptions",
       "name": "automation_adoptions_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29790,14 +28463,10 @@
       "table": "automation_adoptions",
       "name": "automation_adoptions_automation_id_automations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "automation_id"
-      ],
+      "columns": ["automation_id"],
       "schemaTo": "public",
       "tableTo": "automations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -29807,14 +28476,10 @@
       "table": "automation_adoptions",
       "name": "automation_adoptions_author_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "author_user_id"
-      ],
+      "columns": ["author_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -29824,14 +28489,10 @@
       "table": "automation_events",
       "name": "automation_events_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29841,14 +28502,10 @@
       "table": "automation_receipts",
       "name": "automation_receipts_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29858,14 +28515,10 @@
       "table": "automation_receipts",
       "name": "automation_receipts_automation_id_automations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "automation_id"
-      ],
+      "columns": ["automation_id"],
       "schemaTo": "public",
       "tableTo": "automations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -29875,14 +28528,10 @@
       "table": "automation_runs",
       "name": "automation_runs_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29892,14 +28541,10 @@
       "table": "automation_runs",
       "name": "automation_runs_automation_id_automations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "automation_id"
-      ],
+      "columns": ["automation_id"],
       "schemaTo": "public",
       "tableTo": "automations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -29909,14 +28554,10 @@
       "table": "automation_variables",
       "name": "automation_variables_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29926,14 +28567,10 @@
       "table": "automations",
       "name": "automations_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29943,14 +28580,10 @@
       "table": "automations",
       "name": "automations_author_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "author_user_id"
-      ],
+      "columns": ["author_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -29960,14 +28593,10 @@
       "table": "blight_ignore_rules",
       "name": "blight_ignore_rules_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -29977,14 +28606,10 @@
       "table": "blight_ignore_rules",
       "name": "blight_ignore_rules_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -29994,14 +28619,10 @@
       "table": "blights",
       "name": "blights_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30011,14 +28632,10 @@
       "table": "blights",
       "name": "blights_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30028,14 +28645,10 @@
       "table": "dashboard_cards",
       "name": "dashboard_cards_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30045,14 +28658,10 @@
       "table": "dashboard_settings",
       "name": "dashboard_settings_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30062,14 +28671,10 @@
       "table": "deployments",
       "name": "deployments_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30079,14 +28684,10 @@
       "table": "deployments",
       "name": "deployments_instance_id_app_instances_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "instance_id"
-      ],
+      "columns": ["instance_id"],
       "schemaTo": "public",
       "tableTo": "app_instances",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30096,14 +28697,10 @@
       "table": "epic_review_items",
       "name": "epic_review_items_review_id_epic_reviews_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "review_id"
-      ],
+      "columns": ["review_id"],
       "schemaTo": "public",
       "tableTo": "epic_reviews",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30113,14 +28710,10 @@
       "table": "epic_review_items",
       "name": "epic_review_items_epic_id_epics_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "epic_id"
-      ],
+      "columns": ["epic_id"],
       "schemaTo": "public",
       "tableTo": "epics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30130,14 +28723,10 @@
       "table": "epic_review_items",
       "name": "epic_review_items_answered_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "answered_by"
-      ],
+      "columns": ["answered_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30147,14 +28736,10 @@
       "table": "epic_review_items",
       "name": "epic_review_items_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30164,14 +28749,10 @@
       "table": "epic_reviews",
       "name": "epic_reviews_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30181,14 +28762,10 @@
       "table": "epic_reviews",
       "name": "epic_reviews_epic_id_epics_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "epic_id"
-      ],
+      "columns": ["epic_id"],
       "schemaTo": "public",
       "tableTo": "epics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30198,14 +28775,10 @@
       "table": "epic_reviews",
       "name": "epic_reviews_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30215,14 +28788,10 @@
       "table": "epics",
       "name": "epics_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30232,14 +28801,10 @@
       "table": "epics",
       "name": "epics_release_id_releases_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "release_id"
-      ],
+      "columns": ["release_id"],
       "schemaTo": "public",
       "tableTo": "releases",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30249,14 +28814,10 @@
       "table": "epics",
       "name": "epics_depends_on_epics_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "depends_on"
-      ],
+      "columns": ["depends_on"],
       "schemaTo": "public",
       "tableTo": "epics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30266,14 +28827,10 @@
       "table": "estate_commands",
       "name": "estate_commands_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30283,14 +28840,10 @@
       "table": "estate_commands",
       "name": "estate_commands_requested_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "requested_by"
-      ],
+      "columns": ["requested_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30300,14 +28853,10 @@
       "table": "estate_events",
       "name": "estate_events_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30317,14 +28866,10 @@
       "table": "estate_inventories",
       "name": "estate_inventories_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30334,14 +28879,10 @@
       "table": "estate_projects",
       "name": "estate_projects_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30351,14 +28892,10 @@
       "table": "estate_projects",
       "name": "estate_projects_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30368,14 +28905,10 @@
       "table": "estate_projects",
       "name": "estate_projects_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30385,14 +28918,10 @@
       "table": "estates",
       "name": "estates_owner_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "owner_user_id"
-      ],
+      "columns": ["owner_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30402,14 +28931,10 @@
       "table": "estates",
       "name": "estates_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -30419,14 +28944,10 @@
       "table": "estates",
       "name": "estates_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30436,14 +28957,10 @@
       "table": "feedback",
       "name": "feedback_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30453,14 +28970,10 @@
       "table": "feedback",
       "name": "feedback_reporter_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "reporter_user_id"
-      ],
+      "columns": ["reporter_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30470,14 +28983,10 @@
       "table": "feedback",
       "name": "feedback_triaged_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "triaged_by"
-      ],
+      "columns": ["triaged_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30487,14 +28996,10 @@
       "table": "feedback_comments",
       "name": "feedback_comments_feedback_id_feedback_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "feedback_id"
-      ],
+      "columns": ["feedback_id"],
       "schemaTo": "public",
       "tableTo": "feedback",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30504,14 +29009,10 @@
       "table": "feedback_comments",
       "name": "feedback_comments_author_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "author_id"
-      ],
+      "columns": ["author_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30521,14 +29022,10 @@
       "table": "folio_blobs",
       "name": "folio_blobs_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30538,14 +29035,10 @@
       "table": "folio_blobs",
       "name": "folio_blobs_folio_id_folios_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "folio_id"
-      ],
+      "columns": ["folio_id"],
       "schemaTo": "public",
       "tableTo": "folios",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30555,14 +29048,10 @@
       "table": "folio_directories",
       "name": "folio_directories_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30572,14 +29061,10 @@
       "table": "folio_directories",
       "name": "folio_directories_parent_id_folio_directories_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "parent_id"
-      ],
+      "columns": ["parent_id"],
       "schemaTo": "public",
       "tableTo": "folio_directories",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30589,14 +29074,10 @@
       "table": "folio_revisions",
       "name": "folio_revisions_folio_id_folios_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "folio_id"
-      ],
+      "columns": ["folio_id"],
       "schemaTo": "public",
       "tableTo": "folios",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30606,14 +29087,10 @@
       "table": "folio_revisions",
       "name": "folio_revisions_by_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "by_user_id"
-      ],
+      "columns": ["by_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30623,14 +29100,10 @@
       "table": "folios",
       "name": "folios_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30640,14 +29113,10 @@
       "table": "folios",
       "name": "folios_directory_id_folio_directories_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "directory_id"
-      ],
+      "columns": ["directory_id"],
       "schemaTo": "public",
       "tableTo": "folio_directories",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30657,14 +29126,10 @@
       "table": "identities",
       "name": "identities_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30674,14 +29139,10 @@
       "table": "monitor_heartbeats",
       "name": "monitor_heartbeats_monitor_id_monitors_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "monitor_id"
-      ],
+      "columns": ["monitor_id"],
       "schemaTo": "public",
       "tableTo": "monitors",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30691,14 +29152,10 @@
       "table": "monitor_incidents",
       "name": "monitor_incidents_monitor_id_monitors_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "monitor_id"
-      ],
+      "columns": ["monitor_id"],
       "schemaTo": "public",
       "tableTo": "monitors",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30708,14 +29165,10 @@
       "table": "monitors",
       "name": "monitors_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30725,14 +29178,10 @@
       "table": "notification_preferences",
       "name": "notification_preferences_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30742,14 +29191,10 @@
       "table": "organization_invitations",
       "name": "organization_invitations_organization_id_organizations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "organization_id"
-      ],
+      "columns": ["organization_id"],
       "schemaTo": "public",
       "tableTo": "organizations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30759,14 +29204,10 @@
       "table": "organization_members",
       "name": "organization_members_organization_id_organizations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "organization_id"
-      ],
+      "columns": ["organization_id"],
       "schemaTo": "public",
       "tableTo": "organizations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30776,14 +29217,10 @@
       "table": "organization_members",
       "name": "organization_members_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30793,14 +29230,10 @@
       "table": "organization_ranks",
       "name": "organization_ranks_organization_id_organizations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "organization_id"
-      ],
+      "columns": ["organization_id"],
       "schemaTo": "public",
       "tableTo": "organizations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30810,14 +29243,10 @@
       "table": "project_capabilities",
       "name": "project_capabilities_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30827,14 +29256,10 @@
       "table": "project_dashboard_cards",
       "name": "project_dashboard_cards_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30844,14 +29269,10 @@
       "table": "project_dashboard_cards",
       "name": "project_dashboard_cards_dashboard_id_project_dashboards_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "dashboard_id"
-      ],
+      "columns": ["dashboard_id"],
       "schemaTo": "public",
       "tableTo": "project_dashboards",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30861,14 +29282,10 @@
       "table": "project_dashboards",
       "name": "project_dashboards_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30878,14 +29295,10 @@
       "table": "project_prompts",
       "name": "project_prompts_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30895,14 +29308,10 @@
       "table": "projects",
       "name": "projects_organization_id_organizations_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "organization_id"
-      ],
+      "columns": ["organization_id"],
       "schemaTo": "public",
       "tableTo": "organizations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "entityType": "fks"
@@ -30912,14 +29321,10 @@
       "table": "quality_runs",
       "name": "quality_runs_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30929,14 +29334,10 @@
       "table": "quest_comments",
       "name": "quest_comments_quest_id_quests_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "quest_id"
-      ],
+      "columns": ["quest_id"],
       "schemaTo": "public",
       "tableTo": "quests",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30946,14 +29347,10 @@
       "table": "quest_comments",
       "name": "quest_comments_author_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "author_id"
-      ],
+      "columns": ["author_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30963,14 +29360,10 @@
       "table": "quest_flow_daily",
       "name": "quest_flow_daily_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -30980,14 +29373,10 @@
       "table": "quests",
       "name": "quests_shelved_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "shelved_by"
-      ],
+      "columns": ["shelved_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -30997,14 +29386,10 @@
       "table": "quests",
       "name": "quests_held_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "held_by"
-      ],
+      "columns": ["held_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31014,14 +29399,10 @@
       "table": "quests",
       "name": "quests_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31031,14 +29412,10 @@
       "table": "quests",
       "name": "quests_release_id_releases_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "release_id"
-      ],
+      "columns": ["release_id"],
       "schemaTo": "public",
       "tableTo": "releases",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31048,14 +29425,10 @@
       "table": "quests",
       "name": "quests_feedback_id_feedback_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "feedback_id"
-      ],
+      "columns": ["feedback_id"],
       "schemaTo": "public",
       "tableTo": "feedback",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31065,14 +29438,10 @@
       "table": "quests",
       "name": "quests_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31082,14 +29451,10 @@
       "table": "quests",
       "name": "quests_accepted_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "accepted_by"
-      ],
+      "columns": ["accepted_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31099,14 +29464,10 @@
       "table": "quests",
       "name": "quests_completed_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "completed_by"
-      ],
+      "columns": ["completed_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31116,14 +29477,10 @@
       "table": "quests",
       "name": "quests_depends_on_quests_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "depends_on"
-      ],
+      "columns": ["depends_on"],
       "schemaTo": "public",
       "tableTo": "quests",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31133,14 +29490,10 @@
       "table": "quests",
       "name": "quests_epic_id_epics_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "epic_id"
-      ],
+      "columns": ["epic_id"],
       "schemaTo": "public",
       "tableTo": "epics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31150,14 +29503,10 @@
       "table": "registry_credentials",
       "name": "registry_credentials_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31167,14 +29516,10 @@
       "table": "releases",
       "name": "releases_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31184,14 +29529,10 @@
       "table": "sessions",
       "name": "sessions_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31201,14 +29542,10 @@
       "table": "sigil_error_groups",
       "name": "sigil_error_groups_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31218,14 +29555,10 @@
       "table": "sigil_uniques_daily",
       "name": "sigil_uniques_daily_sigil_id_sigils_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "sigil_id"
-      ],
+      "columns": ["sigil_id"],
       "schemaTo": "public",
       "tableTo": "sigils",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31235,14 +29568,10 @@
       "table": "sigils",
       "name": "sigils_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31252,14 +29581,10 @@
       "table": "sigils",
       "name": "sigils_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31269,14 +29594,10 @@
       "table": "stack_deployments",
       "name": "stack_deployments_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31286,14 +29607,10 @@
       "table": "stack_deployments",
       "name": "stack_deployments_environment_id_stack_environments_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "environment_id"
-      ],
+      "columns": ["environment_id"],
       "schemaTo": "public",
       "tableTo": "stack_environments",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31303,14 +29620,10 @@
       "table": "stack_environment_routes",
       "name": "stack_environment_routes_leTk7gzWCIFX_fkey",
       "nameExplicit": false,
-      "columns": [
-        "environment_id"
-      ],
+      "columns": ["environment_id"],
       "schemaTo": "public",
       "tableTo": "stack_environments",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31320,14 +29633,10 @@
       "table": "stack_environments",
       "name": "stack_environments_stack_id_stacks_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "stack_id"
-      ],
+      "columns": ["stack_id"],
       "schemaTo": "public",
       "tableTo": "stacks",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31337,14 +29646,10 @@
       "table": "stack_environments",
       "name": "stack_environments_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31354,14 +29659,10 @@
       "table": "stack_revisions",
       "name": "stack_revisions_stack_id_stacks_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "stack_id"
-      ],
+      "columns": ["stack_id"],
       "schemaTo": "public",
       "tableTo": "stacks",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31371,14 +29672,10 @@
       "table": "stack_revisions",
       "name": "stack_revisions_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31388,14 +29685,10 @@
       "table": "stack_variables",
       "name": "stack_variables_environment_id_stack_environments_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "environment_id"
-      ],
+      "columns": ["environment_id"],
       "schemaTo": "public",
       "tableTo": "stack_environments",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31405,14 +29698,10 @@
       "table": "stacks",
       "name": "stacks_project_id_projects_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "project_id"
-      ],
+      "columns": ["project_id"],
       "schemaTo": "public",
       "tableTo": "projects",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31422,14 +29711,10 @@
       "table": "stacks",
       "name": "stacks_estate_id_estates_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "estate_id"
-      ],
+      "columns": ["estate_id"],
       "schemaTo": "public",
       "tableTo": "estates",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31439,14 +29724,10 @@
       "table": "stacks",
       "name": "stacks_created_by_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "entityType": "fks"
@@ -31456,14 +29737,10 @@
       "table": "user_docks",
       "name": "user_docks_user_id_users_id_fkey",
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
@@ -31472,9 +29749,7 @@
       "schema": "public",
       "table": "ai_conversations",
       "name": "ai_conversations_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31482,9 +29757,7 @@
       "schema": "public",
       "table": "ai_messages",
       "name": "ai_messages_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31492,9 +29765,7 @@
       "schema": "public",
       "table": "alepha_sequences",
       "name": "alepha_sequences_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31502,9 +29773,7 @@
       "schema": "public",
       "table": "analytics_prune_floors",
       "name": "analytics_prune_floors_pkey",
-      "columns": [
-        "dataset"
-      ],
+      "columns": ["dataset"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31512,9 +29781,7 @@
       "schema": "public",
       "table": "api_keys",
       "name": "api_keys_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31522,9 +29789,7 @@
       "schema": "public",
       "table": "app_instances",
       "name": "app_instances_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31532,9 +29797,7 @@
       "schema": "public",
       "table": "app_secrets",
       "name": "app_secrets_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31542,9 +29805,7 @@
       "schema": "public",
       "table": "areas",
       "name": "areas_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31552,9 +29813,7 @@
       "schema": "public",
       "table": "artifacts",
       "name": "artifacts_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31562,9 +29821,7 @@
       "schema": "public",
       "table": "audits",
       "name": "audits_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31572,9 +29829,7 @@
       "schema": "public",
       "table": "automation_adoptions",
       "name": "automation_adoptions_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31582,9 +29837,7 @@
       "schema": "public",
       "table": "automation_events",
       "name": "automation_events_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31592,9 +29845,7 @@
       "schema": "public",
       "table": "automation_receipts",
       "name": "automation_receipts_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31602,9 +29853,7 @@
       "schema": "public",
       "table": "automation_runs",
       "name": "automation_runs_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31612,9 +29861,7 @@
       "schema": "public",
       "table": "automation_variables",
       "name": "automation_variables_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31622,9 +29869,7 @@
       "schema": "public",
       "table": "automations",
       "name": "automations_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31632,9 +29877,7 @@
       "schema": "public",
       "table": "blight_ignore_rules",
       "name": "blight_ignore_rules_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31642,9 +29885,7 @@
       "schema": "public",
       "table": "blights",
       "name": "blights_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31652,9 +29893,7 @@
       "schema": "public",
       "table": "cache_entries",
       "name": "cache_entries_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31662,9 +29901,7 @@
       "schema": "public",
       "table": "dashboard_cards",
       "name": "dashboard_cards_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31672,9 +29909,7 @@
       "schema": "public",
       "table": "dashboard_settings",
       "name": "dashboard_settings_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31682,9 +29917,7 @@
       "schema": "public",
       "table": "deployments",
       "name": "deployments_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31692,9 +29925,7 @@
       "schema": "public",
       "table": "epic_review_items",
       "name": "epic_review_items_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31702,9 +29933,7 @@
       "schema": "public",
       "table": "epic_reviews",
       "name": "epic_reviews_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31712,9 +29941,7 @@
       "schema": "public",
       "table": "epics",
       "name": "epics_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31722,9 +29949,7 @@
       "schema": "public",
       "table": "estate_commands",
       "name": "estate_commands_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31732,9 +29957,7 @@
       "schema": "public",
       "table": "estate_events",
       "name": "estate_events_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31742,9 +29965,7 @@
       "schema": "public",
       "table": "estate_inventories",
       "name": "estate_inventories_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31752,9 +29973,7 @@
       "schema": "public",
       "table": "estate_projects",
       "name": "estate_projects_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31762,9 +29981,7 @@
       "schema": "public",
       "table": "estates",
       "name": "estates_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31772,9 +29989,7 @@
       "schema": "public",
       "table": "feedback",
       "name": "feedback_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31782,9 +29997,7 @@
       "schema": "public",
       "table": "feedback_comments",
       "name": "feedback_comments_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31792,9 +30005,7 @@
       "schema": "public",
       "table": "files",
       "name": "files_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31802,9 +30013,7 @@
       "schema": "public",
       "table": "folio_blobs",
       "name": "folio_blobs_pkey",
-      "columns": [
-        "file_id"
-      ],
+      "columns": ["file_id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31812,9 +30021,7 @@
       "schema": "public",
       "table": "folio_directories",
       "name": "folio_directories_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31822,9 +30029,7 @@
       "schema": "public",
       "table": "folio_links",
       "name": "folio_links_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31832,9 +30037,7 @@
       "schema": "public",
       "table": "folio_names",
       "name": "folio_names_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31842,9 +30045,7 @@
       "schema": "public",
       "table": "folio_revisions",
       "name": "folio_revisions_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31852,9 +30053,7 @@
       "schema": "public",
       "table": "folios",
       "name": "folios_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31862,9 +30061,7 @@
       "schema": "public",
       "table": "identities",
       "name": "identities_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31872,9 +30069,7 @@
       "schema": "public",
       "table": "job_cron_claims",
       "name": "job_cron_claims_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31882,9 +30077,7 @@
       "schema": "public",
       "table": "job_executions",
       "name": "job_executions_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31892,9 +30085,7 @@
       "schema": "public",
       "table": "monitor_heartbeats",
       "name": "monitor_heartbeats_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31902,9 +30093,7 @@
       "schema": "public",
       "table": "monitor_incidents",
       "name": "monitor_incidents_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31912,9 +30101,7 @@
       "schema": "public",
       "table": "monitors",
       "name": "monitors_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31922,9 +30109,7 @@
       "schema": "public",
       "table": "notification_deliveries",
       "name": "notification_deliveries_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31932,9 +30117,7 @@
       "schema": "public",
       "table": "notification_inbox",
       "name": "notification_inbox_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31942,9 +30125,7 @@
       "schema": "public",
       "table": "notification_preferences",
       "name": "notification_preferences_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31952,9 +30133,7 @@
       "schema": "public",
       "table": "notification_suppressions",
       "name": "notification_suppressions_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31962,9 +30141,7 @@
       "schema": "public",
       "table": "oauth_clients",
       "name": "oauth_clients_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31972,9 +30149,7 @@
       "schema": "public",
       "table": "organization_invitations",
       "name": "organization_invitations_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31982,9 +30157,7 @@
       "schema": "public",
       "table": "organization_members",
       "name": "organization_members_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -31992,9 +30165,7 @@
       "schema": "public",
       "table": "organization_ranks",
       "name": "organization_ranks_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32002,9 +30173,7 @@
       "schema": "public",
       "table": "organizations",
       "name": "organizations_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32012,9 +30181,7 @@
       "schema": "public",
       "table": "parameters",
       "name": "parameters_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32022,9 +30189,7 @@
       "schema": "public",
       "table": "project_capabilities",
       "name": "project_capabilities_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32032,9 +30197,7 @@
       "schema": "public",
       "table": "project_dashboard_cards",
       "name": "project_dashboard_cards_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32042,9 +30205,7 @@
       "schema": "public",
       "table": "project_dashboards",
       "name": "project_dashboards_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32052,9 +30213,7 @@
       "schema": "public",
       "table": "project_prompts",
       "name": "project_prompts_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32062,9 +30221,7 @@
       "schema": "public",
       "table": "projects",
       "name": "projects_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32072,9 +30229,7 @@
       "schema": "public",
       "table": "quality_runs",
       "name": "quality_runs_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32082,9 +30237,7 @@
       "schema": "public",
       "table": "quest_comments",
       "name": "quest_comments_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32092,9 +30245,7 @@
       "schema": "public",
       "table": "quest_flow_daily",
       "name": "quest_flow_daily_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32102,9 +30253,7 @@
       "schema": "public",
       "table": "quests",
       "name": "quests_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32112,9 +30261,7 @@
       "schema": "public",
       "table": "registry_credentials",
       "name": "registry_credentials_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32122,9 +30269,7 @@
       "schema": "public",
       "table": "releases",
       "name": "releases_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32132,9 +30277,7 @@
       "schema": "public",
       "table": "sessions",
       "name": "sessions_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32142,9 +30285,7 @@
       "schema": "public",
       "table": "sigil_error_groups",
       "name": "sigil_error_groups_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32152,9 +30293,7 @@
       "schema": "public",
       "table": "sigil_uniques_daily",
       "name": "sigil_uniques_daily_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32162,9 +30301,7 @@
       "schema": "public",
       "table": "sigils",
       "name": "sigils_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32172,9 +30309,7 @@
       "schema": "public",
       "table": "stack_deployments",
       "name": "stack_deployments_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32182,9 +30317,7 @@
       "schema": "public",
       "table": "stack_environment_routes",
       "name": "stack_environment_routes_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32192,9 +30325,7 @@
       "schema": "public",
       "table": "stack_environments",
       "name": "stack_environments_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32202,9 +30333,7 @@
       "schema": "public",
       "table": "stack_revisions",
       "name": "stack_revisions_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32212,9 +30341,7 @@
       "schema": "public",
       "table": "stack_variables",
       "name": "stack_variables_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32222,9 +30349,7 @@
       "schema": "public",
       "table": "stacks",
       "name": "stacks_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32232,9 +30357,7 @@
       "schema": "public",
       "table": "user_docks",
       "name": "user_docks_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32242,9 +30365,7 @@
       "schema": "public",
       "table": "users",
       "name": "users_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -32252,9 +30373,7 @@
       "schema": "public",
       "table": "verification",
       "name": "verification_pkey",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },

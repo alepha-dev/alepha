@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "058cd12d-e2e4-49a2-a9a2-b55f0ba01713",
-  "prevIds": [
-    "c9e3a961-1854-40d7-8f8f-ee0d287ea8de"
-  ],
+  "prevIds": ["c9e3a961-1854-40d7-8f8f-ee0d287ea8de"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "job_keys",
-        "error_id"
-      ],
+      "statementTarget": ["column", "public", "job_keys", "error_id"],
       "writes": [
         "s|col|public.job_keys.error_id",
         "n|col|public.job_keys.error_id",
         "e|col|public.job_keys.error_id"
       ],
-      "reads": [
-        "n|tbl|public.job_keys",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
     },
     {
       "statementType": "create_index",

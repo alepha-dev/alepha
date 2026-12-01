@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "47dd8784-ff3f-4f00-9a95-71cf312b03bb",
-  "prevIds": [
-    "7441ae65-653f-4b1b-84a1-df2b9465151f"
-  ],
+  "prevIds": ["7441ae65-653f-4b1b-84a1-df2b9465151f"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "requirement_metric_days"
-      ],
+      "statementTarget": ["table", "public", "requirement_metric_days"],
       "writes": [
         "s|tbl|public.requirement_metric_days",
         "n|tbl|public.requirement_metric_days",
@@ -22,63 +16,37 @@
         "n|type|public.requirement_metric_days",
         "n|rel|public.requirement_metric_days_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "requirements",
-        "metric"
-      ],
+      "statementTarget": ["column", "public", "requirements", "metric"],
       "writes": [
         "s|col|public.requirements.metric",
         "n|col|public.requirements.metric",
         "e|col|public.requirements.metric"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "requirements",
-        "metric_value"
-      ],
+      "statementTarget": ["column", "public", "requirements", "metric_value"],
       "writes": [
         "s|col|public.requirements.metric_value",
         "n|col|public.requirements.metric_value",
         "e|col|public.requirements.metric_value"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "requirements",
-        "metric_status"
-      ],
+      "statementTarget": ["column", "public", "requirements", "metric_status"],
       "writes": [
         "s|col|public.requirements.metric_status",
         "n|col|public.requirements.metric_status",
         "e|col|public.requirements.metric_status"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -93,10 +61,7 @@
         "n|col|public.requirements.metric_status_since",
         "e|col|public.requirements.metric_status_since"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -111,10 +76,7 @@
         "n|col|public.requirements.metric_evaluated_at",
         "e|col|public.requirements.metric_evaluated_at"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -139,11 +101,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "requirement_metric_days"
-      ],
+      "statementTarget": ["table", "public", "requirement_metric_days"],
       "writes": [
         "s|fk|public.requirement_metric_days.requirement_metric_days_project_id_projects_id_fkey",
         "n|fk|public.requirement_metric_days.requirement_metric_days_project_id_projects_id_fkey",
@@ -162,11 +120,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "requirement_metric_days"
-      ],
+      "statementTarget": ["table", "public", "requirement_metric_days"],
       "writes": [
         "s|fk|public.requirement_metric_days.requirement_metric_days_requirement_id_requirements_id_fkey",
         "n|fk|public.requirement_metric_days.requirement_metric_days_requirement_id_requirements_id_fkey",
@@ -416,14 +370,10 @@
         "table": "requirement_metric_days",
         "name": "requirement_metric_days_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -436,14 +386,10 @@
         "table": "requirement_metric_days",
         "name": "requirement_metric_days_requirement_id_requirements_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "requirement_id"
-        ],
+        "columns": ["requirement_id"],
         "schemaTo": "public",
         "tableTo": "requirements",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -455,9 +401,7 @@
         "schema": "public",
         "table": "requirement_metric_days",
         "name": "requirement_metric_days_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

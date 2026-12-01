@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "a812ca10-a561-4a24-98f5-095eefd9d2d8",
-  "prevIds": [
-    "dff0e2bc-b25e-49f8-93e1-166053a2a690"
-  ],
+  "prevIds": ["dff0e2bc-b25e-49f8-93e1-166053a2a690"],
   "footprints": [
     {
       "statementType": "drop_column",
@@ -20,10 +18,7 @@
         "n|col|public.projects.default_agent_host_id",
         "e|col|public.projects.default_agent_host_id"
       ],
-      "reads": [
-        "n|tbl|public.projects",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
     }
   ],
   "deltas": [

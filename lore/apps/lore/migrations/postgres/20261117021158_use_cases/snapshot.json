@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "f9ce140d-754c-4efd-aa51-b72e9b536182",
-  "prevIds": [
-    "3ce67ba2-5c70-4663-be66-d92d0153b308"
-  ],
+  "prevIds": ["3ce67ba2-5c70-4663-be66-d92d0153b308"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_actors"
-      ],
+      "statementTarget": ["table", "public", "use_case_actors"],
       "writes": [
         "s|tbl|public.use_case_actors",
         "n|tbl|public.use_case_actors",
@@ -22,17 +16,11 @@
         "n|type|public.use_case_actors",
         "n|rel|public.use_case_actors_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_alternatives"
-      ],
+      "statementTarget": ["table", "public", "use_case_alternatives"],
       "writes": [
         "s|tbl|public.use_case_alternatives",
         "n|tbl|public.use_case_alternatives",
@@ -41,17 +29,11 @@
         "n|type|public.use_case_alternatives",
         "n|rel|public.use_case_alternatives_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_criteria"
-      ],
+      "statementTarget": ["table", "public", "use_case_criteria"],
       "writes": [
         "s|tbl|public.use_case_criteria",
         "n|tbl|public.use_case_criteria",
@@ -60,17 +42,11 @@
         "n|type|public.use_case_criteria",
         "n|rel|public.use_case_criteria_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_steps"
-      ],
+      "statementTarget": ["table", "public", "use_case_steps"],
       "writes": [
         "s|tbl|public.use_case_steps",
         "n|tbl|public.use_case_steps",
@@ -79,17 +55,11 @@
         "n|type|public.use_case_steps",
         "n|rel|public.use_case_steps_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_cases"
-      ],
+      "statementTarget": ["table", "public", "use_cases"],
       "writes": [
         "s|tbl|public.use_cases",
         "n|tbl|public.use_cases",
@@ -98,9 +68,7 @@
         "n|type|public.use_cases",
         "n|rel|public.use_cases_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -209,11 +177,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_actors"
-      ],
+      "statementTarget": ["table", "public", "use_case_actors"],
       "writes": [
         "s|fk|public.use_case_actors.use_case_actors_use_case_id_use_cases_id_fkey",
         "n|fk|public.use_case_actors.use_case_actors_use_case_id_use_cases_id_fkey",
@@ -232,11 +196,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_actors"
-      ],
+      "statementTarget": ["table", "public", "use_case_actors"],
       "writes": [
         "s|fk|public.use_case_actors.use_case_actors_persona_id_personas_id_fkey",
         "n|fk|public.use_case_actors.use_case_actors_persona_id_personas_id_fkey",
@@ -255,11 +215,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_alternatives"
-      ],
+      "statementTarget": ["table", "public", "use_case_alternatives"],
       "writes": [
         "s|fk|public.use_case_alternatives.use_case_alternatives_use_case_id_use_cases_id_fkey",
         "n|fk|public.use_case_alternatives.use_case_alternatives_use_case_id_use_cases_id_fkey",
@@ -278,11 +234,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_criteria"
-      ],
+      "statementTarget": ["table", "public", "use_case_criteria"],
       "writes": [
         "s|fk|public.use_case_criteria.use_case_criteria_use_case_id_use_cases_id_fkey",
         "n|fk|public.use_case_criteria.use_case_criteria_use_case_id_use_cases_id_fkey",
@@ -301,11 +253,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_case_steps"
-      ],
+      "statementTarget": ["table", "public", "use_case_steps"],
       "writes": [
         "s|fk|public.use_case_steps.use_case_steps_use_case_id_use_cases_id_fkey",
         "n|fk|public.use_case_steps.use_case_steps_use_case_id_use_cases_id_fkey",
@@ -324,11 +272,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "use_cases"
-      ],
+      "statementTarget": ["table", "public", "use_cases"],
       "writes": [
         "s|fk|public.use_cases.use_cases_project_id_projects_id_fkey",
         "n|fk|public.use_cases.use_cases_project_id_projects_id_fkey",
@@ -1234,14 +1178,10 @@
         "table": "use_case_actors",
         "name": "use_case_actors_use_case_id_use_cases_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "use_case_id"
-        ],
+        "columns": ["use_case_id"],
         "schemaTo": "public",
         "tableTo": "use_cases",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -1254,14 +1194,10 @@
         "table": "use_case_actors",
         "name": "use_case_actors_persona_id_personas_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "persona_id"
-        ],
+        "columns": ["persona_id"],
         "schemaTo": "public",
         "tableTo": "personas",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -1274,14 +1210,10 @@
         "table": "use_case_alternatives",
         "name": "use_case_alternatives_use_case_id_use_cases_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "use_case_id"
-        ],
+        "columns": ["use_case_id"],
         "schemaTo": "public",
         "tableTo": "use_cases",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -1294,14 +1226,10 @@
         "table": "use_case_criteria",
         "name": "use_case_criteria_use_case_id_use_cases_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "use_case_id"
-        ],
+        "columns": ["use_case_id"],
         "schemaTo": "public",
         "tableTo": "use_cases",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -1314,14 +1242,10 @@
         "table": "use_case_steps",
         "name": "use_case_steps_use_case_id_use_cases_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "use_case_id"
-        ],
+        "columns": ["use_case_id"],
         "schemaTo": "public",
         "tableTo": "use_cases",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -1334,14 +1258,10 @@
         "table": "use_cases",
         "name": "use_cases_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -1353,9 +1273,7 @@
         "schema": "public",
         "table": "use_case_actors",
         "name": "use_case_actors_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -1366,9 +1284,7 @@
         "schema": "public",
         "table": "use_case_alternatives",
         "name": "use_case_alternatives_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -1379,9 +1295,7 @@
         "schema": "public",
         "table": "use_case_criteria",
         "name": "use_case_criteria_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -1392,9 +1306,7 @@
         "schema": "public",
         "table": "use_case_steps",
         "name": "use_case_steps_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -1405,9 +1317,7 @@
         "schema": "public",
         "table": "use_cases",
         "name": "use_cases_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

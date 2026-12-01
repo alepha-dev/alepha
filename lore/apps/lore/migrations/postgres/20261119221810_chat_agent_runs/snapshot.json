@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "f35cea27-acae-4801-ad44-211293134777",
-  "prevIds": [
-    "787769a5-731e-45ea-92c0-b4db8cc240a5"
-  ],
+  "prevIds": ["787769a5-731e-45ea-92c0-b4db8cc240a5"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "chat_messages",
-        "agent_run"
-      ],
+      "statementTarget": ["column", "public", "chat_messages", "agent_run"],
       "writes": [
         "s|col|public.chat_messages.agent_run",
         "n|col|public.chat_messages.agent_run",
         "e|col|public.chat_messages.agent_run"
       ],
-      "reads": [
-        "n|tbl|public.chat_messages",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -38,10 +28,7 @@
         "n|col|public.chat_room_members.ai_conversation_id",
         "e|col|public.chat_room_members.ai_conversation_id"
       ],
-      "reads": [
-        "n|tbl|public.chat_room_members",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.chat_room_members", "n|sch|public"]
     }
   ],
   "deltas": [

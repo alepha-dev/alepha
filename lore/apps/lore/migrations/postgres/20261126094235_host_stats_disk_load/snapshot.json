@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "061c4db5-3141-4387-b99d-26a470909fb6",
-  "prevIds": [
-    "8a17cca0-819c-4e48-b464-752046d2051f"
-  ],
+  "prevIds": ["8a17cca0-819c-4e48-b464-752046d2051f"],
   "footprints": [
     {
       "statementType": "add_column",
@@ -20,10 +18,7 @@
         "n|col|public.analytics_host_stats_raw.disk",
         "e|col|public.analytics_host_stats_raw.disk"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_raw",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_raw", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -38,10 +33,7 @@
         "n|col|public.analytics_host_stats_raw.disk_samples",
         "e|col|public.analytics_host_stats_raw.disk_samples"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_raw",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_raw", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -56,10 +48,7 @@
         "n|col|public.analytics_host_stats_raw.load",
         "e|col|public.analytics_host_stats_raw.load"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_raw",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_raw", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -74,10 +63,7 @@
         "n|col|public.analytics_host_stats_raw.load_samples",
         "e|col|public.analytics_host_stats_raw.load_samples"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_raw",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_raw", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -92,10 +78,7 @@
         "n|col|public.analytics_host_stats_rolled.disk",
         "e|col|public.analytics_host_stats_rolled.disk"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_rolled",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_rolled", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -110,10 +93,7 @@
         "n|col|public.analytics_host_stats_rolled.disk_samples",
         "e|col|public.analytics_host_stats_rolled.disk_samples"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_rolled",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_rolled", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -128,10 +108,7 @@
         "n|col|public.analytics_host_stats_rolled.load",
         "e|col|public.analytics_host_stats_rolled.load"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_rolled",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_rolled", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -146,10 +123,7 @@
         "n|col|public.analytics_host_stats_rolled.load_samples",
         "e|col|public.analytics_host_stats_rolled.load_samples"
       ],
-      "reads": [
-        "n|tbl|public.analytics_host_stats_rolled",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.analytics_host_stats_rolled", "n|sch|public"]
     }
   ],
   "deltas": [

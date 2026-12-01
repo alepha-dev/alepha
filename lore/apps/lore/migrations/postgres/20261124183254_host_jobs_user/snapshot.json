@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "19ce649e-ecd5-4d21-8cef-67068ce31373",
-  "prevIds": [
-    "27e11527-6576-45da-aa4c-020f8b801ac6"
-  ],
+  "prevIds": ["27e11527-6576-45da-aa4c-020f8b801ac6"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "hosts",
-        "jobs_user"
-      ],
+      "statementTarget": ["column", "public", "hosts", "jobs_user"],
       "writes": [
         "s|col|public.hosts.jobs_user",
         "n|col|public.hosts.jobs_user",
         "e|col|public.hosts.jobs_user"
       ],
-      "reads": [
-        "n|tbl|public.hosts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
     }
   ],
   "deltas": [

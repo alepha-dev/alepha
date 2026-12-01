@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "48cff5a9-2365-4d8c-ba58-4ef3eeb25d1e",
-  "prevIds": [
-    "6e2cfd79-fe66-4973-a013-06fe512ea203"
-  ],
+  "prevIds": ["6e2cfd79-fe66-4973-a013-06fe512ea203"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "code_commit_parents"
-      ],
+      "statementTarget": ["table", "public", "code_commit_parents"],
       "writes": [
         "s|tbl|public.code_commit_parents",
         "n|tbl|public.code_commit_parents",
@@ -22,17 +16,11 @@
         "n|type|public.code_commit_parents",
         "n|rel|public.code_commit_parents_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "code_commit_paths"
-      ],
+      "statementTarget": ["table", "public", "code_commit_paths"],
       "writes": [
         "s|tbl|public.code_commit_paths",
         "n|tbl|public.code_commit_paths",
@@ -41,17 +29,11 @@
         "n|type|public.code_commit_paths",
         "n|rel|public.code_commit_paths_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "code_commits"
-      ],
+      "statementTarget": ["table", "public", "code_commits"],
       "writes": [
         "s|tbl|public.code_commits",
         "n|tbl|public.code_commits",
@@ -60,9 +42,7 @@
         "n|type|public.code_commits",
         "n|rel|public.code_commits_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -194,11 +174,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "code_commit_parents"
-      ],
+      "statementTarget": ["table", "public", "code_commit_parents"],
       "writes": [
         "s|fk|public.code_commit_parents.code_commit_parents_repository_id_code_repositories_id_fkey",
         "n|fk|public.code_commit_parents.code_commit_parents_repository_id_code_repositories_id_fkey",
@@ -217,11 +193,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "code_commit_paths"
-      ],
+      "statementTarget": ["table", "public", "code_commit_paths"],
       "writes": [
         "s|fk|public.code_commit_paths.code_commit_paths_repository_id_code_repositories_id_fkey",
         "n|fk|public.code_commit_paths.code_commit_paths_repository_id_code_repositories_id_fkey",
@@ -240,11 +212,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "code_commits"
-      ],
+      "statementTarget": ["table", "public", "code_commits"],
       "writes": [
         "s|fk|public.code_commits.code_commits_repository_id_code_repositories_id_fkey",
         "n|fk|public.code_commits.code_commits_repository_id_code_repositories_id_fkey",
@@ -923,14 +891,10 @@
         "table": "code_commit_parents",
         "name": "code_commit_parents_repository_id_code_repositories_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "repository_id"
-        ],
+        "columns": ["repository_id"],
         "schemaTo": "public",
         "tableTo": "code_repositories",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "RESTRICT",
         "entityType": "fks"
@@ -943,14 +907,10 @@
         "table": "code_commit_paths",
         "name": "code_commit_paths_repository_id_code_repositories_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "repository_id"
-        ],
+        "columns": ["repository_id"],
         "schemaTo": "public",
         "tableTo": "code_repositories",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "RESTRICT",
         "entityType": "fks"
@@ -963,14 +923,10 @@
         "table": "code_commits",
         "name": "code_commits_repository_id_code_repositories_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "repository_id"
-        ],
+        "columns": ["repository_id"],
         "schemaTo": "public",
         "tableTo": "code_repositories",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "RESTRICT",
         "entityType": "fks"
@@ -982,9 +938,7 @@
         "schema": "public",
         "table": "code_commit_parents",
         "name": "code_commit_parents_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -995,9 +949,7 @@
         "schema": "public",
         "table": "code_commit_paths",
         "name": "code_commit_paths_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -1008,9 +960,7 @@
         "schema": "public",
         "table": "code_commits",
         "name": "code_commits_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

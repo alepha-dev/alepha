@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "efe4073d-4615-4d62-9d1a-2521d586c19c",
-  "prevIds": [
-    "14f970bd-89df-48d2-a394-a943f87585e1"
-  ],
+  "prevIds": ["14f970bd-89df-48d2-a394-a943f87585e1"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_job_logs"
-      ],
+      "statementTarget": ["table", "public", "host_job_logs"],
       "writes": [
         "s|tbl|public.host_job_logs",
         "n|tbl|public.host_job_logs",
@@ -22,17 +16,11 @@
         "n|type|public.host_job_logs",
         "n|rel|public.host_job_logs_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_jobs"
-      ],
+      "statementTarget": ["table", "public", "host_jobs"],
       "writes": [
         "s|tbl|public.host_jobs",
         "n|tbl|public.host_jobs",
@@ -41,27 +29,17 @@
         "n|type|public.host_jobs",
         "n|rel|public.host_jobs_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "hosts",
-        "jobs_allowed"
-      ],
+      "statementTarget": ["column", "public", "hosts", "jobs_allowed"],
       "writes": [
         "s|col|public.hosts.jobs_allowed",
         "n|col|public.hosts.jobs_allowed",
         "e|col|public.hosts.jobs_allowed"
       ],
-      "reads": [
-        "n|tbl|public.hosts",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -150,11 +128,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_job_logs"
-      ],
+      "statementTarget": ["table", "public", "host_job_logs"],
       "writes": [
         "s|fk|public.host_job_logs.host_job_logs_job_id_host_jobs_id_fkey",
         "n|fk|public.host_job_logs.host_job_logs_job_id_host_jobs_id_fkey",
@@ -173,11 +147,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_jobs"
-      ],
+      "statementTarget": ["table", "public", "host_jobs"],
       "writes": [
         "s|fk|public.host_jobs.host_jobs_project_id_projects_id_fkey",
         "n|fk|public.host_jobs.host_jobs_project_id_projects_id_fkey",
@@ -196,11 +166,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_jobs"
-      ],
+      "statementTarget": ["table", "public", "host_jobs"],
       "writes": [
         "s|fk|public.host_jobs.host_jobs_host_id_hosts_id_fkey",
         "n|fk|public.host_jobs.host_jobs_host_id_hosts_id_fkey",
@@ -219,11 +185,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_jobs"
-      ],
+      "statementTarget": ["table", "public", "host_jobs"],
       "writes": [
         "s|fk|public.host_jobs.host_jobs_started_by_users_id_fkey",
         "n|fk|public.host_jobs.host_jobs_started_by_users_id_fkey",
@@ -242,11 +204,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "host_jobs"
-      ],
+      "statementTarget": ["table", "public", "host_jobs"],
       "writes": [
         "s|fk|public.host_jobs.host_jobs_command_id_host_commands_id_fkey",
         "n|fk|public.host_jobs.host_jobs_command_id_host_commands_id_fkey",
@@ -913,14 +871,10 @@
         "table": "host_job_logs",
         "name": "host_job_logs_job_id_host_jobs_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "job_id"
-        ],
+        "columns": ["job_id"],
         "schemaTo": "public",
         "tableTo": "host_jobs",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -933,14 +887,10 @@
         "table": "host_jobs",
         "name": "host_jobs_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -953,14 +903,10 @@
         "table": "host_jobs",
         "name": "host_jobs_host_id_hosts_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "host_id"
-        ],
+        "columns": ["host_id"],
         "schemaTo": "public",
         "tableTo": "hosts",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -973,14 +919,10 @@
         "table": "host_jobs",
         "name": "host_jobs_started_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "started_by"
-        ],
+        "columns": ["started_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -993,14 +935,10 @@
         "table": "host_jobs",
         "name": "host_jobs_command_id_host_commands_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "command_id"
-        ],
+        "columns": ["command_id"],
         "schemaTo": "public",
         "tableTo": "host_commands",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -1012,9 +950,7 @@
         "schema": "public",
         "table": "host_job_logs",
         "name": "host_job_logs_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -1025,9 +961,7 @@
         "schema": "public",
         "table": "host_jobs",
         "name": "host_jobs_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

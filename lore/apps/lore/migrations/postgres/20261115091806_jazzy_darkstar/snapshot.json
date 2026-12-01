@@ -3,27 +3,17 @@
   "version": "10",
   "dialect": "postgres",
   "id": "5dcf7be5-4b27-4928-abba-d12e2b23d794",
-  "prevIds": [
-    "5d61a940-58c5-4406-8517-3835659f904d"
-  ],
+  "prevIds": ["5d61a940-58c5-4406-8517-3835659f904d"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "projects",
-        "join_policy"
-      ],
+      "statementTarget": ["column", "public", "projects", "join_policy"],
       "writes": [
         "s|col|public.projects.join_policy",
         "n|col|public.projects.join_policy",
         "e|col|public.projects.join_policy"
       ],
-      "reads": [
-        "n|tbl|public.projects",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
     }
   ],
   "deltas": [

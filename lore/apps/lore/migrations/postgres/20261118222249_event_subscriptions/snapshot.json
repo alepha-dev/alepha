@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "f1217ea7-ca9a-4a01-88d6-0d03549db55e",
-  "prevIds": [
-    "eed0e97e-23be-4b14-ae3f-d4e77400fd61"
-  ],
+  "prevIds": ["eed0e97e-23be-4b14-ae3f-d4e77400fd61"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "event_subscriptions"
-      ],
+      "statementTarget": ["table", "public", "event_subscriptions"],
       "writes": [
         "s|tbl|public.event_subscriptions",
         "n|tbl|public.event_subscriptions",
@@ -22,9 +16,7 @@
         "n|type|public.event_subscriptions",
         "n|rel|public.event_subscriptions_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -90,11 +82,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "event_subscriptions"
-      ],
+      "statementTarget": ["table", "public", "event_subscriptions"],
       "writes": [
         "s|fk|public.event_subscriptions.event_subscriptions_project_id_projects_id_fkey",
         "n|fk|public.event_subscriptions.event_subscriptions_project_id_projects_id_fkey",
@@ -113,11 +101,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "event_subscriptions"
-      ],
+      "statementTarget": ["table", "public", "event_subscriptions"],
       "writes": [
         "s|fk|public.event_subscriptions.event_subscriptions_member_id_users_id_fkey",
         "n|fk|public.event_subscriptions.event_subscriptions_member_id_users_id_fkey",
@@ -136,11 +120,7 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "event_subscriptions"
-      ],
+      "statementTarget": ["table", "public", "event_subscriptions"],
       "writes": [
         "s|fk|public.event_subscriptions.event_subscriptions_created_by_users_id_fkey",
         "n|fk|public.event_subscriptions.event_subscriptions_created_by_users_id_fkey",
@@ -434,14 +414,10 @@
         "table": "event_subscriptions",
         "name": "event_subscriptions_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -454,14 +430,10 @@
         "table": "event_subscriptions",
         "name": "event_subscriptions_member_id_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "member_id"
-        ],
+        "columns": ["member_id"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -474,14 +446,10 @@
         "table": "event_subscriptions",
         "name": "event_subscriptions_created_by_users_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "created_by"
-        ],
+        "columns": ["created_by"],
         "schemaTo": "public",
         "tableTo": "users",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "SET NULL",
         "entityType": "fks"
@@ -493,9 +461,7 @@
         "schema": "public",
         "table": "event_subscriptions",
         "name": "event_subscriptions_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "2f4b248d-0b7d-470d-91f4-d7b4af9b89b0",
-  "prevIds": [
-    "20d996e1-a939-4927-8718-8583cf3ff418"
-  ],
+  "prevIds": ["20d996e1-a939-4927-8718-8583cf3ff418"],
   "footprints": [
     {
       "statementType": "add_column",
@@ -20,28 +18,17 @@
         "n|col|public.requirements.source_section_text",
         "e|col|public.requirements.source_section_text"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "requirements",
-        "source_changed"
-      ],
+      "statementTarget": ["column", "public", "requirements", "source_changed"],
       "writes": [
         "s|col|public.requirements.source_changed",
         "n|col|public.requirements.source_changed",
         "e|col|public.requirements.source_changed"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -56,10 +43,7 @@
         "n|col|public.requirements.source_change_kind",
         "e|col|public.requirements.source_change_kind"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -74,10 +58,7 @@
         "n|col|public.requirements.source_changed_revision_id",
         "e|col|public.requirements.source_changed_revision_id"
       ],
-      "reads": [
-        "n|tbl|public.requirements",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.requirements", "n|sch|public"]
     }
   ],
   "deltas": [
