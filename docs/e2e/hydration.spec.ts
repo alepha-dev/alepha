@@ -164,4 +164,34 @@ test.describe("Hydration", () => {
     );
     expect(consoleErrors.filter(isHydrationError)).toHaveLength(0);
   });
+
+  /**
+   * A docs page says when its file was last committed, through `TimeAgo`,
+   * which renders the exact date on the server and in the hydration pass. In
+   * the browser's own zone that date was another day than the server's for
+   * part of every day, and React #418 fired (error group 2350, #Q4671). The
+   * server renders in UTC here and in CI: one of these two zones, a day
+   * apart, sees another date than UTC whatever the hour of the commit.
+   */
+  for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+    test.describe(`in ${timezoneId}`, () => {
+      test.use({ timezoneId });
+
+      test("a reference page with a last commit date hydrates without errors", async ({
+        page,
+      }) => {
+        const consoleErrors: string[] = [];
+        page.on("console", (msg) => {
+          if (msg.type() === "error") consoleErrors.push(msg.text());
+        });
+
+        await page.goto("/docs/reference-react-hooks-usecspnonce");
+        await page.waitForLoadState("networkidle");
+        await page.waitForTimeout(500);
+
+        await expect(page.getByText("Last commit:")).toBeVisible();
+        expect(consoleErrors.filter(isHydrationError)).toHaveLength(0);
+      });
+    });
+  }
 });
