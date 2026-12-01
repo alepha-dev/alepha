@@ -14,10 +14,15 @@ import {
   JobKeyService,
 } from "@lore/core/api";
 import {
-  type AgentAccount,
+  AGENT_ACCOUNT_AGENTS,
   AGENT_JOB_MAX_TIMEOUT_SECONDS,
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
   AGENT_JOB_TIMEOUT_SECONDS,
+  AGENT_SPECS,
+  type AgentAccount,
+  agentSpecOf,
+  agentSupportsSessions,
+  DEFAULT_AGENT,
   type HostJobSource,
   isGitHubRepository,
   jobRepositoryOf,
@@ -96,13 +101,13 @@ export class AgentJobService {
       ...(request.host ? { host: request.host } : {}),
       ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
     });
-    // Copilot runs stream jobs only (#Q4648, the owner's answer on #E188's
-    // review): no chat agent's JSON run, no session to resume.
+    // Some agents run stream jobs only (#Q4648, #Q4666): no chat agent's
+    // JSON run, no session to resume.
     if (
-      !AgentJobService.SESSIONS.includes(agent) &&
+      !agentSupportsSessions(agent) &&
       (request.output === "json" || request.session)
     ) {
-      throw new BadRequestError(AgentJobService.NO_CHAT_ON_COPILOT);
+      throw new BadRequestError(AgentJobService.noChatFor(agent));
     }
     if (request.untrusted) {
       // Text from outside the team reaches no agent before a member trusted
@@ -233,7 +238,7 @@ export class AgentJobService {
         ...(request.output ? { output: request.output } : {}),
         ...(request.session
           ? { session: request.session }
-          : request.record && AgentJobService.SESSIONS.includes(agent)
+          : request.record && agentSupportsSessions(agent)
             ? { session: { id: randomUUID() } }
             : {}),
         timeoutSeconds: this.timeoutOf(request.timeoutSeconds),
@@ -378,23 +383,24 @@ export class AgentJobService {
   }
 
   /**
-   * The agent CLIs whose runs keep a conversation (#Q4250): a chat agent's
-   * JSON run and a prompt run's session. Claude Code only: Copilot runs
-   * stream jobs (#Q4648).
+   * What a chat agent's JSON or session run says on an agent that runs
+   * stream jobs only (#Q4648, #Q4666).
    */
-  public static readonly SESSIONS: readonly string[] = ["claude"];
-
-  /**
-   * What a chat agent's run says on a Copilot account (#Q4648).
-   */
-  public static readonly NO_CHAT_ON_COPILOT =
-    "This account runs Copilot; chat agents need Claude for now";
+  public static noChatFor(agent: string): string {
+    const name = agentSpecOf(agent)?.name ?? agent;
+    const supported = AGENT_ACCOUNT_AGENTS.filter(
+      (id) => AGENT_SPECS[id].sessions,
+    )
+      .map((id) => AGENT_SPECS[id].name)
+      .join(" or ");
+    return `This account runs ${name}; chat agents need ${supported || "an agent with sessions"} for now`;
+  }
 
   /**
    * The agent CLI a job runs when the project has no agent account, on a
    * host that does not announce them: Claude Code.
    */
-  public static readonly DEFAULT_AGENT = "claude";
+  public static readonly DEFAULT_AGENT = DEFAULT_AGENT;
 
   /**
    * What a run may pick from (#Q4223): each available Agent host of the

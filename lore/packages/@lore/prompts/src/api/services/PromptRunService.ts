@@ -8,6 +8,7 @@ import {
 import {
   AGENT_MODELS,
   AgentTranscript,
+  agentSupportsSessions,
   type HostJob,
   type PromptJobArg,
   type PromptJobCause,
@@ -194,9 +195,10 @@ export class PromptRunService {
     const resumed = previous
       ? await this.resumeOf(previous, changes.source ?? source)
       : undefined;
-    // A conversation is resumed on an agent that keeps one (#Q4648): a run
-    // continued on a Copilot account starts afresh in the same workspace.
-    if (resumed?.session && !AgentJobService.SESSIONS.includes(agent)) {
+    // A conversation is resumed on an agent that keeps one (#Q4648, #Q4666):
+    // a run continued on a stream-only account starts afresh in the same
+    // workspace.
+    if (resumed?.session && !agentSupportsSessions(agent)) {
       delete resumed.session;
     }
     const job = await this.agents.start({

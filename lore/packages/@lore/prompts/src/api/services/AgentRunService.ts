@@ -6,14 +6,18 @@ import {
   ProjectSecurityService,
   PromptRegistry,
 } from "@lore/core/api";
-import { type HostJob, hostJobs, projects } from "@lore/core/schemas";
+import {
+  agentSupportsSessions,
+  type HostJob,
+  hostJobs,
+  projects,
+} from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import type { AgentRunBody } from "../schemas/agentRunBodySchema.ts";
-import { AgentJobService } from "./AgentJobService.ts";
 import { AgentRunPreamble } from "./AgentRunPreamble.ts";
 import { PromptRunService } from "./PromptRunService.ts";
 
@@ -96,7 +100,7 @@ export class AgentRunService {
     const resumed = previous
       ? await this.runs.resumeOf(previous, source ?? { mode: "none" })
       : undefined;
-    if (resumed?.session && !AgentJobService.SESSIONS.includes(agent)) {
+    if (resumed?.session && !agentSupportsSessions(agent)) {
       delete resumed.session;
     }
     const job = await this.agents.start({
@@ -113,7 +117,7 @@ export class AgentRunService {
       subjectId: "text",
       // A session of its own, so the run can be continued (a prompt's run
       // gets one through its record, which free text has not).
-      ...(AgentJobService.SESSIONS.includes(agent)
+      ...(agentSupportsSessions(agent)
         ? { session: { id: randomUUID() } }
         : {}),
       ...(resumed?.workspace ? { workspace: resumed.workspace } : {}),

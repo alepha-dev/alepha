@@ -15,6 +15,12 @@ import { useI18n } from "alepha/react/i18n";
 import { Copy } from "lucide-react";
 
 import type { ProjectAgentAccountController } from "../../../../../api/controllers/ProjectAgentAccountController.ts";
+import {
+  AGENT_ACCOUNT_KIND_SPECS,
+  AGENT_ACCOUNT_KINDS,
+  type AgentAccountKind,
+  agentKindSpecOf,
+} from "../../../../../api/schemas/agentRegistry.ts";
 import type { I18n } from "../../../services/I18n.ts";
 
 export interface ProjectSettingsAgentAccountAddDialogProps {
@@ -50,12 +56,12 @@ const ProjectSettingsAgentAccountAddDialog = (
   const form = useForm({
     schema: z.object({
       name: z.string().trim().min(1).max(64),
-      kind: z.enum(["subscription", "api_key", "github_token"]),
+      kind: z.enum(AGENT_ACCOUNT_KINDS),
       // No `max` here: a `maxLength` past 256 makes `Control` a textarea,
       // which would show the secret. The server caps it at 4096.
       secret: z.string().trim().min(16),
     }),
-    initialValues: { name: "", kind: "subscription", secret: "" },
+    initialValues: { name: "", kind: AGENT_ACCOUNT_KINDS[0], secret: "" },
     handler: async (values) => {
       await api.createAgentAccount({
         params: { projectId: props.projectId },
@@ -73,18 +79,16 @@ const ProjectSettingsAgentAccountAddDialog = (
   const state = useFormState(form);
   const values = useFormValues(form) as {
     name?: string;
-    kind?: "subscription" | "api_key" | "github_token";
+    kind?: AgentAccountKind;
     secret?: string;
   };
-  const kind = values.kind ?? "subscription";
+  const kindSpec =
+    agentKindSpecOf(values.kind) ??
+    AGENT_ACCOUNT_KIND_SPECS[AGENT_ACCOUNT_KINDS[0]];
+  const kind = kindSpec.kind;
   const name = values.name?.trim() || "<name>";
-  // The CLI flag that adds each kind (#Q4648).
-  const flag =
-    kind === "subscription"
-      ? "--claude"
-      : kind === "github_token"
-        ? "--copilot"
-        : "--api-key";
+  // The CLI flag that adds each kind (#Q4648, #Q4666).
+  const flag = kindSpec.cliFlag;
   const command = `lore agent account add "${name}" ${flag}`;
   const ready =
     (values.name?.trim().length ?? 0) > 0 &&
@@ -117,36 +121,17 @@ const ProjectSettingsAgentAccountAddDialog = (
             input={form.input.kind}
             label={tr("agentAccounts.table.kind")}
             disabled={state.loading}
-            items={[
-              {
-                value: "subscription",
-                label: tr("agentAccounts.kind.subscription"),
-              },
-              { value: "api_key", label: tr("agentAccounts.kind.api_key") },
-              {
-                value: "github_token",
-                label: tr("agentAccounts.kind.github_token"),
-              },
-            ]}
+            items={AGENT_ACCOUNT_KINDS.map((value) => ({
+              value,
+              label: tr(`agentAccounts.kind.${value}`),
+            }))}
           />
           <Control
             input={form.input.secret}
             password
             autoComplete="off"
-            label={
-              kind === "subscription"
-                ? tr("agentAccounts.addDialog.secret.subscription")
-                : kind === "github_token"
-                  ? tr("agentAccounts.addDialog.secret.github_token")
-                  : tr("agentAccounts.kind.api_key")
-            }
-            description={
-              kind === "subscription"
-                ? tr("agentAccounts.addDialog.hint.subscription")
-                : kind === "github_token"
-                  ? tr("agentAccounts.addDialog.hint.github_token")
-                  : tr("agentAccounts.addDialog.hint.api_key")
-            }
+            label={tr(`agentAccounts.addDialog.secret.${kind}`)}
+            description={tr(`agentAccounts.addDialog.hint.${kind}`)}
             disabled={state.loading}
             inputProps={{ "data-testid": "agent-account-add-secret" }}
           />
