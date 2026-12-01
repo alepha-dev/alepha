@@ -1,9 +1,6 @@
 import { type Infer, z } from "alepha";
 
-import {
-  AGENT_ACCOUNT_AGENTS,
-  AGENT_ACCOUNT_KINDS,
-} from "../entities/agentAccounts.ts";
+import { AGENT_ACCOUNT_AGENTS, AGENT_ACCOUNT_KINDS } from "./agentRegistry.ts";
 
 /**
  * An agent account as a member of a project that holds it reads it (#Q4635):

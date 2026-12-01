@@ -9,7 +9,11 @@ import {
   Segmented,
   Textarea,
 } from "@alepha/ui";
-import { HOST_JOB_WAKE_UP } from "@lore/core/schemas";
+import {
+  agentPokeSemantics,
+  agentSpecOf,
+  HOST_JOB_WAKE_UP,
+} from "@lore/core/schemas";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -62,8 +66,10 @@ const ProjectJobPokeDialog = (props: ProjectJobPokeDialogProps) => {
         <DialogHeader>
           <DialogTitle>{tr("jobs.poke.title")}</DialogTitle>
           <DialogDescription>
-            {props.agent === "copilot"
-              ? tr("jobs.poke.description.copilot")
+            {agentPokeSemantics(props.agent) === "interrupts"
+              ? tr("jobs.poke.description.interrupts", {
+                  args: [agentSpecOf(props.agent)?.name ?? props.agent ?? ""],
+                })
               : tr("jobs.poke.description")}
           </DialogDescription>
         </DialogHeader>

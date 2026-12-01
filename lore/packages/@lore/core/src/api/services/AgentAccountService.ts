@@ -12,18 +12,17 @@ import {
 } from "alepha/server";
 
 import { agentAccountProjects } from "../entities/agentAccountProjects.ts";
-import {
-  type AgentAccount,
-  type AgentAccountAgent,
-  type AgentAccountKind,
-  agentAccounts,
-} from "../entities/agentAccounts.ts";
+import { type AgentAccount, agentAccounts } from "../entities/agentAccounts.ts";
 import { projects } from "../entities/projects.ts";
 import type { AgentAccountMoveResult } from "../schemas/agentAccountMoveResultSchema.ts";
 import type {
   AgentAccountResource,
   CreateAgentAccountBody,
 } from "../schemas/agentAccountResourceSchema.ts";
+import {
+  AGENT_ACCOUNT_KIND_SPECS,
+  type AgentAccountKind,
+} from "../schemas/agentRegistry.ts";
 import { AgentAccountProjectEvents } from "./AgentAccountProjectEvents.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
 import { GuardedBatch } from "./GuardedBatch.ts";
@@ -59,25 +58,6 @@ export class AgentAccountService {
   public static readonly PURPOSE = "lore:agent-accounts:v1";
 
   /**
-   * The variable each kind reaches the agent CLI in, on the host (#Q4639).
-   */
-  public static readonly ENV: Record<AgentAccountKind, string> = {
-    subscription: "CLAUDE_CODE_OAUTH_TOKEN",
-    api_key: "ANTHROPIC_API_KEY",
-    github_token: "COPILOT_GITHUB_TOKEN",
-  };
-
-  /**
-   * The agent CLI each kind signs in (#Q4648): a kind belongs to one agent,
-   * so an account's agent follows from its kind.
-   */
-  public static readonly AGENT: Record<AgentAccountKind, AgentAccountAgent> = {
-    subscription: "claude",
-    api_key: "claude",
-    github_token: "copilot",
-  };
-
-  /**
    * Injected so the events this service records are in the catalog.
    */
   protected readonly eventDefinitions = $inject(AgentAccountProjectEvents);
@@ -111,7 +91,7 @@ export class AgentAccountService {
         "A token or key is 16 to 4096 printable characters, with no space, quote or backslash",
       );
     }
-    const agent = AgentAccountService.AGENT[body.kind];
+    const agent = AGENT_ACCOUNT_KIND_SPECS[body.kind].agent;
     if (body.agent && body.agent !== agent) {
       throw new BadRequestError(
         `A ${body.kind} account signs in ${agent}, not ${body.agent}`,
@@ -571,7 +551,7 @@ export class AgentAccountService {
     account: AgentAccount,
   ): Promise<{ env: string; value: string }> {
     return {
-      env: AgentAccountService.ENV[account.kind],
+      env: AGENT_ACCOUNT_KIND_SPECS[account.kind].env,
       value: await this.seal.open(account.secret, AgentAccountService.PURPOSE),
     };
   }

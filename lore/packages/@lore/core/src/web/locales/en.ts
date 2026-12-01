@@ -3536,8 +3536,8 @@ export default {
   "jobs.poke.title": "Poke the job",
   "jobs.poke.description":
     "The agent reads your message after the tool call it is running, or at once if it is waiting on a background task. A command that hangs is not unblocked: Cancel stops it.",
-  "jobs.poke.description.copilot":
-    "Copilot stops the tool call it is running, a command that hangs included, and reads your message at once, with the whole conversation.",
+  "jobs.poke.description.interrupts":
+    "$1 stops the tool call it is running, a command that hangs included, and reads your message at once, with the whole conversation.",
   "jobs.poke.wakeUp": "Wake up",
   "jobs.poke.message": "Message",
   "jobs.poke.placeholder": "What to tell the agent",
@@ -5946,6 +5946,7 @@ export default {
   "agentAccounts.toast.unlent": "Loan ended",
   "agentAccounts.addDialog.title": "Add an agent account",
   "agentAccounts.addDialog.secret.subscription": "Subscription token",
+  "agentAccounts.addDialog.secret.api_key": "API key",
   "agentAccounts.addDialog.secret.github_token": "GitHub token",
   "agentAccounts.addDialog.hint.github_token":
     "A fine-grained GitHub token with the Copilot permission. Never shown again.",

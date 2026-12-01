@@ -12,7 +12,12 @@ import { hostProjects } from "../entities/hostProjects.ts";
 import { type Host, hosts } from "../entities/hosts.ts";
 import { projects } from "../entities/projects.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
-import { modelBelongsTo } from "../schemas/agentModels.ts";
+import {
+  AGENT_ACCOUNT_AGENTS,
+  AGENT_SPECS,
+  DEFAULT_AGENT,
+  modelBelongsTo,
+} from "../schemas/agentRegistry.ts";
 import { AgentTranscript } from "../schemas/AgentTranscript.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
@@ -452,8 +457,15 @@ export class HostJobService {
   /**
    * What a job with no agent account says on a host that needs one.
    */
-  public static readonly NO_AGENT_ACCOUNT =
-    "No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude` (or `--copilot`)";
+  public static readonly NO_AGENT_ACCOUNT = (() => {
+    const [first, ...rest] = AGENT_ACCOUNT_AGENTS.map(
+      (id) => AGENT_SPECS[id].cliFlag,
+    );
+    const others = rest.length
+      ? ` (or ${rest.map((flag) => `\`${flag}\``).join(", ")})`
+      : "";
+    return `No agent account selected: add one in Settings > Agent accounts, or run \`lore agent account add <name> ${first}\`${others}`;
+  })();
 
   /**
    * Whether the job's host claims a job in the lane its spec names.
@@ -562,7 +574,7 @@ export class HostJobService {
   /**
    * The agent CLI of a job that names none.
    */
-  public static readonly DEFAULT_AGENT = "claude";
+  public static readonly DEFAULT_AGENT = DEFAULT_AGENT;
 
   /**
    * The workspace of an agent job that names none.
@@ -1414,7 +1426,7 @@ export class HostJobService {
     for (const miss of transcript.unknown ?? []) {
       this.log.error(`Agent transcript row not supported: ${miss.kind}`, {
         jobId: job.id,
-        agent: agent ?? "claude",
+        agent: agent ?? HostJobService.DEFAULT_AGENT,
         kind: miss.kind,
         count: miss.count,
         sample: miss.sample,

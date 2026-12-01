@@ -2,28 +2,20 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import {
+  AGENT_ACCOUNT_AGENTS,
+  AGENT_ACCOUNT_KINDS,
+  type AgentAccountAgent,
+  type AgentAccountKind,
+} from "../schemas/agentRegistry.ts";
 import { projects } from "./projects.ts";
 
-/**
- * The agent CLIs an account signs in (#E187): Claude Code, and GitHub
- * Copilot CLI since #E188.
- */
-export const AGENT_ACCOUNT_AGENTS = ["claude", "copilot"] as const;
-
-export type AgentAccountAgent = (typeof AGENT_ACCOUNT_AGENTS)[number];
-
-/**
- * What an account holds: a subscription token from `claude setup-token` or
- * an Anthropic API key (Claude Code), or a fine-grained GitHub token with the
- * Copilot permission (Copilot CLI, #Q4648).
- */
-export const AGENT_ACCOUNT_KINDS = [
-  "subscription",
-  "api_key",
-  "github_token",
-] as const;
-
-export type AgentAccountKind = (typeof AGENT_ACCOUNT_KINDS)[number];
+export {
+  AGENT_ACCOUNT_AGENTS,
+  AGENT_ACCOUNT_KINDS,
+  type AgentAccountAgent,
+  type AgentAccountKind,
+};
 
 /**
  * An agent account (#Q4635, epic #E187): what an agent CLI needs to sign in

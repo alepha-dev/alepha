@@ -271,10 +271,25 @@ export {
   promptArgSchema,
 } from "../api/schemas/promptArgSchema.ts";
 export {
+  AGENT_ACCOUNT_AGENTS,
+  AGENT_ACCOUNT_KIND_SPECS,
+  AGENT_ACCOUNT_KINDS,
   AGENT_MODELS,
+  AGENT_SPECS,
+  type AgentAccountAgent,
+  type AgentAccountKind,
+  type AgentAccountKindSpec,
   type AgentModelChoice,
+  type AgentPokeSemantics,
+  type AgentSpec,
+  type AgentTranscriptParser,
+  DEFAULT_AGENT,
+  agentKindSpecOf,
+  agentPokeSemantics,
+  agentSpecOf,
+  agentSupportsSessions,
   modelBelongsTo,
-} from "../api/schemas/agentModels.ts";
+} from "../api/schemas/agentRegistry.ts";
 export {
   type AgentHostStatus,
   agentHostStatusOf,
@@ -294,11 +309,7 @@ export { hostInventories } from "../api/entities/hostInventories.ts";
 export { hostProjects } from "../api/entities/hostProjects.ts";
 export {
   agentAccounts,
-  AGENT_ACCOUNT_AGENTS,
-  AGENT_ACCOUNT_KINDS,
   type AgentAccount,
-  type AgentAccountAgent,
-  type AgentAccountKind,
 } from "../api/entities/agentAccounts.ts";
 export { agentAccountProjects } from "../api/entities/agentAccountProjects.ts";
 export {

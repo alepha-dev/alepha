@@ -264,6 +264,10 @@ export default defineConfig({
       dynamicPrefixes: [
         // A quest's agent assignee (#Q4353): its CLI's name, by adapter.
         "quest.agent.cli.",
+        // Agent account kinds and their dialog labels/hints (#Q4666), by kind.
+        "agentAccounts.kind.",
+        "agentAccounts.addDialog.secret.",
+        "agentAccounts.addDialog.hint.",
         // A reference's hover card names its kind (#Q4349).
         "folios.wikilink.kind.",
         // Settings > Prompts (#Q4280): an arg's type, a check's source and

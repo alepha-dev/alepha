@@ -1,5 +1,10 @@
 import { $inject } from "alepha";
 
+import {
+  AGENT_ACCOUNT_KIND_SPECS,
+  AGENT_ACCOUNT_KINDS,
+  agentKindSpecOf,
+} from "../schemas/agentRegistry.ts";
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 
 /**
@@ -34,11 +39,9 @@ export class AgentAccountProjectEvents {
         message: (it) => ({
           title: `The agent account ${typeof it.account === "string" ? it.account : ""} ${verb}`,
           text:
-            it.kind === "github_token"
-              ? "A GitHub token for Copilot."
-              : it.kind === "api_key"
-                ? "An Anthropic API key."
-                : "A Claude subscription token.",
+            agentKindSpecOf(typeof it.kind === "string" ? it.kind : undefined)
+              ?.eventDescription ??
+            AGENT_ACCOUNT_KIND_SPECS[AGENT_ACCOUNT_KINDS[0]].eventDescription,
         }),
       });
     }

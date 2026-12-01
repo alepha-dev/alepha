@@ -3,6 +3,12 @@
  * no I/O, so its spec feeds it recorded logs of real jobs.
  */
 
+import {
+  type AgentTranscriptParser,
+  agentSpecOf,
+  DEFAULT_AGENT,
+} from "./agentRegistry.ts";
+
 /**
  * One tool call of a run, as the job page and the chat traces draw it: its
  * name, the short of its input, the input in full and its result.
@@ -102,9 +108,20 @@ export class AgentTranscript {
     "command_lifecycle",
   ]);
 
+  /**
+   * One parser per transcript format declared in `AGENT_SPECS`.
+   */
+  protected static readonly PARSERS: Record<
+    AgentTranscriptParser,
+    (log: string) => AgentTranscriptResult
+  > = {
+    claude: (log) => AgentTranscript.claude(log),
+    copilot: (log) => AgentTranscript.copilot(log),
+  };
+
   public static parse(log: string, agent?: string): AgentTranscriptResult {
-    if (agent === "copilot") return AgentTranscript.copilot(log);
-    if (agent && agent !== "claude") {
+    const spec = agentSpecOf(agent || DEFAULT_AGENT);
+    if (!spec) {
       return {
         entries: AgentTranscript.lines(log).map((line) => ({
           kind: "raw" as const,
@@ -114,7 +131,7 @@ export class AgentTranscript {
         parsed: false,
       };
     }
-    return AgentTranscript.claude(log);
+    return AgentTranscript.PARSERS[spec.transcript](log);
   }
 
   /**
@@ -123,7 +140,8 @@ export class AgentTranscript {
    * event of a run, so a long log costs one line.
    */
   public static sessionModel(log: string, agent?: string): string | undefined {
-    if (agent && agent !== "claude") return undefined;
+    const spec = agentSpecOf(agent || DEFAULT_AGENT);
+    if (spec?.transcript !== "claude") return undefined;
     for (const line of AgentTranscript.lines(log)) {
       let event: unknown;
       try {
