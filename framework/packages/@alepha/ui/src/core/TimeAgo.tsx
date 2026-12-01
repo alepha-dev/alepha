@@ -11,7 +11,8 @@ export interface TimeAgoProps {
   value: string | number | Date | DateTime;
 
   /**
-   * The exact form, shown on hover and rendered on the server.
+   * The exact form, shown on hover and rendered on the server (there in
+   * UTC, so that hydration renders the same text in any timezone).
    *
    * ⚠️ A dayjs format string, not an `Intl` options bag.
    * `I18nLocalizeOptions` has `date` and `number` only - there is no `time` -
@@ -49,6 +50,13 @@ export interface TimeAgoProps {
  * may never run the client. The visible swap on hydration is the price, and
  * it is a swap from correct to more readable.
  *
+ * ⚠️ That exact datetime is written in UTC, and says so. The hydration pass
+ * renders the same fallback in the browser, whose timezone is the reader's,
+ * not the server's: formatted in the local zone, a prerender made in UTC and
+ * hydrated in Paris near midnight disagree on the day, and React throws #418
+ * (alepha.dev's docs pages did, on their "Last commit" date). Once mounted,
+ * the title carries the reader's local time.
+ *
  * ## Where NOT to use it
  *
  * A date somebody CHOSE, rather than one that happened: a release target
@@ -59,13 +67,17 @@ export interface TimeAgoProps {
  */
 const TimeAgo = (props: TimeAgoProps) => {
   const { l } = useI18n();
-  const exact = l(props.value, { date: props.format ?? "lll" });
+  const format = props.format ?? "lll";
+  // The same text on the server and in the hydration pass, whatever zone
+  // either runs in.
+  const utc = `${l(props.value, { date: format, timezone: "UTC" })} UTC`;
+  const exact = l(props.value, { date: format });
 
   return (
     <ClientOnly
       fallback={
-        <span className={props.className} title={exact}>
-          {exact}
+        <span className={props.className} title={utc}>
+          {utc}
         </span>
       }
     >

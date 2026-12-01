@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -53,10 +54,52 @@ describe("TimeAgo", () => {
     // The server has no business guessing what "now" will be when this
     // hydrates. It renders the instant.
     expect(html).not.toContain("ago");
-    expect(html).toContain(String(dateTime.of(anHourAgo).format("lll")));
+    expect(html).toContain(
+      `${dateTime.of(anHourAgo).tz("UTC").format("lll")} UTC`,
+    );
   });
 
-  it("carries the exact datetime as its title, on both sides", async () => {
+  it("renders the server's datetime in UTC, never in the server's own zone", async () => {
+    const { alepha, dateTime } = await setup();
+    // 23:30 UTC is already the next day in Paris, the zone the specs run in:
+    // a prerender made in one zone and hydrated in the other must still agree.
+    const lateUtc = new Date("2026-11-29T23:30:00Z");
+
+    const html = renderToString(
+      <AlephaContext value={alepha}>
+        <TimeAgo value={lateUtc} format="ll" />
+      </AlephaContext>,
+    );
+
+    expect(html).toContain(">Nov 29, 2026 UTC<");
+    expect(html).not.toContain(dateTime.of(lateUtc).format("ll"));
+  });
+
+  it("hydrates the server's HTML without a mismatch", async () => {
+    const { alepha, dateTime } = await setup();
+    const anHourAgo = dateTime.of(dateTime.now()).subtract(1, "hour").toDate();
+    const tree = (
+      <AlephaContext value={alepha}>
+        <TimeAgo value={anHourAgo} />
+      </AlephaContext>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(tree);
+    document.body.appendChild(container);
+    const recoverable: unknown[] = [];
+
+    const root = hydrateRoot(container, tree, {
+      onRecoverableError: (error) => recoverable.push(error),
+    });
+    await act(async () => {});
+
+    expect(recoverable).toEqual([]);
+    expect(container.textContent).toMatch(/ago$/);
+    root.unmount();
+    container.remove();
+  });
+
+  it("carries the UTC datetime as its server title, the local one once mounted", async () => {
     const { alepha, dateTime } = await setup();
     const anHourAgo = dateTime.of(dateTime.now()).subtract(1, "hour").toDate();
     const exact = String(dateTime.of(anHourAgo).format("lll"));
@@ -67,7 +110,9 @@ describe("TimeAgo", () => {
           <TimeAgo value={anHourAgo} />
         </AlephaContext>,
       ),
-    ).toContain(`title="${exact}"`);
+    ).toContain(
+      `title="${dateTime.of(anHourAgo).tz("UTC").format("lll")} UTC"`,
+    );
 
     render(
       <AlephaContext value={alepha}>
