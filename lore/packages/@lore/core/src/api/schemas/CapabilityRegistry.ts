@@ -657,6 +657,8 @@ export class CapabilityRegistry {
         "prompt_pause_all",
         "prompt_resume_all",
         "agent_hosts",
+        // Free text on the Agent host (#Q4674).
+        "agent_run",
         // Agent accounts (#Q4638), by name only: no tool takes a secret.
         "agent_account_list",
         "agent_account_set_default",

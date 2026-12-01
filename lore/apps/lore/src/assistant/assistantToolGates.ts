@@ -18,6 +18,7 @@ export const assistantToolGates: Record<string, string[][]> = {
   agent_account_set_default: [["agent_account:manage"]],
   agent_account_unlend: [["agent_account:read"]],
   agent_hosts: [["host:read"]],
+  agent_run: [["prompt:manage"]],
   app_instance_create: [["app:manage"]],
   app_instance_delete: [["app:manage"]],
   app_instance_get: [["app:manage"], ["app:read"]],

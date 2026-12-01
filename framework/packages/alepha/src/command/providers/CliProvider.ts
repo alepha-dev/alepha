@@ -1512,10 +1512,12 @@ export class CliProvider {
 
   /**
    * A token is a flag when it starts with a dash and is not a negative
-   * number: `--count -5` passes a value, not a flag named `5`.
+   * number: `--count -5` passes a value, not a flag named `5`. A lone `-` is
+   * not one either: by Unix convention it is an argument meaning stdin
+   * (`cat brief.md | lore agent run -`).
    */
   protected isFlagToken(arg: string): boolean {
-    return arg.startsWith("-") && !/^-\d/.test(arg);
+    return arg.startsWith("-") && arg !== "-" && !/^-\d/.test(arg);
   }
 
   /**

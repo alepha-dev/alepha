@@ -1,0 +1,140 @@
+import { Alepha } from "alepha";
+import {
+  CliProvider,
+  ConsoleInputProvider,
+  ConsoleOutputProvider,
+  MemoryInputProvider,
+  MemoryOutputProvider,
+} from "alepha/command";
+import {
+  FileSystemProvider,
+  MemoryFileSystemProvider,
+  MemoryShellProvider,
+  ShellProvider,
+} from "alepha/system";
+import { describe, it } from "vitest";
+
+import { AgentCommand } from "../commands/AgentCommand.ts";
+import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
+
+const JOB = "0b5a8c3e-4a51-4c1e-9d6f-2f7d1c9e8a10";
+
+/**
+ * `lore agent run` (#Q4674): free text from the argument, a file or stdin,
+ * sent with `lore prompt run`'s flags plus `--ref` and `--timeout`, and the
+ * job printed with its host, agent, model, workspace and page.
+ */
+describe("lore agent run", () => {
+  const create = () => {
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        LORE_API_KEY: "k",
+        LORE_URL: "https://lore.test",
+        HOME: "/nonexistent",
+      },
+    })
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+      .with({ provide: ShellProvider, use: MemoryShellProvider })
+      .with({ provide: ConsoleOutputProvider, use: MemoryOutputProvider })
+      .with({ provide: ConsoleInputProvider, use: MemoryInputProvider });
+    const printed = alepha.inject(MemoryOutputProvider).lines;
+    const input = alepha.inject(MemoryInputProvider);
+    const fs = alepha.inject(MemoryFileSystemProvider);
+    const calls: unknown[] = [];
+    const followed: string[] = [];
+    const command = alepha.inject(AgentCommand);
+    Object.assign(
+      alepha.inject(LoreProjectResolver) as unknown as Record<string, unknown>,
+      {
+        projects: {
+          getProjectBySlug: async () => ({ id: 7 }),
+        },
+      },
+    );
+    Object.assign(command as unknown as Record<string, unknown>, {
+      runsApi: {
+        runAgent: async (request: unknown) => {
+          calls.push(request);
+          return { jobId: JOB, url: `/hello/jobs/${JOB}` };
+        },
+      },
+      jobsApi: {
+        getJob: async () => ({
+          id: JOB,
+          hostId: "h",
+          hostSlug: "mac-mini",
+          input: {
+            agent: "claude",
+            model: "claude-opus-5-5",
+            workspace: "job-0b5a8c3e",
+          },
+        }),
+      },
+      prompts: {
+        follow: async (jobId: string) => {
+          followed.push(jobId);
+        },
+      },
+    });
+    const run = async (argv: string | string[]) => {
+      await alepha.inject(CliProvider).run(command.run as never, { argv });
+    };
+    return { run, printed, calls, input, fs, followed };
+  };
+
+  it("sends the argument with its flags, and prints the job's host, agent, model, workspace and page", async ({
+    expect,
+  }) => {
+    const { run, printed, calls, followed } = create();
+    await run([
+      "List the dead exports",
+      ...`--project hello --host mac-mini --agent-account team --model claude-opus --ref main --timeout 1800`.split(
+        " ",
+      ),
+    ]);
+    expect(calls).toEqual([
+      {
+        params: { projectId: 7 },
+        body: {
+          text: "List the dead exports",
+          host: "mac-mini",
+          agentAccount: "team",
+          model: "claude-opus",
+          ref: "main",
+          timeout: 1800,
+        },
+      },
+    ]);
+    const out = printed.join("\n");
+    expect(out).toContain(`Started job ${JOB}`);
+    expect(out).toContain("mac-mini");
+    expect(out).toContain("claude-opus-5-5");
+    expect(out).toContain("job-0b5a8c3e");
+    expect(out).toContain(`https://lore.test/hello/jobs/${JOB}`);
+    expect(followed).toEqual([]);
+  });
+
+  it("reads the text from --file or from stdin with -, and follows it with --wait", async ({
+    expect,
+  }) => {
+    const { run, calls, input, fs, followed } = create();
+    await fs.writeFile("/work/brief.md", "Audit the cart.\n");
+    await run("--file /work/brief.md --project hello");
+    input.content = "Audit the checkout.\n";
+    await run("- --project hello --wait");
+    expect(
+      calls.map((call) => (call as { body: { text: string } }).body.text),
+    ).toEqual(["Audit the cart.\n", "Audit the checkout.\n"]);
+    expect(followed).toEqual([JOB]);
+  });
+
+  it("refuses nothing to run, and the text with --file", async ({ expect }) => {
+    const { run, calls } = create();
+    await expect(run("--project hello")).rejects.toThrow("Nothing to run");
+    await expect(
+      run("words --file /work/brief.md --project hello"),
+    ).rejects.toThrow("not both");
+    expect(calls).toEqual([]);
+  });
+});

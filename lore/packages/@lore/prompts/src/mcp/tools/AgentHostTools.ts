@@ -3,9 +3,12 @@ import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
 
 import { AgentHostController } from "../../api/controllers/AgentHostController.ts";
+import { AgentRunController } from "../../api/controllers/AgentRunController.ts";
 import {
   agentHostsParamsSchema,
   agentHostsResultSchema,
+  agentRunParamsSchema,
+  agentRunResultSchema,
 } from "../schemas/agentHostSchemas.ts";
 
 /**
@@ -16,6 +19,7 @@ import {
 export class AgentHostTools {
   protected readonly projects = $inject(ProjectTools);
   protected readonly agentHosts = $inject(AgentHostController);
+  protected readonly agentRuns = $inject(AgentRunController);
 
   agent_hosts = $tool({
     title: "List Agent hosts",
@@ -32,6 +36,32 @@ export class AgentHostTools {
         params: { projectId },
       });
       return { hosts: items };
+    },
+  });
+
+  agent_run = $tool({
+    title: "Run an agent on the Agent host",
+    description:
+      "Hand free text to an agent CLI (Claude Code, Copilot CLI) on the project's Agent host, with no saved prompt: answers the job's id and page. The job is an agent job like prompt_run's: follow it with job_get (and log), job_poke, job_cancel, and continue one that failed, timed out or was cancelled with continue. The agent reads the project's repository at ref (the default branch when absent) and never writes to it. Needs prompt:manage, host:update and host:read, since free text skips the review a saved prompt gets. An agent job cannot run one.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: { params: agentRunParamsSchema, result: agentRunResultSchema },
+    handler: async ({ params }) => {
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      return this.agentRuns.runAgent({
+        params: { projectId },
+        body: {
+          text: params.text,
+          ...(params.host ? { host: params.host } : {}),
+          ...(params.agentAccount ? { agentAccount: params.agentAccount } : {}),
+          ...(params.model ? { model: params.model } : {}),
+          ...(params.ref ? { ref: params.ref } : {}),
+          ...(params.timeout ? { timeout: params.timeout } : {}),
+          ...(params.continue ? { continue: params.continue } : {}),
+        },
+      });
     },
   });
 }

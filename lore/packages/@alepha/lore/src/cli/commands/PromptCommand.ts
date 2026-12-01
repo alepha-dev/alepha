@@ -644,7 +644,11 @@ export class PromptCommand {
     },
   });
 
-  protected async follow(jobId: string, print: Print): Promise<void> {
+  /**
+   * Follows a job's log until it ends, then fails unless it succeeded:
+   * `--wait`, here and on `lore agent run` (#Q4674).
+   */
+  public async follow(jobId: string, print: Print): Promise<void> {
     let after = { stdout: 0, stderr: 0 };
     for (;;) {
       const log = await this.jobs.getJobLog({
