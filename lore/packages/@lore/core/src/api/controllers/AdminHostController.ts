@@ -220,8 +220,14 @@ export class AdminHostController {
         throw new NotFoundError("Host not found");
       }
       const { from } = await this.service.rehome(host, body.projectId);
+      // The home it left may pin it in its prompts (#Q4652).
+      const unpinned =
+        from === undefined
+          ? new Map<number, string[]>()
+          : await this.service.releasePins(host, [from]);
       for (const projectId of [from, body.projectId]) {
         if (projectId === undefined) continue;
+        const released = unpinned.get(projectId);
         await this.audits.host.logSuccess("assign", {
           ...this.audits.actor(user),
           ...this.audits.scope(projectId),
@@ -229,7 +235,12 @@ export class AdminHostController {
           resourceType: "host",
           resourceId: host.id,
           description: host.slug,
-          metadata: { admin: true, from: from ?? null, to: body.projectId },
+          metadata: {
+            admin: true,
+            from: from ?? null,
+            to: body.projectId,
+            ...(released ? { unpinned: released } : {}),
+          },
         });
       }
       const project = await this.projects.getById(body.projectId);
@@ -352,7 +363,10 @@ export class AdminHostController {
         throw new NotFoundError("Host not found");
       }
       await this.service.assertUnreferenced(host.id);
+      const reached = await this.service.projectsReaching(host);
       await this.hosts.deleteById(host.id);
+      // Prompts that pinned it would fail every run (#Q4652).
+      const unpinned = await this.service.releasePins(host, reached);
 
       await this.audits.host.logSuccess("delete", {
         ...this.audits.actor(user),
@@ -362,6 +376,7 @@ export class AdminHostController {
         description: host.slug,
         metadata: { admin: true, projectId: host.projectId ?? null },
       });
+      await this.service.logUnpinned(unpinned, host, user);
 
       return { ok: true };
     },

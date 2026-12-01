@@ -7,6 +7,7 @@ import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
+import { PromptHostPins } from "./services/PromptHostPins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
 import { PromptReplyMail } from "./services/PromptReplyMail.ts";
 import { PromptRunService } from "./services/PromptRunService.ts";
@@ -54,6 +55,8 @@ export const LorePromptsApi = $module({
     PromptReplyMail,
     // Prompts move with a merged project (#Q4274); nothing injects it.
     PromptMerge,
+    // A host the project lost unpins its prompts (#Q4652); nothing injects it.
+    PromptHostPins,
     // The Running jobs dashboard card (#Q4342): its catalogue entry, its rows.
     PromptsDashboardMetrics,
     RunningJobsMetric,
@@ -68,6 +71,7 @@ export { AgentHostService } from "./services/AgentHostService.ts";
 export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 export { AgentJobService } from "./services/AgentJobService.ts";
 export { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
+export { PromptHostPins } from "./services/PromptHostPins.ts";
 export { PromptMerge } from "./services/PromptMerge.ts";
 export { PromptReplyMail } from "./services/PromptReplyMail.ts";
 export {

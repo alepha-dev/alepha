@@ -224,6 +224,12 @@ touched: the server keeps running whatever it runs.
 ⚠️ Detaching is refused while an app instance or a stack of that project still
 deploys onto the host. Point it at another host or delete it first.
 
+A prompt of that project whose runs were set to go to the host is set back to
+the project's default Agent host, so its next run, by hand or by a trigger,
+starts there instead of failing. The project's **Activity** names those
+prompts on the detach row. Deleting a host, or moving it to another home, does
+the same in every project that loses it.
+
 ## Moving a host to another project
 
 A host changes home from its console: **Settings ▸ Move to another

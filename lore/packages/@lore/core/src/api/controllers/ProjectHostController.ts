@@ -251,7 +251,8 @@ export class ProjectHostController {
   /**
    * Withdraw the loan. Refused while an app instance in this project points
    * at the host (`assertUnreferenced`, #1767), so nothing silently stops
-   * being deployable.
+   * being deployable. What only pins the host, a prompt's `host`, lets go
+   * of it instead (#Q4652), named on the audit row.
    */
   detachHost = $action({
     use: [$secure({ permissions: ["host:lend"] })],
@@ -297,6 +298,12 @@ export class ProjectHostController {
 
       await this.service.assertUnreferenced(host.id, params.projectId);
       await this.grants.deleteById(grant.id);
+      // A prompt of this project pinned to the host would fail every run
+      // from now on (#Q4652): unpinned, it runs on the default Agent host.
+      const unpinned =
+        (await this.service.releasePins(host, [params.projectId])).get(
+          params.projectId,
+        ) ?? [];
 
       await this.audits.host.logSuccess("detach", {
         ...this.audits.actor(user),
@@ -304,6 +311,7 @@ export class ProjectHostController {
         resourceType: "host",
         resourceId: host.id,
         description: host.slug,
+        ...(unpinned.length ? { metadata: { unpinned } } : {}),
       });
 
       return { ok: true };

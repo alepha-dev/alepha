@@ -100,6 +100,16 @@ export const ActivityDetails = (props: ActivityDetailsProps) => {
     );
   }
 
+  // A host the project lost, whose prompts let go of it (#Q4652).
+  const unpinned = props.metadata?.unpinned;
+  if (Array.isArray(unpinned) && unpinned.length > 0) {
+    return (
+      <span className="text-muted-foreground text-xs">
+        {tr("activity.host.unpinned", { args: [unpinned.join(", ")] })}
+      </span>
+    );
+  }
+
   const fields = props.metadata?.fields;
   if (!Array.isArray(fields) || fields.length === 0) {
     return null;
