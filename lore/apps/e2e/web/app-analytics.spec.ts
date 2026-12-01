@@ -138,10 +138,14 @@ test.describe("App analytics", () => {
       await expect(views).toHaveText("3", { timeout: 15_000 });
       await expect(visitors).toHaveText("2");
       // Visitors are counted from this app's first visit, today: a banner
-      // says so whenever that day is later than the month's first.
-      await expect(page.getByTestId("insights-views-only")).not.toContainText(
-        "not counted this far back",
-      );
+      // says so whenever that day is later than the month's first. On the
+      // first there is no banner at all, so count the text, never assert on
+      // a banner that may not render.
+      await expect(
+        page
+          .getByTestId("insights-views-only")
+          .filter({ hasText: "not counted this far back" }),
+      ).toHaveCount(0);
     });
 
     await test.step("a leaderboard row filters the whole page", async () => {
