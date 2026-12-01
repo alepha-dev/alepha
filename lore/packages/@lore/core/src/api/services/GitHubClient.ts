@@ -193,17 +193,40 @@ export class GitHubClient {
   }
 
   /**
+   * The installations of this App that the user behind `userToken` can
+   * reach (#Q4651): where a member whose organization already has the App
+   * installed picks a repository from.
+   */
+  async listUserInstallations(
+    userToken: string,
+    limit = 1000,
+  ): Promise<number[]> {
+    const ids = await this.pages<number>(
+      "/user/installations",
+      { as: "token", token: userToken },
+      (data) =>
+        (data.installations ?? []).map((it: any) => Number(it?.id) || 0),
+      {},
+      limit,
+    );
+    return ids.filter((id) => id > 0);
+  }
+
+  /**
    * The repositories of an installation that the user behind `userToken`
    * can reach (#Q4362): the proof the member picks one they can reach.
    */
   async listUserInstallationRepositories(
     userToken: string,
     installationId: number,
+    limit = 1000,
   ): Promise<GitHubRepository[]> {
     return await this.pages(
       `/user/installations/${installationId}/repositories`,
       { as: "token", token: userToken },
       (data) => (data.repositories ?? []).map((r: any) => this.repository(r)),
+      {},
+      limit,
     );
   }
 

@@ -90,6 +90,15 @@ const setup = async () => {
       : { json: { error: "bad_verification_code" } },
   );
   github.on("GET", /^\/user$/, { json: { id: 9001, login: "member" } });
+  // The installations the member's account reaches (#Q4651), the
+  // authorization path's list.
+  const reaches = { installations: [7, 8] };
+  github.on("GET", /^\/user\/installations$/, () => ({
+    json: {
+      total_count: reaches.installations.length,
+      installations: reaches.installations.map((id) => ({ id })),
+    },
+  }));
   github.on("GET", /^\/user\/installations\/(\d+)\/repositories$/, (_r, m) => ({
     json: {
       total_count: holds[m[1]]?.length ?? 0,
@@ -131,6 +140,7 @@ const setup = async () => {
     rows,
     github,
     holds,
+    reaches,
     project,
     other,
     owner,
@@ -157,6 +167,44 @@ const install = async (
     "https://github.com/apps/lore-acme/installations/new"
   ) {
     throw new Error(`Not the install page: ${url}`);
+  }
+  return url.searchParams.get("state")!;
+};
+
+/**
+ * The same state, on GitHub's user authorization page (#Q4651).
+ */
+const authorize = async (
+  ctx: Ctx,
+  projectId = ctx.project.id,
+  user = ctx.owner,
+) => {
+  const link = await ctx.api.getProjectGitHubInstallLink.fetch(
+    { params: { projectId } },
+    { user },
+  );
+  const url = new URL(link.data.authorizeUrl!);
+  if (
+    url.origin + url.pathname !==
+    "https://github.com/login/oauth/authorize"
+  ) {
+    throw new Error(`Not the authorization page: ${url}`);
+  }
+  if (url.searchParams.get("client_id") !== "Iv1.acme") {
+    throw new Error(`Not the App's client id: ${url}`);
+  }
+  if (
+    url.searchParams.get("redirect_uri") !==
+    "https://lore.example.app/github/connect"
+  ) {
+    throw new Error(`Not the install callback: ${url}`);
+  }
+  // One state for both pages: whichever is opened uses it.
+  if (
+    url.searchParams.get("state") !==
+    new URL(link.data.url).searchParams.get("state")
+  ) {
+    throw new Error("The two links carry different states");
   }
   return url.searchParams.get("state")!;
 };
@@ -408,6 +456,172 @@ describe("connecting a project to its GitHub repository", () => {
       )
     ).data;
     expect(switched.fullName).toBe("acme/api");
+  });
+});
+
+describe("connecting where the App is already installed", () => {
+  it("offers even a single repository as a choice, since the member picked nothing on GitHub", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    ctx.reaches.installations = [8];
+    const state = await authorize(ctx);
+    // GitHub's authorization return: a code and the state, no installation.
+    const result = (await back(ctx, { state, code: "good" })).data;
+    expect(result.outcome).toBe("choose");
+    expect(result.repositories).toEqual([
+      { id: 201, fullName: "acme/solo", private: true, installationId: 8 },
+    ]);
+    expect(await ctx.rows.repositories.count()).toBe(0);
+
+    const connection = (
+      await ctx.api.connectProjectGitHub.fetch(
+        {
+          params: { projectId: ctx.project.id },
+          body: { pick: result.pick!, repositoryId: 201 },
+        },
+        { user: ctx.owner },
+      )
+    ).data;
+    expect(connection).toMatchObject({
+      repositoryId: 201,
+      installationId: 8,
+      connected: true,
+    });
+    const [row] = await ctx.rows.repositories.findMany({});
+    expect(row.connectedByGithubId).toBe(9001);
+  });
+
+  it("says a cancelled authorization was cancelled, and keeps nothing", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const state = await authorize(ctx);
+    // GitHub's return after Cancel: the state and an error, no code.
+    await expect(back(ctx, { state })).rejects.toThrow(
+      /authorization was cancelled/,
+    );
+    expect(await ctx.rows.repositories.count()).toBe(0);
+    await expect(back(ctx, { state, code: "good" })).rejects.toThrow(
+      /expired or was already used/,
+    );
+  });
+
+  it("offers the repositories of every installation the member reaches, and connects the one picked through its own installation", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const state = await authorize(ctx);
+    const result = (await back(ctx, { state, code: "good" })).data;
+    expect(result.outcome).toBe("choose");
+    expect(
+      result.repositories?.map((it) => [it.fullName, it.installationId]),
+    ).toEqual([
+      ["acme/web", 7],
+      ["acme/api", 7],
+      ["acme/solo", 8],
+    ]);
+
+    // The pick spans two installations: the choice names its own, and an
+    // installation that does not hold the repository is refused.
+    await expect(
+      ctx.api.connectProjectGitHub.fetch(
+        {
+          params: { projectId: ctx.project.id },
+          body: { pick: result.pick!, repositoryId: 201, installationId: 7 },
+        },
+        { user: ctx.owner },
+      ),
+    ).rejects.toThrow();
+    expect(await ctx.rows.repositories.count()).toBe(0);
+
+    const again = (
+      await back(ctx, { state: await authorize(ctx), code: "good" })
+    ).data;
+    // Without an installation, a pick spanning several names none.
+    await expect(
+      ctx.api.connectProjectGitHub.fetch(
+        {
+          params: { projectId: ctx.project.id },
+          body: { pick: again.pick!, repositoryId: 201 },
+        },
+        { user: ctx.owner },
+      ),
+    ).rejects.toThrow(/not among the ones your GitHub account reaches/);
+
+    const third = (
+      await back(ctx, { state: await authorize(ctx), code: "good" })
+    ).data;
+    const connection = (
+      await ctx.api.connectProjectGitHub.fetch(
+        {
+          params: { projectId: ctx.project.id },
+          body: { pick: third.pick!, repositoryId: 201, installationId: 8 },
+        },
+        { user: ctx.owner },
+      )
+    ).data;
+    expect(connection).toMatchObject({
+      fullName: "acme/solo",
+      installationId: 8,
+    });
+  });
+
+  it("offers only repositories the member can push to, and says so when there is none", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    ctx.holds["7"] = [repo(101, "acme", "web", false)];
+    ctx.holds["8"] = [repo(201, "acme", "solo", false)];
+    await expect(
+      back(ctx, { state: await authorize(ctx), code: "good" }),
+    ).rejects.toThrow(
+      /can push to no repository the GitHub App is installed on/,
+    );
+
+    ctx.reaches.installations = [];
+    await expect(
+      back(ctx, { state: await authorize(ctx), code: "good" }),
+    ).rejects.toThrow(/installed on no account your GitHub account reaches/);
+    expect(await ctx.rows.repositories.count()).toBe(0);
+  });
+
+  it("uses the user token once and stores it nowhere", async ({ expect }) => {
+    const ctx = await setup();
+    await back(ctx, { state: await authorize(ctx), code: "good" });
+    const stored = JSON.stringify([
+      await ctx.rows.repositories.findMany({}),
+      await ctx.rows.states.findMany({}),
+    ]);
+    expect(stored).not.toContain(USER_TOKEN);
+    const withUserToken = ctx.github.requests.filter((request) =>
+      request.headers?.authorization?.includes(USER_TOKEN),
+    );
+    expect(
+      withUserToken.map((request) => new URL(request.url).pathname),
+    ).toEqual([
+      "/user",
+      "/user/installations",
+      "/user/installations/7/repositories",
+      "/user/installations/8/repositories",
+    ]);
+  });
+
+  it("refuses a replayed, another member's or a forged authorization return", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const state = await authorize(ctx);
+    await expect(
+      back(ctx, { state, code: "good" }, ctx.otherOwner),
+    ).rejects.toThrow(/expired or was already used/);
+    await back(ctx, { state, code: "good" });
+    await expect(back(ctx, { state, code: "good" })).rejects.toThrow(
+      /expired or was already used/,
+    );
+    await expect(
+      back(ctx, { state: await authorize(ctx), code: "forged" }),
+    ).rejects.toThrow(/refused the authorization code/);
   });
 });
 

@@ -19,7 +19,8 @@ export interface GitHubConnectPageProps {
 
 /**
  * `/github/connect` (#Q4362): where GitHub sends a member back after
- * installing the instance's App, the App's callback URL.
+ * installing the instance's App, or after authorizing it where it is
+ * installed already (#Q4651), the App's callback URL.
  *
  * The page's loader (`CoreRouter.githubConnect`) hands GitHub's query to the
  * server once; this page shows what came of it. Connected at once, it goes to
@@ -56,11 +57,17 @@ const GitHubConnectPage = (props: GitHubConnectPageProps) => {
     {
       handler: async () => {
         if (!result?.pick) return;
+        const repositoryId = Number(values.repositoryId);
+        // A choice spanning several installations names its own (#Q4651).
+        const installationId = result.repositories?.find(
+          (repo) => repo.id === repositoryId,
+        )?.installationId;
         await api.connectProjectGitHub({
           params: { projectId: result.projectId },
           body: {
             pick: result.pick,
-            repositoryId: Number(values.repositoryId),
+            repositoryId,
+            ...(installationId ? { installationId } : {}),
           },
         });
         await toSettings(result.projectSlug);

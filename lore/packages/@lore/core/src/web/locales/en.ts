@@ -1208,6 +1208,7 @@ export default {
   "project.github.notConnected": "Not connected",
   "project.github.connect": "Connect GitHub",
   "project.github.reconnect": "Connect again",
+  "project.github.installed": "Already installed on GitHub",
   "project.github.disconnect": "Disconnect",
   "project.github.disconnect.confirm": "Disconnect $1?",
   "project.github.defaultBranch": "Default branch $1",

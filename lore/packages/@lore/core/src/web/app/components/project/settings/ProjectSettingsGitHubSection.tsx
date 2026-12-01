@@ -13,7 +13,9 @@ import { canInProject } from "../../../services/projectRank.ts";
 
 /**
  * Settings > General's GitHub card (#Q4362): the repository the project is
- * connected to, or the button that installs the instance's App on one.
+ * connected to, or the button that installs the instance's App on one, and
+ * the one that picks a repository where the App is installed already
+ * (#Q4651).
  *
  * Unavailable while the instance has no GitHub App, with a link to Admin >
  * GitHub for an instance admin. A connection GitHub ended (uninstalled,
@@ -38,13 +40,18 @@ const ProjectSettingsGitHubSection = () => {
     [api, projectId],
   );
 
-  const connect = useAction<[], void>(
+  const connect = useAction<[installed?: boolean], void>(
     {
-      handler: async () => {
-        const { url } = await api.getProjectGitHubInstallLink({
+      handler: async (installed) => {
+        const link = await api.getProjectGitHubInstallLink({
           params: { projectId: projectId! },
         });
-        window.location.assign(url);
+        // Where the App is installed already, GitHub's install page only
+        // opens the installation's settings: the authorization page comes
+        // back with the repositories the member reaches (#Q4651).
+        window.location.assign(
+          installed && link.authorizeUrl ? link.authorizeUrl : link.url,
+        );
       },
     },
     [api, projectId],
@@ -174,16 +181,27 @@ const ProjectSettingsGitHubSection = () => {
               )}
             </div>
             {canEdit && (
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => connect.run()}
-                data-testid="project-settings-github-connect"
-              >
-                {connection
-                  ? tr("project.github.reconnect")
-                  : tr("project.github.connect")}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outlined"
+                  disabled={busy}
+                  onClick={() => connect.run(true)}
+                  data-testid="project-settings-github-installed"
+                >
+                  {tr("project.github.installed")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => connect.run()}
+                  data-testid="project-settings-github-connect"
+                >
+                  {connection
+                    ? tr("project.github.reconnect")
+                    : tr("project.github.connect")}
+                </Button>
+              </div>
             )}
           </div>
         )}

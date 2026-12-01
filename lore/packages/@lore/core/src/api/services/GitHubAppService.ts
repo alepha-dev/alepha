@@ -229,6 +229,20 @@ export class GitHubAppService {
   }
 
   /**
+   * GitHub's user authorization page for the App (#Q4651), returning to the
+   * install callback with a user code and Lore's state, and no installation:
+   * the way in for a member whose account or organization already has the
+   * App installed, where the install page only opens the installation's
+   * settings and never comes back.
+   */
+  authorizeUrl(clientId: string, state: string): string {
+    const query = new URLSearchParams({ client_id: clientId, state });
+    const callback = this.url(GitHubAppService.INSTALL_CALLBACK_PATH);
+    if (callback) query.set("redirect_uri", callback);
+    return `https://github.com/login/oauth/authorize?${query}`;
+  }
+
+  /**
    * The manifest GitHub creates the App from.
    */
   manifest(name: string, isPublic = true): Record<string, unknown> {

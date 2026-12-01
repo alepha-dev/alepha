@@ -160,6 +160,10 @@ describe("ProjectUpdate", () => {
   }) => {
     const links = await boot(undefined);
     await screen.findByTestId("project-settings-github-connect");
+    // The way in where the App is installed already (#Q4651).
+    expect(
+      screen.getByTestId("project-settings-github-installed").textContent,
+    ).toBe("Already installed on GitHub");
 
     expect(repositoryField().disabled).toBe(false);
     expect(repositoryField().value).toBe("https://github.com/acme/old");

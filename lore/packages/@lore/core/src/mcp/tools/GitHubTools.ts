@@ -3,6 +3,7 @@ import { $tool } from "alepha/mcp";
 
 import { ProjectGitHubController } from "../../api/controllers/ProjectGitHubController.ts";
 import { PullRequestController } from "../../api/controllers/PullRequestController.ts";
+import { githubInstallLinkSchema } from "../../api/schemas/githubInstallLinkSchema.ts";
 import { projectGitHubConnectionSchema } from "../../api/schemas/projectGitHubConnectionSchema.ts";
 import { projectGitHubStatusSchema } from "../../api/schemas/projectGitHubStatusSchema.ts";
 import { pullRequestStateSchema } from "../../api/schemas/pullRequestStateSchema.ts";
@@ -40,11 +41,11 @@ export class GitHubTools {
   github_install = $tool({
     title: "GitHub install link",
     description:
-      "The GitHub App's install page for this project (needs project:update), valid ten minutes. A person opens it in a browser: GitHub then sends them back to Lore, which proves their GitHub account reaches the repository they pick.",
+      "The GitHub App's install page for this project (needs project:update), valid ten minutes, and `authorizeUrl`, the page to open instead when the App is already installed on the account or organization holding the repository. A person opens one in a browser: GitHub then sends them back to Lore, which proves their GitHub account reaches the repository they pick.",
     annotations: { readOnlyHint: false, idempotentHint: false },
     schema: {
       params: projectParamsSchema.strict(),
-      result: z.object({ url: z.string() }),
+      result: githubInstallLinkSchema,
     },
     handler: async ({ params }) => {
       const projectId = await this.projects.resolveProjectId(

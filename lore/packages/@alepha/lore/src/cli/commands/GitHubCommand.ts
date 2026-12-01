@@ -79,7 +79,7 @@ export class GitHubCommand {
   public readonly install = $command({
     name: "install",
     description:
-      "Print the GitHub App's install link for the project (project:update), to open in a browser",
+      "Print the GitHub App's install link for the project (project:update), to open in a browser, and the link for an App already installed",
     flags: z.object({ ...GitHubCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
       const context: LoreRefusalContext = {};
@@ -93,6 +93,11 @@ export class GitHubCommand {
           return;
         }
         print(link.url);
+        if (link.authorizeUrl) {
+          print("");
+          print("Already installed on the repository's account? Open instead:");
+          print(link.authorizeUrl);
+        }
       });
     },
   });
