@@ -226,10 +226,20 @@ export class LoreSpriteRenderer {
     this.dark = document.documentElement.classList.contains("dark");
   }
 
+  /**
+   * Sizes the backing store from the canvas's layout box, never from
+   * `getBoundingClientRect()`: that one includes every ancestor's transform,
+   * so a canvas mounted inside a surface that is still scaling in (the chat's
+   * full-screen morph, a dialog's zoom) was measured at a fraction of the size
+   * it ends at, and the `ResizeObserver`, which watches the layout box, never
+   * fired again to correct it: the companion stayed blurry (#Q4659).
+   */
   protected resize(): void {
-    const box = this.canvas.getBoundingClientRect();
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const side = Math.max(1, Math.round(Math.min(box.width, box.height)));
+    const side = Math.max(
+      1,
+      Math.round(Math.min(this.canvas.clientWidth, this.canvas.clientHeight)),
+    );
     this.canvas.width = Math.round(side * ratio);
     this.canvas.height = Math.round(side * ratio);
     this.scale = (side * ratio) / 200;
