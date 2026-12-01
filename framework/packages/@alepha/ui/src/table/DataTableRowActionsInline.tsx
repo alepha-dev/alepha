@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
 } from "../core/Tooltip.tsx";
 import { hasRowAction } from "./DataTableRowActionGroupItem.tsx";
+import { DataTableRowActionPrimary } from "./DataTableRowActionPrimary.tsx";
 import { DataTableRowActionsMenu } from "./DataTableRowActionsMenu.tsx";
 import type {
   RowAction,
@@ -25,8 +26,9 @@ export interface DataTableRowActionsInlineProps<T> {
  * each one outlined, named by a tooltip from its `label`, red when it is
  * `destructive`.
  *
- * A group cannot be one button, so the groups keep a three-dots menu of
- * their own after the buttons. A `checked` entry is a toggle: its button
+ * A `primary` action is a labelled button, before the icon ones. A group
+ * cannot be one button, so the groups keep a three-dots menu of their own
+ * after the buttons. A `checked` entry is a toggle: its button
  * carries `aria-pressed`.
  */
 export const DataTableRowActionsInline = <T,>(
@@ -43,7 +45,19 @@ export const DataTableRowActionsInline = <T,>(
   return (
     <TooltipProvider>
       <div className="flex items-center justify-end gap-1">
+        {actions
+          .filter((action) => action.primary)
+          .map((action) => (
+            <DataTableRowActionPrimary
+              key={action.label}
+              action={action}
+              item={props.item}
+              ctx={props.ctx}
+            />
+          ))}
         {actions.map((action) => {
+          // A `primary` action keeps its label, before the icon buttons.
+          if (action.primary) return null;
           const Icon = action.icon;
           return (
             <Tooltip key={action.label}>

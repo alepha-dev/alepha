@@ -58,6 +58,10 @@ export interface DataTableToolbarProps<T> {
    */
   leading?: ReactNode;
   toolbar?: ReactNode;
+  /**
+   * The table's sort menu button, drawn before `toolbar`.
+   */
+  sortControl?: ReactNode;
   actions?: TableAction[];
   /**
    * The table's `help`, behind the `?` that closes the icon group. The
@@ -234,6 +238,9 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
         Centring only the trailing content keeps the filter row's own
         alignment intact and makes the actions independent of it.
       */}
+      {props.sortControl && (
+        <div className="self-center">{props.sortControl}</div>
+      )}
       {props.toolbar && <div className="self-center">{props.toolbar}</div>}
       <TooltipProvider>
         <div className="flex items-center gap-1 self-center">

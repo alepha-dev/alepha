@@ -78,6 +78,28 @@ export interface ColumnDef<T> {
    * table to forbid toggling entirely.
    */
   defaultHidden?: boolean;
+  /**
+   * How long the column holds on as the table narrows. `1` is kept longest;
+   * a larger number hides sooner. A column without one never hides.
+   *
+   * The table measures its own container, not the viewport, and hides each
+   * column whose priority has a width in the table's `priorityWidths` larger
+   * than that container. By default priority `5` hides under 960 px, `4`
+   * under 768 px, `3` under 640 px and `2` under 480 px; `1` never hides.
+   *
+   * Hidden this way, the column is still ticked in the column picker: the
+   * reader's choice is left as it is, and the column comes back as soon as
+   * the table is wide enough again.
+   *
+   * ```tsx
+   * const columns = {
+   *   title: { label: "Title", cell: (r) => r.title },
+   *   owner: { label: "Owner", priority: 2, cell: (r) => r.owner },
+   *   updated: { label: "Updated", priority: 3, cell: (r) => r.updated },
+   * };
+   * ```
+   */
+  priority?: number;
   className?: string;
   align?: "left" | "right" | "center";
 }
@@ -149,6 +171,23 @@ export interface RowAction<T> {
    * nor by `rowActionsDisplay: "inline"`.
    */
   separatorAfter?: boolean;
+  /**
+   * Draw this action as a small text button, its label and its icon, at the
+   * end of the row before the three-dots menu, and leave it out of the menu.
+   * For the one verb a reader uses on most rows ("Open", "Review"), which a
+   * menu would hide behind a click.
+   *
+   * Under `rowActionsDisplay: "inline"` it keeps its label too, where the
+   * other actions are icon buttons.
+   *
+   * ```tsx
+   * rowActions={(row) => [
+   *   { label: "Review", icon: Eye, primary: true, onClick: review },
+   *   { label: "Archive", onClick: archive },
+   * ]}
+   * ```
+   */
+  primary?: boolean;
 }
 
 /**
@@ -786,6 +825,89 @@ export interface DataTableFilters<
 export interface SortState {
   field: string;
   direction: "asc" | "desc";
+}
+
+/**
+ * One entry of the table's sort menu: a name the reader understands for an
+ * order, and the order itself.
+ */
+export interface DataTableNamedSort {
+  /**
+   * What the entry and the toolbar button say: "Newest", "Most urgent".
+   */
+  label: string;
+  /**
+   * The order it applies, as the header would: `field` is the sort key
+   * sent to the server (or read by a column's `sortValue` on static rows).
+   * `null` is the rows as they come, unsorted.
+   */
+  sort: SortState | null;
+  icon?: IconType;
+}
+
+/**
+ * The toolbar's sort menu (`DataTableBaseProps.sortMenu`): a "Sort: Newest"
+ * button opening the named orders a page offers. A pick goes through the
+ * table's own sort state, so it is stored under `persistenceKey` and
+ * reported to `onSortChange` like a header click.
+ */
+export interface DataTableSortMenu {
+  /**
+   * The named orders, in menu order. The button names the one matching the
+   * sort in force, and says "Custom" when the reader sorted by a header to
+   * an order none of them names.
+   */
+  items: DataTableNamedSort[];
+  /**
+   * A sentence at the foot of the menu explaining how the rows are ordered,
+   * for an order whose name alone does not say it ("Most urgent puts
+   * critical alarms first, then the oldest").
+   */
+  footer?: ReactNode;
+}
+
+/**
+ * A key the page binds on the focused row, under
+ * `DataTableKeyboard.keys`: listed in the footer's hints, and called with
+ * the focused row when pressed.
+ */
+export interface DataTableKeyBinding<T> {
+  /**
+   * The key, as `KeyboardEvent.key` reads it, compared without case: `"e"`,
+   * `"Delete"`. Pressed with a modifier, it does nothing.
+   */
+  key: string;
+  /**
+   * What the hint says the key does: "Edit".
+   */
+  label: string;
+  /**
+   * Called with the focused row. Not called while no row has the focus.
+   */
+  onKey: (item: T) => void;
+}
+
+/**
+ * The table's keyboard row focus (`DataTableBaseProps.keyboard`), with the
+ * page's own hooks on it.
+ */
+export interface DataTableKeyboard<T> {
+  /**
+   * Called with the focused row whenever it changes, and with `undefined`
+   * when no row has it (a new page, a row that went away).
+   */
+  onFocusChange?: (item: T | undefined) => void;
+  /**
+   * The page's own keys, acting on the focused row and listed in the hints
+   * after the table's.
+   */
+  keys?: DataTableKeyBinding<T>[];
+  /**
+   * Show the key hints in the footer.
+   *
+   * @default true
+   */
+  hints?: boolean;
 }
 
 export type TableFetcher<

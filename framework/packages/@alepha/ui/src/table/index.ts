@@ -25,6 +25,7 @@
  */
 
 export { PAGE_SIZES } from "./DataTableFooter.tsx";
+export { DATA_TABLE_PRIORITY_WIDTHS } from "./dataTablePriority.ts";
 export { DataTable, type DataTableProps } from "./DataTable.tsx";
 export type { DataTableBaseProps } from "./dataTableBaseProps.ts";
 export type {
@@ -42,6 +43,10 @@ export type {
   DataTablePresets,
   DataTableSource,
   DataTableGroupBy,
+  DataTableKeyBinding,
+  DataTableKeyboard,
+  DataTableNamedSort,
+  DataTableSortMenu,
   DataTableStatCard,
   DataTableSummary,
   DataTableSummaryContext,

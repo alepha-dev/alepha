@@ -10,6 +10,8 @@ import type {
   DataTableNoFilterFields,
   DataTablePersistedFacets,
   DataTableGroupBy,
+  DataTableKeyboard,
+  DataTableSortMenu,
   DataTableSummary,
   BulkAction,
   BulkMenuAction,
@@ -550,6 +552,82 @@ export interface DataTableBaseProps<
    * persistence layer beyond `persistenceKey` (e.g. URL state).
    */
   onSortChange?: (sort: SortState | null) => void;
+  /**
+   * A "Sort: Newest" button in the toolbar, opening the named orders the
+   * page offers, with an optional sentence explaining them at the foot of
+   * the menu. See {@link DataTableSortMenu}.
+   *
+   * A pick is the table's sort like a header click: stored under
+   * {@link persistenceKey}, reported to {@link onSortChange}, shown by the
+   * header's arrow when it sorts by a column.
+   *
+   * ```tsx
+   * <DataTable<Alarm>
+   *   fetch={fetchAlarms}
+   *   defaultSort={{ field: "raisedAt", direction: "desc" }}
+   *   sortMenu={{
+   *     items: [
+   *       { label: "Newest", sort: { field: "raisedAt", direction: "desc" } },
+   *       { label: "Most urgent", sort: { field: "severity", direction: "desc" } },
+   *     ],
+   *     footer: "Most urgent puts critical alarms first.",
+   *   }}
+   *   columns={columns}
+   * />
+   * ```
+   */
+  sortMenu?: DataTableSortMenu;
+  /**
+   * Keyboard row focus, off by default. While the table is mounted, J and
+   * the down arrow move a focused row down, K and the up arrow move it up,
+   * Enter opens it (calls {@link onRowClick}, or follows the first link in
+   * the row) and X ticks its checkbox when the table has `bulkActions`.
+   * The focused row is marked and scrolled into view, and a click on a row
+   * focuses it too.
+   *
+   * Keys are ignored while the reader types in an input, a textarea, a
+   * select or a contenteditable, inside an open menu or dialog, and with
+   * Ctrl, Alt, Meta or Shift held. The footer lists the keys, the page's
+   * own included.
+   *
+   * `true` turns it on; an object adds the page's hooks: the focused row
+   * reported as it moves (`onFocusChange`), and keys of its own acting on
+   * it (`keys`). See {@link DataTableKeyboard}.
+   *
+   * ```tsx
+   * <DataTable<Ticket>
+   *   data={tickets}
+   *   columns={columns}
+   *   onRowClick={open}
+   *   keyboard={{
+   *     onFocusChange: setPreviewed,
+   *     keys: [{ key: "a", label: "Assign to me", onKey: assignToMe }],
+   *   }}
+   * />
+   * ```
+   *
+   * ⚠️ The keys listen on the document, so one table per page should have
+   * it on.
+   */
+  keyboard?: boolean | DataTableKeyboard<T>;
+  /**
+   * The container width, in pixels, under which the columns of each
+   * {@link ColumnDef.priority} hide. Replaces the default,
+   * `{ 2: 480, 3: 640, 4: 768, 5: 960 }`, whole: a priority missing from the
+   * record never hides.
+   *
+   * Measured on the table's own container, so a table in a narrow pane
+   * sheds columns on a wide screen too.
+   */
+  priorityWidths?: Record<number, number>;
+  /**
+   * A denser column header band: 40 px high, labels in uppercase at 11.5 px
+   * and weight 600, and a line under every row. For long operational lists
+   * read by scanning.
+   *
+   * @default false
+   */
+  denseHeader?: boolean;
   /**
    * When true (default when `filters` is set), the table refetches on
    * every `form:changed` event, debounced by 250ms. Set to `false` to
