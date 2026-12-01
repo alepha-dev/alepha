@@ -341,7 +341,10 @@ export const useDataTableData = <T>(options: UseDataTableDataOptions<T>) => {
     meta,
     rowFilters,
     groupCounts,
-    loading,
+    // Static mode's rows are the caller's: whether they are still on their
+    // way is the caller's to say (`loading`), and the body then draws its
+    // skeleton rather than an empty state.
+    loading: staticPage ? Boolean(props.loading) : loading,
     refreshKey,
     setRefreshKey,
     isRefreshing,

@@ -259,169 +259,165 @@ const ProjectSettingsHostsPage = () => {
         />
       )}
 
-      {/* Drawn once both reads land: a static table handed `[]` would say
-          "no host" for the moment it takes them to answer. */}
-      {rows !== undefined && (
-        <DataTable<ProjectHostTableRow, typeof filterFields>
-          className="min-h-0 flex-1"
-          flat
-          data={rows}
-          rowKey={(row) => row.id}
-          // Every host's alerts (#Q3627): a Cloudflare host has no page of
-          // its own, so this list is where its token alert is subscribed to.
-          toolbar={
-            <SubscriptionBell
-              events={[
-                "host.credential_invalid",
-                "host.expired",
-                "host.offline",
-                "host.online",
-              ]}
-              label={tr("hosts.subscription.allLabel")}
-              description={tr("hosts.subscription.allDescription")}
-              testId="hosts-subscription-bell"
-            />
-          }
-          defaultSize={100}
-          // Disabled rather than hidden for a rank without `host:lend`: the
-          // server refuses it anyway, and a missing button would leave them
-          // wondering how a host gets here.
-          actions={[
-            {
-              icon: Plus,
-              label: tr("hosts.project.add"),
-              primary: true,
-              disabled: !canLend,
-              onClick: () => setAdding(true),
+      {/* Drawn at once, in its loading state until both reads land: mounted
+          late the page popped in, and handed `[]` alone it said "no host". */}
+      <DataTable<ProjectHostTableRow, typeof filterFields>
+        className="min-h-0 flex-1"
+        flat
+        data={rows ?? []}
+        loading={rows === undefined}
+        rowKey={(row) => row.id}
+        // Every host's alerts (#Q3627): a Cloudflare host has no page of
+        // its own, so this list is where its token alert is subscribed to.
+        toolbar={
+          <SubscriptionBell
+            events={[
+              "host.credential_invalid",
+              "host.expired",
+              "host.offline",
+              "host.online",
+            ]}
+            label={tr("hosts.subscription.allLabel")}
+            description={tr("hosts.subscription.allDescription")}
+            testId="hosts-subscription-bell"
+          />
+        }
+        defaultSize={100}
+        // Disabled rather than hidden for a rank without `host:lend`: the
+        // server refuses it anyway, and a missing button would leave them
+        // wondering how a host gets here.
+        actions={[
+          {
+            icon: Plus,
+            label: tr("hosts.project.add"),
+            primary: true,
+            disabled: !canLend,
+            onClick: () => setAdding(true),
+          },
+        ]}
+        filters={{ fields: filterFields }}
+        emptyState={{
+          icon: Server,
+          title: tr("hosts.project.empty"),
+          description: canLend ? undefined : tr("hosts.project.notAllowed"),
+        }}
+        rowActions={rowActions}
+        columns={{
+          slug: {
+            label: tr("hosts.table.host"),
+            sortable: true,
+            cell: (row) => (
+              <ProjectSettingsHostNameCell
+                row={row}
+                onOpen={(item) => setOpenId(item.id)}
+              />
+            ),
+          },
+          // Type, State and Capabilities are Admin > Hosts' own cells,
+          // in its order (#Q4047).
+          type: {
+            label: tr("hosts.table.type"),
+            cell: (row) => {
+              const host = row.owned ?? row.loan;
+              return host ? <HostTypeBadge type={host.type} /> : null;
             },
-          ]}
-          filters={{ fields: filterFields }}
-          emptyState={{
-            icon: Server,
-            title: tr("hosts.project.empty"),
-            description: canLend ? undefined : tr("hosts.project.notAllowed"),
-          }}
-          rowActions={rowActions}
-          columns={{
-            slug: {
-              label: tr("hosts.table.host"),
-              sortable: true,
-              cell: (row) => (
-                <ProjectSettingsHostNameCell
-                  row={row}
-                  onOpen={(item) => setOpenId(item.id)}
-                />
-              ),
-            },
-            // Type, State and Capabilities are Admin > Hosts' own cells,
-            // in its order (#Q4047).
-            type: {
-              label: tr("hosts.table.type"),
-              cell: (row) => {
-                const host = row.owned ?? row.loan;
-                return host ? <HostTypeBadge type={host.type} /> : null;
-              },
-            },
-            origin: {
-              label: tr("hosts.table.origin"),
-              sortable: true,
-              cell: (row) =>
-                row.origin === "home" ? (
-                  <Badge variant="secondary" data-testid="host-origin">
-                    {tr("hosts.origin.home")}
+          },
+          origin: {
+            label: tr("hosts.table.origin"),
+            sortable: true,
+            cell: (row) =>
+              row.origin === "home" ? (
+                <Badge variant="secondary" data-testid="host-origin">
+                  {tr("hosts.origin.home")}
+                </Badge>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <Badge variant="outline" data-testid="host-origin">
+                    {tr("hosts.origin.lent")}
                   </Badge>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <Badge variant="outline" data-testid="host-origin">
-                      {tr("hosts.origin.lent")}
-                    </Badge>
-                    <span className="text-muted-foreground truncate text-xs">
-                      {tr("hosts.project.lentBy", {
-                        args: [
-                          row.loan?.home?.title ?? tr("hosts.project.noHome"),
-                        ],
-                      })}
-                    </span>
+                  <span className="text-muted-foreground truncate text-xs">
+                    {tr("hosts.project.lentBy", {
+                      args: [
+                        row.loan?.home?.title ?? tr("hosts.project.noHome"),
+                      ],
+                    })}
                   </span>
-                ),
-            },
-            state: {
-              label: tr("hosts.table.state"),
-              cell: (row) => <ProjectSettingsHostStatusCell row={row} />,
-            },
-            capabilities: {
-              label: tr("hosts.table.capabilities"),
-              cell: (row) => {
-                const host = row.loan ?? row.owned;
-                if (!host) return null;
-                return (
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <HostCapabilityBadges
-                      type={host.type}
-                      // A home host its home does not lend to itself cannot
-                      // take a deploy from here: the one case the lending
-                      // is worth naming.
-                      deployAllowed={
-                        !(row.origin === "home" && !row.loan) &&
-                        host.deployAllowed
-                      }
-                      // The Agent role (#Q4065).
-                      agent={row.loan?.agentHost ? "available" : undefined}
-                    />
-                    {row.loan?.defaultAgentHost && (
-                      <Badge
-                        variant="secondary"
-                        data-testid="host-default-agent"
-                      >
-                        {tr("hosts.default")}
-                      </Badge>
-                    )}
-                    {row.origin === "home" && !row.loan && (
-                      <span className="text-muted-foreground text-xs">
-                        {tr("hosts.home.notLentHere")}
-                      </span>
-                    )}
-                  </span>
-                );
-              },
-            },
-            lastSeenAt: {
-              label: tr("hosts.table.lastSeen"),
-              sortable: true,
-              sortValue: (row) => (row.owned ?? row.loan)?.lastSeenAt ?? "",
-              cell: (row) => {
-                const host = row.owned ?? row.loan;
-                // A Cloudflare account never connects: not applicable, not
-                // "never connected", which reads as a fault (#Q3943).
-                if (host?.type === "cloudflare") {
-                  return (
-                    <span
-                      className="text-muted-foreground text-xs"
-                      title={tr("hosts.lastSeen.notApplicableHint")}
-                      data-testid="host-last-seen"
-                    >
-                      {tr("hosts.lastSeen.notApplicable")}
-                    </span>
-                  );
-                }
-                return host?.lastSeenAt ? (
-                  <TimeAgo
-                    value={host.lastSeenAt}
-                    className="text-muted-foreground text-xs"
+                </span>
+              ),
+          },
+          state: {
+            label: tr("hosts.table.state"),
+            cell: (row) => <ProjectSettingsHostStatusCell row={row} />,
+          },
+          capabilities: {
+            label: tr("hosts.table.capabilities"),
+            cell: (row) => {
+              const host = row.loan ?? row.owned;
+              if (!host) return null;
+              return (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <HostCapabilityBadges
+                    type={host.type}
+                    // A home host its home does not lend to itself cannot
+                    // take a deploy from here: the one case the lending
+                    // is worth naming.
+                    deployAllowed={
+                      !(row.origin === "home" && !row.loan) &&
+                      host.deployAllowed
+                    }
+                    // The Agent role (#Q4065).
+                    agent={row.loan?.agentHost ? "available" : undefined}
                   />
-                ) : (
+                  {row.loan?.defaultAgentHost && (
+                    <Badge variant="secondary" data-testid="host-default-agent">
+                      {tr("hosts.default")}
+                    </Badge>
+                  )}
+                  {row.origin === "home" && !row.loan && (
+                    <span className="text-muted-foreground text-xs">
+                      {tr("hosts.home.notLentHere")}
+                    </span>
+                  )}
+                </span>
+              );
+            },
+          },
+          lastSeenAt: {
+            label: tr("hosts.table.lastSeen"),
+            sortable: true,
+            sortValue: (row) => (row.owned ?? row.loan)?.lastSeenAt ?? "",
+            cell: (row) => {
+              const host = row.owned ?? row.loan;
+              // A Cloudflare account never connects: not applicable, not
+              // "never connected", which reads as a fault (#Q3943).
+              if (host?.type === "cloudflare") {
+                return (
                   <span
                     className="text-muted-foreground text-xs"
+                    title={tr("hosts.lastSeen.notApplicableHint")}
                     data-testid="host-last-seen"
                   >
-                    {tr("hosts.neverSeen")}
+                    {tr("hosts.lastSeen.notApplicable")}
                   </span>
                 );
-              },
+              }
+              return host?.lastSeenAt ? (
+                <TimeAgo
+                  value={host.lastSeenAt}
+                  className="text-muted-foreground text-xs"
+                />
+              ) : (
+                <span
+                  className="text-muted-foreground text-xs"
+                  data-testid="host-last-seen"
+                >
+                  {tr("hosts.neverSeen")}
+                </span>
+              );
             },
-          }}
-        />
-      )}
+          },
+        }}
+      />
 
       <HostDrawer
         host={open}

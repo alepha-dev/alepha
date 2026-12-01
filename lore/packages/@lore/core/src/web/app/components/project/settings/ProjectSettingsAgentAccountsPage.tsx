@@ -279,154 +279,144 @@ const ProjectSettingsAgentAccountsPage = () => {
   return (
     // Bleeds over the settings body's padding, as the Hosts tab does.
     <div className="-m-4 flex min-h-0 flex-1 flex-col gap-4 md:-m-6">
-      {list.data && (
-        <DataTable<AgentAccountResource>
-          className="min-h-0 flex-1"
-          flat
-          data={list.data.items}
-          rowKey={(account) => account.id}
-          defaultSize={100}
-          actions={[
-            {
-              icon: Plus,
-              label: tr("agentAccounts.add"),
-              primary: true,
-              disabled: !canManage,
-              onClick: () => setAdding(true),
-            },
-          ]}
-          emptyState={{
-            icon: KeyRound,
-            title: tr("agentAccounts.empty"),
-            description: canManage ? undefined : tr("agentAccounts.notAllowed"),
-          }}
-          rowActions={rowActions}
-          columns={{
-            name: {
-              label: tr("agentAccounts.table.name"),
-              sortable: true,
-              cell: (account) => (
-                <span
-                  className={cn(
-                    "flex min-w-0 items-center gap-2 text-sm font-medium",
-                    dim(account),
-                  )}
-                  data-testid="agent-account-row"
-                >
-                  <span className="truncate">{account.name}</span>
-                  {account.isDefault && (
-                    <Badge
-                      variant="secondary"
-                      data-testid="agent-account-default"
-                    >
-                      {tr("agentAccounts.default")}
-                    </Badge>
-                  )}
-                  {account.revokedAt && (
-                    <Badge
-                      variant="outline"
-                      data-testid="agent-account-revoked"
-                    >
-                      {tr("agentAccounts.revoked")}
-                    </Badge>
-                  )}
-                </span>
-              ),
-            },
-            kind: {
-              label: tr("agentAccounts.table.kind"),
-              cell: (account) => (
-                <span className={cn("text-sm", dim(account))}>
-                  {account.kind === "subscription"
-                    ? tr("agentAccounts.kind.subscription")
-                    : account.kind === "github_token"
-                      ? tr("agentAccounts.kind.github_token")
-                      : tr("agentAccounts.kind.api_key")}
-                </span>
-              ),
-            },
-            hint: {
-              label: tr("agentAccounts.table.secret"),
-              cell: (account) => (
-                <span
-                  className={cn(
-                    "text-muted-foreground font-mono text-xs",
-                    dim(account),
-                  )}
-                  data-testid="agent-account-hint"
-                >
-                  ...{account.hint}
-                </span>
-              ),
-            },
-            origin: {
-              label: tr("agentAccounts.table.origin"),
-              cell: (account) =>
-                account.isHome ? (
-                  <span className={cn("flex items-center gap-2", dim(account))}>
-                    <Badge variant="secondary">
-                      {tr("agentAccounts.origin.home")}
-                    </Badge>
-                    {(account.lentTo?.length ?? 0) > 0 && (
-                      <span className="text-muted-foreground truncate text-xs">
-                        {tr("agentAccounts.lentTo", {
-                          args: [
-                            (account.lentTo ?? [])
-                              .map((it) => it.title)
-                              .join(", "),
-                          ],
-                        })}
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                  <Badge variant="outline" className={dim(account)}>
-                    {tr("agentAccounts.origin.lent", {
-                      args: [account.home.title],
-                    })}
-                  </Badge>
-                ),
-            },
-            createdBy: {
-              label: tr("agentAccounts.table.addedBy"),
-              cell: (account) => (
-                <span
-                  className={cn(
-                    "text-muted-foreground truncate text-xs",
-                    dim(account),
-                  )}
-                >
-                  {account.createdBy?.name ?? ""}
-                </span>
-              ),
-            },
-            lastUsedAt: {
-              label: tr("agentAccounts.table.lastUsed"),
-              sortable: true,
-              sortValue: (account) => account.lastUsedAt ?? "",
-              cell: (account) =>
-                account.lastUsedAt ? (
-                  <TimeAgo
-                    value={account.lastUsedAt}
-                    className={cn(
-                      "text-muted-foreground text-xs",
-                      dim(account),
-                    )}
-                  />
-                ) : (
-                  <span
-                    className={cn(
-                      "text-muted-foreground text-xs",
-                      dim(account),
-                    )}
+      <DataTable<AgentAccountResource>
+        className="min-h-0 flex-1"
+        flat
+        data={list.data?.items ?? []}
+        loading={list.data === undefined}
+        rowKey={(account) => account.id}
+        defaultSize={100}
+        actions={[
+          {
+            icon: Plus,
+            label: tr("agentAccounts.add"),
+            primary: true,
+            disabled: !canManage,
+            onClick: () => setAdding(true),
+          },
+        ]}
+        emptyState={{
+          icon: KeyRound,
+          title: tr("agentAccounts.empty"),
+          description: canManage ? undefined : tr("agentAccounts.notAllowed"),
+        }}
+        rowActions={rowActions}
+        columns={{
+          name: {
+            label: tr("agentAccounts.table.name"),
+            sortable: true,
+            cell: (account) => (
+              <span
+                className={cn(
+                  "flex min-w-0 items-center gap-2 text-sm font-medium",
+                  dim(account),
+                )}
+                data-testid="agent-account-row"
+              >
+                <span className="truncate">{account.name}</span>
+                {account.isDefault && (
+                  <Badge
+                    variant="secondary"
+                    data-testid="agent-account-default"
                   >
-                    {tr("agentAccounts.neverUsed")}
-                  </span>
-                ),
-            },
-          }}
-        />
-      )}
+                    {tr("agentAccounts.default")}
+                  </Badge>
+                )}
+                {account.revokedAt && (
+                  <Badge variant="outline" data-testid="agent-account-revoked">
+                    {tr("agentAccounts.revoked")}
+                  </Badge>
+                )}
+              </span>
+            ),
+          },
+          kind: {
+            label: tr("agentAccounts.table.kind"),
+            cell: (account) => (
+              <span className={cn("text-sm", dim(account))}>
+                {account.kind === "subscription"
+                  ? tr("agentAccounts.kind.subscription")
+                  : account.kind === "github_token"
+                    ? tr("agentAccounts.kind.github_token")
+                    : tr("agentAccounts.kind.api_key")}
+              </span>
+            ),
+          },
+          hint: {
+            label: tr("agentAccounts.table.secret"),
+            cell: (account) => (
+              <span
+                className={cn(
+                  "text-muted-foreground font-mono text-xs",
+                  dim(account),
+                )}
+                data-testid="agent-account-hint"
+              >
+                ...{account.hint}
+              </span>
+            ),
+          },
+          origin: {
+            label: tr("agentAccounts.table.origin"),
+            cell: (account) =>
+              account.isHome ? (
+                <span className={cn("flex items-center gap-2", dim(account))}>
+                  <Badge variant="secondary">
+                    {tr("agentAccounts.origin.home")}
+                  </Badge>
+                  {(account.lentTo?.length ?? 0) > 0 && (
+                    <span className="text-muted-foreground truncate text-xs">
+                      {tr("agentAccounts.lentTo", {
+                        args: [
+                          (account.lentTo ?? [])
+                            .map((it) => it.title)
+                            .join(", "),
+                        ],
+                      })}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <Badge variant="outline" className={dim(account)}>
+                  {tr("agentAccounts.origin.lent", {
+                    args: [account.home.title],
+                  })}
+                </Badge>
+              ),
+          },
+          createdBy: {
+            label: tr("agentAccounts.table.addedBy"),
+            cell: (account) => (
+              <span
+                className={cn(
+                  "text-muted-foreground truncate text-xs",
+                  dim(account),
+                )}
+              >
+                {account.createdBy?.name ?? ""}
+              </span>
+            ),
+          },
+          lastUsedAt: {
+            label: tr("agentAccounts.table.lastUsed"),
+            sortable: true,
+            sortValue: (account) => account.lastUsedAt ?? "",
+            cell: (account) =>
+              account.lastUsedAt ? (
+                <TimeAgo
+                  value={account.lastUsedAt}
+                  className={cn("text-muted-foreground text-xs", dim(account))}
+                />
+              ) : (
+                <span
+                  className={cn("text-muted-foreground text-xs", dim(account))}
+                >
+                  {tr("agentAccounts.neverUsed")}
+                </span>
+              ),
+          },
+        }}
+      />
 
       {adding && (
         <ProjectSettingsAgentAccountAddDialog

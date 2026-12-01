@@ -502,177 +502,176 @@ const ProjectSettingsNotificationsPage = () => {
       className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6"
       data-testid="notifications-settings"
     >
-      {rows !== undefined && (
-        <DataTable<NotificationTableRow, typeof fields>
-          key={project.id}
-          className="min-h-0 flex-1"
-          flat
-          persistenceKey={persistenceKey}
-          data={rows}
-          pagination={false}
-          rowKey={(row) => row.id}
-          filters={{ fields }}
-          filter={(row, values) => matches(row, values)}
-          summary={{ cards }}
-          groupBy={
-            group === undefined
-              ? undefined
-              : group === "resource"
-                ? {
-                    key: (row) => row.resource,
-                    label: (value) => resourceLabel(value),
-                    order: (a, b) =>
-                      (resources.indexOf(a) + 1 || resources.length + 1) -
-                      (resources.indexOf(b) + 1 || resources.length + 1),
-                  }
-                : {
-                    key: (row) => row.recipient,
-                    label: (_value, items) => (
-                      <span className="flex items-center gap-2">
-                        {items[0] && recipientIcon(items[0])}
-                        {items[0]?.recipientLabel}
-                      </span>
-                    ),
-                    order: (a, b) =>
-                      a === `member:${me}`
-                        ? -1
-                        : b === `member:${me}`
-                          ? 1
-                          : a.localeCompare(b),
-                  }
-          }
-          defaultSort={{ field: "event", direction: "asc" }}
-          help={
-            <p className="text-muted-foreground">
-              {manage
-                ? tr("notifications.intro.manage")
-                : tr("notifications.intro.own")}
-            </p>
-          }
-          toolbar={
-            <div className="w-44">
-              <Control
-                input={grouping.input.group}
-                label=""
-                select
-                icon={Layers}
-                // On the trigger, where a select's name is read.
-                inputProps={{
-                  "aria-label": tr("notifications.group.by"),
-                  "data-testid": "notifications-group-by",
-                }}
-                placeholder={tr("notifications.group.none")}
-                items={[
-                  {
-                    value: "resource",
-                    label: tr("notifications.group.resource"),
-                  },
-                  {
-                    value: "recipient",
-                    label: tr("notifications.group.recipient"),
-                  },
-                ]}
-              />
-            </div>
-          }
-          actions={[
-            {
-              icon: Plus,
-              label: tr("notifications.add"),
-              primary: true,
-              disabled: busy || available.length === 0,
-              onClick: () => setAdding(true),
-            },
-          ]}
-          bulkActions={bulkActions}
-          rowActions={rowActions}
-          emptyState={{
-            icon: BellRing,
-            title: tr("notifications.nobody"),
-            description: manage
+      <DataTable<NotificationTableRow, typeof fields>
+        key={project.id}
+        className="min-h-0 flex-1"
+        flat
+        persistenceKey={persistenceKey}
+        data={rows ?? []}
+        loading={rows === undefined}
+        pagination={false}
+        rowKey={(row) => row.id}
+        filters={{ fields }}
+        filter={(row, values) => matches(row, values)}
+        summary={{ cards }}
+        groupBy={
+          group === undefined
+            ? undefined
+            : group === "resource"
+              ? {
+                  key: (row) => row.resource,
+                  label: (value) => resourceLabel(value),
+                  order: (a, b) =>
+                    (resources.indexOf(a) + 1 || resources.length + 1) -
+                    (resources.indexOf(b) + 1 || resources.length + 1),
+                }
+              : {
+                  key: (row) => row.recipient,
+                  label: (_value, items) => (
+                    <span className="flex items-center gap-2">
+                      {items[0] && recipientIcon(items[0])}
+                      {items[0]?.recipientLabel}
+                    </span>
+                  ),
+                  order: (a, b) =>
+                    a === `member:${me}`
+                      ? -1
+                      : b === `member:${me}`
+                        ? 1
+                        : a.localeCompare(b),
+                }
+        }
+        defaultSort={{ field: "event", direction: "asc" }}
+        help={
+          <p className="text-muted-foreground">
+            {manage
               ? tr("notifications.intro.manage")
-              : tr("notifications.intro.own"),
-          }}
-          noMatchState={{ title: tr("notifications.emptyFilter") }}
-          columns={{
-            event: {
-              label: tr("notifications.table.event"),
-              sortable: true,
-              sortValue: (row) => row.eventLabel,
-              cell: (row) => (
-                <span
-                  className="flex min-w-0 flex-wrap items-center gap-2"
-                  data-testid={`notification-event-${row.event}`}
-                >
-                  <span className="font-medium">{row.eventLabel}</span>
-                  {!row.available && (
-                    <Badge variant="outline" title={row.reason}>
-                      {tr("notifications.unavailable")}
-                    </Badge>
-                  )}
-                </span>
-              ),
-            },
-            recipient: {
-              label: tr("notifications.table.recipient"),
-              sortable: true,
-              sortValue: (row) => row.recipientLabel,
-              cell: (row) => (
-                <span
-                  className="flex min-w-0 items-center gap-2"
-                  data-testid={`notification-row-${row.id}`}
-                >
-                  {recipientIcon(row)}
-                  <span className="truncate">{row.recipientLabel}</span>
-                </span>
-              ),
-            },
-            // Named again (#Q4336): a nameless column was an empty row in
-            // the Columns picker, toggled and moved blind. The cell still
-            // says what it narrows to.
-            filter: {
-              label: tr("notifications.table.filter"),
-              cell: (row) =>
-                row.filterLabel ? (
-                  <span className="truncate">{row.filterLabel}</span>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {NotificationLabels.anyFilter(tr, row.filterResource)}
-                  </span>
-                ),
-            },
-            how: {
-              label: tr("notifications.table.how"),
-              cell: (row) => (
-                <span className="flex flex-wrap gap-1">
-                  {row.how.map((it) => (
-                    <Badge key={it} variant="secondary">
-                      {howLabel(it)}
-                    </Badge>
-                  ))}
-                </span>
-              ),
-            },
-            status: {
-              label: tr("notifications.table.status"),
-              sortable: true,
-              cell: (row) =>
-                row.status === "paused" ? (
-                  <Badge variant="outline">
-                    <BellOff className="size-3" />
-                    {tr("notifications.status.paused")}
+              : tr("notifications.intro.own")}
+          </p>
+        }
+        toolbar={
+          <div className="w-44">
+            <Control
+              input={grouping.input.group}
+              label=""
+              select
+              icon={Layers}
+              // On the trigger, where a select's name is read.
+              inputProps={{
+                "aria-label": tr("notifications.group.by"),
+                "data-testid": "notifications-group-by",
+              }}
+              placeholder={tr("notifications.group.none")}
+              items={[
+                {
+                  value: "resource",
+                  label: tr("notifications.group.resource"),
+                },
+                {
+                  value: "recipient",
+                  label: tr("notifications.group.recipient"),
+                },
+              ]}
+            />
+          </div>
+        }
+        actions={[
+          {
+            icon: Plus,
+            label: tr("notifications.add"),
+            primary: true,
+            disabled: busy || available.length === 0,
+            onClick: () => setAdding(true),
+          },
+        ]}
+        bulkActions={bulkActions}
+        rowActions={rowActions}
+        emptyState={{
+          icon: BellRing,
+          title: tr("notifications.nobody"),
+          description: manage
+            ? tr("notifications.intro.manage")
+            : tr("notifications.intro.own"),
+        }}
+        noMatchState={{ title: tr("notifications.emptyFilter") }}
+        columns={{
+          event: {
+            label: tr("notifications.table.event"),
+            sortable: true,
+            sortValue: (row) => row.eventLabel,
+            cell: (row) => (
+              <span
+                className="flex min-w-0 flex-wrap items-center gap-2"
+                data-testid={`notification-event-${row.event}`}
+              >
+                <span className="font-medium">{row.eventLabel}</span>
+                {!row.available && (
+                  <Badge variant="outline" title={row.reason}>
+                    {tr("notifications.unavailable")}
                   </Badge>
-                ) : (
-                  // A tag like Paused, not plain text (#Q4188).
-                  <Badge variant="outline">
-                    <BellRing className="size-3" />
-                    {tr("notifications.status.active")}
+                )}
+              </span>
+            ),
+          },
+          recipient: {
+            label: tr("notifications.table.recipient"),
+            sortable: true,
+            sortValue: (row) => row.recipientLabel,
+            cell: (row) => (
+              <span
+                className="flex min-w-0 items-center gap-2"
+                data-testid={`notification-row-${row.id}`}
+              >
+                {recipientIcon(row)}
+                <span className="truncate">{row.recipientLabel}</span>
+              </span>
+            ),
+          },
+          // Named again (#Q4336): a nameless column was an empty row in
+          // the Columns picker, toggled and moved blind. The cell still
+          // says what it narrows to.
+          filter: {
+            label: tr("notifications.table.filter"),
+            cell: (row) =>
+              row.filterLabel ? (
+                <span className="truncate">{row.filterLabel}</span>
+              ) : (
+                <span className="text-muted-foreground">
+                  {NotificationLabels.anyFilter(tr, row.filterResource)}
+                </span>
+              ),
+          },
+          how: {
+            label: tr("notifications.table.how"),
+            cell: (row) => (
+              <span className="flex flex-wrap gap-1">
+                {row.how.map((it) => (
+                  <Badge key={it} variant="secondary">
+                    {howLabel(it)}
                   </Badge>
-                ),
-            },
-          }}
-        />
-      )}
+                ))}
+              </span>
+            ),
+          },
+          status: {
+            label: tr("notifications.table.status"),
+            sortable: true,
+            cell: (row) =>
+              row.status === "paused" ? (
+                <Badge variant="outline">
+                  <BellOff className="size-3" />
+                  {tr("notifications.status.paused")}
+                </Badge>
+              ) : (
+                // A tag like Paused, not plain text (#Q4188).
+                <Badge variant="outline">
+                  <BellRing className="size-3" />
+                  {tr("notifications.status.active")}
+                </Badge>
+              ),
+          },
+        }}
+      />
       <NotificationAddDialog
         open={adding}
         onOpenChange={setAdding}

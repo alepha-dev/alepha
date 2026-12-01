@@ -13,6 +13,7 @@ import {
   UserAvatar,
 } from "@alepha/ui";
 import {
+  type ColumnDef,
   DataTable,
   dataTableFilterKeys,
   type DataTableFilterFields,
@@ -929,15 +930,412 @@ const ProjectQuestsTable = () => {
     });
   }
 
-  // Nothing until the saved state is in, as the server render draws nothing
-  // inside the table's own `ClientOnly`: mounted before, the table would
-  // open on its defaults and never read the saved ones.
+  // Shared by the table and the placeholder drawn while the saved state
+  // loads, so the two show the same headers.
+  const columns: Record<string, ColumnDef<QuestResource>> = {
+    status: {
+      label: tr("board.table.status"),
+      // The mark sits under the middle of its header (#Q4613).
+      align: "center",
+      cell: (quest: QuestResource) => {
+        // A draft is a dashed ring rather than a dot (#E178): the
+        // dashed circle its chip wears, so it does not read as a
+        // to-do quest in monochrome. On hold is a pause sign, two bars
+        // (#Q4613), so it reads as stopped rather than as an error, and
+        // without its colour. Its label shows in a Tooltip on
+        // hover (#Q4588), never the browser's native title, and is the
+        // mark's accessible name (`role="img"`, which `aria-label` needs
+        // to be allowed on a span).
+        const status = quest.metadata.status;
+        const colors: Record<QuestStatus, string> = {
+          draft: "rounded-full border-2 border-dashed border-violet-500",
+          todo: "rounded-full bg-blue-500",
+          in_progress: "rounded-full bg-orange-500",
+          on_hold: "justify-between",
+          completed: "rounded-full bg-green-500",
+          shelved: "rounded-full bg-muted-foreground/50",
+        };
+        const label = tr(QUEST_STATUS_LABEL_KEYS[status]);
+        return (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  role="img"
+                  aria-label={label}
+                  data-testid={`quest-status-dot-${quest.shortId}`}
+                  className={`inline-flex size-2.5 align-middle ${colors[status]}`}
+                >
+                  {status === "on_hold" && (
+                    <>
+                      <span className="bg-danger h-full w-[3px] rounded-[1px]" />
+                      <span className="bg-danger h-full w-[3px] rounded-[1px]" />
+                    </>
+                  )}
+                </span>
+              }
+            />
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        );
+      },
+    },
+    assignedTo: {
+      label: tr("board.table.assigned"),
+      cell: (quest: QuestResource) => {
+        if (!quest.acceptedBy) {
+          return <span className="text-muted-foreground">-</span>;
+        }
+        const user = users.find((u) => u.id === quest.acceptedBy);
+        // The avatar and its card: name, username, rank, and when
+        // they took it (#Q3829); the agent job working it for them in
+        // front (#Q4353).
+        return (
+          <QuestAssignee
+            quest={quest}
+            memberName={String(displayName(user, quest.acceptedBy))}
+            member={
+              <ProjectUserChip
+                user={user}
+                fallback={renderAvatar(quest.acceptedBy)}
+                detail={
+                  quest.acceptedAt
+                    ? `${tr("board.table.assigned")} ${dateFormatter.of(quest.acceptedAt).fromNow()}`
+                    : undefined
+                }
+              />
+            }
+          />
+        );
+      },
+    },
+    title: {
+      label: tr("board.table.title"),
+      sortable: true,
+      // `w-full max-w-0` is what makes truncation follow the available
+      // width instead of a character count: the table is auto-layout,
+      // so `max-width: 0` stops this column claiming its content width
+      // and `width: 100%` makes it absorb whatever the other columns
+      // leave. Without the pair, the column grows to fit the longest
+      // title and `text-overflow: ellipsis` never fires.
+      //
+      // `min-w-48` is the floor the pair needs. Once the other columns'
+      // intrinsic widths fill the container there is nothing left for
+      // `width: 100%` to claim, and `max-width: 0` then collapses this
+      // column to literally zero — at 1024px the titles disappeared
+      // entirely and the header overlapped the next one. min-width wins
+      // over max-width, so the column stops shrinking there and the
+      // table's own `overflow-x-auto` container takes over.
+      className: "w-full max-w-0 min-w-48",
+      cell: (quest: QuestResource) => (
+        <div className="flex flex-col overflow-hidden whitespace-nowrap">
+          {/* A real anchor, not a span inside the clickable row: that
+              way the browser owns shift / cmd / middle click, shows the
+              target URL on hover, and offers "copy link address". The
+              router bails on modified clicks without preventDefault, so
+              a new tab opens natively while a plain click still routes
+              in place. Same reasoning as the project switcher's rows
+              (Lore feedback #61).
+
+              `stopPropagation` because the row carries `onRowClick`
+              too, and without it a plain click navigates twice: once
+              through the anchor, once through the row. It is the guard
+              the table's own checkbox cell already uses. */}
+          <Link
+            href={router.path("projectQuest", {
+              params: {
+                projectSlug: router.state.params.projectSlug,
+                shortId: String(quest.shortId),
+              },
+            })}
+            onClick={(e) => e.stopPropagation()}
+            className={`truncate text-sm font-medium ${quest.completedAt ? "text-muted-foreground line-through" : ""}`}
+            title={`${formatReference("quest", quest.shortId)} - ${quest.title}`}
+          >
+            {/* The id carries the title's own colour: it is part of
+                the name, not an annotation on it. Only the separator
+                is muted, same treatment as the quest header. */}
+            {formatReference("quest", quest.shortId)}{" "}
+            <span className="text-muted-foreground">-</span> {quest.title}
+          </Link>
+          {quest.description && (
+            <span className="text-muted-foreground truncate text-xs">
+              {descriptionSnippet(quest.description)}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    tags: {
+      label: tr("board.table.tags"),
+      // One line, always. As wrapping chips this column set the row
+      // height: a quest with five tags stood three rows tall and threw
+      // the whole table's rhythm out, and the tallest row won.
+      //
+      // `max-w-0` + `truncate` is what actually holds the line. Without
+      // the pair the cell claims its content width and the text never
+      // reaches the ellipsis, so a long tag list would still push the
+      // table wide instead of tall. Same trick the title column uses,
+      // and `min-w-24` keeps it from collapsing to nothing.
+      className: "max-w-0 min-w-24",
+      cell: (quest: QuestResource) =>
+        quest.tags && quest.tags.length > 0 ? (
+          <span
+            className="text-muted-foreground block truncate text-xs"
+            title={quest.tags.join(", ")}
+          >
+            {quest.tags.join(", ")}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
+    },
+    releaseId: {
+      label: tr("board.table.release"),
+      // Niche enough to start hidden, like `linked`: most projects run
+      // one release at a time and the filter above answers the common
+      // question. The column is for reading a mixed list.
+      defaultHidden: true,
+      className: "w-28",
+      cell: (quest: QuestResource) => {
+        const release = releases?.find((r) => r.id === quest.releaseId);
+        return release ? (
+          <Badge variant="outline" className="font-mono">
+            <Flag className="size-3" />
+            {release.tag ?? release.title}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        );
+      },
+    },
+    epicId: {
+      label: tr("board.table.epic"),
+      // Hidden by default, like its two neighbours: most quests carry no
+      // epic at all, and the ones that do are read from the epic's own
+      // page more often than from here.
+      defaultHidden: true,
+      className: "w-24",
+      cell: (quest: QuestResource) => {
+        // ⚠️ Resolved, never printed raw. `quest.epicId` is the global
+        // database id; the identifier a reader knows and the one
+        // `/epics/:epicNumber` takes is the per-project `number`.
+        // Rendering `#${quest.epicId}` prints a number nobody
+        // recognises AND links to a different epic, and both failures
+        // look like a working column.
+        const epic = epics?.find((e) => e.id === quest.epicId);
+        if (!epic) {
+          return <span className="text-muted-foreground">-</span>;
+        }
+        return (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                // A real anchor for the same reasons the title column
+                // gives, `stopPropagation` included: the row carries
+                // `onRowClick` to the quest, so without it a click here
+                // navigates twice, once to the epic and once to the
+                // quest.
+                <Link
+                  href={router.path("projectEpic", {
+                    params: {
+                      projectSlug: router.state.params.projectSlug,
+                      epicNumber: String(epic.number),
+                    },
+                  })}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+                />
+              }
+            >
+              <Layers className="size-3.5" />
+              {formatReference("epic", epic.number)}
+            </TooltipTrigger>
+            <TooltipContent>{epic.title}</TooltipContent>
+          </Tooltip>
+        );
+      },
+    },
+    // Only for a project that deploys: anywhere else every row is a dash.
+    ...(liveEnabled
+      ? {
+          live: {
+            label: tr("board.table.live"),
+            // The copies running the quest's commits (#E154). A dash says
+            // "on no copy whose set is known", never "not live".
+            cell: (quest: QuestResource) => {
+              const copies = quest.metadata.live ?? [];
+              if (copies.length === 0) {
+                return <span className="text-muted-foreground">-</span>;
+              }
+              return (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        data-testid={`quest-live-${quest.shortId}`}
+                        className="inline-flex items-center gap-1 text-xs text-green-600 dark:text-green-400"
+                      />
+                    }
+                  >
+                    <Rocket className="size-3.5" />
+                    {copies.length}
+                  </TooltipTrigger>
+                  <TooltipContent className="flex flex-col gap-0.5">
+                    {copies.map((copy) => (
+                      <span key={`${copy.app}/${copy.env}`}>
+                        {copy.dirty
+                          ? tr("board.table.live.unverified", {
+                              args: [`${copy.app}/${copy.env}`],
+                            })
+                          : `${copy.app}/${copy.env}`}
+                      </span>
+                    ))}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            },
+          },
+        }
+      : {}),
+    linked: {
+      label: tr("board.table.linked"),
+      // Niche column — starts hidden; users opt in via the column picker.
+      defaultHidden: true,
+      // ⚠️ `quest.dependsOn` is the predecessor's database id, not its
+      // per-project number, and the row carries nothing else about it.
+      // This column used to print that id after a `#`, a reference to a
+      // quest nobody has, so it now says only that a predecessor exists
+      // (epic #32). The quest page names it.
+      cell: (quest: QuestResource) =>
+        quest.dependsOn ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span className="text-muted-foreground inline-flex items-center gap-1 text-xs" />
+              }
+            >
+              <Link2 className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>{tr("board.table.linked.tooltip")}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
+    },
+    priority: {
+      label: tr("board.table.priority"),
+      sortable: true,
+      cell: (quest: QuestResource) => {
+        const Icon = QUEST_PRIORITY_ICONS[quest.priority];
+        return (
+          <Badge
+            variant="tint"
+            tone={QUEST_PRIORITY_TONE[quest.priority]}
+            className="capitalize"
+          >
+            <Icon className="size-3" />
+            {quest.priority}
+          </Badge>
+        );
+      },
+    },
+    // ⚠️ Sorted on `size`, the INTEGER column, not on the label this
+    // cell renders. `sort` is passed straight through to `getQuests`
+    // and resolved against the entity, so SQL orders 1..5 and XS..XL
+    // come out in the right order for free. Sorting the label instead
+    // is exactly the mistake that put `optional` above `high` on the
+    // kanban board for its whole life: `priority` is a TEXT enum, which
+    // is why the questlog has to carry its own order map for it.
+    //
+    // Hidden by default. The table is already wide, and `size` has had
+    // no reader at all since it replaced `difficulty`, so it earns its
+    // place in the picker before it earns a permanent column.
+    size: {
+      label: tr("board.table.size"),
+      sortable: true,
+      defaultHidden: true,
+      className: "w-20",
+      cell: (quest: QuestResource) => {
+        const label = formatQuestSize(quest.size);
+        return label ? (
+          <Badge variant="outline" className="font-mono text-[11px]">
+            {label}
+          </Badge>
+        ) : null;
+      },
+    },
+    area: {
+      label: tr("board.table.area"),
+      sortable: true,
+      cell: (quest: QuestResource) => (
+        <span className="text-xs">{quest.area}</span>
+      ),
+    },
+    createdAt: {
+      label: tr("board.table.created"),
+      sortable: true,
+      cell: (quest: QuestResource) => (
+        <TimeAgo
+          value={quest.createdAt}
+          className="text-muted-foreground text-xs"
+        />
+      ),
+    },
+    updatedAt: {
+      label: tr("board.table.updated"),
+      sortable: true,
+      cell: (quest: QuestResource) => (
+        <TimeAgo
+          value={quest.updatedAt}
+          className="text-muted-foreground text-xs"
+        />
+      ),
+    },
+  };
+
+  // The saved state is read before the table mounts: mounted earlier, it
+  // would open on its defaults and never read the saved ones (#Q4417). Until
+  // it is in, the same columns and actions draw at once with skeleton rows
+  // (#Q4673), rather than an empty area the table pops into a second later.
+  // The filter bar, presets rail and selection column are drawn too, so the
+  // chrome does not move when the real table replaces this one; their values
+  // are the defaults until then, and nothing here is stored.
   if (!preferences.ready) {
     return (
       <div
         data-testid="quests-table"
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-      />
+      >
+        <DataTable<QuestResource, typeof filterFields>
+          flat
+          className="min-h-0 flex-1"
+          data={[]}
+          loading
+          columns={columns}
+          bulkActions={bulkActions}
+          filters={{
+            fields: filterFields,
+            presets: {
+              items: presetItems,
+              all: {
+                label: tr("quest.presets.all"),
+                hint: tr("quest.presets.all.hint"),
+              },
+            },
+          }}
+          actions={[
+            {
+              icon: Plus,
+              label: tr("project.menu.create-quest"),
+              primary: true,
+              disabled: true,
+              onClick: () => {},
+            },
+          ]}
+          toolbar={<PinnedPromptsButton page="quests" />}
+        />
+      </div>
     );
   }
 
@@ -1057,369 +1455,7 @@ const ProjectQuestsTable = () => {
             },
           })
         }
-        columns={{
-          status: {
-            label: tr("board.table.status"),
-            // The mark sits under the middle of its header (#Q4613).
-            align: "center",
-            cell: (quest: QuestResource) => {
-              // A draft is a dashed ring rather than a dot (#E178): the
-              // dashed circle its chip wears, so it does not read as a
-              // to-do quest in monochrome. On hold is a pause sign, two bars
-              // (#Q4613), so it reads as stopped rather than as an error, and
-              // without its colour. Its label shows in a Tooltip on
-              // hover (#Q4588), never the browser's native title, and is the
-              // mark's accessible name (`role="img"`, which `aria-label` needs
-              // to be allowed on a span).
-              const status = quest.metadata.status;
-              const colors: Record<QuestStatus, string> = {
-                draft: "rounded-full border-2 border-dashed border-violet-500",
-                todo: "rounded-full bg-blue-500",
-                in_progress: "rounded-full bg-orange-500",
-                on_hold: "justify-between",
-                completed: "rounded-full bg-green-500",
-                shelved: "rounded-full bg-muted-foreground/50",
-              };
-              const label = tr(QUEST_STATUS_LABEL_KEYS[status]);
-              return (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span
-                        role="img"
-                        aria-label={label}
-                        data-testid={`quest-status-dot-${quest.shortId}`}
-                        className={`inline-flex size-2.5 align-middle ${colors[status]}`}
-                      >
-                        {status === "on_hold" && (
-                          <>
-                            <span className="bg-danger h-full w-[3px] rounded-[1px]" />
-                            <span className="bg-danger h-full w-[3px] rounded-[1px]" />
-                          </>
-                        )}
-                      </span>
-                    }
-                  />
-                  <TooltipContent>{label}</TooltipContent>
-                </Tooltip>
-              );
-            },
-          },
-          assignedTo: {
-            label: tr("board.table.assigned"),
-            cell: (quest: QuestResource) => {
-              if (!quest.acceptedBy) {
-                return <span className="text-muted-foreground">-</span>;
-              }
-              const user = users.find((u) => u.id === quest.acceptedBy);
-              // The avatar and its card: name, username, rank, and when
-              // they took it (#Q3829); the agent job working it for them in
-              // front (#Q4353).
-              return (
-                <QuestAssignee
-                  quest={quest}
-                  memberName={String(displayName(user, quest.acceptedBy))}
-                  member={
-                    <ProjectUserChip
-                      user={user}
-                      fallback={renderAvatar(quest.acceptedBy)}
-                      detail={
-                        quest.acceptedAt
-                          ? `${tr("board.table.assigned")} ${dateFormatter.of(quest.acceptedAt).fromNow()}`
-                          : undefined
-                      }
-                    />
-                  }
-                />
-              );
-            },
-          },
-          title: {
-            label: tr("board.table.title"),
-            sortable: true,
-            // `w-full max-w-0` is what makes truncation follow the available
-            // width instead of a character count: the table is auto-layout,
-            // so `max-width: 0` stops this column claiming its content width
-            // and `width: 100%` makes it absorb whatever the other columns
-            // leave. Without the pair, the column grows to fit the longest
-            // title and `text-overflow: ellipsis` never fires.
-            //
-            // `min-w-48` is the floor the pair needs. Once the other columns'
-            // intrinsic widths fill the container there is nothing left for
-            // `width: 100%` to claim, and `max-width: 0` then collapses this
-            // column to literally zero — at 1024px the titles disappeared
-            // entirely and the header overlapped the next one. min-width wins
-            // over max-width, so the column stops shrinking there and the
-            // table's own `overflow-x-auto` container takes over.
-            className: "w-full max-w-0 min-w-48",
-            cell: (quest: QuestResource) => (
-              <div className="flex flex-col overflow-hidden whitespace-nowrap">
-                {/* A real anchor, not a span inside the clickable row: that
-                    way the browser owns shift / cmd / middle click, shows the
-                    target URL on hover, and offers "copy link address". The
-                    router bails on modified clicks without preventDefault, so
-                    a new tab opens natively while a plain click still routes
-                    in place. Same reasoning as the project switcher's rows
-                    (Lore feedback #61).
-
-                    `stopPropagation` because the row carries `onRowClick`
-                    too, and without it a plain click navigates twice: once
-                    through the anchor, once through the row. It is the guard
-                    the table's own checkbox cell already uses. */}
-                <Link
-                  href={router.path("projectQuest", {
-                    params: {
-                      projectSlug: router.state.params.projectSlug,
-                      shortId: String(quest.shortId),
-                    },
-                  })}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`truncate text-sm font-medium ${quest.completedAt ? "text-muted-foreground line-through" : ""}`}
-                  title={`${formatReference("quest", quest.shortId)} - ${quest.title}`}
-                >
-                  {/* The id carries the title's own colour: it is part of
-                      the name, not an annotation on it. Only the separator
-                      is muted, same treatment as the quest header. */}
-                  {formatReference("quest", quest.shortId)}{" "}
-                  <span className="text-muted-foreground">-</span> {quest.title}
-                </Link>
-                {quest.description && (
-                  <span className="text-muted-foreground truncate text-xs">
-                    {descriptionSnippet(quest.description)}
-                  </span>
-                )}
-              </div>
-            ),
-          },
-          tags: {
-            label: tr("board.table.tags"),
-            // One line, always. As wrapping chips this column set the row
-            // height: a quest with five tags stood three rows tall and threw
-            // the whole table's rhythm out, and the tallest row won.
-            //
-            // `max-w-0` + `truncate` is what actually holds the line. Without
-            // the pair the cell claims its content width and the text never
-            // reaches the ellipsis, so a long tag list would still push the
-            // table wide instead of tall. Same trick the title column uses,
-            // and `min-w-24` keeps it from collapsing to nothing.
-            className: "max-w-0 min-w-24",
-            cell: (quest: QuestResource) =>
-              quest.tags && quest.tags.length > 0 ? (
-                <span
-                  className="text-muted-foreground block truncate text-xs"
-                  title={quest.tags.join(", ")}
-                >
-                  {quest.tags.join(", ")}
-                </span>
-              ) : (
-                <span className="text-muted-foreground">-</span>
-              ),
-          },
-          releaseId: {
-            label: tr("board.table.release"),
-            // Niche enough to start hidden, like `linked`: most projects run
-            // one release at a time and the filter above answers the common
-            // question. The column is for reading a mixed list.
-            defaultHidden: true,
-            className: "w-28",
-            cell: (quest: QuestResource) => {
-              const release = releases?.find((r) => r.id === quest.releaseId);
-              return release ? (
-                <Badge variant="outline" className="font-mono">
-                  <Flag className="size-3" />
-                  {release.tag ?? release.title}
-                </Badge>
-              ) : (
-                <span className="text-muted-foreground">-</span>
-              );
-            },
-          },
-          epicId: {
-            label: tr("board.table.epic"),
-            // Hidden by default, like its two neighbours: most quests carry no
-            // epic at all, and the ones that do are read from the epic's own
-            // page more often than from here.
-            defaultHidden: true,
-            className: "w-24",
-            cell: (quest: QuestResource) => {
-              // ⚠️ Resolved, never printed raw. `quest.epicId` is the global
-              // database id; the identifier a reader knows and the one
-              // `/epics/:epicNumber` takes is the per-project `number`.
-              // Rendering `#${quest.epicId}` prints a number nobody
-              // recognises AND links to a different epic, and both failures
-              // look like a working column.
-              const epic = epics?.find((e) => e.id === quest.epicId);
-              if (!epic) {
-                return <span className="text-muted-foreground">-</span>;
-              }
-              return (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      // A real anchor for the same reasons the title column
-                      // gives, `stopPropagation` included: the row carries
-                      // `onRowClick` to the quest, so without it a click here
-                      // navigates twice, once to the epic and once to the
-                      // quest.
-                      <Link
-                        href={router.path("projectEpic", {
-                          params: {
-                            projectSlug: router.state.params.projectSlug,
-                            epicNumber: String(epic.number),
-                          },
-                        })}
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-                      />
-                    }
-                  >
-                    <Layers className="size-3.5" />
-                    {formatReference("epic", epic.number)}
-                  </TooltipTrigger>
-                  <TooltipContent>{epic.title}</TooltipContent>
-                </Tooltip>
-              );
-            },
-          },
-          // Only for a project that deploys: anywhere else every row is a dash.
-          ...(liveEnabled
-            ? {
-                live: {
-                  label: tr("board.table.live"),
-                  // The copies running the quest's commits (#E154). A dash says
-                  // "on no copy whose set is known", never "not live".
-                  cell: (quest: QuestResource) => {
-                    const copies = quest.metadata.live ?? [];
-                    if (copies.length === 0) {
-                      return <span className="text-muted-foreground">-</span>;
-                    }
-                    return (
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <span
-                              data-testid={`quest-live-${quest.shortId}`}
-                              className="inline-flex items-center gap-1 text-xs text-green-600 dark:text-green-400"
-                            />
-                          }
-                        >
-                          <Rocket className="size-3.5" />
-                          {copies.length}
-                        </TooltipTrigger>
-                        <TooltipContent className="flex flex-col gap-0.5">
-                          {copies.map((copy) => (
-                            <span key={`${copy.app}/${copy.env}`}>
-                              {copy.dirty
-                                ? tr("board.table.live.unverified", {
-                                    args: [`${copy.app}/${copy.env}`],
-                                  })
-                                : `${copy.app}/${copy.env}`}
-                            </span>
-                          ))}
-                        </TooltipContent>
-                      </Tooltip>
-                    );
-                  },
-                },
-              }
-            : {}),
-          linked: {
-            label: tr("board.table.linked"),
-            // Niche column — starts hidden; users opt in via the column picker.
-            defaultHidden: true,
-            // ⚠️ `quest.dependsOn` is the predecessor's database id, not its
-            // per-project number, and the row carries nothing else about it.
-            // This column used to print that id after a `#`, a reference to a
-            // quest nobody has, so it now says only that a predecessor exists
-            // (epic #32). The quest page names it.
-            cell: (quest: QuestResource) =>
-              quest.dependsOn ? (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span className="text-muted-foreground inline-flex items-center gap-1 text-xs" />
-                    }
-                  >
-                    <Link2 className="size-3.5" />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {tr("board.table.linked.tooltip")}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <span className="text-muted-foreground">-</span>
-              ),
-          },
-          priority: {
-            label: tr("board.table.priority"),
-            sortable: true,
-            cell: (quest: QuestResource) => {
-              const Icon = QUEST_PRIORITY_ICONS[quest.priority];
-              return (
-                <Badge
-                  variant="tint"
-                  tone={QUEST_PRIORITY_TONE[quest.priority]}
-                  className="capitalize"
-                >
-                  <Icon className="size-3" />
-                  {quest.priority}
-                </Badge>
-              );
-            },
-          },
-          // ⚠️ Sorted on `size`, the INTEGER column, not on the label this
-          // cell renders. `sort` is passed straight through to `getQuests`
-          // and resolved against the entity, so SQL orders 1..5 and XS..XL
-          // come out in the right order for free. Sorting the label instead
-          // is exactly the mistake that put `optional` above `high` on the
-          // kanban board for its whole life: `priority` is a TEXT enum, which
-          // is why the questlog has to carry its own order map for it.
-          //
-          // Hidden by default. The table is already wide, and `size` has had
-          // no reader at all since it replaced `difficulty`, so it earns its
-          // place in the picker before it earns a permanent column.
-          size: {
-            label: tr("board.table.size"),
-            sortable: true,
-            defaultHidden: true,
-            className: "w-20",
-            cell: (quest: QuestResource) => {
-              const label = formatQuestSize(quest.size);
-              return label ? (
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  {label}
-                </Badge>
-              ) : null;
-            },
-          },
-          area: {
-            label: tr("board.table.area"),
-            sortable: true,
-            cell: (quest: QuestResource) => (
-              <span className="text-xs">{quest.area}</span>
-            ),
-          },
-          createdAt: {
-            label: tr("board.table.created"),
-            sortable: true,
-            cell: (quest: QuestResource) => (
-              <TimeAgo
-                value={quest.createdAt}
-                className="text-muted-foreground text-xs"
-              />
-            ),
-          },
-          updatedAt: {
-            label: tr("board.table.updated"),
-            sortable: true,
-            cell: (quest: QuestResource) => (
-              <TimeAgo
-                value={quest.updatedAt}
-                className="text-muted-foreground text-xs"
-              />
-            ),
-          },
-        }}
+        columns={columns}
         rowActions={(quest) => [
           // ⚠️ Ahead of the lifecycle moves on purpose. These two are the
           // things done most often from a list - paste a reference into a

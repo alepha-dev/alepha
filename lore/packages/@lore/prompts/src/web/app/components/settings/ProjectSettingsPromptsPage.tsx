@@ -500,229 +500,227 @@ const ProjectSettingsPromptsPage = () => {
 
   return (
     <div className="-m-4 flex min-h-0 flex-1 flex-col gap-4 md:-m-6">
-      {list.data && (
-        <DataTable<PromptResource, typeof filterFields>
-          className="min-h-0 flex-1"
-          flat
-          data={list.data.items}
-          rowKey={(row) => row.name}
-          defaultSize={100}
-          // The project-wide pause left the toolbar for the rows' own
-          // checkboxes (#Q4358); the note under the table still resumes it.
-          actions={[
-            {
-              icon: Plus,
-              label: tr("prompts.new"),
-              primary: true,
-              disabled: !manage,
-              onClick: () => setOpen({ kind: "editor", mode: "create" }),
-            },
-          ]}
-          rowActions={rowActions}
-          bulkActions={bulkActions}
-          filters={{ fields: filterFields }}
-          filter={(row, values) => {
-            const triggered = row.on !== "manual";
-            return (
-              (!values.kind || (values.kind === "builtin") === row.builtin) &&
-              (!values.trigger ||
-                triggerKinds(row.on).includes(values.trigger)) &&
-              (!values.source || row.source === values.source) &&
-              (!values.state ||
-                (triggered && (values.state === "on") === row.enabled)) &&
-              (!values.arg ||
-                row.args.some((arg) => arg.type === values.arg)) &&
-              (!values.pinned ||
-                (values.pinned === "yes") === row.pins.length > 0)
-            );
-          }}
-          columns={{
-            name: {
-              label: tr("prompts.table.prompt"),
-              cell: (row) => (
-                <span className="flex flex-col">
-                  <span className="flex items-center gap-2 font-medium">
-                    <Link
-                      href={`/${slug}/prompts/${row.name}`}
-                      className={cn(textLinkUnderlineClassName)}
-                      data-testid="prompt-title"
-                    >
-                      {row.title}
-                    </Link>
-                    {row.builtin && (
-                      <Badge variant="secondary">{tr("prompts.builtin")}</Badge>
-                    )}
-                  </span>
-                  <span className="text-muted-foreground font-mono text-xs">
-                    {row.name}
-                  </span>
+      <DataTable<PromptResource, typeof filterFields>
+        className="min-h-0 flex-1"
+        flat
+        data={prompts}
+        loading={list.data === undefined}
+        rowKey={(row) => row.name}
+        defaultSize={100}
+        // The project-wide pause left the toolbar for the rows' own
+        // checkboxes (#Q4358); the note under the table still resumes it.
+        actions={[
+          {
+            icon: Plus,
+            label: tr("prompts.new"),
+            primary: true,
+            disabled: !manage,
+            onClick: () => setOpen({ kind: "editor", mode: "create" }),
+          },
+        ]}
+        rowActions={rowActions}
+        bulkActions={bulkActions}
+        filters={{ fields: filterFields }}
+        filter={(row, values) => {
+          const triggered = row.on !== "manual";
+          return (
+            (!values.kind || (values.kind === "builtin") === row.builtin) &&
+            (!values.trigger ||
+              triggerKinds(row.on).includes(values.trigger)) &&
+            (!values.source || row.source === values.source) &&
+            (!values.state ||
+              (triggered && (values.state === "on") === row.enabled)) &&
+            (!values.arg || row.args.some((arg) => arg.type === values.arg)) &&
+            (!values.pinned ||
+              (values.pinned === "yes") === row.pins.length > 0)
+          );
+        }}
+        columns={{
+          name: {
+            label: tr("prompts.table.prompt"),
+            cell: (row) => (
+              <span className="flex flex-col">
+                <span className="flex items-center gap-2 font-medium">
+                  <Link
+                    href={`/${slug}/prompts/${row.name}`}
+                    className={cn(textLinkUnderlineClassName)}
+                    data-testid="prompt-title"
+                  >
+                    {row.title}
+                  </Link>
+                  {row.builtin && (
+                    <Badge variant="secondary">{tr("prompts.builtin")}</Badge>
+                  )}
+                </span>
+                <span className="text-muted-foreground font-mono text-xs">
+                  {row.name}
+                </span>
+              </span>
+            ),
+          },
+          args: {
+            label: tr("prompts.table.args"),
+            // Values as tags, an absence muted (#Q4357): the row reads at a
+            // glance, where raw text read as one grey run.
+            cell: (row) =>
+              row.args.length ? (
+                <span
+                  className="flex flex-wrap gap-1"
+                  data-testid="prompt-args-cell"
+                >
+                  {row.args.map((arg) => (
+                    <Badge key={arg.name} variant="outline">
+                      {tr(`prompts.arg.${arg.type}`)}
+                    </Badge>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  {tr("prompts.args.none")}
                 </span>
               ),
-            },
-            args: {
-              label: tr("prompts.table.args"),
-              // Values as tags, an absence muted (#Q4357): the row reads at a
-              // glance, where raw text read as one grey run.
-              cell: (row) =>
-                row.args.length ? (
-                  <span
-                    className="flex flex-wrap gap-1"
-                    data-testid="prompt-args-cell"
-                  >
-                    {row.args.map((arg) => (
-                      <Badge key={arg.name} variant="outline">
-                        {tr(`prompts.arg.${arg.type}`)}
-                      </Badge>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    {tr("prompts.args.none")}
-                  </span>
-                ),
-            },
-            source: {
-              label: tr("prompts.source"),
-              cell: (row) =>
-                row.source === "none" ? (
-                  <span
-                    className="text-muted-foreground text-xs"
-                    data-testid="prompt-source-cell"
-                  >
-                    {tr("prompts.source.none")}
-                  </span>
-                ) : (
-                  <Badge
-                    variant="tint"
-                    tone={row.source === "write" ? "amber" : "blue"}
-                    data-testid="prompt-source-cell"
-                  >
-                    {tr(`prompts.source.${row.source}`)}
-                  </Badge>
-                ),
-            },
-            on: {
-              label: tr("prompts.table.trigger"),
-              cell: (row) => {
-                const off = row.on !== "manual" && !row.enabled;
-                const cell = (
-                  <span
-                    className={cn(
-                      "inline-flex max-w-56 items-center gap-1 text-xs whitespace-nowrap",
-                      (row.on === "manual" || off) && "text-muted-foreground",
-                    )}
-                    data-testid="prompt-on"
-                    data-enabled={row.on === "manual" ? undefined : row.enabled}
-                  >
-                    {row.on === "manual" ? (
-                      tr("prompts.trigger.manual")
-                    ) : (
-                      <span
-                        className="truncate font-mono font-medium"
-                        data-testid="prompt-on-summary"
-                      >
-                        {triggerSummary(row.on)}
-                      </span>
-                    )}
-                    {row.check?.map((it) => (
-                      <Badge
-                        key={it}
-                        variant="tint"
-                        tone="neutral"
-                        className="shrink-0 px-1.5 py-0 text-[10px] leading-4 font-normal"
-                        data-testid="prompt-on-check"
-                      >
-                        {it}
-                      </Badge>
-                    ))}
-                    {off && (
-                      <span className="shrink-0">{`· ${tr("prompts.trigger.off")}`}</span>
-                    )}
-                  </span>
-                );
-                // The whole trigger and its checks on hover (#Q4411): the
-                // cell keeps only a summary.
-                return row.on === "manual" && !row.check?.length ? (
-                  cell
-                ) : (
-                  <Tooltip>
-                    <TooltipTrigger render={cell} />
-                    <TooltipContent data-testid="prompt-on-full">
-                      <span className="font-mono">{row.on}</span>
-                      {row.check?.length
-                        ? ` · ${tr("prompts.trigger.checks", { args: [row.check.join(", ")] })}`
-                        : ""}
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              },
-            },
-            pins: {
-              label: tr("prompts.table.pins"),
-              cell: (row) => (
+          },
+          source: {
+            label: tr("prompts.source"),
+            cell: (row) =>
+              row.source === "none" ? (
+                <span
+                  className="text-muted-foreground text-xs"
+                  data-testid="prompt-source-cell"
+                >
+                  {tr("prompts.source.none")}
+                </span>
+              ) : (
+                <Badge
+                  variant="tint"
+                  tone={row.source === "write" ? "amber" : "blue"}
+                  data-testid="prompt-source-cell"
+                >
+                  {tr(`prompts.source.${row.source}`)}
+                </Badge>
+              ),
+          },
+          on: {
+            label: tr("prompts.table.trigger"),
+            cell: (row) => {
+              const off = row.on !== "manual" && !row.enabled;
+              const cell = (
                 <span
                   className={cn(
-                    "text-xs",
-                    row.pins.length
-                      ? "flex flex-wrap gap-1"
-                      : "text-muted-foreground",
+                    "inline-flex max-w-56 items-center gap-1 text-xs whitespace-nowrap",
+                    (row.on === "manual" || off) && "text-muted-foreground",
                   )}
-                  data-testid="prompt-pins-cell"
+                  data-testid="prompt-on"
+                  data-enabled={row.on === "manual" ? undefined : row.enabled}
                 >
-                  {row.pins.length
-                    ? row.pins.map((key, index) => (
-                        <Badge key={key} variant="secondary">
-                          {tr(`prompts.page.${key}`, {
-                            default:
-                              pages.find((it) => it.key === key)?.label ?? key,
-                          })}
-                          {/* Read as a list by assistive tech and by copy. */}
-                          {index < row.pins.length - 1 && (
-                            <span className="sr-only">, </span>
-                          )}
-                        </Badge>
-                      ))
-                    : tr("prompts.pins.none")}
-                </span>
-              ),
-            },
-            lastRunAt: {
-              label: tr("prompts.table.lastRun"),
-              cell: (row) => {
-                if (
-                  row.lastSkippedReason &&
-                  (row.lastSkippedAt ?? "") > (row.lastRunAt ?? "")
-                ) {
-                  return (
-                    <span className="text-muted-foreground text-xs">
-                      {tr("prompts.skipped", { args: [row.lastSkippedReason] })}
-                    </span>
-                  );
-                }
-                if (!row.lastJobId || !row.lastRunAt) {
-                  return (
-                    <span className="text-muted-foreground text-xs">
-                      {tr("prompts.never")}
-                    </span>
-                  );
-                }
-                const status = statusOf.get(row.lastJobId);
-                return (
-                  <span className="flex items-center gap-2">
-                    {status && <JobStatusBadge status={status} />}
-                    <Link
-                      href={`/${slug}/jobs/${row.lastJobId}`}
-                      className={cn(textLinkUnderlineClassName, "text-xs")}
+                  {row.on === "manual" ? (
+                    tr("prompts.trigger.manual")
+                  ) : (
+                    <span
+                      className="truncate font-mono font-medium"
+                      data-testid="prompt-on-summary"
                     >
-                      <TimeAgo value={row.lastRunAt} />
-                    </Link>
+                      {triggerSummary(row.on)}
+                    </span>
+                  )}
+                  {row.check?.map((it) => (
+                    <Badge
+                      key={it}
+                      variant="tint"
+                      tone="neutral"
+                      className="shrink-0 px-1.5 py-0 text-[10px] leading-4 font-normal"
+                      data-testid="prompt-on-check"
+                    >
+                      {it}
+                    </Badge>
+                  ))}
+                  {off && (
+                    <span className="shrink-0">{`· ${tr("prompts.trigger.off")}`}</span>
+                  )}
+                </span>
+              );
+              // The whole trigger and its checks on hover (#Q4411): the
+              // cell keeps only a summary.
+              return row.on === "manual" && !row.check?.length ? (
+                cell
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger render={cell} />
+                  <TooltipContent data-testid="prompt-on-full">
+                    <span className="font-mono">{row.on}</span>
+                    {row.check?.length
+                      ? ` · ${tr("prompts.trigger.checks", { args: [row.check.join(", ")] })}`
+                      : ""}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            },
+          },
+          pins: {
+            label: tr("prompts.table.pins"),
+            cell: (row) => (
+              <span
+                className={cn(
+                  "text-xs",
+                  row.pins.length
+                    ? "flex flex-wrap gap-1"
+                    : "text-muted-foreground",
+                )}
+                data-testid="prompt-pins-cell"
+              >
+                {row.pins.length
+                  ? row.pins.map((key, index) => (
+                      <Badge key={key} variant="secondary">
+                        {tr(`prompts.page.${key}`, {
+                          default:
+                            pages.find((it) => it.key === key)?.label ?? key,
+                        })}
+                        {/* Read as a list by assistive tech and by copy. */}
+                        {index < row.pins.length - 1 && (
+                          <span className="sr-only">, </span>
+                        )}
+                      </Badge>
+                    ))
+                  : tr("prompts.pins.none")}
+              </span>
+            ),
+          },
+          lastRunAt: {
+            label: tr("prompts.table.lastRun"),
+            cell: (row) => {
+              if (
+                row.lastSkippedReason &&
+                (row.lastSkippedAt ?? "") > (row.lastRunAt ?? "")
+              ) {
+                return (
+                  <span className="text-muted-foreground text-xs">
+                    {tr("prompts.skipped", { args: [row.lastSkippedReason] })}
                   </span>
                 );
-              },
+              }
+              if (!row.lastJobId || !row.lastRunAt) {
+                return (
+                  <span className="text-muted-foreground text-xs">
+                    {tr("prompts.never")}
+                  </span>
+                );
+              }
+              const status = statusOf.get(row.lastJobId);
+              return (
+                <span className="flex items-center gap-2">
+                  {status && <JobStatusBadge status={status} />}
+                  <Link
+                    href={`/${slug}/jobs/${row.lastJobId}`}
+                    className={cn(textLinkUnderlineClassName, "text-xs")}
+                  >
+                    <TimeAgo value={row.lastRunAt} />
+                  </Link>
+                </span>
+              );
             },
-          }}
-        />
-      )}
+          },
+        }}
+      />
       {/* What the table cannot say: a missing Agent host and a pause. The
       guide link that sat between them went at the owner's request (#Q4291),
       so the separator only falls between two items that are both there. */}

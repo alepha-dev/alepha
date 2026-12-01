@@ -948,6 +948,7 @@ export type DataTableSource<
       fetch: TableFetcher<T, F>;
       data?: never;
       filter?: never;
+      loading?: never;
     }
   | {
       /**
@@ -974,6 +975,17 @@ export type DataTableSource<
        * are actually set.
        */
       filter?: (item: T, filters: DataTableFilterValues<F>) => boolean;
+      /**
+       * Static-data mode only: the rows are still on their way. The table
+       * draws at once, toolbar, header and skeleton rows, and fills in when
+       * `data` arrives, rather than the caller mounting it late (the page
+       * pops in) or handing it `[]` (the empty state flashes).
+       *
+       * ```tsx
+       * <DataTable data={rows ?? []} loading={rows === undefined} ... />
+       * ```
+       */
+      loading?: boolean;
       fetch?: never;
     };
 
