@@ -117,9 +117,9 @@ describe("BunPostgresProvider", () => {
   });
 
   /**
-   * A read inherits the unit's signal (#E85). `Bun.sql` (Bun 1.4) cancels a
-   * query only before it is sent, never one already executing, so on Bun a
-   * read is refused, not cut short in flight.
+   * A read inherits the unit's signal (#E85). Drizzle Postgres cannot cancel
+   * a statement already sent, so on Bun a read is refused, or raced, never
+   * cut short in flight.
    */
   it("refuses a read when the ambient signal already fired", async () => {
     const app = setup();

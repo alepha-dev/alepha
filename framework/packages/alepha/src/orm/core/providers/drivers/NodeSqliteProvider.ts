@@ -12,6 +12,7 @@ import {
   type Infer,
   z,
 } from "alepha";
+import { nodeSQLiteCodecs } from "drizzle-orm/node-sqlite/codecs";
 import { migrate } from "drizzle-orm/node-sqlite/migrator";
 import {
   type NodeSQLiteRunResult,
@@ -287,7 +288,7 @@ export class NodeSqliteProvider extends DatabaseProvider {
    * as arrays (`setReturnArrays`), so columns sharing a name keep their values.
    */
   protected initDrizzle(): void {
-    const dialect = new SQLiteDialect();
+    const dialect = new SQLiteDialect({ codecs: nodeSQLiteCodecs });
     const session = new NodeSQLiteSession(
       this.requireSqlite(),
       dialect,

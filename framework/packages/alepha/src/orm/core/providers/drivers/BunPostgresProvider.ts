@@ -1,18 +1,20 @@
 import { AlephaError } from "alepha";
-import { sql } from "drizzle-orm";
-import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
+import type { Pool, PostgresDatabase } from "drizzle-orm/postgres";
 
+import type { SQLLike } from "./DatabaseProvider.ts";
 import {
   type PostgresLockSession,
   PostgresProvider,
 } from "./PostgresProvider.ts";
 
 /**
- * Bun PostgreSQL provider using Drizzle ORM with Bun's native SQL client.
+ * Bun PostgreSQL provider using Drizzle ORM on Drizzle Postgres, the
+ * pure-JS driver bundled with `drizzle-orm` (`drizzle-orm/postgres`).
  *
- * This provider uses Bun's built-in SQL class for PostgreSQL connections,
- * which provides excellent performance on the Bun runtime.
+ * It used `Bun.SQL` until drizzle-orm rc.6, which refuses a string-mode
+ * `timestamptz` on that driver (Bun decodes it to a `Date` and drops the
+ * session's offset), and every Alepha timestamp is one (#Q4679).
  *
  * @example
  * ```ts
@@ -27,11 +29,20 @@ import {
  * ```
  */
 export class BunPostgresProvider extends PostgresProvider {
-  protected client?: Bun.SQL;
+  /**
+   * Drizzle Postgres cannot cancel a statement already sent, so a read whose
+   * signal aborts is raced instead, as on Node (#Q3746).
+   */
+  protected override readonly racesStatementSignal: boolean = true;
+
   /**
    * @internal Driver plumbing, outside semver.
    */
-  protected bunDb?: BunSQLDatabase;
+  protected client?: Pool;
+  /**
+   * @internal Driver plumbing, outside semver.
+   */
+  protected bunDb?: PostgresDatabase;
 
   /**
    * Get the Drizzle Postgres database instance.
@@ -46,16 +57,24 @@ export class BunPostgresProvider extends PostgresProvider {
     return this.bunDb as unknown as PgAsyncDatabase<any>;
   }
 
+  /**
+   * Drizzle Postgres answers a raw statement with a result object, where
+   * postgres.js answers with the rows.
+   */
+  protected override async executeStatement(
+    statement: SQLLike,
+  ): Promise<Array<Record<string, unknown>>> {
+    const result = (await this.executor.execute(statement)) as unknown as
+      | Array<Record<string, unknown>>
+      | { rows: Array<Record<string, unknown>> };
+    return Array.isArray(result) ? result : result.rows;
+  }
+
   protected override async runMigrator(
     migrationsFolder: string,
     options?: { init?: boolean },
   ): Promise<{ exitCode?: string } | void> {
-    if (this.schema !== "public") {
-      await this.db.execute(
-        sql.raw(`SET search_path TO ${this.schema}, public`),
-      );
-    }
-    const { migrate } = await import("drizzle-orm/bun-sql/migrator");
+    const { migrate } = await import("drizzle-orm/postgres/migrator");
     return await migrate(this.bunDb!, {
       migrationsFolder,
       migrationsTable: this.migrationsTable,
@@ -64,10 +83,10 @@ export class BunPostgresProvider extends PostgresProvider {
   }
 
   /**
-   * A connection reserved from the pool for the migration lock. Bun's pool
-   * defaults to several connections, so the migration still has one to run
-   * on; with `POOL_MAX=1` it would not, and the boot would wait for the lock
-   * timeout.
+   * A connection checked out of the pool for the migration lock. The pool
+   * holds several connections by default, so the migration still has one to
+   * run on; with `POOL_MAX=1` it would not, and the boot would wait for the
+   * lock timeout.
    */
   protected override async openLockSession(): Promise<
     PostgresLockSession | undefined
@@ -75,11 +94,12 @@ export class BunPostgresProvider extends PostgresProvider {
     if (!this.client) {
       return undefined;
     }
-    const reserved = await this.client.reserve();
+    const { client, release } = await this.client.connect();
     return {
-      query: async (text, params) => await reserved.unsafe(text, params ?? []),
+      query: async (text, params) =>
+        (await client.query(text, params ?? [])).rows,
       close: async () => {
-        await reserved.release();
+        release();
       },
     };
   }
@@ -96,43 +116,37 @@ export class BunPostgresProvider extends PostgresProvider {
       );
     }
 
-    const { drizzle } = await import("drizzle-orm/bun-sql/postgres");
+    const { createPool, drizzle } = await import("drizzle-orm/postgres");
 
-    // Create Bun SQL client with pool options.
-    //
-    // `search_path` is set through libpq's `options` parameter, which is a
-    // real connection-string keyword applied to every connection the pool
-    // opens. A bare `?search_path=…` was not: libpq has no such keyword, so
-    // it was parsed as an unknown parameter and dropped, and every pooled
-    // connection kept the server's default search_path while the app
-    // believed it was scoped to its schema.
-    let connectionUrl = this.url;
-    if (this.schema !== "public") {
-      const separator = connectionUrl.includes("?") ? "&" : "?";
-      const searchPath = encodeURIComponent(
-        `-c search_path=${this.schema},public`,
-      );
-      connectionUrl += `${separator}options=${searchPath}`;
-    }
-    const bunOptions: Record<string, any> = { url: connectionUrl };
-    if (this.pgEnv.POOL_MAX != null) {
-      bunOptions.max = this.pgEnv.POOL_MAX;
-    }
-    if (this.pgEnv.POOL_IDLE_TIMEOUT != null) {
-      bunOptions.idleTimeout = this.pgEnv.POOL_IDLE_TIMEOUT;
-    }
-    if (this.pgEnv.POOL_CONNECT_TIMEOUT != null) {
-      bunOptions.connectionTimeout = this.pgEnv.POOL_CONNECT_TIMEOUT;
-    }
-    this.client = new Bun.SQL(bunOptions);
+    this.client = createPool({
+      url: this.url,
+      // Sent in the startup packet, so every pooled connection is scoped
+      // to the schema, and `RESET ALL` restores it rather than wiping it.
+      options:
+        this.schema !== "public"
+          ? `-c search_path=${this.schema},public`
+          : undefined,
+      // Raw statements read as postgres.js reads them on Node: temporal
+      // values as Postgres's text, int8 as its digits. Mapped queries
+      // decode per column whatever these say.
+      temporal: "string",
+      int8: "string",
+      max: this.pgEnv.POOL_MAX ?? undefined,
+      idleTimeoutMillis:
+        this.pgEnv.POOL_IDLE_TIMEOUT != null
+          ? this.pgEnv.POOL_IDLE_TIMEOUT * 1000
+          : undefined,
+      connectTimeout:
+        this.pgEnv.POOL_CONNECT_TIMEOUT != null
+          ? this.pgEnv.POOL_CONNECT_TIMEOUT * 1000
+          : undefined,
+    });
 
     // Test connection
-    await this.client.unsafe("SELECT 1");
+    await this.client.execute("SELECT 1");
 
     this.bunDb = drizzle({
-      // A read still queued is cancelled when its signal aborts (#E85);
-      // Bun.sql cannot cancel one already executing.
-      client: this.cancellable(this.client),
+      client: this.client,
       logger: {
         logQuery: (query: string, params: unknown[]) => {
           this.log.trace(query, { params });
@@ -147,7 +161,7 @@ export class BunPostgresProvider extends PostgresProvider {
     if (this.client) {
       this.log.debug("Close...");
 
-      await this.client.close();
+      await this.client.end();
 
       this.client = undefined;
       this.bunDb = undefined;

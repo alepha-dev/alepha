@@ -352,6 +352,7 @@ export class SqliteModelBuilder extends ModelBuilder {
     configRequired: true;
   }>({
     dataType: () => "integer",
+    codec: "integer",
     toDriver: (value) => new Date(value).getTime(),
     fromDriver: (value) => {
       return new Date(value).toISOString();
@@ -364,6 +365,7 @@ export class SqliteModelBuilder extends ModelBuilder {
     configRequired: true;
   }>({
     dataType: () => "integer",
+    codec: "integer",
     toDriver: (value) => (value ? 1 : 0),
     fromDriver: (value) => value === 1,
   });
@@ -374,6 +376,7 @@ export class SqliteModelBuilder extends ModelBuilder {
     configRequired: true;
   }>({
     dataType: () => "integer",
+    codec: "integer",
     toDriver: (value) => new Date(value).getTime(),
     fromDriver: (value) => {
       return new Date(value).toISOString().split("T")[0];

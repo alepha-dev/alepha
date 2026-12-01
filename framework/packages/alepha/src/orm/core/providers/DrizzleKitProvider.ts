@@ -1025,8 +1025,10 @@ export class DrizzleKitProvider {
   protected resolveVendoredPayload(
     dialect: "postgresql" | "sqlite",
   ): string | undefined {
-    const file =
-      dialect === "sqlite" ? "payload-sqlite.cjs" : "payload-postgres.cjs";
+    const file = join(
+      "payload",
+      dialect === "sqlite" ? "sqlite.js" : "postgres.js",
+    );
     let dir = dirname(fileURLToPath(import.meta.url));
     while (dirname(dir) !== dir) {
       const manifest = join(dir, "package.json");

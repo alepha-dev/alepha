@@ -131,7 +131,9 @@ export class CloudflareHyperdriveProvider extends DatabaseProvider {
       }
     }
 
-    const client = this.postgresFn(binding.connectionString, pgOptions);
+    const client = this.temporalAsText(
+      this.postgresFn(binding.connectionString, pgOptions),
+    );
     // drizzle-orm/postgres-js v1's `drizzle()` no longer binds an
     // already-connected client when passed positionally: only the object
     // form does (see NodePostgresProvider for the same fix). Passing the
@@ -148,6 +150,26 @@ export class CloudflareHyperdriveProvider extends DatabaseProvider {
     }
 
     return db;
+  }
+
+  /**
+   * Keep `date`, `timestamp` and `timestamptz` as Postgres's text in raw
+   * statements, as on Node (see `NodePostgresProvider.temporalAsText`):
+   * drizzle-orm rc.6 stopped installing these parsers itself (#Q4679).
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  protected temporalAsText(client: any): any {
+    const parsers = client?.options?.parsers as
+      | Record<string, (value: string) => unknown>
+      | undefined;
+    if (!parsers) {
+      return client;
+    }
+    for (const oid of ["1082", "1114", "1184"]) {
+      parsers[oid] = (value) => value;
+    }
+    return client;
   }
 
   protected override async executeStatement(
