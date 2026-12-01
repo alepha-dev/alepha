@@ -1,4 +1,5 @@
 import {
+  agentAccountMoveResultSchema as agentAccountMoveResultBaseSchema,
   agentAccountResourceSchema,
   projectParamsSchema,
 } from "@lore/core/schemas";
@@ -36,6 +37,15 @@ export const agentAccountLendParamsSchema = projectParamsSchema.extend({
   to: borrower,
 });
 
+export const agentAccountMoveParamsSchema = projectParamsSchema.extend({
+  name,
+  to: z
+    .text({ maxLength: 120 })
+    .describe("The project that becomes its home, by slug or id."),
+});
+
 export const agentAccountResultSchema = agentAccountResourceSchema;
+
+export const agentAccountMoveResultSchema = agentAccountMoveResultBaseSchema;
 
 export const agentAccountOkSchema = z.object({ ok: z.boolean() });

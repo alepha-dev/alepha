@@ -19,6 +19,7 @@ import {
   agentAccounts,
 } from "../entities/agentAccounts.ts";
 import { projects } from "../entities/projects.ts";
+import type { AgentAccountMoveResult } from "../schemas/agentAccountMoveResultSchema.ts";
 import type {
   AgentAccountResource,
   CreateAgentAccountBody,
@@ -320,6 +321,85 @@ export class AgentAccountService {
     });
     const [resource] = await this.toResources([account], projectId);
     return resource!;
+  }
+
+  /**
+   * Gives an account of this, its home, project another home (#Q4672), as a
+   * host moves (#Q3280): same id, token, `lastUsedAt` and loans. Takes
+   * `agent_account:manage` here (the caller's gate) and in the target. A
+   * name already taken there is refused, never renamed. A loan to the
+   * target ends, since the account is now its own; the home it leaves
+   * has no loan of it, so it stops using it: when it was that project's
+   * default, its jobs fall to its next account (`defaultFor`), a default
+   * set by hand is cleared, and the answer says so. Its prompts and queued
+   * runs that name the account by name fail until they name another.
+   */
+  public async move(
+    projectId: number,
+    ref: string,
+    targetId: number,
+    user: UserAccountToken,
+  ): Promise<AgentAccountMoveResult> {
+    const account = await this.ownOf(projectId, ref);
+    if (targetId === projectId) {
+      throw new BadRequestError("The account is already in this project");
+    }
+    const target = await this.projects.findById(targetId);
+    if (!target) {
+      throw new BadRequestError("No such project");
+    }
+    // ⚠️ ranks: imperative. The target is a project the path does not name.
+    await this.ranks.assert(
+      await this.projectSecurity.organizationIdOf(targetId),
+      "agent_account:manage",
+      user,
+    );
+    const clash = await this.accounts.findOne({
+      where: { projectId: { eq: targetId }, name: { eq: account.name } },
+    });
+    if (clash) {
+      throw new ConflictError(
+        `${target.title} already has an agent account named "${account.name}": rename one of them first`,
+      );
+    }
+    const from = await this.projects.getById(projectId);
+    // Set by hand or the oldest usable one: either way, the account the
+    // home's jobs ran with when they named none. A home never borrows its
+    // own account, so after the move it has no loan of it to keep using.
+    const wasDefault = (await this.defaultFor(projectId))?.id === account.id;
+    const moved = await this.accounts.updateMany(
+      { id: { eq: account.id }, projectId: { eq: projectId } },
+      { projectId: targetId },
+    );
+    if (moved.length === 0) {
+      throw new ConflictError(
+        "The account changed project meanwhile; read it again",
+      );
+    }
+    await this.loans.deleteMany({
+      accountId: { eq: account.id },
+      projectId: { eq: targetId },
+    });
+    // A default set by hand is cleared: kept, it would come back silently
+    // the day the account is lent to its old home again.
+    if (from.defaultAgentAccountId === account.id) {
+      await this.projects.updateById(projectId, {
+        defaultAgentAccountId: null as never,
+      });
+    }
+    const [resource] = await this.toResources(
+      [await this.accounts.getById(account.id)],
+      targetId,
+    );
+    return {
+      account: resource!,
+      from: {
+        id: from.id,
+        title: from.title,
+        ...(from.slug ? { slug: from.slug } : {}),
+      },
+      wasDefault,
+    };
   }
 
   /**

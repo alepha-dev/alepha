@@ -1,6 +1,7 @@
 import { $inject, z } from "alepha";
 import { $action, okSchema } from "alepha/server";
 
+import { agentAccountMoveResultSchema } from "../schemas/agentAccountMoveResultSchema.ts";
 import {
   agentAccountResourceSchema,
   createAgentAccountBodySchema,
@@ -127,6 +128,31 @@ export class ProjectAgentAccountController {
     },
     handler: async ({ params, body, user }) =>
       this.service.lend(
+        params.projectId,
+        params.account,
+        body.projectId,
+        user!,
+      ),
+  });
+
+  /**
+   * Moves an account of this, its home, project to `projectId` of the body
+   * (#Q4672), as `moveHost` moves a host: `agent_account:manage` here and in
+   * the target, loans kept, a name clash refused.
+   */
+  moveAgentAccount = $action({
+    use: [
+      $ownsProject({ requires: "agent_account:manage", param: "projectId" }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/agent-accounts/:account/move",
+    schema: {
+      params: z.object({ projectId: z.integer(), account: z.string() }),
+      body: z.object({ projectId: z.integer() }),
+      response: agentAccountMoveResultSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.service.move(
         params.projectId,
         params.account,
         body.projectId,

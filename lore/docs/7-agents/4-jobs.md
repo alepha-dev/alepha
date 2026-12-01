@@ -269,6 +269,13 @@ hands the secret to the borrower's jobs, on the hosts the borrower trusts, so
 it needs `agent_account:manage` in both projects. Either side ends the loan
 (`lore agent account unlend`).
 
+**Moving.** An account changes home project like a host:
+`lore agent account move <name> --to <project>`, with `agent_account:manage` in
+both projects. Its token, its last use and its loans stay; a name the new home
+already holds is refused. The project it leaves stops using it: when it was
+that project's default, its jobs take its next account, and its prompts that
+name the account fail until they name another.
+
 **Revoking.** **Revoke** (`lore agent account revoke <name>`) stops the account
 for good: it stays listed as a record, and every job that uses it fails from
 then on. **Delete** erases the secret and the account.
@@ -567,7 +574,8 @@ it did is what it wrote to Lore.
 
 `prompt_run` starts a job and `agent_hosts` lists the Agent hosts, the twins
 of `lore prompt run` and `lore agent hosts`; the `agent_account_*` tools list,
-set as default, rename, lend, unlend, revoke and delete agent accounts by name.
+set as default, rename, lend, unlend, move, revoke and delete agent accounts by
+name.
 No tool adds one: a secret given to a tool would land in the agent's
 transcript, so adding stays with Settings and `lore agent account add`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, and `job_poke` pokes a running one. Called

@@ -662,6 +662,7 @@ export class CapabilityRegistry {
         "agent_account_set_default",
         "agent_account_rename",
         "agent_account_lend",
+        "agent_account_move",
         "agent_account_unlend",
         "agent_account_revoke",
         "agent_account_delete",

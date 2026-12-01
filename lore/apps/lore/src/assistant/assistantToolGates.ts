@@ -12,6 +12,7 @@ export const assistantToolGates: Record<string, string[][]> = {
   agent_account_delete: [["agent_account:manage"]],
   agent_account_lend: [["agent_account:manage"]],
   agent_account_list: [["agent_account:read"]],
+  agent_account_move: [["agent_account:manage"]],
   agent_account_rename: [["agent_account:manage"]],
   agent_account_revoke: [["agent_account:manage"]],
   agent_account_set_default: [["agent_account:manage"]],

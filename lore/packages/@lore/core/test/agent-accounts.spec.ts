@@ -266,4 +266,120 @@ describe("agent accounts", () => {
       ),
     ).rejects.toThrow();
   });
+
+  it("moves an account to another home: same id and token, loans kept, a clash refused, the default it was reported (#Q4672)", async ({
+    expect,
+  }) => {
+    const me = await owner();
+    const home = await createTestProject(alepha, { createdBy: me.id });
+    const target = await createTestProject(alepha, { createdBy: me.id });
+    const borrower = await createTestProject(alepha, { createdBy: me.id });
+    const other = await createTestProject(alepha);
+    const service = alepha.inject(AgentAccountService);
+
+    const created = await api.createAgentAccount(
+      {
+        params: { projectId: home.id },
+        body: { name: "Copilot", kind: "api_key", secret: TOKEN },
+      },
+      { user: me },
+    );
+    for (const projectId of [borrower.id, target.id]) {
+      await api.lendAgentAccount(
+        {
+          params: { projectId: home.id, account: "Copilot" },
+          body: { projectId },
+        },
+        { user: me },
+      );
+    }
+    await api.setDefaultAgentAccount(
+      { params: { projectId: home.id, account: "Copilot" } },
+      { user: me },
+    );
+    await service.touch(created.id);
+    const before = await rows.accounts.getById(created.id);
+
+    // A name the target already holds is refused, never renamed.
+    const clash = await api.createAgentAccount(
+      {
+        params: { projectId: target.id },
+        body: { name: "Copilot", kind: "api_key", secret: TOKEN },
+      },
+      { user: me },
+    );
+    await expect(
+      api.moveAgentAccount(
+        {
+          params: { projectId: home.id, account: "Copilot" },
+          body: { projectId: target.id },
+        },
+        { user: me },
+      ),
+    ).rejects.toThrow(/already has an agent account named "Copilot"/);
+    await api.deleteAgentAccount(
+      { params: { projectId: target.id, account: clash.id } },
+      { user: me },
+    );
+
+    // A target the caller does not manage is refused.
+    await expect(
+      api.moveAgentAccount(
+        {
+          params: { projectId: home.id, account: "Copilot" },
+          body: { projectId: other.id },
+        },
+        { user: me },
+      ),
+    ).rejects.toThrow();
+
+    const moved = await api.moveAgentAccount(
+      {
+        params: { projectId: home.id, account: "Copilot" },
+        body: { projectId: target.id },
+      },
+      { user: me },
+    );
+    expect(moved.from.id).toBe(home.id);
+    expect(moved.wasDefault).toBe(true);
+    expect(moved.account).toMatchObject({
+      id: created.id,
+      name: "Copilot",
+      isHome: true,
+      home: { id: target.id },
+    });
+    // The loan elsewhere stays; the one to the new home is now its own.
+    expect(moved.account.lentTo?.map((project) => project.id)).toEqual([
+      borrower.id,
+    ]);
+
+    const after = await rows.accounts.getById(created.id);
+    expect(after.projectId).toBe(target.id);
+    expect(after.secret).toBe(before.secret);
+    expect(after.lastUsedAt).toBe(before.lastUsedAt);
+    expect(await service.credentialOf(after)).toMatchObject({ value: TOKEN });
+
+    // The home it left no longer has it, and runs nothing with it.
+    const left = await api.listAgentAccounts(
+      { params: { projectId: home.id } },
+      { user: me },
+    );
+    expect(left.items).toEqual([]);
+    expect(await service.defaultFor(home.id)).toBeUndefined();
+    // The default set by hand is cleared, so a later loan back does not
+    // silently make it the old home's default again.
+    const leftHome = await CoreTestEntities.of(alepha).projects.getById(
+      home.id,
+    );
+    expect(leftHome.defaultAgentAccountId ?? undefined).toBeUndefined();
+    expect(
+      await service.refusalFor(home.id, { id: created.id, name: "Copilot" }),
+    ).toMatch(/no longer lent/);
+    expect(
+      await service.refusalFor(borrower.id, {
+        id: created.id,
+        name: "Copilot",
+      }),
+    ).toBeUndefined();
+  });
 });

@@ -307,6 +307,10 @@ export {
   createAgentAccountBodySchema,
   type CreateAgentAccountBody,
 } from "../api/schemas/agentAccountResourceSchema.ts";
+export {
+  agentAccountMoveResultSchema,
+  type AgentAccountMoveResult,
+} from "../api/schemas/agentAccountMoveResultSchema.ts";
 export { hosts, HOST_TYPES } from "../api/entities/hosts.ts";
 export type { Host, HostType } from "../api/entities/hosts.ts";
 export type { HostInventoryStack } from "../api/schemas/hostInventoryStackSchema.ts";
