@@ -623,8 +623,9 @@ export class HostService {
    * assign by the instance admin (#Q3280). The caller has gated who may;
    * this holds what must be true of the target and of the row.
    *
-   * - The target must have Apps on, or the host could be managed through
-   *   no page there.
+   * - Any project may be the target, Ship on or off (#E166, #Q4099): a host
+   *   is core's, managed from Settings > Hosts, and a project may exist only
+   *   to hold hosts and lend them.
    * - `(projectId, slug)` is unique, and the slug is never rewritten: a
    *   machine's config may record it. A collision is refused.
    * - Loans, the secret, the credential, the command queue, the inventory
