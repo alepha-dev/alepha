@@ -232,6 +232,42 @@ describe("ProjectSettingsAgentAccountsPage", () => {
     });
   });
 
+  it("adds a Copilot account: a GitHub token, with the --copilot line (#Q4648)", async ({
+    expect,
+  }) => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an account" }));
+    await screen.findByTestId("agent-account-add-dialog");
+    fireEvent.click(screen.getByText("GitHub token (Copilot)"));
+    await screen.findByText(
+      /fine-grained GitHub token with the Copilot permission/,
+    );
+    fireEvent.change(screen.getByTestId("agent-account-add-name"), {
+      target: { value: "copilot-bot" },
+    });
+    fireEvent.change(screen.getByTestId("agent-account-add-secret"), {
+      target: { value: "github_pat_11AAAA0123456789abcdef" },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("agent-account-add-command").textContent).toBe(
+        'lore agent account add "copilot-bot" --copilot',
+      ),
+    );
+    fireEvent.click(screen.getByTestId("agent-account-add-submit"));
+    await waitFor(() =>
+      expect(
+        world.calls.find((it) => it.action === "createAgentAccount")?.request,
+      ).toEqual({
+        params: { projectId: 7 },
+        body: {
+          name: "copilot-bot",
+          kind: "github_token",
+          secret: "github_pat_11AAAA0123456789abcdef",
+        },
+      }),
+    );
+  });
+
   it("revokes an account only after a confirm saying its jobs fail from then on", async ({
     expect,
   }) => {

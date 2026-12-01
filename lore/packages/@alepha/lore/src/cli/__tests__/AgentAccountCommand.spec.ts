@@ -133,13 +133,33 @@ describe("lore agent account", () => {
     expect(out).not.toContain("SECRET");
   });
 
+  it("adds a GitHub token for Copilot with --copilot, saying which token (#Q4648)", async ({
+    expect,
+  }) => {
+    const { run, printed, calls, input } = create();
+    input.content = `${TOKEN}\n`;
+    await run("accountAdd", "team --copilot --project hello");
+    expect(calls[0]?.request).toEqual({
+      params: { projectId: 7 },
+      body: { name: "team", kind: "github_token", secret: TOKEN },
+    });
+    const out = printed.join("\n");
+    expect(out).toContain(
+      "fine-grained GitHub token with the Copilot permission",
+    );
+    expect(out).not.toContain("SECRET");
+  });
+
   it("never takes the secret from an argument or a flag, and asks for its kind", async ({
     expect,
   }) => {
     const { run, calls, input } = create();
     await expect(run("accountAdd", "team --project hello")).rejects.toThrow(
-      "--claude or --api-key",
+      "--claude, --api-key or --copilot",
     );
+    await expect(
+      run("accountAdd", "team --claude --copilot --project hello"),
+    ).rejects.toThrow("--claude, --api-key or --copilot");
     // Nothing on stdin: a value on the command line is not the secret.
     input.content = "";
     await expect(

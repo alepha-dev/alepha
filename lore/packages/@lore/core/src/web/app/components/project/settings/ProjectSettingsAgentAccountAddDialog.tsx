@@ -28,8 +28,9 @@ export interface ProjectSettingsAgentAccountAddDialogProps {
 }
 
 /**
- * Adds an agent account (#Q4637): its name, its kind, and the secret in a
- * password field, sent once and never shown again (no read answers it).
+ * Adds an agent account (#Q4637): its name, its kind (a Claude subscription
+ * token, an Anthropic API key, or a GitHub token for Copilot, #Q4648), and
+ * the secret in a password field, sent once and never shown again (no read answers it).
  *
  * ⚠️ The secret field is `password` with `autoComplete="off"`, as a host's
  * Cloudflare token is: a password manager offering to save a subscription
@@ -49,7 +50,7 @@ const ProjectSettingsAgentAccountAddDialog = (
   const form = useForm({
     schema: z.object({
       name: z.string().trim().min(1).max(64),
-      kind: z.enum(["subscription", "api_key"]),
+      kind: z.enum(["subscription", "api_key", "github_token"]),
       // No `max` here: a `maxLength` past 256 makes `Control` a textarea,
       // which would show the secret. The server caps it at 4096.
       secret: z.string().trim().min(16),
@@ -72,12 +73,19 @@ const ProjectSettingsAgentAccountAddDialog = (
   const state = useFormState(form);
   const values = useFormValues(form) as {
     name?: string;
-    kind?: "subscription" | "api_key";
+    kind?: "subscription" | "api_key" | "github_token";
     secret?: string;
   };
   const kind = values.kind ?? "subscription";
   const name = values.name?.trim() || "<name>";
-  const command = `lore agent account add "${name}" ${kind === "subscription" ? "--claude" : "--api-key"}`;
+  // The CLI flag that adds each kind (#Q4648).
+  const flag =
+    kind === "subscription"
+      ? "--claude"
+      : kind === "github_token"
+        ? "--copilot"
+        : "--api-key";
+  const command = `lore agent account add "${name}" ${flag}`;
   const ready =
     (values.name?.trim().length ?? 0) > 0 &&
     (values.secret?.trim().length ?? 0) >= 16;
@@ -115,6 +123,10 @@ const ProjectSettingsAgentAccountAddDialog = (
                 label: tr("agentAccounts.kind.subscription"),
               },
               { value: "api_key", label: tr("agentAccounts.kind.api_key") },
+              {
+                value: "github_token",
+                label: tr("agentAccounts.kind.github_token"),
+              },
             ]}
           />
           <Control
@@ -124,12 +136,16 @@ const ProjectSettingsAgentAccountAddDialog = (
             label={
               kind === "subscription"
                 ? tr("agentAccounts.addDialog.secret.subscription")
-                : tr("agentAccounts.kind.api_key")
+                : kind === "github_token"
+                  ? tr("agentAccounts.addDialog.secret.github_token")
+                  : tr("agentAccounts.kind.api_key")
             }
             description={
               kind === "subscription"
                 ? tr("agentAccounts.addDialog.hint.subscription")
-                : tr("agentAccounts.addDialog.hint.api_key")
+                : kind === "github_token"
+                  ? tr("agentAccounts.addDialog.hint.github_token")
+                  : tr("agentAccounts.addDialog.hint.api_key")
             }
             disabled={state.loading}
             inputProps={{ "data-testid": "agent-account-add-secret" }}

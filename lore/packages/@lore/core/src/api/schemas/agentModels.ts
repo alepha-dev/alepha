@@ -22,8 +22,10 @@ export interface AgentModelChoice {
 /**
  * The model families per agent CLI, by Bay's adapter name (#Q4504). An agent
  * CLI with no list here offers no model select: its runs take its own
- * default model. Claude Code is the only agent since Gemini CLI went
- * (#Q4636); GitHub Copilot CLI is next (#E188).
+ * default model. Claude Code and GitHub Copilot CLI (#Q4648) since Gemini CLI
+ * went (#Q4636). Copilot's list holds `auto` (Copilot picks the model, as
+ * its own default does) and the ids a real run showed (#Q4645), nothing
+ * guessed: it prints no list, and a plan or an organization narrows it.
  */
 export const AGENT_MODELS: Record<string, readonly AgentModelChoice[]> = {
   claude: [
@@ -31,6 +33,10 @@ export const AGENT_MODELS: Record<string, readonly AgentModelChoice[]> = {
     { alias: "claude-sonnet", model: "claude-sonnet-5-5" },
     { alias: "claude-opus", model: "claude-opus-5-5" },
     { alias: "claude-fable", model: "claude-fable-5-2" },
+  ],
+  copilot: [
+    { alias: "auto", model: "auto" },
+    { alias: "mai-code-2-flash", model: "mai-code-2-flash" },
   ],
 };
 

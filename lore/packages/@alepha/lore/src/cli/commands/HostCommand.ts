@@ -825,7 +825,7 @@ export class HostCommand {
       "agent-host": z
         .boolean()
         .describe(
-          "Make it an Agent host, which runs Claude Code jobs signed in with the project's agent account; needs jobs allowed",
+          "Make it an Agent host, which runs agent jobs (Claude Code or Copilot CLI) signed in with the project's agent account; needs jobs allowed",
         )
         .optional(),
       "alert-disk": z

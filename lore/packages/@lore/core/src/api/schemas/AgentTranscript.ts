@@ -67,8 +67,9 @@ export interface AgentTranscriptResult {
 /**
  * A job's log as a conversation (#Q4286): what the agent said, each tool
  * call on one line with its folded result, the session's start, and the
- * run's totals. One parser per agent CLI, keyed by the job's agent; a CLI
- * with none shows its lines as text.
+ * run's totals. One parser per agent CLI, keyed by the job's agent (Claude
+ * Code's stream-json, Copilot's ACP stream since #Q4648); a CLI with none
+ * shows its lines as text.
  *
  * - **Hidden**: bookkeeping events, from {@link HIDDEN}, counted. A rate
  *   limit that stopped the run is shown.
@@ -102,6 +103,7 @@ export class AgentTranscript {
   ]);
 
   public static parse(log: string, agent?: string): AgentTranscriptResult {
+    if (agent === "copilot") return AgentTranscript.copilot(log);
     if (agent && agent !== "claude") {
       return {
         entries: AgentTranscript.lines(log).map((line) => ({
@@ -307,6 +309,249 @@ export class AgentTranscript {
       parsed: true,
       ...(unknown.size ? { unknown: [...unknown.values()] } : {}),
     };
+  }
+
+  /**
+   * Copilot's `session/update` kinds left out of the transcript: the
+   * session's bookkeeping, its reasoning (no readable text) and a resumed
+   * session's replay of what it already drew.
+   */
+  public static readonly COPILOT_HIDDEN = new Set([
+    "agent_thought_chunk",
+    "usage_update",
+    "available_commands_update",
+    "config_option_update",
+    "current_mode_update",
+    "session_info_update",
+    "plan",
+    "user_message_chunk",
+  ]);
+
+  /**
+   * GitHub Copilot CLI driven over ACP (#Q4648): the JSON-RPC stream Bay
+   * logs both ways, one message per line (`bay/cmd/bay/jobacp.go`). Bay's
+   * `session/new` is the session; its first `session/prompt` is the prompt
+   * (the Prompt tab shows it) and every later one a member's poke. The
+   * agent's `agent_message_chunk`s join into one text until a tool call;
+   * `tool_call` and `tool_call_update` are a tool and its result; a
+   * `session/prompt` response carries the turn's usage. A turn Copilot
+   * could not run answers one chunk `Error: <message>` and no usage: that
+   * is the run's error. Responses to the handshake and the agent's own
+   * requests (a permission Bay granted) are bookkeeping.
+   */
+  protected static copilot(log: string): AgentTranscriptResult {
+    const entries: AgentTranscriptEntry[] = [];
+    const byId = new Map<string, AgentTranscriptTool>();
+    let hidden = 0;
+    let totals: AgentTranscriptTotals | undefined;
+    const unknown = new Map<
+      string,
+      { kind: string; count: number; sample: string }
+    >();
+    const miss = (kind: string, line: string) => {
+      const seen = unknown.get(kind);
+      if (seen) {
+        seen.count++;
+        return;
+      }
+      unknown.set(kind, { kind, count: 1, sample: line.slice(0, 200) });
+    };
+    const tools = (): AgentTranscriptTool[] => {
+      const last = entries.at(-1);
+      if (last?.kind === "tools") return last.tools;
+      const fresh: AgentTranscriptEntry = { kind: "tools", tools: [] };
+      entries.push(fresh);
+      return fresh.tools;
+    };
+    // The text the agent is writing now: chunks join until a tool call.
+    let writing: { kind: "text"; text: string } | undefined;
+    let prompted = false;
+    const lines = AgentTranscript.lines(log);
+    const arriving = !log.endsWith("\n");
+    for (const [index, line] of lines.entries()) {
+      let message: Record<string, any>;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        if (arriving && index === lines.length - 1) continue;
+        miss("unparsable", line);
+        continue;
+      }
+      if (!message || typeof message !== "object" || Array.isArray(message)) {
+        miss("not-an-object", line);
+        continue;
+      }
+      const method =
+        typeof message.method === "string" ? message.method : undefined;
+      if (method === "session/new") {
+        const cwd = message.params?.cwd;
+        entries.push({
+          kind: "session",
+          ...(typeof cwd === "string" && cwd ? { cwd } : {}),
+        });
+        writing = undefined;
+        continue;
+      }
+      if (method === "session/prompt") {
+        const said = AgentTranscript.copilotPrompt(message.params?.prompt);
+        if (prompted && said !== undefined) {
+          entries.push({ kind: "message", text: said });
+        }
+        prompted = true;
+        writing = undefined;
+        continue;
+      }
+      if (method === "session/update") {
+        const update = message.params?.update ?? {};
+        const kind = String(update.sessionUpdate ?? "");
+        if (kind === "agent_message_chunk") {
+          const text =
+            update.content?.type === "text" ? String(update.content.text) : "";
+          if (!text) {
+            hidden++;
+            continue;
+          }
+          if (text.startsWith("Info: Operation cancelled by user")) {
+            // A poke cancelled the turn: its own line, never the start of
+            // the next turn's reply.
+            entries.push({ kind: "text", text });
+            writing = undefined;
+            continue;
+          }
+          if (writing) {
+            writing.text += text;
+          } else {
+            writing = { kind: "text", text };
+            entries.push(writing);
+          }
+          continue;
+        }
+        if (kind === "tool_call") {
+          writing = undefined;
+          const id = String(update.toolCallId ?? "");
+          const raw = update.rawInput ?? {};
+          const tool: AgentTranscriptTool = {
+            id,
+            name: String(update.title ?? update.kind ?? "tool"),
+            input: JSON.stringify(raw, null, 2),
+            state: AgentTranscript.copilotState(update.status),
+          };
+          const detail = AgentTranscript.detailOf(raw);
+          if (detail && detail !== tool.name) tool.detail = detail;
+          const known = id ? byId.get(id) : undefined;
+          if (known) {
+            Object.assign(known, tool);
+          } else {
+            tools().push(tool);
+            if (id) byId.set(id, tool);
+          }
+          continue;
+        }
+        if (kind === "tool_call_update") {
+          const tool = byId.get(String(update.toolCallId ?? ""));
+          if (!tool) {
+            hidden++;
+            continue;
+          }
+          if (Array.isArray(update.content)) {
+            const result = update.content
+              .map((it: any) =>
+                AgentTranscript.textOf(it?.content ? [it.content] : it),
+              )
+              .join("\n");
+            if (result) tool.result = result;
+          }
+          if (update.status) {
+            tool.state = AgentTranscript.copilotState(update.status);
+          }
+          continue;
+        }
+        if (AgentTranscript.COPILOT_HIDDEN.has(kind)) {
+          hidden++;
+          continue;
+        }
+        miss(kind || "untyped-update", line);
+        continue;
+      }
+      if (method) {
+        // The agent's own request (a permission), or a notification Bay
+        // sent: bookkeeping.
+        hidden++;
+        continue;
+      }
+      const result = message.result;
+      if (result && typeof result.stopReason === "string") {
+        // A turn's end ends its tool calls: one still running was
+        // interrupted (a poke cancels the running turn).
+        for (const tool of byId.values()) {
+          if (tool.state === "running") {
+            tool.state = "failed";
+            tool.result ??= "Interrupted";
+          }
+        }
+        const last = entries.at(-1);
+        const said = last?.kind === "text" ? last.text.trim() : "";
+        const usage = result.usage;
+        totals = {
+          ...(typeof usage?.inputTokens === "number"
+            ? { inputTokens: usage.inputTokens }
+            : {}),
+          ...(typeof usage?.outputTokens === "number"
+            ? { outputTokens: usage.outputTokens }
+            : {}),
+          ...(said.startsWith("Error: ") &&
+          (!usage ||
+            /^Error: (Execution failed:|.*(quota|\b402\b))/i.test(said))
+            ? { error: said.slice("Error: ".length) }
+            : {}),
+          ...(result.stopReason === "refusal"
+            ? { error: "The model refused the prompt" }
+            : {}),
+        };
+        writing = undefined;
+        continue;
+      }
+      if (
+        message.error &&
+        !String(message.error.message ?? "").startsWith("bay answers no ")
+      ) {
+        totals = {
+          ...totals,
+          error: String(message.error.message ?? "error"),
+        };
+        continue;
+      }
+      // The handshake's responses, and Bay's answers to the agent.
+      hidden++;
+    }
+    return {
+      entries,
+      hidden,
+      ...(totals ? { totals } : {}),
+      parsed: true,
+      ...(unknown.size ? { unknown: [...unknown.values()] } : {}),
+    };
+  }
+
+  /**
+   * A `session/prompt`'s words: its text blocks.
+   */
+  protected static copilotPrompt(prompt: unknown): string | undefined {
+    if (!Array.isArray(prompt)) return undefined;
+    const text = prompt
+      .filter((it) => it?.type === "text")
+      .map((it) => String(it.text ?? ""))
+      .join("\n");
+    return text || undefined;
+  }
+
+  /**
+   * An ACP tool call's status as the transcript draws it.
+   */
+  protected static copilotState(status: unknown): AgentTranscriptTool["state"] {
+    if (status === "completed") return "done";
+    if (status === "failed") return "failed";
+    return "running";
   }
 
   /**

@@ -261,7 +261,7 @@ export class JobCommand {
   public readonly poke = $command({
     name: "poke",
     description:
-      "Send a message to a running Claude Code job, read after the tool call it is running; without one, the Wake up preset",
+      "Send a message to a running agent job: Claude Code reads it after the tool call it is running, Copilot CLI stops that tool call and reads it at once; without one, the Wake up preset",
     args: z.tuple([
       z.text({ title: "id", description: "The job's id." }),
       // A message, not a label: a bare `z.text()` caps at 255.

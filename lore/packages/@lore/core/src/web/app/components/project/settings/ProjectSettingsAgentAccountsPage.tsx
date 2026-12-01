@@ -339,7 +339,9 @@ const ProjectSettingsAgentAccountsPage = () => {
                 <span className={cn("text-sm", dim(account))}>
                   {account.kind === "subscription"
                     ? tr("agentAccounts.kind.subscription")
-                    : tr("agentAccounts.kind.api_key")}
+                    : account.kind === "github_token"
+                      ? tr("agentAccounts.kind.github_token")
+                      : tr("agentAccounts.kind.api_key")}
                 </span>
               ),
             },

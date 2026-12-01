@@ -96,6 +96,14 @@ export class AgentJobService {
       ...(request.host ? { host: request.host } : {}),
       ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
     });
+    // Copilot runs stream jobs only (#Q4648, the owner's answer on #E188's
+    // review): no chat agent's JSON run, no session to resume.
+    if (
+      !AgentJobService.SESSIONS.includes(agent) &&
+      (request.output === "json" || request.session)
+    ) {
+      throw new BadRequestError(AgentJobService.NO_CHAT_ON_COPILOT);
+    }
     if (request.untrusted) {
       // Text from outside the team reaches no agent before a member trusted
       // it (#Q4216, #Q4233); the callers leave such items out, and this is
@@ -225,7 +233,7 @@ export class AgentJobService {
         ...(request.output ? { output: request.output } : {}),
         ...(request.session
           ? { session: request.session }
-          : request.record
+          : request.record && AgentJobService.SESSIONS.includes(agent)
             ? { session: { id: randomUUID() } }
             : {}),
         timeoutSeconds: this.timeoutOf(request.timeoutSeconds),
@@ -370,8 +378,21 @@ export class AgentJobService {
   }
 
   /**
+   * The agent CLIs whose runs keep a conversation (#Q4250): a chat agent's
+   * JSON run and a prompt run's session. Claude Code only: Copilot runs
+   * stream jobs (#Q4648).
+   */
+  public static readonly SESSIONS: readonly string[] = ["claude"];
+
+  /**
+   * What a chat agent's run says on a Copilot account (#Q4648).
+   */
+  public static readonly NO_CHAT_ON_COPILOT =
+    "This account runs Copilot; chat agents need Claude for now";
+
+  /**
    * The agent CLI a job runs when the project has no agent account, on a
-   * host that does not announce them: Claude Code, the only one.
+   * host that does not announce them: Claude Code.
    */
   public static readonly DEFAULT_AGENT = "claude";
 

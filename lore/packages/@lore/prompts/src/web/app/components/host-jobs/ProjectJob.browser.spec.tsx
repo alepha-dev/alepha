@@ -437,7 +437,7 @@ describe("ProjectJob", () => {
     world.jobs = [
       job({
         status: "succeeded",
-        input: { profile: "read", agent: "copilot" } as never,
+        input: { profile: "read", agent: "codex" } as never,
       }),
     ];
     world.logs = {
@@ -485,6 +485,26 @@ describe("ProjectJob", () => {
     await show(RUNNING);
     const failure = await screen.findByTestId("job-failure");
     expect(failure.textContent).toContain("The agent exited with status 1");
+  });
+
+  it("names a Copilot job's spent quota in its failure (#Q4648)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        status: "failed",
+        reason:
+          "the agent exited with status 1: quota_exceeded: Execution failed: CAPIError: 402",
+        input: { profile: "read", agent: "copilot" } as never,
+      }),
+    ];
+    world.logs = { [RUNNING]: { stdout: "", stderr: "", live: false } };
+    await show(RUNNING);
+    const failure = await screen.findByTestId("job-failure");
+    expect(failure.textContent).toContain(
+      "The job failed: the agent account's quota is exceeded",
+    );
+    expect(failure.textContent).toContain("quota_exceeded: Execution failed");
   });
 
   it("animates a running job, and offers Download log and Cancel, last and destructive, in its … menu (#Q4403, #Q4448)", async ({
@@ -653,6 +673,25 @@ describe("ProjectJob", () => {
     expect(said).toHaveLength(1);
     expect(said[0]?.textContent).toContain("Poke from bob");
     expect(screen.queryByText("A line Claude Code wrote itself.")).toBeNull();
+  });
+
+  it("says a poke stops a Copilot job's running tool call (#Q4648)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        pokeable: true,
+        input: { profile: "read", agent: "copilot" } as never,
+      }),
+    ];
+    world.logs = { [RUNNING]: { stdout: "", stderr: "", live: true } };
+    await show(RUNNING);
+    fireEvent.click(await screen.findByTestId("job-more"));
+    fireEvent.click(await screen.findByTestId("job-poke"));
+    const dialog = await screen.findByTestId("job-poke-dialog");
+    expect(dialog.textContent).toContain(
+      "Copilot stops the tool call it is running",
+    );
   });
 
   it("offers no Poke on a job whose agent or host reads no message (#Q4456)", async ({
