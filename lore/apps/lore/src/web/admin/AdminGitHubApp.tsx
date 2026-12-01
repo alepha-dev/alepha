@@ -1,65 +1,68 @@
+import { Badge, Button, TimeAgo } from "@alepha/ui";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  TimeAgo,
-} from "@alepha/ui";
+  SettingsDangerSection,
+  SettingsRow,
+  SettingsSection,
+} from "@alepha/ui/settings";
 import type { GitHubAppStatus } from "@lore/core/schemas";
-import { Download, ExternalLink, GitPullRequest } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 
 export interface AdminGitHubAppProps {
   app: GitHubAppStatus;
   onRemove: () => void;
+  /**
+   * The forget is running: its button shows it and takes no second click.
+   */
+  removing?: boolean;
 }
 
 /**
- * The configured App: identity, links and the webhook's reachability.
+ * The configured App as settings rows (#Q4661): identity, links and the
+ * webhook's reachability, then "Forget this App" in a danger section of its
+ * own, apart from the harmless rows above it.
  */
 const AdminGitHubApp = (props: AdminGitHubAppProps) => {
   const app = props.app;
   return (
-    <Card data-testid="admin-github-app">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <GitPullRequest className="size-4" />
-          {app.name ?? app.slug}
-          <Badge variant="tint" tone="neutral">
-            {app.source === "environment" ? "Environment" : "Stored"}
-          </Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">Slug</dt>
-          <dd>
-            {app.htmlUrl ? (
-              <a
-                href={app.htmlUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 underline"
-              >
-                {app.slug}
-                <ExternalLink className="size-3" />
-              </a>
-            ) : (
-              app.slug
-            )}
-          </dd>
-          <dt className="text-muted-foreground">App id</dt>
-          <dd>{app.appId}</dd>
-          {app.ownerLogin && (
-            <>
-              <dt className="text-muted-foreground">Owner</dt>
-              <dd>{app.ownerLogin}</dd>
-            </>
+    <div className="flex flex-col gap-6" data-testid="admin-github-app">
+      <SettingsSection
+        title={
+          <span className="flex items-center gap-2">
+            {app.name ?? app.slug}
+            <Badge variant="tint" tone="neutral">
+              {app.source === "environment" ? "Environment" : "Stored"}
+            </Badge>
+          </span>
+        }
+        description="This Lore's GitHub App. No secret is ever shown."
+      >
+        <SettingsRow label="Slug">
+          {app.htmlUrl ? (
+            <a
+              href={app.htmlUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-sm underline"
+            >
+              {app.slug}
+              <ExternalLink className="size-3" />
+            </a>
+          ) : (
+            <span className="text-sm">{app.slug}</span>
           )}
-          <dt className="text-muted-foreground">Install link</dt>
-          <dd>
-            {app.installUrl && (
+        </SettingsRow>
+        <SettingsRow label="App id">
+          <span className="text-sm">{app.appId}</span>
+        </SettingsRow>
+        {app.ownerLogin && (
+          <SettingsRow label="Owner">
+            <span className="text-sm">{app.ownerLogin}</span>
+          </SettingsRow>
+        )}
+        <SettingsRow
+          label="Install link"
+          description={
+            app.installUrl && (
               <a
                 href={app.installUrl}
                 target="_blank"
@@ -69,44 +72,49 @@ const AdminGitHubApp = (props: AdminGitHubAppProps) => {
               >
                 {app.installUrl}
               </a>
-            )}
-          </dd>
-          <dt className="text-muted-foreground">Logo</dt>
-          <dd className="flex flex-col gap-1" data-testid="admin-github-logo">
-            <span>
-              GitHub takes an App's logo in its settings, under Display
-              information: Lore cannot set it.
-            </span>
-            <span className="flex flex-wrap gap-x-4 gap-y-1">
-              {app.settingsUrl && (
-                <a
-                  href={app.settingsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 underline"
-                  data-testid="admin-github-settings"
-                >
-                  The App's settings on GitHub
-                  <ExternalLink className="size-3" />
-                </a>
-              )}
+            )
+          }
+        />
+        <SettingsRow
+          label="Logo"
+          description="GitHub takes an App's logo in its settings, under Display information: Lore cannot set it."
+        >
+          <span
+            className="flex flex-wrap gap-x-4 gap-y-1 text-sm"
+            data-testid="admin-github-logo"
+          >
+            {app.settingsUrl && (
               <a
-                href="/logo-512x512.png"
-                download="lore-logo.png"
+                href={app.settingsUrl}
+                target="_blank"
+                rel="noreferrer"
                 className="inline-flex items-center gap-1 underline"
-                data-testid="admin-github-logo-download"
+                data-testid="admin-github-settings"
               >
-                Lore's logo
-                <Download className="size-3" />
+                The App's settings
+                <ExternalLink className="size-3" />
               </a>
+            )}
+            <a
+              href="/logo-512x512.png"
+              download="lore-logo.png"
+              className="inline-flex items-center gap-1 underline"
+              data-testid="admin-github-logo-download"
+            >
+              Lore's logo
+              <Download className="size-3" />
+            </a>
+          </span>
+        </SettingsRow>
+        <SettingsRow
+          label="Webhook"
+          description={
+            <span className="break-all">
+              {app.webhookUrl ?? "PUBLIC_URL is not set"}
             </span>
-          </dd>
-          <dt className="text-muted-foreground">Webhook URL</dt>
-          <dd className="break-all">
-            {app.webhookUrl ?? "PUBLIC_URL is not set"}
-          </dd>
-          <dt className="text-muted-foreground">Webhook</dt>
-          <dd data-testid="admin-github-webhook">
+          }
+        >
+          <span data-testid="admin-github-webhook">
             {app.webhookPingAt ? (
               <Badge variant="tint" tone="success">
                 Reached <TimeAgo value={app.webhookPingAt} />
@@ -116,23 +124,29 @@ const AdminGitHubApp = (props: AdminGitHubAppProps) => {
                 Not reached yet
               </Badge>
             )}
-          </dd>
-        </dl>
-        {app.source === "stored" && (
-          <div className="mt-4">
+          </span>
+        </SettingsRow>
+      </SettingsSection>
+      {app.source === "stored" && (
+        <SettingsDangerSection>
+          <SettingsRow
+            label="Forget this App"
+            description="Connected projects stop receiving GitHub events and agent jobs lose their GitHub token. The App stays on GitHub."
+          >
             <Button
               type="button"
               variant="outlined"
               intent="danger"
+              loading={props.removing}
               onClick={props.onRemove}
               data-testid="admin-github-remove"
             >
-              Forget this App
+              Forget
             </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          </SettingsRow>
+        </SettingsDangerSection>
+      )}
+    </div>
   );
 };
 

@@ -1,17 +1,18 @@
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  TimeAgo,
-} from "@alepha/ui";
+import { Badge, TimeAgo } from "@alepha/ui";
+import { SettingsHeading } from "@alepha/ui/settings";
+import { DataTable } from "@alepha/ui/table";
 import type { AdminGitHubController } from "@lore/core/api";
+import type { GitHubDeliveryResource } from "@lore/core/schemas";
 import { useClient, useQuery } from "alepha/react";
+import { Webhook } from "lucide-react";
 
 /**
  * Admin > GitHub's last deliveries (#Q4364): event, repository, outcome and
  * attempts, never the body. Read once when the page opens.
+ *
+ * A `DataTable` since #Q4661: it scrolls inside itself, so the fiftieth
+ * delivery is reachable however short the window, which the plain table
+ * inside a growing card was not.
  */
 const AdminGitHubDeliveries = () => {
   const client = useClient<AdminGitHubController>();
@@ -22,63 +23,79 @@ const AdminGitHubDeliveries = () => {
     },
     [client],
   );
-  const items = deliveries.data?.items ?? [];
 
   return (
-    <Card data-testid="admin-github-deliveries">
-      <CardHeader>
-        <CardTitle>Deliveries</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {items.length === 0 ? (
-          <p className="text-muted-foreground text-sm">None yet</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="text-muted-foreground text-left">
-              <tr>
-                <th className="py-1 font-normal">Event</th>
-                <th className="py-1 font-normal">Repository</th>
-                <th className="py-1 font-normal">Outcome</th>
-                <th className="py-1 font-normal">Attempts</th>
-                <th className="py-1 font-normal">Received</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} className="border-t">
-                  <td className="py-1">
-                    {item.event}
-                    {item.action ? `.${item.action}` : ""}
-                  </td>
-                  <td className="py-1">{item.repository ?? ""}</td>
-                  <td className="py-1" title={item.lastError ?? undefined}>
-                    <Badge
-                      variant="tint"
-                      tone={
-                        item.status === "handled"
-                          ? "success"
-                          : item.status === "failed"
-                            ? "danger"
-                            : item.status === "pending" ||
-                                item.status === "handling"
-                              ? "warning"
-                              : "neutral"
-                      }
-                    >
-                      {item.status}
-                    </Badge>
-                  </td>
-                  <td className="py-1">{item.attempts}</td>
-                  <td className="py-1">
-                    <TimeAgo value={item.receivedAt} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </CardContent>
-    </Card>
+    <div
+      // Stacked below `lg`, the settings above take their full height: a
+      // floor keeps the table from being squeezed to nothing there, the
+      // page scrolling instead. Beside them, it fills the column.
+      className="flex min-h-[32rem] flex-1 flex-col gap-2 lg:min-h-0"
+      data-testid="admin-github-deliveries"
+    >
+      <SettingsHeading
+        title="Deliveries"
+        description="The last 50 events GitHub sent, newest first. The body is never kept."
+      />
+      <DataTable<GitHubDeliveryResource>
+        className="min-h-0 flex-1"
+        data={deliveries.data?.items ?? []}
+        loading={deliveries.data === undefined}
+        pagination={false}
+        rowKey={(item) => item.id}
+        emptyState={{
+          icon: Webhook,
+          title: "No delivery yet",
+          description:
+            "GitHub sends one for each event of a repository a project connected.",
+        }}
+        columns={{
+          event: {
+            label: "Event",
+            cell: (item) => (
+              <span className="font-mono text-xs">
+                {item.event}
+                {item.action ? `.${item.action}` : ""}
+              </span>
+            ),
+          },
+          repository: {
+            label: "Repository",
+            cell: (item) => item.repository ?? "",
+          },
+          status: {
+            label: "Outcome",
+            cell: (item) => (
+              <span title={item.lastError ?? undefined}>
+                <Badge
+                  variant="tint"
+                  tone={
+                    item.status === "handled"
+                      ? "success"
+                      : item.status === "failed"
+                        ? "danger"
+                        : item.status === "pending" ||
+                            item.status === "handling"
+                          ? "warning"
+                          : "neutral"
+                  }
+                >
+                  {item.status}
+                </Badge>
+              </span>
+            ),
+          },
+          attempts: {
+            label: "Attempts",
+            align: "right",
+            cell: (item) => item.attempts,
+          },
+          receivedAt: {
+            label: "Received",
+            cell: (item) => <TimeAgo value={item.receivedAt} />,
+          },
+        }}
+      />
+    </div>
   );
 };
 

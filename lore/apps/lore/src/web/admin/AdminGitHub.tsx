@@ -1,11 +1,11 @@
-import { Button, Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
+import { Button } from "@alepha/ui";
 import { AdminPage, useConfirmedAction } from "@alepha/ui/admin";
 import { Control } from "@alepha/ui/form";
+import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import type { AdminGitHubController } from "@lore/core/api";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useRouterState } from "alepha/react/router";
-import { GitPullRequest } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import AdminGitHubApp from "./AdminGitHubApp.tsx";
@@ -118,66 +118,105 @@ const AdminGitHub = () => {
   const busy = create.loading || complete.loading;
 
   return (
-    <AdminPage>
-      <div className="flex max-w-3xl flex-col gap-4" data-testid="admin-github">
+    // Two columns on a desktop (#Q4661): the App's settings on the left,
+    // its deliveries filling the rest and scrolling inside their table.
+    // Stacked below `lg`, where the page scrolls as a whole.
+    <AdminPage className="overflow-y-auto p-4 lg:flex-row lg:gap-6 lg:overflow-hidden">
+      <div
+        // Beside the deliveries a fixed column; alone, the setup form takes
+        // a reading width rather than a strip.
+        className={
+          app?.configured
+            ? "flex flex-col gap-6 lg:w-[30rem] lg:shrink-0 lg:overflow-y-auto"
+            : "flex w-full max-w-3xl flex-col gap-6"
+        }
+        data-testid="admin-github"
+      >
         {app?.configured ? (
-          <>
-            <AdminGitHubApp app={app} onRemove={() => remove.run()} />
-            <AdminGitHubDeliveries />
-          </>
+          <AdminGitHubApp
+            app={app}
+            onRemove={() => remove.run()}
+            removing={remove.loading}
+          />
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <GitPullRequest className="size-4" />
-                GitHub App
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {app?.missing && app.missing.length > 0 && (
-                <p className="text-sm" data-testid="admin-github-missing">
-                  Missing: {app.missing.join(", ")}
-                </p>
-              )}
-              {!app?.webhookUrl && app && (
-                <p className="text-sm" data-testid="admin-github-no-url">
-                  PUBLIC_URL is not set
-                </p>
-              )}
+          <SettingsSection
+            title="GitHub App"
+            description="Create this Lore's GitHub App: GitHub asks you to confirm it, then sends you back here."
+          >
+            {app?.missing && app.missing.length > 0 && (
+              <SettingsRow
+                label="Missing environment variables"
+                description={
+                  <span data-testid="admin-github-missing">
+                    {app.missing.join(", ")}
+                  </span>
+                }
+              />
+            )}
+            {!app?.webhookUrl && app && (
+              <SettingsRow
+                label="Webhook URL"
+                description={
+                  <span data-testid="admin-github-no-url">
+                    PUBLIC_URL is not set
+                  </span>
+                }
+              />
+            )}
+            <SettingsRow label="App name">
               <Control
                 input={form.input.name}
-                label="App name"
                 disabled={busy}
-                inputProps={{ "data-testid": "admin-github-name" }}
+                label=""
+                inputProps={{
+                  "aria-label": "App name",
+                  "data-testid": "admin-github-name",
+                }}
               />
+            </SettingsRow>
+            <SettingsRow
+              label="Organization"
+              description="Who owns the App on GitHub: who can open its settings, rotate its keys or delete it. Empty for your own account. It does not limit which repositories projects connect."
+            >
               <Control
                 input={form.input.organization}
-                label="Organization"
-                description="Who owns the App on GitHub: who can open its settings, rotate its keys or delete it. Empty for your own account. It does not limit which repositories projects connect."
                 disabled={busy}
-                inputProps={{ "data-testid": "admin-github-organization" }}
+                label=""
+                inputProps={{
+                  "aria-label": "Organization",
+                  "data-testid": "admin-github-organization",
+                }}
               />
+            </SettingsRow>
+            <SettingsRow
+              label="Anyone can install it"
+              description="Off, GitHub lets only the owner above install the App, so projects connect only the owner's repositories. On, the App has a public page on GitHub showing its name and this Lore's address."
+            >
               <Control
                 input={form.input.public}
-                label="Anyone can install it"
-                description="Off, GitHub lets only the owner above install the App, so projects connect only the owner's repositories. On, the App has a public page on GitHub showing its name and this Lore's address."
                 disabled={busy}
-                inputProps={{ "data-testid": "admin-github-public" }}
+                label=""
+                inputProps={{
+                  "aria-label": "Anyone can install it",
+                  "data-testid": "admin-github-public",
+                }}
               />
-              <div>
-                <Button
-                  type="button"
-                  disabled={busy || !app?.webhookUrl}
-                  onClick={() => create.run()}
-                  data-testid="admin-github-create"
-                >
-                  Create the GitHub App
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+            </SettingsRow>
+            <SettingsRow label="Create the App on GitHub">
+              <Button
+                type="button"
+                loading={busy}
+                disabled={!app?.webhookUrl}
+                onClick={() => create.run()}
+                data-testid="admin-github-create"
+              >
+                Create the GitHub App
+              </Button>
+            </SettingsRow>
+          </SettingsSection>
         )}
       </div>
+      {app?.configured && <AdminGitHubDeliveries />}
     </AdminPage>
   );
 };
