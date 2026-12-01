@@ -11,15 +11,16 @@
   },
   "devDependencies": {
     "@alepha/lore": "workspace:*",
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@lore/plan": "workspace:*",
     "@lore/ship": "workspace:*",
     "@playwright/test": "^1.65.1",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "@types/ws": "^8.18.2",
     "alepha": "workspace:*",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1",
-    "ws": "^8.23.0"
+    "playwright-core": "^1.65.1",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.1"
   }
 }
