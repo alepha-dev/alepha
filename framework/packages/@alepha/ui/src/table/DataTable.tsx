@@ -868,9 +868,11 @@ export const DataTable = <
             isEmptyState && "h-full",
             compact && "text-xs [&_th]:text-xs",
             // `denseHeader`: a 40 px band of uppercase labels, and a line
-            // under every row.
+            // under every row. A sortable column's label is a button, which
+            // the base styles reset to no text transform: it takes the
+            // band's case and tracking too.
             props.denseHeader &&
-              "[&_tbody_tr]:border-b [&_th]:h-10 [&_th]:text-[11.5px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:uppercase",
+              "[&_tbody_tr]:border-b [&_th]:h-10 [&_th]:text-[11.5px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:uppercase [&_th_button]:tracking-wide [&_th_button]:uppercase",
           )}
           data-dense-header={props.denseHeader || undefined}
         >
