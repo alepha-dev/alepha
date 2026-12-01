@@ -187,9 +187,19 @@ describe("PromptJobsButton", () => {
     expect(within(popover).queryAllByTestId("jobs-header-row")).toHaveLength(0);
     // A line between the header and the link, not two borders against
     // each other (#Q4570).
-    expect(within(popover).getByTestId("jobs-header-empty").textContent).toBe(
+    const empty = within(popover).getByTestId("jobs-header-empty");
+    expect(empty.textContent).toBe(
       "No agent job running, and none ended in the last 15 minutes.",
     );
+    // Drawn like the dashboard's empty Running jobs tile: the Coffee icon
+    // above the line (#Q4660).
+    const icon = within(empty).getByTestId("jobs-header-empty-icon");
+    expect(icon.getAttribute("class")).toContain("lucide-coffee");
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+    expect(icon.getAttribute("class")).toContain(
+      "text-muted-foreground/60 size-5",
+    );
+    expect(empty.firstElementChild).toBe(icon);
   });
 
   it("counts a queued and a running job, rings while one runs, and lists them with the one that just ended", async ({
