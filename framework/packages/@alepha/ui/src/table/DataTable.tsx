@@ -21,6 +21,7 @@ import { DataTableFooter, PAGE_SIZES } from "./DataTableFooter.tsx";
 import { DataTableHeaderFilter } from "./DataTableHeaderFilter.tsx";
 import { DataTableHeaderPopup } from "./DataTableHeaderPopup.tsx";
 import { DataTableHeaderRow } from "./DataTableHeaderRow.tsx";
+import { DataTableKeyHints } from "./DataTableKeyHints.tsx";
 import {
   persistedColumns,
   persistedOrder,
@@ -29,6 +30,8 @@ import {
 } from "./dataTablePersistence.ts";
 import { DataTablePresetRail } from "./DataTablePresetRail.tsx";
 import { isEmptyFilterValue } from "./dataTablePresets.ts";
+import { fitColumnsToWidth } from "./dataTablePriority.ts";
+import { DataTableSortMenuButton } from "./DataTableSortMenuButton.tsx";
 import { DATA_TABLE_SQUARE_RIGHT } from "./dataTableSquareRight.ts";
 import { DataTableSummaryPanel } from "./DataTableSummaryPanel.tsx";
 import { DataTableToolbar } from "./DataTableToolbar.tsx";
@@ -47,9 +50,11 @@ import { useDataTableColumns } from "./useDataTableColumns.ts";
 import { useDataTableData } from "./useDataTableData.ts";
 import { useDataTableFilterForm } from "./useDataTableFilterForm.ts";
 import { useDataTableFilterVisibility } from "./useDataTableFilterVisibility.ts";
+import { useDataTableKeyboard } from "./useDataTableKeyboard.ts";
 import { useDataTableRefresh } from "./useDataTableRefresh.ts";
 import { useDataTableSummary } from "./useDataTableSummary.ts";
 import { useDataTableWake } from "./useDataTableWake.ts";
+import { useElementWidth } from "./useElementWidth.ts";
 import { useOptimisticRows } from "./useOptimisticRows.ts";
 import { useTableSelection } from "./useTableSelection.ts";
 
@@ -235,6 +240,7 @@ export const DataTable = <
     setIsRefreshing,
     toggleSort,
     setSortTo,
+    applySort,
   } = useDataTableData({
     props: untyped,
     size,
@@ -373,6 +379,13 @@ export const DataTable = <
   // Back on the tab: a background reload, unless the rows are fresh or the
   // reader is mid-selection or mid-edit (#Q4069).
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // The root as state too, for the width `ColumnDef.priority` reads: the
+  // table mounts under `ClientOnly`, after this hook's first effect.
+  const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
+  const setRoot = useCallback((element: HTMLDivElement | null) => {
+    rootRef.current = element;
+    setRootElement(element);
+  }, []);
   useDataTableWake({
     enabled: props.refreshOnFocus === true && !isStatic,
     loadedRequestId,
@@ -470,9 +483,29 @@ export const DataTable = <
   const cols = orderedKeys.map((key) => [key, props.columns[key]!]) as Array<
     [string, ColumnDef<T>]
   >;
-  const visibleCols = cols.filter(([key]) => visibleColumns.has(key));
+  // The reader's columns, less those whose `priority` the table's width
+  // sheds: the picker's state is left as it is.
+  const hasPriorities = Object.values(props.columns).some(
+    (def) => def.priority !== undefined,
+  );
+  const tableWidth = useElementWidth(rootElement, hasPriorities);
+  const visibleCols = fitColumnsToWidth(
+    cols.filter(([key]) => visibleColumns.has(key)),
+    tableWidth,
+    props.priorityWidths,
+  );
   const hasCheckbox = Boolean(props.bulkActions?.length);
   const hasRowActions = Boolean(props.rowActions);
+
+  const keyboard = useDataTableKeyboard<T>({
+    keyboard: props.keyboard,
+    root: rootRef,
+    data,
+    rowKeys,
+    onRowClick: props.onRowClick,
+    canSelect: hasCheckbox,
+    toggleRow,
+  });
 
   const rowCtx: RowActionContext<T> = useMemo(
     () => ({ refresh, reload, clearSelection, optimistic: overlay.optimistic }),
@@ -551,6 +584,7 @@ export const DataTable = <
     (Boolean(props.filters) ||
       Boolean(props.leading) ||
       Boolean(props.toolbar) ||
+      Boolean(props.sortMenu?.items.length) ||
       Boolean(props.actions?.length) ||
       hasHelp ||
       !props.hideColumnPicker ||
@@ -689,7 +723,7 @@ export const DataTable = <
 
   const table = (
     <div
-      ref={rootRef}
+      ref={setRoot}
       className={cn(
         "flex flex-col gap-2",
         // Beside the rail the table and the rail are one panel: every band
@@ -741,6 +775,15 @@ export const DataTable = <
           canResetFilters={canResetFilters}
           leading={props.leading}
           toolbar={props.toolbar}
+          sortControl={
+            props.sortMenu?.items.length ? (
+              <DataTableSortMenuButton
+                menu={props.sortMenu}
+                sort={sort}
+                onSort={applySort}
+              />
+            ) : undefined
+          }
           actions={props.actions}
           help={hasHelp ? props.help : undefined}
           isMobile={isMobile}
@@ -824,7 +867,12 @@ export const DataTable = <
           className={cn(
             isEmptyState && "h-full",
             compact && "text-xs [&_th]:text-xs",
+            // `denseHeader`: a 40 px band of uppercase labels, and a line
+            // under every row.
+            props.denseHeader &&
+              "[&_tbody_tr]:border-b [&_th]:h-10 [&_th]:text-[11.5px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:uppercase",
           )}
+          data-dense-header={props.denseHeader || undefined}
         >
           {/* `bg-muted`, fully opaque, NOT the base header's `bg-muted/50`:
                 this header is sticky, so anything translucent lets the rows
@@ -893,6 +941,8 @@ export const DataTable = <
             rowActionsDisplay={props.rowActionsDisplay}
             striped={props.striped}
             onRowClick={props.onRowClick}
+            focusedKey={keyboard.focusedKey}
+            onRowFocus={keyboard.enabled ? keyboard.focusRow : undefined}
             isRowActive={props.isRowActive}
             onRowHover={props.onRowHover}
             empty={props.empty}
@@ -914,6 +964,12 @@ export const DataTable = <
 
       {compactPager && <DataTableCompactPager meta={meta} setPage={setPage} />}
 
+      {/* The key hints sit in the footer; a table without one lists them
+            under the rows. Not on a phone, which has no keys. */}
+      {keyboard.hints && !showFooter && !isMobile && (
+        <DataTableKeyHints hints={keyboard.hints} className="px-1" />
+      )}
+
       {showFooter && (
         <DataTableFooter
           pageSizes={props.pageSizes}
@@ -921,6 +977,11 @@ export const DataTable = <
           meta={meta}
           isMobile={isMobile}
           setPage={setPage}
+          hints={
+            keyboard.hints && !isMobile ? (
+              <DataTableKeyHints hints={keyboard.hints} />
+            ) : undefined
+          }
           className={cn(squareRight?.bottom, flatBottom, props.chromeClassName)}
         />
       )}

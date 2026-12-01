@@ -1,7 +1,7 @@
 import type { Page, ZObject, ZodNumber } from "alepha";
 import type { FormModel } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import {
   Pagination,
@@ -31,6 +31,10 @@ export interface DataTableFooterProps {
   meta: Page<unknown>["page"] | null;
   isMobile: boolean;
   setPage: Dispatch<SetStateAction<number>>;
+  /**
+   * The keyboard row focus's key hints, after the count.
+   */
+  hints?: ReactNode;
   /**
    * The table's `chromeClassName`, merged after the bar's own classes.
    */
@@ -137,6 +141,7 @@ export const DataTableFooter = (props: DataTableFooterProps) => {
               }`
             : "-"}
         </p>
+        {props.hints}
       </div>
       {meta && meta.totalPages && meta.totalPages > 1 ? (
         <Pagination

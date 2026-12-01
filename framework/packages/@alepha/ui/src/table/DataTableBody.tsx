@@ -6,6 +6,8 @@ import { Checkbox } from "../core/Checkbox.tsx";
 import { TableBody, TableCell, TableRow } from "../core/Table.tsx";
 import { cn } from "../core/utils.ts";
 import { DataTableGroupRow } from "./DataTableGroupRow.tsx";
+import { splitPrimaryRowActions } from "./DataTableRowActionPrimary.tsx";
+import { DataTableRowActionPrimary } from "./DataTableRowActionPrimary.tsx";
 import { DataTableRowActionsInline } from "./DataTableRowActionsInline.tsx";
 import { DataTableRowActionsMenu } from "./DataTableRowActionsMenu.tsx";
 import { DataTableSkeletonRows } from "./DataTableSkeletonRows.tsx";
@@ -73,6 +75,16 @@ export interface DataTableBodyProps<T> {
    */
   striped?: boolean;
   onRowClick?: (item: T) => void;
+  /**
+   * The key of the row the keyboard focus is on (the table's `keyboard`),
+   * drawn marked.
+   */
+  focusedKey?: string;
+  /**
+   * Called with a row's key when it is clicked, so a click moves the
+   * keyboard focus there. Absent while `keyboard` is off.
+   */
+  onRowFocus?: (key: string) => void;
   /**
    * The table's `isRowActive`.
    */
@@ -168,11 +180,36 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
               }),
         ));
 
+  // The three-dots menu, after the `primary` actions drawn as labelled
+  // buttons, which leave the menu.
+  const renderMenuActions = (item: T) => {
+    const { primary, rest } = splitPrimaryRowActions(props.rowActions!(item));
+    if (primary.length === 0) {
+      return (
+        <DataTableRowActionsMenu actions={rest} item={item} ctx={rowCtx} />
+      );
+    }
+    return (
+      <div className="flex items-center justify-end gap-1">
+        {primary.map((action) => (
+          <DataTableRowActionPrimary
+            key={action.label}
+            action={action}
+            item={item}
+            ctx={rowCtx}
+          />
+        ))}
+        <DataTableRowActionsMenu actions={rest} item={item} ctx={rowCtx} />
+      </div>
+    );
+  };
+
   const renderRow = (item: T, rowIndex: number) => {
     const key = rowKeys[rowIndex];
     const isSelected = selection.has(key);
     const isLeaving = leaving.has(key);
     const isActive = props.isRowActive?.(item) ?? false;
+    const isFocused = props.focusedKey === key;
     return (
       <TableRow
         key={key}
@@ -181,8 +218,12 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
         aria-hidden={isLeaving || undefined}
         aria-current={isActive || undefined}
         data-active={isActive || undefined}
+        data-focused={isFocused || undefined}
         inert={isLeaving || undefined}
-        onClick={() => props.onRowClick?.(item)}
+        onClick={() => {
+          props.onRowFocus?.(key);
+          props.onRowClick?.(item);
+        }}
         // Per row, both halves. Moving from one row to the next fires
         // the old row's `mouseleave` BEFORE the new row's `mouseenter`,
         // so the clear can never wipe the value the enter just set.
@@ -197,6 +238,11 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
           props.striped && "even:bg-muted/40",
           isSelected && "bg-hover-weak",
           isActive && "bg-hover hover:bg-hover",
+          // The keyboard focus: a tint and a bar on the start edge. The bar
+          // is on the first cell, since WebKit paints no `box-shadow` on a
+          // table row.
+          isFocused &&
+            "bg-hover-weak [&>td:first-child]:shadow-[inset_2px_0_0_0_var(--primary)]",
         )}
       >
         {hasCheckbox && (
@@ -238,11 +284,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
                 ctx={rowCtx}
               />
             ) : (
-              <DataTableRowActionsMenu
-                actions={props.rowActions!(item)}
-                item={item}
-                ctx={rowCtx}
-              />
+              renderMenuActions(item)
             )}
           </TableCell>
         )}

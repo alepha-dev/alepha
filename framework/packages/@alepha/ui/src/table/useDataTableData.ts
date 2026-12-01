@@ -348,5 +348,6 @@ export const useDataTableData = <T>(options: UseDataTableDataOptions<T>) => {
     setIsRefreshing,
     toggleSort,
     setSortTo,
+    applySort,
   };
 };
