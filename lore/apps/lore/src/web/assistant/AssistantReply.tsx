@@ -36,8 +36,10 @@ const AssistantReply = (props: AssistantReplyProps) => (
 );
 
 /**
- * The reply as `LoreViewer` reads it: a bare `#Q12` becomes `[[#Q12]]`,
- * outside what must stay as written.
+ * The reply as `LoreViewer` reads it: a bare `#Q12` becomes `[[#Q12]]`, and
+ * a single line break stays one, outside what must stay as written. A reply
+ * is a chat message, not a document: a list written one item per line read
+ * as one run-on paragraph (#Q4686), where a Lore Chat room kept its lines.
  *
  * Held out on top of what `expandCommentReferences` already keeps (an
  * existing `[[…]]`, a link's target): a whole markdown link, whose label
@@ -54,7 +56,10 @@ AssistantReply.markdown = (content: string, projectSlug: string): string =>
     .map((part, index) =>
       index % 2 === 1
         ? part
-        : expandCommentReferences(part, { projectSlug, members: [] }),
+        : expandCommentReferences(part, {
+            projectSlug,
+            members: [],
+          }).replace(/(?<!\n)\n(?!\n)/g, "  \n"),
     )
     .join("");
 

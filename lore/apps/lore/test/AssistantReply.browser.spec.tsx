@@ -125,4 +125,20 @@ describe("AssistantReply", () => {
     await mount("Type `#Q12` to link a quest.");
     expect(screen.queryByRole("link")).toBeNull();
   });
+
+  // #Q4686: a list the model wrote as "reference and title, one per line",
+  // as its prompt asked before. The reference already reads as the title.
+  it("shows a title written after its reference once, one item per line", async ({
+    expect,
+  }) => {
+    const view = await mount(
+      "**To do**\n#Q12 Fix the cart\n[[#E3]]: Checkout v2\n- [[#F42]] Pricing rules",
+    );
+    const text = view.container.textContent ?? "";
+    for (const title of ["Fix the cart", "Checkout v2", "Pricing rules"]) {
+      expect(text.split(title)).toHaveLength(2);
+    }
+    expect(view.container.querySelectorAll("br")).toHaveLength(2);
+    expect(view.container.querySelectorAll("li")).toHaveLength(1);
+  });
 });
