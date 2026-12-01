@@ -84,7 +84,12 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
     return (
       <div
         data-testid="ai-chat-user"
-        className="bg-muted ms-10 max-w-[calc(100%-2.5rem)] min-w-0 self-end rounded-2xl rounded-ee-md px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap"
+        // ⚠️ Lifted in dark (#Q4663): `muted` is L 0.27 there, and the float
+        // card, itself lifted to stand off the page (#Q4593), is about 0.25,
+        // so the bubble melted into it. A tenth lighter, it reads as a
+        // bubble on the float, the docked panel and full screen alike;
+        // light mode keeps `bg-muted`.
+        className="bg-muted ms-10 max-w-[calc(100%-2.5rem)] min-w-0 self-end rounded-2xl rounded-ee-md px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap dark:bg-[color-mix(in_oklch,var(--muted),white_12%)]"
       >
         {item.content}
       </div>
