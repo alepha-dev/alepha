@@ -127,6 +127,10 @@ func jobChecks(root string) []check {
 	for _, t := range tools {
 		if t.Name == "copilot" && t.Found {
 			checks = append(checks, copilotMCPCheck(copilotHostMCPServers(r.copilotHome(u.HomeDir))))
+			if cfg.CopilotHost != "" {
+				// The GitHub its jobs sign in to (#Q4653).
+				checks = append(checks, check{Name: "copilot host", OK: true, Detail: cfg.CopilotHost})
+			}
 		}
 	}
 	for _, c := range checks {

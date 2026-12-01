@@ -226,8 +226,16 @@ account runs Copilot; chat agents need Claude for now". A Copilot job's
 **Run again** starts a new conversation in the same workspace.
 
 **GitHub Enterprise Cloud with data residency** (an address under `ghe.com`):
-Copilot reads its host from `GH_HOST` in the agent's environment, which a job
-does not take from the machine. Such a tenant is not supported yet.
+the Agent host names your tenant, since a host serves one company. On the
+host, as the user Bay runs as:
+
+```bash
+bay config jobs --copilot-host acme.ghe.com
+```
+
+Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only; a job never takes
+`GH_HOST` from the machine. The account's token is then one made on your
+tenant. `bay config jobs --copilot-host-reset` goes back to github.com.
 
 Add one in **Settings ▸ General ▸ Agent accounts**, with **Add an account**,
 or from a terminal, which reads the secret without printing it:

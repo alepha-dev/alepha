@@ -178,7 +178,7 @@ func main() {
 		case len(os.Args) > 2 && os.Args[2] == "jobs":
 			err = cmdConfigJobs(os.Args[3:])
 		default:
-			err = errors.New("usage: bay config (s3|s3:apps|s3:backups) --endpoint … --bucket … | bay config backup " + policyFlagsUsage + " | bay config registry-mirror (HOST|--clear) | bay config jobs (--user NAME|--clear)")
+			err = errors.New("usage: bay config (s3|s3:apps|s3:backups) --endpoint … --bucket … | bay config backup " + policyFlagsUsage + " | bay config registry-mirror (HOST|--clear) | bay config jobs (--user NAME|--clear|--copilot-host HOST)")
 		}
 	case "storage":
 		if len(os.Args) > 2 && os.Args[2] == "migrate" {

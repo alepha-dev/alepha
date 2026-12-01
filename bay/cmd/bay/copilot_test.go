@@ -217,6 +217,75 @@ func TestCopilotJob(t *testing.T) {
 		}
 	})
 
+	t.Run("the host's --copilot-host reaches a copilot run as COPILOT_GH_HOST, and the machine's GH_HOST still does not", func(t *testing.T) {
+		t.Setenv("GH_HOST", "host-gh-host")
+		t.Setenv("COPILOT_GH_HOST", "host-copilot-gh-host")
+		w := newCopilotWorld(t)
+		if err := cmdConfigJobs([]string{"--root", w.f.root, "--copilot-host", "Acme.GHE.com"}); err != nil {
+			t.Fatal(err)
+		}
+		if cfg, _ := loadJobsConfig(w.f.root); cfg.CopilotHost != "acme.ghe.com" || cfg.User == "" {
+			t.Fatalf("config = %+v", cfg)
+		}
+		dir := stubCopilot(t, w, "reply")
+		if last := w.run("job-ghe", copilotSpec(w, nil)).last(); last.Status != "done" {
+			t.Fatalf("ack = %+v", last)
+		}
+		raw, _ := os.ReadFile(filepath.Join(dir, "env"))
+		var hosts []string
+		for _, e := range strings.Split(string(raw), "\n") {
+			if name, _, _ := strings.Cut(e, "="); strings.HasSuffix(name, "GH_HOST") {
+				hosts = append(hosts, e)
+			}
+		}
+		if !slices.Equal(hosts, []string{"COPILOT_GH_HOST=acme.ghe.com"}) {
+			t.Fatalf("the run's GitHub hosts = %q", hosts)
+		}
+
+		// A Claude job on the same host never gets it.
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nenv > \""+w.bin+"/claude.env\"\n")
+		if last := w.run("job-claude", w.agentSpec(nil)).last(); last.Status != "done" {
+			t.Fatalf("claude ack = %+v", last)
+		}
+		claudeEnv, err := os.ReadFile(filepath.Join(w.bin, "claude.env"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(claudeEnv), "GH_HOST") {
+			t.Fatalf("a GitHub host reached a claude run: %s", claudeEnv)
+		}
+
+		// Reset, the next copilot run has none.
+		if err := cmdConfigJobs([]string{"--root", w.f.root, "--copilot-host-reset"}); err != nil {
+			t.Fatal(err)
+		}
+		if last := w.run("job-ghe-reset", copilotSpec(w, nil)).last(); last.Status != "done" {
+			t.Fatalf("ack = %+v", last)
+		}
+		raw, _ = os.ReadFile(filepath.Join(dir, "env"))
+		if strings.Contains(string(raw), "GH_HOST") {
+			t.Fatal("COPILOT_GH_HOST outlived its reset")
+		}
+	})
+
+	t.Run("--copilot-host takes a bare hostname and refuses anything else", func(t *testing.T) {
+		w := newCopilotWorld(t)
+		for _, raw := range []string{"https://acme.ghe.com", "acme.ghe.com:443", "acme.ghe.com/api", "localhost", "",
+			"-acme.ghe.com", "acme..ghe.com", "acme ghe.com", "acme.ghe.com\nGH_TOKEN=x", strings.Repeat("a", 64) + ".ghe.com"} {
+			if err := cmdConfigJobs([]string{"--root", w.f.root, "--copilot-host", raw}); err == nil {
+				t.Errorf("--copilot-host %q was accepted", raw)
+			}
+		}
+		if cfg, _ := loadJobsConfig(w.f.root); cfg.CopilotHost != "" {
+			t.Fatalf("a refused host was saved: %+v", cfg)
+		}
+		for raw, want := range map[string]string{"acme.ghe.com": "acme.ghe.com", " Acme.GHE.com. ": "acme.ghe.com", "github.example-corp.com": "github.example-corp.com"} {
+			if got, err := cleanCopilotHost(raw); err != nil || got != want {
+				t.Errorf("cleanCopilotHost(%q) = %q, %v", raw, got, err)
+			}
+		}
+	})
+
 	t.Run("a poke is one more prompt: it cancels the running turn and the job ends on the poke's reply", func(t *testing.T) {
 		w := newCopilotWorld(t)
 		dir := stubCopilot(t, w, "poke")
