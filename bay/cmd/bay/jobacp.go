@@ -1,0 +1,555 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/alepha-dev/bay/internal/connector"
+)
+
+/*
+An agent driven over the Agent Client Protocol (#Q4647): JSON-RPC 2.0, one
+message per line, on the agent's stdin and stdout. GitHub Copilot CLI runs
+this way (`copilot --acp`), which #Q4645 chose over `copilot -p`: its MCP
+config does not expand `${LORE_JOB_KEY}`, so `-p` could only take the job key
+on its command line, while ACP takes Lore's server, its key in a header, in
+`session/new`.
+
+Bay is the client:
+
+ 1. `initialize`, declaring no client capability (no `fs`, no `terminal`):
+    the agent works in its directory with its own tools;
+ 2. `session/new` with the job's directory and Lore's MCP server, the key in
+    its `Authorization` header, so the key is on no command line, in no file
+    and in no environment;
+ 3. `session/prompt` with the prompt.
+
+A `job-message` (a poke, #Q4456) is one more `session/prompt` on the same
+session. Copilot cancels the running turn for it (the first prompt answers
+`stopReason: cancelled`, the running tool call is dropped) and works on with
+the whole conversation: a poke interrupts the running tool call, where
+Claude's waits for it to end.
+
+The agent's own requests are answered at once, nobody waiting on a person: a
+`session/request_permission` with its allow option, anything else with a
+JSON-RPC error (the client declared no capability for it).
+
+The run ends when every prompt sent has its response and none is waiting to
+be sent: Bay closes the agent's stdin, and the agent exits. The log is the
+JSON-RPC stream as it passed, both ways, the key never in it: Bay's own lines
+are logged as sent, `session/new`'s header values replaced.
+*/
+type acpClient struct {
+	mu sync.Mutex
+	// out is the queue of lines the writer sends to the agent's stdin, in
+	// order; closed once, which closes the stdin.
+	out    chan []byte
+	closed bool
+	// log is where every line, both ways, is written: the job's stdout,
+	// Bay's own lines between two of the agent's.
+	log *lineMerger
+	// lines splits the agent's stdout for the protocol; only the copy
+	// goroutine writes it.
+	lines lineSplitter
+
+	cwd    string
+	prompt string
+	mcpURL string
+	key    string
+
+	nextID int
+	// calls is the method of each request Bay sent and that has no response
+	// yet.
+	calls map[int]string
+	// sessionID is set once `session/new` answered; prompts sent before are
+	// queued.
+	sessionID string
+	queued    []string
+	// prompts is how many `session/prompt` have no response yet.
+	prompts int
+	// failed is a protocol step that failed (initialize, session/new): the
+	// run ends on it.
+	failed string
+}
+
+// acpQueue is how many lines Bay may queue for the agent: a handful of
+// replies and pokes, never this many.
+const acpQueue = 256
+
+func newACPClient(log *lineMerger, cwd, prompt, mcpURL, key string) *acpClient {
+	return &acpClient{out: make(chan []byte, acpQueue), log: log, cwd: cwd, prompt: prompt,
+		mcpURL: mcpURL, key: key, calls: map[int]string{}}
+}
+
+/*
+start hands the client the agent's stdin and sends `initialize`. The writer
+runs on its own goroutine, so a reply or a poke never waits on an agent that
+is not reading while the reader holds the lock.
+*/
+func (c *acpClient) start(w io.WriteCloser) {
+	go func() {
+		for line := range c.out {
+			if _, err := w.Write(line); err != nil {
+				break
+			}
+		}
+		_ = w.Close()
+		// What was queued past a failed write is dropped.
+		for range c.out {
+		}
+	}()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.call("initialize", map[string]any{
+		"protocolVersion":    1,
+		"clientCapabilities": map[string]any{},
+		"clientInfo":         map[string]any{"name": "bay", "version": version},
+	})
+}
+
+// call sends a request and remembers its method. Called with mu held.
+func (c *acpClient) call(method string, params any) {
+	c.nextID++
+	c.calls[c.nextID] = method
+	c.send(map[string]any{"jsonrpc": "2.0", "id": c.nextID, "method": method, "params": params}, nil)
+}
+
+// send queues one message for the agent and logs it, `logged` in its place
+// when the message itself holds the key. Called with mu held.
+func (c *acpClient) send(msg any, logged any) {
+	if c.closed {
+		return
+	}
+	raw := acpLine(msg)
+	c.out <- raw
+	if logged != nil {
+		raw = acpLine(logged)
+	}
+	c.log.own(raw)
+}
+
+// acpLine is one JSON-RPC message as a line, its text left as written: a
+// prompt's `<` and `&` read as such in the log.
+func acpLine(msg any) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(msg)
+	return b.Bytes()
+}
+
+// close ends the agent's input, once.
+func (c *acpClient) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closeLocked()
+}
+
+func (c *acpClient) closeLocked() {
+	if !c.closed {
+		c.closed = true
+		close(c.out)
+	}
+}
+
+// poke sends a member's message as one more prompt (#Q4456), or queues it
+// until the session exists.
+func (c *acpClient) poke(text string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return errJobInputClosed
+	}
+	if c.sessionID == "" {
+		c.queued = append(c.queued, text)
+		return nil
+	}
+	c.sendPrompt(text)
+	return nil
+}
+
+// sendPrompt sends one `session/prompt`. Called with mu held.
+func (c *acpClient) sendPrompt(text string) {
+	c.prompts++
+	c.call("session/prompt", map[string]any{
+		"sessionId": c.sessionID,
+		"prompt":    []map[string]string{{"type": "text", "text": text}},
+	})
+}
+
+// newSession sends `session/new`, the key in Lore's header, and logs it with
+// the header's value left out. Called with mu held.
+func (c *acpClient) newSession() {
+	server := func(auth string) []map[string]any {
+		if c.mcpURL == "" {
+			return []map[string]any{}
+		}
+		return []map[string]any{{
+			"type": "http", "name": mcpServerName, "url": c.mcpURL,
+			"headers": []map[string]string{{"name": "Authorization", "value": auth}},
+		}}
+	}
+	c.nextID++
+	c.calls[c.nextID] = "session/new"
+	msg := func(auth string) map[string]any {
+		return map[string]any{"jsonrpc": "2.0", "id": c.nextID, "method": "session/new",
+			"params": map[string]any{"cwd": c.cwd, "mcpServers": server(auth)}}
+	}
+	c.send(msg("Bearer "+c.key), msg("Bearer <redacted>"))
+}
+
+// acpMessage is any JSON-RPC message the agent writes.
+type acpMessage struct {
+	ID     *json.RawMessage `json:"id"`
+	Method string           `json:"method"`
+	Params json.RawMessage  `json:"params"`
+	Result json.RawMessage  `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+/*
+Write reads the agent's stdout lines, untouched (the log and the result
+reader have their own copy), and moves the protocol on: the responses to
+Bay's requests, and the agent's requests to Bay. Lines past maxResultLine are
+skipped: no response Bay waits for is that long.
+*/
+func (c *acpClient) Write(p []byte) (int, error) {
+	c.lines.write(p, c.line)
+	return len(p), nil
+}
+
+func (c *acpClient) line(raw []byte) {
+	var m acpMessage
+	if json.Unmarshal(raw, &m) != nil || m.ID == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if m.Method != "" {
+		c.answer(*m.ID, m.Method, m.Params)
+		return
+	}
+	var id int
+	if json.Unmarshal(*m.ID, &id) != nil {
+		return
+	}
+	method, ok := c.calls[id]
+	if !ok {
+		return
+	}
+	delete(c.calls, id)
+	switch method {
+	case "initialize":
+		if m.Error != nil {
+			c.fail("the agent refused initialize: " + m.Error.Message)
+			return
+		}
+		c.newSession()
+	case "session/new":
+		var res struct {
+			SessionID string `json:"sessionId"`
+		}
+		if m.Error != nil || json.Unmarshal(m.Result, &res) != nil || res.SessionID == "" {
+			why := "no session id"
+			if m.Error != nil {
+				why = m.Error.Message
+			}
+			c.fail("the agent refused session/new: " + why)
+			return
+		}
+		c.sessionID = res.SessionID
+		c.sendPrompt(c.prompt)
+		for _, text := range c.queued {
+			c.sendPrompt(text)
+		}
+		c.queued = nil
+	case "session/prompt":
+		c.prompts--
+		if c.prompts <= 0 {
+			// Every prompt answered and none waiting: the run is over.
+			c.closeLocked()
+		}
+	}
+}
+
+// answer replies to the agent's own request: permission granted, anything
+// else refused. Called with mu held.
+func (c *acpClient) answer(id json.RawMessage, method string, params json.RawMessage) {
+	if method == "session/request_permission" {
+		var req struct {
+			Options []struct {
+				OptionID string `json:"optionId"`
+				Kind     string `json:"kind"`
+			} `json:"options"`
+		}
+		_ = json.Unmarshal(params, &req)
+		chosen := ""
+		for _, kind := range []string{"allow_once", "allow_always"} {
+			for _, o := range req.Options {
+				if chosen == "" && o.Kind == kind {
+					chosen = o.OptionID
+				}
+			}
+		}
+		if chosen != "" {
+			c.send(map[string]any{"jsonrpc": "2.0", "id": id,
+				"result": map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": chosen}}}, nil)
+			return
+		}
+	}
+	c.send(map[string]any{"jsonrpc": "2.0", "id": id,
+		"error": map[string]any{"code": -32601, "message": "bay answers no " + method + ": a job runs with no person to ask"}}, nil)
+}
+
+// fail ends the run on a protocol step the agent refused. Called with mu held.
+func (c *acpClient) fail(why string) {
+	if c.failed == "" {
+		c.failed = why
+	}
+	c.closeLocked()
+}
+
+// failure is the protocol step that failed, if one did.
+func (c *acpClient) failure() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.failed
+}
+
+/*
+copilotResult reads Copilot's ACP stream for the run's final reply and what
+it cost (#Q4288, #Q4293). The reply is the agent's last message: the
+`agent_message_chunk` text since its last tool call. A turn ends on a
+`session/prompt` response with its `stopReason` and, when the model was
+called, its `usage`.
+
+A turn Copilot could not run (no quota, an unknown model) is no JSON-RPC
+error: it answers one chunk, `Error: <message>`, and ends `end_turn` with no
+usage. That is an error result; one that names the quota (HTTP 402) starts
+`quota_exceeded: `, which Lore shows as such on the job's page. A
+`session/prompt` that answered a JSON-RPC error is one too.
+*/
+type copilotResult struct {
+	// text is the message being written since the last tool call.
+	text   strings.Builder
+	reply  string
+	errMsg string
+	ok     bool
+	totals connector.JobTotals
+	usage  bool
+}
+
+// acpUpdate is the part of a `session/update` the reader needs.
+type acpUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	Content       struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"content"`
+}
+
+func (r *copilotResult) Line(line []byte) {
+	var m acpMessage
+	if json.Unmarshal(line, &m) != nil {
+		return
+	}
+	switch {
+	case m.Method == "session/update":
+		var p struct {
+			Update acpUpdate `json:"update"`
+		}
+		if json.Unmarshal(m.Params, &p) != nil {
+			return
+		}
+		switch p.Update.SessionUpdate {
+		case "agent_message_chunk":
+			if p.Update.Content.Type != "text" {
+				return
+			}
+			if strings.HasPrefix(p.Update.Content.Text, copilotCancelled) {
+				// A poke cancelled the turn: what follows is the next one's.
+				r.text.Reset()
+				return
+			}
+			r.text.WriteString(p.Update.Content.Text)
+		case "tool_call", "tool_call_update", "user_message_chunk":
+			// A message before a tool call is not the last one.
+			r.text.Reset()
+		}
+	case m.Method == "" && m.ID != nil && m.Error != nil:
+		r.ok, r.reply, r.errMsg = true, "", copilotError(m.Error.Message)
+	case m.Method == "" && m.ID != nil && len(m.Result) > 0:
+		var res struct {
+			StopReason string `json:"stopReason"`
+			Usage      *struct {
+				InputTokens  *int64 `json:"inputTokens"`
+				OutputTokens *int64 `json:"outputTokens"`
+			} `json:"usage"`
+		}
+		if json.Unmarshal(m.Result, &res) != nil || res.StopReason == "" {
+			return
+		}
+		text := strings.TrimSpace(r.text.String())
+		r.ok, r.reply, r.errMsg = true, text, ""
+		switch {
+		case copilotFailed(text, res.Usage != nil):
+			r.reply, r.errMsg = "", copilotError(strings.TrimPrefix(text, "Error: "))
+		case res.StopReason == "refusal":
+			r.reply, r.errMsg = "", "refusal: "+orDefault(text, "the model refused the prompt")
+		}
+		if res.Usage != nil {
+			// The usage of the session's last turn: a cancelled prompt
+			// answers with the same figures as the one that cancelled it.
+			r.totals = connector.JobTotals{InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens}
+			r.usage = res.Usage.InputTokens != nil || res.Usage.OutputTokens != nil
+		}
+	}
+}
+
+// copilotCancelled starts the chunk Copilot writes when a prompt cancels the
+// running turn (#Q4645's recording).
+const copilotCancelled = "Info: Operation cancelled by user"
+
+/*
+copilotFailed is whether a turn's text is Copilot's own error rather than a
+reply: `Error: ` with no usage (the turn made no model call), or, past a
+model call, `Error: Execution failed:` or a quota error, which a turn that
+ran out mid-way ends on.
+*/
+func copilotFailed(text string, usage bool) bool {
+	if !strings.HasPrefix(text, "Error: ") {
+		return false
+	}
+	rest := strings.TrimPrefix(text, "Error: ")
+	return !usage || strings.HasPrefix(rest, "Execution failed:") || copilotQuota.MatchString(rest) && !strings.Contains(rest, "\n")
+}
+
+// copilotQuota is how Copilot names a request refused for its quota.
+var copilotQuota = regexp.MustCompile(`(?i)quota|\b402\b`)
+
+// copilotError is the error result's text, `quota_exceeded: ` first when the
+// message names the quota.
+func copilotError(message string) string {
+	message = strings.TrimSpace(message)
+	if copilotQuota.MatchString(message) && !strings.HasPrefix(message, "quota_exceeded:") {
+		return "quota_exceeded: " + message
+	}
+	return message
+}
+
+func orDefault(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}
+
+func (r *copilotResult) Final() (string, bool, bool) {
+	if r.errMsg != "" {
+		return r.errMsg, true, r.ok
+	}
+	return r.reply, false, r.ok
+}
+
+func (r *copilotResult) Totals() (connector.JobTotals, bool) { return r.totals, r.usage }
+
+// lineSplitter splits a stream into lines for a reader, skipping the rest of
+// a line past maxResultLine.
+type lineSplitter struct {
+	partial []byte
+	skip    bool
+}
+
+func (s *lineSplitter) write(p []byte, line func([]byte)) {
+	rest := p
+	for len(rest) > 0 {
+		i := bytes.IndexByte(rest, '\n')
+		if i < 0 {
+			s.hold(rest)
+			break
+		}
+		s.hold(rest[:i])
+		if !s.skip {
+			line(bytes.TrimRight(s.partial, "\r"))
+		}
+		s.partial, s.skip = s.partial[:0], false
+		rest = rest[i+1:]
+	}
+}
+
+func (s *lineSplitter) hold(b []byte) {
+	if s.skip {
+		return
+	}
+	if len(s.partial)+len(b) > maxResultLine {
+		s.partial, s.skip = s.partial[:0], true
+		return
+	}
+	s.partial = append(s.partial, b...)
+}
+
+/*
+lineMerger is the job's stdout log on an ACP run: the agent's bytes as they
+come, and Bay's own lines written only between two of the agent's, so a line
+Bay sends never lands inside one the pipe delivered in pieces.
+*/
+type lineMerger struct {
+	mu   sync.Mutex
+	w    io.Writer
+	mid  bool
+	held [][]byte
+}
+
+func (m *lineMerger) Write(p []byte) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := len(p)
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\n')
+		if i < 0 {
+			_, _ = m.w.Write(p)
+			m.mid = true
+			break
+		}
+		_, _ = m.w.Write(p[:i+1])
+		p = p[i+1:]
+		m.mid = false
+		m.flushHeld()
+	}
+	return n, nil
+}
+
+// own writes one of Bay's lines, now or once the agent's line ends.
+func (m *lineMerger) own(line []byte) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mid {
+		m.held = append(m.held, line)
+		return
+	}
+	_, _ = m.w.Write(line)
+}
+
+// end writes what is still held, the agent having written its last byte.
+func (m *lineMerger) end() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mid {
+		_, _ = m.w.Write([]byte("\n"))
+		m.mid = false
+	}
+	m.flushHeld()
+}
+
+func (m *lineMerger) flushHeld() {
+	for _, line := range m.held {
+		_, _ = m.w.Write(line)
+	}
+	m.held = nil
+}

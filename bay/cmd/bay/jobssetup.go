@@ -22,8 +22,8 @@ command (#Q4526), where it took six hand steps:
  1. the jobs user: when jobs.json names none, `bay-agent` (or `--user NAME`)
     is created with `useradd --create-home` when it does not exist, checked
     by checkJobsUser and saved. A host already configured keeps its user;
- 2. the tools: each required tool the jobs user lacks (git, the claude
-    agent CLI) is listed with the line that installs it for that user, and
+ 2. the tools: each required tool the jobs user lacks (git, an agent CLI:
+    claude or copilot) is listed with the line that installs it for that user, and
     gh as optional. Setup installs nothing;
  3. the sign-ins: gh, when installed and signed out, logs in as the jobs
     user on the caller's terminal. The agent CLI is never signed in here: a
@@ -241,7 +241,8 @@ func setupMissing(tools []connector.InventoryTool, username string) []string {
 	}
 	if agents == 0 {
 		lines = append(lines,
-			"claude: sudo -iu "+username+" bash -c 'curl -fsSL https://claude.ai/install.sh | bash' (no sign-in: jobs use the project's agent account)")
+			"claude: sudo -iu "+username+" bash -c 'curl -fsSL https://claude.ai/install.sh | bash' (no sign-in: jobs use the project's agent account)",
+			"or copilot (Node 22+): sudo -iu "+username+" bash -c 'npm install --prefix ~/.npm-global -g @github/copilot' (no sign-in: jobs use the project's agent account)")
 	}
 	return lines
 }

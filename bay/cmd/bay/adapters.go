@@ -34,8 +34,10 @@ An adapter is:
   - the environment it runs with beyond the job's own;
   - how its final reply is read from its stream (Result).
 
-Claude Code is the only adapter since Gemini CLI went (#Q4639); adding a CLI
-(Copilot) is one entry here, and its test.
+Claude Code and GitHub Copilot CLI (#Q4647) are the adapters since Gemini CLI
+went (#Q4639). Copilot is driven over ACP (jobacp.go): its run is a JSON-RPC
+session on its stdin and stdout, not a prompt on its command line, and Lore's
+server reaches it in `session/new`, the key in a header.
 */
 type agentAdapter struct {
 	// Name is what a spec's `agent` says, and what the inventory reports.
@@ -65,6 +67,14 @@ type agentAdapter struct {
 	// (#Q4456): a stream run of it takes its prompt as the first one, and a
 	// `job-message` writes the next. Without it a job takes none.
 	Messages bool
+	// JSON says the CLI prints a single JSON result for a chat agent's run
+	// (#Q4250); without it such a run is refused.
+	JSON bool
+	// ACP says the CLI is driven over the Agent Client Protocol (#Q4647):
+	// Args start it as an ACP server, and the prompt, Lore's server and the
+	// key go in the protocol (jobacp.go), never on its command line nor in
+	// its environment.
+	ACP bool
 	// Result reads a run's final reply from its stdout (#Q4288): a fresh
 	// reader per run. Nil for a CLI whose reply Bay cannot read.
 	Result func() resultReader
@@ -112,6 +122,7 @@ var agentAdapters = map[string]agentAdapter{
 		AccountEnv: []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 		Sessions:   true,
 		Messages:   true,
+		JSON:       true,
 		Result:     func() resultReader { return &claudeResult{} },
 		Args: func(run agentRun) []string {
 			args := []string{"-p", run.Prompt, "--output-format", "stream-json", "--verbose",
@@ -137,6 +148,35 @@ var agentAdapters = map[string]agentAdapter{
 			}
 			if run.MCPURL != "" {
 				args = append(args, "--mcp-config", string(claudeMCPConfig(run.MCPURL)), "--strict-mcp-config")
+			}
+			return args
+		},
+	},
+	// GitHub Copilot CLI (`copilot`, #Q4647), over ACP (`--acp`, #Q4645):
+	// `--allow-all-tools` lets it work unattended (it then asks no
+	// permission), `--disable-builtin-mcps` keeps its own GitHub server out
+	// (a job reaches GitHub with its own token, through gh), and
+	// `--secret-env-vars` takes the account's token out of what its shell
+	// and its MCP servers see. Stream agent jobs only: no session, no JSON
+	// run (the owner's answer on #E188's review).
+	"copilot": {
+		Name:        "copilot",
+		Binary:      "copilot",
+		HomeBin:     []string{".npm-global/bin", ".local/bin", "bin"},
+		VersionArgs: []string{"--version"},
+		Env:         []string{"COPILOT_AUTO_UPDATE=false"},
+		// A fine-grained GitHub token with the Copilot permission: first in
+		// Copilot's credential order, before GH_TOKEN, GITHUB_TOKEN and a
+		// stored login.
+		AccountEnv: []string{"COPILOT_GITHUB_TOKEN"},
+		Messages:   true,
+		ACP:        true,
+		Result:     func() resultReader { return &copilotResult{} },
+		Args: func(run agentRun) []string {
+			args := []string{"--acp", "--allow-all-tools", "--no-ask-user", "--no-auto-update",
+				"--disable-builtin-mcps", "--secret-env-vars=COPILOT_GITHUB_TOKEN"}
+			if run.Model != "" {
+				args = append(args, "--model", run.Model)
 			}
 			return args
 		},
