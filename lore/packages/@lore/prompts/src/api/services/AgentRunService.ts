@@ -1,0 +1,158 @@
+import { randomUUID } from "node:crypto";
+
+import {
+  AgentJobs,
+  JobKeyService,
+  ProjectSecurityService,
+  PromptRegistry,
+} from "@lore/core/api";
+import { type HostJob, hostJobs, projects } from "@lore/core/schemas";
+import { $inject } from "alepha";
+import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { BadRequestError, ForbiddenError } from "alepha/server";
+
+import type { AgentRunBody } from "../schemas/agentRunBodySchema.ts";
+import { AgentJobService } from "./AgentJobService.ts";
+import { AgentRunPreamble } from "./AgentRunPreamble.ts";
+import { PromptRunService } from "./PromptRunService.ts";
+
+/**
+ * Free text run on the project's Agent host (#Q4674): what a local harness
+ * hands a remote agent without saving a prompt first. The same agent job
+ * `prompt_run` starts, so `job_get`, `lore job logs --follow`, `job_poke`,
+ * `job_cancel` and `continue` work on it unchanged.
+ *
+ * - **Permissions**: a saved prompt was reviewed by whoever wrote it; free
+ *   text was not. A run takes what writing a custom prompt and running it
+ *   takes, no less: `prompt:manage` (the action's gate), `host:update` (a
+ *   custom prompt's own permission) and `host:read`. No new permission, so
+ *   no rank needs one granted.
+ * - **Never under a job's key**: a job never drives a job.
+ * - **Source**: read, at `ref` or the default branch, falling to none on a
+ *   project with no repository. A free-text run never writes.
+ * - **Recorded**: the job's prompt is the text as given, behind the
+ *   preamble, which the job page and `job_get` show. It names no saved
+ *   prompt, so its subject is {@link SUBJECT}.
+ */
+export class AgentRunService {
+  /**
+   * What a free-text job is about, in `subjectType`: what tells it from a
+   * prompt's run, and what `continue` checks.
+   */
+  public static readonly SUBJECT = "agent-run";
+
+  /**
+   * What a run takes besides the action's `prompt:manage`.
+   */
+  public static readonly PERMISSIONS = ["host:read", "host:update"];
+
+  protected readonly agents = $inject(AgentJobs);
+  protected readonly runs = $inject(PromptRunService);
+  protected readonly security = $inject(ProjectSecurityService);
+  protected readonly keys = $inject(JobKeyService);
+  protected readonly jobs = $repository(hostJobs);
+  protected readonly projects = $repository(projects);
+  protected readonly registry = $inject(PromptRegistry);
+
+  public async run(
+    projectId: number,
+    user: UserAccountToken,
+    body: AgentRunBody,
+  ): Promise<{ jobId: string; url: string }> {
+    if (await this.keys.current()) {
+      throw new ForbiddenError(
+        "An agent job cannot run an agent: a job never starts a job",
+      );
+    }
+    for (const permission of AgentRunService.PERMISSIONS) {
+      if (!(await this.security.holds(projectId, user.id, permission))) {
+        throw new ForbiddenError(
+          `Running free text on an Agent host needs the ${permission} permission`,
+        );
+      }
+    }
+    const previous = body.continue
+      ? await this.continuable(projectId, body.continue)
+      : undefined;
+    const host = previous?.hostId ?? body.host;
+    const agentAccount =
+      body.agentAccount ?? previous?.input.agentAccount?.name;
+    const { agent } = await this.agents.resolve(projectId, {
+      ...(host ? { host } : {}),
+      ...(agentAccount ? { agentAccount } : {}),
+    });
+    const model = PromptRunService.modelOf(
+      agent,
+      body.model ?? previous?.input.model,
+    );
+    // The code the job it continues read, unless the run names a ref.
+    const kept = previous?.input.source;
+    const source = body.ref
+      ? { mode: "read" as const, ref: body.ref }
+      : kept && kept.mode !== "write"
+        ? { mode: kept.mode, ...(kept.ref ? { ref: kept.ref } : {}) }
+        : undefined;
+    const resumed = previous
+      ? await this.runs.resumeOf(previous, source ?? { mode: "none" })
+      : undefined;
+    if (resumed?.session && !AgentJobService.SESSIONS.includes(agent)) {
+      delete resumed.session;
+    }
+    const job = await this.agents.start({
+      projectId,
+      prompt: [AgentRunPreamble.MARKER, "", body.text].join("\n"),
+      ...(host ? { host } : {}),
+      ...(agentAccount ? { agentAccount } : {}),
+      ...(model ? { model } : {}),
+      ...(source ? { source } : { defaultSource: "read" as const }),
+      lane: "read",
+      ...(body.timeout ? { timeoutSeconds: body.timeout } : {}),
+      startedBy: user.id,
+      subjectType: AgentRunService.SUBJECT,
+      subjectId: "text",
+      // A session of its own, so the run can be continued (a prompt's run
+      // gets one through its record, which free text has not).
+      ...(AgentJobService.SESSIONS.includes(agent)
+        ? { session: { id: randomUUID() } }
+        : {}),
+      ...(resumed?.workspace ? { workspace: resumed.workspace } : {}),
+      ...(resumed?.session ? { session: resumed.session } : {}),
+    });
+    const project = await this.projects.getById(projectId);
+    return {
+      jobId: job.id,
+      url: `${this.registry.projectUrlOf(project)}/jobs/${job.id}`,
+    };
+  }
+
+  /**
+   * The job a run continues: a free-text run of this project that ended
+   * unfinished. Its host is the run's, since its workspace is there.
+   */
+  protected async continuable(
+    projectId: number,
+    jobId: string,
+  ): Promise<HostJob> {
+    const previous = await this.jobs.findOne({
+      where: { id: { eq: jobId } },
+    });
+    if (!previous || previous.projectId !== projectId) {
+      throw new BadRequestError(`No job ${jobId} in this project`);
+    }
+    if (
+      previous.kind !== "agent" ||
+      previous.subjectType !== AgentRunService.SUBJECT
+    ) {
+      throw new BadRequestError(
+        `Job ${previous.id} is not a free-text run: continue a prompt's run with lore prompt run --continue`,
+      );
+    }
+    if (!PromptRunService.CONTINUABLE.includes(previous.status)) {
+      throw new BadRequestError(
+        `Job ${previous.id} ${previous.status === "succeeded" ? "succeeded" : "has not ended"}: only a job that failed, timed out or was cancelled is continued`,
+      );
+    }
+    return previous;
+  }
+}

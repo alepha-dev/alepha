@@ -2,11 +2,13 @@ import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
 import { AgentHostController } from "./controllers/AgentHostController.ts";
+import { AgentRunController } from "./controllers/AgentRunController.ts";
 import { PromptController } from "./controllers/PromptController.ts";
 import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
+import { AgentRunService } from "./services/AgentRunService.ts";
 import { PromptHostPins } from "./services/PromptHostPins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
 import { PromptReplyMail } from "./services/PromptReplyMail.ts";
@@ -47,6 +49,9 @@ export const LorePromptsApi = $module({
     PromptService,
     PromptRunService,
     PromptController,
+    // Free text run on the Agent host (#Q4674).
+    AgentRunService,
+    AgentRunController,
     // A job that ends tells its subscribers (#Q4276).
     AgentJobProjectEvents,
     // A prompt's triggers (#Q4277): events, schedule, check, ceilings.
@@ -64,6 +69,7 @@ export const LorePromptsApi = $module({
 });
 
 export { AgentHostController } from "./controllers/AgentHostController.ts";
+export { AgentRunController } from "./controllers/AgentRunController.ts";
 export { PromptController } from "./controllers/PromptController.ts";
 export { type PromptQueueEntry, promptQueue } from "./entities/promptQueue.ts";
 export { type Prompt, prompts } from "./entities/prompts.ts";
@@ -71,6 +77,7 @@ export { AgentHostService } from "./services/AgentHostService.ts";
 export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 export { AgentJobService } from "./services/AgentJobService.ts";
 export { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
+export { AgentRunService } from "./services/AgentRunService.ts";
 export { PromptHostPins } from "./services/PromptHostPins.ts";
 export { PromptMerge } from "./services/PromptMerge.ts";
 export { PromptReplyMail } from "./services/PromptReplyMail.ts";

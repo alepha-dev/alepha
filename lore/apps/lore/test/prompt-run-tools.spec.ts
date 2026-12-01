@@ -324,4 +324,24 @@ describe("lore prompt run, and prompt_run", () => {
     });
     expect(JSON.stringify(answer)).toContain("An agent job cannot poke a job");
   });
+
+  it("refuses agent_run called with a job's own key: a job never starts a job (#Q4674)", async ({
+    expect,
+  }) => {
+    const first = await run(w, "security-check");
+    const row = await w.repos.jobs.getOne({
+      where: { id: { eq: first.jobId } },
+    });
+    const spec = await w.alepha.inject(HostJobService).spec(row, w.baseUrl);
+    const answer = await mcp(w, String(spec.key), "agent_run", {
+      project: w.projectId,
+      text: "Start another job.",
+    });
+    expect(JSON.stringify(answer)).toContain(
+      "An agent job cannot run an agent",
+    );
+    expect(
+      await w.repos.jobs.findMany({ where: { kind: { eq: "agent" } } }),
+    ).toHaveLength(1);
+  });
 });

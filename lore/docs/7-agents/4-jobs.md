@@ -570,17 +570,53 @@ cancel <id>` stops it. `lore job poke <id> "<message>"` pokes a running job,
 and with no message sends Wake up. A job succeeds or fails by the agent's exit code: what
 it did is what it wrote to Lore.
 
+### Run free text
+
+`lore agent run` hands words of your own to the project's Agent host, with no
+saved prompt: a coding agent on your laptop, or you, can give a remote agent a
+brief and follow it. The words are the argument, a file, or stdin:
+
+```bash
+lore agent run "List the dead exports of the cart module" --wait
+```
+
+```bash
+lore agent run --file brief.md --ref feature/checkout
+```
+
+```bash
+cat brief.md | lore agent run -
+```
+
+It prints the job, its host, agent, model, workspace and page. The job is an
+agent job like a prompt's run: `lore job logs <id> --follow`, `lore job poke`,
+`lore job cancel` and `--wait` work on it, and `--continue <job>` continues one
+that failed, timed out or was cancelled, in its workspace and its agent
+session, with the words you give it next.
+
+`--host`, `--agent-account` and `--model` pick where and how it runs, as on
+`lore prompt run`; `--ref` is the branch, tag, commit or `pull/<n>/head` the
+agent reads, and `--timeout` its time in seconds. The agent reads the
+project's repository and never writes to it. The job's **Prompt** tab shows the
+words it ran.
+
+Free text skips the review a saved prompt gets, so running it needs
+`prompt:manage` and `host:update` in the project, as writing and running a
+prompt of its own would, besides `host:read`.
+
 ## From an agent
 
 `prompt_run` starts a job and `agent_hosts` lists the Agent hosts, the twins
-of `lore prompt run` and `lore agent hosts`; the `agent_account_*` tools list,
-set as default, rename, lend, unlend, move, revoke and delete agent accounts by
-name.
+of `lore prompt run` and `lore agent hosts`; `agent_run` runs free text, the
+twin of `lore agent run`, and answers the job's id and page; the
+`agent_account_*` tools list, set as default, rename, lend, unlend, move,
+revoke and delete agent accounts by name.
 No tool adds one: a secret given to a tool would land in the agent's
 transcript, so adding stays with Settings and `lore agent account add`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, and `job_poke` pokes a running one. Called
-with an agent job's own key, `prompt_run` and `job_poke` are refused: a job
-never drives a job. `prompt_run` and `agent_hosts` need Prompts on in the
+with an agent job's own key, `prompt_run`, `agent_run` and `job_poke` are
+refused: a job never drives a job. `prompt_run`, `agent_run` and `agent_hosts`
+need Prompts on in the
 project; the `job_*` tools do not, so a job's history stays readable.
 
 ## Text from outside the team

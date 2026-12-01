@@ -128,6 +128,8 @@ const NOT_A_FLAG: Record<string, string[]> = {
   agent_account_rename: ["new_name"],
   agent_account_lend: ["to"],
   agent_account_unlend: ["to"],
+  // Positional, or `--file`, or `-` for stdin (#Q4674).
+  agent_run: ["text"],
 };
 
 const tools = (): any[] => {

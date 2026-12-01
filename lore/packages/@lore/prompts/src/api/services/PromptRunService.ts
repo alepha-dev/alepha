@@ -282,7 +282,7 @@ export class PromptRunService {
    * agent session, resumed when the job's log shows the agent reported it
    * (a job that failed before its agent started has none to resume).
    */
-  protected async resumeOf(
+  public async resumeOf(
     previous: HostJob,
     source: NonNullable<AgentJobRequest["source"]>,
   ): Promise<Pick<AgentJobRequest, "workspace" | "source" | "session">> {

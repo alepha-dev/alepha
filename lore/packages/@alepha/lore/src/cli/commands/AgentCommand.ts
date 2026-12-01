@@ -1,8 +1,15 @@
-import type { ProjectAgentAccountController } from "@lore/core/api";
-import type { AgentHostController } from "@lore/prompts/api";
+import type {
+  HostJobController,
+  ProjectAgentAccountController,
+} from "@lore/core/api";
+import type {
+  AgentHostController,
+  AgentRunController,
+} from "@lore/prompts/api";
 import { $inject, AlephaError, z } from "alepha";
-import { $command } from "alepha/command";
+import { $command, ConsoleInputProvider, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
+import { FileSystemProvider } from "alepha/system";
 
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
@@ -12,6 +19,7 @@ import {
   LoreRefusals,
 } from "../services/LoreRefusals.ts";
 import { LoreSecretInput } from "../services/LoreSecretInput.ts";
+import { PromptCommand } from "./PromptCommand.ts";
 
 /**
  * `lore agent hosts`: the project's Agent hosts (#Q4225), the twin of
@@ -50,7 +58,12 @@ export class AgentCommand {
   protected readonly accountsApi = $client<ProjectAgentAccountController>(
     this.client.scope(),
   );
+  protected readonly runsApi = $client<AgentRunController>(this.client.scope());
+  protected readonly jobsApi = $client<HostJobController>(this.client.scope());
   protected readonly secrets = $inject(LoreSecretInput);
+  protected readonly input = $inject(ConsoleInputProvider);
+  protected readonly fs = $inject(FileSystemProvider);
+  protected readonly prompts = $inject(PromptCommand);
 
   protected readonly projectFlag = z
     .text({
@@ -372,6 +385,157 @@ export class AgentCommand {
     },
   });
 
+  /**
+   * `lore agent run` (#Q4674): free text to the project's Agent host, with
+   * no saved prompt, the twin of `agent_run`. The words come as the
+   * argument, from `--file`, or from stdin with `-`. Its flags are
+   * `lore prompt run`'s, less a saved prompt's own (`--fix`, `--trust`, the
+   * args), plus `--ref` and `--timeout`, which a saved prompt carries.
+   */
+  public readonly run = $command({
+    name: "run",
+    description:
+      "Run free text on the project's Agent host, with no saved prompt; prints the job and its page. --wait follows its log",
+    args: z
+      .text({
+        title: "text",
+        description: "What the agent is asked, as it is; - reads it from stdin",
+        maxLength: 131_072,
+      })
+      .optional(),
+    flags: z.object({
+      project: this.projectFlag,
+      file: z.text({ description: "Read the text from this file" }).optional(),
+      host: z
+        .text({
+          description: "The Agent host, by slug; absent, the project's default",
+        })
+        .optional(),
+      "agent-account": z
+        .text({
+          description:
+            "The agent account, by name; absent, the project's default",
+        })
+        .optional(),
+      model: z
+        .text({ description: "The model; absent, the CLI's default" })
+        .optional(),
+      ref: z
+        .text({
+          description:
+            "The ref of the repository the agent reads (a branch, a tag, a commit, pull/<n>/head); absent, the default branch",
+        })
+        .optional(),
+      timeout: z
+        .integer()
+        .min(60)
+        .describe("The job's time in seconds; absent, the default (4 h)")
+        .optional(),
+      continue: z
+        .text({
+          description:
+            "A free-text run that failed, timed out or was cancelled: continue it in its workspace, resuming its agent session, with this text",
+        })
+        .optional(),
+      wait: z
+        .boolean()
+        .describe(
+          "Follow the job's log until it ends, and exit with its status",
+        )
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print, root }) => {
+      const text = await this.textOf(args, flags.file, root);
+      await this.inProject(flags.project, async (projectId) => {
+        const started = await this.runsApi.runAgent({
+          params: { projectId },
+          body: {
+            text,
+            ...(flags.host ? { host: flags.host } : {}),
+            ...(flags["agent-account"]
+              ? { agentAccount: flags["agent-account"] }
+              : {}),
+            ...(flags.model ? { model: flags.model } : {}),
+            ...(flags.ref ? { ref: flags.ref } : {}),
+            ...(flags.timeout ? { timeout: flags.timeout } : {}),
+            ...(flags.continue ? { continue: flags.continue } : {}),
+          },
+        });
+        const job = await this.jobsApi.getJob({
+          params: { jobId: started.jobId },
+        });
+        const url = started.url.startsWith("http")
+          ? started.url
+          : `${this.client.hostname()}${started.url}`;
+        const facts = {
+          jobId: job.id,
+          host: job.hostSlug ?? job.hostId,
+          agent: job.input.agent,
+          ...(job.input.model ? { model: job.input.model } : {}),
+          workspace: job.input.workspace,
+          url,
+        };
+        if (!flags.wait) {
+          if (flags.output === "json") {
+            this.render.json(print, facts);
+            return;
+          }
+          this.printRun(print, facts);
+          print(`Follow it with lore job logs ${job.id} --follow`);
+          return;
+        }
+        this.printRun(print, facts);
+        await this.prompts.follow(job.id, print);
+      });
+    },
+  });
+
+  /**
+   * The words of a run: the argument, `--file`, or stdin with `-`, exactly
+   * one of them.
+   */
+  protected async textOf(
+    arg: string | undefined,
+    file: string | undefined,
+    root: string,
+  ): Promise<string> {
+    if (arg !== undefined && file !== undefined) {
+      throw new UsageError("Give the text or --file, not both");
+    }
+    const text =
+      file !== undefined
+        ? await this.fs.readTextFile(this.fs.resolve(root, file))
+        : arg === "-"
+          ? await this.input.readAll()
+          : (arg ?? "");
+    if (!text.trim()) {
+      throw new UsageError(
+        "Nothing to run: give the text, --file <path>, or - to read stdin",
+      );
+    }
+    return text;
+  }
+
+  protected printRun(
+    print: (line: string) => void,
+    facts: {
+      jobId: string;
+      host: string;
+      agent?: string;
+      model?: string;
+      workspace?: string;
+      url: string;
+    },
+  ): void {
+    print(`Started job ${facts.jobId}`);
+    print(`  host       ${facts.host}`);
+    print(`  agent      ${facts.agent ?? "?"}`);
+    print(`  model      ${facts.model ?? "the agent's default"}`);
+    print(`  workspace  ${facts.workspace ?? "?"}`);
+    print(`  page       ${facts.url}`);
+  }
+
   public readonly account = $command({
     name: "account",
     description:
@@ -444,7 +608,7 @@ export class AgentCommand {
     name: "agent",
     description:
       "The project's Agent hosts and agent accounts; a prompt runs on one with lore prompt run",
-    children: [this.hosts, this.account],
+    children: [this.hosts, this.run, this.account],
     handler: async ({ help }) => {
       help();
     },

@@ -1,0 +1,135 @@
+import { createTestMember } from "@lore/core/testing";
+import { AgentRunController } from "@lore/prompts/api";
+import type { UserAccountToken } from "alepha/security";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
+
+/**
+ * Free text on the Agent host (#Q4674): the same agent job a prompt's run
+ * starts, with the words as given, gated on prompt:manage and host:update,
+ * read-only at a ref, and continued like a prompt's run.
+ */
+describe("agent runs", () => {
+  let w: AutomationWorld;
+  let runs: AgentRunController;
+  beforeEach(async () => {
+    w = await automationWorld();
+    runs = w.alepha.inject(AgentRunController);
+  });
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const run = (
+    body: Record<string, unknown>,
+    user: UserAccountToken = w.owner,
+  ) =>
+    runs.runAgent.run(
+      { params: { projectId: w.projectId }, body: body as never },
+      { user },
+    );
+  const job = (id: string) =>
+    w.repos.jobs.getOne({ where: { id: { eq: id } } });
+  const sessionStarted = (jobId: string) =>
+    w.repos.logs.create({
+      jobId,
+      stream: "stdout",
+      offset: 0,
+      data: `${JSON.stringify({ type: "system", subtype: "init", model: "claude-opus-5-5", cwd: "/w" })}\n`,
+    });
+
+  it("starts an agent job running the text as given, with its page and a session of its own", async ({
+    expect,
+  }) => {
+    const out = await run({
+      text: "Read the cart module and list its dead exports.",
+      timeout: 1800,
+    });
+    expect(out.url).toMatch(new RegExp(`/jobs/${out.jobId}$`));
+    const row = await job(out.jobId);
+    expect(row).toMatchObject({
+      kind: "agent",
+      startedBy: w.owner.id,
+      subjectType: "agent-run",
+    });
+    expect(row.prompt).toBeUndefined();
+    expect(row.input).toMatchObject({
+      // No repository here: nothing to read, and never anything to write.
+      source: { mode: "none" },
+      lane: "read",
+      timeoutSeconds: 1800,
+      workspace: `job-${row.id.slice(0, 8)}`,
+    });
+    expect(row.input.prompt).toContain(
+      "Read the cart module and list its dead exports.",
+    );
+    expect(row.input.prompt).toContain("## Where things are");
+    expect(row.input.session?.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("reads the repository at the ref it names, never writing", async ({
+    expect,
+  }) => {
+    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
+    await w.entities.projects.updateById(w.projectId, {
+      repositoryUrl: "https://github.com/acme/web",
+    });
+    const plain = await job((await run({ text: "Summarise main." })).jobId);
+    expect(plain.input.source).toEqual({ mode: "read" });
+    const atRef = await job(
+      (await run({ text: "Review it.", ref: "pull/12/head" })).jobId,
+    );
+    expect(atRef.input.source).toEqual({ mode: "read", ref: "pull/12/head" });
+    expect(atRef.input.lane).toBe("read");
+  });
+
+  it("asks prompt:manage and host:update, and refuses a member who has them not", async ({
+    expect,
+  }) => {
+    const p = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const user = await w.entities.users.create({});
+    await createTestMember(w.alepha, p, user.id, { rank: "member" });
+    const member: UserAccountToken = { id: user.id, roles: ["user"] };
+    await expect(run({ text: "Anything." }, member)).rejects.toThrow();
+    expect(await w.repos.jobs.findMany({})).toHaveLength(0);
+  });
+
+  it("continues a free-text run that ended unfinished, in its workspace and session, and nothing else", async ({
+    expect,
+  }) => {
+    const first = await job((await run({ text: "Start the audit." })).jobId);
+    await sessionStarted(first.id);
+    await expect(run({ text: "Go on.", continue: first.id })).rejects.toThrow(
+      "has not ended",
+    );
+    await w.repos.jobs.updateById(first.id, { status: "timed_out" });
+
+    const next = await job(
+      (await run({ text: "Go on where you stopped.", continue: first.id }))
+        .jobId,
+    );
+    expect(next.id).not.toBe(first.id);
+    expect(next.hostId).toBe(first.hostId);
+    expect(next.input.workspace).toBe(first.input.workspace);
+    expect(next.input.session).toEqual({
+      id: first.input.session?.id,
+      resume: true,
+    });
+    expect(next.input.prompt).toContain("Go on where you stopped.");
+
+    // A prompt's run is continued by lore prompt run, not here.
+    await w.repos.jobs.updateById(next.id, {
+      status: "failed",
+      subjectType: "prompt",
+    });
+    await expect(run({ text: "Again.", continue: next.id })).rejects.toThrow(
+      "is not a free-text run",
+    );
+  });
+});
