@@ -100,7 +100,7 @@ an instance this Bay does not run:
 | `stack-remove`  | takes a stack environment down and forgets it, as `bay stack destroy` without `--purge`: its volumes, variables and registry credentials stay                                           |
 | `job-run`       | runs one one-shot job to its end, its output streamed back to Lore as it happens. See [Jobs](#jobs)                                                                                    |
 | `job-cancel`    | stops the running job it names                                                                                                                                                          |
-| `job-message`   | writes a member's message to the running job it names, on an agent that reads messages while it runs (Claude Code). Refused for any other                                                |
+| `job-message`   | writes a member's message to the running job it names, on an agent that reads messages while it runs (Claude Code, Copilot CLI). Refused for any other                                   |
 | `job-workspace-remove` | deletes a project's job workspace, or all of them; refused while a job runs in it |
 | `jobs-limits`   | sets how many jobs run at once, those that change code and the others, each from 1 to 16, in the same file as `bay config jobs --max-jobs` and `--max-read-jobs`. Refused on a Bay running as root with no jobs user |
 | `upgrade`       | replaces Bay's own binary with a newer release, named by its version, and hands over to it without closing a port. See [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay)     |
@@ -154,17 +154,18 @@ and base domain, which replace those set with `bay stack route`.
 ## Jobs
 
 A job is not an app: it runs once, to an exit, under a deadline. The first kind
-is an **agent job**: an agent CLI (Claude Code) run on a prompt in a workspace
-directory, which Lore starts from its own pages. Before the agent starts, Bay
+is an **agent job**: an agent CLI (Claude Code or GitHub Copilot CLI) run on a
+prompt in a workspace directory, which Lore starts from its own pages. Before the agent starts, Bay
 prepares the code the job asks for (its **source**, below). The log is the
 agent's raw output and the status its exit code. The agent works in Lore
 itself, through Lore's MCP server. The one thing Bay reads from what it prints
 is its **final reply**: the line of its stream that ends the run (Claude Code's
-`result` event), kept as the stream passes, so a log cut at its size limit
-still has it. That event also says what the run cost: its turns, its tokens in
-(the cache's reads and writes counted) and out, and its cost in dollars. Bay
-sends them with the job's end, a failed run's too, and Lore shows them on the
-job's page and its list of jobs.
+`result` event), or Copilot's last message, kept as the stream passes, so a log
+cut at its size limit still has it. The same end says what the run cost: for
+Claude Code its turns, its tokens in (the cache's reads and writes counted) and
+out, and its cost in dollars; for Copilot its tokens in and out. Bay sends them
+with the job's end, a failed run's too, and Lore shows them on the job's page
+and its list of jobs.
 
 A `job-run` carries nothing but its id. The machine pulls the job's spec over
 HTTPS by that id and checks every field before anything runs: the kind, the
@@ -174,16 +175,21 @@ machine is connected to), the prompt and the timeout. Bay builds the command
 line itself from the agent's adapter, so nothing Lore sends is run as written.
 A field Bay does not know refuses the job.
 
-The job's Lore key reaches the agent in its environment only: each adapter's
-MCP configuration names the variable, never the key, so it is on no command line
-`ps` shows and in no file.
+The job's Lore key is on no command line `ps` shows and in no file. Claude Code
+gets it in its environment, where its MCP configuration names the variable,
+never the key. Copilot gets it in the protocol Bay drives it with (below), as
+the header of Lore's server, and not in its environment at all.
 
 ### The agent account
 
 The agent signs in with the **agent account** the job carries, which Lore holds
 for the project: a Claude subscription token, set as `CLAUDE_CODE_OAUTH_TOKEN`,
-or an Anthropic API key, set as `ANTHROPIC_API_KEY`. Nothing is signed in on
-the host, and nothing has to be: there is no `claude` login to keep alive.
+or an Anthropic API key, set as `ANTHROPIC_API_KEY`, for Claude Code; a
+fine-grained GitHub token with the Copilot permission, set as
+`COPILOT_GITHUB_TOKEN`, for Copilot CLI. An account's variable is refused on
+the other agent's job. Nothing is signed in on the host, and nothing has to
+be: there is no `claude` or `copilot` login to keep alive, and a stored
+`copilot login` comes after the account's token in Copilot's own order.
 
 - The value is put in the agent's environment only: never on a command line,
   never in a file.
@@ -197,6 +203,14 @@ the host, and nothing has to be: there is no `claude` login to keep alive.
   job fails at start and names the setting to remove. The rest of those
   settings stays the host's: the default model a job runs with when it names
   none comes from there.
+- Copilot keeps its configuration in the jobs user's `~/.copilot`. A model
+  provider of your own there (a `providers.json` that declares one, or a
+  `modelProviderId` in `settings.json` other than Copilot's) would run the
+  job on that provider instead of the account: the job fails at start and
+  names the file. The default model (`model` in `settings.json`) stays the
+  host's. A job's environment is built from nothing, so `GH_TOKEN`,
+  `GITHUB_TOKEN`, `COPILOT_PROVIDER_*` and `COPILOT_HOME` set on the host never
+  reach it.
 
 A Bay too old to take an agent account says so in its inventory, and Lore
 sends it no account: such a host still runs jobs with its own sign-in. On a
@@ -221,6 +235,22 @@ writes a member's message to it, which the agent reads after the tool call it
 is running, or at once when it sits waiting on a background task. Bay closes
 the input once a turn ended with no background task left, so a job nobody
 writes to ends as it would have.
+
+A Copilot job runs `copilot --acp`, the Agent Client Protocol: Bay talks to it
+on its standard input and output, opens a session in the job's directory with
+Lore's server, then sends the prompt. Copilot asks nothing (Bay starts it with
+`--allow-all-tools`, and grants any permission it would ask). `job-message` is
+one more prompt in the same session: **Copilot stops the tool call it is
+running** and reads it at once, with the whole conversation, where Claude Code
+waits for the call to end. The job ends when every prompt has its answer. A
+turn Copilot could not run (its quota spent, a model the account does not
+have) fails the job, its reason starting with `quota_exceeded:` when the quota
+is the cause. The log is the protocol both ways, the key left out.
+
+Copilot also loads the MCP servers its jobs user declares in
+`~/.copilot/mcp-config.json`: no option keeps them out of a run. The host is
+trusted, so they are allowed, and shown: `bay doctor` lists them, and a job's
+log names them at its start.
 
 **Jobs are refused until somebody who manages the host allows them**, with a
 switch of their own, separate from deploys. A host runs its jobs in two lanes,
@@ -257,21 +287,27 @@ sudo bay jobs setup                    # or: --user NAME
 ```
 
 It creates `bay-agent` when no jobs user is configured (or takes the account
-`--user` names) and saves it, lists each tool that user lacks (`git` and
-`claude`, which jobs need, and `gh`, which they may use) with the line that
-installs it, and installs nothing. When `gh` is installed and signed out, it
-runs `gh`'s sign-in as that user on your terminal. It ends on the `bay doctor`
-tool list and exits non-zero while `git` or `claude` is missing, so running it
-again picks up where it stopped. A host already configured keeps its user. Run
+`--user` names) and saves it, lists each tool that user lacks (`git` and an
+agent CLI, `claude` or `copilot`, which jobs need, and `gh`, which they may
+use) with the line that installs it, and installs nothing. When `gh` is
+installed and signed out, it runs `gh`'s sign-in as that user on your
+terminal. It ends on the `bay doctor` tool list and exits non-zero while `git`
+or every agent CLI is missing, so running it again picks up where it stopped. A host already configured keeps its user. Run
 as a normal user, `bay jobs setup` only says what is missing.
 
-By hand, the same work: create the user, install Claude Code for it, and name
+By hand, the same work: create the user, install an agent CLI for it, and name
 it to Bay. Nothing is signed in: the job brings its agent account.
 
 ```bash
 sudo useradd --create-home bay-agent
 sudo -iu bay-agent bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
 sudo bay config jobs --user bay-agent
+```
+
+GitHub Copilot CLI needs Node 22 or later, and installs under the user's home:
+
+```bash
+sudo -iu bay-agent bash -c 'npm install --prefix ~/.npm-global -g @github/copilot'
 ```
 
 ### The jobs PATH
@@ -295,12 +331,14 @@ the tools it finds on it.
 ### Tools and repositories
 
 `bay doctor` lists what the jobs user has, and the host reports the same list
-to Lore: `claude`, then `docker`, `node`, `bun`, `git`, `gh`, `playwright-cli`,
-`cf` (Cloudflare's CLI) and `lore`, each with a version or the error of its
-version command, and, for `gh`, `cf` and `lore`, whether it is signed in, read
-with the tool's own status command. Only `claude` and, for a job with code,
-`git` are required. The host is ready for agent jobs when Claude Code answers
-its version. `lore` must **not** be signed in as the jobs user, since a job
+to Lore: `claude` and `copilot`, then `docker`, `node`, `bun`, `git`, `gh`,
+`playwright-cli`, `cf` (Cloudflare's CLI) and `lore`, each with a version or the
+error of its version command, and, for `gh`, `cf` and `lore`, whether it is
+signed in, read with the tool's own status command. One agent CLI and, for a
+job with code, `git` are required. The host is ready for agent jobs when an
+agent CLI answers its version, and runs the jobs of the accounts whose agent it
+has. For Copilot, `bay doctor` also lists the MCP servers the jobs user
+declares. `lore` must **not** be signed in as the jobs user, since a job
 reaches Lore with a key held to its project, and `bay doctor` warns when it is
 (`sudo -iu bay-agent lore logout`).
 

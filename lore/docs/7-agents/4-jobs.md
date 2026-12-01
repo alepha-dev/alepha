@@ -1,6 +1,6 @@
 # Agent jobs
 
-An agent job is an agent CLI, Claude Code today, run by Lore on one of your
+An agent job is an agent CLI, Claude Code or GitHub Copilot CLI, run by Lore on one of your
 own hosts: a [prompt](/lore/docs/agents-prompts) run there, to triage the
 feedback inbox and the open errors into quests, review an epic's plan, or
 work a quest into a pull request. You
@@ -88,11 +88,18 @@ So a triage or a review never waits behind a job that works a quest. Jobs that
 only read the code share a workspace; a job that changes code has its
 workspace to itself.
 
-**Install Claude Code for the jobs user.** There is nothing to sign in: each
-job brings its agent account.
+**Install an agent CLI for the jobs user**: Claude Code, GitHub Copilot CLI,
+or both. There is nothing to sign in: each job brings its agent account, and
+the account decides which CLI it runs.
 
 ```bash
 sudo -iu bay-agent bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
+```
+
+Copilot CLI needs Node 22 or later:
+
+```bash
+sudo -iu bay-agent bash -c 'npm install --prefix ~/.npm-global -g @github/copilot'
 ```
 
 The jobs user's `~/.claude/settings.json` still sets the model a job runs with
@@ -100,6 +107,13 @@ when it names none. A credential set there (or in the machine's managed
 settings) that Claude Code would use instead of the agent account, such as
 `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `apiKeyHelper` or a cloud
 provider's variable, fails every job at start, naming the setting to remove.
+
+For Copilot, the jobs user's `~/.copilot/settings.json` sets the default model
+the same way. A model provider of your own in that folder (a `providers.json`
+that declares one, or a `modelProviderId` in `settings.json`) fails every
+Copilot job at start, naming the file. The MCP servers the jobs user declares
+in `~/.copilot/mcp-config.json` load beside Lore's in every Copilot job:
+`bay doctor` lists them, and each job's log names them.
 
 **Install `git`.** A job that reads or changes the project's code needs it,
 and the project's repository (see [Repositories](#repositories)). Install `gh`
@@ -146,10 +160,10 @@ There is no sandbox: the app a job starts and the browser it opens reach
 whatever the jobs user reaches, on this machine and on the network.
 
 **Check what the host has.** `bay doctor` shows the jobs PATH and lists the
-tools found on it: Claude Code, then `docker`, `node`, `bun`, `git`, `gh`,
-`playwright-cli`, `cf` and `lore`, each with its version, and whether `gh`,
-`cf` and `lore` are signed in. It says plainly when Claude Code is missing or
-when `lore` is signed in.
+tools found on it: Claude Code and Copilot CLI, then `docker`, `node`, `bun`,
+`git`, `gh`, `playwright-cli`, `cf` and `lore`, each with its version, and
+whether `gh`, `cf` and `lore` are signed in. It says plainly when no agent CLI
+is installed or when `lore` is signed in.
 
 ```bash
 sudo bay doctor
@@ -157,7 +171,7 @@ sudo bay doctor
 
 **3. Allow jobs, and make it an Agent host.** On the host's page in Lore,
 turn on **Allow jobs** in its **Settings** tab, then **Agent host** in its
-**Agent** tab. The host shows **Available** once Claude Code answers its
+**Agent** tab. The host shows **Available** once an agent CLI answers its
 version on it, from the tools the host reports, or **Unavailable** with the
 error. The **Agent** tab's **Tools** section lists what the jobs user has,
 installed or not, with its version, and the **Agent host** card says how many
@@ -188,14 +202,32 @@ environment only and replaces it with `[redacted]` in the job's log, its reply
 and everything else it sends back. Once added, the secret is never shown
 again: Lore shows its last 4 characters only.
 
-Two kinds, both for Claude Code:
+Three kinds:
 
-- **Subscription**: a Claude subscription token, from `claude setup-token`.
-  The agent gets it as `CLAUDE_CODE_OAUTH_TOKEN`.
-- **API key**: an Anthropic API key. The agent gets it as `ANTHROPIC_API_KEY`.
+- **Subscription**, for Claude Code: a Claude subscription token, from
+  `claude setup-token`. The agent gets it as `CLAUDE_CODE_OAUTH_TOKEN`.
+- **API key**, for Claude Code: an Anthropic API key. The agent gets it as
+  `ANTHROPIC_API_KEY`.
+- **GitHub token (Copilot)**, for GitHub Copilot CLI: a **fine-grained**
+  GitHub token with the Copilot permission, made on GitHub under Settings ▸
+  Developer settings ▸ Fine-grained tokens. A classic `ghp_` token does not
+  sign Copilot in. The agent gets it as `COPILOT_GITHUB_TOKEN`. Your
+  organization's Copilot policy must allow Copilot CLI.
 
-The account decides the agent CLI a job runs. A model stored on a prompt that
-is not one of that agent's fails the job.
+The account decides the agent CLI a job runs, and an account never reaches
+the other agent's job. A model stored on a prompt that is not one of that
+agent's fails the job: Copilot takes `auto`, which lets Copilot choose, or a
+model your plan offers, such as `mai-code-2-flash`.
+
+**Copilot runs agent jobs only.** A triage, a prompt run or a quest's work runs
+on a Copilot account like on a Claude one. A run that keeps a conversation, a
+chat agent's, needs Claude: on a Copilot account it is refused, saying "This
+account runs Copilot; chat agents need Claude for now". A Copilot job's
+**Run again** starts a new conversation in the same workspace.
+
+**GitHub Enterprise Cloud with data residency** (an address under `ghe.com`):
+Copilot reads its host from `GH_HOST` in the agent's environment, which a job
+does not take from the machine. Such a tenant is not supported yet.
 
 Add one in **Settings ▸ General ▸ Agent accounts**, with **Add an account**,
 or from a terminal, which reads the secret without printing it:
@@ -208,7 +240,11 @@ lore agent account add "Team subscription" --claude
 lore agent account add "Billing key" --api-key
 ```
 
-`--claude` says where the token comes from, then reads it from the terminal
+```bash
+lore agent account add "Team Copilot" --copilot
+```
+
+`--claude` and `--copilot` say where the token comes from, then reads it from the terminal
 without echo, or from stdin when it is piped. The secret is never taken from
 an argument, where the shell history would keep it.
 
@@ -241,7 +277,7 @@ lent to it, and `lore agent account rename` renames one.
 with none fails at start:
 
 ```
-No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude`
+No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude` (or `--copilot`)
 ```
 
 A host whose Bay is older still runs jobs with its own sign-in: upgrade it to
@@ -445,14 +481,19 @@ Two choices: **Wake up** tells the agent to check that its background
 watchers are still alive, to read the state it waits on directly instead of
 waiting for it, then to carry on or finish; **Message** sends your own words.
 
-The agent reads a poke after the tool call it is running, or at once when it
-is waiting on a background task. A poke does not unblock a command that
-hangs: **Cancel** stops it. The transcript shows each poke where the agent
-read it, with who sent it.
+Claude Code reads a poke after the tool call it is running, or at once when it
+is waiting on a background task. **Copilot stops the tool call it is running**
+and reads the poke at once, then carries on with the whole conversation, so
+on Copilot a poke also ends a command that hangs. On Claude Code it does not:
+**Cancel** stops it. The
+transcript shows each poke where the agent read it, with who sent it.
 
-Poke is for Claude Code jobs only, on an Agent host whose Bay is recent
+Poke is for Claude Code and Copilot jobs, on an Agent host whose Bay is recent
 enough to pass the message on: the menu offers it on no other job. It takes
 the same rank as Cancel.
+
+A Copilot job that failed because the account's quota is spent says so on its
+page: **The job failed: the agent account's quota is exceeded**.
 
 On a job that failed, timed out or was cancelled, **Run again** continues
 it: the new job runs on the same host, in the same workspace and on the same
@@ -490,8 +531,8 @@ lore prompt run review-pr --pr 118
 
 `--host`, `--agent-account` and `--model` pick the host, the agent account and
 its model. Without them, the prompt's own choices apply, then the project's
-default Agent host and default agent account, and the model the host's Claude
-Code settings name.
+default Agent host and default agent account, and the model the host's agent
+CLI settings name.
 
 `--continue <job>` is **Run again** on a job that ended unfinished: the same
 host, workspace, branch and items, and its session resumed.
