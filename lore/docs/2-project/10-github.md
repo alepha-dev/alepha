@@ -22,6 +22,15 @@ project is connected to, or **Connect GitHub**. Connecting needs the
 3. GitHub sends you back to Lore, which checks that your own GitHub account
    reaches the repository you picked, then connects it.
 
+When the App is already installed on the account or organization that holds
+the repository, for another project or by someone else, press **Already
+installed on GitHub** instead: GitHub's install page would only open the
+installation's settings. GitHub asks you to authorize the App, then sends you
+back to Lore, which lists the repositories your GitHub account can push to
+wherever the App is installed (at most 200): pick the one to connect. If the
+repository is not in the list, the App is not installed on it: ask whoever
+manages the installation to add it, or use **Connect GitHub**.
+
 A project holds one repository, and a repository belongs to one project. To
 change it, press **Disconnect**, then connect the other one. Disconnecting
 keeps what was recorded: the commits and pull requests already on quests stay
@@ -129,7 +138,7 @@ the jobs user's own `gh` login, as before.
 
 ```bash
 lore github status
-lore github install          # prints the install link to open in a browser
+lore github install          # prints the install link, and the one for an App already installed
 lore github disconnect
 lore pull-request trust 118
 lore workflow list

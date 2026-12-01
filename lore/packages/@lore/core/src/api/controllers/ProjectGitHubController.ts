@@ -39,14 +39,13 @@ export class ProjectGitHubController {
     method: "POST",
     path: "/projects/:projectId/github/install",
     description:
-      "The GitHub App's install page for this project, valid ten minutes",
+      "The GitHub App's install page for this project, and its user authorization page for an App already installed, valid ten minutes",
     schema: {
       params: z.object({ projectId: z.integer() }),
       response: githubInstallLinkSchema,
     },
-    handler: async ({ params, user }) => ({
-      url: await this.service.installLink(params.projectId, user!.id),
-    }),
+    handler: async ({ params, user }) =>
+      await this.service.installLink(params.projectId, user!.id),
   });
 
   completeGitHubInstall = $action({
@@ -54,7 +53,7 @@ export class ProjectGitHubController {
     method: "POST",
     path: "/github/connect",
     description:
-      "GitHub's return after an install: connects the repository, or offers the ones the member reaches",
+      "GitHub's return after an install or an authorization: connects the repository, or offers the ones the member reaches",
     schema: {
       body: githubConnectCallbackBodySchema,
       response: githubConnectCallbackResultSchema,

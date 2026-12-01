@@ -20,6 +20,11 @@ export const githubConnectCallbackResultSchema = z.object({
         id: z.integer(),
         fullName: z.string(),
         private: z.boolean(),
+        /**
+         * The installation holding it, when the choice spans several
+         * (#Q4651): sent back with the pick.
+         */
+        installationId: z.integer().optional(),
       }),
     )
     .optional(),
