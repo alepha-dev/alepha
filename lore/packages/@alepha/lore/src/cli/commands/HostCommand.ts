@@ -43,6 +43,9 @@ import { HostProviders } from "../services/providers/HostProviders.ts";
  * command once and never again: there is no way to read it back, only to
  * rotate it.
  *
+ * `default-deploy` (#Q4698) makes a lent host the one a copy created with
+ * no host named deploys to.
+ *
  * `stats` reads a machine's CPU and memory over time (#Q3047), `get` and
  * `wait` (#Q3133) read one host, the second polling until it is online.
  * `update` and `rotate` (#Q3134) change the deploy switch and the label, and
@@ -386,30 +389,7 @@ export class HostCommand {
           flags.project,
           context,
         );
-        const { items } = await this.lending.listProjectHosts({
-          params: { projectId },
-        });
-        const home = flags.home?.toLowerCase();
-        const matching = items.filter(
-          (item) =>
-            item.slug === args &&
-            (!home ||
-              item.home?.slug?.toLowerCase() === home ||
-              item.home?.title.toLowerCase() === home),
-        );
-        if (matching.length === 0) {
-          throw new UsageError(
-            `No host named ${args} is lent to ${project}. lore host list shows the ones that are.`,
-          );
-        }
-        if (matching.length > 1) {
-          throw new UsageError(
-            `Several hosts named ${args} are lent to ${project}, from ${matching
-              .map((item) => item.home?.slug ?? item.home?.title ?? "?")
-              .join(", ")}. Choose one with --home <project>.`,
-          );
-        }
-        const host = matching[0]!;
+        const host = await this.lentNamed(projectId, project, args, flags.home);
         await this.lending.detachHost({
           params: { projectId, hostId: host.id },
         });
@@ -418,6 +398,65 @@ export class HostCommand {
           return;
         }
         print(`${host.slug} is no longer lent to ${project}.`);
+      });
+    },
+  });
+
+  /**
+   * `lore host default-deploy` (#Q4698): the host a copy created with no
+   * host named deploys to when several are lent to the project. Not the
+   * default Agent host: agents and copies may run on different machines.
+   */
+  public readonly defaultDeploy = $command({
+    name: "default-deploy",
+    description:
+      "Make a host lent to the project its default for deploys: where a copy created with no host named goes; --clear to unset it",
+    args: z.text({
+      title: "host",
+      description:
+        "The host's slug, among the hosts lent to the project (--home when two share it)",
+    }),
+    flags: z.object({
+      project: this.projectFlag,
+      home: this.homeFlag,
+      clear: z
+        .boolean()
+        .describe(
+          "Unset it instead, when this host is the default: a copy with no host named then needs the only host lent",
+        )
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { project, projectId } = await this.projects.named(
+          flags.project,
+          context,
+        );
+        const host = await this.lentNamed(projectId, project, args, flags.home);
+        const request = { params: { projectId, hostId: host.id } };
+        if (flags.clear) {
+          await this.lending.clearDefaultDeployHost(request);
+        } else {
+          await this.lending.setDefaultDeployHost(request);
+        }
+        if (flags.output === "json") {
+          this.render.json(print, {
+            ok: true,
+            slug: host.slug,
+            project,
+            defaultDeployHost: !flags.clear,
+          });
+          return;
+        }
+        print(
+          flags.clear
+            ? `${project} has no default host for deploys any more${
+                host.defaultDeployHost ? "" : ` (${host.slug} was not it)`
+              }.`
+            : `${host.slug} is the default host for deploys in ${project}: a copy created with no host named deploys there.`,
+        );
       });
     },
   });
@@ -463,6 +502,7 @@ export class HostCommand {
                 .join(" "),
               [
                 host.deployAllowed ? "deploys allowed" : "deploys off",
+                host.defaultDeployHost ? "default for deploys" : undefined,
                 // Which Bay it runs, and the release it is behind when it
                 // is: read with the list, nothing per host.
                 host.bayVersion
@@ -1383,7 +1423,7 @@ export class HostCommand {
   public readonly host = $command({
     name: "host",
     description:
-      "The machines your projects deploy to: provision a server, add one by hand, list them, read one, wait for it, read its stats, list or stop its jobs, lend or unlend it, update it, upgrade its Bay, rotate, move or delete it, and, for an admin, assign one",
+      "The machines your projects deploy to: provision a server, add one by hand, list them, read one, wait for it, read its stats, list or stop its jobs, lend or unlend it, make it the default for deploys, update it, upgrade its Bay, rotate, move or delete it, and, for an admin, assign one",
     children: [
       this.provision,
       this.add,
@@ -1393,6 +1433,7 @@ export class HostCommand {
       this.stats,
       this.lend,
       this.unlend,
+      this.defaultDeploy,
       this.update,
       this.jobs,
       this.upgrade,
@@ -1405,6 +1446,42 @@ export class HostCommand {
       help();
     },
   });
+
+  /**
+   * The one host a slug names among those lent to the project, narrowed by
+   * `--home` when two lenders share it.
+   */
+  protected async lentNamed(
+    projectId: number,
+    project: string,
+    slug: string,
+    homeFlag: string | undefined,
+  ) {
+    const { items } = await this.lending.listProjectHosts({
+      params: { projectId },
+    });
+    const home = homeFlag?.toLowerCase();
+    const matching = items.filter(
+      (item) =>
+        item.slug === slug &&
+        (!home ||
+          item.home?.slug?.toLowerCase() === home ||
+          item.home?.title.toLowerCase() === home),
+    );
+    if (matching.length === 0) {
+      throw new UsageError(
+        `No host named ${slug} is lent to ${project}. lore host list shows the ones that are.`,
+      );
+    }
+    if (matching.length > 1) {
+      throw new UsageError(
+        `Several hosts named ${slug} are lent to ${project}, from ${matching
+          .map((item) => item.home?.slug ?? item.home?.title ?? "?")
+          .join(", ")}. Choose one with --home <project>.`,
+      );
+    }
+    return matching[0]!;
+  }
 
   /**
    * What a reading verb narrows a slug by: the project when one is known,

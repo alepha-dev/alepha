@@ -230,6 +230,29 @@ starts there instead of failing. The project's **Activity** names those
 prompts on the detach row. Deleting a host, or moving it to another home, does
 the same in every project that loses it.
 
+## The default host for deploys
+
+A copy of an app created without naming a host, by `alepha deploy` or by a
+program through the Lore client, goes to the only host lent to the project.
+When several are lent, that choice is refused rather than guessed, unless the
+project has a **default host for deploys**: then the copy goes there.
+
+Choose it on the host's row in the hosts list, **Set as default for
+deploys**, or from a shell:
+
+```bash
+lore host default-deploy my-vps --project shop           # --clear unsets it
+```
+
+It takes `host:lend`, and only a host lent to the project. The row shows a
+**Default for deploys** badge. It is not the default Agent host, which runs
+the project's agent jobs: a project may run its agents on one machine and its
+copies on another. A host named explicitly always wins, and a copy that
+already has a host keeps it.
+
+Detaching the default host for deploys unsets it: lending the host again later
+does not make it the default again.
+
 ## Moving a host to another project
 
 A host changes home from its console: **Settings ▸ Move to another
@@ -428,6 +451,7 @@ lore host update my-vps --stats-history   # keep CPU and memory, --stats-interva
 lore host upgrade my-vps                  # upgrade its Bay, and wait for it
 lore host rotate my-vps                   # a new secret, shown once
 lore host lend my-vps --project shop      # unlend withdraws the loan
+lore host default-deploy my-vps           # where a copy with no host goes
 lore host move my-vps --to platform --yes
 lore host delete my-vps --yes
 ```
@@ -467,7 +491,8 @@ No MCP tool creates, moves, assigns or deletes a host, on purpose: those
 stay a person's acts. An agent deploys an app it names by app and environment,
 and the app already knows its host, so no deploy tool takes a machine.
 `app_instance_update` can point an app at a host lent to the project
-(`hostId`), `host_stats` reads a host's CPU and memory, `host_jobs` lists
+(`hostId`), `host_default_deploy` makes a lent host the project's default
+for deploys, `host_stats` reads a host's CPU and memory, `host_jobs` lists
 the jobs that ran on it, and an agent never sees a host's secret. No tool upgrades Bay either: that is the button,
 or `lore host upgrade`. See
 [MCP tools](/lore/docs/reference-mcp-tools).

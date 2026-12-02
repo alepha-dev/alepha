@@ -73,6 +73,14 @@ describe("lore host lend and unlend", () => {
           calls.push({ name: "detach", request });
           return { ok: true };
         },
+        setDefaultDeployHost: async (request: unknown) => {
+          calls.push({ name: "default-deploy", request });
+          return { ok: true };
+        },
+        clearDefaultDeployHost: async (request: unknown) => {
+          calls.push({ name: "clear-default-deploy", request });
+          return { ok: true };
+        },
         listProjectHosts: async () => ({
           items: [
             {
@@ -86,7 +94,10 @@ describe("lore host lend and unlend", () => {
         }),
       },
     });
-    const run = async (cmd: "lend" | "unlend", argv: string) => {
+    const run = async (
+      cmd: "lend" | "unlend" | "defaultDeploy",
+      argv: string,
+    ) => {
       await alepha.inject(CliProvider).run(command[cmd] as never, { argv });
     };
     return { run, printed, calls };
@@ -118,6 +129,40 @@ describe("lore host lend and unlend", () => {
         request: { params: { projectId: 7, hostId: "est-1" } },
       },
     ]);
+  });
+
+  it("makes a lent host the default for deploys, and clears it (#Q4698)", async ({
+    expect,
+  }) => {
+    const { run, printed, calls } = create();
+    await run("defaultDeploy", "small-skilled-pie --project hello-world");
+    await run(
+      "defaultDeploy",
+      "small-skilled-pie --project hello-world --clear",
+    );
+    expect(calls).toEqual([
+      {
+        name: "default-deploy",
+        request: { params: { projectId: 7, hostId: "est-1" } },
+      },
+      {
+        name: "clear-default-deploy",
+        request: { params: { projectId: 7, hostId: "est-1" } },
+      },
+    ]);
+    expect(printed.join("\n")).toContain(
+      "small-skilled-pie is the default host for deploys in hello-world",
+    );
+  });
+
+  it("refuses a default deploy host not lent to the project", async ({
+    expect,
+  }) => {
+    const { run, calls } = create();
+    await expect(
+      run("defaultDeploy", "other --project hello-world"),
+    ).rejects.toThrow("No host named other is lent to hello-world");
+    expect(calls).toEqual([]);
   });
 
   it("refuses a host the caller may not lend", async ({ expect }) => {

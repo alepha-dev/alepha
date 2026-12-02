@@ -98,3 +98,23 @@ export const hostStatsResultSchema = z.object({
     )
     .describe("One mean per day, oldest first."),
 });
+
+// -----------------------------------------------------------------------------
+// host_default_deploy
+// -----------------------------------------------------------------------------
+
+export const hostDefaultDeployParamsSchema = hostNameParamsSchema.extend({
+  clear: z
+    .boolean()
+    .optional()
+    .describe(
+      "Unset it instead, when this host is the default. Defaults to false: make it the default.",
+    ),
+});
+
+export const hostDefaultDeployResultSchema = z.object({
+  host: z.string(),
+  defaultDeployHost: z
+    .boolean()
+    .describe("Whether the host is now the project's default for deploys."),
+});

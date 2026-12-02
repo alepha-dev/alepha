@@ -6041,6 +6041,14 @@ export default {
   "hosts.default": "Par défaut",
   "hosts.action.setDefault": "Définir par défaut",
   "hosts.toast.default": "$1 est l'hôte Agent par défaut du projet",
+  "hosts.defaultDeploy": "Par défaut pour les déploiements",
+  "hosts.action.setDefaultDeploy": "Définir par défaut pour les déploiements",
+  "hosts.action.clearDefaultDeploy":
+    "Retirer comme défaut pour les déploiements",
+  "hosts.toast.defaultDeploy":
+    "$1 est l'hôte par défaut des déploiements du projet",
+  "hosts.toast.defaultDeployCleared":
+    "Le projet n'a plus d'hôte par défaut pour les déploiements",
   "prompts.run.account": "Compte d'agent",
   "prompts.run.noAccount": "Ce projet n'a aucun compte d'agent.",
   "prompts.run.noAccount.link": "En ajouter un dans les paramètres",

@@ -100,6 +100,7 @@ export const assistantToolGates: Record<string, string[][]> = {
   github_disconnect: [["project:update"]],
   github_install: [["project:update"]],
   github_status: [["project:read"]],
+  host_default_deploy: [["host:lend"]],
   host_jobs: [["host:read"]],
   host_stats: [["host:read"]],
   inbox_list: [],

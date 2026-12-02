@@ -311,20 +311,21 @@ See [Deploying an app](/lore/docs/ship-deploying),
 [Artifacts](/lore/docs/ship-artifacts), [Stacks](/lore/docs/ship-stacks) and
 [Hosts](/lore/docs/project-hosts).
 
-| Tool              | What it does                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `artifact_list`   | What a project has built, one entry per tag.                                                |
-| `artifact_get`    | One tag's builds, with their digests.                                                       |
-| `deploy_start`    | Deploy a stored build onto a copy. Nothing is built, and an omitted tag means `latest`.     |
-| `deploy_status`   | Where a run got to, and the tail of its log.                                                |
-| `deploy_rollback` | Point a copy back at an earlier build. Refuses once if the build no longer fits the schema. |
-| `stack_list`      | Every stack with its environments.                                                          |
-| `stack_get`       | One stack: services and newest deploys.                                                     |
-| `stack_deploy`    | Deploy a revision, or one app service alone.                                                |
-| `stack_rollback`  | Deploy an earlier revision again.                                                           |
-| `stack_logs`      | Ask for a service's logs, then read them.                                                   |
-| `host_stats`      | A host's CPU and memory: the current reading and one mean per day.                          |
-| `host_jobs`       | Every job that ran on a host, whatever its project, newest first.                           |
+| Tool                  | What it does                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------- |
+| `artifact_list`       | What a project has built, one entry per tag.                                                |
+| `artifact_get`        | One tag's builds, with their digests.                                                       |
+| `deploy_start`        | Deploy a stored build onto a copy. Nothing is built, and an omitted tag means `latest`.     |
+| `deploy_status`       | Where a run got to, and the tail of its log.                                                |
+| `deploy_rollback`     | Point a copy back at an earlier build. Refuses once if the build no longer fits the schema. |
+| `stack_list`          | Every stack with its environments.                                                          |
+| `stack_get`           | One stack: services and newest deploys.                                                     |
+| `stack_deploy`        | Deploy a revision, or one app service alone.                                                |
+| `stack_rollback`      | Deploy an earlier revision again.                                                           |
+| `stack_logs`          | Ask for a service's logs, then read them.                                                   |
+| `host_stats`          | A host's CPU and memory: the current reading and one mean per day.                          |
+| `host_jobs`           | Every job that ran on a host, whatever its project, newest first.                           |
+| `host_default_deploy` | Make a host lent to the project its default for deploys, or unset it with `clear`.          |
 
 On `host_stats` and `host_jobs`, `project` or `project_name` narrows the slug
 to that project's hosts, and `home` picks between two hosts that share a slug.
@@ -385,22 +386,22 @@ job's own key, every workflow write is refused.
 Some of Lore is not reachable over MCP. Reach for the page or the
 [CLI](/lore/docs/reference-cli) instead:
 
-| Surface                                                          | Where it is                                                                                                                               |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Creating or deleting a project                                   | `lore project create` and `lore project delete`.                                                                                          |
-| Members, ranks and project settings                              | The project's Settings.                                                                                                                   |
-| Switching a capability                                           | `lore project capability`, and the project's Settings.                                                                                    |
-| [Notifications](/lore/docs/project-notifications)                | The bell. A comment naming someone reaches them.                                                                                          |
-| Deleting a feedback report                                       | The Feedback page.                                                                                                                        |
-| Deleting an error                                                | The Errors page.                                                                                                                          |
-| Error ignore rules                                               | **Settings ▸ Plan ▸ Errors**.                                                                                                             |
-| Pushing a build                                                  | CI, with `lore artifacts push`.                                                                                                           |
-| Building an app, or taking a deployed copy down                  | `lore deploy` and `lore apps destroy`.                                                                                                    |
-| Secrets of a deployed copy                                       | `lore secrets`, and the Environment tab.                                                                                                  |
-| Creating a stack, uploading a revision, its variables and routes | `lore stack`, and the Stacks page.                                                                                                        |
-| [Hosts](/lore/docs/project-hosts) and their secrets              | `lore host`. `host_stats` and `host_jobs` only read: no tool creates, moves, assigns or deletes one, or stops a job from the host's side. |
-| Container registry credentials                                   | `lore registry`.                                                                                                                          |
-| API keys and account settings                                    | Your account, from a signed-in session.                                                                                                   |
+| Surface                                                          | Where it is                                                                                                                                                                                                       |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Creating or deleting a project                                   | `lore project create` and `lore project delete`.                                                                                                                                                                  |
+| Members, ranks and project settings                              | The project's Settings.                                                                                                                                                                                           |
+| Switching a capability                                           | `lore project capability`, and the project's Settings.                                                                                                                                                            |
+| [Notifications](/lore/docs/project-notifications)                | The bell. A comment naming someone reaches them.                                                                                                                                                                  |
+| Deleting a feedback report                                       | The Feedback page.                                                                                                                                                                                                |
+| Deleting an error                                                | The Errors page.                                                                                                                                                                                                  |
+| Error ignore rules                                               | **Settings ▸ Plan ▸ Errors**.                                                                                                                                                                                     |
+| Pushing a build                                                  | CI, with `lore artifacts push`.                                                                                                                                                                                   |
+| Building an app, or taking a deployed copy down                  | `lore deploy` and `lore apps destroy`.                                                                                                                                                                            |
+| Secrets of a deployed copy                                       | `lore secrets`, and the Environment tab.                                                                                                                                                                          |
+| Creating a stack, uploading a revision, its variables and routes | `lore stack`, and the Stacks page.                                                                                                                                                                                |
+| [Hosts](/lore/docs/project-hosts) and their secrets              | `lore host`. `host_stats` and `host_jobs` only read, and `host_default_deploy` only picks the project's default for deploys: no tool creates, moves, assigns or deletes one, or stops a job from the host's side. |
+| Container registry credentials                                   | `lore registry`.                                                                                                                                                                                                  |
+| API keys and account settings                                    | Your account, from a signed-in session.                                                                                                                                                                           |
 
 ## Next
 

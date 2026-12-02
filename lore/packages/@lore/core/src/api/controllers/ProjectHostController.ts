@@ -249,10 +249,65 @@ export class ProjectHostController {
   });
 
   /**
+   * Makes one of the hosts lent to this project its default deploy host
+   * (#Q4698): where a copy created with no host named goes when several are
+   * lent (`LoreHostChoice.pick`). Not the default Agent host above: a
+   * project may run its agents on one machine and its copies on another.
+   * `host:lend`, the permission that decides which hosts the project uses.
+   */
+  setDefaultDeployHost = $action({
+    use: [$ownsProject({ requires: "host:lend", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/hosts/:hostId/default-deploy",
+    schema: {
+      params: z.object({ projectId: z.integer(), hostId: z.uuid() }),
+      response: okSchema,
+    },
+    handler: async ({ params }) => {
+      const grant = await this.grants.findOne({
+        where: {
+          projectId: { eq: params.projectId },
+          hostId: { eq: params.hostId },
+        },
+      });
+      if (!grant) {
+        throw new NotFoundError(
+          "Not lent to this project: lend it here first, with lore host lend <slug>",
+        );
+      }
+      await this.projects.updateById(params.projectId, {
+        defaultDeployHostId: params.hostId,
+      });
+      return { ok: true };
+    },
+  });
+
+  /**
+   * Clears the default deploy host, when it is this host: a copy created
+   * with no host named then deploys to the only host lent, and is refused
+   * among several. Idempotent: another host, or none, is left as it is.
+   */
+  clearDefaultDeployHost = $action({
+    use: [$ownsProject({ requires: "host:lend", param: "projectId" })],
+    method: "DELETE",
+    path: "/projects/:projectId/hosts/:hostId/default-deploy",
+    schema: {
+      params: z.object({ projectId: z.integer(), hostId: z.uuid() }),
+      response: okSchema,
+    },
+    handler: async ({ params }) => {
+      await this.service.clearDefaultDeploy(params.hostId, params.projectId);
+      return { ok: true };
+    },
+  });
+
+  /**
    * Withdraw the loan. Refused while an app instance in this project points
    * at the host (`assertUnreferenced`, #1767), so nothing silently stops
    * being deployable. What only pins the host, a prompt's `host`, lets go
-   * of it instead (#Q4652), named on the audit row.
+   * of it instead (#Q4652), named on the audit row, and so does the
+   * project's default deploy host (#Q4698): a later loan of the same host
+   * does not silently become the default again.
    */
   detachHost = $action({
     use: [$secure({ permissions: ["host:lend"] })],
@@ -298,6 +353,7 @@ export class ProjectHostController {
 
       await this.service.assertUnreferenced(host.id, params.projectId);
       await this.grants.deleteById(grant.id);
+      await this.service.clearDefaultDeploy(host.id, params.projectId);
       // A prompt of this project pinned to the host would fail every run
       // from now on (#Q4652): unpinned, it runs on the default Agent host.
       const unpinned =
@@ -432,6 +488,9 @@ export class ProjectHostController {
         deployAllowed: host.deployAllowed,
         agentHost: host.agentHost,
         ...(defaultHost?.id === host.id ? { defaultAgentHost: true } : {}),
+        ...(project?.defaultDeployHostId === host.id
+          ? { defaultDeployHost: true }
+          : {}),
         ...(agentHostStatusOf(host).status
           ? { agentStatus: agentHostStatusOf(host).status }
           : {}),

@@ -108,6 +108,7 @@ export class LoreAiToolset {
     github_connect: LoreAiToolset.FORGE,
     github_disconnect: LoreAiToolset.FORGE,
     github_install: LoreAiToolset.FORGE,
+    host_default_deploy: LoreAiToolset.HOST,
     host_jobs: LoreAiToolset.HOST,
     host_stats: LoreAiToolset.HOST,
     inbox_list: LoreAiToolset.CROSS,

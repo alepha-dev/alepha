@@ -84,6 +84,17 @@ export const projects = $entity({
     defaultHostId: z.uuid().optional(),
     defaultAgentAccountId: z.uuid().optional(),
     /**
+     * The host a copy created with no host named deploys to, when several
+     * are lent to the project (#Q4698): `LoreHostChoice.pick` takes the
+     * named slug, then this, then the only one lent, and refuses otherwise.
+     * Not `defaultHostId`, which is the default AGENT host: a project may run
+     * its agents on one machine and its copies on another. Set by an explicit
+     * action, cleared when the host's loan here ends. No foreign key, like
+     * `defaultHostId`: a reference added to `projects` would rebuild the
+     * table on D1, and a host no longer lent is simply not picked.
+     */
+    defaultDeployHostId: z.uuid().optional(),
+    /**
      * Errors retention window, in days. A daily purge cron deletes `open`
      * errors whose `lastSeenAt` is older than this many days (resolved and
      * `quest:`-forwarded errors are kept as audit trail). `null`/absent

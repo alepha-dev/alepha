@@ -283,6 +283,7 @@ describe("the Lore CLI command surface", () => {
         "stats",
         "lend",
         "unlend",
+        "default-deploy",
         "update",
         "jobs",
         "upgrade",

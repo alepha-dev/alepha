@@ -465,6 +465,22 @@ export class HostService {
   }
 
   /**
+   * Clears a project's default deploy host when it is this one (#Q4698):
+   * the host's loan there ended, or somebody cleared it by hand. Kept, it
+   * would come back silently the day the host is lent here again.
+   */
+  async clearDefaultDeploy(hostId: string, projectId: number): Promise<void> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    if (project?.defaultDeployHostId === hostId) {
+      await this.projects.updateById(projectId, {
+        defaultDeployHostId: null as never,
+      });
+    }
+  }
+
+  /**
    * A deleted host's `delete` row, once per project that unpinned
    * something, on its own Activity page: the delete's own row is app-layer, read on no project's feed.
    */
