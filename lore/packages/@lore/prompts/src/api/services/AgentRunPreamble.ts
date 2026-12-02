@@ -39,6 +39,17 @@ export class AgentRunPreamble {
   public static readonly BROWSER =
     "- **A browser**, when `playwright-cli` is on this host (`command -v playwright-cli`): use it whenever seeing the app tells you more than reading its code, to reproduce a report, to check a change a person sees, to play a scenario. Build and start the app as the repository's agent instructions say, on a port of its own that no other run uses, and stop it when you are done: running it delivers nothing, so a read-only run may too. The browser runs as this job's user, with no sandbox: open only the app you started, or the copy your instructions name. Without `playwright-cli`, or when the app cannot be started here, say that no browser check was made rather than pretend.";
 
+  /**
+   * The one-shot rule (#Q4689), the last line of every job's preamble, so
+   * every built-in prompt opens with it: a job's chat has no reader and
+   * nobody answers it, so a run never ends on a question or on something
+   * waiting for a person. A decision goes on its quest, a follow-up is a
+   * loose draft. The tag is Plan's `QUEST_NEEDS_ANSWER_TAG`, written out:
+   * this package does not depend on Plan.
+   */
+  public static readonly ONE_SHOT =
+    "- **Nobody reads this run's chat, and nobody answers it: the run is one-shot.** What you did is what you wrote to Lore; your final message is a short summary. Never end on a question, or on something waiting for a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose draft quest (`quest_create` with `draft: true`), and a pull request is landed in the run, as your instructions below say. Your reply may name what is left open, where your instructions ask it to, but only after it is written in Lore: nobody answers the reply.";
+
   protected readonly projects = $repository(projects);
 
   /**
@@ -82,7 +93,7 @@ export class AgentRunPreamble {
       ...code,
       "- **Lore is reached through its MCP tools**, already configured for this run (server `lore`): every Lore read and write goes through them. The `lore` CLI is not signed in for you: do not use it.",
       AgentRunPreamble.BROWSER,
-      "- **Nobody reads this run's chat.** What you did is what you wrote to Lore; your final message is a short summary.",
+      AgentRunPreamble.ONE_SHOT,
     ].join("\n");
   }
 

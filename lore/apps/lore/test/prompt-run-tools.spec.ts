@@ -241,7 +241,9 @@ describe("lore prompt run, and prompt_run", () => {
     expect(write.input.prompt).toContain(
       "**Leave alone what is pinned on purpose**",
     );
-    expect(write.input.prompt).toContain("`gh pr merge --auto --rebase`");
+    expect(write.input.prompt).toContain(
+      "`gh pr merge <number> --auto --rebase`",
+    );
   });
 
   it("runs a custom prompt under Lore's preamble, on the model asked", async ({

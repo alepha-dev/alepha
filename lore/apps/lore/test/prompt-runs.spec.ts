@@ -85,6 +85,14 @@ describe("prompt runs", () => {
     expect(row.input.session?.resume).toBeUndefined();
     expect(row.input.prompt).toContain(`Work on quest #Q${quest.shortId}`);
     expect(row.input.prompt).toContain("## Where things are");
+    // It opens with the one-shot rule, above the prompt's own words
+    // (#Q4689): nobody answers a job, so it never ends on a question.
+    const prompt = row.input.prompt ?? "";
+    expect(prompt).toContain("the run is one-shot.");
+    expect(prompt).toContain("Never end on a question");
+    expect(prompt.indexOf("the run is one-shot.")).toBeLessThan(
+      prompt.indexOf("Work on quest"),
+    );
   });
 
   it("refuses an item its arg does not accept, a second run of the same arg, and a starter without the prompt's permission", async ({

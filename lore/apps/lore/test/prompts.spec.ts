@@ -403,11 +403,11 @@ describe("prompts", () => {
       "does not hold the pull request back",
     );
     expect(byName["work-quest"]!.text).toContain(
-      "once the review's fixes are pushed, turn on auto-merge",
+      "once the review's fixes are pushed, land it as a rebase merge",
     );
   });
 
-  it("has every work prompt land its pull request by auto-merge, banning only a merge that skips CI (#Q4527)", async ({
+  it("has every work prompt land its pull request in the run, by auto-merge or by merging it once green (#Q4689)", async ({
     expect,
   }) => {
     const byName = Object.fromEntries(
@@ -421,15 +421,39 @@ describe("prompts", () => {
       "dependency-update",
     ]) {
       const text = byName[name]!.text;
-      expect(text).toContain("`gh pr merge --auto --rebase`");
-      expect(text).toContain("that is how the pull request lands");
-      expect(text).toContain("Never merge it at once without CI");
-      // Always, whatever AGENTS.md says; a repository that refuses it
-      // leaves the pull request to a review (#Q4537).
+      expect(text).toContain("`gh pr merge <number> --auto --rebase`");
+      // A refused auto-merge no longer leaves the pull request to a review
+      // nobody gives: the run watches the checks and merges it (#Q4689).
+      expect(text).not.toContain("waits for review:");
+      expect(text).not.toContain("say so in your reply: the pull request");
+      expect(text).toContain("`gh pr checks <number> --watch`");
+      expect(text).toContain(
+        "then `gh pr merge <number> --rebase` once every check is green",
+      );
+      expect(text).toContain(
+        "Never merge it while a check is red or still running",
+      );
+      // A conflict is rebased, bounded; only a CI still red stays open,
+      // written where the owner looks.
+      expect(text).toContain("push with `--force-with-lease`");
+      expect(text).toContain("At most 3 rounds of either");
+      expect(text).toContain(
+        "Only a CI still red after those rounds leaves the pull request open",
+      );
+      expect(text).toContain("`needs-answer`");
       expect(text).not.toContain("lets an agent do so");
-      expect(text).toContain("auto-merge is off in its settings");
-      expect(text).not.toContain("Never merge it yourself");
     }
+    // A run that works quests writes the stuck pull request on them; one
+    // that works none files a quest for it.
+    expect(byName["work-quest"]!.text).toContain(
+      "write one comment on the quest with `quest_comment_add`",
+    );
+    expect(byName["dependency-update"]!.text).toContain(
+      "file one quest with `quest_create`, tagged `needs-answer`",
+    );
+    expect(byName["dependency-update"]!.text).toContain(
+      "never push to the default branch",
+    );
   });
 
   it("freezes a built-in's words, while its source is the project's to change, on a row of its own", async ({
