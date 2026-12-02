@@ -194,6 +194,12 @@ class AlephaPackageBuilderCli {
       const tscPkg = tscRequire.resolve("typescript/package.json");
       const tscBin = this.fs.join(dirname(tscPkg), "bin/tsc");
 
+      // tsdown is run the same way, never through `npx`: since npm 11.21 (Node
+      // 26.14), `npx` on Windows resolves the `node_modules/.bin` link against
+      // the package's folder, and looks for `<pkg>/../tsdown/dist/run.mjs`.
+      const tsdownPkg = tscRequire.resolve("tsdown/package.json");
+      const tsdownBin = this.fs.join(dirname(tsdownPkg), "dist/run.mjs");
+
       const tmpDir = this.fs.join(root, "node_modules/.alepha");
       await this.fs.mkdir(tmpDir, { recursive: true }).catch(() => {});
 
@@ -324,7 +330,7 @@ class AlephaPackageBuilderCli {
 
         // /!\ Warning /!\
         // avoid to call tsdown programmatically, when we spawn 8 processes at once it 'JavaScript heap out of memory' :---)
-        await run(`npx tsdown -c=${config}`);
+        await run(`node ${tsdownBin} -c=${config}`);
       };
 
       // tsdown/rolldown already saturates all cores *within* a single build,
@@ -507,7 +513,7 @@ function toExternalPattern(pkg: string): RegExp {
 /**
  * JSON.stringify with RegExp support — emits `new RegExp(...)` so
  * externalization patterns survive the round-trip through the config file
- * loaded by `npx tsdown -c=...`.
+ * loaded by `tsdown -c=...`.
  */
 function stringify(value: unknown): string {
   const TAG = "__REGEX__";
