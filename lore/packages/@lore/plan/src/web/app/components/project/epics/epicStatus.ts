@@ -6,6 +6,7 @@ import {
   CircleDashed,
   CircleDotDashed,
   CircleSlash,
+  GitPullRequestArrow,
 } from "lucide-react";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -17,7 +18,8 @@ export type EpicStatusLabelKey =
   | "epic.status.ready"
   | "epic.status.inProgress"
   | "epic.status.completed"
-  | "epic.status.shelved";
+  | "epic.status.shelved"
+  | "epic.status.awaitingMerge";
 
 /**
  * Badge copy for an epic's current status. Shared by every surface that
@@ -77,6 +79,27 @@ export const STATUS_ICONS: Record<EpicStatus, LucideIcon> = {
   completed: CircleCheck,
   shelved: CircleSlash,
 };
+
+/**
+ * An epic's status chip as drawn (#Q4691): a completed epic whose pull
+ * request is still open reads "awaiting merge", `info` with the pull
+ * request glyph, rather than the green tick. It completed when its last
+ * quest did, which says the work is done, not that it shipped.
+ */
+export const epicStatusChip = (
+  epic: Pick<EpicResource, "status" | "awaitingMerge">,
+): { tone: BadgeTone; icon: LucideIcon; labelKey: EpicStatusLabelKey } =>
+  epic.awaitingMerge
+    ? {
+        tone: "info",
+        icon: GitPullRequestArrow,
+        labelKey: "epic.status.awaitingMerge",
+      }
+    : {
+        tone: STATUS_TONE[epic.status],
+        icon: STATUS_ICONS[epic.status],
+        labelKey: STATUS_LABEL_KEYS[epic.status],
+      };
 
 /**
  * The display order of the statuses, which is the lifecycle's order, with

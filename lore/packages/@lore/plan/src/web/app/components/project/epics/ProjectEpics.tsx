@@ -63,6 +63,7 @@ import { releaseRowMenu } from "../releaseRowMenu.ts";
 import { useReleaseCascadeToast } from "../releases/useReleaseCascadeToast.ts";
 import EpicCreateSheet from "./EpicCreateSheet.tsx";
 import {
+  epicStatusChip,
   STATUS_ICONS,
   STATUS_LABEL_KEYS,
   STATUS_ORDER,
@@ -881,11 +882,17 @@ const ProjectEpics = () => {
             sortable: true,
             className: "w-32 pl-4",
             cell: (epic) => {
-              const Icon = STATUS_ICONS[epic.status];
+              // Awaiting merge reads apart from completed (#Q4691).
+              const chip = epicStatusChip(epic);
+              const Icon = chip.icon;
               return (
-                <Badge variant="tint" tone={STATUS_TONE[epic.status]}>
+                <Badge
+                  variant="tint"
+                  tone={chip.tone}
+                  data-testid={`epic-status-${epic.number}`}
+                >
                   <Icon className="size-3" />
-                  {tr(STATUS_LABEL_KEYS[epic.status])}
+                  {tr(chip.labelKey)}
                 </Badge>
               );
             },

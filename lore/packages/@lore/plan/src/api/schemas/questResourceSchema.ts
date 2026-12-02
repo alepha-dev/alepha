@@ -46,6 +46,13 @@ const questMetadataSchema = z.object({
    * an empty list is "on no copy whose set is known", never "not live".
    */
   live: z.array(questLiveCopySchema).optional(),
+  /**
+   * Completed, while the pull request it shipped through (its own, or its
+   * epic's) is still open or a draft on GitHub (#Q4691): the work is done,
+   * not merged. A display state derived from the `pull_requests` rows, set
+   * by the list, board and epic reads; absent is not awaiting anything.
+   */
+  awaitingMerge: z.boolean().optional(),
 });
 
 /**

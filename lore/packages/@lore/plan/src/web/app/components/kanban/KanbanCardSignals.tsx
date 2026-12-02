@@ -5,6 +5,7 @@ import { useI18n } from "alepha/react/i18n";
 import {
   CalendarClock,
   Flag,
+  GitPullRequestArrow,
   Hourglass,
   Lock,
   Paperclip,
@@ -58,10 +59,14 @@ const KanbanCardSignals = (props: KanbanCardSignalsProps) => {
       ? dueDate.describe(quest.dueAt, dt)
       : undefined;
   const held = Boolean(quest.heldAt);
+  // Completed, its pull request still open (#Q4691): the Done column is
+  // done, not merged, and the card says so.
+  const awaitingMerge = quest.metadata.awaitingMerge === true;
   const aging = props.aging && props.aging !== "fresh" ? props.aging : null;
 
   if (
     !held &&
+    !awaitingMerge &&
     !props.blocked &&
     !aging &&
     !due &&
@@ -83,6 +88,15 @@ const KanbanCardSignals = (props: KanbanCardSignalsProps) => {
           aria-label={tr("quest.status.onHold")}
           className="text-danger-text size-3"
         />
+      )}
+      {awaitingMerge && (
+        <span
+          data-testid="kanban-card-awaiting-merge"
+          className="text-success-text flex items-center gap-0.5"
+        >
+          <GitPullRequestArrow className="size-3" aria-hidden="true" />
+          {tr("quest.status.awaitingMerge")}
+        </span>
       )}
       {props.blocked && (
         <Lock

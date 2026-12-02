@@ -10,12 +10,7 @@ import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
 import EpicReleaseControl from "./EpicReleaseControl.tsx";
-import {
-  epicBlockedBy,
-  STATUS_ICONS,
-  STATUS_LABEL_KEYS,
-  STATUS_TONE,
-} from "./epicStatus.ts";
+import { epicBlockedBy, epicStatusChip } from "./epicStatus.ts";
 
 export interface ProjectEpicAsideProps {
   epic: EpicResource;
@@ -48,7 +43,9 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   const router = useRouter();
   const { completed, total } = props.epic.progress;
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-  const StatusIcon = STATUS_ICONS[props.epic.status];
+  // Awaiting merge reads apart from completed (#Q4691).
+  const chip = epicStatusChip(props.epic);
+  const StatusIcon = chip.icon;
   const blockedBy = epicBlockedBy(props.epic);
 
   const rows: DetailAsideRow[] = [
@@ -75,9 +72,9 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
         the reason `epicStatus.ts` exists at all.
       */
       value: (
-        <Badge variant="tint" tone={STATUS_TONE[props.epic.status]}>
+        <Badge variant="tint" tone={chip.tone} data-testid="epic-aside-status">
           <StatusIcon className="size-3" />
-          {tr(STATUS_LABEL_KEYS[props.epic.status])}
+          {tr(chip.labelKey)}
         </Badge>
       ),
     },

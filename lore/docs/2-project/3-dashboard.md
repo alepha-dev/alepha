@@ -139,12 +139,12 @@ The **Add card** panel lists them in these groups.
 
 **Project**
 
-| Card          | What it shows                                                   |
-| ------------- | --------------------------------------------------------------- |
-| **Needs you** | Held, stale and overdue work, crashes and feedback, in one list |
-| **Activity**  | The project's last recorded writes                              |
-| **Momentum**  | Recorded writes per day, as bars                                |
-| **Note**      | Markdown you write, for everyone who reads the dashboard        |
+| Card          | What it shows                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| **Needs you** | Held, stale and overdue work, crashes, feedback, and pull requests an agent job left open, in one list |
+| **Activity**  | The project's last recorded writes                                                                     |
+| **Momentum**  | Recorded writes per day, as bars                                                                       |
+| **Note**      | Markdown you write, for everyone who reads the dashboard                                               |
 
 **Quests**
 

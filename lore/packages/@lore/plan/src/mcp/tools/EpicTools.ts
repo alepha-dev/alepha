@@ -167,6 +167,8 @@ export class EpicTools {
           updatedAt: folio.updatedAt ?? "",
         })),
         pullRequests: pullRequestRefsOf(epic.pullRequests, prStates),
+        // Completed, a pull request still open (#Q4691).
+        awaitingMerge: epic.awaitingMerge === true,
         review: this.reviewBlock(epic.reviews),
       };
     },

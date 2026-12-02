@@ -9,6 +9,7 @@ import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
+import { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
 import { PromptHostPins } from "./services/PromptHostPins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
 import { PromptReplyMail } from "./services/PromptReplyMail.ts";
@@ -65,6 +66,8 @@ export const LorePromptsApi = $module({
     // The Running jobs dashboard card (#Q4342): its catalogue entry, its rows.
     PromptsDashboardMetrics,
     RunningJobsMetric,
+    // "PR open, job finished" in the attention view (#Q4691).
+    JobPullRequestAttention,
   ],
 });
 
@@ -90,3 +93,4 @@ export { PromptsDashboardMetrics } from "./services/PromptsDashboardMetrics.ts";
 export { PromptService } from "./services/PromptService.ts";
 export { PromptTriggers } from "./services/PromptTriggers.ts";
 export { RunningJobsMetric } from "./services/RunningJobsMetric.ts";
+export { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
