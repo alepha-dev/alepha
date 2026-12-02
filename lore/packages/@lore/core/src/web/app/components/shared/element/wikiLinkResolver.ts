@@ -1,4 +1,4 @@
-import { parseTypedReference } from "./typedReference.ts";
+import { formatReference, parseTypedReference } from "./typedReference.ts";
 
 /**
  * Minimal attachment shape needed to resolve an `assets/<name>` reference.
@@ -93,7 +93,19 @@ export const BROKEN_HREF_PREFIX = "#lore-broken:";
  * through a renderer that only understands links.
  */
 export type WikiLinkTarget =
-  | { kind: string; href: string; label: string }
+  | {
+      kind: string;
+      href: string;
+      /**
+       * The row's title, what a resolved reference reads as by default.
+       */
+      label: string;
+      /**
+       * The reference as typed and shown, letter uppercase: `#Q12`. What a
+       * surface that labels references by number reads instead (#Q4687).
+       */
+      reference: string;
+    }
   | {
       kind: "broken";
       href: string;
@@ -242,6 +254,7 @@ export const createWikiLinkResolver = (
       kind: typed.kind,
       href: entry.links.href(projectSlug, ref),
       label: ref.title,
+      reference: formatReference(typed.kind, typed.id),
     };
   };
 

@@ -280,7 +280,10 @@ export { default as WikiLinkPreviewState } from "./app/components/shared/element
 export type { ElementRef } from "./app/components/shared/element/elementRef.ts";
 export { splitMarkdownCode } from "./app/components/shared/element/markdownCodeSegments.ts";
 export { referencedIds } from "./app/components/shared/element/referencedIds.ts";
-export { rewriteWikiLinks } from "./app/components/shared/element/rewriteWikiLinks.ts";
+export {
+  rewriteWikiLinks,
+  type WikiLinkLabel,
+} from "./app/components/shared/element/rewriteWikiLinks.ts";
 export {
   formatReference,
   isReferenceKind,

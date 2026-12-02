@@ -6,7 +6,7 @@ import {
   type ElementReferenceSet,
 } from "../../../registries/ElementReferenceRegistry.ts";
 import type { ElementRef } from "./elementRef.ts";
-import { rewriteWikiLinks } from "./rewriteWikiLinks.ts";
+import { rewriteWikiLinks, type WikiLinkLabel } from "./rewriteWikiLinks.ts";
 import type { AttachmentRef, ElementReference } from "./wikiLinkResolver.ts";
 import type { WikiLinkSuggestion } from "./wikiLinkSuggestion.ts";
 
@@ -54,10 +54,14 @@ export interface ElementLinks {
  *
  * The picker lists every kind's suggestions in registration order: folios,
  * then quests, then epics.
+ *
+ * `label` is what a resolved reference reads as in `rendered`: its title,
+ * or `#Q12` (see `rewriteWikiLinks`).
  */
 export const useElementLinks = (
   element: ElementRef,
   content: string,
+  label: WikiLinkLabel = "title",
 ): ElementLinks => {
   const registry = useInject(ElementReferenceRegistry);
   const kinds = registry.kinds();
@@ -94,14 +98,18 @@ export const useElementLinks = (
   const rendered = useMemo(
     () =>
       element.projectSlug
-        ? rewriteWikiLinks(content, {
-            projectSlug: element.projectSlug,
-            kinds,
-            refs: merged.refs,
-            attachments: merged.attachments,
-          })
+        ? rewriteWikiLinks(
+            content,
+            {
+              projectSlug: element.projectSlug,
+              kinds,
+              refs: merged.refs,
+              attachments: merged.attachments,
+            },
+            label,
+          )
         : content,
-    [content, element.projectSlug, kinds, merged],
+    [content, element.projectSlug, kinds, merged, label],
   );
 
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { type RefObject, useEffect, useReducer } from "react";
 
 export interface HoverCardPosition {
   /**
@@ -9,8 +9,9 @@ export interface HoverCardPosition {
 }
 
 /**
- * Where the wiki-link hover card sits: 8px below its link, kept there while
- * anything scrolls (#Q2354).
+ * Where the wiki-link hover card sits: 8px below its link, or 8px above it
+ * when `card` (the drawn card) would run past the bottom of the screen and
+ * fits above, kept there while anything scrolls (#Q2354).
  *
  * The card is `position: fixed`, so it is not clipped by the folio pane's
  * `overflow` and it escapes the prose measure. It used to read its link's
@@ -35,8 +36,20 @@ export interface HoverCardPosition {
 export const useHoverCardPosition = (
   anchor: HTMLElement,
   onHidden: () => void,
+  card?: RefObject<HTMLElement | null>,
 ): HoverCardPosition => {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+
+  // The card's height decides whether it fits under its link, and it is
+  // known only once drawn, then changes as its preview loads: each change
+  // places it again.
+  useEffect(() => {
+    const element = card?.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => rerender());
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [card]);
 
   useEffect(() => {
     const follow = () => {
@@ -55,8 +68,16 @@ export const useHoverCardPosition = (
   }, [anchor, onHidden]);
 
   const rect = anchor.getBoundingClientRect();
+  // Under the link, unless it would run past the bottom of the screen and
+  // fits above (#Q4687): the assistant's latest reply sits at the bottom
+  // of the viewport, and a card under its last line was cut off.
+  const height = card?.current?.offsetHeight ?? 0;
+  const viewport = typeof window !== "undefined" ? window.innerHeight : 0;
+  const below = rect.bottom + 8;
+  const above = rect.top - 8 - height;
+  const flip = height > 0 && below + height > viewport && above >= 0;
   return {
-    top: rect.bottom + 8,
+    top: flip ? above : below,
     left: Math.max(
       8,
       Math.min(

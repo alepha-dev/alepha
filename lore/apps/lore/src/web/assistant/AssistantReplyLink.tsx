@@ -5,6 +5,12 @@ import type { ReactNode } from "react";
 export interface AssistantReplyLinkProps {
   href?: string;
   children: ReactNode;
+  /**
+   * The look `MarkdownView` gives every link (#Q4687), set on each anchor
+   * this draws and never on text, so a link in a reply reads as one in a
+   * quest comment.
+   */
+  className?: string;
 }
 
 /**
@@ -25,17 +31,30 @@ const AssistantReplyLink = (props: AssistantReplyLinkProps) => {
 
   if (href.startsWith(AssistantReplyLink.docsRoot)) {
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={props.className}
+      >
         {props.children}
       </a>
     );
   }
   if (href.startsWith(BROKEN_HREF_PREFIX)) {
-    return <a href={href}>{props.children}</a>;
+    return (
+      <a href={href} className={props.className}>
+        {props.children}
+      </a>
+    );
   }
   if (href.startsWith("/") && !href.startsWith("//") && router.matches(href)) {
     return (
-      <a {...router.anchor(href as `/${string}`)} data-testid="assistant-link">
+      <a
+        {...router.anchor(href as `/${string}`)}
+        className={props.className}
+        data-testid="assistant-link"
+      >
         {props.children}
       </a>
     );

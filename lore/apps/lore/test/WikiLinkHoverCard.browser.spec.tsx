@@ -149,6 +149,24 @@ describe("the wiki-link hover card", () => {
     expect(card()!.style.top).toBe("338px");
   });
 
+  // #Q4687: a link near the bottom of the screen, as the assistant's latest
+  // reply is, drew its card past the bottom edge.
+  it("opens above its link when it would run past the bottom", async ({
+    expect,
+  }) => {
+    const { pane, card, open, scrollTo } = await setup();
+    pane.getBoundingClientRect = () => rectOf(0, window.innerHeight, 800);
+    await open();
+    Object.defineProperty(card()!, "offsetHeight", { value: 100 });
+
+    scrollTo(window.innerHeight - 68);
+    expect(card()!.style.top).toBe(`${window.innerHeight - 68 - 8 - 100}px`);
+
+    // Back where it fits below: below.
+    scrollTo(200);
+    expect(card()!.style.top).toBe("228px");
+  });
+
   it("closes once its link scrolls out of the pane", async ({ expect }) => {
     const { card, open, scrollTo } = await setup();
     await open();

@@ -25,10 +25,17 @@ import {
  * wrapper styles distinctly and explains on hover (#107). The original
  * `[[...]]` text is preserved as the label so the author still sees what
  * they typed.
+ *
+ * `label` says what a resolved reference reads as: its item's title (the
+ * default, every element body), or the reference itself, `#Q12` (an
+ * assistant reply, #Q4687, where a run of titles inline made a reply too
+ * long to read). A broken one reads as typed, without its brackets in
+ * that mode.
  */
 export const rewriteWikiLinks = (
   content: string,
   input: WikiLinkResolverInput,
+  label: WikiLinkLabel = "title",
 ): string => {
   if (!content) return content;
   const hasWiki = content.includes("[[");
@@ -43,7 +50,7 @@ export const rewriteWikiLinks = (
   // surface (#1261), and would corrupt a mermaid `A[[Sub]]` node before the
   // diagram parser ever saw it. So the passes only ever see prose.
   return outsideMarkdownCode(content, (segment) =>
-    rewriteSegment(segment, resolver, { hasWiki, hasAssets }),
+    rewriteSegment(segment, resolver, { hasWiki, hasAssets }, label),
   );
 };
 
@@ -55,6 +62,7 @@ const rewriteSegment = (
   content: string,
   resolver: WikiLinkResolver,
   present: { hasWiki: boolean; hasAssets: boolean },
+  label: WikiLinkLabel,
 ): string => {
   const { hasWiki, hasAssets } = present;
 
@@ -103,10 +111,11 @@ const rewriteSegment = (
   // left exactly as typed; anything else resolves to a link or to a broken
   // marker, never back to prose.
   //
-  // A resolved reference reads as its title, so the title written right
+  // A resolved reference read as its title makes the title written right
   // after it (`[[#Q12]] Fix the cart`, `#Q12: Fix the cart`, as a list of
-  // quests is naturally written) is dropped, or the reader sees it twice
-  // (#Q4686).
+  // quests is naturally written) a repeat, so that one is dropped, or the
+  // reader sees it twice (#Q4686). Read as `#Q12`, the title after it is
+  // the only one, and stays.
   const token = /\[\[([^\]\n]+)\]\]/g;
   let out = "";
   let from = 0;
@@ -117,6 +126,12 @@ const rewriteSegment = (
     from = match.index + match[0].length;
     if (!target) {
       out += `[[${body}]]`;
+    } else if ("reference" in target && label === "reference") {
+      out += `[${target.reference}](${target.href})`;
+    } else if (target.kind === "broken" && label === "reference") {
+      // Read as the reference too, marked broken by its link: the brackets
+      // are the app's syntax, not what the assistant wrote.
+      out += `[${escapeMarkdownLabel(body.trim())}](${target.href})`;
     } else {
       out += `[${escapeMarkdownLabel(target.label)}](${target.href})`;
       if (target.kind !== "broken") {
@@ -128,6 +143,13 @@ const rewriteSegment = (
   }
   return out + withAssets.slice(from);
 };
+
+/**
+ * What a resolved `[[…]]` reference reads as: its item's `title`, or the
+ * `reference` itself (`#Q12`). A broken one reads `[[#Q99]]` in the first
+ * mode and `#Q99` in the second.
+ */
+export type WikiLinkLabel = "title" | "reference";
 
 /**
  * How many characters at the start of `rest` repeat `title`: the separator
