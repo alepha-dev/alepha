@@ -1,11 +1,18 @@
 import type { HostJobResource, PullRequestState } from "@lore/core/schemas";
 import { I18n } from "@lore/core/web";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -17,12 +24,28 @@ import ProjectJobPullRequests from "./ProjectJobPullRequests.tsx";
  */
 class JobLinkProvider extends LinkProvider {
   public static job: HostJobResource;
+  /**
+   * Each Land the PR call, and what it answers: a refusal throws.
+   */
+  public static landed: unknown[] = [];
+  public static refusal?: string;
   override client(): any {
     return new Proxy(
       {},
       {
-        get: () =>
-          Object.assign(async () => JobLinkProvider.job, { can: () => true }),
+        get: (_target, name) =>
+          Object.assign(
+            name === "landJobPullRequest"
+              ? async (input: unknown) => {
+                  if (JobLinkProvider.refusal) {
+                    throw new Error(JobLinkProvider.refusal);
+                  }
+                  JobLinkProvider.landed.push(input);
+                  return { jobId: "5c1d1e0f-9d8a-4f5e-9a51-4b1f0c330a13" };
+                }
+              : async () => JobLinkProvider.job,
+            { can: () => true },
+          ),
       },
     );
   }
@@ -45,7 +68,10 @@ const pr = (over: Partial<PullRequestState> = {}): PullRequestState => ({
   ...over,
 });
 
-const job = (pullRequests: PullRequestState[]): HostJobResource =>
+const job = (
+  pullRequests: PullRequestState[],
+  over: Partial<HostJobResource> = {},
+): HostJobResource =>
   ({
     id: "4b1f0c33-9d8a-4f5e-9a51-5c1d1e0f0a11",
     projectId: 1,
@@ -55,6 +81,7 @@ const job = (pullRequests: PullRequestState[]): HostJobResource =>
     input: { source: { mode: "write", branch: "lore/q5" } },
     queuedAt: "2026-11-28T10:00:00.000Z",
     pullRequests,
+    ...over,
   }) as unknown as HostJobResource;
 
 /**
@@ -72,20 +99,27 @@ describe("ProjectJobPullRequests", () => {
     alepha = undefined;
   });
 
-  const show = async (resource: HostJobResource) => {
+  const show = async (resource: HostJobResource, land?: number) => {
     JobLinkProvider.job = resource;
+    JobLinkProvider.landed = [];
+    JobLinkProvider.refusal = undefined;
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: JobLinkProvider })
       .with(AlephaReact)
-      .with(AlephaReactI18n);
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
     alepha.inject(I18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(
       <AlephaContext.Provider value={alepha}>
-        <ProjectJobPullRequests job={resource} />
+        <ProjectJobPullRequests
+          job={resource}
+          projectSlug="acme"
+          {...(land ? { land } : {})}
+        />
       </AlephaContext.Provider>,
     );
   };
@@ -169,5 +203,73 @@ describe("ProjectJobPullRequests", () => {
   it("shows nothing for a job with no pull request", async ({ expect }) => {
     await show(job([]));
     expect(screen.queryByTestId("job-pull-requests")).toBeNull();
+  });
+
+  it("offers Land the PR on an open pull request once the job ended, and starts the follow-up with the member's note (#Q4696)", async ({
+    expect,
+  }) => {
+    await show(job([pr()]));
+    fireEvent.click(screen.getByTestId("job-pull-request-land"));
+    const dialog = await screen.findByTestId("job-land-dialog");
+    expect(dialog.textContent).toContain("Land pull request #118");
+    fireEvent.change(screen.getByTestId("job-land-note"), {
+      target: { value: "ignore test, it is red on main too" },
+    });
+    fireEvent.click(screen.getByTestId("job-land-start"));
+    await waitFor(() => expect(JobLinkProvider.landed).toHaveLength(1));
+    expect(JobLinkProvider.landed[0]).toEqual({
+      params: { jobId: "4b1f0c33-9d8a-4f5e-9a51-5c1d1e0f0a11", number: 118 },
+      body: { note: "ignore test, it is red on main too" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByTestId("job-land-dialog")).toBeNull(),
+    );
+  });
+
+  it("opens the dialog with the page for Needs you's link, and says a refusal in it", async ({
+    expect,
+  }) => {
+    await show(job([pr()]), 118);
+    await screen.findByTestId("job-land-dialog");
+    JobLinkProvider.refusal =
+      "This project has no Agent host: make one of its hosts an Agent host first";
+    fireEvent.click(screen.getByTestId("job-land-start"));
+    const refusal = await screen.findByTestId("job-land-refusal");
+    expect(refusal.textContent).toContain("no Agent host");
+    expect(screen.getByTestId("job-land-dialog")).toBeTruthy();
+  });
+
+  it("links to the follow-up at work instead, and offers nothing while the job runs or once it merged", async ({
+    expect,
+  }) => {
+    // Needs you's `?land=118`, reloaded once a follow-up started: the row's
+    // link, not the dialog.
+    await show(
+      job([pr()], {
+        landing: [
+          { number: 118, jobId: "5c1d1e0f-9d8a-4f5e-9a51-4b1f0c330a13" },
+        ],
+      }),
+      118,
+    );
+    expect(screen.queryByTestId("job-land-dialog")).toBeNull();
+    expect(screen.queryByTestId("job-pull-request-land")).toBeNull();
+    expect(
+      screen
+        .getByTestId("job-pull-request-landing")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/jobs/5c1d1e0f-9d8a-4f5e-9a51-4b1f0c330a13");
+    cleanup();
+    await alepha?.stop();
+
+    await show(job([pr()], { status: "running" }), 118);
+    expect(screen.queryByTestId("job-pull-request-land")).toBeNull();
+    expect(screen.queryByTestId("job-land-dialog")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    await show(job([pr({ state: "merged", checks: "passing" })]));
+    expect(screen.queryByTestId("job-pull-request-land")).toBeNull();
   });
 });

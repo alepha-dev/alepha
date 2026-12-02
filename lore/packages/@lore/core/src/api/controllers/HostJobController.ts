@@ -29,6 +29,7 @@ import {
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobService } from "../services/HostJobService.ts";
 import { HostService } from "../services/HostService.ts";
+import { JobPullRequestLander } from "../services/JobPullRequestLander.ts";
 import { PullRequestStateService } from "../services/PullRequestStateService.ts";
 
 export type { HostJobLogResource, HostJobResource, HostMachineJob };
@@ -52,6 +53,7 @@ export class HostJobController {
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly pullRequests = $inject(PullRequestStateService);
+  protected readonly lander = $inject(JobPullRequestLander);
 
   protected ownsJob = (requires: string) =>
     $ownsProject({
@@ -101,6 +103,12 @@ export class HostJobController {
       const [job] = await this.present([row]);
       const model = await this.service.modelOf(row);
       const pokes = await this.pokesOf(row);
+      // The follow-ups landing its open pull requests (#Q4696).
+      const landing = job?.pullRequests?.some(
+        (it) => it.state === "open" || it.state === "draft",
+      )
+        ? await this.lander.landingOf(row)
+        : [];
       // A job with no steps reads its prompt's usual time (#Q4435).
       const usual = job?.steps ? undefined : await this.service.usualOf(row);
       const [host] = await this.hostRows.findMany({
@@ -116,6 +124,7 @@ export class HostJobController {
           : {}),
         ...(pokes.length ? { pokes } : {}),
         ...(usual ? { usual } : {}),
+        ...(landing.length ? { landing } : {}),
       };
     },
   });
@@ -188,6 +197,42 @@ export class HostJobController {
       );
       const [resource] = await this.present([job]);
       return { ...resource, pokes: await this.pokesOf(job) };
+    },
+  });
+
+  /**
+   * Land the PR (#Q4696): from the page of a job that ended, a follow-up job
+   * on its pull request's branch that fixes or reruns the red checks,
+   * rebases it when behind or in conflict, and leaves the merge to the
+   * project's policy (`JobPullRequestLander.landByHand`). Under Poke's rank:
+   * it continues work somebody already started, on its branch. Refused with
+   * the reason: the job still runs, the pull request is not one Lore lands,
+   * a follow-up is already at work on it or they are spent, the project has
+   * no Agent host, or Prompts is off.
+   */
+  landJobPullRequest = $action({
+    use: [this.ownsJob("host:read")],
+    method: "POST",
+    path: "/jobs/:jobId/pull-requests/:number/land",
+    schema: {
+      params: z.object({ jobId: z.uuid(), number: z.integer().min(1) }),
+      body: z.object({
+        /**
+         * What the member asks of the follow-up, read before its steps.
+         */
+        note: z.string().max(2000).optional(),
+      }),
+      response: z.object({ jobId: z.uuid() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const row = this.owned.get<HostJob>();
+      const started = await this.lander.landByHand({
+        job: row,
+        number: params.number,
+        ...(body.note ? { note: body.note } : {}),
+        ...(user?.id ? { startedBy: user.id } : {}),
+      });
+      return { jobId: started.id };
     },
   });
 

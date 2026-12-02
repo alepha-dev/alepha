@@ -15,7 +15,8 @@ import { $inject } from "alepha";
  *
  * Each row names the pull request, its checks and GitHub's mergeable state
  * as the webhooks last said them, and links to the job's page, which shows
- * the pull request beside the run. Heavier when its checks fail or it
+ * the pull request beside the run, with its Land the PR dialog open
+ * (#Q4696). Heavier when its checks fail or it
  * conflicts, since nothing will land it on its own then.
  */
 export class JobPullRequestAttention {
@@ -57,6 +58,11 @@ export class JobPullRequestAttention {
                   link: {
                     route: "projectJob",
                     params: { projectSlug: slug, jobId: job.id },
+                    // Opens Land the PR on the job's page (#Q4696), which
+                    // a draft does not offer.
+                    ...(row.state === "open"
+                      ? { query: { land: String(row.number) } }
+                      : {}),
                   },
                 }
               : {}),

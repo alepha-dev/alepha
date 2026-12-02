@@ -1,19 +1,40 @@
 import {
   Badge,
+  Button,
   cn,
   textLinkClassName,
   textLinkUnderlineClassName,
+  useToast,
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import type { HostJobResource, PullRequestState } from "@lore/core/schemas";
 import type { I18n } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
+import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { CircleX, ExternalLink, GitBranch } from "lucide-react";
+import { Link } from "alepha/react/router";
+import {
+  CircleX,
+  ExternalLink,
+  GitBranch,
+  GitMerge,
+  LoaderCircle,
+} from "lucide-react";
 import { useState } from "react";
+
+import ProjectJobLandDialog from "./ProjectJobLandDialog.tsx";
 
 export interface ProjectJobPullRequestsProps {
   job: HostJobResource;
+  /**
+   * The project's slug, for the link to a follow-up job landing a pull
+   * request (#Q4696).
+   */
+  projectSlug?: string;
+  /**
+   * The pull request whose Land the PR dialog opens with the page: the
+   * `?land=<number>` of Needs you's link (#Q4696).
+   */
+  land?: number;
 }
 
 /**
@@ -25,6 +46,11 @@ export interface ProjectJobPullRequestsProps {
  * A pull request moves mostly after its job ended (checks, review, merge),
  * so this keeps its own light poll: every 30 s while one shown is open or a
  * draft, paused on a hidden tab, stopped once each is merged or closed.
+ *
+ * Land the PR (#Q4696): once the job ended, an open pull request offers a
+ * follow-up job that gets it to merge (`ProjectJobLandDialog`), or links to
+ * the one already at work. `land`, from the `?land=<number>` of Needs you's
+ * "PR open, job finished" link, opens its dialog.
  */
 const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -39,7 +65,7 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
         const job = await api.getJob({ params: { jobId: props.job.id } });
         const items = job.pullRequests ?? [];
         setLive(items.some(ProjectJobPullRequests.open));
-        return items;
+        return { items, landing: job.landing ?? [] };
       },
       enabled: live,
       runEvery: live ? 30_000 : undefined,
@@ -48,8 +74,38 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
     // `runEvery` is read on each render, so `live` stays out of the deps.
     [api, props.job.id],
   );
-  const items = read.data ?? props.job.pullRequests ?? [];
+  const items = read.data?.items ?? props.job.pullRequests ?? [];
+  const landing = read.data?.landing ?? props.job.landing ?? [];
+  // A job still queued or running lands its own pull request.
+  const ended = props.job.status !== "queued" && props.job.status !== "running";
+  const toaster = useToast();
+  const [landingPr, setLandingPr] = useState<number | undefined>(
+    ended ? props.land : undefined,
+  );
+  const land = useAction<[number, string], { jobId: string }>(
+    {
+      handler: async (_ctx, number, note) => {
+        const started = await api.landJobPullRequest({
+          params: { jobId: props.job.id, number },
+          body: note ? { note } : {},
+        });
+        await read.refetch();
+        return started;
+      },
+      // The refusal is said in the dialog, which stays open.
+      onError: () => {},
+    },
+    [api, props.job.id],
+  );
   if (items.length === 0) return null;
+  // Never over a pull request a job is already at work on: a reload of
+  // Needs you's `?land=` then shows the row's link, not the dialog.
+  const toLand = items.find(
+    (pr) =>
+      pr.number === landingPr &&
+      pr.state === "open" &&
+      !landing.some((it) => it.number === pr.number),
+  );
   const shared = /^lore\/q\d+$/.test(props.job.input.source?.branch ?? "");
 
   return (
@@ -68,7 +124,7 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
             target="_blank"
             rel="noopener noreferrer"
             title={`#${pr.number} ${pr.title}`}
-            className="group flex min-w-0 items-center gap-1 font-medium"
+            className="flex min-w-0 items-center gap-1 font-medium"
             data-testid="job-pull-request-title"
           >
             <span className="shrink-0">#{pr.number}</span>{" "}
@@ -179,6 +235,39 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
               </span>
             </span>
           )}
+          {/* Land the PR (#Q4696), once the job ended: the follow-up at
+              work, linked, or the action that starts one. */}
+          {ended &&
+            pr.state === "open" &&
+            (landing.some((it) => it.number === pr.number) ? (
+              <span
+                className="text-muted-foreground flex items-center gap-1 text-xs"
+                data-testid="job-pull-request-landing"
+              >
+                <LoaderCircle className="size-3 shrink-0 animate-spin" />
+                {props.projectSlug ? (
+                  <Link
+                    href={`/${props.projectSlug}/jobs/${landing.find((it) => it.number === pr.number)?.jobId}`}
+                    className={textLinkClassName}
+                  >
+                    {tr("jobs.land.busy")}
+                  </Link>
+                ) : (
+                  tr("jobs.land.busy")
+                )}
+              </span>
+            ) : (
+              <Button
+                variant="outlined"
+                size="sm"
+                className="self-start"
+                onClick={() => setLandingPr(pr.number)}
+                data-testid="job-pull-request-land"
+              >
+                <GitMerge className="size-3.5" />
+                {tr("jobs.land")}
+              </Button>
+            ))}
         </span>
       ))}
       {shared && (
@@ -186,6 +275,20 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
           {tr("pullRequest.sharedByQuest")}
         </span>
       )}
+      <ProjectJobLandDialog
+        pullRequest={toLand}
+        onClose={() => setLandingPr(undefined)}
+        landing={land.loading}
+        onLand={async (note) => {
+          const result = await land.run(toLand!.number, note);
+          if (result.ok) {
+            toaster.success(tr("jobs.land.started"));
+            return undefined;
+          }
+          // Dropped or aborted: the run already under way answers.
+          return result.reason === "error" ? result.error.message : undefined;
+        }}
+      />
     </span>
   );
 };

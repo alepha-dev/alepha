@@ -78,6 +78,11 @@ const ProjectJob = (props: ProjectJobProps) => {
   // The job and its log, read through the hook the side panel shares
   // (#Q4515).
   const { job, row, log, live, transcript, inFlight } = useJobReader(jobId);
+  // `?land=<number>`, Needs you's link to a pull request left open (#Q4696):
+  // its Land the PR dialog opens with the page.
+  const landAsked = Number(router.query?.land);
+  const land =
+    Number.isInteger(landAsked) && landAsked > 0 ? landAsked : undefined;
 
   const prompts = useQuery(
     {
@@ -301,6 +306,7 @@ const ProjectJob = (props: ProjectJobProps) => {
             <ProjectJobAside
               job={row}
               projectSlug={slug}
+              {...(land ? { land } : {})}
               promptTitle={prompt?.title}
               // What Bay sent with the job's end (#Q4293), else what the
               // log says: an older Bay sends none.
