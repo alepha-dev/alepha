@@ -274,6 +274,27 @@ describe("@alepha/lore/personas", () => {
       await alepha.stop();
     });
 
+    it("boot with a snapshot as long as Lore writes one, past 1024 characters", async () => {
+      // Lore caps a snapshot at 5000 characters: a demo of sixteen personas
+      // is past 1024, the size the variable was first declared with.
+      const many = Array.from({ length: 20 }, (_, i) => ({
+        ...lea,
+        id: String(100 + i),
+        number: 100 + i,
+        name: `Persona ${i}`,
+        email: `persona-${100 + i}.acme@personas.invalid`,
+      }));
+      const long = JSON.stringify({ v: 1, personas: many });
+      expect(long.length).toBeGreaterThan(1024);
+      expect(long.length).toBeLessThanOrEqual(5000);
+      const { alepha, host } = await boot({
+        LORE_PERSONA_MODE: "public",
+        LORE_PERSONAS: long,
+      });
+      expect((await post(host, "119")).status).toBe(303);
+      await alepha.stop();
+    });
+
     it("are refused from another site, and on a protected copy without the gate", async () => {
       const { alepha, host } = await boot({
         LORE_PERSONA_MODE: "public",
