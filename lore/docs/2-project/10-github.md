@@ -160,6 +160,17 @@ or the policy leaves it, is listed in **Needs you** on the dashboard as **PR
 open, job finished**. Once it merges, the commits the default branch received
 are recorded on their quests, as for any push.
 
+To act on one, open the job's page (the **Needs you** row leads there) and
+press **Land the PR** beside its pull request. Lore starts a follow-up job on
+its branch. That job reads the failing checks, fixes what the branch broke or
+reruns a flaky check, and says so when a check is red on the default branch
+too. It rebases the branch when it is behind or in conflict, pushes and waits
+for CI. The merge policy then decides the merge, as for any job's pull
+request. You may add a note the agent reads first, such as a check to ignore.
+Land the PR is refused, with the reason, when the project has no Agent host,
+Prompts is off, a follow-up is already at work on that pull request, or it
+already had three.
+
 ## What Lore does not do
 
 - It does not merge a pull request a person opened, nor one from a fork.

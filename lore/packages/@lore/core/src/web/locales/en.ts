@@ -1205,6 +1205,22 @@ export default {
   "pullRequest.checks.failing": "Checks failing",
   "pullRequest.checks.pending": "Checks running",
   "pullRequest.failing": "Failing:",
+  "jobs.land": "Land the PR",
+  "jobs.land.title": "Land pull request #$1",
+  "jobs.land.description":
+    "A follow-up job takes the pull request on its branch until it can merge.",
+  "jobs.land.step.checks":
+    "It reads the failing checks: it fixes what the branch broke, reruns a flaky one, and says so when a check is red on the default branch too.",
+  "jobs.land.step.rebase":
+    "It rebases onto the default branch when the pull request is behind or in conflict, pushes and waits for CI.",
+  "jobs.land.step.merge":
+    "The project's policy for job pull requests decides the merge.",
+  "jobs.land.note":
+    "A note for the agent (optional): for example, ignore a check that is red on main too",
+  "jobs.land.start": "Start the follow-up",
+  "jobs.land.close": "Cancel",
+  "jobs.land.started": "Follow-up job started",
+  "jobs.land.busy": "A job is at work on its branch",
   "project.github.title": "GitHub",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",

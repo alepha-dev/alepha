@@ -80,6 +80,15 @@ export const hostJobResourceSchema = z.object({
    * of the quest, so its pull request shows on each.
    */
   pullRequests: z.array(pullRequestStateSchema).optional(),
+  /**
+   * The follow-up jobs at work landing the job's open pull requests
+   * (#Q4696), by pull request number: its page links to the follow-up
+   * instead of offering Land the PR again. Answered by one job's read,
+   * never by a list.
+   */
+  landing: z
+    .array(z.object({ number: z.integer(), jobId: z.uuid() }))
+    .optional(),
   pokes: z.array(hostJobPokeSchema).optional(),
   /**
    * The job's steps (#Q4433): the quests its key accepted, done of total,

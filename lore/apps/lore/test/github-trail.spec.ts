@@ -1088,6 +1088,7 @@ describe("awaiting merge (#Q4691)", () => {
       link: {
         route: "projectJob",
         params: { projectSlug: ctx.project.slug, jobId: job.id },
+        query: { land: "118" },
       },
     });
   });

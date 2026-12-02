@@ -1198,6 +1198,22 @@ export default {
   "pullRequest.checks.failing": "Vérifications en échec",
   "pullRequest.checks.pending": "Vérifications en cours",
   "pullRequest.failing": "En échec :",
+  "jobs.land": "Faire aboutir la PR",
+  "jobs.land.title": "Faire aboutir la pull request #$1",
+  "jobs.land.description":
+    "Un job de suivi reprend la pull request sur sa branche jusqu'à ce qu'elle puisse être fusionnée.",
+  "jobs.land.step.checks":
+    "Il lit les vérifications en échec : il corrige ce que la branche a cassé, relance une vérification instable, et le signale quand une vérification est aussi rouge sur la branche par défaut.",
+  "jobs.land.step.rebase":
+    "Il rebase sur la branche par défaut quand la pull request est en retard ou en conflit, pousse et attend la CI.",
+  "jobs.land.step.merge":
+    "La politique du projet pour les pull requests des jobs décide de la fusion.",
+  "jobs.land.note":
+    "Une note pour l'agent (facultative) : par exemple, ignorer une vérification aussi rouge sur main",
+  "jobs.land.start": "Lancer le suivi",
+  "jobs.land.close": "Annuler",
+  "jobs.land.started": "Job de suivi lancé",
+  "jobs.land.busy": "Un job travaille sur sa branche",
   "project.github.title": "GitHub",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",

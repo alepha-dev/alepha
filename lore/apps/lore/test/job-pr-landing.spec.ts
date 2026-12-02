@@ -6,6 +6,7 @@ import {
   GitHubDeliveryService,
   GitHubTransport,
   GitHubWebhookSignature,
+  HostJobController,
   JobPullRequestLander,
   ProjectController,
 } from "@lore/core/api";
@@ -53,9 +54,15 @@ class Rows {
 class RecordingAgentJobs extends AgentJobs {
   public readonly started: AgentJobRequest[] = [];
   public hostId?: string;
+  /**
+   * What `start` throws instead, as the real port does with no Agent host
+   * or Prompts off.
+   */
+  public refusal?: Error;
   protected readonly rows = $repository(hostJobs);
 
   override async start(request: AgentJobRequest) {
+    if (this.refusal) throw this.refusal;
     this.started.push(request);
     const row = await this.rows.create({
       projectId: request.projectId,
@@ -490,5 +497,155 @@ describe("Lore lands a job's pull request (#Q4690)", () => {
     expect(quest!.commits).toEqual([
       expect.objectContaining({ sha: "f".repeat(40) }),
     ]);
+  });
+});
+
+describe("Land the PR, by hand from the job's page (#Q4696)", () => {
+  /**
+   * A job's pull request whose checks went red after its job succeeded:
+   * the case Lore keeps open on its own.
+   */
+  const red = async () => {
+    const ctx = await setup();
+    const ended = await ctx.job("succeeded");
+    const data = ctx.pr();
+    ctx.live.set(118, { ...data, mergeable_state: "unstable" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    await ctx.deliver("check_run", {
+      action: "completed",
+      check_run: {
+        id: 5,
+        name: "test",
+        head_sha: HEAD,
+        status: "completed",
+        conclusion: "failure",
+        check_suite: { id: 78 },
+      },
+    });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 78,
+        head_sha: HEAD,
+        status: "completed",
+        conclusion: "failure",
+      },
+    });
+    const controller = ctx.alepha.inject(HostJobController);
+    const user = { id: ctx.project.createdBy!, roles: ["user"] };
+    const land = (number: number, note?: string, jobId = ended.id) =>
+      controller.landJobPullRequest.run(
+        { params: { jobId, number }, body: note ? { note } : {} },
+        { user },
+      );
+    return { ...ctx, ended, controller, user, land };
+  };
+
+  it("starts a follow-up on the pull request's branch that reads the red checks, with the member's note, and leaves the merge to Lore", async ({
+    expect,
+  }) => {
+    const ctx = await red();
+    expect(ctx.merges()).toHaveLength(0);
+    // Red, Lore keeps it open on its own: nothing started.
+    expect(ctx.agentJobs.started).toHaveLength(0);
+
+    const answer = await ctx.land(
+      118,
+      "ignore the fee tiers spec, it is red on main too",
+    );
+    expect(ctx.agentJobs.started).toHaveLength(1);
+    const request = ctx.agentJobs.started[0]!;
+    expect(request).toMatchObject({
+      projectId: ctx.project.id,
+      source: { mode: "write", branch: "lore/q5" },
+      lane: "write",
+      workspace: "land-118",
+      subjectType: JobPullRequestLander.SUBJECT,
+      startedBy: ctx.project.createdBy,
+      timeoutSeconds: 3_600,
+    });
+    expect(request.prompt).toContain(
+      "> ignore the fee tiers spec, it is red on main too",
+    );
+    expect(request.prompt).toContain("gh pr checks 118");
+    expect(request.prompt).toContain("gh run rerun");
+    expect(request.prompt).toContain("red on `main` too");
+    expect(request.prompt).toContain("rebase it onto the latest `origin/main`");
+    expect(request.prompt).toContain(
+      "Lore merges it once every check is green",
+    );
+    expect(request.prompt).toContain("round 1 of 3");
+
+    // The job's page links to the follow-up instead of offering it again.
+    const job = await ctx.controller.getJob.run(
+      { params: { jobId: ctx.ended.id } },
+      { user: ctx.user },
+    );
+    expect(job.landing).toEqual([{ number: 118, jobId: answer.jobId }]);
+    await expect(ctx.land(118)).rejects.toThrow(
+      "A follow-up job is already landing pull request #118",
+    );
+    expect(ctx.agentJobs.started).toHaveLength(1);
+  });
+
+  it("tells a project that leaves its pull requests for review to stop at green", async ({
+    expect,
+  }) => {
+    const ctx = await red();
+    await ctx.alepha
+      .inject(ProjectController)
+      .updateProjectById.run(
+        { params: { id: ctx.project.id }, body: { jobMergePolicy: "review" } },
+        { user: ctx.user },
+      );
+    await ctx.land(118);
+    const prompt = ctx.agentJobs.started[0]!.prompt;
+    expect(prompt).toContain("stop once every check is green");
+    expect(prompt).not.toContain("The member who started this run adds");
+  });
+
+  it("refuses with the reason: not the job's pull request, a job still running, follow-ups spent, no Agent host", async ({
+    expect,
+  }) => {
+    const ctx = await red();
+    await expect(ctx.land(119)).rejects.toThrow(
+      "Pull request #119 is not this job's",
+    );
+    const running = await ctx.job("running");
+    await expect(ctx.land(118, undefined, running.id)).rejects.toThrow(
+      "still running",
+    );
+    // Another job of the shared lore/q5 branch at work: it lands its own,
+    // and the ended job's page links to it instead.
+    await expect(ctx.land(118)).rejects.toThrow(
+      "A job is still working on lore/q5",
+    );
+    const page = await ctx.controller.getJob.run(
+      { params: { jobId: ctx.ended.id } },
+      { user: ctx.user },
+    );
+    expect(page.landing).toEqual([{ number: 118, jobId: running.id }]);
+    await ctx.rows.jobs.deleteById(running.id);
+
+    ctx.agentJobs.refusal = new Error(
+      "This project has no Agent host: make one of its hosts an Agent host first",
+    );
+    await expect(ctx.land(118)).rejects.toThrow("no Agent host");
+    ctx.agentJobs.refusal = undefined;
+
+    for (let round = 1; round <= 3; round++) {
+      await ctx.land(118);
+      const followUps = await ctx.rows.jobs.findMany({
+        where: { subjectType: { eq: JobPullRequestLander.SUBJECT } },
+      });
+      for (const it of followUps) {
+        await ctx.rows.jobs.updateById(it.id, {
+          status: "succeeded",
+          endedAt: new Date().toISOString(),
+        });
+      }
+    }
+    expect(ctx.agentJobs.started).toHaveLength(3);
+    await expect(ctx.land(118)).rejects.toThrow("already had 3 follow-up jobs");
   });
 });

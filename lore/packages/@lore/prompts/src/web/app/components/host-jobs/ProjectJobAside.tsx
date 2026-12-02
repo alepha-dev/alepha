@@ -37,6 +37,10 @@ export interface ProjectJobAsideProps {
    * the server has not named one for yet.
    */
   sessionModel?: string;
+  /**
+   * The pull request whose Land the PR dialog opens with the page (#Q4696).
+   */
+  land?: number;
 }
 
 /**
@@ -152,7 +156,11 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
     ...row(
       tr("jobs.field.pullRequest"),
       job.pullRequests?.length ? (
-        <ProjectJobPullRequests job={job} />
+        <ProjectJobPullRequests
+          job={job}
+          projectSlug={props.projectSlug}
+          {...(props.land ? { land: props.land } : {})}
+        />
       ) : undefined,
     ),
     // An exit code says something only when it is not 0.
