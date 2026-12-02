@@ -111,10 +111,12 @@ const setup = async () => {
     });
   const status = async (id: string) =>
     (await rows.deliveries.findMany({ where: { id: { eq: id } } }))[0]?.status;
+  // Settled is past `handling` too: on Postgres a handler can still be running
+  // when the row is first read, and it then outlives the spec's teardown.
   const settled = async (id: string) => {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 300; i++) {
       const value = await status(id);
-      if (value && value !== "pending") return value;
+      if (value && value !== "pending" && value !== "handling") return value;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     return await status(id);
