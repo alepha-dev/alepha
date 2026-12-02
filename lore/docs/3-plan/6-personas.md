@@ -101,6 +101,8 @@ copy allows it. Each copy has a **Persona sign-in** setting, on its
   public demo, signs in with no password.
 - It takes effect when the copy is next deployed: Lore redeploys it on its
   own a minute after the change, with the build it already runs.
+- A copy that is a service of a stack ships with the stack's deploy, and its
+  Compose file passes the setting on (see [Stacks](/lore/docs/ship-stacks)).
 - A **Public demo** that is not protected says so: anyone reaching its login
   page signs in as any of its personas. [Protect the
   app](/lore/docs/ship-deploying) puts a password in front of it.

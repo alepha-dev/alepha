@@ -7,7 +7,7 @@ import {
   hostCommandResultSchema,
 } from "@lore/core/schemas";
 import type { HostCommand } from "@lore/core/schemas";
-import { $hook, $inject } from "alepha";
+import { $hook, $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BAY_OWNED_SECRET_KEYS } from "alepha/cli/infra-lib";
 import { DateTimeProvider } from "alepha/datetime";
@@ -23,8 +23,10 @@ import {
 } from "../entities/stackDeployments.ts";
 import { stackEnvironments } from "../entities/stackEnvironments.ts";
 import { stackRevisions } from "../entities/stackRevisions.ts";
+import { LORE_MANAGED_SECRET_KEYS } from "../schemas/loreManagedSecretKeys.ts";
 import type { StackDeployOutcome } from "../schemas/stackDeployOutcomeSchema.ts";
 import type { StackModel } from "../schemas/stackModelSchema.ts";
+import { AppPersonaModeService } from "./AppPersonaModeService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { AppService } from "./AppService.ts";
 import { ArtifactService } from "./ArtifactService.ts";
@@ -47,6 +49,19 @@ import { StackVariableService } from "./StackVariableService.ts";
  * deploy when it does not, and Bay refuses on its side too. The revision must
  * run on the host's target and every variable it needs must be set.
  *
+ * ## A copy that is one of the stack's services
+ *
+ * A copy with no host of its own and no stack environment, named like one of
+ * the revision's services in an environment of the same name (`hub` /
+ * `production` beside the stack environment `production` that runs the
+ * service `hub`), is **paired** with it: the stack deploy is its deploy.
+ * Lore writes what the copy's set must carry (the persona snapshot) before
+ * the command is queued, records a `deployments` row for the copy on the
+ * same command, and hands its Lore-managed rows (`LORE_PERSONA_KEY`, ...)
+ * to the machine as stack variables suffixed with the service's name
+ * (`LORE_PERSONA_KEY_HUB`), which the compose file passes on. A change to
+ * such a copy's environment redeploys the stack environment's revision.
+ *
  * ## A rollback is a deploy of an earlier revision
  *
  * Lore sends the earlier bundle again rather than naming the machine's own
@@ -55,6 +70,7 @@ import { StackVariableService } from "./StackVariableService.ts";
  * deploy pinned are on its revision row for the record.
  */
 export class StackDeployService {
+  protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(stackDeployments);
   protected readonly appDeployments = $repository(deployments);
   protected readonly instances = $repository(appInstances);
@@ -81,6 +97,11 @@ export class StackDeployService {
     environmentId: string;
     revision?: number;
     createdBy?: string;
+    /**
+     * Why Lore queued it itself (a paired copy's environment changed),
+     * written first on the paired copies' deploy logs.
+     */
+    reason?: string;
   }): Promise<StackDeployment> {
     const stack = await this.stacks.get(input.projectId, input.stackId);
     const environment = await this.stacks.getEnvironment(
@@ -107,6 +128,20 @@ export class StackDeployService {
     this.targets.assert(model, [host.type]);
     await this.variables.assertComplete(model, environment, stack.name);
 
+    // What a paired copy's set must carry (the persona snapshot), written
+    // before anything is queued, so a refusal refuses the deploy.
+    const paired = await this.pairedCopies(
+      stack.projectId,
+      environment.env,
+      model,
+    );
+    for (const instance of paired) {
+      await this.alepha.events.emit("ship:deploy:queue:before", {
+        instance,
+        redeploy: input.reason !== undefined,
+      });
+    }
+
     const routes = await this.stacks.routesOf([environment.id]);
     const project = await this.projects.findById(stack.projectId);
     const command = await this.queue.enqueue(
@@ -129,7 +164,7 @@ export class StackDeployService {
       },
       input.createdBy,
     );
-    return await this.rows.create({
+    const row = await this.rows.create({
       projectId: stack.projectId,
       environmentId: environment.id,
       revisionId: revision.id,
@@ -139,6 +174,126 @@ export class StackDeployService {
       commandId: command.id,
       status: "queued",
       createdBy: input.createdBy,
+    });
+    const now = new Date(this.dateTime.nowMillis()).toISOString();
+    for (const instance of paired) {
+      await this.appDeployments.create({
+        projectId: instance.projectId,
+        instanceId: instance.id,
+        app: instance.app,
+        tag: `${stack.name}@r${revision.number}`,
+        sha256: revision.sha256,
+        status: "queued",
+        commandId: command.id,
+        // What the variables carry for persona sign-in (#Q4596).
+        personaMode: AppPersonaModeService.modeOf(instance),
+        createdBy: input.createdBy,
+        log: [
+          ...(input.reason ? [{ at: now, text: input.reason }] : []),
+          {
+            at: now,
+            text: `Queued with ${where} revision ${revision.number} on ${host.slug}`,
+          },
+        ],
+      });
+    }
+    return row;
+  }
+
+  /**
+   * The copies a stack environment's deploy also deploys (see "A copy that
+   * is one of the stack's services" above): in the project, in an
+   * environment of the same name, named like one of the model's services,
+   * with no host and no stack environment of their own.
+   */
+  async pairedCopies(
+    projectId: number,
+    env: string,
+    model: StackModel,
+  ): Promise<AppInstance[]> {
+    const names = model.services.map((s) => s.name);
+    if (names.length === 0) {
+      return [];
+    }
+    const copies = await this.instances.findMany({
+      where: {
+        projectId: { eq: projectId },
+        env: { eq: env },
+        app: { inArray: names },
+      },
+    });
+    return copies.filter((c) => !c.hostId && !c.stackEnvironmentId);
+  }
+
+  /**
+   * The stack environment a copy is paired with, and its applied revision,
+   * or undefined: one that has deployed, in the copy's project, named like
+   * the copy's environment, whose revision has a service named like the copy.
+   */
+  async pairOf(
+    instance: AppInstance,
+  ): Promise<
+    { stackId: string; environmentId: string; revision: number } | undefined
+  > {
+    if (instance.hostId || instance.stackEnvironmentId) {
+      return undefined;
+    }
+    const stacks = await this.stacks.list(instance.projectId);
+    if (stacks.length === 0) {
+      return undefined;
+    }
+    const environments = await this.stacks.environmentsOf(
+      stacks.map((s) => s.id),
+    );
+    for (const environment of environments) {
+      if (environment.env !== instance.env || !environment.revision) {
+        continue;
+      }
+      const stack = stacks.find((s) => s.id === environment.stackId);
+      if (!stack) continue;
+      const revision = await this.stacks.getRevision(
+        stack,
+        environment.revision,
+      );
+      const model = JSON.parse(revision.model) as StackModel;
+      if (model.services.some((s) => s.name === instance.app)) {
+        return {
+          stackId: stack.id,
+          environmentId: environment.id,
+          revision: environment.revision,
+        };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Deploy again the revision a paired copy's stack environment runs, to
+   * carry a change to the copy's environment (#Q4603). Answers the copy's
+   * own deploy row, or undefined when the copy is paired with none.
+   */
+  async redeployPaired(input: {
+    instance: AppInstance;
+    reason: string;
+    createdBy?: string;
+  }): Promise<Deployment | undefined> {
+    const pair = await this.pairOf(input.instance);
+    if (!pair) {
+      return undefined;
+    }
+    const row = await this.deploy({
+      projectId: input.instance.projectId,
+      stackId: pair.stackId,
+      environmentId: pair.environmentId,
+      revision: pair.revision,
+      createdBy: input.createdBy,
+      reason: input.reason,
+    });
+    return await this.appDeployments.findOne({
+      where: {
+        commandId: { eq: row.commandId },
+        instanceId: { eq: input.instance.id },
+      },
     });
   }
 
@@ -391,19 +546,21 @@ export class StackDeployService {
       });
       if (stackRow) {
         await this.sync([stackRow]);
-        return;
       }
-      const appRow = await this.appDeployments.findOne({
+      // A member's app deploy, or the paired copies of a stack deploy.
+      const appRows = await this.appDeployments.findMany({
         where: { commandId: { eq: command.id } },
       });
-      if (
-        appRow &&
-        (appRow.status === "queued" || appRow.status === "running")
-      ) {
+      for (const appRow of appRows) {
+        if (appRow.status !== "queued" && appRow.status !== "running") {
+          continue;
+        }
         const status = this.statusOf(command);
         const now = new Date(this.dateTime.nowMillis()).toISOString();
         const terminal = status === "succeeded" || status === "failed";
-        const address = this.addressOf(url);
+        // A stack deploy's address is the stack's, not a paired copy's.
+        const address =
+          command.kind === "stack-deploy" ? undefined : this.addressOf(url);
         await this.appDeployments.updateById(appRow.id, {
           status,
           ...(status !== "queued" && !appRow.startedAt
@@ -595,9 +752,46 @@ export class StackDeployService {
     command: HostCommand,
   ): Promise<Record<string, string> | undefined> {
     const deployment = await this.deploymentOf(command);
-    return deployment
-      ? await this.variables.open(deployment.environmentId)
-      : undefined;
+    if (!deployment) {
+      return undefined;
+    }
+    return {
+      ...(await this.variables.open(deployment.environmentId)),
+      ...(await this.pairedVariablesFor(command)),
+    };
+  }
+
+  /**
+   * The Lore-managed rows of the copies paired with a stack deploy (the
+   * copies its command recorded a deploy row for), each suffixed with the
+   * copy's service: `LORE_PERSONA_KEY` of `hub` is `LORE_PERSONA_KEY_HUB`.
+   * Never a value a person typed: only the names Lore writes itself.
+   */
+  protected async pairedVariablesFor(
+    command: HostCommand,
+  ): Promise<Record<string, string>> {
+    const rows = await this.appDeployments.findMany({
+      where: { commandId: { eq: command.id } },
+    });
+    const out: Record<string, string> = {};
+    for (const row of rows) {
+      const suffix = StackDeployService.variableSuffix(row.app);
+      for (const key of LORE_MANAGED_SECRET_KEYS.keys()) {
+        const value = await this.appSecrets.openManaged(row.instanceId, key);
+        if (value !== undefined) {
+          out[`${key}_${suffix}`] = value;
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A service name as the suffix of a variable name: upper case, anything
+   * but a letter or a digit as `_` (`edge-api` is `EDGE_API`).
+   */
+  public static variableSuffix(service: string): string {
+    return service.toUpperCase().replace(/[^A-Z0-9]/g, "_");
   }
 
   /**

@@ -140,6 +140,38 @@ An instance joins the environment of its own environment name:
 one environment at a time, and it takes its host from that environment, not
 from its own **Settings** tab.
 
+### An image that is an app of the project
+
+A service run from an image, with no build pushed to Lore, can still be an app
+instance of the project: create the instance with the service's name and the
+environment's name (`hub/production` for the service `hub` of
+`crm/production`), and give it no host. Lore then treats the stack's deploy as
+that instance's deploy:
+
+- the instance's **Deploy** history lists each deploy of the stack, as
+  `crm@r12`;
+- what Lore writes for the instance itself, such as [persona
+  sign-in](/lore/docs/plan-personas), reaches the server as variables of the
+  stack, each named after the service: `LORE_PERSONA_KEY_HUB`,
+  `LORE_PERSONA_MODE_HUB` and `LORE_PERSONAS_HUB` for `hub`. The Compose file
+  passes them on to the service:
+
+```yaml
+services:
+  hub:
+    image: registry.example.test/crm/hub:1.4.0
+    environment:
+      LORE_PERSONA_KEY: ${LORE_PERSONA_KEY_HUB:-}
+      LORE_PERSONA_MODE: ${LORE_PERSONA_MODE_HUB:-}
+      LORE_PERSONAS: ${LORE_PERSONAS_HUB:-}
+```
+
+- a change to one of those settings deploys the stack environment's current
+  revision again, a minute later.
+
+A name is upper-cased, with anything but a letter or a digit as `_`: the
+service `edge-api` gives `LORE_PERSONA_KEY_EDGE_API`.
+
 ## The environment page
 
 Each environment has seven tabs:

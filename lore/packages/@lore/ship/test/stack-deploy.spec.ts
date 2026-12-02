@@ -9,11 +9,15 @@ import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
+  AppController,
+  AppRedeployService,
+  AppSecretService,
   RegistryCredentialController,
   StackController,
   StackDeployController,
   StackVariableController,
 } from "../src/api/index.ts";
+import { StackDeployService } from "../src/api/services/StackDeployService.ts";
 import { stackDeployOutcomeSchema } from "../src/schemas/index.ts";
 import {
   bootStackSpec,
@@ -359,6 +363,127 @@ describe("stack deploys", () => {
       });
       expect(rolled.revision).toBe(1);
       expect(command.payload.artifact?.id).toBe(revision.id);
+    });
+  });
+
+  describe("a copy that is one of the stack's services", () => {
+    /**
+     * `cache/production` names the fixture's `cache` service in the stack
+     * environment `production`, with no host of its own: paired. `web` names
+     * no service, `cache/staging` another environment: neither is.
+     */
+    const pairedCopy = async (w: StackWorld) => {
+      const create = (app: string, env: string) =>
+        alepha
+          .inject(AppController)
+          .createApp.fetch(
+            { params: { projectId: w.project.id }, body: { app, env } },
+            { user: w.user },
+          );
+      const copy = (await create("cache", "production")).data;
+      await create("web", "production");
+      await create("cache", "staging");
+      await alepha.inject(AppController).updateApp.fetch(
+        {
+          params: { projectId: w.project.id, app: "cache", env: "production" },
+          body: { personaMode: "agents", confirmProduction: true },
+        },
+        { user: w.user },
+      );
+      return copy;
+    };
+
+    it("deploys it with the stack: a deploy row on the same command, its managed rows suffixed with the service", async ({
+      expect,
+    }) => {
+      const { w, hostId, secret, params } = await arrange();
+      const copy = await pairedCopy(w);
+      const deployed = (await deploy(w, params)).data;
+
+      const rows = await w.rows.deployments.findMany({
+        where: { commandId: { eq: deployed.commandId } },
+      });
+      expect(rows).toEqual([
+        expect.objectContaining({
+          instanceId: copy.id,
+          app: "cache",
+          tag: "shop@r1",
+          status: "queued",
+          personaMode: "agents",
+        }),
+      ]);
+
+      await running(w, deployed.commandId);
+      const variables = await (
+        await pull(secret, deployed.commandId, "secrets")
+      ).json();
+      const key = await alepha
+        .inject(AppSecretService)
+        .openManaged(copy.id, "LORE_PERSONA_KEY");
+      expect(key).toMatch(/^.{32,}$/);
+      expect(variables).toEqual({
+        DB_PASSWORD: "production-db-password",
+        LORE_PERSONA_KEY_CACHE: key,
+        LORE_PERSONA_MODE_CACHE: "agents",
+      });
+
+      await alepha.inject(HostCommandService).ack(hostId, {
+        type: "ack",
+        id: deployed.commandId,
+        status: "done",
+      } as never);
+      const [row] = await w.rows.deployments.findMany({
+        where: { commandId: { eq: deployed.commandId } },
+      });
+      expect(row).toMatchObject({ status: "succeeded" });
+    });
+
+    it("redeploys the stack environment's revision when the copy's environment changes", async ({
+      expect,
+    }) => {
+      const { w, hostId, params } = await arrange();
+      const copy = await pairedCopy(w);
+      const first = (await deploy(w, params)).data;
+      await alepha.inject(HostCommandService).ack(hostId, {
+        type: "ack",
+        id: first.commandId,
+        status: "done",
+      } as never);
+
+      const redeploys = alepha.inject(AppRedeployService);
+      await redeploys.schedule(copy, "personas updated");
+      const due = await w.rows.instances.getOne({
+        where: { id: { eq: copy.id } },
+      });
+      expect(await redeploys.runOne(due)).toBe(true);
+
+      const rows = await w.rows.deployments.findMany({
+        where: { instanceId: { eq: copy.id } },
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+      });
+      expect(rows).toHaveLength(2);
+      expect(rows[0]!.commandId).not.toBe(first.commandId);
+      expect(rows[0]!.log[0]!.text).toContain("personas updated");
+      const command = await w.rows.commands.getOne({
+        where: { id: { eq: rows[0]!.commandId! } },
+      });
+      expect(command).toMatchObject({ kind: "stack-deploy" });
+      expect(command.payload.artifact?.id).toBe(first.revisionId);
+    });
+
+    it("leaves a copy with a host of its own, or of another environment, alone", async ({
+      expect,
+    }) => {
+      const { w, params } = await arrange();
+      await pairedCopy(w);
+      const deployed = (await deploy(w, params)).data;
+      const rows = await w.rows.deployments.findMany({});
+      expect(
+        rows.map((r) => `${r.app}:${r.commandId === deployed.commandId}`),
+      ).toEqual(["cache:true"]);
+      expect(StackDeployService.variableSuffix("edge-api.v2")).toBe(
+        "EDGE_API_V2",
+      );
     });
   });
 });

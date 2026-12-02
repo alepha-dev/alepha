@@ -15,6 +15,7 @@ import {
 } from "../../src/api/index.ts";
 import {
   appInstances,
+  deployments,
   stackEnvironments,
   stackRevisions,
   stacks,
@@ -32,6 +33,7 @@ export class StackRows {
   public readonly environments = $repository(stackEnvironments);
   public readonly revisions = $repository(stackRevisions);
   public readonly commands = $repository(hostCommands);
+  public readonly deployments = $repository(deployments);
 }
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
