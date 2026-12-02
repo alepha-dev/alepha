@@ -266,6 +266,24 @@ export class DeployService {
     reason: string;
     createdBy?: string;
   }): Promise<Deployment> {
+    // A copy paired with a stack environment ships with it: the stack
+    // environment's revision is deployed again.
+    const instance = await this.instances.findOne({
+      where: {
+        id: { eq: input.instanceId },
+        projectId: { eq: input.projectId },
+      },
+    });
+    if (instance) {
+      const paired = await this.stackDeploys.redeployPaired({
+        instance,
+        reason: input.reason,
+        createdBy: input.createdBy,
+      });
+      if (paired) {
+        return paired;
+      }
+    }
     const [last] = await this.rows.findMany({
       where: {
         instanceId: { eq: input.instanceId },
