@@ -1,6 +1,6 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@alepha/ui";
+import { Avatar, AvatarFallback, AvatarImage, Button } from "@alepha/ui";
 import type { AuthLoginSlotProps } from "@alepha/ui/auth";
-import { Control } from "@alepha/ui/form";
+import { ControlSelect } from "@alepha/ui/form";
 import { z } from "alepha";
 import { useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -15,7 +15,9 @@ export interface PersonaCardsProps extends AuthLoginSlotProps {}
 
 /**
  * The persona picker of a public demo copy's login page (#Q4600, #Q4694):
- * under the sign-in form, an "or" and one select of the personas of
+ * under the sign-in form, an "or" (or in the group of the external
+ * providers, when the card drew one for them) and one button drawn like
+ * theirs, "Sign in as a persona", which opens the list of the personas of
  * `LORE_PERSONAS`, each with its picture, name and title. Picking one posts
  * its id to the persona route, which signs it in and lands on the page the
  * visitor was going to; a POST, so another site cannot sign a visitor in
@@ -51,22 +53,46 @@ const PersonaCards = (props: PersonaCardsProps) => {
   });
 
   return (
-    <div data-testid="lore-persona-cards" className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <div className="bg-border h-px flex-1" />
-        <span className="text-muted-foreground text-xs">
-          {tr("auth.login.or", { default: "OR" })}
-        </span>
-        <div className="bg-border h-px flex-1" />
-      </div>
+    <div
+      data-testid="lore-persona-cards"
+      className={props.divided ? "-mt-2 flex flex-col" : "flex flex-col gap-4"}
+    >
+      {props.divided ? null : (
+        <div className="flex items-center gap-3">
+          <div className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground text-xs">
+            {tr("auth.login.or", { default: "OR" })}
+          </span>
+          <div className="bg-border h-px flex-1" />
+        </div>
+      )}
       <div data-testid="lore-persona-select">
-        <Control
+        <ControlSelect
           input={form.input.persona}
-          label={label}
-          placeholder={tr("lore.personas.cards.placeholder", {
-            default: "Choose a persona",
-          })}
-          icon={null}
+          label=""
+          popupClassName="w-(--anchor-width)"
+          trigger={
+            <Button
+              variant="outlined"
+              className="relative w-full"
+              aria-label={label}
+            >
+              <PersonaIcon />
+              {label}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="text-muted-foreground absolute end-3 size-3.5"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </Button>
+          }
           items={personas.map((persona) => ({
             value: persona.id,
             label: persona.name,
@@ -89,6 +115,25 @@ const PersonaCards = (props: PersonaCardsProps) => {
 };
 
 export default PersonaCards;
+
+/**
+ * The persona button's mark: one generic person, like a provider's logo on
+ * its "Continue with" button.
+ */
+const PersonaIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </svg>
+);
 
 /**
  * A persona's picture in the select, or its initials on a colour picked by
