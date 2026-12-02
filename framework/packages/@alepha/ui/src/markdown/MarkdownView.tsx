@@ -52,6 +52,10 @@ export interface MarkdownViewProps {
    * internal path through its own router link, or leaves a link it does not
    * trust as plain text (an assistant's reply may carry a path that does not
    * exist). Return `children` alone to drop the link.
+   *
+   * The link's look comes with it as `className`: put it on the anchor the
+   * renderer draws, and a custom link reads as every other link of the
+   * prose, underline and hover included.
    */
   renderLink?: MarkdownLinkRenderer;
   /**
@@ -77,7 +81,18 @@ export type MarkdownImageRenderer = (image: {
 export type MarkdownLinkRenderer = (link: {
   href?: string;
   children: ReactNode;
+  /**
+   * The classes the default link wears. Put them on the anchor to keep its
+   * look, leave them off text that is not a link.
+   */
+  className: string;
 }) => ReactNode;
+
+/**
+ * The classes a link in rendered markdown wears: the house text link
+ * underline, on medium text that turns to the foreground on hover.
+ */
+const markdownLinkClassName = `hover:text-foreground font-medium ${textLinkUnderlineClassName}`;
 
 /**
  * Renders markdown as formatted prose.
@@ -187,12 +202,13 @@ export const MarkdownView = (props: MarkdownViewProps) => {
           li: ({ children }) => <li className="ps-1">{children}</li>,
           a: ({ href, children }) =>
             props.renderLink ? (
-              props.renderLink({ href, children })
+              props.renderLink({
+                href,
+                children,
+                className: markdownLinkClassName,
+              })
             ) : (
-              <a
-                href={href}
-                className={`hover:text-foreground font-medium ${textLinkUnderlineClassName}`}
-              >
+              <a href={href} className={markdownLinkClassName}>
                 {children}
               </a>
             ),

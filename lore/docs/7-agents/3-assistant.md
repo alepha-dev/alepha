@@ -122,6 +122,9 @@ Its answers are short on purpose: a list names each item by its reference and
 title, a handful at a time, and says when there are more. An answer has a
 length limit: ask again for the rest.
 
+In the assistant's card, a reference reads as itself, `#Q12`, as a link to its
+page: rest the pointer on it to see the item's card.
+
 ## What it may do
 
 The assistant works inside the project you are in (the page's, or the room's),

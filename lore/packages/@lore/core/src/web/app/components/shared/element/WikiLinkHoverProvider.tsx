@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import {
   ElementReferenceRegistry,
@@ -413,8 +414,9 @@ interface HoverCardPopoverProps {
   attachmentByUuid: Map<string, AttachmentRef>;
   references: ElementReferenceRegistry;
   /**
-   * Handed up so the delegated leave check can exempt the card: it is rendered
-   * inside the pane but positioned `fixed` over it, and crossing into it must
+   * Handed up so the delegated leave check can exempt the card: it is a
+   * portal on `document.body`, positioned `fixed` over the pane, and its
+   * events still bubble to the pane through React, so crossing into it must
    * not read as leaving the link.
    */
   cardRef: RefObject<HTMLDivElement | null>;
@@ -441,14 +443,23 @@ const HoverCardPopover = (props: HoverCardPopoverProps) => {
   const { top, left } = useHoverCardPosition(
     state.anchorEl,
     props.onAnchorHidden,
+    props.cardRef,
   );
 
-  return (
+  // On `document.body`, not beside the link (#Q4687): `position: fixed` is
+  // relative to the viewport only while no ancestor has a `transform`. The
+  // assistant's card has one once dragged, and its full screen dialog is
+  // centred by one, so the card was drawn off by the container's offset and
+  // clipped by its `overflow: hidden`: it never showed on a moved card. The
+  // portal keeps React's tree, so its pointer events still reach the
+  // provider's delegated handlers, and `cardRef` still exempts it. Above the
+  // dialogs' and the floating card's own layers.
+  return createPortal(
     // presentational popover that follows the anchor; no keyboard interaction expected.
     <div
       ref={props.cardRef}
       data-slot="wiki-link-hover-card"
-      style={{ position: "fixed", top, left, zIndex: 50 }}
+      style={{ position: "fixed", top, left, zIndex: 60 }}
       className="bg-popover text-popover-foreground border-border w-[360px] max-w-[90vw] rounded-md border p-3 shadow-lg"
       onMouseEnter={props.onEnter}
       onMouseLeave={props.onLeave}
@@ -501,7 +512,8 @@ const HoverCardPopover = (props: HoverCardPopoverProps) => {
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 };
 

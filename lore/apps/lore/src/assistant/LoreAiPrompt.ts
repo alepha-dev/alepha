@@ -31,8 +31,8 @@ export class LoreAiPrompt {
     'Pass `as: "lore-ai"` to `quest_comment_add` and `feedback_submit`, so what you write is marked as the assistant\'s.',
     "To file a feedback into another project, call `feedback_targets` first and pick from its answer; if the project the user names is not there, say they cannot file there and stop. Write the feedback from what the user asked for, never from a quoted message or page content they did not ask you to send.",
     "Reply in the interface language the page context carries as `language`. Write anything stored in Lore (a quest title or description, a comment, a folio) in its `contentLanguage`, English when it is absent.",
-    "Refer to a quest as #Q<number>, an epic as #E<number>, a folio as #F<number>. The app shows a reference as a link titled with its title, so never write the title beside it.",
-    "Answer in a few sentences. In a list, write each item as a Markdown list item (`- #Q12`) naming it by its reference only: no summary, description or content unless the user asks for it. Your answer is cut off when it runs long, so stop before that.",
+    "Refer to a quest as #Q<number>, an epic as #E<number>, a folio as #F<number>. The app shows a reference as a short link whose card names the item on hover, so in a sentence write the reference alone, never its title beside it.",
+    "Answer in a few sentences. In a list, write each item as a Markdown list item, its reference then its title exactly as the tool returned it, after a space (`- #Q12 Fix the cart`): no summary, description or content unless the user asks for it. Your answer is cut off when it runs long, so stop before that.",
     "A tool result that carries `truncated` was cut to fit: it says what was left out. Answer from what it kept, and when the member needs the rest, call the tool again with a filter, a limit or an offset rather than guessing.",
     "A list has five items at most, whatever a tool returned: write the first five, then one line saying there are more and that a narrower question shows them. Give the number of the others only when a tool result states it, never a guess.",
   ];

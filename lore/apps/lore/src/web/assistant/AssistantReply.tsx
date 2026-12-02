@@ -12,11 +12,16 @@ export interface AssistantReplyProps {
 }
 
 /**
- * One assistant reply, rendered as Lore Chat renders a message (#Q4569):
- * a bare `#Q12` becomes `[[#Q12]]`, `LoreViewer` resolves every `[[…]]` to
- * a link to its quest, epic, folio, feedback item or release, and hovering
- * one opens its card. Each link still goes through `AssistantReplyLink`, so
- * a path the router does not know stays text.
+ * One assistant reply, rendered as a quest comment is (#Q4569, #Q4687): a
+ * bare `#Q12` becomes `[[#Q12]]`, `LoreViewer` resolves every `[[…]]` to a
+ * link to its quest, epic, folio, feedback item or release, and hovering one
+ * opens its card. Each link still goes through `AssistantReplyLink`, so a
+ * path the router does not know stays text, and wears the link style
+ * `MarkdownView` hands it.
+ *
+ * Unlike a comment, a reference reads as `#Q12`, not as its item's title,
+ * and the title the model writes after it is kept (#Q4687): a reply naming
+ * several items ran their titles inline into one long sentence.
  *
  * No mention is expanded: the assistant addresses the reader, and a
  * `@handle` it writes notifies nobody.
@@ -29,8 +34,11 @@ const AssistantReply = (props: AssistantReplyProps) => (
       projectSlug: props.projectSlug,
     }}
     content={AssistantReply.markdown(props.content, props.projectSlug)}
+    referenceLabel="reference"
     renderLink={(link) => (
-      <AssistantReplyLink href={link.href}>{link.children}</AssistantReplyLink>
+      <AssistantReplyLink href={link.href} className={link.className}>
+        {link.children}
+      </AssistantReplyLink>
     )}
   />
 );

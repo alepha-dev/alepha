@@ -5,6 +5,7 @@ import AttachmentLightbox, {
   type PreviewableAttachment,
 } from "../AttachmentLightbox.tsx";
 import type { ElementRef } from "./elementRef.ts";
+import type { WikiLinkLabel } from "./rewriteWikiLinks.ts";
 import { useElementLinks } from "./useElementLinks.ts";
 import WikiLinkHoverProvider from "./WikiLinkHoverProvider.tsx";
 
@@ -24,6 +25,13 @@ export interface LoreViewerProps {
    * leave the rest as text. The hover card finds the `<a href>` it returns.
    */
   renderLink?: MarkdownLinkRenderer;
+  /**
+   * What a resolved `[[…]]` reference reads as: its item's `title` (the
+   * default), or the `reference` itself, `#Q12`, with the title written
+   * after it kept. An assistant reply reads `#Q12` (#Q4687); the hover card
+   * still names the item.
+   */
+  referenceLabel?: WikiLinkLabel;
 }
 
 /**
@@ -47,6 +55,7 @@ const LoreViewer = (props: LoreViewerProps) => {
   const { rendered, attachments } = useElementLinks(
     props.element,
     props.content ?? "",
+    props.referenceLabel,
   );
 
   const [zoom, setZoom] = useState<{
