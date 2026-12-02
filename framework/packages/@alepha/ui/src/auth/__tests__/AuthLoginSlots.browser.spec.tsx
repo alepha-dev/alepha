@@ -46,13 +46,20 @@ describe("AuthLogin - the slots below the card", () => {
     <p data-testid="demo-accounts">{`then ${props.redirect}`}</p>
   );
 
+  const PersonaPicker = (props: AuthLoginSlotProps) => (
+    <p data-testid="persona-picker">{`then ${props.redirect}`}</p>
+  );
+
   const mount = async (fill: boolean) => {
     alepha = Alepha.create()
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(AlephaReactAuth)
       .with(AlephaServerLinks);
-    if (fill) alepha.inject(AuthLoginSlots).below.push(DemoAccounts);
+    if (fill) {
+      alepha.inject(AuthLoginSlots).below.push(DemoAccounts);
+      alepha.inject(AuthLoginSlots).methods.push(PersonaPicker);
+    }
     await alepha.start();
     return render(
       <AlephaContext.Provider value={alepha}>
@@ -68,8 +75,19 @@ describe("AuthLogin - the slots below the card", () => {
     expect(screen.getByTestId("demo-accounts").textContent).toBe("then /");
   });
 
+  it("renders another way to sign in inside the card, and the rest below it", async () => {
+    await mount(true);
+    const inside = screen.getByTestId("persona-picker");
+    expect(inside.textContent).toBe("then /");
+    expect(inside.closest('[data-slot="card"]')).not.toBeNull();
+    expect(
+      screen.getByTestId("demo-accounts").closest('[data-slot="card"]'),
+    ).toBeNull();
+  });
+
   it("renders nothing more when no module registered anything", async () => {
     await mount(false);
     expect(screen.queryByTestId("demo-accounts")).toBeNull();
+    expect(screen.queryByTestId("persona-picker")).toBeNull();
   });
 });
