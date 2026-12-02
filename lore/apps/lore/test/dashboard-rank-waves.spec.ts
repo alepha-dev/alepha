@@ -1,6 +1,5 @@
 import { DashboardMetricRegistry, DashboardSlotRegistry } from "@lore/core/api";
 import type { DashboardCardValue, Project } from "@lore/core/schemas";
-import { projectCapabilities } from "@lore/core/schemas";
 import { releases } from "@lore/plan/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -61,7 +60,6 @@ class OnePassSlots extends DashboardSlotRegistry {
 }
 
 class WaveRepositories extends TestEntityRepositories {
-  capabilities = $repository(projectCapabilities);
   releaseRows = $repository(releases);
 }
 
@@ -96,27 +94,25 @@ describe("dashboard rank waves", () => {
     registry = alepha.inject(DashboardMetricRegistry) as RecordingRegistry;
     slots = alepha.inject(DashboardSlotRegistry) as OnePassSlots;
     dateTime = alepha.inject(DateTimeProvider);
-    project = await createTestProject(alepha);
-    await createTestMember(alepha, project, project.createdBy!);
-    user = { id: project.createdBy!, roles: ["user"] };
-
-    // Every capability and option on, as on the project these were measured on.
-    await repos.capabilities.deleteMany({ projectId: { eq: project.id } });
+    // Every capability and option on, as on the project these were measured
+    // on. Given at creation, so no capability read is cached yet: travelling
+    // past that cache instead crossed the top of the hour at minute 59 and
+    // fired the hourly epic sweep, which started and then completed the
+    // seeded epic between the two computes.
     const on = (keys: string[]) =>
       Object.fromEntries(keys.map((key) => [key, true]));
-    for (const [key, options] of [
-      ["plan", on(["epics", "releases", "reminder", "feedback"])],
-      ["remember", {}],
-      ["ship", on(["track"])],
-    ] as const) {
-      await repos.capabilities.create({
-        projectId: project.id,
-        key,
-        options,
-      });
-    }
-    // The capability read is cached for 30 s.
-    await dateTime.travel(60, "second");
+    project = await createTestProject(alepha, {
+      capabilities: [
+        {
+          key: "plan",
+          options: on(["epics", "releases", "reminder", "feedback"]),
+        },
+        { key: "remember" },
+        { key: "ship", options: on(["track"]) },
+      ],
+    });
+    await createTestMember(alepha, project, project.createdBy!);
+    user = { id: project.createdBy!, roles: ["user"] };
   });
 
   afterEach(async () => {
