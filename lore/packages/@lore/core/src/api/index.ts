@@ -65,6 +65,7 @@ import { HostExpiryJobs } from "./jobs/HostExpiryJobs.ts";
 import { HostJobJobs } from "./jobs/HostJobJobs.ts";
 import { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
+import { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 import { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 import { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
 import { QualityJobs } from "./jobs/QualityJobs.ts";
@@ -133,6 +134,7 @@ import { HostUpgradeService } from "./services/HostUpgradeService.ts";
 import { HostUsageRegistry } from "./services/HostUsageRegistry.ts";
 import { HourlyChecks } from "./services/HourlyChecks.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
+import { JobPullRequestLander } from "./services/JobPullRequestLander.ts";
 import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
 import { LoreAudits } from "./services/LoreAudits.ts";
 import { LoreAuditService } from "./services/LoreAuditService.ts";
@@ -391,6 +393,9 @@ export const LoreCoreApi = $module({
     // online alerts, and the hosts card's resolver.
     HostStatsService,
     HostOfflineJobs,
+    // Lore lands the pull requests its jobs leave open (#Q4690).
+    JobPullRequestLander,
+    JobPullRequestJobs,
     HostsMetric,
     HostStatsMetric,
     HostUnitsMetric,
@@ -954,6 +959,11 @@ export { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.
 export type { LentHostResource } from "./controllers/ProjectHostController.ts";
 export { WebSocketHostCommandTransport } from "./services/WebSocketHostCommandTransport.ts";
 export { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
+export { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
+export {
+  JobPullRequestLander,
+  type JobPullRequestLanding,
+} from "./services/JobPullRequestLander.ts";
 export { HostStatsService } from "./services/HostStatsService.ts";
 export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";

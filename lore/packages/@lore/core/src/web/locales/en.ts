@@ -1211,6 +1211,12 @@ export default {
   "project.github.reconnect": "Connect again",
   "project.github.installed": "Already installed on GitHub",
   "project.github.disconnect": "Disconnect",
+  "project.github.mergePolicy": "Job pull requests",
+  "project.github.mergePolicy.description":
+    "How a pull request an agent job opened lands once its checks are green.",
+  "project.github.mergePolicy.lore": "Lore merges when green",
+  "project.github.mergePolicy.github": "GitHub auto-merge",
+  "project.github.mergePolicy.review": "Leave for review",
   "project.github.disconnect.confirm": "Disconnect $1?",
   "project.github.defaultBranch": "Default branch $1",
   "project.github.connectedBy": "connected by $1",

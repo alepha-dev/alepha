@@ -39,6 +39,7 @@ import { coreRelations } from "../relations/coreRelations.ts";
 import { assignedWorkItemSchema } from "../schemas/assignedWorkItemSchema.ts";
 import { capabilityKeySchema } from "../schemas/capabilityKeySchema.ts";
 import { CapabilityRegistry } from "../schemas/CapabilityRegistry.ts";
+import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { projectActivityRowSchema } from "../schemas/projectActivityRowSchema.ts";
@@ -1154,6 +1155,8 @@ export class ProjectController {
         coverageTarget: z.integer().min(0).max(100).nullable().optional(),
         // Server errors trusted on arrival (#Q4257). `null` clears it → on.
         trustServerErrors: z.boolean().nullable().optional(),
+        // How a job's pull request lands (#Q4690). `null` clears it → lore.
+        jobMergePolicy: z.enum(JOB_MERGE_POLICIES).nullable().optional(),
         // Colour token per quest tag. Sent whole, not merged: the settings
         // picker holds the full map, and a partial merge gives no way to
         // clear one tag's colour without inventing a "none" token.
@@ -1204,6 +1207,10 @@ export class ProjectController {
 
       if ("trustServerErrors" in body) {
         project.trustServerErrors = body.trustServerErrors ?? undefined;
+      }
+
+      if ("jobMergePolicy" in body) {
+        project.jobMergePolicy = body.jobMergePolicy ?? undefined;
       }
 
       if ("tagColors" in body) {

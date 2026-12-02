@@ -26,6 +26,7 @@ import {
   type HostJobSource,
   isGitHubRepository,
   jobRepositoryOf,
+  type JobMergePolicy,
   projects,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
@@ -198,7 +199,13 @@ export class AgentJobService {
         : jobName);
     const prompt = this.preamble.place(
       request.prompt,
-      this.preamble.render(source, repository),
+      this.preamble.render(
+        source,
+        repository,
+        source.mode === "write"
+          ? await this.mergePolicyOf(request.projectId)
+          : undefined,
+      ),
     );
     return this.port.start({
       id,
@@ -314,6 +321,19 @@ export class AgentJobService {
    * The project's repository as a job is prepared from it: on GitHub, or
    * undefined.
    */
+  /**
+   * How the project's job pull requests land (#Q4690), for a write job's
+   * preamble.
+   */
+  public async mergePolicyOf(
+    projectId: number,
+  ): Promise<JobMergePolicy | undefined> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.jobMergePolicy;
+  }
+
   public async repositoryOf(projectId: number): Promise<string | undefined> {
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },

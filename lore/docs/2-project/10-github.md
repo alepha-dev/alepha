@@ -127,9 +127,42 @@ or **The host's gh login**, which means the jobs user's own credentials. The
 host needs a Bay recent enough to take job tokens; an older one runs jobs on
 the jobs user's own `gh` login, as before.
 
+### How a job's pull request lands
+
+A job's pull request lands once its checks are green. **Settings > General >
+GitHub > Job pull requests** says who merges it:
+
+- **Lore merges when green**, the default. Once the job ended, Lore
+  rebase-merges the pull request through the App when it is ready for review,
+  every check is green and GitHub reports it mergeable, at the commit the
+  checks ran on. This needs no paid GitHub feature, and no agent waiting for
+  CI. If it conflicts with the default branch, Lore starts a short follow-up
+  job on its branch that rebases it, pushes and waits for CI, three times at
+  most.
+- **GitHub auto-merge**: the job turns on auto-merge and GitHub lands it.
+  Neither the job nor Lore merges it otherwise.
+- **Leave for review**: nobody merges it, the job included. It waits for you.
+
+The job is told the policy when it starts, so under the default it may land
+its own pull request before it ends, and Lore lands only what it left open.
+Lore merges only after a job that succeeded: the pull request of a job that
+failed, timed out or was cancelled waits for you. A repository with no
+checks at all, one whose rules ask for a review or a merge queue, or one that
+does not allow rebase merges, refuses Lore's merge: its pull requests wait
+for you too.
+
+Lore only ever merges a pull request a job of the project opened: on the
+repository's own branch that a job worked, into its default branch, by an
+author on the team or one a member trusted. A pull request opened by a person,
+or from a fork, is never merged. A pull request still open after its job
+ended, because a check stays red, the follow-ups did not resolve a conflict
+or the policy leaves it, is listed in **Needs you** on the dashboard as **PR
+open, job finished**. Once it merges, the commits the default branch received
+are recorded on their quests, as for any push.
+
 ## What Lore does not do
 
-- It does not merge a pull request.
+- It does not merge a pull request a person opened, nor one from a fork.
 - It does not change workflow files.
 - It does not complete a quest when its pull request merges: completing stays
   your call, or the agent's.

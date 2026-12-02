@@ -1204,6 +1204,12 @@ export default {
   "project.github.reconnect": "Connecter à nouveau",
   "project.github.installed": "App déjà installée sur GitHub",
   "project.github.disconnect": "Déconnecter",
+  "project.github.mergePolicy": "Pull requests des jobs",
+  "project.github.mergePolicy.description":
+    "Comment une pull request ouverte par un job d'agent est fusionnée une fois ses vérifications au vert.",
+  "project.github.mergePolicy.lore": "Lore fusionne au vert",
+  "project.github.mergePolicy.github": "Auto-merge de GitHub",
+  "project.github.mergePolicy.review": "Laisser en revue",
   "project.github.disconnect.confirm": "Déconnecter $1 ?",
   "project.github.defaultBranch": "Branche par défaut $1",
   "project.github.connectedBy": "connecté par $1",

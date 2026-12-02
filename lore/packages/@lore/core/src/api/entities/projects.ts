@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { organizations } from "alepha/api/organizations";
 import { $entity, db } from "alepha/orm";
 
+import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 
@@ -116,6 +117,17 @@ export const projects = $entity({
      * off. Optional with no `db.default(...)`, for the reason above.
      */
     trustServerErrors: z.boolean().optional(),
+    /**
+     * How a pull request an agent job opened lands (#Q4690): `lore` merges
+     * it once green, `github` leaves it to GitHub's auto-merge, `review`
+     * merges nothing. Absent is `lore`, the default
+     * (`JOB_MERGE_POLICY_DEFAULT`). Optional with no `db.default(...)`, for
+     * the reason above.
+     */
+    jobMergePolicy: z
+      .enum(JOB_MERGE_POLICIES)
+      .meta({ mode: "text" })
+      .optional(),
     /**
      * The Kanban board's configurable column NAMES, in order. The board is
      * always there with Work. Capped at 5 by the

@@ -10,6 +10,7 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { loreDocsUrl } from "../../../services/docsUrl.ts";
 import type { I18n } from "../../../services/I18n.ts";
 import { canInProject } from "../../../services/projectRank.ts";
+import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
 
 /**
  * Settings > General's GitHub card (#Q4362): the repository the project is
@@ -206,6 +207,8 @@ const ProjectSettingsGitHubSection = () => {
           </div>
         )}
       </CardContent>
+      {/* How a job's pull request lands (#Q4690), once connected. */}
+      {connection?.connected && <ProjectSettingsJobMergePolicy />}
     </SettingsSection>
   );
 };

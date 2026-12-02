@@ -314,6 +314,32 @@ export class GitHubClient {
   }
 
   /**
+   * Merges a pull request (#Q4690), as a rebase by default. `sha` is the
+   * head the caller checked: GitHub refuses the merge (409) when the branch
+   * moved since, so a push made after the checks went green never lands
+   * unchecked.
+   */
+  async mergePullRequest(
+    token: string,
+    repo: { owner: string; name: string },
+    number: number,
+    body: { sha: string; merge_method?: "rebase" | "squash" | "merge" },
+  ): Promise<{ merged: boolean; sha?: string }> {
+    const answer = await this.request(
+      "PUT",
+      `/repos/${this.slug(repo)}/pulls/${number}/merge`,
+      {
+        auth: { as: "token", token },
+        body: { merge_method: "rebase", ...body },
+      },
+    );
+    return {
+      merged: answer.data?.merged === true,
+      ...(typeof answer.data?.sha === "string" ? { sha: answer.data.sha } : {}),
+    };
+  }
+
+  /**
    * A user's permission on the repository: `admin`, `maintain`, `write`,
    * `triage`, `read` or `none`.
    */

@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `job_merge_policy` text;
