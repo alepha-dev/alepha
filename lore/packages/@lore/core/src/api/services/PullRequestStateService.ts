@@ -237,6 +237,19 @@ export class PullRequestStateService {
   }
 
   /**
+   * The projects holding an open pull request on a job's branch
+   * (`lore/...`), for the lander's sweep (#Q4690).
+   */
+  async openJobBranchProjects(): Promise<number[]> {
+    const rows = await this.rows.findMany({
+      where: { state: { eq: "open" }, headRef: { startsWith: "lore/" } },
+      columns: ["projectId"],
+      limit: 1_000,
+    });
+    return [...new Set(rows.map((it) => it.projectId))];
+  }
+
+  /**
    * The pull requests of agent jobs (#Q4369), in one read per project: a
    * job's are those of its project's connected repository whose head is the
    * branch Lore gave it (`lore/q<n>`, `lore/job-<id>`), or the one whose

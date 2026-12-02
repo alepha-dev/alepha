@@ -1,5 +1,9 @@
 import { AgentJobs } from "@lore/core/api";
-import { type HostJobSource, projects } from "@lore/core/schemas";
+import {
+  type HostJobSource,
+  type JobMergePolicy,
+  projects,
+} from "@lore/core/schemas";
 import { $repository } from "alepha/orm";
 
 /**
@@ -50,6 +54,29 @@ export class AgentRunPreamble {
   public static readonly ONE_SHOT =
     "- **Nobody reads this run's chat, and nobody answers it: the run is one-shot.** What you did is what you wrote to Lore; your final message is a short summary. Never end on a question, or on something waiting for a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose draft quest (`quest_create` with `draft: true`), and a pull request is landed in the run, as your instructions below say. Your reply may name what is left open, where your instructions ask it to, but only after it is written in Lore: nobody answers the reply.";
 
+  /**
+   * The project's merge policy for a write job's pull request (#Q4690),
+   * above the prompt's own landing steps, which it overrides: under
+   * `github` the job leaves landing to GitHub's auto-merge, under `review`
+   * it merges nothing. Under `lore` (absent) it lands its pull request as
+   * its prompt says, and Lore lands one it leaves open.
+   */
+  public static landing(policy?: JobMergePolicy): string[] {
+    if (policy === "github") {
+      return [
+        "- **This project's pull requests land by GitHub's auto-merge**: turn it on (`gh pr merge <number> --auto --rebase`) and leave the pull request ready. If the repository refuses it, never merge it yourself, whatever your instructions below say: the pull request then waits for the owner, who chose this.",
+      ];
+    }
+    if (policy === "review") {
+      return [
+        "- **This project's pull requests wait for a person's review**: mark yours ready for review and leave it. Never merge it and never turn on auto-merge, whatever your instructions below say.",
+      ];
+    }
+    return [
+      "- **Lore lands this project's job pull requests too**: one you leave open is rebase-merged once your run has ended, its checks are green and GitHub reports it mergeable.",
+    ];
+  }
+
   protected readonly projects = $repository(projects);
 
   /**
@@ -66,7 +93,11 @@ export class AgentRunPreamble {
    * The preamble's lines for a job's source. `repository` is the URL the
    * job was prepared from, for `read` and `write`.
    */
-  public render(source: HostJobSource, repository?: string): string {
+  public render(
+    source: HostJobSource,
+    repository?: string,
+    mergePolicy?: JobMergePolicy,
+  ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
     const code =
       source.mode === "read"
@@ -82,6 +113,7 @@ export class AgentRunPreamble {
                   ]
                 : []),
               "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
+              ...AgentRunPreamble.landing(mergePolicy),
             ]
           : [
               "- **This project names no repository** in Lore, so the workspace holds no code. Work from Lore alone, unless the project's procedure below says where its code lives.",

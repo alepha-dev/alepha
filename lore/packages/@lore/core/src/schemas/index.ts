@@ -71,6 +71,11 @@ export { type DashboardTileState } from "../api/schemas/dashboardTileStateSchema
 export { type DashboardScope } from "../api/schemas/dashboardScopeSchema.ts";
 export { type KanbanColumnSettings } from "../api/schemas/kanbanColumnSchema.ts";
 export {
+  JOB_MERGE_POLICIES,
+  JOB_MERGE_POLICY_DEFAULT,
+  type JobMergePolicy,
+} from "../api/schemas/jobMergePolicy.ts";
+export {
   type LinkSourceKind,
   linkSourceKindSchema,
 } from "../api/schemas/linkSourceKindSchema.ts";

@@ -717,13 +717,13 @@ export const docsCorpus: DocsSection[] = [
     guide: "GitHub",
     section: "Agent jobs",
     url: "https://alepha.dev/lore/docs/project-github#agent-jobs",
-    text: "An [agent job](/lore/docs/agents-jobs) of a connected project carries its own\nGitHub token, made when its host picks the job up and renewed while it runs:\n\n- it reaches the project's repository only;\n- a read job reads the code; a write job also pushes; both can open pull\n  requests, post reviews, and read checks, statuses and workflow runs;\n- its commits and pull requests are made by the App's bot,\n  `<app-name>[bot]`;\n- nothing needs signing in on the host: the jobs user's own git credentials\n  are used only for projects that are not connected.\n\nThe job's page says which credential it ran with: **The GitHub App's token**,\nor **The host's gh login**, which means the jobs user's own credentials. The\nhost needs a Bay recent enough to take job tokens; an older one runs jobs on\nthe jobs user's own `gh` login, as before.",
+    text: "An [agent job](/lore/docs/agents-jobs) of a connected project carries its own\nGitHub token, made when its host picks the job up and renewed while it runs:\n\n- it reaches the project's repository only;\n- a read job reads the code; a write job also pushes; both can open pull\n  requests, post reviews, and read checks, statuses and workflow runs;\n- its commits and pull requests are made by the App's bot,\n  `<app-name>[bot]`;\n- nothing needs signing in on the host: the jobs user's own git credentials\n  are used only for projects that are not connected.\n\nThe job's page says which credential it ran with: **The GitHub App's token**,\nor **The host's gh login**, which means the jobs user's own credentials. The\nhost needs a Bay recent enough to take job tokens; an older one runs jobs on\nthe jobs user's own `gh` login, as before.\n\n### How a job's pull request lands\n\nA job's pull request lands once its checks are green. **Settings > General >\nGitHub > Job pull requests** says who merges it:\n\n- **Lore merges when green**, the default. Once the job ended, Lore\n  rebase-merges the pull request through the App when it is ready for review,\n  every check is green and GitHub reports it mergeable, at th...",
   },
   {
     guide: "GitHub",
     section: "What Lore does not do",
     url: "https://alepha.dev/lore/docs/project-github#what-lore-does-not-do",
-    text: "- It does not merge a pull request.\n- It does not change workflow files.\n- It does not complete a quest when its pull request merges: completing stays\n  your call, or the agent's.",
+    text: "- It does not merge a pull request a person opened, nor one from a fork.\n- It does not change workflow files.\n- It does not complete a quest when its pull request merges: completing stays\n  your call, or the agent's.",
   },
   {
     guide: "GitHub",

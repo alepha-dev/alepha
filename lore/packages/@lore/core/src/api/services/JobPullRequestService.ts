@@ -57,10 +57,11 @@ export class JobPullRequestService {
         projectId: { eq: projectId },
         repositoryId: { eq: connection.repositoryId },
         state: { inArray: ["open", "draft"] },
+        headRef: { startsWith: "lore/" },
       },
       limit: 200,
     });
-    const candidates = openRows.filter((it) => it.headRef.startsWith("lore/"));
+    const candidates = openRows;
     if (candidates.length === 0) return [];
     const since = this.dateTime
       .now()
