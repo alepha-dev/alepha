@@ -323,6 +323,7 @@ export { ProjectReportsService } from "./services/ProjectReportsService.ts";
 export { FeedbackAgentService } from "./services/FeedbackAgentService.ts";
 export { PlanOutsideText } from "./services/PlanOutsideText.ts";
 export { PlanPrompts } from "./services/PlanPrompts.ts";
+export { landingRule } from "./prompts/landingRule.ts";
 export { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
 export { QuestAgentController } from "./controllers/QuestAgentController.ts";
 export { EpicAgentService } from "./services/EpicAgentService.ts";

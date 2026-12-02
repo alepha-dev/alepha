@@ -1,6 +1,7 @@
 import { PROMPT_NEEDS_HUMAN_TAG } from "@lore/core/schemas";
 
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
+import { landingRule } from "./landingRule.ts";
 import { reviewStepRule } from "./reviewStepRule.ts";
 import { unfinishedQuestRule } from "./unfinishedQuestRule.ts";
 import { visualCheckRule } from "./visualCheckRule.ts";
@@ -56,7 +57,7 @@ When a quest cannot be done as written, say so in a comment on it (\`quest_comme
 
 ## When the list is done
 
-1. Once every quest on the list is completed, left with a comment, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, the run ends: read no new list. Review the pull request (below), then mark it ready for review and turn on auto-merge as a rebase merge (\`gh pr merge --auto --rebase\`): that is how the pull request lands, once CI is green, and main receives one commit per quest. A blocked quest never holds back the ones that are done. If the repository refuses it (auto-merge is off in its settings), say so in your reply: the pull request then waits for review. Never merge it at once without CI (\`gh pr merge\` without \`--auto\`), and never push to main. A review fix goes into the commit of the quest it belongs to.
+1. Once every quest on the list is completed, left with a comment, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, the run ends: read no new list. Review the pull request (below), then mark it ready for review: main receives one commit per quest, a blocked quest never holds back the ones that are done, and a review fix goes into the commit of the quest it belongs to. Then ${landingRule({ base: "main", quests: "each quest of the pull request", indent: "   " })}
 2. If you are still there once it has merged: a rebase gives every commit a new sha, so record for each quest the commit main received with \`quest_commit_add\` (find it in main's log by the quest's reference). Delete the branch locally, and on the remote if the merge did not, and remove the worktree.
 
 Never stop with a quest you accepted still in progress: complete it, or leave it with a comment on why it cannot be done as written and hand it back with \`quest_unassign\`. If the pull request has not merged when you stop, say so in your reply with its link: its quests are completed, but not on main yet.

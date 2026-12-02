@@ -191,4 +191,38 @@ describe("an epic reviewed by an agent job", () => {
       "the quests of epic 3 only",
     );
   });
+
+  it("lets an epic key file a loose draft, and nothing else outside its epic (#Q4689)", async ({
+    expect,
+  }) => {
+    const key = { projectId: w.projectId, epicNumber: 3 } as JobKey;
+    const check = (name: string, args: Record<string, unknown>) => () =>
+      w.keys.check(key, name, args);
+    // Under the epic, as before.
+    expect(check("quest_create", { epic_number: 3 })).not.toThrow();
+    // A loose draft: the finding the run will not take.
+    expect(check("quest_create", { draft: true })).not.toThrow();
+    expect(
+      check("quest_create", { draft: true, epic_number: null }),
+    ).not.toThrow();
+    // Not a loose quest to take, not one under another epic, not a draft
+    // accepted in the same call, not a loose folio.
+    expect(check("quest_create", {})).toThrow("files under epic 3 only");
+    expect(check("quest_create", { draft: false })).toThrow(
+      "files under epic 3 only",
+    );
+    expect(check("quest_create", { draft: true, epic_number: 4 })).toThrow(
+      "files under epic 3 only",
+    );
+    expect(check("quest_create", { draft: true, accept: true })).toThrow(
+      "files under epic 3 only",
+    );
+    expect(check("folio_create", { draft: true })).toThrow(
+      "files under epic 3 only",
+    );
+    // A quest of the epic still stays in it.
+    expect(check("quest_update", { shortId: 10, epic_number: 0 })).toThrow(
+      "keeps quests in epic 3",
+    );
+  });
 });

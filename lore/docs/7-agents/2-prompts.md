@@ -106,8 +106,8 @@ and that one only, under the repository's own configuration (an age gate on
 new releases included). It never writes a second lockfile. It takes patches
 and minors only, and only patches for a `0.x` package. It skips prereleases
 and deprecated versions, and leaves alone what is pinned on purpose. Once the
-checks are green it opens the pull request, and turns on auto-merge, as a
-rebase merge, when the repository's agent instructions allow it.
+checks are green it opens the pull request and lands it, as a rebase merge,
+the way every work prompt does (below).
 
 A prompt that works a quest, an epic or a feedback item never leaves the quest
 half done: it completes it, or, when it stops on a question for you, it says
@@ -435,10 +435,16 @@ reverted alone. The flow:
    (or `CLAUDE.md`), never the author's reasoning. The agent fixes what holds
    in the quest's own commit, runs the checks again and pushes, and its reply
    says what the review found and fixed.
-6. Once the review's fixes are pushed, the agent turns on auto-merge, as a
-   rebase merge: the pull request lands by itself once CI is green. If the
-   repository has auto-merge switched off, the agent says so and the pull
-   request waits for your review. The agent never merges at once without CI,
+6. Once the review's fixes are pushed, the agent lands the pull request, as a
+   rebase merge, in the same run. It turns on auto-merge, so the pull request
+   lands by itself once CI is green. When the repository refuses auto-merge
+   (switched off, or a private repository on a GitHub plan without it), the
+   agent watches the checks and merges the pull request itself once every
+   check is green and GitHub reports it mergeable. A conflict with main is
+   rebased and pushed again, and a red check fixed in its quest's commit, three
+   rounds at most. Only a CI still red after that leaves the pull request
+   open: the agent says why in a comment on its quests and tags them
+   `needs-answer`. The agent never merges while a check is red or running,
    never pushes to main, and never merges main into its branch: it rebases
    instead. A quest the agent left
    with a comment, or tagged `needs-answer`, does not hold back a run's or an
@@ -453,8 +459,10 @@ reverted alone. The flow:
    on every quest the commit main received.
 
 An agent never stops with a quest it accepted still open, unless it stopped
-on a question for you. A pull request still waiting for review when it stops
-is named in its reply, with its link.
+on a question for you. A run is one-shot: nobody answers its chat, so it
+never ends on a question or on something waiting for you. A decision it needs
+is a comment on its quest, tagged `needs-answer`; a follow-up it will not take
+is a loose draft quest, which an epic's run may file too.
 
 ## From the command line
 
