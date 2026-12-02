@@ -46,7 +46,9 @@ const envSchema = z.object({
     .optional(),
   LORE_PERSONAS: z
     .text({
-      size: "long",
+      // Lore writes up to 5000 characters: "long" (1024) refused a demo of
+      // sixteen personas at boot.
+      size: "rich",
       description:
         "The personas a public demo copy shows as login cards, written by Lore at deploy.",
     })
