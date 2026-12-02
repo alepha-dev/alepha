@@ -1,98 +1,141 @@
-import { Input } from "@alepha/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@alepha/ui";
 import type { AuthLoginSlotProps } from "@alepha/ui/auth";
+import { Control } from "@alepha/ui/form";
+import { z } from "alepha";
 import { useStore } from "alepha/react";
+import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { useMemo, useState } from "react";
+import { useRef } from "react";
 
 import { LORE_PERSONA_PATH } from "../shared/personaPaths.ts";
 import type { LorePersonaCard } from "./lorePersonaCardsAtom.ts";
 import { lorePersonaCardsAtom } from "./lorePersonaCardsAtom.ts";
-import PersonaCard from "./PersonaCard.tsx";
 
 export interface PersonaCardsProps extends AuthLoginSlotProps {}
 
 /**
- * Persona cards on a public demo copy's login page (#Q4600): one per persona
- * of `LORE_PERSONAS`, grouped by role, with a search past 12. A card is a
- * form that posts the persona's id to the persona route, which signs it in
- * and lands on the page the visitor was going to; a POST, so another site
- * cannot sign a visitor in with a link.
+ * The persona picker of a public demo copy's login page (#Q4600, #Q4694):
+ * under the sign-in form, an "or" and one select of the personas of
+ * `LORE_PERSONAS`, each with its picture, name and title. Picking one posts
+ * its id to the persona route, which signs it in and lands on the page the
+ * visitor was going to; a POST, so another site cannot sign a visitor in
+ * with a link.
  *
  * Renders nothing outside `public` mode, where the snapshot is empty.
  */
 const PersonaCards = (props: PersonaCardsProps) => {
   const { tr } = useI18n<any, any>();
   const [cards] = useStore(lorePersonaCardsAtom);
-  const [query, setQuery] = useState("");
   const personas = cards?.personas ?? [];
-
-  const groups = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const shown = needle
-      ? personas.filter((it) =>
-          [it.name, it.title, it.role]
-            .filter(Boolean)
-            .some((text) => String(text).toLowerCase().includes(needle)),
-        )
-      : personas;
-    const byRole = new Map<string, LorePersonaCard[]>();
-    for (const persona of shown) {
-      const key = persona.role ?? "";
-      byRole.set(key, [...(byRole.get(key) ?? []), persona]);
-    }
-    return [...byRole.entries()];
-  }, [personas, query]);
+  const post = useRef<HTMLFormElement>(null);
+  const picked = useRef<HTMLInputElement>(null);
+  const form = useForm(
+    {
+      schema: z.object({ persona: z.text().optional() }),
+      handler: () => {},
+      onChange: (key, value) => {
+        if (key !== "persona" || !value || !post.current || !picked.current) {
+          return;
+        }
+        picked.current.value = String(value);
+        post.current.requestSubmit();
+      },
+    },
+    [],
+  );
 
   if (personas.length === 0) return null;
 
+  const label = tr("lore.personas.cards.title", {
+    default: "Sign in as a persona",
+  });
+
   return (
-    <section
-      data-testid="lore-persona-cards"
-      aria-label={tr("lore.personas.cards.title", {
-        default: "Sign in as a demo persona",
-      })}
-      className="flex w-full flex-col gap-3"
-    >
-      <h3 className="text-muted-foreground text-center text-sm font-medium">
-        {tr("lore.personas.cards.title", {
-          default: "Sign in as a demo persona",
-        })}
-      </h3>
-      {personas.length > 12 ? (
-        <Input
-          type="search"
-          value={query}
-          placeholder={tr("lore.personas.cards.search", {
-            default: "Search personas",
+    <div data-testid="lore-persona-cards" className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <div className="bg-border h-px flex-1" />
+        <span className="text-muted-foreground text-xs">
+          {tr("auth.login.or", { default: "OR" })}
+        </span>
+        <div className="bg-border h-px flex-1" />
+      </div>
+      <div data-testid="lore-persona-select">
+        <Control
+          input={form.input.persona}
+          label={label}
+          placeholder={tr("lore.personas.cards.placeholder", {
+            default: "Choose a persona",
           })}
-          aria-label={tr("lore.personas.cards.search", {
-            default: "Search personas",
-          })}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          icon={null}
+          items={personas.map((persona) => ({
+            value: persona.id,
+            label: persona.name,
+            description: persona.title || undefined,
+            icon: <PersonaAvatar persona={persona} />,
+          }))}
         />
-      ) : null}
-      {groups.map(([role, list]) => (
-        <div key={role} className="flex flex-col gap-2">
-          {groups.length > 1 && role ? (
-            <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              {role}
-            </span>
-          ) : null}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {list.map((persona) => (
-              <PersonaCard
-                key={persona.id}
-                persona={persona}
-                action={LORE_PERSONA_PATH}
-                redirect={props.redirect}
-                showRole={groups.length < 2}
-              />
-            ))}
-          </div>
-        </div>
-      ))}
-    </section>
+      </div>
+      <form
+        ref={post}
+        method="post"
+        action={LORE_PERSONA_PATH}
+        className="hidden"
+      >
+        <input ref={picked} type="hidden" name="persona" defaultValue="" />
+        <input type="hidden" name="redirect" value={props.redirect} />
+      </form>
+    </div>
   );
 };
 
 export default PersonaCards;
+
+/**
+ * A persona's picture in the select, or its initials on a colour picked by
+ * its number when it has none, or it does not load.
+ */
+export const PersonaAvatar = (props: { persona: LorePersonaCard }) => (
+  <Avatar className="size-7 shrink-0">
+    {props.persona.avatar ? (
+      <AvatarImage src={props.persona.avatar} alt="" />
+    ) : null}
+    <AvatarFallback
+      className="text-[10px] font-semibold text-white"
+      style={{ backgroundColor: PersonaCardColors.of(props.persona.number) }}
+    >
+      {PersonaCardColors.initials(props.persona.name)}
+    </AvatarFallback>
+  </Avatar>
+);
+
+/**
+ * A persona's fallback: initials, on a colour picked by its number so a
+ * persona keeps its colour from one visit to the next.
+ */
+export class PersonaCardColors {
+  public static readonly PALETTE = [
+    "#b45309",
+    "#be185d",
+    "#0369a1",
+    "#6d28d9",
+    "#047857",
+    "#c2410c",
+    "#4338ca",
+    "#0f766e",
+  ] as const;
+
+  public static of(number: number): string {
+    return PersonaCardColors.PALETTE[
+      Math.abs(number) % PersonaCardColors.PALETTE.length
+    ] as string;
+  }
+
+  public static initials(name: string): string {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    const letters =
+      words.length >= 2
+        ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`
+        : (words[0] ?? "").slice(0, 2);
+    return letters.toUpperCase();
+  }
+}

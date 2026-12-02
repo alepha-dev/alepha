@@ -17,7 +17,7 @@ subpaths that no host installs for the same reason.
 | `@alepha/lore/cli`                 | the command half. A build or a CI job pushes a record of what it produced into a project. |
 | `@alepha/lore/client`              | a typed client of a Lore instance, for provisioning from code.                            |
 | `@alepha/lore/personas`            | persona sign-in: the route Lore's sign-in links open, and the account each persona gets.  |
-| `@alepha/lore/personas/cards`      | the persona cards a public demo shows on its login page (needs `@alepha/ui`).             |
+| `@alepha/lore/personas/cards`      | the persona picker a public demo shows on its login page (needs `@alepha/ui`).            |
 | `@alepha/lore/playwright`          | the reporter that records tagged end-to-end tests as use case runs.                       |
 | `@alepha/lore/playwright/fixtures` | `loginAs`, which signs a test in as a persona.                                            |
 
@@ -172,7 +172,7 @@ by how many distinct faults exist rather than by how much traffic you have.
 Personas are declared in Lore: a name, a title, a picture, the app's `$role`
 they play. `@alepha/lore/personas` lets the app sign them in with no
 password, from Lore's **Open as**, from an agent running a use case, from an
-end-to-end test, and, on a public demo, from a card on the login page.
+end-to-end test, and, on a public demo, from a picker on the login page.
 
 ```ts
 import { AlephaLorePersonas } from "@alepha/lore/personas";
@@ -218,7 +218,7 @@ class Personas {
   accepted: the link leaves the address bar at once through the redirect, and
   is never sent on as a referrer.
 
-### The login page cards
+### The login page picker
 
 ```ts
 import { AlephaLorePersonaCards } from "@alepha/lore/personas/cards";
@@ -227,12 +227,12 @@ alepha.with(AlephaLorePersonaCards);
 ```
 
 On a copy in `public` mode, Lore writes `LORE_PERSONAS` at deploy, and the
-login page of `@alepha/ui/auth` shows a card per persona under the sign-in
-form: picture, name, title and role, grouped by role, with a search past
-twelve. A card posts the persona's id to `/_lore/persona`, which signs it in;
-a post, so another site cannot sign a visitor in with a link. The pictures
-load from Lore, so its origin joins the page's `img-src`; a card without one
-shows initials. In any other mode the cards render nothing. `@alepha/ui` is
+login page of `@alepha/ui/auth` shows, inside the sign-in card under its
+form and an "or", one select of the personas: picture, name and title.
+Picking one posts its id to `/_lore/persona`, which signs it in; a post, so
+another site cannot sign a visitor in with a link. The pictures load from
+Lore, so its origin joins the page's `img-src`; a persona without one shows
+initials. In any other mode the picker renders nothing. `@alepha/ui` is
 an optional peer, needed by this subpath alone.
 
 ### In end-to-end tests

@@ -1,8 +1,10 @@
 import type { ComponentType } from "react";
 
 /**
- * A place on the sign-in page for content a module brings, below the
- * sign-in card: a list of demo accounts to sign in as, a notice, a link.
+ * Places on the sign-in page for content a module brings: inside the
+ * sign-in card, under its own sign-in methods (`methods`: another way to
+ * sign in, such as a demo account picker), or below the card (`below`: a
+ * notice, a link).
  *
  * A registry rather than a prop, so a module fills it from its `register`
  * and an app that mounts `AuthRouter` (or `AuthLogin` itself) shows it with
@@ -21,6 +23,13 @@ import type { ComponentType } from "react";
  * the post-sign-in `redirect` the page was opened with.
  */
 export class AuthLoginSlots {
+  /**
+   * Rendered inside the sign-in card, under the credentials form and the
+   * external providers, in order. A component here draws its own "or"
+   * divider, so nothing is left dangling when it renders nothing.
+   */
+  public readonly methods: Array<ComponentType<AuthLoginSlotProps>> = [];
+
   /**
    * Rendered under the sign-in card, in order.
    */

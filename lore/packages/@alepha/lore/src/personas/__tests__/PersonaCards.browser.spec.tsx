@@ -1,5 +1,11 @@
 import { AuthLogin } from "@alepha/ui/auth";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import type { RealmConfig } from "alepha/api/users";
 import { AlephaContext } from "alepha/react";
@@ -8,7 +14,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { AlephaServerLinks } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   AlephaLorePersonaCards,
@@ -18,11 +24,11 @@ import {
 import type { LorePersona } from "../shared/lorePersonaSchema.ts";
 
 /**
- * The login page of a public demo copy (#Q4600): a card per persona under
- * the sign-in card, grouped by role, searchable past 12, each a form that
- * posts its id to the persona route.
+ * The login page of a public demo copy (#Q4600, #Q4694): under the sign-in
+ * form, an "or" and one select of the personas, whose pick posts the
+ * persona's id to the persona route.
  */
-describe("persona cards on the login page", () => {
+describe("the persona picker on the login page", () => {
   let alepha: Alepha | undefined;
 
   beforeAll(() => {
@@ -77,7 +83,10 @@ describe("persona cards on the login page", () => {
     expect(screen.queryByTestId("lore-persona-cards")).toBeNull();
   });
 
-  it("shows a card per persona, grouped by role, each posting its id to the persona route", async () => {
+  it("offers one select under an or, whose pick posts the persona's id to the persona route", async () => {
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
     await mount([
       persona(
         1,
@@ -87,28 +96,34 @@ describe("persona cards on the login page", () => {
       persona(2, "clerk"),
       persona(3, "manager"),
     ]);
-    const cards = screen.getAllByTestId("lore-persona-card");
-    expect(cards).toHaveLength(3);
-    expect(screen.getAllByText("manager").length).toBeGreaterThan(0);
+    const picker = screen.getByTestId("lore-persona-cards");
+    expect(within(picker).getByText("OR")).toBeTruthy();
+    // Inside the sign-in card, under its form: not a list below it.
+    expect(picker.closest('[data-slot="card"]')).toBeTruthy();
+    expect(screen.queryAllByTestId("lore-persona-card")).toHaveLength(0);
 
-    const form = cards[0]!.closest("form") as HTMLFormElement;
+    within(screen.getByTestId("lore-persona-select"))
+      .getByRole("combobox")
+      .click();
+    const option = await screen.findByRole("option", {
+      name: /Persona 3 Martin/,
+    });
+    // Its title under the name, and its initials while the picture loads.
+    expect(within(option).getByText("Title 3")).toBeTruthy();
+    expect(within(option).getByText("P3")).toBeTruthy();
+    fireEvent.click(option);
+
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    const form = submit.mock.contexts[0] as HTMLFormElement;
     expect(form.getAttribute("method")).toBe("post");
     expect(form.getAttribute("action")).toBe("/_lore/persona");
     expect(
       (form.querySelector('input[name="persona"]') as HTMLInputElement).value,
-    ).toBe("101");
+    ).toBe("103");
     expect(
       (form.querySelector('input[name="redirect"]') as HTMLInputElement).value,
     ).toBe("/");
-    // Initials while the picture loads, or when it does not.
-    expect(within(cards[1]!).getByText("P3")).toBeTruthy();
-  });
-
-  it("offers a search past 12 personas", async () => {
-    await mount(Array.from({ length: 13 }, (_, i) => persona(i + 1, "clerk")));
-    const search = screen.getByRole("searchbox");
-    fireEvent.change(search, { target: { value: "Persona 13" } });
-    expect(screen.getAllByTestId("lore-persona-card")).toHaveLength(1);
+    submit.mockRestore();
   });
 
   it("keeps a persona's colour from one visit to the next", () => {

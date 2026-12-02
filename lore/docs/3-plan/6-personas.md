@@ -94,7 +94,7 @@ copy allows it. Each copy has a **Persona sign-in** setting, on its
 | --------------- | ------------------------------------------------------------------------------------------------ |
 | **Off**         | Nobody: the default.                                                                             |
 | **Agents only** | Lore: **Open as**, agents running a use case, and end-to-end tests, each through a sign-in link. |
-| **Public demo** | The same, and anyone reaching the copy's login page, through a card per persona.                 |
+| **Public demo** | The same, and anyone reaching the copy's login page, through its persona picker.                 |
 
 - A setting other than **Off** on a copy named `production` asks you to
   confirm it, since anyone holding a link, or reaching the login page of a
@@ -110,15 +110,16 @@ copy allows it. Each copy has a **Persona sign-in** setting, on its
   first time and updates afterwards. Lore never signs a persona into an
   account somebody else made: an e-mail already taken refuses the sign-in.
 
-### The cards of a public demo
+### The persona picker of a public demo
 
-A public demo copy's login page shows a card per persona bound to it: its
-picture, name, role and title, grouped by role, with a search past twelve.
-Lore writes them into the copy when it deploys it, at most 5,000 characters of
-cards: past that, the deploy is refused, saying how many personas fit, rather
-than leaving some out. Editing a persona bound to a public demo redeploys the
-copy a minute later, so its cards follow; a persona whose role the copy does
-not run blocks that redeploy, and the persona's card in Lore says why.
+A public demo copy's login page shows, under its sign-in form and an "or",
+one select of the personas bound to it, each with its picture, name and
+title. Picking one signs it in. Lore writes the personas into the copy when
+it deploys it, at most 5,000 characters of them: past that, the deploy is
+refused, saying how many personas fit, rather than leaving some out. Editing
+a persona bound to a public demo redeploys the copy a minute later, so its
+picker follows; a persona whose role the copy does not run blocks that
+redeploy, and the persona's card in Lore says why.
 
 ## From the command line
 

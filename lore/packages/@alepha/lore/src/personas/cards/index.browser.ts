@@ -6,11 +6,11 @@ import PersonaCards from "./PersonaCards.tsx";
 
 export * from "./lorePersonaCardsAtom.ts";
 export { default as PersonaCards } from "./PersonaCards.tsx";
-export { default as PersonaCard, PersonaCardColors } from "./PersonaCard.tsx";
+export { PersonaAvatar, PersonaCardColors } from "./PersonaCards.tsx";
 
 /**
- * Persona cards on a public demo copy's login page (#Q4600), browser side:
- * the cards, reading what the server published.
+ * The persona picker on a public demo copy's login page (#Q4600), browser
+ * side: the select, reading what the server published.
  *
  * @module alepha.lore.personas.cards
  */
@@ -18,6 +18,6 @@ export const AlephaLorePersonaCards = $module({
   name: "alepha.lore.personas.cards",
   atoms: [lorePersonaCardsAtom],
   register(alepha) {
-    alepha.inject(AuthLoginSlots).below.push(PersonaCards);
+    alepha.inject(AuthLoginSlots).methods.push(PersonaCards);
   },
 });

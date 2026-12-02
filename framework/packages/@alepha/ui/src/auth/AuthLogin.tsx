@@ -85,8 +85,8 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // the container locked.
   const alepha = useAlepha();
   const slots = alepha.has(AuthLoginSlots)
-    ? alepha.inject(AuthLoginSlots).below
-    : [];
+    ? alepha.inject(AuthLoginSlots)
+    : undefined;
   const error = router.query.error;
 
   /**
@@ -478,6 +478,13 @@ export const AuthLogin = (props: AuthLoginProps) => {
               </div>
             )}
 
+            {/* Another way to sign in a module brings (`AuthLoginSlots`):
+                a demo account picker. */}
+            {!challenge &&
+              slots?.methods.map((Slot, index) => (
+                <Slot key={index} redirect={redirect} />
+              ))}
+
             {!challenge && settings.registrationAllowed && (
               <AuthLink
                 href={`${props.registerPath ?? "/auth/register"}${realmQuery}`}
@@ -496,7 +503,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
           to sign in as, a notice. Each renders nothing when it has nothing
           to say. */}
       {!challenge &&
-        slots.map((Slot, index) => <Slot key={index} redirect={redirect} />)}
+        slots?.below.map((Slot, index) => (
+          <Slot key={index} redirect={redirect} />
+        ))}
       {props.cancelPath !== false && (
         <Button
           variant="minimal"
