@@ -4,6 +4,7 @@ import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -140,10 +141,13 @@ describe("deleted folios", () => {
       await rows.folios.findById(gone.id, { force: true }),
     ).toBeUndefined();
 
+    // The purge below runs by hand. A 31-day travel with the crons running
+    // fired every one of them on the way, which took 13 s on a busy runner,
+    // past the test's 10 s.
+    const cron = alepha.inject(CronProvider);
+    for (const job of cron.getCronJobs()) cron.abort(job);
     const dateTime = alepha.inject(DateTimeProvider);
     dateTime.pause();
-    // `travel` also fires the nightly purge job: the end state is what is
-    // asserted, not who purged.
     await dateTime.travel([31, "days"]);
     await controller().delete.fetch(
       { params: { id: recent.id } },
