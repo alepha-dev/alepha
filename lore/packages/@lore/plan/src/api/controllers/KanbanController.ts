@@ -13,6 +13,7 @@ import { $action, BadRequestError } from "alepha/server";
 import { type Quest, quests } from "../entities/quests.ts";
 import { byPriorityDesc } from "../schemas/questPriority.ts";
 import { questResourceSchema } from "../schemas/questResourceSchema.ts";
+import { AwaitingMergeService } from "../services/AwaitingMergeService.ts";
 import { BoardRank } from "../services/BoardRank.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
 
@@ -21,6 +22,7 @@ export class KanbanController {
   protected quests = $repository(quests);
   protected security = $inject(ProjectSecurityService);
   protected questMapper = $inject(QuestResourceMapper);
+  protected awaitingMerge = $inject(AwaitingMergeService);
   protected projectMapper = $inject(ProjectResourceMapper);
   protected rank = $inject(BoardRank);
   protected owned = $inject(OwnedResourceProvider);
@@ -69,6 +71,11 @@ export class KanbanController {
         orderBy: [{ column: "updatedAt", direction: "desc" }],
       });
 
+      // Completed, pull request still open (#Q4691): one read for the board.
+      const awaiting = await this.awaitingMerge
+        .quests(params.projectId, allQuests)
+        .catch(() => new Set<number>());
+
       return {
         project: this.projectMapper.toResource(
           project,
@@ -76,9 +83,15 @@ export class KanbanController {
           // `_batch` as the project read pays for this once.
           await this.security.capabilityRowsOf(params.projectId),
         ),
-        quests: this.orderForBoard(allQuests).map((quest) =>
-          this.questMapper.mapQuestToResource(quest),
-        ),
+        quests: this.orderForBoard(allQuests).map((quest) => {
+          const resource = this.questMapper.mapQuestToResource(quest);
+          return awaiting.has(quest.id)
+            ? {
+                ...resource,
+                metadata: { ...resource.metadata, awaitingMerge: true },
+              }
+            : resource;
+        }),
       };
     },
   });

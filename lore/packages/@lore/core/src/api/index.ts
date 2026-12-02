@@ -602,6 +602,10 @@ export {
   type WorkflowRunChange,
 } from "./services/PullRequestStateService.ts";
 export {
+  type JobPullRequest,
+  JobPullRequestService,
+} from "./services/JobPullRequestService.ts";
+export {
   GitHubAppService,
   type GitHubAppCredentials,
 } from "./services/GitHubAppService.ts";

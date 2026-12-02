@@ -1134,6 +1134,16 @@ export class QuestTools {
               epicPullRequests: pullRequestRefsOf(epicPullRequests, prStates),
             }
           : {}),
+        // Completed, a pull request still open (#Q4691).
+        // Its own pull requests when it records any, else its epic's.
+        awaitingMerge:
+          !!quest.completedAt &&
+          prStates.some(
+            (it) =>
+              (it.state === "open" || it.state === "draft") &&
+              (!quest.pullRequests?.length ||
+                quest.pullRequests.some((pr) => pr.url === it.url)),
+          ),
         attachments,
         epic,
         ...(live

@@ -15,6 +15,12 @@ import { epics } from "../entities/epics.ts";
  * pair (the MCP `epic_list` index, `project_context`'s epic index).
  */
 export const epicResourceSchema = epics.schema.extend({
+  /**
+   * Completed, while a pull request recorded on the epic is still open or a
+   * draft on GitHub (#Q4691): its work is done, not merged. Derived from
+   * the `pull_requests` rows; absent is not awaiting anything.
+   */
+  awaitingMerge: z.boolean().optional(),
   progress: z.object({
     completed: z.integer(),
     /**

@@ -88,6 +88,14 @@ it is completed or shelved. Shelving a quest records that the work was planned
 and declined, the way skipping an objective does on a quest. A quest somebody
 accepted and will not finish is shelved too: shelving unassigns it.
 
+Completed says the work is done, not that it shipped. While a pull request
+recorded on the epic is still open or a draft on GitHub, the epic reads
+**Awaiting merge** in the list and on its page, and so do its completed quests
+that record no pull request of their own, on the board and in the lists. It
+reads completed again once the pull request merges, and once it is closed
+unmerged, whose chip then says so. A quest with its own pull request works the
+same way. This needs the project connected to GitHub.
+
 A ready epic never completes this way, even if all its quests get shelved:
 nothing in it was worked, and its plan is still open for a quest that will be.
 

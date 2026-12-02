@@ -70,6 +70,7 @@ import {
 } from "../schemas/questResourceSchema.ts";
 import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
 import { AreaService } from "../services/AreaService.ts";
+import { AwaitingMergeService } from "../services/AwaitingMergeService.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
 import { EpicWorkflowService } from "../services/EpicWorkflowService.ts";
 import { OpenQuestScope } from "../services/OpenQuestScope.ts";
@@ -206,6 +207,7 @@ export class QuestController {
   comments = $inject(CommentService);
   protected readonly ranks = $inject(RankService);
   protected readonly liveQuests = $inject(PlanLiveQuests);
+  protected readonly awaitingMerge = $inject(AwaitingMergeService);
   protected readonly jobStamp = $inject(QuestJobStamp);
   mentions = $inject(MentionNotifier);
   dt = $inject(DateTimeProvider);
@@ -1666,20 +1668,23 @@ export class QuestController {
       const live = withLive
         ? await this.liveQuests.liveByNumber(params.projectId)
         : undefined;
+      // Completed, pull request still open (#Q4691): one read for the page.
+      const awaiting = await this.awaitingMerge
+        .quests(params.projectId, result.content)
+        .catch(() => new Set<number>());
 
       return {
         ...result,
         content: result.content.map((quest) => {
           const resource = this.mapQuestToResource(quest);
-          return live
-            ? {
-                ...resource,
-                metadata: {
-                  ...resource.metadata,
-                  live: live.get(quest.shortId) ?? [],
-                },
-              }
-            : resource;
+          return {
+            ...resource,
+            metadata: {
+              ...resource.metadata,
+              ...(live ? { live: live.get(quest.shortId) ?? [] } : {}),
+              ...(awaiting.has(quest.id) ? { awaitingMerge: true } : {}),
+            },
+          };
         }),
       };
     },

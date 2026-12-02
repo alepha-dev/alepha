@@ -11,13 +11,21 @@ import {
 } from "@lore/core/api";
 import {
   githubDeliveries,
+  hostJobs,
+  hosts,
   jobKeys,
   projectRepositories,
   pullRequests,
 } from "@lore/core/schemas";
 import { MemoryGitHubTransport } from "@lore/core/testing";
-import { QuestController } from "@lore/plan/api";
+import {
+  EpicController,
+  KanbanController,
+  QuestController,
+} from "@lore/plan/api";
+import { EpicTools, QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
+import { JobPullRequestAttention } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -42,6 +50,11 @@ class Rows {
   pullRequests = $repository(pullRequests);
   quests = $repository(quests);
   events = $repository(projectEvents);
+}
+
+class JobRows {
+  hosts = $repository(hosts);
+  jobs = $repository(hostJobs);
 }
 
 const SECRET = "webhook-secret";
@@ -88,6 +101,9 @@ const setup = async () => {
   bootLore(alepha, ["api", "mcp"]);
   alepha.inject(TestEntityRepositories);
   const rows = alepha.inject(Rows);
+  alepha.inject(JobRows);
+  alepha.inject(EpicTools);
+  alepha.inject(QuestTools);
   await alepha.start();
 
   const project = await createTestProject(alepha, { title: "Acme web" });
@@ -798,6 +814,224 @@ describe("an agent job's pull requests", () => {
       number: 118,
       state: "open",
       headRef: "lore/q5",
+    });
+  });
+});
+
+describe("awaiting merge (#Q4691)", () => {
+  const user = (ctx: Awaited<ReturnType<typeof setup>>) => ({
+    id: ctx.project.createdBy!,
+    roles: ["user"],
+  });
+  const listed = async (ctx: Awaited<ReturnType<typeof setup>>) =>
+    (
+      await ctx.alepha
+        .inject(QuestController)
+        .getQuests.run(
+          { params: { projectId: ctx.project.id }, query: {} },
+          { user: user(ctx) },
+        )
+    ).content;
+  const awaiting = async (ctx: Awaited<ReturnType<typeof setup>>) =>
+    (await listed(ctx))
+      .filter((it) => it.metadata.awaitingMerge)
+      .map((it) => it.shortId)
+      .sort((a, b) => a - b);
+
+  it("reads a completed quest whose pull request is open as awaiting merge, until it merges", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.rows.quests.updateById(ctx.quest5.id, {
+      completedAt: "2026-12-01T10:00:00.000Z",
+    });
+    // Recorded, but no pull request open yet: plain completed.
+    expect(await awaiting(ctx)).toEqual([]);
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr(),
+    });
+    expect(await awaiting(ctx)).toEqual([5]);
+    // The board says it too, and an open quest naming the same pull request
+    // does not: it is not completed.
+    const board = await ctx.alepha
+      .inject(KanbanController)
+      .getBoard.run(
+        { params: { projectId: ctx.project.id } },
+        { user: user(ctx) },
+      );
+    expect(
+      board.quests
+        .filter((it) => it.metadata.awaitingMerge)
+        .map((it) => it.shortId),
+    ).toEqual([5]);
+    // The merge delivery turns it back to completed, with nothing written.
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        state: "closed",
+        merged: true,
+        merged_at: "2026-12-01T11:00:00Z",
+      }),
+    });
+    expect(await awaiting(ctx)).toEqual([]);
+  });
+
+  it("reads a completed epic, and its quests with no pull request of their own, as awaiting merge, and a closed pull request ends it", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.rows.quests.updateById(ctx.quest7.id, {
+      epicId: ctx.epic.id,
+      completedAt: "2026-12-01T10:00:00.000Z",
+    });
+    await ctx.alepha
+      .inject(TestEntityRepositories)
+      .epics.updateById(ctx.epic.id, { status: "completed" });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ title: "Epic #E3" }),
+    });
+    expect(await awaiting(ctx)).toEqual([7]);
+    const epics = await ctx.alepha
+      .inject(EpicController)
+      .getEpics.run(
+        { params: { projectId: ctx.project.id }, query: {} },
+        { user: user(ctx) },
+      );
+    expect(epics.find((it) => it.number === 3)?.awaitingMerge).toBe(true);
+    const one = await ctx.alepha
+      .inject(EpicController)
+      .getEpicByNumber.run(
+        { params: { projectId: ctx.project.id, number: 3 } },
+        { user: user(ctx) },
+      );
+    expect(one.awaitingMerge).toBe(true);
+    // Agents read it on epic_get and quest_get.
+    const call = (tool: any, params: Record<string, unknown>) =>
+      ctx.alepha.context.run(() => {
+        ctx.alepha.store.set(currentUserAtom, user(ctx));
+        return tool.execute(params);
+      });
+    const epicGet = await call(ctx.alepha.inject(EpicTools).epic_get, {
+      project: ctx.project.id,
+      number: 3,
+    });
+    expect(epicGet.structuredContent ?? epicGet).toMatchObject({
+      awaitingMerge: true,
+    });
+    const questGet = await call(ctx.alepha.inject(QuestTools).quest_get, {
+      project: ctx.project.id,
+      shortId: 7,
+    });
+    expect(questGet.structuredContent ?? questGet).toMatchObject({
+      awaitingMerge: true,
+    });
+
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({ title: "Epic #E3", state: "closed" }),
+    });
+    expect(await awaiting(ctx)).toEqual([]);
+    const after = await ctx.alepha
+      .inject(EpicController)
+      .getEpics.run(
+        { params: { projectId: ctx.project.id }, query: {} },
+        { user: user(ctx) },
+      );
+    expect(after.find((it) => it.number === 3)?.awaitingMerge).toBeUndefined();
+  });
+
+  it("reads a quest in an epic by its own pull request when it records one, not by its epic's", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.rows.quests.updateById(ctx.quest7.id, {
+      epicId: ctx.epic.id,
+      completedAt: "2026-12-01T10:00:00.000Z",
+    });
+    // The epic's pull request is open.
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ title: "Epic #E3" }),
+    });
+    expect(await awaiting(ctx)).toEqual([7]);
+    // The quest shipped through its own, merged: it is not waiting.
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        id: 9002,
+        number: 150,
+        title: "Fix (#Q7)",
+        html_url: "https://github.com/acme/web/pull/150",
+        head: { ref: "fix/seven", sha: "e".repeat(40) },
+        state: "closed",
+        merged: true,
+        merged_at: "2026-12-01T11:00:00Z",
+      }),
+    });
+    expect(await awaiting(ctx)).toEqual([]);
+  });
+
+  it("lists a job's pull request still open once its job ended, with its checks and mergeable state", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const repos = ctx.alepha.inject(JobRows);
+    const host = await repos.hosts.create({
+      projectId: ctx.project.id,
+      ownerUserId: ctx.project.createdBy!,
+      type: "bay",
+      slug: "nfo1",
+    });
+    const job = await repos.jobs.create({
+      projectId: ctx.project.id,
+      hostId: host.id,
+      kind: "agent",
+      status: "running",
+      input: {
+        timeoutSeconds: 600,
+        source: { mode: "write", branch: "lore/q5" },
+      },
+      queuedAt: "2026-12-01T09:00:00.000Z",
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({
+        head: { ref: "lore/q5", sha: "a".repeat(40) },
+        mergeable_state: "dirty",
+      }),
+    });
+    // Someone else's branch never counts, even open.
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({
+        id: 9002,
+        number: 119,
+        html_url: "https://github.com/acme/web/pull/119",
+        head: { ref: "fix/other", sha: "c".repeat(40) },
+      }),
+    });
+    const attention = ctx.alepha.inject(JobPullRequestAttention);
+    // The job still runs: landing it is its own business.
+    expect((await attention.read(ctx.project)).items).toEqual([]);
+
+    await repos.jobs.updateById(job.id, {
+      status: "succeeded",
+      endedAt: "2026-12-01T10:00:00.000Z",
+    });
+    const read = await attention.read(ctx.project);
+    expect(read.total).toBe(1);
+    expect(read.items[0]?.row).toMatchObject({
+      id: "#118",
+      badge: "jobPullRequestOpen",
+      meta: "pending · dirty",
+      state: "bad",
+      at: "2026-12-01T10:00:00.000Z",
+      link: {
+        route: "projectJob",
+        params: { projectSlug: ctx.project.slug, jobId: job.id },
+      },
     });
   });
 });

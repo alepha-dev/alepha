@@ -167,6 +167,11 @@ export const epicGetResultSchema = z.object({
     .describe(
       "The pull requests recorded on this epic with `epic_pull_request_add`. Every quest of the epic with none of its own shows these.",
     ),
+  awaitingMerge: z
+    .boolean()
+    .describe(
+      'True while the epic is completed but a pull request recorded on it is still open or a draft on GitHub: its work is done, not merged. The web shows it as "awaiting merge".',
+    ),
   review: epicGetReviewSchema.describe(
     "What the epic's plan reviews left: the questions still open, and the decision log. Read it before reviewing or working the epic.",
   ),

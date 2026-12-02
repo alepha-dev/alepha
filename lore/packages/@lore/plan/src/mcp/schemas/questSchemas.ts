@@ -410,6 +410,11 @@ export const questGetResultSchema = z.object({
       "The epic's pull requests, present only when this quest is in an epic, has none of its own, and the epic has some: the pull request this quest shipped through, recorded once on the epic.",
     )
     .optional(),
+  awaitingMerge: z
+    .boolean()
+    .describe(
+      'True while the quest is completed but a pull request it shipped through (its own, or its epic\'s) is still open or a draft on GitHub: the work is done, not merged. The web shows it as "awaiting merge".',
+    ),
   live: z
     .array(questLiveCopySchema)
     .describe(

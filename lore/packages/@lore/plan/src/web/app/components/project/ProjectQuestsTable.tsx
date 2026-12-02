@@ -107,6 +107,7 @@ import {
   QUEST_PRIORITY_ICONS,
   QUEST_PRIORITY_TONE,
   QUEST_STATUS_LABEL_KEYS,
+  questStatusChip,
 } from "./quest/questChips.ts";
 import QuestCreate from "./quest/QuestCreate.tsx";
 import { formatQuestSize } from "./quest/questSize.ts";
@@ -955,7 +956,10 @@ const ProjectQuestsTable = () => {
           completed: "rounded-full bg-green-500",
           shelved: "rounded-full bg-muted-foreground/50",
         };
-        const label = tr(QUEST_STATUS_LABEL_KEYS[status]);
+        // Completed, its pull request still open (#Q4691): a green ring
+        // rather than the filled dot, labelled "Awaiting merge".
+        const awaiting = quest.metadata.awaitingMerge === true;
+        const label = tr(questStatusChip(quest).labelKey);
         return (
           <Tooltip>
             <TooltipTrigger
@@ -964,7 +968,7 @@ const ProjectQuestsTable = () => {
                   role="img"
                   aria-label={label}
                   data-testid={`quest-status-dot-${quest.shortId}`}
-                  className={`inline-flex size-2.5 align-middle ${colors[status]}`}
+                  className={`inline-flex size-2.5 align-middle ${awaiting ? "rounded-full border-2 border-green-500" : colors[status]}`}
                 >
                   {status === "on_hold" && (
                     <>

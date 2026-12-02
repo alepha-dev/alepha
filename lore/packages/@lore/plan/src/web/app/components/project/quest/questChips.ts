@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronsUp,
   ChevronUp,
+  GitPullRequestArrow,
   type LucideIcon,
   Minus,
 } from "lucide-react";
@@ -80,7 +81,8 @@ export type QuestStatusLabelKey =
   | "quest.status.inProgress"
   | "quest.status.onHold"
   | "quest.status.completed"
-  | "quest.status.shelved";
+  | "quest.status.shelved"
+  | "quest.status.awaitingMerge";
 
 /**
  * Badge copy for a quest's status, shared by every surface that draws it.
@@ -100,6 +102,28 @@ export const QUEST_STATUS_LABEL_KEYS: Record<
   completed: "quest.status.completed",
   shelved: "quest.status.shelved",
 };
+
+/**
+ * A quest's status chip as drawn: its tone, glyph and label (#Q4691). A
+ * completed quest whose pull request is still open reads "awaiting merge",
+ * `info` with the pull request glyph, rather than the green tick: its work
+ * is done, not merged. Every surface that draws a status chip reads this,
+ * so none forgets the case.
+ */
+export const questStatusChip = (
+  quest: Pick<QuestResource, "metadata">,
+): { tone: QuestTone; icon: LucideIcon; labelKey: QuestStatusLabelKey } =>
+  quest.metadata.awaitingMerge
+    ? {
+        tone: "info",
+        icon: GitPullRequestArrow,
+        labelKey: "quest.status.awaitingMerge",
+      }
+    : {
+        tone: QUEST_STATUS_TONE[quest.metadata.status],
+        icon: QUEST_STATUS_ICON[quest.metadata.status],
+        labelKey: QUEST_STATUS_LABEL_KEYS[quest.metadata.status],
+      };
 
 /**
  * `optional` is neutral for the same reason: it is the one priority that

@@ -30,9 +30,7 @@ import {
   QUEST_PRIORITY_ICONS,
   QUEST_PRIORITY_RANK,
   QUEST_PRIORITY_TONE,
-  QUEST_STATUS_ICON,
-  QUEST_STATUS_LABEL_KEYS,
-  QUEST_STATUS_TONE,
+  questStatusChip,
 } from "../quest/questChips.ts";
 import QuestCreate from "../quest/QuestCreate.tsx";
 import EpicQuestPicker from "./EpicQuestPicker.tsx";
@@ -215,23 +213,21 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                   // its own copy of both, which is how the epic page came to
                   // say "Accepted" where every other surface says "In
                   // progress".
-                  cell: (quest) => (
-                    <Badge
-                      variant="tint"
-                      tone={QUEST_STATUS_TONE[quest.metadata.status]}
-                    >
-                      {(() => {
-                        const Icon = QUEST_STATUS_ICON[quest.metadata.status];
-                        return (
-                          <Icon
-                            className="size-3 shrink-0"
-                            aria-hidden="true"
-                          />
-                        );
-                      })()}
-                      {tr(QUEST_STATUS_LABEL_KEYS[quest.metadata.status])}
-                    </Badge>
-                  ),
+                  // Awaiting merge reads apart from completed (#Q4691).
+                  cell: (quest) => {
+                    const chip = questStatusChip(quest);
+                    const Icon = chip.icon;
+                    return (
+                      <Badge
+                        variant="tint"
+                        tone={chip.tone}
+                        data-testid={`epic-quest-status-${quest.shortId}`}
+                      >
+                        <Icon className="size-3 shrink-0" aria-hidden="true" />
+                        {tr(chip.labelKey)}
+                      </Badge>
+                    );
+                  },
                 },
                 title: {
                   label: tr("epic.quests.column.title"),

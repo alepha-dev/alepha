@@ -6,6 +6,7 @@ import { ConflictError } from "alepha/server";
 import type { ProjectRepository } from "../entities/projectRepositories.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import type { PullRequestState } from "../schemas/pullRequestStateSchema.ts";
+import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubText } from "./GitHubText.ts";
 import { GitHubTokenService } from "./GitHubTokenService.ts";
@@ -110,6 +111,7 @@ export class PullRequestStateService {
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly client = $inject(GitHubClient);
   protected readonly tokens = $inject(GitHubTokenService);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly permissions = new Map<
     string,
     { permission: string; until: number }
@@ -192,6 +194,46 @@ export class PullRequestStateService {
       },
     });
     return rows.map((it) => this.stateOf(it, wanted.get(it.number) ?? it.url));
+  }
+
+  /**
+   * Which of the recorded URLs name a pull request still open or draft on
+   * the project's repository (#Q4691): a completed quest or epic whose pull
+   * request has not merged reads "awaiting merge". One read for a whole
+   * list, with no cap on the URLs, unlike {@link statesFor}.
+   */
+  async openOf(projectId: number, urls: string[]): Promise<Set<string>> {
+    const open = new Set<string>();
+    const parsed = urls.flatMap((url) => {
+      const match =
+        /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(
+          url.trim(),
+        );
+      return match ? [{ url, repo: match[1], number: Number(match[2]) }] : [];
+    });
+    if (parsed.length === 0) return open;
+    const connection = await this.repositories.latestOf(projectId);
+    if (!connection) return open;
+    const mine = parsed.filter((it) =>
+      this.repositories.names(connection, it.repo),
+    );
+    if (mine.length === 0) return open;
+    // Batched under D1's 100 bound parameters: a board or the epic list
+    // passes every pull request the project ever recorded.
+    const rows = await this.bound.collect(
+      [...new Set(mine.map((it) => it.number))],
+      (batch) =>
+        this.rows.findMany({
+          where: {
+            repositoryId: { eq: connection.repositoryId },
+            number: { inArray: batch },
+            state: { inArray: ["open", "draft"] },
+          },
+        }),
+    );
+    const openNumbers = new Set(rows.map((it) => it.number));
+    for (const it of mine) if (openNumbers.has(it.number)) open.add(it.url);
+    return open;
   }
 
   /**
