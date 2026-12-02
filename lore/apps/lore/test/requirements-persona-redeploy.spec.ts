@@ -9,6 +9,7 @@ import {
 import { appInstances, artifacts, deployments } from "@lore/ship/schemas";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -45,6 +46,11 @@ describe("redeploy on edit", () => {
       },
       ctx.as(ctx.owner),
     );
+    // `later` runs what is due itself. The `apps.redeploy` cron that a travel
+    // fires ran beside it and could win the claim: `runDue` then queued
+    // nothing, and the spec read the deployments before that background run
+    // had queued its own (a loaded Postgres in Nightly).
+    ctx.alepha.inject(CronProvider).abort("apps.redeploy");
   });
 
   afterEach(async () => {
@@ -134,8 +140,8 @@ describe("redeploy on edit", () => {
     ).map((it) => it.log[0]?.text);
 
   /**
-   * Move the clock, then run what is due: the cron `travel` fires runs in
-   * the background, and a claim keeps the two from queueing twice.
+   * Move the clock, then run what is due, here and only here: the cron is
+   * stopped in `beforeEach`.
    */
   const later = async (seconds: number) => {
     await ctx.alepha.inject(DateTimeProvider).travel(seconds, "seconds");
