@@ -142,7 +142,9 @@ jobs:
   # no `yarn gen`: Lore has no generators.
   lore:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A hang detector, like the framework's: the suite takes 16 to 25 minutes
+    # on a runner (4 on a laptop), and 30 cut three runs short in a week.
+    timeout-minutes: 60
     env:
       LORE_PROJECT: alepha
     defaults:
