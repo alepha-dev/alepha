@@ -441,7 +441,10 @@ export const ControlUpload = (props: ControlUploadProps) => {
         open={previewId !== null}
         onOpenChange={(o) => !o && setPreviewId(null)}
       >
-        <DialogContent className="w-fit max-w-fit p-0">
+        {/* Sized to the image, so its one column is `auto` again: the
+          default `minmax(0, 1fr)` would let a phone squeeze the popup below
+          the image and scroll it sideways. */}
+        <DialogContent className="w-fit max-w-fit grid-cols-[auto] p-0">
           <DialogHeader className="sr-only">
             <DialogTitle>
               {previewHasName

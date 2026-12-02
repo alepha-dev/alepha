@@ -36,8 +36,10 @@ const ComboboxTrigger = (props: ComboboxTriggerProps) => {
       {...rest}
     >
       {children}
+      {/* `shrink-0`: next to a value long enough to truncate, a flex row
+        squeezed the chevron to a few pixels wide. */}
       {chevron && (
-        <ChevronDownIcon className="text-muted-foreground pointer-events-none size-4" />
+        <ChevronDownIcon className="text-muted-foreground pointer-events-none size-4 shrink-0" />
       )}
     </ComboboxPrimitive.Trigger>
   );

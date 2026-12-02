@@ -146,4 +146,28 @@ describe("ControlUpload", () => {
     ui.unmount();
     expect(revoked.sort()).toEqual(["blob:test/0", "blob:test/1"]);
   });
+  /**
+   * The preview popup is sized to its image (`w-fit`). The dialog's default
+   * column is `minmax(0, 1fr)`, which lets a long select value truncate; here
+   * it would let a phone squeeze the popup below the image instead, so the
+   * preview asks for an `auto` column. ⚠️ jsdom does no layout, so this pins
+   * the class: in a real browser at 390px, a fit-content fixed grid holding
+   * 288px was 195px wide with `scrollWidth 288` under `minmax(0, 1fr)`, and
+   * 288/288 with `auto`.
+   */
+  it("sizes the preview's column to the image, not to the popup", async () => {
+    const ui = await mount({ initial: "id-old.png" });
+
+    pick(image("photo.png"));
+    await waitFor(() => expect(written).toBe("id-photo.png"));
+    fireEvent.click(ui.getAllByRole("button", { name: /photo\.png/ })[0]);
+
+    const popup = await waitFor(() => {
+      const it = document.querySelector("[data-slot=dialog-content]");
+      expect(it).not.toBeNull();
+      return it as HTMLElement;
+    });
+    expect(popup.className).toContain("grid-cols-[auto]");
+    expect(popup.className).not.toMatch(/(^|\s)grid-cols-1(\s|$)/);
+  });
 });
