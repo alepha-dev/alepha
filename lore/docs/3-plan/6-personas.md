@@ -113,8 +113,9 @@ copy allows it. Each copy has a **Persona sign-in** setting, on its
 ### The persona picker of a public demo
 
 A public demo copy's login page shows, under its sign-in form and an "or",
-one select of the personas bound to it, each with its picture, name and
-title. Picking one signs it in. Lore writes the personas into the copy when
+a **Sign in as a persona** button beside the other ways to sign in. It opens
+the list of the personas bound to the copy, each with its picture, name and
+title; picking one signs it in. Lore writes the personas into the copy when
 it deploys it, at most 5,000 characters of them: past that, the deploy is
 refused, saying how many personas fit, rather than leaving some out. Editing
 a persona bound to a public demo redeploys the copy a minute later, so its

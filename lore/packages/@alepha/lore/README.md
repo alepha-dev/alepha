@@ -228,8 +228,9 @@ alepha.with(AlephaLorePersonaCards);
 
 On a copy in `public` mode, Lore writes `LORE_PERSONAS` at deploy, and the
 login page of `@alepha/ui/auth` shows, inside the sign-in card under its
-form and an "or", one select of the personas: picture, name and title.
-Picking one posts its id to `/_lore/persona`, which signs it in; a post, so
+form and an "or", a **Sign in as a persona** button drawn like the external
+providers' (in their group when there are some). It opens the list of the
+personas: picture, name and title. Picking one posts its id to `/_lore/persona`, which signs it in; a post, so
 another site cannot sign a visitor in with a link. The pictures load from
 Lore, so its origin joins the page's `img-src`; a persona without one shows
 initials. In any other mode the picker renders nothing. `@alepha/ui` is

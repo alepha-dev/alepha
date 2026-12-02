@@ -482,7 +482,11 @@ export const AuthLogin = (props: AuthLoginProps) => {
                 a demo account picker. */}
             {!challenge &&
               slots?.methods.map((Slot, index) => (
-                <Slot key={index} redirect={redirect} />
+                <Slot
+                  key={index}
+                  redirect={redirect}
+                  divided={externalMethods.length > 0}
+                />
               ))}
 
             {!challenge && settings.registrationAllowed && (

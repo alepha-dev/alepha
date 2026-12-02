@@ -26,7 +26,8 @@ export class AuthLoginSlots {
   /**
    * Rendered inside the sign-in card, under the credentials form and the
    * external providers, in order. A component here draws its own "or"
-   * divider, so nothing is left dangling when it renders nothing.
+   * divider unless `divided` says the card already drew one, so nothing is
+   * left dangling when it renders nothing.
    */
   public readonly methods: Array<ComponentType<AuthLoginSlotProps>> = [];
 
@@ -45,4 +46,10 @@ export interface AuthLoginSlotProps {
    * in-app path.
    */
   redirect: string;
+  /**
+   * The card already drew an "or" above the external providers: a `methods`
+   * slot joins their group instead of drawing a second one. Always false
+   * for `below`.
+   */
+  divided?: boolean;
 }

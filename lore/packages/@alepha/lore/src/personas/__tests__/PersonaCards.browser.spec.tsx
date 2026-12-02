@@ -62,7 +62,15 @@ describe("the persona picker on the login page", () => {
     ...(avatar ? { avatar } : {}),
   });
 
-  const mount = async (personas: LorePersona[]) => {
+  const withGithub = {
+    ...realmConfig,
+    authenticationMethods: [
+      ...realmConfig.authenticationMethods,
+      { type: "OAUTH2", name: "github" },
+    ],
+  } as unknown as RealmConfig;
+
+  const mount = async (personas: LorePersona[], realm = realmConfig) => {
     alepha = Alepha.create()
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
@@ -73,7 +81,7 @@ describe("the persona picker on the login page", () => {
     alepha.store.set(lorePersonaCardsAtom, { personas });
     return render(
       <AlephaContext.Provider value={alepha}>
-        <AuthLogin realmConfig={realmConfig} />
+        <AuthLogin realmConfig={realm} />
       </AlephaContext.Provider>,
     );
   };
@@ -128,6 +136,19 @@ describe("the persona picker on the login page", () => {
       (form.querySelector('input[name="redirect"]') as HTMLInputElement).value,
     ).toBe("/");
     document.removeEventListener("submit", onSubmit);
+  });
+
+  it("is a button drawn like a provider's, joining their group under the card's one or", async () => {
+    await mount([persona(1, "manager"), persona(2, "clerk")], withGithub);
+    const picker = screen.getByTestId("lore-persona-cards");
+    expect(within(picker).queryByText("OR")).toBeNull();
+    expect(screen.getAllByText("OR")).toHaveLength(1);
+    const trigger = within(screen.getByTestId("lore-persona-select")).getByRole(
+      "combobox",
+    );
+    expect(trigger.textContent).toContain("Sign in as a persona");
+    // No persona is named on the button: the list opens on a click.
+    expect(trigger.textContent).not.toContain("Persona 1");
   });
 
   it("keeps a persona's colour from one visit to the next", () => {
