@@ -1,10 +1,15 @@
-import { Badge, cn, textLinkUnderlineClassName } from "@alepha/ui";
+import {
+  Badge,
+  cn,
+  textLinkClassName,
+  textLinkUnderlineClassName,
+} from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import type { HostJobResource, PullRequestState } from "@lore/core/schemas";
 import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { ExternalLink } from "lucide-react";
+import { CircleX, ExternalLink, GitBranch } from "lucide-react";
 import { useState } from "react";
 
 export interface ProjectJobPullRequestsProps {
@@ -49,27 +54,32 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
 
   return (
     <span
-      className="flex min-w-0 flex-col items-end gap-2 text-right"
+      className="flex min-w-0 flex-col gap-3"
       data-testid="job-pull-requests"
     >
       {items.map((pr) => (
-        <span key={pr.number} className="flex min-w-0 flex-col items-end gap-1">
+        <span key={pr.number} className="flex min-w-0 flex-col gap-1.5">
+          {/* The number stays whole and the title ellipsizes on its right
+              (#Q4695): the text sits in its own truncating span, since
+              `truncate` on an inline-flex box never ellipsizes its bare
+              text, and the full title is on hover. */}
           <a
             href={pr.url}
             target="_blank"
             rel="noopener noreferrer"
-            className={cn(
-              textLinkUnderlineClassName,
-              "inline-flex max-w-full items-center gap-1 truncate",
-            )}
+            title={`#${pr.number} ${pr.title}`}
+            className="group flex min-w-0 items-center gap-1 font-medium"
+            data-testid="job-pull-request-title"
           >
-            #{pr.number} {pr.title}
-            <ExternalLink className="size-3 shrink-0" />
+            <span className="shrink-0">#{pr.number}</span>{" "}
+            <span
+              className={cn(textLinkUnderlineClassName, "min-w-0 truncate")}
+            >
+              {pr.title}
+            </span>
+            <ExternalLink className="text-muted-foreground size-3 shrink-0" />
           </a>
-          <span className="text-muted-foreground max-w-full truncate text-xs">
-            {pr.headRef} → {pr.baseRef}
-          </span>
-          <span className="flex flex-wrap justify-end gap-1">
+          <span className="flex flex-wrap gap-1">
             <Badge
               variant="tint"
               tone={ProjectJobPullRequests.tone(pr)}
@@ -123,31 +133,50 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
               </Badge>
             )}
           </span>
+          <span
+            className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs"
+            title={`${pr.headRef} → ${pr.baseRef}`}
+          >
+            <GitBranch className="size-3 shrink-0" />
+            <span className="min-w-0 truncate font-mono">
+              {pr.headRef} → {pr.baseRef}
+            </span>
+          </span>
+          {/* Failing checks as one labelled line (#Q4695): each name once,
+              linked to its run, in the page's link colour rather than a
+              column of red names. */}
           {pr.checks === "failing" && (pr.failingChecks ?? []).length > 0 && (
             <span
-              className="flex flex-col items-end gap-0.5 text-xs"
+              className="flex min-w-0 items-start gap-1 text-xs"
               data-testid="job-pull-request-failing"
             >
-              {(pr.failingChecks ?? []).map((check) =>
-                check.url ? (
-                  <a
-                    key={check.id}
-                    href={check.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      textLinkUnderlineClassName,
-                      "text-danger-text",
-                    )}
-                  >
-                    {check.name}
-                  </a>
-                ) : (
-                  <span key={check.id} className="text-danger-text">
-                    {check.name}
-                  </span>
-                ),
-              )}
+              <CircleX className="text-danger-text mt-px size-3.5 shrink-0" />
+              <span className="min-w-0">
+                <span className="text-danger-text font-medium">
+                  {tr("pullRequest.failing")}
+                </span>{" "}
+                {ProjectJobPullRequests.byName(pr.failingChecks ?? []).map(
+                  (check, index) => (
+                    <span key={check.id}>
+                      {index > 0 && ", "}
+                      {check.url ? (
+                        <a
+                          href={check.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={textLinkClassName}
+                        >
+                          {check.name}
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {check.name}
+                        </span>
+                      )}
+                    </span>
+                  ),
+                )}
+              </span>
             </span>
           )}
         </span>
@@ -159,6 +188,21 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
       )}
     </span>
   );
+};
+
+/**
+ * One check per name, the latest run's: the server keeps it so since
+ * #Q4695, and a row written before still holds its duplicates.
+ */
+ProjectJobPullRequests.byName = <T extends { id: number; name: string }>(
+  checks: T[],
+): T[] => {
+  const latest = new Map<string, T>();
+  for (const check of checks) {
+    const kept = latest.get(check.name);
+    if (!kept || check.id > kept.id) latest.set(check.name, check);
+  }
+  return [...latest.values()];
 };
 
 ProjectJobPullRequests.open = (pr: PullRequestState): boolean =>
