@@ -14,7 +14,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { AlephaServerLinks } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   AlephaLorePersonaCards,
@@ -84,9 +84,13 @@ describe("the persona picker on the login page", () => {
   });
 
   it("offers one select under an or, whose pick posts the persona's id to the persona route", async () => {
-    const submit = vi
-      .spyOn(HTMLFormElement.prototype, "requestSubmit")
-      .mockImplementation(() => {});
+    // The posted form, caught before jsdom would navigate.
+    const posted: HTMLFormElement[] = [];
+    const onSubmit = (event: Event) => {
+      event.preventDefault();
+      posted.push(event.target as HTMLFormElement);
+    };
+    document.addEventListener("submit", onSubmit);
     await mount([
       persona(
         1,
@@ -113,8 +117,8 @@ describe("the persona picker on the login page", () => {
     expect(within(option).getByText("P3")).toBeTruthy();
     fireEvent.click(option);
 
-    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
-    const form = submit.mock.contexts[0] as HTMLFormElement;
+    await waitFor(() => expect(posted).toHaveLength(1));
+    const form = posted[0]!;
     expect(form.getAttribute("method")).toBe("post");
     expect(form.getAttribute("action")).toBe("/_lore/persona");
     expect(
@@ -123,7 +127,7 @@ describe("the persona picker on the login page", () => {
     expect(
       (form.querySelector('input[name="redirect"]') as HTMLInputElement).value,
     ).toBe("/");
-    submit.mockRestore();
+    document.removeEventListener("submit", onSubmit);
   });
 
   it("keeps a persona's colour from one visit to the next", () => {
