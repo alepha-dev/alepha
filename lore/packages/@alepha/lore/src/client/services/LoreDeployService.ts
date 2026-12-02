@@ -409,8 +409,9 @@ export class LoreDeployService {
   /**
    * Which host a newly created copy points at.
    *
-   * The slug when one is named, and otherwise the one host lent to this
-   * project. Several lent with none named is refused (#Q3144), naming them:
+   * The slug when one is named, then the project's default deploy host
+   * (#Q4698), then the one host lent to this project. Several lent with none
+   * named and no default is refused (#Q3144), naming them:
    * which machine a copy deploys to is decided on the Lore side, and the
    * oldest-lending default this used to apply was a silent choice of machine.
    * A project with none lent is an error rather than a copy with nowhere to
@@ -422,7 +423,7 @@ export class LoreDeployService {
     input: LoreDeployInput,
   ): Promise<string> {
     const lent = await this.api.request<{
-      items?: Array<{ id: string; slug: string }>;
+      items?: Array<{ id: string; slug: string; defaultDeployHost?: boolean }>;
     }>("GET", `/api/projects/${projectId}/hosts`);
     const items = lent?.items ?? [];
 

@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ea79d2af-2717-4da1-85e2-1487d6f42e16",
+  "prevIds": ["cdbc3673-5a9d-4180-b298-33f5eba53a91"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "default_deploy_host_id"
+      ],
+      "writes": [
+        "s|col|public.projects.default_deploy_host_id",
+        "n|col|public.projects.default_deploy_host_id",
+        "e|col|public.projects.default_deploy_host_id"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "default_deploy_host_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

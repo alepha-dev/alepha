@@ -71,6 +71,12 @@ class HostLinks extends LinkProvider {
    */
   defaultAgent?: string;
   madeDefault: string[] = [];
+  /**
+   * The project's default deploy host (#Q4698), and the calls that set or
+   * cleared it.
+   */
+  defaultDeploy?: string;
+  deployCalls: string[] = [];
 
   override client(): any {
     return new Proxy(
@@ -84,22 +90,40 @@ class HostLinks extends LinkProvider {
                   items: [
                     lent(HOME_ID, "ovh-home", true),
                     lent(BORROWED_ID, "ovh-infra", false),
-                  ].map((host) =>
-                    this.agents.includes(host.id)
-                      ? {
-                          ...host,
-                          agentHost: true,
-                          ...(this.defaultAgent === host.id
-                            ? { defaultAgentHost: true }
-                            : {}),
-                        }
-                      : host,
-                  ),
+                  ]
+                    .map((host) =>
+                      this.defaultDeploy === host.id
+                        ? { ...host, defaultDeployHost: true }
+                        : host,
+                    )
+                    .map((host) =>
+                      this.agents.includes(host.id)
+                        ? {
+                            ...host,
+                            agentHost: true,
+                            ...(this.defaultAgent === host.id
+                              ? { defaultAgentHost: true }
+                              : {}),
+                          }
+                        : host,
+                    ),
                 };
               }
               if (action === "setDefaultAgentHost") {
                 this.madeDefault.push(request.params.hostId);
                 this.defaultAgent = request.params.hostId;
+                return { ok: true };
+              }
+              if (action === "setDefaultDeployHost") {
+                this.deployCalls.push(`set ${request.params.hostId}`);
+                this.defaultDeploy = request.params.hostId;
+                return { ok: true };
+              }
+              if (action === "clearDefaultDeployHost") {
+                this.deployCalls.push(`clear ${request.params.hostId}`);
+                if (this.defaultDeploy === request.params.hostId) {
+                  this.defaultDeploy = undefined;
+                }
                 return { ok: true };
               }
               if (action === "listHomeHosts") {
@@ -360,5 +384,73 @@ describe("ProjectSettingsHostsPage", () => {
     expect(
       within(rowOf("ovh-home")).queryByTestId("host-default-agent"),
     ).toBeNull();
+  });
+
+  it("makes a lent host the default for deploys, badges it, and unsets it (#Q4698)", async ({
+    expect,
+  }) => {
+    cleanup();
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: HostLinks })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(DeployHostConsole);
+    alepha.inject(DeployHostRoles);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const links = alepha.inject(LinkProvider) as HostLinks;
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+    );
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsHostsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const rowOf = (slug: string) =>
+      [...document.querySelectorAll("tbody tr")].find((row) =>
+        row.textContent?.includes(slug),
+      ) as HTMLElement;
+    const choose = async (slug: string, label: string) => {
+      fireEvent.click(
+        within(rowOf(slug)).getByRole("button", { name: "Open row actions" }),
+      );
+      const item = await waitFor(() => {
+        const found = [...document.querySelectorAll('[role="menuitem"]')].find(
+          (it) => it.textContent === label,
+        );
+        expect(found).toBeTruthy();
+        return found as HTMLElement;
+      });
+      fireEvent.click(item);
+    };
+    await waitFor(() => expect(rowOf("ovh-infra")).toBeTruthy());
+    expect(screen.queryByTestId("host-default-deploy")).toBeNull();
+
+    await choose("ovh-infra", "Set as default for deploys");
+    await waitFor(() =>
+      expect(
+        within(rowOf("ovh-infra")).queryByTestId("host-default-deploy"),
+      ).toBeTruthy(),
+    );
+    expect(screen.getAllByTestId("host-default-deploy")).toHaveLength(1);
+
+    await choose("ovh-infra", "Unset as default for deploys");
+    await waitFor(() =>
+      expect(screen.queryByTestId("host-default-deploy")).toBeNull(),
+    );
+    expect(links.deployCalls).toEqual([
+      `set ${BORROWED_ID}`,
+      `clear ${BORROWED_ID}`,
+    ]);
   });
 });

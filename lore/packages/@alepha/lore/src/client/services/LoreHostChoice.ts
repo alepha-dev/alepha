@@ -11,6 +11,11 @@ export interface LentHost {
    * hosts lent to one project can share one, and this tells them apart.
    */
   home?: { slug?: string; title: string };
+  /**
+   * Whether it is the project's default deploy host (#Q4698): what a copy
+   * created with no host named takes when several are lent.
+   */
+  defaultDeployHost?: boolean;
 }
 
 /**
@@ -25,13 +30,15 @@ export interface LentHost {
  */
 export class LoreHostChoice {
   /**
-   * The host a slug names, or the only one lent when none is named.
+   * The host a slug names; else the project's default deploy host
+   * (#Q4698); else the only one lent.
    *
-   * ⚠️ Unnamed among several is REFUSED (#Q3144, owner 2026-11-06), naming
-   * them and the way to choose. It used to take the oldest lending, which was
-   * a silent choice of machine: which host a copy deploys to is decided on
-   * the Lore side (the Apps page, `lore apps instance create --host`), never
-   * guessed by a deploy.
+   * ⚠️ Unnamed among several with no default is REFUSED (#Q3144, owner
+   * 2026-11-06), naming them and the ways to choose. It used to take the
+   * oldest lending, which was a silent choice of machine: which host a copy
+   * deploys to is decided on the Lore side (the project's default deploy
+   * host, the Apps page, `lore apps instance create --host`), never guessed
+   * by a deploy.
    *
    * ⚠️ A slug, never an id, and resolved against the hosts lent to THIS
    * project. A host belongs to its home project and is lent out, so a caller that could
@@ -51,9 +58,13 @@ export class LoreHostChoice {
 
     const slug = named?.trim();
     if (!slug) {
+      const chosen = lent.find((it) => it.defaultDeployHost);
+      if (chosen) {
+        return { id: chosen.id, slug: chosen.slug };
+      }
       if (lent.length > 1) {
         throw new AlephaError(
-          `Several hosts are lent to this project (${lent.map((it) => it.slug).join(", ")}), so ${copy} needs one chosen. Choose it on the Apps page, or create the copy with \`lore apps instance create --app <app> --env <env> --host <slug>\`.`,
+          `Several hosts are lent to this project (${lent.map((it) => it.slug).join(", ")}), so ${copy} needs one chosen. Make one the project's default for deploys with \`lore host default-deploy <slug>\`, choose it on the Apps page, or create the copy with \`lore apps instance create --app <app> --env <env> --host <slug>\`.`,
         );
       }
       return { id: lent[0].id, slug: lent[0].slug };

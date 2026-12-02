@@ -7,7 +7,7 @@ import {
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Flag, Link2, Plus, Server, Star, Unlink } from "lucide-react";
+import { Flag, Link2, Plus, Rocket, Server, Star, Unlink } from "lucide-react";
 import { useState } from "react";
 
 import type {
@@ -182,10 +182,39 @@ const ProjectSettingsHostsPage = () => {
     [api, project, lentRead, toaster, tr],
   );
 
+  // The default deploy host (#Q4698): where a copy created with no host
+  // named goes. Not the default Agent host above.
+  const defaultDeployAction = useAction<
+    [host: LentHostResource, clear: boolean],
+    void
+  >(
+    {
+      handler: async (_ctx, host, clear) => {
+        if (!project) return;
+        const request = { params: { projectId: project.id, hostId: host.id } };
+        if (clear) {
+          await api.clearDefaultDeployHost(request);
+        } else {
+          await api.setDefaultDeployHost(request);
+        }
+        await lentRead.refetch();
+        toaster.success(
+          clear
+            ? tr("hosts.toast.defaultDeployCleared")
+            : tr("hosts.toast.defaultDeploy", { args: [host.slug] }),
+        );
+      },
+    },
+    [api, project, lentRead, toaster, tr],
+  );
+
   if (!project) return null;
 
   const busy =
-    lendAction.loading || detachAction.loading || setDefaultAction.loading;
+    lendAction.loading ||
+    detachAction.loading ||
+    setDefaultAction.loading ||
+    defaultDeployAction.loading;
 
   const rowActions = (
     row: ProjectHostTableRow,
@@ -199,6 +228,20 @@ const ProjectSettingsHostsPage = () => {
         label: tr("hosts.action.setDefault"),
         disabled: () => busy,
         onClick: () => void setDefaultAction.run(loan),
+      });
+    }
+    if (canLend && row.loan) {
+      const loan = row.loan;
+      const clear = loan.defaultDeployHost === true;
+      actions.push({
+        icon: Rocket,
+        label: tr(
+          clear
+            ? "hosts.action.clearDefaultDeploy"
+            : "hosts.action.setDefaultDeploy",
+        ),
+        disabled: () => busy,
+        onClick: () => void defaultDeployAction.run(loan, clear),
       });
     }
     if (row.origin === "home" && !row.loan && canLend && row.owned) {
@@ -371,6 +414,14 @@ const ProjectSettingsHostsPage = () => {
                   {row.loan?.defaultAgentHost && (
                     <Badge variant="secondary" data-testid="host-default-agent">
                       {tr("hosts.default")}
+                    </Badge>
+                  )}
+                  {row.loan?.defaultDeployHost && (
+                    <Badge
+                      variant="secondary"
+                      data-testid="host-default-deploy"
+                    >
+                      {tr("hosts.defaultDeploy")}
                     </Badge>
                   )}
                   {row.origin === "home" && !row.loan && (

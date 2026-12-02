@@ -58,6 +58,8 @@ const ALIASES: Record<string, string> = {
   persona_signin_url: "persona signin",
   // `lore agent account default <name>` (#Q4638).
   agent_account_set_default: "agent account default",
+  // One hyphenated verb, `lore host default-deploy <slug>` (#Q4698).
+  host_default_deploy: "host default-deploy",
 };
 
 const GAPS: string[] = [];

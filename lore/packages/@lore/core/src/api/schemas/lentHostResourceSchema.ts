@@ -34,6 +34,11 @@ export const lentHostResourceSchema = z.object({
    * takes.
    */
   defaultAgentHost: z.boolean().optional(),
+  /**
+   * The project's default deploy host (#Q4698): where a copy created with
+   * no host named goes when several are lent (`LoreHostChoice.pick`).
+   */
+  defaultDeployHost: z.boolean().optional(),
   acceptedRuntimes: z.array(z.string()),
   /**
    * Cloudflare only, and the one thing a member deciding whether to deploy

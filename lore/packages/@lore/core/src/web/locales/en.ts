@@ -5975,6 +5975,12 @@ export default {
   "hosts.default": "Default",
   "hosts.action.setDefault": "Set as default",
   "hosts.toast.default": "$1 is the project's default Agent host",
+  "hosts.defaultDeploy": "Default for deploys",
+  "hosts.action.setDefaultDeploy": "Set as default for deploys",
+  "hosts.action.clearDefaultDeploy": "Unset as default for deploys",
+  "hosts.toast.defaultDeploy": "$1 is the project's default host for deploys",
+  "hosts.toast.defaultDeployCleared":
+    "The project has no default host for deploys",
   "prompts.run.account": "Agent account",
   "prompts.run.noAccount": "This project has no agent account.",
   "prompts.run.noAccount.link": "Add one in Settings",

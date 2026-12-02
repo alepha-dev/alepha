@@ -485,6 +485,7 @@ describe("the assistant's read tools", () => {
     }
     for (const name of [
       "agent_hosts",
+      "host_default_deploy",
       "host_jobs",
       "host_stats",
       "job_cancel",
