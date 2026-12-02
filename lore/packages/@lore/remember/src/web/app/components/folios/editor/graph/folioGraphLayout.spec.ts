@@ -115,17 +115,20 @@ describe("folioGraphLayout", () => {
     const edges: Array<[number, number]> = [];
     for (let s = 1; s <= 600; s++) edges.push([0, s]);
     const layout = createFolioGraphLayout(601, edges);
-    const slices: number[] = [];
+    // Counted, not timed: a median slice measured 8 to 12 ms on a busy CI
+    // runner. What bounds a call is the work it does, at most `steps`
+    // iterations or separation passes, so no call holds the thread for the
+    // whole separation.
+    let separatingCalls = 0;
     let done = false;
     while (!done) {
-      const slice = performance.now();
+      const before = layout.iteration + layout.passes;
+      const separating = layout.iteration >= FOLIO_GRAPH_ITERATIONS;
       done = stepFolioGraphLayout(layout, 2);
-      slices.push(performance.now() - slice);
+      expect(layout.iteration + layout.passes - before).toBeLessThanOrEqual(2);
+      if (separating) separatingCalls++;
     }
-    slices.sort((a, b) => a - b);
-    // The separation runs a few passes per call too: no single call holds
-    // the thread for the whole of it.
-    expect(slices[Math.floor(slices.length / 2)]).toBeLessThan(8);
+    expect(separatingCalls).toBeGreaterThan(1);
     let overlaps = 0;
     for (let i = 0; i <= 600; i++) {
       for (let j = i + 1; j <= 600; j++) {
