@@ -390,6 +390,63 @@ describe("pull requests from GitHub", () => {
     expect((await ctx.row())!.checks).toBe("passing");
   });
 
+  it("keeps one failing check per name, the latest run's (#Q4695)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const head = "a".repeat(40);
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr(),
+    });
+    const run = (id: number, name: string, conclusion: string) =>
+      ctx.deliver("check_run", {
+        action: "completed",
+        check_run: {
+          id,
+          name,
+          head_sha: head,
+          status: "completed",
+          conclusion,
+          html_url: `https://github.com/acme/web/actions/runs/${id}`,
+          check_suite: { id: 10 },
+        },
+      });
+    // The same workflow on `push` and on `pull_request`, then a re-run.
+    await run(1, "test", "failure");
+    await run(2, "gate", "failure");
+    await run(3, "test", "failure");
+    await run(4, "gate", "failure");
+    expect((await ctx.row())!.failingChecks).toEqual([
+      {
+        id: 3,
+        name: "test",
+        url: "https://github.com/acme/web/actions/runs/3",
+      },
+      {
+        id: 4,
+        name: "gate",
+        url: "https://github.com/acme/web/actions/runs/4",
+      },
+    ]);
+
+    // An older run delivered late changes nothing.
+    await run(2, "gate", "success");
+    await run(1, "test", "failure");
+    expect(
+      (await ctx.row())!.failingChecks!.map((it) => [it.id, it.name]),
+    ).toEqual([
+      [3, "test"],
+      [4, "gate"],
+    ]);
+
+    // A newer run that passes leaves the list.
+    await run(5, "test", "success");
+    expect(
+      (await ctx.row())!.failingChecks!.map((it) => [it.id, it.name]),
+    ).toEqual([[4, "gate"]]);
+  });
+
   it("answers the state beside the records a quest carries, and nothing for another repository", async ({
     expect,
   }) => {

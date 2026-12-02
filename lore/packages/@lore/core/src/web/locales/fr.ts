@@ -1197,6 +1197,7 @@ export default {
   "pullRequest.checks.passing": "Vérifications réussies",
   "pullRequest.checks.failing": "Vérifications en échec",
   "pullRequest.checks.pending": "Vérifications en cours",
+  "pullRequest.failing": "En échec :",
   "project.github.title": "GitHub",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",

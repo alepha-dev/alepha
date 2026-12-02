@@ -802,12 +802,27 @@ export class PullRequestStateService {
     const failing =
       status === "completed" &&
       PullRequestStateService.FAILING.includes(conclusion);
+    const name = this.text.text(run.name, 200) ?? `check ${id}`;
     await this.forHead(context, headSha, (row) => {
-      const list = (row.failingChecks ?? []).filter((it) => it.id !== id);
-      if (failing) {
+      // One entry per check name, the latest run's (#Q4695): a re-run, or
+      // the same workflow on both `push` and `pull_request`, makes a new
+      // run id under the same name. Run ids grow, so a delivery older than
+      // the entry already kept for its name changes nothing, and a newer
+      // one replaces it, or clears it when it passed. A new head starts
+      // from an empty list (`upsertFrom`). Keyed on the bare name, so two
+      // checks sharing one across workflows read as one: the rollup, from
+      // `suites`, still says failing, and only the named list is short. A
+      // passing run leaves no entry, so an older failure delivered after it
+      // comes back until the next run of that name.
+      const before = row.failingChecks ?? [];
+      const stale = before.some((it) => it.name === name && it.id > id);
+      const list = stale
+        ? [...before]
+        : before.filter((it) => it.id !== id && it.name !== name);
+      if (failing && !stale) {
         list.push({
           id,
-          name: this.text.text(run.name, 200) ?? `check ${id}`,
+          name,
           ...(this.text.text(run.html_url, 500)
             ? { url: this.text.text(run.html_url, 500) }
             : {}),

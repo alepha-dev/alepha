@@ -1204,6 +1204,7 @@ export default {
   "pullRequest.checks.passing": "Checks passing",
   "pullRequest.checks.failing": "Checks failing",
   "pullRequest.checks.pending": "Checks running",
+  "pullRequest.failing": "Failing:",
   "project.github.title": "GitHub",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",

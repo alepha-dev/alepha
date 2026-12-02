@@ -111,6 +111,48 @@ describe("ProjectJobPullRequests", () => {
     expect(section.textContent).toContain("Shared by every job of the quest");
   });
 
+  it("keeps the number whole beside a long title, with the full title on hover, and names each failing check once (#Q4695)", async ({
+    expect,
+  }) => {
+    const title =
+      "Supprimer the cancellation fee tiers, and name the epic once (#E137) in every message the shop sends";
+    await show(
+      job([
+        pr({
+          number: 72,
+          title,
+          failingChecks: [
+            { id: 1, name: "test", url: "https://github.com/acme/web/runs/1" },
+            { id: 2, name: "gate", url: "https://github.com/acme/web/runs/2" },
+            { id: 3, name: "test", url: "https://github.com/acme/web/runs/3" },
+            { id: 4, name: "gate", url: "https://github.com/acme/web/runs/4" },
+          ],
+        }),
+      ]),
+    );
+    const link = screen.getByTestId("job-pull-request-title");
+    expect(link.getAttribute("title")).toBe(`#72 ${title}`);
+    const [number, text] = Array.from(link.querySelectorAll("span"));
+    expect(number?.textContent).toBe("#72");
+    expect(number?.className).toContain("shrink-0");
+    // The title truncates in its own block, so the ellipsis lands on its
+    // right and never clips the number.
+    expect(text?.textContent).toBe(title);
+    expect(text?.className).toContain("truncate");
+    expect(text?.className).toContain("min-w-0");
+
+    const failing = screen.getByTestId("job-pull-request-failing");
+    expect(failing.textContent).toBe("Failing: test, gate");
+    expect(
+      Array.from(failing.querySelectorAll("a")).map((it) =>
+        it.getAttribute("href"),
+      ),
+    ).toEqual([
+      "https://github.com/acme/web/runs/3",
+      "https://github.com/acme/web/runs/4",
+    ]);
+  });
+
   it("shows a merged one without its checks or conflict", async ({
     expect,
   }) => {
