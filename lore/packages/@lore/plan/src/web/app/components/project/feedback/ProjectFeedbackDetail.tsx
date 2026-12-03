@@ -46,6 +46,7 @@ import QuestCreate from "../quest/QuestCreate.tsx";
 import FeedbackAgentJobLink from "./FeedbackAgentJobLink.tsx";
 import FeedbackThread from "./FeedbackThread.tsx";
 import FeedbackTrailList from "./FeedbackTrailList.tsx";
+import FeedbackTrustMarker from "./FeedbackTrustMarker.tsx";
 
 export interface ProjectFeedbackDetailProps {
   feedback: FeedbackResource;
@@ -268,28 +269,10 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
           {tr(`feedback.filter.${feedback.status}`)}
         </Badge>
         {/* Written outside the team (#Q3987): no agent reads it until a
-            member trusted it (#Q4216). The marker stays once trusted, with
-            who trusted it in its tooltip. */}
-        {feedback.untrusted && (
-          <Badge
-            variant="tint"
-            tone={feedback.trustedAt ? "neutral" : "warning"}
-            className="shrink-0 uppercase"
-            title={
-              feedback.trustedAt
-                ? tr("feedback.trusted", {
-                    args: [
-                      feedback.truster?.name ?? tr("feedback.trusted.someone"),
-                    ],
-                  })
-                : tr("feedback.untrusted.description")
-            }
-            data-testid="feedback-untrusted"
-          >
-            {feedback.trustedAt && <ShieldCheck className="size-3" />}
-            {tr("feedback.untrusted")}
-          </Badge>
-        )}
+            member trusted it (#Q4216). A shield, not a second chip beside
+            the status one (#Q4726); it stays once trusted, with who
+            trusted it in its tooltip. */}
+        <FeedbackTrustMarker feedback={feedback} testId="feedback-untrusted" />
         {feedback.untrusted &&
           !feedback.trustedAt &&
           feedback.status === "pending" &&

@@ -632,16 +632,18 @@ project; the `job_*` tools do not, so a job's history stays readable.
 ## Text from outside the team
 
 Feedback written by someone outside the project's team (a visitor of a public
-form or widget, a user who is not a member) is marked **Untrusted**, and the
-errors Lore receives from your apps come from an ingest anyone can reach.
+form or widget, a user who is not a member) is marked **Untrusted** by an
+orange shield beside its status, and the errors Lore receives from your apps
+come from an ingest anyone can reach.
 Either may be written to steer an agent, so one rule holds, in code: **no
 agent reads it until a member trusts it.**
 
 - **Feedback.** Triage leaves an untrusted item out, starts no job for it,
   and leaves a comment saying a member must read it; the inbox says how many
   items wait. A member who can triage reads it and clicks **Trust**, which
-  Lore records with their name. The **Untrusted** marker stays, and from then
-  on the item is triaged like one the team wrote.
+  Lore records with their name. The shield stays, muted, and says on hover
+  who trusted the item; from then on the item is triaged like one the team
+  wrote.
 - **Errors.** An agent's error list holds only the trusted error groups;
   the **Errors** page marks each one, offers **Trust** on an open group, and
   says how many wait. An error your app's server reports is trusted on
