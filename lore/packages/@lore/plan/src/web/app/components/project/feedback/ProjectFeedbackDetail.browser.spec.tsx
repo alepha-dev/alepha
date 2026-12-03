@@ -495,6 +495,19 @@ describe("ProjectFeedbackDetail - Trust", () => {
     await waitFor(() => expect(changes).toEqual([1]));
   });
 
+  it("marks an untrusted item with a shield icon, not a second chip beside the status", async ({
+    expect,
+  }) => {
+    const { view } = await show({ ...pendingFeedback, untrusted: true });
+    const marker = await view.findByTestId("feedback-untrusted");
+    expect(marker.getAttribute("role")).toBe("img");
+    expect(marker.getAttribute("aria-label")).toBe("Untrusted");
+    expect(marker.getAttribute("data-trusted")).toBe("false");
+    // An icon: no text drawn beside the PENDING chip.
+    expect(marker.textContent).toBe("");
+    expect(marker.querySelector("svg")).not.toBeNull();
+  });
+
   it("offers no Trust on a team-written item", async ({ expect }) => {
     const { view } = await show(pendingFeedback);
     await view.findByTestId("feedback-detail-title");
@@ -515,7 +528,8 @@ describe("ProjectFeedbackDetail - Trust", () => {
       },
     } as FeedbackResource);
     const marker = await view.findByTestId("feedback-untrusted");
-    expect(marker.getAttribute("title")).toBe("Trusted by Ada Lovelace");
+    expect(marker.getAttribute("aria-label")).toBe("Trusted by Ada Lovelace");
+    expect(marker.getAttribute("data-trusted")).toBe("true");
     expect(view.queryByTestId("feedback-trust")).toBeNull();
   });
 });
