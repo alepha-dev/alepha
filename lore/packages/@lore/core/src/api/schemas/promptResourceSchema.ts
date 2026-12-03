@@ -31,6 +31,11 @@ export const promptResourceSchema = z.object({
    */
   permission: z.text({ maxLength: 64 }),
   timeoutSeconds: z.integer(),
+  /**
+   * Its runs' idle window in seconds (#Q4718), when the project set one:
+   * absent, Bay's default of 20 minutes.
+   */
+  idleSeconds: z.integer().optional(),
   createdBy: z.uuid().optional(),
   updatedAt: z.datetime().optional(),
   /**

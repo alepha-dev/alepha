@@ -168,6 +168,8 @@ export class JobCommand {
             ["Queued", job.queuedAt],
             ["Started", job.startedAt],
             ["Ended", job.endedAt],
+            // When its log last moved (#Q4718): a silent running job is stuck.
+            ["Last output", job.lastEventAt],
             ["Exit code", job.exitCode],
             ["Reason", job.reason],
             ["Warning", job.warning],

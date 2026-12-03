@@ -233,7 +233,20 @@ failure's reason. A job that printed no final line simply has none. The
 machine's inventory says it returns replies, so Lore can tell a host running an
 older Bay. If the link drops mid-job, the job keeps running and its output
 waits on disk until Lore is back. A timeout kills the job's whole process
-group; so does `job-cancel`.
+group; so does `job-cancel`. A process the job started outside its group (a
+`setsid`, a daemon) survives the kill, and may hold the job's output open:
+Bay stops reading it 10 seconds after the agent itself exited, so the job
+ends at its own timeout whatever it left behind.
+
+An agent job that writes nothing, on either stream, for its idle window (the
+spec's `idleSeconds`, 20 minutes by default) is poked once, as a `job-message`
+would: a live agent reads it and answers. If nothing follows within as long
+again, 10 minutes at most, its process group is killed and the job acks
+`timed_out`, "no output for 20 min". A job is poked once: an agent that
+answered and then falls silent as long again is killed without a second poke.
+Bay's own lines do not count as output.
+The inventory says `idleGuard`, and Lore sends `idleSeconds` only to a Bay
+that does.
 
 A Claude Code job takes its prompt on its standard input rather than its
 command line, and that input stays open while the job runs: `job-message`

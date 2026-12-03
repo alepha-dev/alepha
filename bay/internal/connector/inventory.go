@@ -78,6 +78,10 @@ type InventoryJobs struct {
 	// remote with the jobs user's own credentials (#Q4644), not GitHub alone.
 	// Lore sends a non-GitHub repository only to a bay that says so.
 	GitRemotes bool `json:"gitRemotes,omitempty"`
+	// IdleGuard is true on a bay that pokes, then kills, an agent job silent
+	// for its idle window (#Q4718), and reads the window from the spec's
+	// `idleSeconds`. Lore sends the field only to a bay that says so.
+	IdleGuard bool `json:"idleGuard,omitempty"`
 }
 
 /*

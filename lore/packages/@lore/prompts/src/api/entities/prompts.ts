@@ -130,6 +130,12 @@ export const prompts = $entity({
      * the run.
      */
     timeoutSeconds: z.integer().min(60).max(86_400).optional(),
+    /**
+     * A run's idle window (#Q4718), set by `prompt_update`: how long its
+     * agent may write nothing before Bay pokes it, then kills it. Absent,
+     * Bay's default (20 min).
+     */
+    idleSeconds: z.integer().min(60).max(43_200).optional(),
     maxRunsPerHour: db.default(z.integer().min(1).max(60), 6),
     maxRunsPerDay: db.default(z.integer().min(1).max(1000), 48),
     consecutiveFailures: db.default(z.integer().min(0), 0),

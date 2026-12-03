@@ -252,6 +252,7 @@
     "maxJobs": 2,
     "maxReadJobs": 8,
     "agentAccounts": true,
-    "gitRemotes": true
+    "gitRemotes": true,
+    "idleGuard": true
   }
 }

@@ -62,6 +62,11 @@ type jobSpec struct {
 	// asks its own fixed question.
 	Prompt         string `json:"prompt,omitempty"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`
+	// IdleSeconds is how long an agent job may write nothing before Bay
+	// pokes it, and then kills it (#Q4718, jobidle.go). Absent is
+	// defaultJobIdleSeconds. Lore sends it to a bay whose inventory says
+	// `idleGuard`.
+	IdleSeconds int `json:"idleSeconds,omitempty"`
 	// GitHub is the job's GitHub credential (#Q4361): an installation token
 	// for the job's repository, its expiry and the App's bot. Absent, the
 	// job uses the jobs user's own gh login, as before (jobgithub.go).
@@ -207,6 +212,9 @@ func (spec jobSpec) validate(sink string) error {
 		if spec.TimeoutSeconds < minJobTimeoutSeconds || spec.TimeoutSeconds > maxJobTimeoutSeconds {
 			return fmt.Errorf("timeoutSeconds %d is outside %d to %d", spec.TimeoutSeconds, minJobTimeoutSeconds, maxJobTimeoutSeconds)
 		}
+		if spec.IdleSeconds != 0 && (spec.IdleSeconds < minJobIdleSeconds || spec.IdleSeconds > maxJobTimeoutSeconds) {
+			return fmt.Errorf("idleSeconds %d is outside %d to %d", spec.IdleSeconds, minJobIdleSeconds, maxJobTimeoutSeconds)
+		}
 		if err := spec.Source.validate(); err != nil {
 			return fmt.Errorf("the source: %w", err)
 		}
@@ -244,8 +252,8 @@ func (spec jobSpec) validate(sink string) error {
 		}
 		// A check asks its fixed question with nothing in reach: no
 		// workspace, no key, no MCP server, no prompt of Lore's.
-		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil || spec.Lane != "" || spec.AgentAccount != nil {
-			return errors.New("a check carries no workspace, source, key, MCP URL, prompt, lane or agent account")
+		if spec.Project != "" || spec.Workspace != "" || spec.Key != "" || spec.MCPURL != "" || spec.Prompt != "" || spec.Source != nil || spec.Output != "" || spec.Session != nil || spec.GitHub != nil || spec.Lane != "" || spec.AgentAccount != nil || spec.IdleSeconds != 0 {
+			return errors.New("a check carries no workspace, source, key, MCP URL, prompt, lane, agent account or idle window")
 		}
 		if spec.TimeoutSeconds < minJobTimeoutSeconds || spec.TimeoutSeconds > maxCheckTimeout {
 			return fmt.Errorf("a check's timeoutSeconds %d is outside %d to %d", spec.TimeoutSeconds, minJobTimeoutSeconds, maxCheckTimeout)

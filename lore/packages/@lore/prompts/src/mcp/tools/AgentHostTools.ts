@@ -59,6 +59,7 @@ export class AgentHostTools {
           ...(params.model ? { model: params.model } : {}),
           ...(params.ref ? { ref: params.ref } : {}),
           ...(params.timeout ? { timeout: params.timeout } : {}),
+          ...(params.idle ? { idle: params.idle } : {}),
           ...(params.continue ? { continue: params.continue } : {}),
         },
       });

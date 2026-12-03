@@ -233,6 +233,45 @@ describe("prompt runs", () => {
     ).rejects.toThrow();
   });
 
+  it("gives a run the idle window the project set on its prompt, and Bay's default once cleared (#Q4718)", async ({
+    expect,
+  }) => {
+    const update = (name: string, body: Record<string, unknown>) =>
+      prompts.updatePrompt.run(
+        { params: { projectId: w.projectId, name }, body: body as never },
+        { user: w.owner },
+      );
+    const created = await prompts.createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: { name: "long-build", text: "Build.", idleSeconds: 3600 },
+      },
+      { user: w.owner },
+    );
+    expect(created.idleSeconds).toBe(3600);
+    const first = await job((await run("long-build")).jobId);
+    expect(first.input.idleSeconds).toBe(3600);
+    await w.repos.jobs.updateById(first.id, { status: "succeeded" });
+
+    // A built-in names none until the project sets one.
+    const plain = await job((await run("triage")).jobId);
+    expect(plain.input.idleSeconds).toBeUndefined();
+    await w.repos.jobs.updateById(plain.id, { status: "succeeded" });
+    expect((await update("triage", { idleSeconds: 1800 })).idleSeconds).toBe(
+      1800,
+    );
+    const triage = await job((await run("triage")).jobId);
+    expect(triage.input.idleSeconds).toBe(1800);
+    await w.repos.jobs.updateById(triage.id, { status: "succeeded" });
+
+    expect(
+      (await update("long-build", { idleSeconds: null })).idleSeconds,
+    ).toBeUndefined();
+    const cleared = await job((await run("long-build")).jobId);
+    expect(cleared.input.idleSeconds).toBeUndefined();
+    await expect(update("long-build", { idleSeconds: 30 })).rejects.toThrow();
+  });
+
   it("runs the account a run names, else the prompt's, else the project's default, with its agent (#Q4636)", async ({
     expect,
   }) => {

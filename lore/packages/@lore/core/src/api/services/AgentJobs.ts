@@ -88,6 +88,11 @@ export interface AgentJobRequest {
   session?: { id: string; resume?: boolean };
   /** The job's time, clamped by `AgentJobService.timeoutOf`. */
   timeoutSeconds?: number;
+  /**
+   * Its idle window (#Q4718): how long the agent may write nothing before
+   * Bay pokes it, then kills it. Absent, Bay's default.
+   */
+  idleSeconds?: number;
   questNumber?: number;
   feedbackNumber?: number;
   /** The global triage's items (#Q4183), instead of `feedbackNumber`. */

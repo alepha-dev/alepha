@@ -32,6 +32,11 @@ export const hostJobResourceSchema = z.object({
   queuedAt: z.string(),
   startedAt: z.string().optional(),
   endedAt: z.string().optional(),
+  /**
+   * When the last line of its log arrived (#Q4718), either stream: a
+   * running job silent for long is stuck, whatever its steps say.
+   */
+  lastEventAt: z.string().optional(),
   reason: z.string().optional(),
   exitCode: z.integer().optional(),
   commit: z.string().optional(),

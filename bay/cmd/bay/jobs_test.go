@@ -116,6 +116,7 @@ func newJobWorld(t *testing.T) *jobWorld {
 	r.jobsBase = w.work
 	r.pathDirs = func(string) []string { return []string{w.bin, "/usr/bin", "/bin"} }
 	r.killGrace = time.Second
+	r.waitDelay = time.Second
 	// The host's Claude settings are the test's own, never the machine's.
 	w.settings = filepath.Join(t.TempDir(), "settings.json")
 	r.settingsFiles = func(string) []string { return []string{w.settings} }
@@ -434,6 +435,61 @@ printf '{"type":"result","is_error":false,"result":"done with %s"}\n' "$CLAUDE_C
 		}
 		if !strings.Contains(w.frames.text("stderr"), "timeout") {
 			t.Fatalf("the log does not say why: %q", w.frames.text("stderr"))
+		}
+	})
+
+	t.Run("a timeout returns even when a descendant outside the process group holds stdout", func(t *testing.T) {
+		// #Q4718: a grandchild that left the group (setsid) survives the kill
+		// and keeps the pipes open, and Wait used to wait for it forever.
+		setsid, err := exec.LookPath("setsid")
+		if err != nil {
+			t.Skip("no setsid on this machine")
+		}
+		w := newJobWorld(t)
+		pidFile := filepath.Join(w.bin, "escaped.pid")
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\n"+setsid+" sleep 60 &\necho $! > "+pidFile+"\necho started\nsleep 60\n")
+		t.Cleanup(func() {
+			if raw, err := os.ReadFile(pidFile); err == nil {
+				_ = exec.Command("kill", "-9", strings.TrimSpace(string(raw))).Run()
+			}
+		})
+		start := time.Now()
+		last := w.run("job-escaped", w.agentSpec(map[string]any{"timeoutSeconds": 40})).last()
+		if last.Status != connector.AckTimedOut || last.ExitCode != nil {
+			t.Fatalf("ack = %+v, want timed_out", last)
+		}
+		// 40 s of the spec is 2 s here; the escaped sleeper holds 60 s.
+		if took := time.Since(start); took > 15*time.Second {
+			t.Fatalf("the job returned after %s: the escaped descendant held it", took)
+		}
+		if !strings.Contains(last.Reason, "its 40 s timeout") {
+			t.Fatalf("the reason does not name the job's own timeout: %q", last.Reason)
+		}
+		if !strings.Contains(w.frames.text("stdout"), "started") {
+			t.Fatalf("the output before the kill was lost: %q", w.frames.text("stdout"))
+		}
+	})
+
+	t.Run("an agent job whose agent exits while a detached descendant holds stdout ends with the agent", func(t *testing.T) {
+		setsid, err := exec.LookPath("setsid")
+		if err != nil {
+			t.Skip("no setsid on this machine")
+		}
+		w := newJobWorld(t)
+		pidFile := filepath.Join(w.bin, "daemon.pid")
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\n"+setsid+" sleep 60 &\necho $! > "+pidFile+"\necho '{\"type\":\"result\",\"is_error\":false,\"result\":\"OK\"}'\n")
+		t.Cleanup(func() {
+			if raw, err := os.ReadFile(pidFile); err == nil {
+				_ = exec.Command("kill", "-9", strings.TrimSpace(string(raw))).Run()
+			}
+		})
+		start := time.Now()
+		last := w.run("job-daemon", w.agentSpec(map[string]any{"timeoutSeconds": 3600})).last()
+		if last.Status != "done" || last.Result != "OK" {
+			t.Fatalf("ack = %+v, want done", last)
+		}
+		if took := time.Since(start); took > 15*time.Second {
+			t.Fatalf("the job returned after %s: the daemon held it", took)
 		}
 	})
 
@@ -804,28 +860,29 @@ func TestJobSpecValidation(t *testing.T) {
 		t.Fatalf("a valid spec was refused: %v", err)
 	}
 	refused := map[string]func(m map[string]any){
-		"an unknown field":            func(m map[string]any) { m["shell"] = "rm -rf /" },
-		"a repository to clone":       func(m map[string]any) { m["repository"] = map[string]any{"cloneUrl": sink + "/a.git", "ref": "main"} },
-		"Claude's own vocabulary":     func(m map[string]any) { m["allowedTools"] = []string{"Read"} },
-		"a turn budget":               func(m map[string]any) { m["maxTurns"] = 30 },
-		"a profile":                   func(m map[string]any) { m["profile"] = "push" },
-		"an egress list":              func(m map[string]any) { m["egress"] = []string{"github.com"} },
-		"an image":                    func(m map[string]any) { m["image"] = "sha256:00" },
-		"no agent":                    func(m map[string]any) { delete(m, "agent") },
-		"an unknown agent":            func(m map[string]any) { m["agent"] = "codex" },
-		"a model that is a flag":      func(m map[string]any) { m["model"] = "--dangerously-skip-permissions" },
-		"no workspace":                func(m map[string]any) { delete(m, "workspace") },
-		"no project":                  func(m map[string]any) { delete(m, "project") },
-		"a workspace climbing":        func(m map[string]any) { m["workspace"] = "../etc" },
-		"a dotted workspace":          func(m map[string]any) { m["workspace"] = ".ssh" },
-		"a nested workspace":          func(m map[string]any) { m["workspace"] = "a/b" },
-		"a workspace option":          func(m map[string]any) { m["workspace"] = "-rf" },
-		"an uppercase project":        func(m map[string]any) { m["project"] = "Acme" },
-		"an MCP URL off the sink":     func(m map[string]any) { m["mcpUrl"] = "https://evil.example/mcp" },
-		"an unknown kind":             func(m map[string]any) { m["kind"] = "shell" },
-		"no key":                      func(m map[string]any) { delete(m, "key") },
-		"a timeout past twelve hours": func(m map[string]any) { m["timeoutSeconds"] = 12*3600 + 1 },
-		"a prompt with a NUL":         func(m map[string]any) { m["prompt"] = "a\x00b" },
+		"an unknown field":              func(m map[string]any) { m["shell"] = "rm -rf /" },
+		"a repository to clone":         func(m map[string]any) { m["repository"] = map[string]any{"cloneUrl": sink + "/a.git", "ref": "main"} },
+		"Claude's own vocabulary":       func(m map[string]any) { m["allowedTools"] = []string{"Read"} },
+		"a turn budget":                 func(m map[string]any) { m["maxTurns"] = 30 },
+		"a profile":                     func(m map[string]any) { m["profile"] = "push" },
+		"an egress list":                func(m map[string]any) { m["egress"] = []string{"github.com"} },
+		"an image":                      func(m map[string]any) { m["image"] = "sha256:00" },
+		"no agent":                      func(m map[string]any) { delete(m, "agent") },
+		"an unknown agent":              func(m map[string]any) { m["agent"] = "codex" },
+		"a model that is a flag":        func(m map[string]any) { m["model"] = "--dangerously-skip-permissions" },
+		"no workspace":                  func(m map[string]any) { delete(m, "workspace") },
+		"no project":                    func(m map[string]any) { delete(m, "project") },
+		"a workspace climbing":          func(m map[string]any) { m["workspace"] = "../etc" },
+		"a dotted workspace":            func(m map[string]any) { m["workspace"] = ".ssh" },
+		"a nested workspace":            func(m map[string]any) { m["workspace"] = "a/b" },
+		"a workspace option":            func(m map[string]any) { m["workspace"] = "-rf" },
+		"an uppercase project":          func(m map[string]any) { m["project"] = "Acme" },
+		"an MCP URL off the sink":       func(m map[string]any) { m["mcpUrl"] = "https://evil.example/mcp" },
+		"an unknown kind":               func(m map[string]any) { m["kind"] = "shell" },
+		"no key":                        func(m map[string]any) { delete(m, "key") },
+		"a timeout past twelve hours":   func(m map[string]any) { m["timeoutSeconds"] = 12*3600 + 1 },
+		"an idle window under a minute": func(m map[string]any) { m["idleSeconds"] = 30 },
+		"a prompt with a NUL":           func(m map[string]any) { m["prompt"] = "a\x00b" },
 	}
 	for name, mutate := range refused {
 		m := base()
@@ -1045,5 +1102,94 @@ func waitFor(t *testing.T, cond func() bool) {
 			t.Fatal("condition not reached")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// The idle guard (#Q4718): a silent agent is poked, then killed.
+func TestJobIdleGuard(t *testing.T) {
+	t.Run("an agent silent past its idle window is poked once, then killed as timed_out", func(t *testing.T) {
+		w := newJobWorld(t)
+		// Reads its input, says nothing, never ends: a hang.
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\ncat > \""+w.bin+"/claude.stdin\"\n")
+		start := time.Now()
+		// 60 s of the spec is 3 s here, and as long again after the poke.
+		last := w.run("job-idle", w.agentSpec(map[string]any{"timeoutSeconds": 3600, "idleSeconds": 60})).last()
+		if last.Status != connector.AckTimedOut || last.ExitCode != nil {
+			t.Fatalf("ack = %+v, want timed_out", last)
+		}
+		if !strings.Contains(last.Reason, "no output for 1 min") || !strings.Contains(last.Reason, "after Bay poked the agent") {
+			t.Fatalf("reason = %q", last.Reason)
+		}
+		if took := time.Since(start); took < 5*time.Second || took > 30*time.Second {
+			t.Fatalf("the guard killed the job after %s, want the window and the poke's", took)
+		}
+		stdin, _ := os.ReadFile(filepath.Join(w.bin, "claude.stdin"))
+		if n := strings.Count(string(stdin), "has written nothing for 1 min"); n != 1 {
+			t.Fatalf("the agent was poked %d times: %q", n, stdin)
+		}
+		if stderr := w.frames.text("stderr"); !strings.Contains(stderr, "poking it") {
+			t.Fatalf("the log does not say it poked: %q", stderr)
+		}
+	})
+
+	t.Run("an agent that answers the poke runs on", func(t *testing.T) {
+		w := newJobWorld(t)
+		// Silent until a second message arrives, which it answers, then ends.
+		w.stub(t, "claude", `#!/bin/sh
+[ "$1" = auth ] && exit 0
+n=0
+while IFS= read -r line; do
+  n=$((n+1))
+  if [ $n = 2 ]; then
+    echo '{"type":"result","is_error":false,"result":"awake"}'
+    exit 0
+  fi
+done
+`)
+		last := w.run("job-wakes", w.agentSpec(map[string]any{"timeoutSeconds": 3600, "idleSeconds": 60})).last()
+		if last.Status != "done" || last.Result != "awake" {
+			t.Fatalf("ack = %+v, want done after the poke", last)
+		}
+	})
+
+	t.Run("an agent that answers the poke and goes silent again is not poked twice, and is killed", func(t *testing.T) {
+		w := newJobWorld(t)
+		// Answers every message with a line, then waits: the dead-task case.
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \""+w.bin+"/claude.stdin\"; echo '{\"type\":\"system\",\"subtype\":\"heard\"}'; done\n")
+		start := time.Now()
+		last := w.run("job-again", w.agentSpec(map[string]any{"timeoutSeconds": 3600, "idleSeconds": 60})).last()
+		if last.Status != connector.AckTimedOut || !strings.Contains(last.Reason, "again after the agent answered") {
+			t.Fatalf("ack = %+v, want timed_out after a second silence", last)
+		}
+		if took := time.Since(start); took > 40*time.Second {
+			t.Fatalf("the guard took %s", took)
+		}
+		stdin, _ := os.ReadFile(filepath.Join(w.bin, "claude.stdin"))
+		if n := strings.Count(string(stdin), "has written nothing for 1 min"); n != 1 {
+			t.Fatalf("the agent was poked %d times: %q", n, stdin)
+		}
+	})
+
+	t.Run("a job that writes keeps its idle clock at zero", func(t *testing.T) {
+		w := newJobWorld(t)
+		// 4 s of output, one line every 0.5 s, past the 3 s window.
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nfor i in 1 2 3 4 5 6 7 8; do echo tick; sleep 0.5; done\n")
+		last := w.run("job-busy", w.agentSpec(map[string]any{"timeoutSeconds": 3600, "idleSeconds": 60})).last()
+		if last.Status != "done" {
+			t.Fatalf("ack = %+v, want done", last)
+		}
+		if strings.Contains(w.frames.text("stderr"), "poking it") {
+			t.Fatal("a job that kept writing was poked")
+		}
+	})
+}
+
+func TestJobIdleGuardSkipsJSONRuns(t *testing.T) {
+	w := newJobWorld(t)
+	// Silent past the window, then its one JSON result: a chat turn.
+	w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nsleep 7\necho '{\"type\":\"result\",\"is_error\":false,\"result\":\"OK\"}'\n")
+	last := w.run("job-json-quiet", w.agentSpec(map[string]any{"output": "json", "timeoutSeconds": 3600, "idleSeconds": 60})).last()
+	if last.Status != "done" {
+		t.Fatalf("ack = %+v: a JSON run was killed for its silence", last)
 	}
 }

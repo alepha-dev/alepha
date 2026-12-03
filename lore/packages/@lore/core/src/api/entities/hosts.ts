@@ -257,6 +257,12 @@ export const hosts = $entity({
      */
     jobsGitRemotes: z.boolean().optional(),
     /**
+     * Whether the machine's Bay pokes, then kills, an agent job silent for
+     * its idle window, and reads that window from the spec (#Q4718), from
+     * its inventory: Lore sends `idleSeconds` only there.
+     */
+    jobsIdleGuard: z.boolean().optional(),
+    /**
      * The Unix user its jobs run as, from its inventory (#Q4254): empty when
      * the machine reported and named none (no `bay config jobs --user`),
      * absent when it never reported. The Tools section tells those apart.

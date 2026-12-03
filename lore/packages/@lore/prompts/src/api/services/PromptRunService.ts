@@ -209,6 +209,8 @@ export class PromptRunService {
       ...(model ? { model } : {}),
       source,
       timeoutSeconds: prompt.timeoutSeconds,
+      // Its idle window (#Q4718), when the project set one.
+      ...(prompt.idleSeconds ? { idleSeconds: prompt.idleSeconds } : {}),
       startedBy: user.id,
       // The job whose event started a triggered run: the chain guard reads
       // it (#Q4277).
