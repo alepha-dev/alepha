@@ -7,6 +7,12 @@ import { useState } from "react";
 import { Badge } from "../core/Badge.tsx";
 import { Button } from "../core/Button.tsx";
 import TimeAgo from "../core/TimeAgo.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "../core/Tooltip.tsx";
 import { useToast } from "../core/useToast.tsx";
 import { DataTable } from "../table/DataTable.tsx";
 
@@ -49,7 +55,8 @@ export interface MyOrganizationInvitationItem {
 
 /**
  * The invitations waiting for the signed-in user, as a `DataTable` with
- * Accept and Decline as buttons on each row.
+ * Accept and Decline as icon buttons on each row. The dates and the inviter
+ * carry a `priority`, so a narrow table sheds them before it scrolls.
  *
  * The list is unpaginated (`getMyOrganizationInvitations`, or the caller's
  * `load`), so the table is handed the array and pages it in memory. Both
@@ -123,6 +130,12 @@ export const MyOrganizationInvitations = (
   const busy = invitations.loading || accept.loading || decline.loading;
   // The invitation whose Accept or Decline runs: that button spins.
   const [pendingId, setPendingId] = useState<string>();
+  const acceptLabel = tr("organizations.invitations.accept", {
+    default: "Accept",
+  });
+  const declineLabel = tr("organizations.invitations.decline", {
+    default: "Decline",
+  });
   const run = (action: typeof accept, invitationId: string) => {
     setPendingId(invitationId);
     void action.run(invitationId).finally(() => setPendingId(undefined));
@@ -143,6 +156,11 @@ export const MyOrganizationInvitations = (
         }),
       }}
       columns={{
+        /*
+          The rank rides on the organization as a chip, and only when the
+          invitation names one: its own column held a "-" most of the time.
+          No "Pending" chip either: every row of this page is pending.
+        */
         organizationName: {
           label: tr("organizations.invitations.colOrganization", {
             default: "Organization",
@@ -152,34 +170,34 @@ export const MyOrganizationInvitations = (
             invitation.organizationName ?? invitation.organizationId,
           cell: (invitation) => (
             <span
-              className="flex items-center gap-2"
+              className="flex min-w-0 items-center gap-2"
               data-testid="my-invitation-organization"
             >
               <Building2 className="text-muted-foreground size-4 shrink-0" />
               <span className="truncate font-medium">
                 {invitation.organizationName ?? invitation.organizationId}
               </span>
-              <Badge variant="secondary">
-                {tr("organizations.invitations.pending", {
-                  default: "Pending",
-                })}
-              </Badge>
+              {invitation.rank ? (
+                <Badge
+                  variant="outline"
+                  title={tr("organizations.invitations.colRank", {
+                    default: "Rank",
+                  })}
+                  data-testid="my-invitation-rank"
+                >
+                  {invitation.rank}
+                </Badge>
+              ) : null}
             </span>
           ),
         },
-        rank: {
-          label: tr("organizations.invitations.colRank", { default: "Rank" }),
-          cell: (invitation) =>
-            invitation.rank ? (
-              <Badge variant="outline">{invitation.rank}</Badge>
-            ) : (
-              <span className="text-muted-foreground text-xs">-</span>
-            ),
-        },
+        // "Sent to" is gone: on the reader's own invitations it is always
+        // the reader's own address.
         inviterName: {
           label: tr("organizations.invitations.colInvitedBy", {
             default: "Invited by",
           }),
+          priority: 3,
           cell: (invitation) =>
             invitation.inviterName ? (
               <span className="truncate text-sm">{invitation.inviterName}</span>
@@ -187,26 +205,17 @@ export const MyOrganizationInvitations = (
               <span className="text-muted-foreground text-xs">-</span>
             ),
         },
-        email: {
-          label: tr("organizations.invitations.colEmail", {
-            default: "Sent to",
-          }),
-          cell: (invitation) => (
-            <span className="text-muted-foreground truncate text-xs">
-              {invitation.email}
-            </span>
-          ),
-        },
         createdAt: {
           label: tr("organizations.invitations.colInvitedAt", {
             default: "Invited",
           }),
           sortable: true,
+          priority: 4,
           cell: (invitation) =>
             invitation.createdAt ? (
               <TimeAgo
                 value={invitation.createdAt}
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-xs whitespace-nowrap"
               />
             ) : (
               <span className="text-muted-foreground text-xs">-</span>
@@ -217,11 +226,12 @@ export const MyOrganizationInvitations = (
             default: "Expires",
           }),
           sortable: true,
+          priority: 2,
           cell: (invitation) =>
             invitation.expiresAt ? (
               <TimeAgo
                 value={invitation.expiresAt}
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-xs whitespace-nowrap"
               />
             ) : (
               <span className="text-muted-foreground text-xs">-</span>
@@ -229,8 +239,10 @@ export const MyOrganizationInvitations = (
         },
         /*
           Accept and Decline are the page's whole purpose, so they sit in the
-          row as buttons rather than behind its "…" menu: one click, and
-          visible without knowing where to look.
+          row rather than behind its "…" menu: one click, and visible without
+          knowing where to look. Icon buttons named by a tooltip and an
+          aria-label, so the row fits the settings dialog; Accept keeps the
+          primary colour.
         */
         actions: {
           label: tr("organizations.invitations.actions", {
@@ -238,31 +250,45 @@ export const MyOrganizationInvitations = (
           }),
           align: "right",
           cell: (invitation) => (
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outlined"
-                size="sm"
-                disabled={busy}
-                loading={decline.loading && pendingId === invitation.id}
-                onClick={() => run(decline, invitation.id)}
-              >
-                <X className="size-3.5" />
-                {tr("organizations.invitations.decline", {
-                  default: "Decline",
-                })}
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy}
-                loading={accept.loading && pendingId === invitation.id}
-                onClick={() => run(accept, invitation.id)}
-              >
-                <Check className="size-3.5" />
-                {tr("organizations.invitations.accept", {
-                  default: "Accept",
-                })}
-              </Button>
-            </div>
+            <TooltipProvider>
+              <div className="flex justify-end gap-1">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outlined"
+                        size="icon-sm"
+                        aria-label={declineLabel}
+                        disabled={busy}
+                        loading={decline.loading && pendingId === invitation.id}
+                        onClick={() => run(decline, invitation.id)}
+                      />
+                    }
+                  >
+                    <X className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent>{declineLabel}</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        aria-label={acceptLabel}
+                        disabled={busy}
+                        loading={accept.loading && pendingId === invitation.id}
+                        onClick={() => run(accept, invitation.id)}
+                      />
+                    }
+                  >
+                    <Check className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent>{acceptLabel}</TooltipContent>
+                </Tooltip>
+              </div>
+            </TooltipProvider>
           ),
         },
       }}

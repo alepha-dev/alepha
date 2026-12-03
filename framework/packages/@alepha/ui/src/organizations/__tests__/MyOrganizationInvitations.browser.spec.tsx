@@ -72,13 +72,13 @@ describe("MyOrganizationInvitations", () => {
     setupJsdomMocks();
   });
 
-  /** Clicks the named button on the first row. */
+  /** Clicks the icon button the first row names `label` (its aria-label). */
   const runRowAction = async (label: string) => {
     const button = await waitFor(() => {
-      const found = [...document.querySelectorAll("tbody tr button")].find(
-        (it) => it.textContent?.includes(label),
+      const found = document.querySelector(
+        `tbody tr button[aria-label="${label}"]`,
       );
-      expect(found).toBeDefined();
+      expect(found).not.toBeNull();
       return found as HTMLElement;
     });
     fireEvent.click(button);
@@ -106,16 +106,57 @@ describe("MyOrganizationInvitations", () => {
     return { links: alepha.inject(Links), view };
   };
 
-  it("renders a row per invitation, with its rank", async () => {
+  it("renders a row per invitation, its rank as a chip on the organization", async () => {
     const { view } = await mount();
 
+    // No "Pending" chip, and the rank rides on the organization's cell.
     expect(
       view
         .getAllByTestId("my-invitation-organization")
         .map((it) => it.textContent),
-    ).toEqual(["AcmePending"]);
-    expect(view.getByText("member")).toBeTruthy();
-    expect(view.getByText("kim@example.com")).toBeTruthy();
+    ).toEqual(["Acmemember"]);
+    expect(view.getByTestId("my-invitation-rank").textContent).toBe("member");
+    // "Sent to" is the reader's own address: not a column any more.
+    expect(view.queryByText("kim@example.com")).toBeNull();
+    expect(view.queryByText("Sent to")).toBeNull();
+  });
+
+  it("draws Accept and Decline as icon buttons named by their aria-label", async () => {
+    await mount();
+
+    const buttons = [...document.querySelectorAll("tbody tr button")];
+    expect(buttons.map((it) => it.getAttribute("aria-label"))).toEqual([
+      "Decline",
+      "Accept",
+    ]);
+    expect(buttons.map((it) => it.textContent)).toEqual(["", ""]);
+  });
+
+  it("draws no rank chip when the invitation names none", async () => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with({ provide: LinkProvider, use: Links })
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <MyOrganizationInvitations
+          load={async () => [
+            {
+              id: invitationId,
+              organizationId,
+              organizationName: "Acme",
+              email: "kim@example.com",
+            },
+          ]}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    await view.findByText("Acme");
+    expect(view.queryByTestId("my-invitation-rank")).toBeNull();
   });
 
   it("shows the empty state when nothing is pending", async () => {

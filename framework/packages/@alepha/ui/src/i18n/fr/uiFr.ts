@@ -1605,7 +1605,6 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "organizations.members.removed": "Membre retiré",
   "organizations.members.removeTitle": "Retirer $1 ?",
   "organizations.members.title": "Membres",
-  "organizations.invitations.colEmail": "Envoyée à",
   "organizations.invitations.colExpires": "Expire",
   "organizations.invitations.colInvitedAt": "Invitation",
   "organizations.invitations.colInvitedBy": "Invité par",
@@ -1625,7 +1624,6 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "organizations.invitations.inviteTitle": "Inviter un membre",
   "organizations.invitations.myDescription":
     "Organisations qui vous ont invité à les rejoindre.",
-  "organizations.invitations.pending": "En attente",
   "organizations.invitations.revoke": "Révoquer",
   "organizations.invitations.revokeDescription":
     "Le lien d'invitation cessera immédiatement de fonctionner.",
