@@ -1543,7 +1543,6 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "organizations.members.removed": "Member removed",
   "organizations.members.removeTitle": "Remove $1?",
   "organizations.members.title": "Members",
-  "organizations.invitations.colEmail": "Sent to",
   "organizations.invitations.colExpires": "Expires",
   "organizations.invitations.colInvitedAt": "Invited",
   "organizations.invitations.colInvitedBy": "Invited by",
@@ -1562,7 +1561,6 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "organizations.invitations.inviteTitle": "Invite a member",
   "organizations.invitations.myDescription":
     "Organizations that invited you to join.",
-  "organizations.invitations.pending": "Pending",
   "organizations.invitations.revoke": "Revoke",
   "organizations.invitations.revokeDescription":
     "The invitation link will stop working immediately.",
