@@ -807,8 +807,9 @@ export class CapabilityRegistry {
   /**
    * Which capability owns an MCP tool, or `undefined` for a Core tool.
    *
-   * `project_list`, `project_info`, `project_context`, `project_activity` and
-   * `project_report` are Core and answer `undefined`: they describe the project
+   * `project_list`, `project_info`, `project_context`, `project_activity`,
+   * `project_report` and `project_capability_list`/`_set` are Core and answer
+   * `undefined`: they describe the project
    * itself, and a project with no capabilities at all is a legal state that
    * must still be readable.
    */

@@ -79,6 +79,8 @@ export class LoreAiToolset {
     "Redeploys every copy of the project's apps that shows its personas: a deploy stays on its page.";
   public static readonly FORGE =
     "Connects the project to its forge through an install and a sign-in in the browser: stays on the settings page.";
+  public static readonly SETTINGS =
+    "Turns a project's capabilities on and off, which widens or narrows what every rank may do: stays on Settings > Capabilities (#Q4727).";
   public static readonly TRUST =
     "Trusts a pull request's text for agents (#Q4233): a member decides it on the page, never a model reading that text.";
 
@@ -120,6 +122,7 @@ export class LoreAiToolset {
     persona_signin_url: LoreAiToolset.SECRET,
     persona_update: LoreAiToolset.REDEPLOYS,
     project_list: LoreAiToolset.CROSS,
+    project_capability_set: LoreAiToolset.SETTINGS,
     project_merge: LoreAiToolset.CROSS,
     prompt_create: LoreAiToolset.AGENTS,
     prompt_delete: LoreAiToolset.AGENTS,

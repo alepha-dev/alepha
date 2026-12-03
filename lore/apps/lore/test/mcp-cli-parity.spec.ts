@@ -60,6 +60,8 @@ const ALIASES: Record<string, string> = {
   agent_account_set_default: "agent account default",
   // One hyphenated verb, `lore host default-deploy <slug>` (#Q4698).
   host_default_deploy: "host default-deploy",
+  // One tool for the two verbs, `enable` and `disable` (#Q4727).
+  project_capability_set: "project capability enable",
 };
 
 const GAPS: string[] = [];
@@ -101,6 +103,8 @@ const POSITIONAL = new Set([
  * The params that have no flag, each for a reason.
  */
 const NOT_A_FLAG: Record<string, string[]> = {
+  // `enabled: false` is `lore project capability disable <key>` (#Q4727).
+  project_capability_set: ["enabled"],
   // The tool drops the caller's own events by the session's user; nothing
   // tells a CLI process who it is, so the command keeps them (#F1437).
   project_activity: ["includeOwn"],
