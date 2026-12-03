@@ -7,6 +7,7 @@ import { ProjectResources } from "./resources/ProjectResources.ts";
 import { AttachmentContentService } from "./services/AttachmentContentService.ts";
 import { AttachmentPushCommand } from "./services/AttachmentPushCommand.ts";
 import { LoreMcpIdentity } from "./services/LoreMcpIdentity.ts";
+import { CapabilityTools } from "./tools/CapabilityTools.ts";
 import { DashboardTools } from "./tools/DashboardTools.ts";
 import { GitHubTools } from "./tools/GitHubTools.ts";
 import { HostTools } from "./tools/HostTools.ts";
@@ -37,6 +38,8 @@ export const LoreCoreMcp = $module({
     // the same reason: nothing injects it.
     McpCallTimings,
     ProjectTools,
+    // A project's capabilities and their options (#Q4727).
+    CapabilityTools,
     // A host's jobs for agents (#Q3984), core's since #E166.
     JobTools,
     // A host's stats, read-only, for the members of its home project
@@ -69,6 +72,7 @@ export {
   type ProjectContextSection,
 } from "./services/ProjectContextRegistry.ts";
 export { ProjectTools } from "./tools/ProjectTools.ts";
+export { CapabilityTools } from "./tools/CapabilityTools.ts";
 
 export { NotificationTools } from "./tools/NotificationTools.ts";
 export { DashboardTools } from "./tools/DashboardTools.ts";

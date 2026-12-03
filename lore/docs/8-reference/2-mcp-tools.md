@@ -58,14 +58,16 @@ them.
 
 ## Projects
 
-| Tool               | What it does                                                                                                          |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `project_list`     | The projects you can reach, with your rank in each.                                                                   |
-| `project_context`  | Orientation: capabilities, areas, your active quests, epics, the folio index, pinned folios.                          |
-| `project_info`     | A lighter read: areas, your active quests and your membership.                                                        |
-| `project_activity` | Everything that happened since a timestamp, oldest first, with a cursor. Your own events are left out unless you ask. |
-| `project_report`   | One [Reports](/lore/docs/project-reports) section for the last N days, as the tab reads it. Needs `stats:read`.       |
-| `project_merge`    | Move one project into another. A dry run unless you pass `dryRun: false`. Needs `project:delete` in both.             |
+| Tool                      | What it does                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `project_list`            | The projects you can reach, with your rank in each.                                                                           |
+| `project_context`         | Orientation: capabilities, areas, your active quests, epics, the folio index, pinned folios.                                  |
+| `project_info`            | A lighter read: areas, your active quests and your membership.                                                                |
+| `project_activity`        | Everything that happened since a timestamp, oldest first, with a cursor. Your own events are left out unless you ask.         |
+| `project_report`          | One [Reports](/lore/docs/project-reports) section for the last N days, as the tab reads it. Needs `stats:read`.               |
+| `project_merge`           | Move one project into another. A dry run unless you pass `dryRun: false`. Needs `project:delete` in both.                     |
+| `project_capability_list` | Every capability, whether the project has it on, and each option with its value.                                              |
+| `project_capability_set`  | Turn one capability on or off, and/or set some of its options; options not named keep their value. Needs `capability:manage`. |
 
 The sections of `project_report` are `summary` (the place to start), `flow`,
 `backlog`, `planning`, `support`, `knowledge`, `delivery` and `team`.
@@ -390,7 +392,6 @@ Some of Lore is not reachable over MCP. Reach for the page or the
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Creating or deleting a project                                   | `lore project create` and `lore project delete`.                                                                                                                                                                  |
 | Members, ranks and project settings                              | The project's Settings.                                                                                                                                                                                           |
-| Switching a capability                                           | `lore project capability`, and the project's Settings.                                                                                                                                                            |
 | [Notifications](/lore/docs/project-notifications)                | The bell. A comment naming someone reaches them.                                                                                                                                                                  |
 | Deleting a feedback report                                       | The Feedback page.                                                                                                                                                                                                |
 | Deleting an error                                                | The Errors page.                                                                                                                                                                                                  |

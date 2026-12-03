@@ -130,6 +130,9 @@ lore project capability disable remember -p acme
 you do not name keep their value. See
 [The lore CLI](/lore/docs/reference-cli).
 
+An agent does the same with the MCP tools `project_capability_list` and
+`project_capability_set`. See [MCP tools](/lore/docs/reference-mcp-tools).
+
 ## Next
 
 - [Members and ranks](/lore/docs/project-members): who is in the project and

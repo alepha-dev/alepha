@@ -125,6 +125,8 @@ export const assistantToolGates: Record<string, string[][]> = {
   persona_signin_url: [["persona:signin"]],
   persona_update: [["persona:write"]],
   project_activity: [["project:read"]],
+  project_capability_list: [["project:read"]],
+  project_capability_set: [["capability:manage"]],
   project_context: [["project:read"]],
   project_info: [["project:read"]],
   project_list: [],
