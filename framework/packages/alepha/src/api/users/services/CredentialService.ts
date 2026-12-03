@@ -23,9 +23,11 @@ import type { PasswordResetIntentResponse } from "../schemas/passwordResetIntent
 interface PasswordResetIntent {
   email: string;
   /**
-   * The account and its password identity. Both absent on the intent of an
-   * address with no account, or with no password to reset: it is stored all
-   * the same, so that completing it answers what a wrong code answers.
+   * The account, and its password identity when it has one. Both absent on
+   * the intent of an address with no account: it is stored all the same, so
+   * that completing it answers what a wrong code answers. An account with no
+   * password (one that signs in with a provider) has a `userId` and no
+   * `identityId`: completing its reset sets its first password.
    */
   userId?: string;
   identityId?: string;
@@ -191,8 +193,8 @@ export class CredentialService {
   /**
    * Phase 1: Create a password reset intent.
    *
-   * Validates the email, checks for existing user with credentials,
-   * sends verification code, and stores the intent in cache.
+   * Validates the email, sends a verification code to an existing account
+   * (with or without a password), and stores the intent in cache.
    *
    * @param email - User's email address
    * @param userRealmName - Optional realm name
@@ -285,27 +287,35 @@ export class CredentialService {
       : undefined;
 
     // An intent is stored in every case from here on: for an address with no
-    // account, an account with no password, and a verification that could
-    // not be created (cooldown, daily cap). Completing an intent that was
-    // never stored answers 410, and that status used to tell an existing
-    // account from an unknown address.
+    // account, and a verification that could not be created (cooldown, daily
+    // cap). Completing an intent that was never stored answers 410, and that
+    // status used to tell an existing account from an unknown address.
     await this.intentCache.set(intentId, {
       email,
-      userId: identity ? user?.id : undefined,
+      userId: user?.id,
       identityId: identity?.id,
       realmName: userRealmName,
       expiresAt,
     });
 
-    if (!user || !identity) {
+    if (!user) {
       // No mail and no code: completing this intent fails on the code check.
-      this.log.debug(
-        "Password reset requested for an address with no password",
-        {
-          email,
-        },
-      );
+      this.log.debug("Password reset requested for an unknown address", {
+        email,
+      });
       return { intentId, expiresAt };
+    }
+
+    // An account with no password (it signs in with a provider) gets the code
+    // too, and completing the reset sets its first password. It used to get
+    // nothing, silently: the page said a code was on its way, and the person
+    // waited for mail that never came. The code proves the address, which is
+    // all a reset ever asks, so this grants nothing a reset does not.
+    if (!identity) {
+      this.log.info(
+        "Password reset for an account with no password: it sets the first one",
+        { userId: user.id },
+      );
     }
 
     // Create the verification through `VerificationService`, which handles
@@ -436,8 +446,8 @@ export class CredentialService {
       throw new BadRequestError("Verification code has already been used");
     }
 
-    // An intent that names no password identity can never complete.
-    if (!intent.userId || !intent.identityId) {
+    // An intent that names no account can never complete.
+    if (!intent.userId) {
       throw new BadRequestError("Invalid or expired verification code");
     }
 
@@ -448,23 +458,69 @@ export class CredentialService {
 
     // Update the identity with new password. A reset by email is the user
     // choosing their own password, so it clears a temporary-password mark.
+    // Read by user when the intent names none, or names one deleted since:
+    // a password may have been set meanwhile, and a second credentials row
+    // must never be created beside it.
     const identities = this.identities(intent.realmName);
-    const identity = await identities.findById(intent.identityId);
-    await identities.updateById(intent.identityId, {
-      password: hashedPassword,
-      providerData: {
-        ...(identity?.providerData as Record<string, unknown> | undefined),
-        mustChangePassword: false,
-      },
-    });
+    const users = this.users(intent.realmName);
+    const owner = await users.findById(intent.userId);
+    const identity =
+      (intent.identityId
+        ? await identities.findById(intent.identityId)
+        : undefined) ??
+      (await identities.findOne({
+        where: {
+          userId: { eq: intent.userId },
+          provider: { eq: "credentials" },
+        },
+      }));
+    if (identity) {
+      await identities.updateById(identity.id, {
+        password: hashedPassword,
+        providerData: {
+          ...(identity.providerData as Record<string, unknown> | undefined),
+          mustChangePassword: false,
+        },
+      });
+    } else {
+      // A first password: only for the account that still holds the address
+      // the code reached. One deleted or readdressed since proves nothing.
+      if (!owner || owner.email !== intent.email) {
+        throw new BadRequestError("Invalid or expired verification code");
+      }
+      await identities.create({
+        userId: intent.userId,
+        provider: "credentials",
+        password: hashedPassword,
+        providerData: { mustChangePassword: false },
+      });
+      // An account whose address nobody had proven may have been opened by
+      // someone else, through a provider that vouched for an address it did
+      // not check. The reset proves the owner: their other sign-in methods
+      // go, so a squatter does not keep a way in beside the new password.
+      if (!owner.emailVerified) {
+        const others = await identities.findMany({
+          where: { userId: { eq: owner.id } },
+        });
+        for (const other of others) {
+          if (other.provider === "credentials") continue;
+          await identities.deleteById(other.id);
+        }
+        if (others.some((other) => other.provider !== "credentials")) {
+          this.log.warn(
+            "First password set by reset on an unverified account: its other sign-in methods were removed",
+            { userId: owner.id },
+          );
+        }
+      }
+    }
 
     // The code reached the address on file, so the reset proves it
     // (#Q4096, the owner's decision of 2026-11-22). Only while the account
     // still holds that address: one changed since the intent was made
     // proves nothing.
-    const owner = await this.users(intent.realmName).findById(intent.userId);
     if (owner && owner.email === intent.email && !owner.emailVerified) {
-      await this.users(intent.realmName).updateById(owner.id, {
+      await users.updateById(owner.id, {
         emailVerified: true,
       });
     }

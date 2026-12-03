@@ -57,7 +57,8 @@ export class MyPasswordController {
       // No credentials identity means this account signs in some other way,
       // OAuth, an API key. There is no password to change, and inventing one
       // here would create a second way into an account whose owner never asked
-      // for it.
+      // for it. A password reset by email may set a first one: its code
+      // proves the address, which this endpoint does not ask for.
       if (!credentials?.password) {
         throw new BadRequestError(
           "This account has no password set. It signs in through another provider.",
