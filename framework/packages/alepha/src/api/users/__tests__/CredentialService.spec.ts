@@ -134,27 +134,154 @@ describe("alepha/api/users - CredentialService", () => {
       expect(emailProvider.records.length).toBe(0);
     });
 
-    it("should return fake intent for user without credentials identity", async ({
+    it("should send the code to an account with no password, and completing it sets its first password", async ({
       expect,
     }) => {
-      const { credentialService, userService, emailProvider } = await setup();
+      const { credentialService, userService, sessionService, emailProvider } =
+        await setup();
 
-      // Create user without credentials (OAuth-only user)
+      // An account that signs in with a provider only: no credentials identity.
       await userService.users().create({
         email: "oauth@example.com",
         username: "oauthuser",
         roles: ["user"],
       });
 
-      // Should still return a response
-      const result =
+      const intent =
         await credentialService.createPasswordResetIntent("oauth@example.com");
 
-      expect(result.intentId).toBeDefined();
-      expect(result.expiresAt).toBeDefined();
+      await expect.poll(() => emailProvider.records.length).toBe(1);
+      const code = extractCode(emailProvider.records[0].body);
 
-      // No email should be sent
-      expect(emailProvider.records.length).toBe(0);
+      await credentialService.completePasswordReset({
+        intentId: intent.intentId,
+        code,
+        newPassword: "FirstPassword123!",
+      });
+
+      const user = await sessionService.login(
+        "credentials",
+        "oauth@example.com",
+        "FirstPassword123!",
+      );
+      expect(user?.email).toBe("oauth@example.com");
+
+      const identities = await credentialService.identities().findMany({
+        where: { provider: { eq: "credentials" } },
+      });
+      expect(identities).toHaveLength(1);
+    });
+
+    it("should remove a provider sign-in from an unverified account when a reset sets its first password", async ({
+      expect,
+    }) => {
+      const { credentialService, userService, emailProvider } = await setup();
+
+      // Opened through a provider that vouched for an address it never
+      // checked: possibly not the owner's.
+      const user = await userService.users().create({
+        email: "squat@example.com",
+        username: "squat",
+        roles: ["user"],
+        emailVerified: false,
+      });
+      await credentialService.identities().create({
+        userId: user.id,
+        provider: "google",
+        providerUserId: "google-squatter",
+      });
+
+      const intent =
+        await credentialService.createPasswordResetIntent("squat@example.com");
+      await expect.poll(() => emailProvider.records.length).toBe(1);
+      await credentialService.completePasswordReset({
+        intentId: intent.intentId,
+        code: extractCode(emailProvider.records[0].body),
+        newPassword: "OwnerPassword123!",
+      });
+
+      const left = await credentialService.identities().findMany({
+        where: { userId: { eq: user.id } },
+      });
+      expect(left.map((it) => it.provider)).toEqual(["credentials"]);
+    });
+
+    it("should keep a provider sign-in on a verified account when a reset sets its first password", async ({
+      expect,
+    }) => {
+      const { credentialService, userService, emailProvider } = await setup();
+
+      const user = await userService.users().create({
+        email: "verified@example.com",
+        username: "verified",
+        roles: ["user"],
+        emailVerified: true,
+      });
+      await credentialService.identities().create({
+        userId: user.id,
+        provider: "google",
+        providerUserId: "google-owner",
+      });
+
+      const intent = await credentialService.createPasswordResetIntent(
+        "verified@example.com",
+      );
+      await expect.poll(() => emailProvider.records.length).toBe(1);
+      await credentialService.completePasswordReset({
+        intentId: intent.intentId,
+        code: extractCode(emailProvider.records[0].body),
+        newPassword: "OwnerPassword123!",
+      });
+
+      const left = await credentialService.identities().findMany({
+        where: { userId: { eq: user.id } },
+      });
+      expect(left.map((it) => it.provider).sort()).toEqual([
+        "credentials",
+        "google",
+      ]);
+    });
+
+    it("should update, not duplicate, a password set between the request and its completion", async ({
+      expect,
+    }) => {
+      const { credentialService, userService, sessionService, emailProvider } =
+        await setup();
+
+      const user = await userService.users().create({
+        email: "late@example.com",
+        username: "late",
+        roles: ["user"],
+      });
+      const intent =
+        await credentialService.createPasswordResetIntent("late@example.com");
+      await expect.poll(() => emailProvider.records.length).toBe(1);
+
+      // A password is set meanwhile (by an admin, say).
+      await userService.setPassword(user.id, "AdminSet123!");
+
+      await credentialService.completePasswordReset({
+        intentId: intent.intentId,
+        code: extractCode(emailProvider.records[0].body),
+        newPassword: "OwnerPassword123!",
+      });
+
+      const rows = await credentialService.identities().findMany({
+        where: {
+          userId: { eq: user.id },
+          provider: { eq: "credentials" },
+        },
+      });
+      expect(rows).toHaveLength(1);
+      expect(
+        (
+          await sessionService.login(
+            "credentials",
+            "late@example.com",
+            "OwnerPassword123!",
+          )
+        )?.email,
+      ).toBe("late@example.com");
     });
 
     it("should set correct expiration time (10 minutes)", async ({
