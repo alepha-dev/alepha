@@ -1,4 +1,5 @@
 import { Toaster, TooltipProvider, DialogProvider } from "@alepha/ui";
+import { AccountPasswordGuard } from "@alepha/ui/account";
 import { ActionErrorToaster, NavigationProgress } from "@alepha/ui/shell";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -58,6 +59,11 @@ const Layout = () => {
             failure handled and keeps it out of here. `/admin` is not under
             this layout: its `NavShell` mounts its own. */}
         <ActionErrorToaster />
+        {/* A temporary password an admin set ("Require a new password at
+            next sign-in") is replaced before Lore is used. Here, at the root:
+            a project's `AppShell` is embedded and mounts none, and `/admin`'s
+            `NavShell` mounts its own. */}
+        <AccountPasswordGuard />
       </DialogProvider>
     </TooltipProvider>
   );
