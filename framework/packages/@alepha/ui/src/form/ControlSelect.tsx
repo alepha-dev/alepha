@@ -634,6 +634,10 @@ const useAsyncLoader = (
       // react:action:* events. `name` was accepted and never read, so this
       // identifier reached nothing.
       id: "select:loader:init",
+      // A read the page makes on mount, not something the visitor did: a
+      // `query` stays out of Sigil's action trail (#Q4723), which listed one
+      // `select:loader:init` per select on every feedback.
+      type: "query",
       runOnInit: true,
       handler: async () => {
         if (!loader) {
