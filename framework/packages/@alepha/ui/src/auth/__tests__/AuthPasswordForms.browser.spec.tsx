@@ -37,6 +37,8 @@ class RecordingReactAuth extends ReactAuth {
  */
 class Links extends LinkProvider {
   public completions: Array<{ code: string; newPassword: string }> = [];
+  /** The captcha token each code request carried. */
+  public intents: Array<string | undefined> = [];
 
   override client(): any {
     return new Proxy(
@@ -45,6 +47,7 @@ class Links extends LinkProvider {
         get: (_target, name: string) => {
           const action: any = async (input: any) => {
             if (name === "createPasswordResetIntent") {
+              this.intents.push(input.body.captchaToken);
               return { intentId: "intent-1", expiresAt: "2099-01-01" };
             }
             if (name === "completePasswordReset") {
@@ -87,9 +90,10 @@ describe("Auth forms - passwords", () => {
     alepha = undefined;
   });
 
-  const realmConfig = (minLength?: number) =>
+  const realmConfig = (minLength?: number, captchaSiteKey?: string) =>
     ({
       realmName: "default",
+      ...(captchaSiteKey ? { captchaSiteKey } : {}),
       authenticationMethods: [{ type: "CREDENTIALS", name: "credentials" }],
       settings: {
         username: "none",
@@ -232,6 +236,44 @@ describe("Auth forms - passwords", () => {
         "123457",
         "123456",
       ]);
+    });
+
+    it("shows the code step's captcha only once a resend is asked for, and resends once it is solved", async () => {
+      // A Turnstile that solves itself: each widget yields its own token.
+      let rendered = 0;
+      (window as any).turnstile = {
+        render: (_el: HTMLElement, options: any) => {
+          rendered += 1;
+          const token = `token-${rendered}`;
+          setTimeout(() => options.callback(token), 0);
+          return `widget-${rendered}`;
+        },
+        reset: () => {},
+        remove: () => {},
+      };
+      try {
+        const { links } = await mount(
+          <AuthResetPassword realmConfig={realmConfig(6, "site-key")} />,
+        );
+        type(/^Email/, "ada@example.com");
+        const send = screen.getByRole("button", {
+          name: "Send verification code",
+        });
+        await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(send);
+        await screen.findByText("Enter the 6-digit code");
+
+        expect(screen.queryAllByTestId("captcha")).toHaveLength(0);
+
+        fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+        await waitFor(() => expect(links.intents).toHaveLength(2));
+        expect(links.intents).toEqual(["token-1", "token-2"]);
+        await waitFor(() =>
+          expect(screen.queryAllByTestId("captcha")).toHaveLength(0),
+        );
+      } finally {
+        delete (window as any).turnstile;
+      }
     });
 
     it("leads back from the password step to the code step", async () => {
