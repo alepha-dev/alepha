@@ -1,5 +1,6 @@
 import {
   AGENT_JOB_MAX_TIMEOUT_SECONDS,
+  AGENT_JOB_MIN_IDLE_SECONDS,
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
   PROMPT_CHECKS,
   PROMPT_CONCURRENCIES,
@@ -64,6 +65,17 @@ export const promptWriteSchema = z.object({
   timeoutSeconds: z
     .integer()
     .min(AGENT_JOB_MIN_TIMEOUT_SECONDS)
+    .max(AGENT_JOB_MAX_TIMEOUT_SECONDS)
+    .nullable()
+    .optional(),
+  /**
+   * A run's idle window in seconds (#Q4718), on any prompt: how long its
+   * agent may write nothing before Bay pokes it, then kills it; `null`
+   * returns to Bay's default.
+   */
+  idleSeconds: z
+    .integer()
+    .min(AGENT_JOB_MIN_IDLE_SECONDS)
     .max(AGENT_JOB_MAX_TIMEOUT_SECONDS)
     .nullable()
     .optional(),

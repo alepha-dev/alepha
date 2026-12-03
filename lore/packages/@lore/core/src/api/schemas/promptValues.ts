@@ -166,6 +166,17 @@ export const AGENT_JOB_TIMEOUT_SECONDS = 4 * 3600;
 export const AGENT_JOB_LONG_TIMEOUT_SECONDS = AGENT_JOB_MAX_TIMEOUT_SECONDS;
 
 /**
+ * An agent job's idle window (#Q4718): how long its agent may write nothing
+ * before Bay pokes it, and then, as long again (10 min at most) with still
+ * nothing, kills it as timed out. The default is Bay's, 20 min, twice the
+ * longest foreground tool call Claude Code allows; a prompt that runs
+ * something longer and quieter on purpose raises it. At least a minute, at
+ * most a job's whole time.
+ */
+export const AGENT_JOB_DEFAULT_IDLE_SECONDS = 20 * 60;
+export const AGENT_JOB_MIN_IDLE_SECONDS = 60;
+
+/**
  * A prompt's schedule (#Q4277), from a fixed list, on the hour of the hourly
  * job, in UTC: every hour, every six hours (00, 06, 12, 18), once a day at
  * an hour, or once a week on a weekday at an hour.

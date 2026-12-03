@@ -267,6 +267,30 @@ lore prompt update npm-update --timeout-seconds 7200
 
 `--timeout-seconds 0` returns to the default.
 
+### When a run goes silent
+
+A run whose agent writes nothing for twenty minutes is poked once: it is told
+it has been quiet, and asked to check the background task it may be waiting
+on. An agent that is still working answers and carries on. One that answers
+nothing within as long again, ten minutes at most, is stopped, and the job
+ends **Timed out** with the reason "no output for 20 min". A run is poked once:
+an agent that answered and then falls silent again for as long is stopped
+without a second poke. Twenty minutes is
+twice the longest command Claude Code runs in the foreground, so a slow build
+or test run is never mistaken for a stuck agent.
+
+A prompt that runs something long and quiet on purpose takes a longer window,
+from a minute up to its whole time:
+
+```bash
+lore prompt update nightly-build --idle-seconds 3600
+```
+
+`--idle-seconds 0` returns to the default. Under ten minutes, a long build or
+test command that prints nothing may be taken for a stuck agent. The window
+needs an Agent host
+whose Bay is recent enough; an older one keeps waiting until the run's time.
+
 ## Writing your own
 
 **New prompt** opens the editor: a name, a title, a description, up to four

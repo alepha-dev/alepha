@@ -97,6 +97,12 @@ export const hostJobInputSchema = z.object({
     .object({ id: z.uuid(), resume: z.boolean().optional() })
     .optional(),
   timeoutSeconds: z.integer().min(10).max(43_200),
+  /**
+   * Its idle window (#Q4718), from its prompt: how long the agent may write
+   * nothing before Bay pokes it, then kills it. Absent, Bay's default
+   * (20 min). Sent only to a host whose Bay announces `idleGuard`.
+   */
+  idleSeconds: z.integer().min(60).max(43_200).optional(),
   key: z
     .object({
       questId: z.integer().optional(),

@@ -3647,6 +3647,7 @@ export default {
   "jobs.field.workspace": "Espace de travail",
   "jobs.field.queued": "En file",
   "jobs.field.ended": "Terminée",
+  "jobs.field.lastOutput": "Dernière sortie",
   "jobs.field.exit": "Code de sortie",
   "jobs.field.source": "Source",
   "jobs.github.app": "Le jeton de l'App GitHub",

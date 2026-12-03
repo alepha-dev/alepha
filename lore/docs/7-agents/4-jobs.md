@@ -439,8 +439,10 @@ side, one to a row: who or what started it, the host, the agent CLI and its
 model, when it started (hover it for when it was queued and ended), the
 source and the GitHub credential, the ref, branch and commit, its pull
 requests, a failed job's exit code, and the tokens, turns and cost the agent
-CLI reports at its end. **Details**, at the foot, unfolds the rest: the
-workspace, the three times, an exit code of 0 and the job's id. Two tabs:
+CLI reports at its end. While a job runs, **Last output** says when its log
+last moved: a job silent for long is stuck, whatever its steps say.
+**Details**, at the foot, unfolds the rest: the workspace, the three times,
+the last output, an exit code of 0 and the job's id. Two tabs:
 
 - **Transcript**, first: on a failed job, why it failed; then the agent's
   final reply; then what the agent said and did, each tool call on one line
@@ -506,6 +508,13 @@ transcript shows each poke where the agent read it, with who sent it.
 Poke is for Claude Code and Copilot jobs, on an Agent host whose Bay is recent
 enough to pass the message on: the menu offers it on no other job. It takes
 the same rank as Cancel.
+
+You rarely have to: the host pokes a job on its own once its agent has written
+nothing for twenty minutes, and stops it, **Timed out**, when as long again
+(ten minutes at most) brings still nothing. A prompt sets another window, see
+[When a run goes silent](/lore/docs/agents-prompts#when-a-run-goes-silent).
+A job its host never ends is marked **Timed out** by Lore ten minutes past its
+own time.
 
 A Copilot job that failed because the account's quota is spent says so on its
 page: **The job failed: the agent account's quota is exceeded**.
@@ -596,7 +605,8 @@ session, with the words you give it next.
 
 `--host`, `--agent-account` and `--model` pick where and how it runs, as on
 `lore prompt run`; `--ref` is the branch, tag, commit or `pull/<n>/head` the
-agent reads, and `--timeout` its time in seconds. The agent reads the
+agent reads, `--timeout` its time in seconds, and `--idle` how long the agent
+may stay silent before it is poked, then stopped. The agent reads the
 project's repository and never writes to it. The job's **Prompt** tab shows the
 words it ran.
 

@@ -26,6 +26,12 @@ export const agentRunBodySchema = z.object({
    */
   timeout: z.integer().min(60).optional(),
   /**
+   * Its idle window in seconds (#Q4718): how long the agent may write
+   * nothing before Bay pokes it, then kills it; absent, the run it
+   * continues', else Bay's default.
+   */
+  idle: z.integer().min(60).max(43_200).optional(),
+  /**
    * A free-text run that ended unfinished, continued on its host, in its
    * workspace, resuming its agent session: `text` is what it is told next.
    */

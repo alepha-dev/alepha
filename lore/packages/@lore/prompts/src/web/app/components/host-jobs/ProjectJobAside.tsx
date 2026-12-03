@@ -126,6 +126,12 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
         <TooltipContent>{times}</TooltipContent>
       </Tooltip>,
     ),
+    // When its log last moved (#Q4718), while it runs: a job silent for
+    // long is stuck, whatever its steps say.
+    ...row(
+      tr("jobs.field.lastOutput"),
+      job.status === "running" ? time(job.lastEventAt) : undefined,
+    ),
     // What it read, and with which GitHub credential (#Q4365).
     ...row(
       tr("jobs.field.source"),
@@ -194,6 +200,7 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
     ...row(tr("jobs.field.queued"), time(job.queuedAt)),
     ...row(tr("jobs.field.started"), time(job.startedAt)),
     ...row(tr("jobs.field.ended"), time(job.endedAt)),
+    ...row(tr("jobs.field.lastOutput"), time(job.lastEventAt)),
     ...row(
       tr("jobs.field.exit"),
       job.exitCode === undefined || failed ? undefined : String(job.exitCode),

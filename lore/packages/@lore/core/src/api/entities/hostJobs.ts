@@ -68,6 +68,13 @@ export const hostJobs = $entity({
     busyAt: z.string().optional(),
     startedAt: z.string().optional(),
     endedAt: z.string().optional(),
+    /**
+     * When the last of its log reached Lore (#Q4718): the time of the
+     * stream's last line, either stream, to within
+     * `HostJobService.LAST_EVENT_EVERY_MS`. A running job whose last event is
+     * long past is silent, whatever its steps say.
+     */
+    lastEventAt: z.string().optional(),
     reason: z.string().max(2000).optional(),
     exitCode: z.integer().optional(),
     /**

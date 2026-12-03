@@ -94,6 +94,12 @@ export const hostInventoryJobsSchema = z.object({
    */
   gitRemotes: z.boolean().optional(),
   /**
+   * The machine pokes, then kills, an agent job silent for its idle window,
+   * and reads the window from the spec's `idleSeconds` (#Q4718): Lore sends
+   * the field only to a host that says so.
+   */
+  idleGuard: z.boolean().optional(),
+  /**
    * The machine's Bay runs as a normal user (`bay agent`), and its jobs run
    * as that same user, `user` (#Q4640): there is no jobs user to configure.
    */

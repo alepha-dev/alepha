@@ -140,6 +140,13 @@ export class PromptCommand {
         "A run's time in seconds, at least 60 and at most every agent job's ceiling; 0 returns to the default (4 hours, or 12 for work-epic and work-loose-quests).",
       )
       .optional(),
+    idleSeconds: z
+      .integer()
+      .min(0)
+      .describe(
+        "A run's idle window in seconds, at least 60: an agent silent that long is poked once, then killed as timed out when as long again (10 minutes at most) brings still nothing. 0 returns to the default (20 minutes).",
+      )
+      .optional(),
   };
 
   protected static readonly TRIGGER_FLAGS = {
@@ -376,6 +383,7 @@ export class PromptCommand {
             ...(flags.timeoutSeconds
               ? { timeoutSeconds: flags.timeoutSeconds }
               : {}),
+            ...(flags.idleSeconds ? { idleSeconds: flags.idleSeconds } : {}),
             ...(flags.concurrency ? { concurrency: flags.concurrency } : {}),
             ...(flags.settleSeconds === undefined
               ? {}
@@ -462,6 +470,9 @@ export class PromptCommand {
             ...(flags.timeoutSeconds === undefined
               ? {}
               : { timeoutSeconds: flags.timeoutSeconds || null }),
+            ...(flags.idleSeconds === undefined
+              ? {}
+              : { idleSeconds: flags.idleSeconds || null }),
           },
         });
         this.render.written(print, flags.output, it, `Updated ${it.name}`);

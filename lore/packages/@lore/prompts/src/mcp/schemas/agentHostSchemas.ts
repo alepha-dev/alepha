@@ -54,6 +54,14 @@ export const agentRunParamsSchema = projectParamsSchema.extend({
     .min(60)
     .optional()
     .describe("The job's time in seconds; absent, the default (4 h)."),
+  idle: z
+    .integer()
+    .min(60)
+    .max(43_200)
+    .optional()
+    .describe(
+      "The job's idle window in seconds: an agent silent that long is poked once, then stopped as timed out when as long again (10 min at most) brings still nothing. Absent, the run it continues', else 20 min.",
+    ),
   continue: z
     .uuid()
     .optional()

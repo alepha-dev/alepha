@@ -114,7 +114,7 @@ export class PromptTools {
   });
 
   prompt_create = $tool({
-    description: `Create a custom prompt: a name, its words, its args and its source. prompt_update sets its trigger and pins; timeout_seconds sets a run's time. Needs prompt:manage. ${PromptTools.WHAT}`,
+    description: `Create a custom prompt: a name, its words, its args and its source. prompt_update sets its trigger and pins; timeout_seconds sets a run's time, idle_seconds how long its agent may stay silent. Needs prompt:manage. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptCreateParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) => {
@@ -132,6 +132,7 @@ export class PromptTools {
           ...(params.timeout_seconds
             ? { timeoutSeconds: params.timeout_seconds }
             : {}),
+          ...(params.idle_seconds ? { idleSeconds: params.idle_seconds } : {}),
           ...(params.concurrency ? { concurrency: params.concurrency } : {}),
           ...(params.settle_seconds === undefined
             ? {}
@@ -142,7 +143,7 @@ export class PromptTools {
   });
 
   prompt_update = $tool({
-    description: `Change a prompt in one call: a custom one's words, title, description and args; on any prompt, built-in included, its source and ref, where it runs (host, agent account, model), its trigger (on, check, a stored value per arg with set, its two ceilings, its settle window), whether it is enabled, the pages it is pinned to, and a run's time (timeout_seconds). Only the fields given change. The events of a trigger are event_catalog's. Needs prompt:manage. ${PromptTools.WHAT}`,
+    description: `Change a prompt in one call: a custom one's words, title, description and args; on any prompt, built-in included, its source and ref, where it runs (host, agent account, model), its trigger (on, check, a stored value per arg with set, its two ceilings, its settle window), whether it is enabled, the pages it is pinned to, and a run's time (timeout_seconds) and idle window (idle_seconds). Only the fields given change. The events of a trigger are event_catalog's. Needs prompt:manage. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptUpdateParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) => {
@@ -175,6 +176,9 @@ export class PromptTools {
         ...(params.timeout_seconds === undefined
           ? {}
           : { timeoutSeconds: params.timeout_seconds || null }),
+        ...(params.idle_seconds === undefined
+          ? {}
+          : { idleSeconds: params.idle_seconds || null }),
       };
       return this.controller.updatePrompt({
         params: { projectId: await this.project(params), name: params.name },

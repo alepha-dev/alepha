@@ -205,6 +205,9 @@ export class PromptService {
       ...(typeof body.timeoutSeconds === "number"
         ? { timeoutSeconds: body.timeoutSeconds }
         : {}),
+      ...(typeof body.idleSeconds === "number"
+        ? { idleSeconds: body.idleSeconds }
+        : {}),
       ...(body.concurrency ? { concurrency: body.concurrency } : {}),
       ...(typeof body.settleSeconds === "number"
         ? { settleSeconds: body.settleSeconds }
@@ -252,6 +255,9 @@ export class PromptService {
       ...(body.timeoutSeconds === undefined
         ? {}
         : { timeoutSeconds: body.timeoutSeconds ?? null }),
+      ...(body.idleSeconds === undefined
+        ? {}
+        : { idleSeconds: body.idleSeconds ?? null }),
       // Its trigger (#Q4277), checked against its args. Resolved here: the
       // triggers read this service.
       ...this.alepha
@@ -327,6 +333,7 @@ export class PromptService {
       source: from.source,
       ...(from.ref ? { ref: from.ref } : {}),
       timeoutSeconds: from.timeoutSeconds,
+      ...(from.idleSeconds ? { idleSeconds: from.idleSeconds } : {}),
       concurrency: from.concurrency,
     });
   }
@@ -655,6 +662,8 @@ export class PromptService {
         row?.timeoutSeconds ??
         builtin?.timeoutSeconds ??
         AGENT_JOB_TIMEOUT_SECONDS,
+      // Absent, Bay's default window (#Q4718).
+      ...(row?.idleSeconds ? { idleSeconds: row.idleSeconds } : {}),
       ...(row?.createdBy ? { createdBy: row.createdBy } : {}),
       ...(row?.updatedAt ? { updatedAt: row.updatedAt } : {}),
       on: row ? this.alepha.inject(PromptTriggers).onOf(row) : "manual",

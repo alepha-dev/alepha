@@ -295,6 +295,11 @@ export class HostJobService {
           {
             kind: "job-run",
             payload: { app: "", environment: "", jobId: next.id },
+            // Timed by the sweep against the job's own time (#Q4718), not
+            // Bay's twelve-hour ceiling: a job Bay failed to end is failed
+            // at its timeout plus the margin, not hours later.
+            timeoutSeconds:
+              next.input.timeoutSeconds + HostJobService.RUN_MARGIN_SECONDS,
           },
           next.startedBy,
         );
@@ -325,6 +330,22 @@ export class HostJobService {
   public static readonly BUSY_WAIT_MS = 15 * 60_000;
 
   /**
+   * What a `job-run` command gets beyond its job's own time before the
+   * sweep fails it (#Q4718): Bay's deadline covers the clone and the run,
+   * and its kill, its wait for the output and its last log drain take
+   * seconds; the rest is slack for a host that reconnects late with the
+   * ack.
+   */
+  public static readonly RUN_MARGIN_SECONDS = 600;
+
+  /**
+   * How often a running job's `lastEventAt` is written (#Q4718): a log
+   * frame arrives every half second while the agent talks, and the field
+   * only has to tell a silent job from a busy one.
+   */
+  public static readonly LAST_EVENT_EVERY_MS = 15_000;
+
+  /**
    * The spec the machine pulls for a job-run, Bay's `jobSpec`, built when
    * it is pulled: the job key is minted now and exists nowhere else, and
    * the MCP URL is on the origin the machine asked on, which is the Lore it
@@ -350,6 +371,7 @@ export class HostJobService {
       ? await this.port.mintKey(this.summary(job), input.key)
       : undefined;
     const source = await this.sourceSpec(job);
+    const flags = await this.hostFlags(job);
     // The job's GitHub token (#Q4365), minted now like the key, never
     // stored: only for a job with code, of a connected project, on a host
     // whose Bay runs job tokens (an older one refuses the field).
@@ -374,10 +396,15 @@ export class HostJobService {
       mcpUrl: `${origin}/mcp`,
       prompt: input.prompt ?? "",
       timeoutSeconds: input.timeoutSeconds,
+      // Only to a Bay that guards a silent job (#Q4718): an older one
+      // refuses the field. Absent, Bay's own default window.
+      ...(input.idleSeconds && flags.idleGuard
+        ? { idleSeconds: input.idleSeconds }
+        : {}),
       ...(github ? { github } : {}),
       // Only to a Bay that claims by it (#Q4586): an older one refuses the
       // field, and sorts the job by its source.
-      ...((await this.lanesNamed(job)) ? { lane: this.lane(job) } : {}),
+      ...(flags.lanes ? { lane: this.lane(job) } : {}),
     };
   }
 
@@ -468,15 +495,22 @@ export class HostJobService {
   })();
 
   /**
-   * Whether the job's host claims a job in the lane its spec names.
+   * What the job's host reads in a spec beyond the first one: whether it
+   * claims a job in the lane its spec names (#Q4586), and whether it takes
+   * an idle window (#Q4718).
    */
-  protected async lanesNamed(job: HostJob): Promise<boolean> {
+  protected async hostFlags(
+    job: HostJob,
+  ): Promise<{ lanes: boolean; idleGuard: boolean }> {
     const [host] = await this.hosts.findMany({
       where: { id: { eq: job.hostId } },
-      columns: ["id", "jobsLanes"],
+      columns: ["id", "jobsLanes", "jobsIdleGuard"],
       limit: 1,
     });
-    return host?.jobsLanes === true;
+    return {
+      lanes: host?.jobsLanes === true,
+      idleGuard: host?.jobsIdleGuard === true,
+    };
   }
 
   /**
@@ -788,8 +822,17 @@ export class HostJobService {
       return;
     }
     await this.keepFrame(job.id, frame);
-    if (frame.truncated) {
-      await this.jobs.updateById(job.id, { logTruncated: true });
+    // When the stream last spoke (#Q4718), written at most every
+    // LAST_EVENT_EVERY_MS: the job page and job_get tell a silent job by it.
+    const now = this.dateTime.nowMillis();
+    const stale =
+      !job.lastEventAt ||
+      now - Date.parse(job.lastEventAt) >= HostJobService.LAST_EVENT_EVERY_MS;
+    if (frame.truncated || stale) {
+      await this.jobs.updateById(job.id, {
+        ...(frame.truncated ? { logTruncated: true } : {}),
+        ...(stale ? { lastEventAt: new Date(now).toISOString() } : {}),
+      });
     }
   }
 

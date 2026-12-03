@@ -112,6 +112,9 @@ export class AgentRunService {
       ...(source ? { source } : { defaultSource: "read" as const }),
       lane: "read",
       ...(body.timeout ? { timeoutSeconds: body.timeout } : {}),
+      ...((body.idle ?? previous?.input.idleSeconds)
+        ? { idleSeconds: body.idle ?? previous?.input.idleSeconds }
+        : {}),
       startedBy: user.id,
       subjectType: AgentRunService.SUBJECT,
       subjectId: "text",

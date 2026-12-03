@@ -71,6 +71,26 @@ describe("agent runs", () => {
     expect(row.input.session?.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("gives the job the idle window it names, and a continued run the one it continues (#Q4718)", async ({
+    expect,
+  }) => {
+    const plain = await job((await run({ text: "Audit." })).jobId);
+    expect(plain.input.idleSeconds).toBeUndefined();
+    await w.repos.jobs.updateById(plain.id, { status: "succeeded" });
+
+    const first = await job(
+      (await run({ text: "Run the long build.", idle: 3600 })).jobId,
+    );
+    expect(first.input.idleSeconds).toBe(3600);
+    await sessionStarted(first.id);
+    await w.repos.jobs.updateById(first.id, { status: "timed_out" });
+    const next = await job(
+      (await run({ text: "Go on.", continue: first.id })).jobId,
+    );
+    expect(next.input.idleSeconds).toBe(3600);
+    await expect(run({ text: "Quick.", idle: 30 })).rejects.toThrow();
+  });
+
   it("reads the repository at the ref it names, never writing", async ({
     expect,
   }) => {

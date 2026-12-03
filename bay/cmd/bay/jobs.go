@@ -431,6 +431,11 @@ type processRunner struct {
 	pathDirs func(home string) []string
 	// killGrace is how long a killed job gets between SIGTERM and SIGKILL.
 	killGrace time.Duration
+	// waitDelay is how long Bay keeps reading a process's output once the
+	// process itself exited (#Q4718): a descendant that left the process
+	// group still holds the pipes, and without this bound Wait never
+	// returns, nor the job with it.
+	waitDelay time.Duration
 	// settingsFiles is where the agent CLI's settings live, for a user's
 	// home: read for a credential that would win over the job's agent
 	// account (#Q4639).
@@ -441,7 +446,7 @@ type processRunner struct {
 
 func newProcessRunner(root string) *processRunner {
 	r := &processRunner{root: root, selfUID: os.Getuid(), switchUser: os.Getuid() == 0,
-		killGrace: 10 * time.Second, settingsFiles: claudeSettingsFiles, copilotHome: copilotHomeOf}
+		killGrace: 10 * time.Second, waitDelay: 10 * time.Second, settingsFiles: claudeSettingsFiles, copilotHome: copilotHomeOf}
 	r.pathDirs = r.configuredPath
 	if version == "dev" && !r.switchUser {
 		// A Bay built from source, run as a user (Lore's e2e suite): its
@@ -563,12 +568,22 @@ func (r *processRunner) jobEnv(u *user.User, extra ...string) []string {
 	return append(env, extra...)
 }
 
-// command prepares a process as the jobs user, in its own process group so a
-// kill reaches everything it started.
+/*
+command prepares a process as the jobs user, in its own process group so a
+kill reaches everything it started.
+
+Everything but the descendants that left the group (#Q4718): a `setsid`, a
+daemon, a detached background task keeps running after the kill, and keeps
+the job's stdout and stderr open. Those are Go writers, not files, so Wait
+waits for their copy to reach EOF, which never comes while such a process
+lives: the job then outlived its own deadline by hours. WaitDelay bounds
+that wait once the process itself has exited, killed or not.
+*/
 func (r *processRunner) command(ctx context.Context, u *user.User, dir, bin string, args []string, env []string) (*exec.Cmd, error) {
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	cmd.Env = env
+	cmd.WaitDelay = r.waitDelay
 	attr, err := jobSysProcAttr(u, r.switchUser)
 	if err != nil {
 		return nil, err
@@ -799,8 +814,23 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		}
 		log.Step(adapter.Name + " " + version)
 	}
+	// The idle guard (#Q4718): an agent job that writes nothing for its idle
+	// window is poked once, then killed. Bay's own lines do not count, only
+	// the agent's streams. Not a JSON run's, which prints its one result at
+	// its end and nothing before: its silence says nothing.
+	waitCtx := ctx
+	var guard *idleGuard
+	if spec.Kind == jobKindAgent && spec.Output != "json" {
+		guard = newIdleGuard(spec.idleSeconds(), log, input.send)
+		cmd.Stdout = guard.watch(cmd.Stdout)
+		cmd.Stderr = guard.watch(cmd.Stderr)
+		var stopGuard context.CancelCauseFunc
+		waitCtx, stopGuard = context.WithCancelCause(ctx)
+		defer stopGuard(nil)
+		go guard.run(waitCtx, stopGuard)
+	}
 	log.Step("agent " + adapter.Name + " started")
-	code, err := r.wait(ctx, cmd, func() {
+	code, err := r.wait(waitCtx, cmd, func() {
 		switch {
 		case acp != nil:
 			acp.start(stdin)
@@ -808,6 +838,12 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 			input.open(stdin, run.Prompt)
 		}
 	})
+	if guard != nil {
+		var idle idleError
+		if errors.As(context.Cause(waitCtx), &idle) {
+			err = idle
+		}
+	}
 	if merger != nil {
 		merger.end()
 	}
@@ -1188,7 +1224,7 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 	}
 	// Sources says this bay prepares a job's source (#Q4245): Lore sends a
 	// read or write job to no bay that does not say so.
-	out := &connector.InventoryJobs{User: who, AsSelf: !j.runner.switchUser, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true, GitRemotes: true,
+	out := &connector.InventoryJobs{User: who, AsSelf: !j.runner.switchUser, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true, GitRemotes: true, IdleGuard: true,
 		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit()}
 	// What the jobs user has, read again when older than ten minutes: a
 	// version command per tool is cheap, but not on every inventory.
@@ -1300,6 +1336,9 @@ func (a *actions) jobRun(ctx context.Context, cmd connector.Command) (status, st
 		status, reason = connector.AckCancelled, "cancelled by a job-cancel; the process group was killed"
 	case errors.Is(cause, context.DeadlineExceeded):
 		status, reason = connector.AckTimedOut, fmt.Sprintf("the job ran past its %d s timeout; the process group was killed", spec.TimeoutSeconds)
+	case errors.As(runErr, new(idleError)):
+		// Silent past its idle window and its poke (#Q4718): timed out too.
+		status, reason = connector.AckTimedOut, runErr.Error()
 	case runErr != nil:
 		status, reason = "failed", runErr.Error()
 		var busy busyError

@@ -431,6 +431,14 @@ export class AgentCommand {
         .min(60)
         .describe("The job's time in seconds; absent, the default (4 h)")
         .optional(),
+      idle: z
+        .integer()
+        .min(60)
+        .max(43_200)
+        .describe(
+          "The job's idle window in seconds: an agent silent that long is poked once, then stopped; absent, 20 min",
+        )
+        .optional(),
       continue: z
         .text({
           description:
@@ -459,6 +467,7 @@ export class AgentCommand {
             ...(flags.model ? { model: flags.model } : {}),
             ...(flags.ref ? { ref: flags.ref } : {}),
             ...(flags.timeout ? { timeout: flags.timeout } : {}),
+            ...(flags.idle ? { idle: flags.idle } : {}),
             ...(flags.continue ? { continue: flags.continue } : {}),
           },
         });

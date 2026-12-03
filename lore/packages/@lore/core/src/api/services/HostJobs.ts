@@ -101,6 +101,11 @@ export interface HostJobInput {
   session?: { id: string; resume?: boolean };
   timeoutSeconds: number;
   /**
+   * Its idle window (#Q4718): how long the agent may write nothing before
+   * Bay pokes it, then kills it. Absent, Bay's default.
+   */
+  idleSeconds?: number;
+  /**
    * What the job's key is pinned to, minted at pull time. Absent for a job
    * that holds no key (a check).
    */

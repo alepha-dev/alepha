@@ -4,6 +4,7 @@ import {
   HostCommandService,
   CoreBuckets,
   HostJobService,
+  HostJobController,
 } from "@lore/core/api";
 import {
   jobKeys,
@@ -854,6 +855,90 @@ describe("HostJobService", () => {
         "agent",
       ),
     ).toBe(false);
+  });
+
+  it("times a job-run by its job's own timeout plus a margin, and fails it timed_out past that, not at Bay's twelve-hour ceiling (#Q4718)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    expect(command.timeoutSeconds).toBe(
+      input.timeoutSeconds + HostJobService.RUN_MARGIN_SECONDS,
+    );
+    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    const running = await commandOf(w, job.id);
+    const from = Date.parse(running.runningAt!);
+    // Within its time plus the margin: still Bay's to end.
+    expect(await w.commands.sweep(from + 1499 * 1000)).toBe(0);
+    expect(
+      (await w.repos.jobs.getOne({ where: { id: { eq: job.id } } })).status,
+    ).toBe("running");
+    // Past it: timed out, with the time it was given.
+    expect(await w.commands.sweep(from + 1501 * 1000)).toBe(1);
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.status).toBe("timed_out");
+    expect(ended.reason).toBe("Timed out after 1500 seconds");
+  });
+
+  it("sends a job's idle window only to a Bay that guards a silent job (#Q4718)", async ({
+    expect,
+  }) => {
+    const job = await w.service.start({
+      projectId: w.projectId,
+      hostId: w.host.id,
+      kind: "agent",
+      input: { ...input, idleSeconds: 1800 },
+    });
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(await w.service.spec(row, "https://lore.test")).not.toHaveProperty(
+      "idleSeconds",
+    );
+    await w.repos.hosts.updateById(w.host.id, { jobsIdleGuard: true });
+    expect(await w.service.spec(row, "https://lore.test")).toMatchObject({
+      idleSeconds: 1800,
+    });
+    // A job with none leaves Bay its default.
+    const plain = await start(w);
+    const plainRow = await w.repos.jobs.getOne({
+      where: { id: { eq: plain.id } },
+    });
+    expect(
+      await w.service.spec(plainRow, "https://lore.test"),
+    ).not.toHaveProperty("idleSeconds");
+  });
+
+  it("stamps when a running job's log last moved, at most every few seconds (#Q4718)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const frame = (offset: number, data: string) => ({
+      type: "log" as const,
+      id: command.id,
+      stream: "stderr" as const,
+      offset,
+      data,
+    });
+    const lastEventAt = async () =>
+      (await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }))
+        .lastEventAt;
+    expect(await lastEventAt()).toBeUndefined();
+    await w.service.appendLog(w.host, frame(0, "one\n"));
+    const first = await lastEventAt();
+    expect(first).toBeDefined();
+    // A frame right after it writes nothing: the stamp is not that fine.
+    const old = "2026-01-01T00:00:00.000Z";
+    await w.repos.jobs.updateById(job.id, { lastEventAt: old });
+    await w.service.appendLog(w.host, frame(4, "two\n"));
+    const second = await lastEventAt();
+    expect(second).not.toBe(old);
+    await w.service.appendLog(w.host, frame(8, "three\n"));
+    expect(await lastEventAt()).toBe(second);
+    // job_get and job_list read it.
+    const [listed] = await w.alepha
+      .inject(HostJobController)
+      .present([await w.repos.jobs.getOne({ where: { id: { eq: job.id } } })]);
+    expect(listed!.lastEventAt).toBe(second);
   });
 
   it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {

@@ -453,6 +453,7 @@ export class HostJobController {
       queuedAt: row.queuedAt,
       startedAt: row.startedAt ?? undefined,
       endedAt: row.endedAt ?? undefined,
+      lastEventAt: row.lastEventAt ?? undefined,
       reason: row.reason ?? undefined,
       exitCode: row.exitCode ?? undefined,
       commit: row.commit ?? undefined,

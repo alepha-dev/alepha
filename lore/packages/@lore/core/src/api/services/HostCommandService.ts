@@ -157,8 +157,9 @@ export class HostCommandService {
       // gives the new Bay 60 s to say it is ready.
       upgrade: 300,
       // A job's own deadline is in its spec and enforced by the machine, up
-      // to Bay's ceiling of twelve hours; this is that ceiling plus the clone
-      // and a margin, so the sweep never fails a job Bay is still timing.
+      // to Bay's ceiling of twelve hours. The dispatcher times each job-run
+      // by that job's own time plus a margin (#Q4718); this, the ceiling plus
+      // the clone and a margin, is only for a command enqueued without one.
       "job-run": 12 * 3600 + 600,
       // A kill of a process group.
       "job-cancel": 60,
@@ -317,7 +318,15 @@ export class HostCommandService {
    */
   async enqueue(
     host: Host,
-    input: { kind: HostCommandKind; payload: HostCommandPayload },
+    input: {
+      kind: HostCommandKind;
+      payload: HostCommandPayload;
+      /**
+       * How long the sweep lets it run (#Q4718), when the command knows
+       * better than its kind: a `job-run` is timed by its job.
+       */
+      timeoutSeconds?: number;
+    },
     requestedBy?: string,
   ): Promise<HostCommand> {
     this.assertAccepts(host, input.kind, input.payload);
@@ -327,7 +336,9 @@ export class HostCommandService {
       kind: input.kind,
       payload: input.payload,
       requestedBy,
-      timeoutSeconds: HostCommandService.RUN_TIMEOUT_SECONDS[input.kind],
+      timeoutSeconds:
+        input.timeoutSeconds ??
+        HostCommandService.RUN_TIMEOUT_SECONDS[input.kind],
     });
     return this.dispatch(host, created);
   }
@@ -564,6 +575,11 @@ export class HostCommandService {
         command: await this.commands.getOne({
           where: { id: { eq: command.id } },
         }),
+        // A job the host never ended past its time timed out (#Q4718),
+        // whatever became of the host's ack.
+        ...(command.kind === "job-run" && command.status === "running"
+          ? { jobOutcome: "timed_out" as const }
+          : {}),
       });
       if (!reached) {
         failed += 1;
