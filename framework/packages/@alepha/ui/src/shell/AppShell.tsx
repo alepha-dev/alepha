@@ -9,6 +9,7 @@ import { useSidebarState } from "alepha/react/ui";
 import type { ReactNode } from "react";
 import { Fragment, useState } from "react";
 
+import { AccountPasswordGuard } from "../account/AccountPasswordGuard.tsx";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -407,6 +408,10 @@ export const AppShell = (props: AppShellProps) => {
               {...(typeof errorToaster === "object" ? errorToaster : {})}
             />
           )}
+          {/* A temporary password an admin set is replaced before the app
+            is used. Mounted nowhere before, so the mark was stored and never
+            enforced. An embedded shell leaves it to the layout around it. */}
+          <AccountPasswordGuard />
         </TooltipProvider>
       </DialogProvider>
     </DirectionProvider>
