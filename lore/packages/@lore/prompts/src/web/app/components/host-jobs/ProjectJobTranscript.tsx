@@ -24,6 +24,11 @@ export interface ProjectJobTranscriptProps {
    * Whether the job still runs: the transcript follows it.
    */
   live: boolean;
+  /**
+   * What opens the pane, above the failure and the reply: the job page's
+   * facts header once the job is done (#Q4731).
+   */
+  header?: React.ReactNode;
 }
 
 /**
@@ -108,6 +113,7 @@ const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
         className="mx-auto flex w-full max-w-3xl flex-col gap-6"
         data-testid="job-transcript-column"
       >
+        {props.header}
         {failed && (
           <Alert variant="destructive" data-testid="job-failure">
             <div className="flex flex-col gap-1 text-sm">

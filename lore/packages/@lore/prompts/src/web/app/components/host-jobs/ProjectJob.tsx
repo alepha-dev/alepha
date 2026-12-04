@@ -32,6 +32,7 @@ import { useState } from "react";
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { usePromptActions } from "../run/usePromptActions.ts";
 import ProjectJobAside from "./ProjectJobAside.tsx";
+import ProjectJobHeader from "./ProjectJobHeader.tsx";
 import ProjectJobPokeDialog from "./ProjectJobPokeDialog.tsx";
 import ProjectJobTranscript from "./ProjectJobTranscript.tsx";
 import { useJobReader } from "./useJobReader.ts";
@@ -138,6 +139,15 @@ const ProjectJob = (props: ProjectJobProps) => {
     },
     [jobId],
   );
+
+  // What Bay sent with the job's end (#Q4293), else what the log says: an
+  // older Bay sends none.
+  const totals = row
+    ? (ProjectJob.totalsOf(row) ?? transcript.totals)
+    : undefined;
+  const sessionModel = transcript.entries
+    .map((entry) => (entry.kind === "session" ? entry.model : undefined))
+    .find(Boolean);
 
   const tabs: DetailTab[] = [
     {
@@ -308,14 +318,11 @@ const ProjectJob = (props: ProjectJobProps) => {
               projectSlug={slug}
               {...(land ? { land } : {})}
               promptTitle={prompt?.title}
-              // What Bay sent with the job's end (#Q4293), else what the
-              // log says: an older Bay sends none.
-              totals={ProjectJob.totalsOf(row) ?? transcript.totals}
-              sessionModel={transcript.entries
-                .map((entry) =>
-                  entry.kind === "session" ? entry.model : undefined,
-                )
-                .find(Boolean)}
+              {...(totals ? { totals } : {})}
+              {...(sessionModel ? { sessionModel } : {})}
+              // The facts leave the aside only where the header shows them:
+              // a done job's Transcript tab (#Q4731).
+              done={!inFlight && tab === "transcript"}
             />
           )
         }
@@ -331,6 +338,19 @@ const ProjectJob = (props: ProjectJobProps) => {
             job={row}
             transcript={transcript}
             live={live && inFlight}
+            // A done job's key facts head its transcript (#Q4731); while it
+            // runs, the aside shows them with its progress.
+            {...(inFlight
+              ? {}
+              : {
+                  header: (
+                    <ProjectJobHeader
+                      job={row}
+                      {...(totals ? { totals } : {})}
+                      {...(sessionModel ? { sessionModel } : {})}
+                    />
+                  ),
+                })}
           />
         )}
         {row && tab === "prompt" && (

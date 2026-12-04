@@ -357,9 +357,27 @@ describe("ProjectJob", () => {
           it.querySelector("dd")?.textContent,
         ]),
       );
-    await waitFor(() => expect(rows().Agent).toBe("claude · claude-opus-5-5"));
-    expect(rows().Source).toBe("Read only · The host's gh login");
-    expect(rows().Code).toBe("main · lore/job-1 · abcdef123456");
+    // Done, its key facts head the transcript (#Q4731), not the aside.
+    const header = await screen.findByTestId("job-header");
+    const facts = () =>
+      Object.fromEntries(
+        [...header.querySelectorAll("dl > div")].map((it) => [
+          it.querySelector("dt")?.textContent,
+          it.querySelector("dd")?.textContent,
+        ]),
+      );
+    await waitFor(() => expect(facts().Agent).toBe("claude · claude-opus-5-5"));
+    expect(facts().Source).toBe("Read only · The host's gh login");
+    expect(facts().Code).toBe("main · lore/job-1 · abcdef123456");
+    expect(facts().Host).toBe("desktop");
+    expect(facts().Cause).toBeTruthy();
+    expect(header.textContent).toContain("4 min 0 s");
+    for (const moved of ["Agent", "Source", "Code", "Host", "Cause"]) {
+      expect(rows()[moved], moved).toBeUndefined();
+    }
+    expect(screen.queryByTestId("job-aside")?.textContent).not.toContain(
+      "4 min 0 s",
+    );
     expect(rows().Started).toBeTruthy();
     for (const gone of [
       "Model",
@@ -841,6 +859,112 @@ describe("ProjectJob", () => {
     expect(
       screen.getByTestId("job-events-toggle").getAttribute("aria-expanded"),
     ).toBe("true");
+  });
+
+  it("heads a done job's transcript with its key facts, and leaves a running job's in the aside (#Q4731)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        startedAt: "2026-11-23T10:01:00.000Z",
+        cause: { kind: "hand" },
+        startedByName: "alice",
+        commit: "abcdef1234567890",
+        inputTokens: 1200,
+        outputTokens: 300,
+        input: {
+          agent: "claude",
+          prompt: "Triage",
+          agentAccount: { name: "Work account" },
+          source: { mode: "write", ref: "main" },
+        } as never,
+      }),
+    ];
+    world.logs = { [RUNNING]: { stdout: "", stderr: "", live: true } };
+    await show(RUNNING);
+    const aside = (await screen.findByTestId("job-aside")).closest(
+      "div.flex.flex-col.gap-3",
+    ) as HTMLElement;
+    const rows = () =>
+      Object.fromEntries(
+        [...aside.querySelectorAll("dl > div")].map((it) => [
+          it.querySelector("dt")?.textContent,
+          it.querySelector("dd")?.textContent,
+        ]),
+      );
+    // Running: the aside as before, and no header.
+    await waitFor(() => expect(rows().Agent).toBe("claude"));
+    expect(rows()["Agent account"]).toBe("Work account");
+    expect(rows().Host).toBe("desktop");
+    expect(rows().Cause).toContain("alice");
+    expect(rows().Usage).toContain("1,200");
+    expect(
+      screen
+        .getByTestId("job-aside")
+        .querySelector("[data-testid=job-status]")
+        ?.getAttribute("data-status"),
+    ).toBe("running");
+    expect(screen.queryByTestId("job-header")).toBeNull();
+
+    // Succeeded: the facts head the transcript, above the reply, and leave
+    // the aside, which keeps when it ran and its Details.
+    cleanup();
+    await alepha?.stop();
+    world.jobs = [
+      {
+        ...(world.jobs[0] as HostJobResource),
+        id: DONE,
+        status: "succeeded",
+        exitCode: 0,
+        endedAt: "2026-11-23T10:02:12.000Z",
+        result: "Done.",
+      },
+    ];
+    world.logs = { [DONE]: { stdout: "", stderr: "", live: false } };
+    await show(DONE);
+    const header = await screen.findByTestId("job-header");
+    expect(
+      header
+        .querySelector("[data-testid=job-status]")
+        ?.getAttribute("data-status"),
+    ).toBe("succeeded");
+    expect(
+      screen.getByTestId("job-aside").querySelector("[data-testid=job-status]"),
+    ).toBeNull();
+    expect(header.textContent).toContain("1 min 12 s");
+    for (const text of ["alice", "desktop", "Work account", "1,200", "main"]) {
+      expect(header.textContent, text).toContain(text);
+    }
+    expect(
+      header.compareDocumentPosition(screen.getByTestId("job-reply")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const after = (
+      screen
+        .getByTestId("job-aside")
+        .closest("div.flex.flex-col.gap-3") as HTMLElement
+    ).textContent;
+    for (const text of ["alice", "Work account", "1,200", "1 min 12 s"]) {
+      expect(after, text).not.toContain(text);
+    }
+    expect(screen.getByTestId("job-when")).toBeTruthy();
+    expect(screen.getByTestId("job-details-toggle")).toBeTruthy();
+
+    // On the Prompt tab, which has no header, the aside keeps them.
+    fireEvent.click(screen.getByText("Prompt"));
+    await screen.findByTestId("job-prompt-text");
+    expect(screen.queryByTestId("job-header")).toBeNull();
+    await waitFor(() =>
+      expect(
+        (
+          screen
+            .getByTestId("job-aside")
+            .closest("div.flex.flex-col.gap-3") as HTMLElement
+        ).textContent,
+      ).toContain("Work account"),
+    );
+    fireEvent.click(screen.getByText("Transcript"));
+    await screen.findByTestId("job-header");
   });
 
   it("opens the transcript for a stale ?tab=log, from when the page had a Raw log tab (#Q4403)", async ({
