@@ -211,6 +211,8 @@ const JobSidePanel = () => {
       <div className="flex min-h-0 flex-1 flex-col">
         {row && (
           <ProjectJobTranscript
+            // One job's fold and follow: another job starts afresh (#Q4730).
+            key={row.id}
             job={row}
             transcript={transcript}
             live={live && inFlight}

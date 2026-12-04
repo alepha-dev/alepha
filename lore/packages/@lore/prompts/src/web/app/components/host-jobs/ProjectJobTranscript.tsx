@@ -1,4 +1,9 @@
-import { Alert } from "@alepha/ui";
+import {
+  Alert,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@alepha/ui";
 import { AiChatToolTrace } from "@alepha/ui/ai";
 import { MarkdownView } from "@alepha/ui/markdown";
 import type {
@@ -34,6 +39,10 @@ const TRIM = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
  * each run of tool calls drawn with the chat's own `AiChatToolTrace`. The
  * status, the failure and the reply are here, not only in the aside, which
  * a phone does not show.
+ *
+ * What the agent did is a fold (#Q4730): open and following while the job
+ * runs, closed once it is done, when the reply is what a reader came for.
+ * The agent's last text is that reply: it is not drawn a second time.
  */
 const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -57,6 +66,23 @@ const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
     });
     return out;
   }, [job.pokes, transcript.entries]);
+  // The agent's last text, when it is the final reply the section above
+  // already shows (#Q4730): compared trimmed, and by prefix when the stored
+  // reply was cut.
+  const echo = useMemo(() => {
+    const reply = job.result?.trim();
+    if (!reply) return -1;
+    const at = transcript.entries.findLastIndex((it) => it.kind === "text");
+    const last = transcript.entries[at];
+    if (!last || last.kind !== "text") return -1;
+    const text = last.text.trim();
+    const same = job.resultTruncated ? text.startsWith(reply) : text === reply;
+    return same ? at : -1;
+  }, [job.result, job.resultTruncated, transcript.entries]);
+  // Open while the job runs, folded once it is done, unless the member
+  // opened or closed it themselves.
+  const [opened, setOpened] = useState<boolean>();
+  const open = opened ?? props.live;
   const lastError = transcript.entries
     .flatMap((it) => (it.kind === "tools" ? it.tools : []))
     .findLast((it) => it.state === "failed");
@@ -128,97 +154,114 @@ const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
             </p>
           )}
         </section>
-        <section className="flex flex-col gap-4" data-testid="job-events">
-          <h2 className="text-muted-foreground mb-1 text-xs font-medium">
-            {tr("jobs.transcript.title")}
+        <Collapsible
+          open={open}
+          onOpenChange={setOpened}
+          render={<section />}
+          className="flex flex-col"
+          data-testid="job-events"
+        >
+          <h2 className="text-muted-foreground text-xs font-medium">
+            <CollapsibleTrigger
+              chevron
+              className="text-muted-foreground hover:text-foreground text-xs"
+              data-testid="job-events-toggle"
+            >
+              {tr("jobs.transcript.title")}
+            </CollapsibleTrigger>
           </h2>
-          {transcript.entries.map((entry, index) => {
-            if (entry.kind === "session") {
-              return (
-                <p
-                  key={index}
-                  className="text-muted-foreground font-mono text-xs"
-                >
-                  {[entry.model, entry.cwd].filter(Boolean).join(" · ")}
-                </p>
-              );
-            }
-            if (entry.kind === "message") {
-              // A member's poke (#Q4456), read by the agent at this point.
-              // A user line no poke sent is not a member's: left out.
-              const poke = senders.get(index);
-              if (!poke) return null;
-              return (
-                <div
-                  key={index}
-                  className="bg-muted flex max-w-[85%] flex-col gap-1 self-end rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere]"
-                  data-testid="job-poke-message"
-                >
-                  <span className="text-muted-foreground text-xs">
-                    {tr("jobs.poke.from", {
-                      args: [poke.byName ?? tr("jobs.poke.someone")],
-                    })}
-                  </span>
-                  <span className="whitespace-pre-wrap">{entry.text}</span>
-                </div>
-              );
-            }
-            if (entry.kind === "text") {
-              return (
-                // A long unbroken token wraps, and a wide table scrolls, rather
-                // than widening the column.
-                <div
-                  key={index}
-                  className="min-w-0 overflow-x-auto text-sm [overflow-wrap:anywhere]"
-                >
-                  <MarkdownView content={entry.text} className={TRIM} />
-                </div>
-              );
-            }
-            if (entry.kind === "tools") {
-              return (
-                // Folded on load (#Q4308): a transcript opened with every
-                // group expanded was a wall of steps. A running call still
-                // names itself, with its spinner, on the folded line.
-                <AiChatToolTrace
-                  key={index}
-                  tools={entry.tools.map((tool) => ({
-                    name: tool.name,
-                    state: tool.state,
-                    ...(tool.detail ? { detail: tool.detail } : {}),
-                    input: tool.input,
-                    ...(tool.result !== undefined
-                      ? { result: tool.result }
-                      : {}),
-                  }))}
-                />
-              );
-            }
-            if (entry.kind === "limit") {
-              return (
-                <p key={index} className="text-warning-text text-xs">
-                  {entry.text}
-                </p>
-              );
-            }
-            return <ProjectJobRawLine key={index} line={entry.line} />;
-          })}
-          {/* A running job past its log's cap goes on working (#Q4455): the
+          <CollapsiblePanel>
+            <div className="flex flex-col gap-4 pt-4">
+              {transcript.entries.map((entry, index) => {
+                if (entry.kind === "session") {
+                  return (
+                    <p
+                      key={index}
+                      className="text-muted-foreground font-mono text-xs"
+                    >
+                      {[entry.model, entry.cwd].filter(Boolean).join(" · ")}
+                    </p>
+                  );
+                }
+                if (entry.kind === "message") {
+                  // A member's poke (#Q4456), read by the agent at this point.
+                  // A user line no poke sent is not a member's: left out.
+                  const poke = senders.get(index);
+                  if (!poke) return null;
+                  return (
+                    <div
+                      key={index}
+                      className="bg-muted flex max-w-[85%] flex-col gap-1 self-end rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere]"
+                      data-testid="job-poke-message"
+                    >
+                      <span className="text-muted-foreground text-xs">
+                        {tr("jobs.poke.from", {
+                          args: [poke.byName ?? tr("jobs.poke.someone")],
+                        })}
+                      </span>
+                      <span className="whitespace-pre-wrap">{entry.text}</span>
+                    </div>
+                  );
+                }
+                if (entry.kind === "text") {
+                  if (index === echo) return null;
+                  return (
+                    // A long unbroken token wraps, and a wide table scrolls, rather
+                    // than widening the column.
+                    <div
+                      key={index}
+                      className="min-w-0 overflow-x-auto text-sm [overflow-wrap:anywhere]"
+                    >
+                      <MarkdownView content={entry.text} className={TRIM} />
+                    </div>
+                  );
+                }
+                if (entry.kind === "tools") {
+                  return (
+                    // Folded on load (#Q4308): a transcript opened with every
+                    // group expanded was a wall of steps. A running call still
+                    // names itself, with its spinner, on the folded line.
+                    <AiChatToolTrace
+                      key={index}
+                      tools={entry.tools.map((tool) => ({
+                        name: tool.name,
+                        state: tool.state,
+                        ...(tool.detail ? { detail: tool.detail } : {}),
+                        input: tool.input,
+                        ...(tool.result !== undefined
+                          ? { result: tool.result }
+                          : {}),
+                      }))}
+                    />
+                  );
+                }
+                if (entry.kind === "limit") {
+                  return (
+                    <p key={index} className="text-warning-text text-xs">
+                      {entry.text}
+                    </p>
+                  );
+                }
+                return <ProjectJobRawLine key={index} line={entry.line} />;
+              })}
+              {/* A running job past its log's cap goes on working (#Q4455): the
               page says so, rather than reading as a job that stopped. */}
-          {job.logTruncated && job.status === "running" && (
-            <Alert data-testid="job-log-full">
-              <span className="text-sm">
-                {tr("jobs.transcript.truncatedRunning")}
-              </span>
-            </Alert>
-          )}
-          {job.logTruncated && job.status !== "running" && (
-            <p className="text-muted-foreground text-xs">
-              {tr("jobs.transcript.truncated")}
-            </p>
-          )}
+              {job.logTruncated && job.status === "running" && (
+                <Alert data-testid="job-log-full">
+                  <span className="text-sm">
+                    {tr("jobs.transcript.truncatedRunning")}
+                  </span>
+                </Alert>
+              )}
+              {job.logTruncated && job.status !== "running" && (
+                <p className="text-muted-foreground text-xs">
+                  {tr("jobs.transcript.truncated")}
+                </p>
+              )}
+            </div>
+          </CollapsiblePanel>
           <div ref={end} />
-        </section>
+        </Collapsible>
       </div>
     </div>
   );
