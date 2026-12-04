@@ -19,8 +19,10 @@ import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
 import JobStatusBadge from "./JobStatusBadge.tsx";
+import { durationText } from "./jobText.ts";
 import JobUsualBar from "./JobUsualBar.tsx";
 import ProjectJobPullRequests from "./ProjectJobPullRequests.tsx";
+import { useJobFacts } from "./useJobFacts.ts";
 
 export interface ProjectJobAsideProps {
   job: HostJobResource;
@@ -38,6 +40,11 @@ export interface ProjectJobAsideProps {
    */
   sessionModel?: string;
   /**
+   * Whether the job is done: its key facts then head the transcript
+   * (`ProjectJobHeader`), and the aside leaves them out (#Q4731).
+   */
+  done?: boolean;
+  /**
    * The pull request whose Land the PR dialog opens with the page (#Q4696).
    */
   land?: number;
@@ -47,7 +54,8 @@ export interface ProjectJobAsideProps {
  * The job's identity (#Q4286): titled by its prompt and args as a person
  * says them, its status and duration, the prompt it ran, and its facts as
  * rows. Hidden below `md`, as on every detail page: the Transcript tab
- * carries the status, the failure and the reply on its own.
+ * carries the status, the failure and the reply on its own, and once the
+ * job is done its key facts too (#Q4731).
  */
 const ProjectJobAside = (props: ProjectJobAsideProps) => {
   const { tr, l } = useI18n<I18n, "en">();
@@ -61,24 +69,19 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
     return undefined;
   };
   const title = job.prompt ? (props.promptTitle ?? job.prompt) : job.kind;
-  const cause =
-    job.cause?.kind === "event"
-      ? tr("jobs.cause.event", { args: [job.cause.event ?? ""] })
-      : job.cause?.kind === "schedule"
-        ? tr("jobs.cause.schedule")
-        : job.startedByName
-          ? tr("jobs.cause.handBy", { args: [job.startedByName] })
-          : tr("jobs.cause.hand");
-  const seconds =
-    job.startedAt && job.endedAt
-      ? (Date.parse(job.endedAt) - Date.parse(job.startedAt)) / 1000
-      : undefined;
   const row = (
     label: string,
     value: React.ReactNode | undefined,
   ): DetailAsideRow[] =>
     value === undefined || value === "" ? [] : [{ label, value }];
-  const totals = props.totals;
+  const facts = useJobFacts(job, {
+    ...(props.totals ? { totals: props.totals } : {}),
+    ...(props.sessionModel ? { sessionModel: props.sessionModel } : {}),
+  });
+  const seconds = facts.seconds;
+  // Once the job is done, its key facts head its transcript (#Q4731): the
+  // aside keeps the rest, rather than saying them twice.
+  const done = props.done ?? false;
 
   const joined = (...parts: Array<string | undefined>) =>
     parts.filter((it) => it !== undefined && it !== "").join(" · ");
@@ -99,20 +102,7 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
   // where and with what it ran, when, on what code, what it opened and what
   // it spent. The rest waits under Details.
   const rows: DetailAsideRow[] = [
-    ...row(tr("jobs.col.cause"), cause),
-    ...row(tr("jobs.field.host"), job.hostSlug),
-    // The agent and the model that ran (#Q4304): the one the run named,
-    // else the one the agent CLI reported, as the server reads it once the
-    // job ended or the page reads it from the transcript meanwhile.
-    ...row(
-      tr("jobs.field.agent"),
-      joined(
-        job.input.agent,
-        job.input.model ?? job.model ?? props.sessionModel,
-      ),
-    ),
-    // The agent account it signed in with (#Q4636).
-    ...row(tr("jobs.field.agentAccount"), job.input.agentAccount?.name),
+    ...(done ? [] : [...facts.cause, ...facts.ran]),
     ...row(
       tr(job.startedAt ? "jobs.field.started" : "jobs.field.queued"),
       <Tooltip>
@@ -132,32 +122,7 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
       tr("jobs.field.lastOutput"),
       job.status === "running" ? time(job.lastEventAt) : undefined,
     ),
-    // What it read, and with which GitHub credential (#Q4365).
-    ...row(
-      tr("jobs.field.source"),
-      joined(
-        job.input.source
-          ? {
-              none: tr("jobs.source.none"),
-              read: tr("jobs.source.read"),
-              write: tr("jobs.source.write"),
-            }[job.input.source.mode]
-          : undefined,
-        job.input.credential === "app"
-          ? tr("jobs.github.app")
-          : job.input.credential === "host"
-            ? tr("jobs.github.host")
-            : undefined,
-      ),
-    ),
-    ...row(
-      tr("jobs.field.code"),
-      joined(
-        job.input.source?.ref,
-        job.input.source?.branch,
-        job.commit?.slice(0, 12),
-      ),
-    ),
+    ...(done ? [] : facts.code),
     // Its pull requests and where they stand (#Q4369).
     ...row(
       tr("jobs.field.pullRequest"),
@@ -171,28 +136,7 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
     ),
     // An exit code says something only when it is not 0.
     ...row(tr("jobs.field.exit"), failed ? String(job.exitCode) : undefined),
-    // Tokens first (#Q4502): what a run spent, whatever the host pays.
-    ...row(
-      tr("jobs.field.usage"),
-      joined(
-        totals?.inputTokens === undefined && totals?.outputTokens === undefined
-          ? undefined
-          : tr("jobs.usage.tokens", {
-              args: [
-                (totals?.inputTokens ?? 0).toLocaleString(),
-                (totals?.outputTokens ?? 0).toLocaleString(),
-              ],
-            }),
-        totals?.turns === undefined
-          ? undefined
-          : tr("jobs.usage.turns", { args: [String(totals.turns)] }),
-        totals?.costUsd === undefined
-          ? undefined
-          : tr("jobs.usage.cost", {
-              args: ["$" + totals.costUsd.toFixed(2)],
-            }),
-      ),
-    ),
+    ...(done ? [] : facts.usage),
   ];
   // Rarely read: kept, folded under Details at the foot of the aside.
   const details: DetailAsideRow[] = [
@@ -240,14 +184,16 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
                 );
               })}
             </h1>
-            <span className="flex items-center gap-2 text-sm">
-              <JobStatusBadge status={job.status} />
-              {seconds !== undefined && (
-                <span className="text-muted-foreground tabular-nums">
-                  {durationText(seconds)}
-                </span>
-              )}
-            </span>
+            {!done && (
+              <span className="flex items-center gap-2 text-sm">
+                <JobStatusBadge status={job.status} />
+                {seconds !== undefined && (
+                  <span className="text-muted-foreground tabular-nums">
+                    {durationText(seconds)}
+                  </span>
+                )}
+              </span>
+            )}
             {/* Its steps (#Q4434): quest k of N, live while it runs (the page
               reads the job every 3 s), its final count once it ended. */}
             {job.steps && (
@@ -304,17 +250,6 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
       </Collapsible>
     </div>
   );
-};
-
-/**
- * `1 min 12 s`, `45 s`, `2 h 3 min`.
- */
-const durationText = (seconds: number): string => {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s} s`;
-  const minutes = Math.floor(s / 60);
-  if (minutes < 60) return `${minutes} min ${s % 60} s`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 
 export default ProjectJobAside;
