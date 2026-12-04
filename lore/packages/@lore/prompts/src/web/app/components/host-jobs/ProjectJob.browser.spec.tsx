@@ -133,6 +133,17 @@ describe("ProjectJob", () => {
     await screen.findByTestId("project-job");
   };
 
+  // What the agent did is folded once the job is done (#Q4730).
+  const unfold = async () => {
+    const toggle = await screen.findByTestId("job-events-toggle");
+    if (toggle.getAttribute("aria-expanded") !== "true")
+      fireEvent.click(toggle);
+    await waitFor(() => {
+      if (toggle.getAttribute("aria-expanded") !== "true")
+        throw new Error("the transcript did not unfold");
+    });
+  };
+
   it("reads a finished run as a transcript: the reply first, then what the agent said and did, and no rail", async ({
     expect,
   }) => {
@@ -205,6 +216,7 @@ describe("ProjectJob", () => {
       null,
     );
     const events = screen.getByTestId("job-events");
+    await unfold();
     await waitFor(() => expect(events.textContent).toContain("All green."));
     // The tool group starts folded (#Q4308), and opens on its line.
     const trace = screen.getByTestId("ai-chat-tool-trace");
@@ -444,6 +456,7 @@ describe("ProjectJob", () => {
       [RUNNING]: { stdout: `${blob}\n`, stderr: "", live: false },
     };
     await show(RUNNING);
+    await unfold();
     const raw = await screen.findByTestId("job-raw-line");
     expect(raw.textContent).toHaveLength(501);
     fireEvent.click(
@@ -471,6 +484,7 @@ describe("ProjectJob", () => {
     };
     await show(RUNNING);
     const events = await screen.findByTestId("job-events");
+    await unfold();
     await waitFor(() => expect(events.textContent).toContain("All green."));
     expect(screen.queryByTestId("job-raw-line")).toBeNull();
     expect(events.textContent).not.toContain("odd_event");
@@ -583,6 +597,7 @@ describe("ProjectJob", () => {
     world.jobs = [job({ id: DONE, status: "succeeded", logTruncated: true })];
     world.logs = { [DONE]: { stdout: "cloning\n", stderr: "", live: false } };
     await show(DONE);
+    await unfold();
     await screen.findByText(/The log was cut/);
     expect(screen.queryByTestId("job-log-full")).toBeNull();
   });
@@ -725,6 +740,107 @@ describe("ProjectJob", () => {
       ["Download log", "Copy prompt"],
     );
     expect(screen.queryByTestId("job-cancel")).toBeNull();
+  });
+
+  it("shows a finished job's reply once, what the agent did folded under it, and keeps a failure above the reply (#Q4730)", async ({
+    expect,
+  }) => {
+    const said = (text: string) =>
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "text", text }] },
+      });
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "succeeded",
+        exitCode: 0,
+        result: "Shipped the fix.",
+        input: { agent: "claude", prompt: "Triage" } as never,
+      }),
+    ];
+    world.logs = {
+      [DONE]: {
+        stdout: [
+          JSON.stringify({ type: "system", subtype: "init", model: "m-1" }),
+          said("Reading the code."),
+          said("  Shipped the fix.\n"),
+        ].join("\n"),
+        stderr: "",
+        live: false,
+      },
+    };
+    await show(DONE);
+    await waitFor(() =>
+      expect(screen.getByTestId("job-reply").textContent).toContain(
+        "Shipped the fix.",
+      ),
+    );
+    // Folded: the reply is the page's one reading of it.
+    const toggle = await screen.findByTestId("job-events-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getAllByText("Shipped the fix.")).toHaveLength(1);
+    expect(screen.queryByText("Reading the code.")).toBeNull();
+    // Unfolded, the steps show, and the last text, the reply, is not drawn
+    // again.
+    await unfold();
+    await screen.findByText("Reading the code.");
+    expect(screen.getAllByText("Shipped the fix.")).toHaveLength(1);
+
+    // A cut reply matches the last text by its prefix.
+    cleanup();
+    await alepha?.stop();
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "failed",
+        reason: "The agent exited with status 1",
+        result: "Shipped",
+        resultTruncated: true,
+        input: { agent: "claude", prompt: "Triage" } as never,
+      }),
+    ];
+    world.logs = {
+      [DONE]: {
+        stdout: [said("Looking."), said("Shipped the fix, then broke.")].join(
+          "\n",
+        ),
+        stderr: "",
+        live: false,
+      },
+    };
+    await show(DONE);
+    await unfold();
+    // The log is drawn: its first text shows, its last, the cut reply, not.
+    await screen.findByText("Looking.");
+    expect(screen.queryByText("Shipped the fix, then broke.")).toBeNull();
+    // The failure stays first, above the reply.
+    const failure = await screen.findByTestId("job-failure");
+    const reply = screen.getByTestId("job-reply");
+    expect(
+      failure.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("keeps what the agent did open while the job runs (#Q4730)", async ({
+    expect,
+  }) => {
+    world.jobs = [job({})];
+    world.logs = {
+      [RUNNING]: {
+        stdout: JSON.stringify({
+          type: "assistant",
+          message: { content: [{ type: "text", text: "Working on it." }] },
+        }),
+        stderr: "",
+        live: true,
+      },
+    };
+    await show(RUNNING);
+    await screen.findByText("Working on it.");
+    expect(
+      screen.getByTestId("job-events-toggle").getAttribute("aria-expanded"),
+    ).toBe("true");
   });
 
   it("opens the transcript for a stale ?tab=log, from when the page had a Raw log tab (#Q4403)", async ({
