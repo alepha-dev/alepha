@@ -299,7 +299,7 @@ const agentLoop: BlogArticle = {
       type: "p",
       text: "Usually, when you want to polish your app, you start the dev server and tweak some parts surgically. Then you log that in one or more quests to feed the brain. It's cool, it's nice, but **it's tedious**. Starting your dev server, this dev mode: I find it old, a legacy of the pre-AI era. It's often necessary, but it shouldn't be the only option.",
     },
-    { type: "h3", text: "Feedback and accessibility" },
+    { type: "h3", text: "One-shot apps" },
     {
       type: "p",
       text: 'With my epics and quests format and Alepha, I was able to "OS" an app. OS for one-shot: I had a tree of 200 well-written quests, and **a robot could work quickly and efficiently for a few hours to build the app**: usable, functional, robust. The framework drastically cuts the technical choices to make, and Lore brings a path to follow and the list of business decisions.',
@@ -342,7 +342,7 @@ const agentLoop: BlogArticle = {
     },
     {
       type: "p",
-      text: "A concept of auto healing: when an {error}error is triggered, I wanted Claude to work on its own and do the quest if needed. **The system heals itself**; I don't want to deal with its nonsense.",
+      text: "A concept of self-healing: when an {error}error is triggered, I wanted Claude to work on its own and do the quest if needed. **The system heals itself**; I don't want to deal with its nonsense.",
     },
     { type: "h3", text: "Agent host" },
     {
