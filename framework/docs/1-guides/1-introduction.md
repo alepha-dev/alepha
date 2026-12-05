@@ -210,6 +210,20 @@ node dist    # Node.js
 bun dist     # Bun
 ```
 
+## Stability
+
+From 1.0.0, Alepha follows semantic versioning:
+
+- A breaking change ships only in a major version.
+- An API is deprecated in a minor release first, and keeps working until the next major, so
+  an upgrade inside a major is safe and the deprecations tell you what the next one removes.
+- Two surfaces are outside that promise, and say so where they are documented:
+  `alepha/internal`, which holds implementation details, and
+  [`alepha/orm/drizzle`](/docs/guides-persistence-repository), whose pinned drizzle a minor
+  release may move.
+
+Before 1.0.0, a 0.x minor release may break an API.
+
 ## What Alepha is Not
 
 - **Not a React meta-framework.** React is one optional layer. Alepha works fine as a pure API server.

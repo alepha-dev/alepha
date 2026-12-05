@@ -25,6 +25,16 @@
 **Built on**: Drizzle (ORM), React (SSR), Vite (bundler), Zod 4 (validation)
 **Runs on**: Node.js 26+, Bun, Cloudflare Workers, Vercel, Docker
 
+## Stability
+
+From 1.0.0, Alepha follows semantic versioning:
+
+- A breaking change ships only in a major version.
+- An API is deprecated in a minor release first, and keeps working until the next major.
+- Two surfaces are outside that promise, and say so where they are documented: `alepha/internal` (implementation details) and `alepha/orm/drizzle` (the pinned drizzle, which a minor release may move).
+
+Before 1.0.0, a 0.x minor release may break an API.
+
 ## Optional companions
 
 Two standalone products live in the same repository. Both are open source (MIT) and self-hostable, and an Alepha app needs neither.
