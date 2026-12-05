@@ -15,8 +15,14 @@ import { FormValidationError, useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { HttpError, isHttpError } from "alepha/server";
-import { AlertCircle, Fingerprint, Mail, User } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { AlertCircle, Fingerprint, KeyRound, Mail, User } from "lucide-react";
+import {
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { BrandIcon } from "../core/BrandIcon.tsx";
@@ -26,6 +32,7 @@ import { Separator } from "../core/Separator.tsx";
 import { Control } from "../form/Control.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
 import { AuthLink } from "./AuthLink.tsx";
+import { AuthLoginCode } from "./AuthLoginCode.tsx";
 import { AuthLoginSlots } from "./AuthLoginSlots.ts";
 import { AuthMfaStep } from "./AuthMfaStep.tsx";
 import { AuthPasskeyAutofill } from "./AuthPasskeyAutofill.tsx";
@@ -165,13 +172,37 @@ export const AuthLogin = (props: AuthLoginProps) => {
           : "username"
       : "username";
 
-  // Passkeys, when the realm offers them and the browser can use them: a
-  // button under the form, and the identifier's autofill. `webauthn` is
-  // appended to the computed hint, never in its place.
+  // The realm's sign-in methods, in its order (a missing list is the
+  // password alone, as on the server). The first one usable here is the form
+  // the page opens on, the others are links under it. A passkey needs a
+  // browser that can use one, a password the credentials provider.
+  //
+  // Whether the browser can use a passkey is known only once mounted: the
+  // server renders without it, and the first client render must match.
   const passkeyClient = useInject(PasskeyClient);
-  const passkeysOffered =
-    (settings.signIn ?? ["password"]).includes("passkey") &&
-    passkeyClient.isSupported();
+  // `useSyncExternalStore` reports the server snapshot (`false`) for the
+  // server render and the hydration pass, then the browser's answer.
+  const passkeySupported = useSyncExternalStore(
+    () => () => {},
+    () => passkeyClient.isSupported(),
+    () => false,
+  );
+  const listed = settings.signIn ?? ["password"];
+  const methods = listed.filter((it) =>
+    it === "passkey"
+      ? passkeySupported
+      : it === "password"
+        ? !!credentialsProvider
+        : true,
+  );
+  // The method the person switched to; until then, the realm's first.
+  const [picked, setPicked] = useState<(typeof methods)[number]>();
+  const current = picked && methods.includes(picked) ? picked : methods[0];
+
+  // Passkeys, when the realm offers them and the browser can use them: a
+  // button or a link, and the identifier's autofill on the password form.
+  // `webauthn` is appended to the computed hint, never in its place.
+  const passkeysOffered = methods.includes("passkey");
   const identifierAutoComplete = passkeysOffered
     ? `${baseAutoComplete} webauthn`
     : baseAutoComplete;
@@ -305,13 +336,22 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // click "Continue with ...".
   const autoFocusIdentifier = !!credentialsProvider && !externalMethods.length;
 
+  // Without a password there is nothing to reset, and no password sign-up.
+  // With an email code, the code is the sign-up: the separate register page
+  // is not linked whatever `registrationAllowed` says, and a password is
+  // added from the account page.
+  const showRegister =
+    settings.registrationAllowed &&
+    listed.includes("password") &&
+    !listed.includes("code");
+
   const formState = useFormState(form, ["error", "loading"]);
   const formError =
     formState.error && !(formState.error instanceof SchemaValidationError)
       ? formState.error.message
       : undefined;
   const showDivider =
-    !challenge && credentialsProvider && externalMethods.length > 0;
+    !challenge && methods.length > 0 && externalMethods.length > 0;
   // Propagate BOTH realm and the post-auth redirect to the register / reset
   // links: dropping `redirect` here strands a user who signs up mid-flow
   // (e.g. an OIDC authorize continuation) on the home page. Mirrors the
@@ -377,7 +417,21 @@ export const AuthLogin = (props: AuthLoginProps) => {
               />
             )}
 
-            {!challenge && credentialsProvider && (
+            {!challenge && current === "code" && (
+              <AuthLoginCode
+                realm={props.realmConfig.realmName}
+                captchaSiteKey={props.realmConfig.captchaSiteKey}
+                focusEmail={!externalMethods.length}
+                onSignedIn={async () => {
+                  await router.push(safeRedirect(router.query.redirect), {
+                    force: true,
+                  });
+                }}
+                onChallenge={setChallenge}
+              />
+            )}
+
+            {!challenge && current === "password" && (
               <form {...form.props} className="flex flex-col gap-4">
                 <Control
                   label={identifierLabel}
@@ -410,36 +464,84 @@ export const AuthLogin = (props: AuthLoginProps) => {
               </form>
             )}
 
-            {!challenge && passkeysOffered && (
-              <>
-                <AuthPasskeyAutofill
-                  realm={props.realmConfig.realmName}
-                  onController={(controller) => {
-                    autofillRef.current = controller;
-                  }}
-                  generation={autofillGeneration}
-                  onSignedIn={afterPasskey}
-                  onError={(err) =>
-                    // A second factor owed is the code step, as from the
-                    // button, never an error.
-                    err instanceof MfaRequiredError
-                      ? setChallenge(err.data)
-                      : setPasskeyError(passkeyErrorMessage(err))
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="outlined"
-                  intent="none"
-                  loading={passkeyBusy}
-                  onClick={() => void signInWithPasskey()}
-                >
-                  <Fingerprint className="size-4" />
-                  {tr("auth.login.passkey", {
-                    default: "Sign in with a passkey",
-                  })}
-                </Button>
-              </>
+            {!challenge && passkeysOffered && current === "password" && (
+              <AuthPasskeyAutofill
+                realm={props.realmConfig.realmName}
+                onController={(controller) => {
+                  autofillRef.current = controller;
+                }}
+                generation={autofillGeneration}
+                onSignedIn={afterPasskey}
+                onError={(err) =>
+                  // A second factor owed is the code step, as from the
+                  // button, never an error.
+                  err instanceof MfaRequiredError
+                    ? setChallenge(err.data)
+                    : setPasskeyError(passkeyErrorMessage(err))
+                }
+              />
+            )}
+
+            {!challenge && current === "passkey" && (
+              <Button
+                type="button"
+                loading={passkeyBusy}
+                onClick={() => void signInWithPasskey()}
+              >
+                <Fingerprint className="size-4" />
+                {tr("auth.login.passkey", {
+                  default: "Sign in with a passkey",
+                })}
+              </Button>
+            )}
+
+            {/* The realm's other methods, as links under the form. */}
+            {!challenge && methods.length > 1 && (
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                {methods
+                  .filter((it) => it !== current)
+                  .map((it) =>
+                    it === "passkey" ? (
+                      <Button
+                        key={it}
+                        type="button"
+                        variant="minimal"
+                        size="sm"
+                        loading={passkeyBusy}
+                        onClick={() => void signInWithPasskey()}
+                      >
+                        <Fingerprint className="size-4" />
+                        {tr("auth.login.usePasskey", {
+                          default: "Use a passkey",
+                        })}
+                      </Button>
+                    ) : (
+                      <Button
+                        key={it}
+                        type="button"
+                        variant="minimal"
+                        size="sm"
+                        onClick={() => {
+                          setPasskeyError(undefined);
+                          setPicked(it);
+                        }}
+                      >
+                        {it === "code" ? (
+                          <Mail className="size-4" />
+                        ) : (
+                          <KeyRound className="size-4" />
+                        )}
+                        {it === "code"
+                          ? tr("auth.login.useCode", {
+                              default: "Use an email code",
+                            })
+                          : tr("auth.login.usePassword", {
+                              default: "Use a password",
+                            })}
+                      </Button>
+                    ),
+                  )}
+              </div>
             )}
 
             {showDivider && (
@@ -490,7 +592,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
                 />
               ))}
 
-            {!challenge && settings.registrationAllowed && (
+            {!challenge && showRegister && (
               <AuthLink
                 href={`${props.registerPath ?? "/auth/register"}${realmQuery}`}
                 className="self-center text-center text-sm"

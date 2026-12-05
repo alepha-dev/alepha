@@ -73,6 +73,26 @@ export const useAuth = <T extends object = any>() => {
         } = {},
       ) => alepha.inject(ReactAuth).loginPasskey(options),
       /**
+       * Start a sign-in by email code: a code is mailed to `email`, and the
+       * answer says how long it lives and when another may be asked for.
+       */
+      sendSignInCode: (
+        email: string,
+        options: { captchaToken?: string; realm?: string } = {},
+      ) => alepha.inject(ReactAuth).sendSignInCode(email, options),
+      /**
+       * Send the code of a started sign-in again.
+       */
+      resendSignInCode: (options: { realm?: string } = {}) =>
+        alepha.inject(ReactAuth).resendSignInCode(options),
+      /**
+       * Finish a sign-in by email code. Rejects with an `MfaRequiredError`
+       * when the account owes a TOTP.
+       */
+      loginCode: async (code: string, options: { realm?: string } = {}) => {
+        await alepha.inject(ReactAuth).loginCode(code, options);
+      },
+      /**
        * Send an out-of-band code again. Does nothing useful for a factor whose
        * code is generated on the user's own device.
        */
