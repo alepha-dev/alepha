@@ -87,12 +87,13 @@ every one of these settings is saved, and from that moment the saved value
 wins over the environment.
 
 That covers `REGISTRATION_ALLOWED`, `ADMIN_EMAIL`, `TURNSTILE_SITE_KEY` and the
-two settings derived from the email configuration (`verifyEmailRequired` and
-`resetPasswordAllowed`).
+three settings derived from the email configuration (`verifyEmailRequired`,
+`resetPasswordAllowed` and `signIn`).
 
 **Adding one of them to a running instance does nothing.** Adding a mail server
-a week after setup means setting `EMAIL_HOST` _and_ turning email verification
-and password reset on in **Admin ▸ Parameters**. Otherwise it looks as if the
+a week after setup means setting `EMAIL_HOST` _and_ turning email verification,
+password reset and the email code (`"code"` in `signIn`) on in
+**Admin ▸ Parameters**. Otherwise it looks as if the
 container ignores its environment.
 
 Everything else on this page (`DATABASE_URL`, `S3_*`, the sign-in provider
@@ -109,9 +110,9 @@ credentials, `SERVER_PORT`) is read on every boot and is not affected.
 | `EMAIL_FROM`   | -       | Default sender address                         |
 | `EMAIL_SECURE` | `false` | Use TLS on connect                             |
 
-With no `EMAIL_HOST` there is no email verification and no password reset. Both
-finish by sending a code, so both stay off: otherwise a new account would wait
-on a "check your inbox" screen forever.
+With no `EMAIL_HOST` there is no email verification, no password reset and no
+sign-in by email code. All three finish by sending a code, so all three stay
+off: otherwise a new account would wait on a "check your inbox" screen forever.
 
 `EMAIL_ENABLED` overrides that judgement in either direction. It is for a setup
 whose mail transport the container cannot see for itself: mail relayed by a
@@ -125,6 +126,24 @@ and there is no mail server:
 ```bash
 docker exec <container> ls /data/emails
 ```
+
+### Signing in
+
+With mail, the sign-in page opens on an email code: a person types their
+address and the code it receives, and their first code creates their account,
+so signing in and signing up are one screen (the separate sign-up page is no
+longer linked from it). "Use a password" and "Use a passkey" are links under
+it, for an account that has added one from its account page. When
+`TURNSTILE_SITE_KEY` is set, the captcha guards the step that sends the code.
+An address that has no account, on an instance whose registration is closed,
+gets a mail saying so instead of a code, unless it was invited.
+
+Without mail, the page opens on the password, with a passkey beside it.
+
+The order lives in the `signIn` setting (`["code", "password", "passkey"]` with
+mail, `["password", "passkey"]` without), which **Admin ▸ Parameters** edits
+like the settings above. Add `"code"` there only once mail can leave the
+instance: the page would otherwise promise a code that never arrives.
 
 ### Sign-in providers
 
