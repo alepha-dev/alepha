@@ -229,3 +229,6 @@ Before 1.0.0, a 0.x minor release may break an API.
 - **Not a React meta-framework.** React is one optional layer. Alepha works fine as a pure API server.
 - **Not a wrapper around Express/Fastify.** The HTTP server is built-in. There is no Express-style middleware chain to configure.
 - **Not a micro-framework.** It ships with ORM, auth, queues, storage, scheduling, and more. You opt in to what you need.
+
+[When to Use Alepha](/docs/guides-when-to-use-alepha) lists the good fits, the trade-offs and the
+cases where another tool is the better choice.

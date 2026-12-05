@@ -81,6 +81,8 @@ Leaving is a flag, not a rewrite.
 - **Batteries included.** ORM and migrations, jobs, cache, storage, auth, i18n and a UI kit, designed together.
 - **Agent ready.** The whole API fits in [llms.txt](https://alepha.dev/llms.txt), for your coding agent.
 
+Not sure it fits? [When to use Alepha](https://alepha.dev/docs/guides-when-to-use-alepha) lists the trade-offs, and the cases where another tool is better.
+
 ## Stability
 
 From 1.0.0, Alepha follows semantic versioning. A breaking change ships only in a major version, and an API is deprecated in a minor release first, then keeps working until the next major. Two surfaces are outside that promise and say so in their docs: `alepha/internal` and `alepha/orm/drizzle`.
