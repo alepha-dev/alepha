@@ -38,6 +38,7 @@ import {
   type AuthPrimitive,
   type Credentials,
   type LinkAccountOptions,
+  type WithCodeSignInFn,
   type WithLinkFn,
   type WithLoginFn,
   type WithPasskeyFn,
@@ -62,12 +63,14 @@ import {
   type RegistrationPreAuthorizationFn,
 } from "../providers/RealmProvider.ts";
 import { AvatarPermissions } from "../services/AvatarPermissions.ts";
+import { CodeSignInService } from "../services/CodeSignInService.ts";
 import { MfaService } from "../services/MfaService.ts";
 import { PasskeyService } from "../services/PasskeyService.ts";
 import { SessionService } from "../services/SessionService.ts";
 import { UserStorage } from "../storage/UserStorage.ts";
 
 export type RealmPrimitive = IssuerPrimitive &
+  WithCodeSignInFn &
   WithLinkFn &
   WithLoginFn &
   WithPasskeyFn &
@@ -94,6 +97,7 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
   const realmProvider = alepha.inject(RealmProvider);
   const mfaService = alepha.inject(MfaService);
   const passkeyService = alepha.inject(PasskeyService);
+  const codeSignInService = alepha.inject(CodeSignInService);
 
   const name = options.issuer?.name ?? DEFAULT_USER_REALM_NAME;
 
@@ -422,6 +426,16 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
     return { user: toAccount(user) as UserAccount, userVerified };
   };
 
+  // Sign-in by email code. The routes live in `alepha/server/auth` beside
+  // the password login; the realm hands them the send and the verify.
+  realm.startCodeSignIn = (email, context) =>
+    codeSignInService.start(email, realm.name, context);
+
+  realm.verifyCodeSignIn = async (email, code) =>
+    toAccount(
+      await sessionService.loginWithCode(email, code, realm.name),
+    ) as UserAccount;
+
   const identities = options.identities ?? {
     credentials: true,
   };
@@ -471,6 +485,12 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
   // on the next request. It has no login button of its own.
   alepha.with(() => ({
     passkey: $auth({ name: "passkey", issuer: realm, passkey: true }),
+  }));
+
+  // The same for the email code, whatever `signIn` says: its session cookie
+  // names `code`. The routes answer 404 while `signIn` does not list it.
+  alepha.with(() => ({
+    code: $auth({ name: "code", issuer: realm, code: true }),
   }));
 
   if (features.parameters) {

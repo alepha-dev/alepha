@@ -463,7 +463,7 @@ export class MfaService {
   /**
    * Hide most of an address while leaving it recognisable to its owner.
    */
-  protected maskEmail(email: string): string {
+  public maskEmail(email: string): string {
     const [local, domain] = email.split("@");
     if (!local || !domain) {
       return "***";

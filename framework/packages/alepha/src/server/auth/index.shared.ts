@@ -2,6 +2,7 @@ export * from "./constants/routes.ts";
 export * from "./errors/InvalidPasskeyError.ts";
 export * from "./errors/MfaRequiredError.ts";
 export * from "./schemas/authenticationProviderSchema.ts";
+export * from "./schemas/codeSignInResponseSchema.ts";
 export * from "./schemas/mfaChallengeSchema.ts";
 export * from "./schemas/mfaResendResponseSchema.ts";
 export * from "./schemas/secondFactorMethodSchema.ts";

@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 
 import { $inject, Alepha } from "alepha";
 import type { FileController } from "alepha/api/files";
+import { VerificationService } from "alepha/api/verifications";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $rateLimit, type RateLimitResult } from "alepha/rate-limit";
@@ -22,7 +23,10 @@ import { UserAudits } from "../audits/UserAudits.ts";
 import type { UserEntity } from "../entities/users.ts";
 import type { AttemptBudget } from "../interfaces/AttemptBudget.ts";
 import { UserNotifications } from "../notifications/UserNotifications.ts";
-import { RealmProvider } from "../providers/RealmProvider.ts";
+import {
+  RealmProvider,
+  type RegistrationPreAuthorizationContext,
+} from "../providers/RealmProvider.ts";
 import { CurrentPasswordService } from "./CurrentPasswordService.ts";
 import { MfaService } from "./MfaService.ts";
 import { PasskeyService } from "./PasskeyService.ts";
@@ -57,6 +61,7 @@ export class SessionService {
   protected readonly passkeyService = $inject(PasskeyService);
   protected readonly mfaService = $inject(MfaService);
   protected readonly userService = $inject(UserService);
+  protected readonly verificationService = $inject(VerificationService);
 
   /**
    * The `login:account` counter. It lives on `CurrentPasswordService`, which
@@ -356,6 +361,154 @@ export class SessionService {
         userRealmName,
       );
       throw new InvalidPasskeyError();
+    }
+  }
+
+  /**
+   * Sign a person in with the code `CodeSignInService.start` sent to their
+   * address, for `/_auth/code/verify`: that account, or a new one when the
+   * address has none and the realm would create it
+   * ({@link mayCreateAccount}, the code having proven the mailbox).
+   *
+   * The `login:ip` slot of the password login is taken before any work and
+   * given back on success, so a wrong code spends the same budget a wrong
+   * password does; the verification's own attempts, expiry and single use
+   * bound the guesses on one code. Every refusal is an
+   * `InvalidCredentialsError`, the reason only in the log and the audit, and
+   * the `auth.login` audit records `provider: "code"`.
+   */
+  public async loginWithCode(
+    email: string,
+    code: string,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
+    const realm = this.realmProvider.getRealm(userRealmName);
+    const settings = await realm.getSettings();
+    const { loginRateLimit } = settings;
+    const request = this.alepha.store.get("alepha.http.request");
+    const ip = request
+      ? await this.loginIp.consume({
+          key: this.ipBucket(request.ip),
+          max: loginRateLimit.ipMaxAttempts,
+          windowMs: loginRateLimit.windowMs,
+        })
+      : undefined;
+    if (ip && !ip.allowed) {
+      this.log.warn("Code sign-in blocked, IP rate limit exceeded", {
+        ip: request?.ip,
+        reason: ip.reason,
+      });
+      throw new InvalidCredentialsError();
+    }
+
+    try {
+      if (!this.realmProvider.offersSignIn(settings, "code")) {
+        throw new InvalidCredentialsError();
+      }
+      const verified = await this.verificationService.verifyCode(
+        { type: "code", target: email, purpose: "sign-in" },
+        code,
+      );
+      // `verifyCode` answers a code typed again with `alreadyVerified`: a
+      // sign-in code is single use, so a second use is a refusal.
+      if (verified.alreadyVerified) {
+        throw new InvalidCredentialsError("Code already used");
+      }
+
+      const users = this.users(userRealmName);
+      // Case-insensitive, as the address of an account registered by
+      // password or OAuth is stored as typed, and the code's is lowercased.
+      const found = await users.findOne({
+        where: {
+          realm: { eq: realm.name },
+          email: { eqInsensitive: email },
+        },
+      });
+      let user: UserEntity;
+      let created = false;
+      if (found) {
+        if (!found.enabled) {
+          throw new InvalidCredentialsError("Account disabled");
+        }
+        // The code proved the mailbox.
+        user = found.emailVerified
+          ? found
+          : await users.updateById(found.id, { emailVerified: true });
+      } else {
+        const allowed = await this.mayCreateAccount(
+          {
+            email,
+            adminProven: true,
+            preAuthorization: { method: "code", emailVerified: true },
+          },
+          userRealmName,
+        );
+        if (!allowed) {
+          throw new InvalidCredentialsError("No account, and none created");
+        }
+        user = await this.createAccount(
+          { email, emailVerified: true },
+          userRealmName,
+        );
+        created = true;
+        this.log.info("New user created by email code", {
+          userId: user.id,
+          email: user.email,
+          username: user.username,
+        });
+        await this.userAudits(userRealmName)?.user.log("create", {
+          resourceType: "user",
+          userId: user.id,
+          userEmail: user.email ?? undefined,
+          userRealm: realm.name,
+          resourceId: user.id,
+          description: "User created by email code",
+          metadata: {
+            provider: "code",
+            username: user.username,
+            email: user.email,
+          },
+        });
+      }
+
+      if (ip?.ticket) await this.loginIp.refund(ip.ticket);
+
+      await this.sessionAudits(userRealmName)?.auth.log("login", {
+        userId: user.id,
+        userEmail: user.email ?? undefined,
+        userRealm: realm.name,
+        resourceId: user.id,
+        description: created
+          ? "First login by email code"
+          : "User logged in by email code",
+        metadata: {
+          provider: "code",
+          ...(created ? { firstLogin: true } : {}),
+        },
+      });
+
+      if (created) {
+        await this.promoteNewAccount(user, userRealmName);
+      } else {
+        await this.ensureAdminRole(user, userRealmName);
+      }
+      return user;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.log.warn("Code sign-in refused", { reason });
+      await this.sessionAudits(userRealmName)?.auth.log("login", {
+        userRealm: realm.name,
+        success: false,
+        description: "Code sign-in refused",
+        metadata: { provider: "code", reason },
+      });
+      await this.auditIpLock(
+        ip,
+        loginRateLimit.ipMaxAttempts,
+        realm.name,
+        userRealmName,
+      );
+      throw new InvalidCredentialsError();
     }
   }
 
@@ -1073,58 +1226,42 @@ export class SessionService {
     }
 
     const realmSettings = await realm.getSettings();
-    const adminEmails = realmSettings?.adminEmails ?? [];
-    // An `adminEmails` address opens a closed realm. Where the realm
-    // verifies addresses (`verifyEmailRequired`), only when the provider
-    // itself says the address is verified: a profile that says `false`, or
-    // says nothing, gets no bypass, whatever `trustProviderEmail` is.
-    const isAdmin =
-      adminEmails.includes(profile.email) &&
-      (realmSettings.verifyEmailRequired !== true ||
-        profile.email_verified === true);
-
-    if (
-      realmSettings?.registrationAllowed === false &&
-      !isAdmin &&
-      // Same lockout guard as the credentials path: a realm still holding no
-      // account has no administrator who could reopen it.
-      !(await this.realmProvider.allowsBootstrapRegistration(userRealmName))
-    ) {
-      // Same seam as the credentials path, so a closed realm is not open on
-      // one entry point and shut on the other. `profile.email_verified` goes
-      // with it: an app may well want to refuse a provider that has asserted
-      // nothing, and only the app can weigh that against what it knows.
-      //
-      // The answer's `emailVerified` hint is deliberately NOT read here. On
-      // this path the provider is the authority, and `trustProviderEmail`
-      // below already decides what an unverified profile is worth; letting
-      // the closure override it would hand out verified accounts on the word
-      // of an address the provider itself would not vouch for.
-      const preAuthorized = await this.realmProvider.preAuthorizeRegistration(
-        userRealmName,
-        {
-          email: profile.email,
+    const allowed = await this.mayCreateAccount(
+      {
+        email: profile.email,
+        // An `adminEmails` address opens a closed realm. Where the realm
+        // verifies addresses (`verifyEmailRequired`), only when the provider
+        // itself says the address is verified: a profile that says `false`,
+        // or says nothing, gets no bypass, whatever `trustProviderEmail` is.
+        adminProven: profile.email_verified === true,
+        // Same seam as the credentials path, so a closed realm is not open
+        // on one entry point and shut on the other. `profile.email_verified`
+        // goes with it: an app may well want to refuse a provider that has
+        // asserted nothing, and only the app can weigh that against what it
+        // knows.
+        //
+        // The answer's `emailVerified` hint is deliberately NOT read here. On
+        // this path the provider is the authority, and `trustProviderEmail`
+        // below already decides what an unverified profile is worth; letting
+        // the closure override it would hand out verified accounts on the
+        // word of an address the provider itself would not vouch for.
+        preAuthorization: {
           method: "oauth",
           provider,
           emailVerified: profile.email_verified,
         },
-      );
-      if (!preAuthorized) {
-        this.log.warn("Registration not allowed for realm via OAuth2", {
-          provider,
-          userRealmName,
-        });
-        // Unchanged message. A pre-authorized address that fails must be
-        // indistinguishable from one that was never invited.
-        throw new BadRequestError("Account doesn't exist");
-      }
-      this.log.debug("OAuth2 first login pre-authorized for a closed realm", {
+      },
+      userRealmName,
+    );
+    if (!allowed) {
+      this.log.warn("Registration not allowed for realm via OAuth2", {
         provider,
         userRealmName,
       });
+      // Unchanged message. A pre-authorized address that fails must be
+      // indistinguishable from one that was never invited.
+      throw new BadRequestError("Account doesn't exist");
     }
-
-    const username = await this.generateUniqueUsername(profile, userRealmName);
 
     // A provider that sends `email_verified` is believed either way. One that
     // omits it has asserted nothing, and the account used to be created
@@ -1134,15 +1271,15 @@ export class SessionService {
     const emailVerified =
       profile.email_verified ?? realmSettings.trustProviderEmail !== false;
 
-    const user = await users.create({
-      realm: realm.name,
-      username,
-      email: profile.email,
-      firstName: profile.given_name,
-      lastName: profile.family_name,
-      emailVerified,
-      roles: realmSettings.defaultRoles,
-    });
+    const user = await this.createAccount(
+      {
+        email: profile.email,
+        firstName: profile.given_name,
+        lastName: profile.family_name,
+        emailVerified,
+      },
+      userRealmName,
+    );
 
     if (!emailVerified && profile.email) {
       this.log.debug("OAuth2 profile email unverified, sending verification", {
@@ -1220,14 +1357,119 @@ export class SessionService {
       metadata: { provider, providerUserId: profile.sub, firstLogin: true },
     });
 
-    // The first account in the realm owns the instance. A no-op unless the
-    // realm set `bootstrapFirstUser`; runs before `ensureAdminRole`, which
-    // then finds the role already there and does nothing.
-    await this.realmProvider.promoteFirstUserToAdmin(user, userRealmName);
-
-    // Auto-promote to admin if configured
-    await this.ensureAdminRole(user, userRealmName);
+    await this.promoteNewAccount(user, userRealmName);
 
     return user;
+  }
+
+  /**
+   * Whether an address that has no account may get one, the test both
+   * account-creating sign-ins share (the OAuth first login and the email
+   * code): the realm is open, or the address is in `adminEmails` (proven
+   * where the realm verifies addresses), or the realm is still empty and
+   * `bootstrapFirstUser` keeps it reachable, or the app's
+   * `isPreAuthorized` vouches for the address.
+   *
+   * Never answers why: a refused address and an address that was never
+   * invited must look the same to whoever asked.
+   */
+  public async mayCreateAccount(
+    request: {
+      email: string;
+      /**
+       * Whether the address is proven enough for `adminEmails` to open a
+       * closed realm that verifies addresses.
+       */
+      adminProven: boolean;
+      /**
+       * What the app's `isPreAuthorized` is told, beside the address.
+       */
+      preAuthorization: Omit<
+        RegistrationPreAuthorizationContext,
+        "realm" | "email"
+      >;
+    },
+    userRealmName?: string,
+  ): Promise<boolean> {
+    const realm = this.realmProvider.getRealm(userRealmName);
+    const settings = await realm.getSettings();
+    if (settings.registrationAllowed !== false) {
+      return true;
+    }
+
+    const adminEmails = settings.adminEmails ?? [];
+    const isAdmin =
+      adminEmails.some(
+        (it) => it.toLowerCase() === request.email.toLowerCase(),
+      ) &&
+      (settings.verifyEmailRequired !== true || request.adminProven);
+    if (isAdmin) {
+      return true;
+    }
+
+    // A realm still holding no account has no administrator who could
+    // reopen it.
+    if (await this.realmProvider.allowsBootstrapRegistration(userRealmName)) {
+      return true;
+    }
+
+    const preAuthorized = await this.realmProvider.preAuthorizeRegistration(
+      userRealmName,
+      { ...request.preAuthorization, email: request.email },
+    );
+    if (preAuthorized) {
+      this.log.debug("First sign-in pre-authorized for a closed realm", {
+        method: request.preAuthorization.method,
+        userRealmName,
+      });
+    }
+    return !!preAuthorized;
+  }
+
+  /**
+   * Create the account of a first sign-in that brings no password, shared by
+   * the OAuth first login and the email code: a username derived from the
+   * address (through {@link UsernameSlugger}, as `username: "email"` does),
+   * the realm's `defaultRoles`. The caller writes its identity row, if it
+   * has one, and its audits, then calls {@link promoteNewAccount}.
+   */
+  public async createAccount(
+    account: {
+      email: string;
+      firstName?: string;
+      lastName?: string;
+      emailVerified: boolean;
+    },
+    userRealmName?: string,
+  ): Promise<UserEntity> {
+    const realm = this.realmProvider.getRealm(userRealmName);
+    const settings = await realm.getSettings();
+    const username = await this.generateUniqueUsername(
+      { email: account.email } as OAuth2Profile,
+      userRealmName,
+    );
+    return this.users(userRealmName).create({
+      realm: realm.name,
+      username,
+      email: account.email,
+      firstName: account.firstName,
+      lastName: account.lastName,
+      emailVerified: account.emailVerified,
+      roles: settings.defaultRoles,
+    });
+  }
+
+  /**
+   * The roles a new account may be owed: the first account in the realm
+   * owns the instance (a no-op unless the realm set `bootstrapFirstUser`),
+   * then `adminEmails` / `adminUsernames`, which then finds the role already
+   * there and does nothing.
+   */
+  public async promoteNewAccount(
+    user: UserEntity,
+    userRealmName?: string,
+  ): Promise<void> {
+    await this.realmProvider.promoteFirstUserToAdmin(user, userRealmName);
+    await this.ensureAdminRole(user, userRealmName);
   }
 }

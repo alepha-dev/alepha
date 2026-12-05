@@ -48,10 +48,12 @@ import {
   $auth,
   type AccessToken,
   type AuthPrimitive,
+  type WithCodeSignInFn,
   type WithPasskeyFn,
   type WithSecondFactorFn,
 } from "../primitives/$auth.ts";
 import type { AuthenticationProvider } from "../schemas/authenticationProviderSchema.ts";
+import { codeSignInResponseSchema } from "../schemas/codeSignInResponseSchema.ts";
 import { mfaResendResponseSchema } from "../schemas/mfaResendResponseSchema.ts";
 import type { SecondFactorMethod } from "../schemas/secondFactorMethodSchema.ts";
 import { sessionReferenceSchema } from "../schemas/sessionReferenceSchema.ts";
@@ -794,6 +796,200 @@ export class ServerAuthProvider {
       user: pending.user,
     });
     return { ...tokens, user: pending.user, api };
+  }
+
+  /**
+   * A started sign-in by email code, held by the browser between the send
+   * and the verify: signed, encrypted, `httpOnly`, living as long as the
+   * code. It is what "a started attempt" means: verify reads the address
+   * from it, so a code cannot be checked against another address, and a
+   * resend needs it, and no captcha. Nothing is stored server side.
+   */
+  protected readonly codeAttempt = $cookie({
+    name: "codeSignIn",
+    ttl: [5, "minutes"],
+    httpOnly: true,
+    sign: true,
+    encrypt: true,
+    browserPrefix: "__Host-Http-",
+    schema: z.object({
+      email: z.text(),
+      realm: z.text().optional(),
+    }),
+  });
+
+  /**
+   * Start a sign-in by email code: a code to this address, or the mail
+   * saying there is no account here, and the same answer whichever it was.
+   * 404 when the realm does not sign in by code.
+   */
+  public readonly codeSend = $route({
+    path: alephaServerAuthRoutes.code,
+    method: "POST",
+    schema: {
+      query: z.object({
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      body: z.object({
+        email: z.email(),
+        captchaToken: z
+          .text({
+            size: "rich",
+            description:
+              "The captcha response, when the realm sets captchaRequired.",
+          })
+          .optional(),
+      }),
+      response: codeSignInResponseSchema,
+    },
+    handler: async ({ query, body, url, cookies }) => {
+      const email = body.email.trim().toLowerCase();
+      const issuer = this.codeIssuer(query.realm);
+      const started = await issuer.startCodeSignIn!(email, {
+        url,
+        captchaToken: body.captchaToken,
+      });
+      this.setCodeAttempt({ email, realm: query.realm }, started, cookies);
+      return started;
+    },
+  });
+
+  /**
+   * Send the code again, within a started attempt: no captcha, the same
+   * limits and the same answer as `/_auth/code`.
+   */
+  public readonly codeResend = $route({
+    path: alephaServerAuthRoutes.codeResend,
+    method: "POST",
+    schema: {
+      query: z.object({
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      response: codeSignInResponseSchema,
+    },
+    handler: async ({ query, url, cookies }) => {
+      const attempt = this.codeAttempt.get({ cookies });
+      if (
+        !attempt ||
+        (attempt.realm ?? undefined) !== (query.realm ?? undefined)
+      ) {
+        throw new BadRequestError("Ask for a sign-in code first");
+      }
+      const issuer = this.codeIssuer(query.realm);
+      const started = await issuer.startCodeSignIn!(attempt.email, {
+        url,
+        resend: true,
+      });
+      this.setCodeAttempt(attempt, started, cookies);
+      return started;
+    },
+  });
+
+  /**
+   * Finish a sign-in by email code: the code is checked against the address
+   * of the started attempt, and the session minted with the same token
+   * response as `/_auth/token`, the provider named `code`. A TOTP the
+   * account owes is challenged as after a password; an email-code second
+   * factor never is, since it would ask the same mailbox twice.
+   */
+  public readonly codeVerify = $route({
+    path: alephaServerAuthRoutes.codeVerify,
+    method: "POST",
+    schema: {
+      query: z.object({
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      body: z.object({
+        code: z.text(),
+      }),
+      response: tokenResponseSchema,
+    },
+    handler: async ({ query, body, url, cookies }) => {
+      const attempt = this.codeAttempt.get({ cookies });
+      if (
+        !attempt ||
+        (attempt.realm ?? undefined) !== (query.realm ?? undefined)
+      ) {
+        this.log.debug("Code sign-in without a started attempt");
+        throw new InvalidCredentialsError();
+      }
+      const issuer = this.codeIssuer(query.realm);
+
+      // Kept on a wrong code, so the person can type it again: the
+      // verification's own attempt budget bounds the guesses.
+      const user = await issuer.verifyCodeSignIn!(attempt.email, body.code, {
+        url,
+      });
+      this.codeAttempt.del({ cookies });
+
+      const provider = "code";
+      const methods = (await this.secondFactorMethods(issuer, user)).filter(
+        (method) => method !== "emailCode",
+      );
+      if (methods.length > 0) {
+        throw await this.challengeSecondFactor({
+          issuer,
+          user,
+          methods,
+          provider,
+          realm: query.realm,
+          url,
+        });
+      }
+
+      const tokens = {
+        provider,
+        realm: query.realm,
+        ...(await issuer.createToken(user)),
+      };
+      await this.setTokens(tokens, cookies);
+      const api = await this.serverLinksProvider.getUserApiLinks({ user });
+      return { ...tokens, user, api };
+    },
+  });
+
+  /**
+   * Set the attempt cookie for as long as the code it stands for may still
+   * be typed, and at least until another may be asked for.
+   */
+  protected setCodeAttempt(
+    attempt: { email: string; realm?: string },
+    started: { codeExpiration: number; cooldown: number },
+    cookies: Cookies,
+  ): void {
+    this.codeAttempt.set(
+      { email: attempt.email, realm: attempt.realm },
+      {
+        cookies,
+        ttl: [
+          Math.max(started.codeExpiration, started.cooldown + 60),
+          "seconds",
+        ],
+      },
+    );
+  }
+
+  /**
+   * The issuer of the realm's `code` provider, when it signs in by email
+   * code at all. Anything else is a 404: the route is not there.
+   */
+  protected codeIssuer(
+    realm?: string,
+  ): IssuerPrimitive & WithCodeSignInFn & WithSecondFactorFn {
+    const provider = this.findProvider({ provider: "code", realm });
+    const issuer = provider?.issuer as
+      | (IssuerPrimitive & WithCodeSignInFn & WithSecondFactorFn)
+      | undefined;
+    if (!issuer?.startCodeSignIn || !issuer.verifyCodeSignIn) {
+      throw new NotFoundError("Sign-in by email code is not available");
+    }
+    return issuer;
   }
 
   /**

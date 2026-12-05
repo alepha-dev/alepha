@@ -96,6 +96,7 @@ export * from "./schemas/userQuerySchema.ts";
 export * from "./schemas/userResourceSchema.ts";
 export * from "./schemas/userStatsQuerySchema.ts";
 export * from "./schemas/userStatsSchema.ts";
+export * from "./services/CodeSignInService.ts";
 export * from "./services/CredentialService.ts";
 export * from "./services/CurrentPasswordService.ts";
 export * from "./services/IdentityService.ts";
