@@ -47,9 +47,9 @@ export interface Realm {
 /**
  * What the app is told when a CLOSED realm meets a registration.
  *
- * Filled by the two entry points that can create an account
- * (`RegistrationService.createRegistrationIntent` and `SessionService.link`'s
- * OAuth first login) and handed to the closure the app registered on its
+ * Filled by the entry points that can create an account
+ * (`RegistrationService.createRegistrationIntent`, `SessionService.link`'s
+ * OAuth first login, and the email-code sign-in) and handed to the closure the app registered on its
  * realm. The realm name is filled in by
  * {@link RealmProvider.preAuthorizeRegistration}, so a caller cannot pass one
  * that disagrees with the realm it asked.
@@ -69,10 +69,20 @@ export interface RegistrationPreAuthorizationContext {
   realm: string;
 
   /**
-   * Which entry point is asking. The two differ in what they have already
-   * proven, so an app that only trusts one of them can say so.
+   * Which entry point is asking. They differ in what they have already
+   * proven, so an app that only trusts some of them can say so.
+   *
+   * - `"credentials"`: the password registration. Nothing is proven yet,
+   *   which is why it carries a {@link token}.
+   * - `"oauth"`: an OAuth first login. The provider says whether the address
+   *   is verified, in {@link emailVerified}.
+   * - `"code"`: a sign-in by email code, asked twice. At the send step
+   *   `emailVerified` is absent: nothing is proven, and the answer only
+   *   decides whether a code or the "no account here" mail goes to that
+   *   mailbox. At the verify step `emailVerified` is `true`, since the code
+   *   proved the mailbox, and only that answer creates the account.
    */
-  method: "credentials" | "oauth";
+  method: "credentials" | "oauth" | "code";
 
   /**
    * The OAuth provider, when `method` is `"oauth"`.
@@ -83,7 +93,9 @@ export interface RegistrationPreAuthorizationContext {
    * Whether the identity provider asserted the address is verified.
    *
    * `undefined` on the credentials path, where nothing has been proven yet,
-   * which is precisely why that path also carries a {@link token}.
+   * which is precisely why that path also carries a {@link token}. On the
+   * code path, `undefined` at the send step and `true` at the verify step,
+   * once the code has proven the mailbox.
    */
   emailVerified?: boolean;
 
@@ -118,7 +130,8 @@ export interface RegistrationPreAuthorization {
    *
    * Ignored on the OAuth path, where the provider is the authority on whether
    * an address is verified and `trustProviderEmail` decides what to do when
-   * it says nothing.
+   * it says nothing, and on the code path, where the code itself proves the
+   * mailbox and every account it creates is verified.
    */
   emailVerified?: boolean;
 }
