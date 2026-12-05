@@ -30,7 +30,7 @@ const HeroSection = () => {
         </h1>
 
         <p className="hero-lead hero-lead-wide">
-          Alepha is a complete full-stack{" "}
+          Alepha is a full-stack{" "}
           <a
             href="https://www.typescriptlang.org"
             target="_blank"
@@ -39,8 +39,8 @@ const HeroSection = () => {
           >
             TypeScript
           </a>{" "}
-          framework. One small surface of typed primitives covers the server,
-          the database, auth, background work and{" "}
+          framework that starts with one route. One small surface of typed
+          primitives covers the server, the database, auth, background work and{" "}
           <a
             href="https://react.dev"
             target="_blank"
@@ -49,8 +49,8 @@ const HeroSection = () => {
           >
             React
           </a>
-          , so a small project and a large distributed system are the same code
-          with different infrastructure underneath.
+          , so a hello world on a free tier and a large distributed system are
+          the same code with different infrastructure underneath.
         </p>
 
         <CopyCommand command="npx alepha@latest init my-app" />
