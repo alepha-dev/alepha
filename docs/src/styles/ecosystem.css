@@ -2908,6 +2908,18 @@
   margin-bottom: 17px;
 }
 
+/* The body reads a step softer, so a post's bold phrases stand out for the eye to land on */
+.eco-article-body.terminal-content p,
+.eco-article-body.terminal-content li {
+  color: color-mix(in srgb, var(--color-text) 60%, var(--color-text-muted));
+}
+
+.eco-article-body.terminal-content p strong,
+.eco-article-body.terminal-content li strong {
+  color: var(--color-text-bright);
+  font-weight: var(--font-semibold);
+}
+
 .eco-article-body.terminal-content li {
   margin: 4px 0;
 }
@@ -2931,20 +2943,62 @@
   font-size: 0.875em;
 }
 
-/* A post's links are the discreet dotted kind the product pages use. */
+/* The quest giver's mark, set inline after a word, glowing. */
+.eco-blog-quest-mark {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin: 0 0.08em 0 0.12em;
+  vertical-align: -0.12em;
+  filter: drop-shadow(0 0 3px rgb(255 214 10 / 0.7));
+}
+
+/* An icon before a word: what kind of thing it is, at a glance. */
+.eco-blog-word-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.18em 0 0.05em;
+  vertical-align: -0.14em;
+}
+
+.eco-blog-word-icon.is-error {
+  color: var(--color-red);
+}
+
+.eco-blog-word-icon.is-feedback {
+  color: var(--color-blue);
+}
+
+.eco-blog-word-icon.is-agent {
+  color: var(--color-alepha);
+}
+
+.eco-blog-word-icon.is-pr {
+  color: var(--color-purple);
+}
+
+.eco-blog-word-icon.is-deploy {
+  color: var(--color-text-bright);
+}
+
+/* A post's links read as links: blue, a solid underline tinted under the text, full on hover. */
 .eco-article-body a.hero-lead-link {
-  color: inherit;
+  color: var(--color-blue);
   overflow-wrap: normal;
-  text-decoration: underline dotted;
+  text-decoration: underline solid;
   text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--color-border-focus);
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--color-blue) 45%, transparent);
+  transition:
+    color 150ms ease,
+    text-decoration-color 150ms ease;
 }
 
 .eco-article-body a.hero-lead-link:hover {
-  color: var(--color-text-bright);
-  text-decoration: underline dotted;
-  text-decoration-color: var(--color-brand);
+  color: color-mix(in srgb, var(--color-blue) 75%, var(--color-text-bright));
+  text-decoration: underline solid;
+  text-decoration-color: currentColor;
 }
 
 /* The docs' cyan link colour would win over the badge's own. */
@@ -2974,9 +3028,10 @@
 }
 
 /* Blocks other than text, spaced like the docs' own figures. */
+/* A heading jumped to lands under both sticky bars (site header 54px, post bar 48px), with room to breathe. */
 .eco-article-body h2,
 .eco-article-body h3 {
-  scroll-margin-top: calc(var(--header-height) + 40px);
+  scroll-margin-top: 128px;
 }
 
 /* A picture: rounded on a light page, melted into a dark one. */
@@ -2988,6 +3043,19 @@
 }
 
 .eco-blog-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.eco-blog-image-small {
+  align-self: center;
+  width: min(330px, 100%);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.eco-blog-image-small img {
   display: block;
   width: 100%;
   height: auto;
@@ -3250,6 +3318,8 @@
    ARTICLE BLOCKS: text, cover, screenshots, terminal recordings, charts
    ----------------------------------------------------------------------------- */
 
+/* Beats the article's own 4px item margin, which flex does not collapse into the gap. */
+.eco-article-body ul.eco-blog-list > li,
 .eco-blog-list li {
   margin: 0;
   font-size: 16.5px;
@@ -3274,7 +3344,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
 
 .eco-blog-list li {
@@ -3713,9 +3783,10 @@ img.eco-post-author-avatar {
   filter: brightness(1.12);
 }
 
-/* Pipeline: a pulse runs through the steps, each lighting up in turn */
+/* Pipeline: a dot runs through the steps, each lighting up in turn */
 .eco-blog-pipe {
-  --pipe-beat: 1.3s;
+  position: relative;
+  isolation: isolate;
   margin: 0;
   padding: 28px 12px 24px;
   list-style: none;
@@ -3724,6 +3795,11 @@ img.eco-post-author-avatar {
   border-radius: 16px;
   border: 1px solid var(--color-border);
   background: var(--color-bg-panel);
+}
+
+ol.eco-blog-pipe,
+.eco-blog-pipe > li.eco-blog-pipe-step {
+  margin: 0;
 }
 
 .eco-blog-pipe-step {
@@ -3746,14 +3822,11 @@ img.eco-post-author-avatar {
   color: var(--color-text-bright);
 }
 
-.eco-blog-pipe-step::before,
-.eco-blog-pipe-step::after {
+.eco-blog-pipe-step::before {
   content: "";
   position: absolute;
+  z-index: -1;
   top: 22px;
-}
-
-.eco-blog-pipe-step::before {
   left: 50%;
   width: 100%;
   height: 2px;
@@ -3761,27 +3834,57 @@ img.eco-post-author-avatar {
   background: var(--color-border);
 }
 
-.eco-blog-pipe-step::after {
-  left: 50%;
+.eco-blog-pipe-step:last-child::before {
+  display: none;
+}
+
+/* The dot runs on the line, under the nodes: at a step it is inside it */
+.eco-blog-pipe-dot {
+  position: absolute;
+  z-index: 0;
+  top: calc(28px + 22px + var(--pipe-row) * (96px + 18px));
+  left: calc(
+    12px + (100% - 24px) * (var(--pipe-col) + 0.5) / var(--pipe-steps)
+  );
   width: 8px;
   height: 8px;
   margin: -4px 0 0 -4px;
   border-radius: 50%;
   background: var(--color-alepha);
   box-shadow: 0 0 0 4px var(--color-alepha-bg);
-  opacity: 0;
-  animation: eco-blog-pipe-pulse calc(var(--pipe-steps) * var(--pipe-beat))
-    linear calc(var(--pipe-index) * var(--pipe-beat)) infinite;
+  transition:
+    left var(--pipe-ms) linear,
+    top var(--pipe-ms) linear;
 }
 
-.eco-blog-pipe-step:last-child::before,
-.eco-blog-pipe-step:last-child::after {
-  display: none;
+/* A second source sits under the first and climbs to the line by an elbow */
+.eco-blog-pipe.has-or {
+  grid-template-rows: 96px 96px;
+  row-gap: 18px;
+}
+
+.eco-blog-pipe > li.eco-blog-pipe-step.is-alt {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.eco-blog-pipe-step.is-alt::before {
+  display: block;
+  top: calc(22px - 96px - 18px);
+  width: 50%;
+  height: calc(96px + 18px);
+  margin-top: 1px;
+  background: none;
+  border-right: 2px solid var(--color-border);
+  border-bottom: 2px solid var(--color-border);
+  border-bottom-right-radius: 14px;
+  box-sizing: border-box;
 }
 
 .eco-blog-pipe-node {
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
   width: 44px;
   height: 44px;
   display: flex;
@@ -3791,44 +3894,44 @@ img.eco-post-author-avatar {
   border: 1.5px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text-muted);
-  animation: eco-blog-pipe-node calc(var(--pipe-steps) * var(--pipe-beat))
-    ease-in-out calc(var(--pipe-index) * var(--pipe-beat)) infinite;
+  transition:
+    border-color 260ms ease,
+    color 260ms ease,
+    box-shadow 260ms ease,
+    transform 260ms ease;
 }
 
-@keyframes eco-blog-pipe-node {
-  0%,
-  18% {
-    border-color: var(--color-alepha);
-    color: var(--color-alepha);
-    box-shadow: 0 0 0 5px var(--color-alepha-bg);
-    transform: scale(1.08);
-  }
-  30%,
-  100% {
-    border-color: var(--color-border);
-    color: var(--color-text-muted);
-    box-shadow: 0 0 0 0 transparent;
-    transform: scale(1);
-  }
+.eco-blog-pipe-step.is-active .eco-blog-pipe-node {
+  border-color: var(--color-alepha);
+  color: var(--color-alepha);
+  box-shadow: 0 0 0 5px var(--color-alepha-bg);
+  transform: scale(1.08);
 }
 
-@keyframes eco-blog-pipe-pulse {
-  0% {
-    left: 50%;
-    opacity: 0;
-  }
-  4% {
-    opacity: 1;
-  }
-  20% {
-    left: 150%;
-    opacity: 1;
-  }
-  23%,
-  100% {
-    left: 150%;
-    opacity: 0;
-  }
+/* A step an agent job runs is square */
+.eco-blog-pipe-step.is-job .eco-blog-pipe-node {
+  border-radius: 12px;
+}
+
+.eco-blog-pipe-round {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: var(--font-semibold);
+  line-height: 1.4;
+  color: var(--color-bg);
+  background: var(--color-alepha);
+}
+
+.eco-blog-pipe-progress {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 560px) {
@@ -3843,9 +3946,510 @@ img.eco-post-author-avatar {
 
 @media (prefers-reduced-motion: reduce) {
   .eco-blog-line-path,
+  .eco-blog-pipe-dot,
   .eco-blog-pipe-node,
-  .eco-blog-pipe-step::after,
   .eco-blog-term-caret {
+    animation: none !important;
+  }
+}
+
+/* Quest map: a release's questline map, panned and zoomed in place */
+.eco-qmap {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.eco-qmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.eco-qmap-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.eco-qmap-stats strong {
+  font-family: var(--font-mono);
+  color: var(--color-text-bright);
+}
+
+.eco-qmap-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--color-alepha);
+}
+
+.eco-qmap-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 8px;
+  background: var(--color-border);
+}
+
+.eco-qmap-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.eco-qmap-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.eco-qmap-tools button:hover {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-bright);
+}
+
+.eco-qmap-zoom {
+  min-width: 42px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.eco-qmap-board {
+  display: block;
+  width: 100%;
+  height: 560px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.eco-qmap-board:active {
+  cursor: grabbing;
+}
+
+.eco-qmap-card-hit {
+  cursor: pointer;
+}
+
+/* A quest opened from the map: what a quest holds, in placeholder text */
+.eco-qmap-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.eco-qmap-dialog {
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-alepha);
+  background: var(--color-bg-panel);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.eco-qmap-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eco-qmap-dialog-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.eco-qmap-dialog-state {
+  font-weight: var(--font-semibold);
+}
+
+.eco-qmap-dialog-state.is-done {
+  color: var(--color-alepha);
+}
+
+.eco-qmap-dialog-close {
+  display: flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.eco-qmap-dialog-close:hover {
+  color: var(--color-text-bright);
+  background: var(--color-bg);
+}
+
+.eco-qmap-dialog h4 {
+  margin: 10px 0 8px;
+  font-size: 16px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-qmap-dialog p {
+  margin: 0 0 8px;
+}
+
+.eco-qmap-dialog-objectives {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.eco-qmap-dialog-objectives > span {
+  font-size: 12px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text);
+}
+
+.eco-qmap-dialog-objectives ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eco-qmap-dialog-objectives li {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+}
+
+.eco-qmap-dialog-objectives li.is-done {
+  color: var(--color-text-muted);
+}
+
+.eco-qmap-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1.5px solid var(--color-border-focus);
+}
+
+.is-done > .eco-qmap-check {
+  border-color: var(--color-alepha);
+  background: var(--color-alepha);
+  color: var(--color-bg);
+}
+
+.eco-qmap-cluster {
+  fill: var(--color-bg-panel);
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+}
+
+.eco-qmap-divider {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.eco-qmap-epic {
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+  fill: var(--color-text-bright);
+}
+
+.eco-qmap-mono {
+  font-family: var(--font-mono);
+}
+
+.eco-qmap-muted {
+  fill: var(--color-text-muted);
+}
+
+.eco-qmap-count {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-anchor: end;
+  fill: var(--color-text-muted);
+}
+
+.eco-qmap-edge,
+.eco-qmap-link {
+  fill: none;
+  stroke: var(--color-border-focus);
+  stroke-width: 1.5;
+}
+
+.eco-qmap-link {
+  stroke-dasharray: 5 5;
+}
+
+.eco-qmap-card {
+  fill: var(--color-bg);
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.eco-qmap-bar {
+  fill: var(--color-border);
+}
+
+.eco-qmap-bar.is-done {
+  fill: var(--color-alepha);
+}
+
+.eco-qmap-card.is-shelved {
+  opacity: 0.55;
+}
+
+.eco-qmap-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--color-text-muted);
+}
+
+.eco-qmap-state {
+  font-size: 11.5px;
+  font-weight: var(--font-semibold);
+  text-anchor: end;
+  fill: var(--color-text-muted);
+}
+
+.eco-qmap-state.is-done {
+  fill: var(--color-alepha);
+}
+
+.eco-qmap-title {
+  font-size: 14.5px;
+  font-weight: var(--font-semibold);
+  fill: var(--color-text-bright);
+}
+
+/* Loop game: turn the pipes until Feedback flows back to Feedback */
+.eco-loop {
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-panel);
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eco-loop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eco-loop-title {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  color: var(--color-text-bright);
+}
+
+.eco-loop.is-closed .eco-loop-title {
+  color: var(--color-alepha);
+}
+
+.eco-loop-status {
+  font-weight: var(--font-normal, 400);
+  color: var(--color-text-muted);
+}
+
+.eco-loop-meta {
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.eco-loop-reset {
+  font: inherit;
+  font-family: var(--font-sans, inherit);
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.eco-loop-reset:hover {
+  color: var(--color-text-bright);
+  border-color: var(--color-border-focus);
+}
+
+.eco-loop-board {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.eco-loop-cell {
+  fill: var(--color-surface-subtle);
+  fill-opacity: 0.45;
+  stroke: transparent;
+  transition: fill-opacity 160ms ease;
+}
+
+.eco-loop-pipe {
+  cursor: pointer;
+  outline: none;
+}
+
+.eco-loop-pipe:hover .eco-loop-cell {
+  fill-opacity: 1;
+}
+
+.eco-loop-pipe:focus-visible .eco-loop-cell {
+  stroke: var(--color-alepha);
+  stroke-width: 1.5;
+}
+
+.eco-loop.is-closed .eco-loop-pipe {
+  cursor: default;
+}
+
+.eco-loop-spin {
+  transition: transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.eco-loop-track {
+  stroke: var(--color-border);
+  stroke-width: 14;
+}
+
+.eco-loop-water {
+  stroke: var(--color-alepha);
+  stroke-width: 8;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.eco-loop-joint {
+  fill: var(--color-border);
+  transition: fill 260ms ease;
+}
+
+.is-on > .eco-loop-water,
+.is-on .eco-loop-spin > .eco-loop-water {
+  opacity: 1;
+}
+
+.is-on .eco-loop-joint {
+  fill: var(--color-alepha);
+}
+
+.eco-loop-node {
+  fill: var(--color-bg);
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+  transition:
+    stroke 260ms ease,
+    filter 260ms ease;
+}
+
+.eco-loop-station {
+  color: var(--color-text-muted);
+}
+
+.eco-loop-station.is-on {
+  color: var(--color-alepha);
+}
+
+.eco-loop-station.is-on .eco-loop-node {
+  stroke: var(--color-alepha);
+}
+
+.eco-loop-label {
+  font-size: 11.5px;
+  font-weight: var(--font-semibold);
+  text-anchor: middle;
+  fill: var(--color-text-muted);
+  stroke: var(--color-bg-panel);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.eco-loop-station.is-on .eco-loop-label {
+  fill: var(--color-text-bright);
+}
+
+.eco-loop-stream {
+  fill: none;
+  stroke: var(--color-bg);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 2 14;
+  animation: eco-loop-stream 1.2s linear infinite;
+}
+
+@keyframes eco-loop-stream {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+.eco-loop.is-closed .eco-loop-node {
+  animation: eco-loop-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes eco-loop-glow {
+  50% {
+    filter: drop-shadow(0 0 6px var(--color-alepha));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-loop-spin,
+  .eco-loop-water,
+  .eco-loop-stream,
+  .eco-loop.is-closed .eco-loop-node {
+    transition: none !important;
     animation: none !important;
   }
 }
