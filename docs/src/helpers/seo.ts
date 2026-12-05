@@ -259,7 +259,7 @@ export const articleStructuredData = (site: string, article: BlogArticle) =>
     "@graph": [
       {
         "@type": "BlogPosting",
-        headline: article.title,
+        headline: article.seoTitle ?? article.title,
         description: article.excerpt,
         url: `${site}/blog/${article.slug}`,
         mainEntityOfPage: `${site}/blog/${article.slug}`,

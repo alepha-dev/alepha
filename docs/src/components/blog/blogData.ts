@@ -118,6 +118,11 @@ export interface BlogArticle {
   readTime: string;
   tag: string;
   title: string;
+  /**
+   * The title search engines and shared links show, when the heading alone
+   * says too little to be found: the heading stays `title`.
+   */
+  seoTitle?: string;
   subtitle: string;
   excerpt: string;
   author: BlogAuthor;
@@ -238,6 +243,7 @@ const agentLoop: BlogArticle = {
   readTime: "8 min",
   tag: "Lore",
   title: "Agent Loop",
+  seoTitle: "Agent Loop: self-healing apps with Claude Code",
   subtitle: "How I replaced myself.",
   excerpt:
     "From a ./task folder to a loop that turns feedback and errors into quests, pull requests and deploys on its own.",
@@ -262,7 +268,7 @@ const agentLoop: BlogArticle = {
       type: "p",
       text: "I've been a heavy Claude Code user since day one, and you quickly see the need to **log tasks and plan steps**. At first, you make your little `./task` folder, with markdown conventions in `AGENTS.md`, to rebuild a poor man's ticket system. Then you add the [superpowers](https://github.com/obra/superpowers) skill to get a frame: brainstorming, a plan as markdown, an implementation as markdown, then code, with reviews in the steps when needed.",
     },
-    { type: "h3", text: "Plan and implementation" },
+    { type: "h3", text: "A history worth keeping" },
     {
       type: "p",
       text: "I was a bit anxious about committing `docs/superpowers` in projects: vibe coding was frowned upon when you're paid to code. So removing Claude's co-authored-by line and git-ignoring `docs/superpowers` was a must. But then you lost an interesting memory base: **a planning history that explained why** a given part of the system was built that way.",
@@ -294,7 +300,7 @@ const agentLoop: BlogArticle = {
         "A quest is N objectives.",
       ],
     },
-    { type: "h2", text: "Feedback button and tracker" },
+    { type: "h2", text: "Beyond the dev server" },
     {
       type: "p",
       text: "Usually, when you want to polish your app, you start the dev server and tweak some parts surgically. Then you log that in one or more quests to feed the brain. It's cool, it's nice, but **it's tedious**. Starting your dev server, this dev mode: I find it old, a legacy of the pre-AI era. It's often necessary, but it shouldn't be the only option.",
@@ -302,9 +308,9 @@ const agentLoop: BlogArticle = {
     { type: "h3", text: "One-shot apps" },
     {
       type: "p",
-      text: 'With my epics and quests format and Alepha, I was able to "OS" an app. OS for one-shot: I had a tree of 200 well-written quests, and **a robot could work quickly and efficiently for a few hours to build the app**: usable, functional, robust. The framework drastically cuts the technical choices to make, and Lore brings a path to follow and the list of business decisions.',
+      text: "With my epics and quests format and Alepha, I was able to one-shot an app: I had a tree of 200 well-written quests, and **a robot could work quickly and efficiently for a few hours to build the app**: usable, functional, robust. The framework drastically cuts the technical choices to make, and Lore brings a path to follow and the list of business decisions.",
     },
-    { type: "h3", text: "The development cycle" },
+    { type: "h3", text: "A feedback button, and errors too" },
     {
       type: "p",
       text: "It's cool, but the app is never perfect, and I don't have the knowledge to know what's missing. The person who asked for the app, on the other hand, knows very well: here I want this, here I want to see that like this, here I'd like such a thing, and so on. So the person explains it to me and I fall asleep. They have more legitimacy than I do on the app, and I don't understand their feature when they explain it. **So I add a {feedback}feedback button to the app**, and the person sends their feedback, with what they want and screenshots to illustrate it.",
@@ -413,7 +419,7 @@ const agentLoop: BlogArticle = {
     },
     {
       type: "p",
-      text: "Long story short, **this is Alepha's final feature**. The cake on the cherry. Now it's time to release v1, and to polish the agent loop.",
+      text: "Long story short, **this is Alepha's final feature**. The cherry on the cake. Now it's time to release v1, and to polish the agent loop.",
     },
     {
       type: "star",
