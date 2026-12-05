@@ -52,6 +52,110 @@ export class UserNotifications {
     }),
   });
 
+  /**
+   * The code of a sign-in by email code, for realms whose `signIn` lists
+   * `"code"`. It also creates the account of an address that has none. The
+   * code leads the subject, so a phone shows it without opening the mail.
+   */
+  public readonly signInCode = $notification({
+    category: "security",
+    description:
+      "Email sent with a one-time code when someone signs in by email code; the first code also creates the account.",
+    critical: true,
+    sensitive: true,
+    email: {
+      subject: (it) =>
+        it.appName
+          ? `${it.code} is your ${it.appName} code`
+          : `${it.code} is your sign-in code`,
+      body: (it) => `
+			<h1>Your sign-in code</h1>
+			<p>Use the code below to sign in${it.appName ? ` to ${it.appName}` : ""}:</p>
+			<p style="margin: 30px 0; text-align: center;">
+				<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+					${it.code}
+				</span>
+			</p>
+			<p>This code will expire in ${it.expiresInMinutes} minutes.</p>
+			<p>If you did not ask for it, you can ignore this email: nobody can sign in without the code.</p>
+			<p>Best regards,<br>The Team</p>
+		`,
+    },
+    translations: {
+      fr: {
+        email: {
+          subject: (it) =>
+            it.appName
+              ? `${it.code} est votre code ${it.appName}`
+              : `${it.code} est votre code de connexion`,
+          body: (it) => `
+				<h1>Votre code de connexion</h1>
+				<p>Utilisez le code ci-dessous pour vous connecter${it.appName ? ` à ${it.appName}` : ""} :</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+						${it.code}
+					</span>
+				</p>
+				<p>Ce code expire dans ${it.expiresInMinutes} minutes.</p>
+				<p>Si vous ne l'avez pas demandé, ignorez cet email : personne ne peut se connecter sans ce code.</p>
+			`,
+        },
+      },
+    },
+    schema: z.object({
+      email: z.string().meta({ format: "email" }),
+      code: z.string(),
+      expiresInMinutes: z.number(),
+      appName: z.string().optional(),
+    }),
+  });
+
+  /**
+   * Sent instead of a sign-in code to an address that has no account on a
+   * realm that would not create one: the person learns why no code came,
+   * and only the owner of the mailbox learns it.
+   */
+  public readonly signInNoAccount = $notification({
+    category: "security",
+    description:
+      "Email sent when someone asks for a sign-in code for an address that has no account, on a realm closed to new accounts.",
+    critical: true,
+    sensitive: true,
+    email: {
+      subject: (it) =>
+        it.appName
+          ? `No ${it.appName} account for this address`
+          : "No account for this address",
+      body: (it) => `
+			<h1>No account for this address</h1>
+			<p>Someone asked for a code to sign in${it.appName ? ` to ${it.appName}` : ""} with ${it.email}, but no account uses this address, and new accounts are not open.</p>
+			<p>If it was you, sign in with the address of your account, or ask an administrator for an invitation.</p>
+			<p>If it was not you, you can ignore this email.</p>
+			<p>Best regards,<br>The Team</p>
+		`,
+    },
+    translations: {
+      fr: {
+        email: {
+          subject: (it) =>
+            it.appName
+              ? `Aucun compte ${it.appName} pour cette adresse`
+              : "Aucun compte pour cette adresse",
+          body: (it) => `
+				<h1>Aucun compte pour cette adresse</h1>
+				<p>Quelqu'un a demandé un code pour se connecter${it.appName ? ` à ${it.appName}` : ""} avec ${it.email}, mais aucun compte n'utilise cette adresse, et la création de comptes n'est pas ouverte.</p>
+				<p>Si c'était vous, connectez-vous avec l'adresse de votre compte, ou demandez une invitation à un administrateur.</p>
+				<p>Si ce n'était pas vous, ignorez cet email.</p>
+			`,
+        },
+      },
+    },
+    schema: z.object({
+      email: z.string().meta({ format: "email" }),
+      appName: z.string().optional(),
+    }),
+  });
+
   // Code-based notifications (preferred)
   public readonly passwordReset = $notification({
     category: "security",

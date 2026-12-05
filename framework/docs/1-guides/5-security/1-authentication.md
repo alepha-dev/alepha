@@ -390,10 +390,11 @@ actor module to register. See [the topology rule](/docs/guides-persistence-actor
 
 ### Captcha
 
-`captchaRequired` puts a captcha in front of the two flows that create work
-for an anonymous caller: registration (`POST /users/register`) and password
-reset (`POST /users/password-reset`), both of which send mail in your name.
-Login is not gated. The token is checked before any lookup or side effect, so
+`captchaRequired` puts a captcha in front of the flows that create work for
+an anonymous caller: registration (`POST /users/register`), password reset
+(`POST /users/password-reset`) and the send step of a sign-in by email code
+(`POST /_auth/code`), all of which send mail in your name. The password form
+is not gated: `loginRateLimit` covers it. The token is checked before any lookup or side effect, so
 a bot cannot probe which addresses exist without solving it, and a missing or
 refused token answers **400**.
 
@@ -534,6 +535,66 @@ blocklisted name, and a username derived from an email or a provider profile
 steps around it. A realm with `username: "none"` accepts no username change
 at all.
 
+### Sign-in Methods
+
+`signIn` lists the ways a person signs in, in the order the sign-in page offers
+them: the first is the form it opens on, the others are links under it. Any
+combination of three works:
+
+- `"code"`: the person types their email and gets a one-time code by mail. Their
+  first code creates their account, so signing up and signing in are one screen.
+- `"password"`: the email (or username) and password form.
+- `"passkey"`: a passkey, see below.
+
+```typescript check
+import { $realm } from "alepha/api/users";
+
+class App {
+  realm = $realm({
+    features: { notifications: true },
+    settings: { signIn: ["code", "password", "passkey"] },
+  });
+}
+```
+
+The default is `["password"]`. OAuth providers (`identities`) are not in the
+list: they keep their buttons.
+
+Without `"password"`, no password is asked, set, changed or reset anywhere: the
+password login answers as for a wrong password, a reset sends nothing, and the
+password registration is closed, whatever `resetPasswordAllowed` and
+`registrationAllowed` say. Accounts are created by their first code instead.
+
+**What `"code"` needs.** The code is sent by mail, so the realm refuses to boot
+with `"code"` and `features.notifications` off, or with `email: "none"`. With
+registration open, it also refuses `username`, `phoneNumber` or
+`firstNameLastName` set to `"required"`, which a code sign-up cannot fill
+(`username: "email"` derives one and is fine). With `features.parameters`, the
+same checks refuse a save of the stored settings with a 400.
+
+**The flow.** `POST /_auth/code` takes `{ email, captchaToken? }` and always
+answers 200 `{ sentTo, codeExpiration, cooldown }`, whether or not the address
+has an account. It sets a short-lived encrypted `codeSignIn` cookie holding the
+address. `POST /_auth/code/verify` takes `{ code }` and checks it against that
+address, then answers what `/_auth/token` answers. `POST /_auth/code/resend`
+sends the code again within a started attempt, with no captcha.
+
+- A known address gets the code, and so does an unknown one the realm would
+  create: registration open, an `adminEmails` address, the first account of a
+  `bootstrapFirstUser` realm, or an address `isPreAuthorized` vouches for
+  (asked with `method: "code"`). Any other address gets a mail saying there is
+  no account here, and no code. Only the owner of the mailbox learns which.
+- The code's mail puts it in the subject (`123456 is your Acme code`, from the
+  realm's `displayName`), so a phone shows it without opening the mail.
+- Sends are bounded per address by the verification module (a cooldown and a
+  daily cap, after which the route answers the same 200 without sending) and
+  per client address by the realm's `loginRateLimit` (429 past it). A wrong
+  code counts against the login budget, as a wrong password does.
+- An account created by a code has its email verified and no password. Its
+  username is derived from the address, as on an OAuth first login.
+- A TOTP the account has enrolled is asked after the code, as after a password.
+  An email-code second factor never is: it would ask the same mailbox twice.
+
 ### Passkeys
 
 Beside a password and the identity providers below, a realm with `"passkey"` in its `signIn` setting lets a user add a passkey and sign in with it alone: no username, no password, through a button on the login page or the browser's autofill. See [Passkeys](/docs/guides-security-passkeys).
@@ -663,6 +724,9 @@ only when several realms register a provider under the same name.
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /_auth/token?provider=credentials`          | Checks `username` and `password`, sets the `tokens` cookie, and answers the tokens with `user` and `api` for clients that keep no cookie      |
 | `POST /_auth/mfa`                                 | Clears a second-factor challenge, see [Two-factor authentication](/docs/guides-security-two-factor-authentication)                            |
+| `POST /_auth/code`                                | Sends a sign-in code to `email` (or the "no account here" mail) and sets the `codeSignIn` cookie, see [Sign-in Methods](#sign-in-methods)     |
+| `POST /_auth/code/verify`                         | Checks `code` against the cookie's address and answers as `/_auth/token` does                                                                 |
+| `POST /_auth/code/resend`                         | Sends the code again within a started attempt                                                                                                 |
 | `GET /oauth/login?provider=google&redirect_uri=/` | Redirects (302) to the provider                                                                                                               |
 | `GET` or `POST /oauth/callback`                   | Exchanges the code, links the account, sets the `tokens` cookie and redirects to `redirect_uri` (`POST` serves Apple's `form_post`)           |
 | `POST /_auth/refresh?provider=...`                | Trades `refresh_token` (plus `access_token` for an issuer without sessions) for new tokens                                                    |

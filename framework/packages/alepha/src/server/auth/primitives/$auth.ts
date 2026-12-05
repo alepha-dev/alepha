@@ -150,9 +150,21 @@ export type AuthInternal = {
        * Registered by `$realm` under the name `passkey`, so a session minted
        * by a passkey names a provider that exists. It has no button of its
        * own in `authenticationMethods`: the login page reads the realm's
-       * `passkeys` setting.
+       * `signIn` setting.
        */
       passkey: true;
+    }
+  | {
+      /**
+       * Sign-in by email code, through `/_auth/code`, `/_auth/code/verify`
+       * and `/_auth/code/resend`. The issuer fills {@link WithCodeSignInFn}.
+       *
+       * Registered by `$realm` under the name `code`, so a session minted by
+       * a code names a provider that exists. It has no button of its own in
+       * `authenticationMethods`: the login page reads the realm's `signIn`
+       * setting.
+       */
+      code: true;
     }
   | {
       /**
@@ -693,6 +705,74 @@ export interface WithPasskeyFn {
    * factor here. Asked only after the password checked out.
    */
   hasPasskey?: (user: UserAccount, context: { url: URL }) => Async<boolean>;
+}
+
+/**
+ * What a sign-in by email code is run for.
+ */
+export interface CodeSignInContext {
+  /**
+   * The request URL.
+   */
+  url: URL;
+  /**
+   * The captcha token the send step carried, checked when the realm
+   * requires a captcha.
+   */
+  captchaToken?: string;
+  /**
+   * A resend within a started attempt (the `codeSignIn` cookie is there):
+   * no captcha is asked.
+   */
+  resend?: boolean;
+}
+
+/**
+ * The answer of a send step, the same whether or not the address has an
+ * account.
+ */
+export interface CodeSignInStart {
+  /**
+   * The address the code went to, masked.
+   */
+  sentTo: string;
+  /**
+   * Seconds the code stays valid.
+   */
+  codeExpiration: number;
+  /**
+   * Seconds before another code may be sent.
+   */
+  cooldown: number;
+}
+
+/**
+ * The seam through which an issuer signs users in by a code sent to their
+ * email, filled by `$realm` like {@link WithPasskeyFn}: `alepha/server/auth`
+ * holds the routes, the attempt cookie and the session, and never imports
+ * the users module.
+ */
+export interface WithCodeSignInFn {
+  /**
+   * Send a code to this address, or the mail saying there is no account
+   * here, and answer the same either way. Throws `NotFoundError` when the
+   * realm does not sign in by code.
+   */
+  startCodeSignIn?: (
+    email: string,
+    context: CodeSignInContext,
+  ) => Async<CodeSignInStart>;
+
+  /**
+   * Check the code sent to this address and return the account it signs in,
+   * created when this is the address's first code. Every refusal throws
+   * `InvalidCredentialsError`.
+   */
+  verifyCodeSignIn?: (
+    email: string,
+    code: string,
+    context: { url: URL },
+  ) => Async<UserAccount>;
 }
 
 /**
