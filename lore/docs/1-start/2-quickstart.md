@@ -9,8 +9,10 @@ minutes, and each step links to the page that covers it in depth.
 There are two ways to use Lore, and everything in this documentation works the
 same on both:
 
-- **The hosted instance.** Open [lore.alepha.app](https://lore.alepha.app) and
-  sign up from the sign-in page.
+- **The hosted instance.** Open [lore.alepha.app](https://lore.alepha.app),
+  type your email and the code it sends you: your first code creates your
+  account. You can add a password or a passkey from your account page
+  afterwards, and sign in with either.
 - **Your own instance.** One command starts it, and the first account to
   register becomes its administrator:
 

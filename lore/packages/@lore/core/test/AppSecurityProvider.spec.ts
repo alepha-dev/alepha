@@ -154,6 +154,8 @@ describe("AppSecurityProvider", () => {
     const settings = await realm.getSettings();
     expect(settings.verifyEmailRequired).toBe(false);
     expect(settings.resetPasswordAllowed).toBe(false);
+    // No code without mail: the password, then a passkey.
+    expect(settings.signIn).toEqual(["password", "passkey"]);
 
     await alepha.stop();
   });
@@ -164,6 +166,8 @@ describe("AppSecurityProvider", () => {
     const settings = await realm.getSettings();
     expect(settings.verifyEmailRequired).toBe(true);
     expect(settings.resetPasswordAllowed).toBe(true);
+    // An email code first, then the password, then a passkey.
+    expect(settings.signIn).toEqual(["code", "password", "passkey"]);
 
     await alepha.stop();
   });
@@ -184,6 +188,7 @@ describe("AppSecurityProvider", () => {
     // the `parameters` table the parameter would be read from is absent.
     expect(realm.settings.verifyEmailRequired).toBe(true);
     expect(realm.settings.resetPasswordAllowed).toBe(true);
+    expect(realm.settings.signIn).toEqual(["code", "password", "passkey"]);
 
     await alepha.stop();
   });

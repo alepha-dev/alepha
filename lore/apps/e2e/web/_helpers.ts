@@ -381,6 +381,18 @@ export const submitSignInForm = async (
     .first();
   const secret = page.getByRole("textbox", { name: /password/i }).first();
 
+  // The page opens on the realm's first sign-in method, an email code on an
+  // instance that can send mail (#Q4685): switch to the password form. A
+  // click before hydration does nothing, so it is retried until the field
+  // shows.
+  const usePassword = page.getByRole("button", { name: /use a password/i });
+  await expect(async () => {
+    if (await usePassword.isVisible()) {
+      await usePassword.click();
+    }
+    await expect(secret).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+
   // Re-filled under `toPass` for the same reason `registerAndVerify` does it:
   // the page is server-rendered and React hydrates after first paint, so a
   // value typed into the pre-hydration DOM is discarded when the form model

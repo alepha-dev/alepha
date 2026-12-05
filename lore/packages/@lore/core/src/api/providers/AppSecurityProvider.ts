@@ -116,6 +116,16 @@ export class AppSecurityProvider {
       // turning these two on from the admin Parameters page.
       resetPasswordAllowed: this.emailEnabled,
       verifyEmailRequired: this.emailEnabled,
+      // Sign in by email code first, then a password, then a passkey. The
+      // code is the sign-up too, so the separate register page is not
+      // linked from the sign-in page. Without mail it cannot be sent, and the
+      // realm would refuse to boot, so a box with no transport keeps the
+      // password and the passkey. Frozen into the settings row like the two
+      // above: an instance that gains a transport turns it on from the admin
+      // Parameters page.
+      signIn: this.emailEnabled
+        ? ["code", "password", "passkey"]
+        : ["password", "passkey"],
       captchaRequired: !!this.env.TURNSTILE_SITE_KEY,
       // Open by default, on lore.alepha.app and in the self-hosted image
       // alike. The image bakes no `REGISTRATION_ALLOWED` at all: the
