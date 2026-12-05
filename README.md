@@ -27,9 +27,34 @@ so the same build ships to Cloudflare Workers or to a container on any machine.<
 npm create alepha my-app
 ```
 
+## The smallest app
+
+One route is a complete app:
+
+```ts
+import { run } from "alepha";
+import { $route } from "alepha/server";
+
+class App {
+  hello = $route({
+    path: "/",
+    handler: () => "Hello, Alepha!",
+  });
+}
+
+run(App);
+```
+
+Two commands put it online, on Cloudflare's free tier:
+
+```bash
+npm create alepha my-app -- --infra cf
+cd my-app && npx alepha deploy
+```
+
 ## A table, an API and a page
 
-Typed end to end, no codegen.
+The same project, grown. Typed end to end, no codegen.
 
 ```tsx
 const views = $entity({
@@ -72,13 +97,14 @@ export class AppRouter {
 | `$job`        | an outbox in D1, Cron Triggers, Queues | an outbox in the database, delivered in-process or through Redis (`REDIS_URL`) |
 | `$cache`      | Cache API or KV                        | Redis (`REDIS_URL`) or memory                                                  |
 
-Leaving is a flag, not a rewrite.
+Changing host is a flag, not a rewrite.
 
 ## Why Alepha
 
 - **One build, any host.** Cloudflare's free tier today, your own server when the bill says so, or both.
 - **Typed end to end.** The schema of a table types the API, the client and the page. Nothing to generate.
 - **Batteries included.** ORM and migrations, jobs, cache, storage, auth, i18n and a UI kit, designed together.
+- **Yours to own.** Every provider is a class you can replace, and `alepha vendor sync` copies the framework's source into your project. See [Owning Alepha](https://alepha.dev/docs/guides-owning-alepha).
 - **Agent ready.** The whole API fits in [llms.txt](https://alepha.dev/llms.txt), for your coding agent.
 
 Not sure it fits? [When to use Alepha](https://alepha.dev/docs/guides-when-to-use-alepha) lists the trade-offs, and the cases where another tool is better.
