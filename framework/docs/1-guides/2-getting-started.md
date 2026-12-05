@@ -10,6 +10,10 @@ npx alepha deploy
 
 Initialization installs dependencies and writes configuration without cloud credentials. Deployment authenticates with Cloudflare and runs the full lifecycle.
 
+A small app fits Cloudflare's free plan, so trying this costs nothing. The project you get is
+also the one you keep: a database, sign-in and background jobs are added to it later, in the
+same layout, with no move to a bigger setup.
+
 For local development only, omit `--infra` and start the dev server instead:
 
 ```bash

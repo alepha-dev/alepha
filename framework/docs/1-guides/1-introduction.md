@@ -16,7 +16,9 @@ the runtime.
 It is not a wrapper around Express or Fastify. It is not a React meta-framework like Next.js.
 It is a complete full-stack platform: server, database, auth, queues, storage, and frontend - unified.
 
-Each layer builds on the previous.
+No layer is required, and the smallest app is one route in one file. Foundation alone is
+enough for a CLI tool. Add Backend for an API, Frontend for a web app, Platform for users and
+background jobs. Each layer builds on the previous.
 
 | Layer          | Description                   | Primitives                                                |
 | -------------- | ----------------------------- | --------------------------------------------------------- |
@@ -25,9 +27,6 @@ Each layer builds on the previous.
 | **Frontend**   | React with SSR, routing, i18n | `$page`, `$head`, `$atom`, `$dictionary`                  |
 | **Platform**   | Users, auth, jobs, audits     | `$realm`, `$job`, `$audit`, `$notification`               |
 | **Admin**      | Admin panel & auth UI         | `$pageAdmin`, `$settingsSection`, `$pageNav`              |
-
-Not all layers are required. Foundation alone is enough for CLI tools. Add Backend for APIs,
-Frontend for web apps, Platform for users and background jobs.
 
 The same picture, from your code down to the runtime:
 
