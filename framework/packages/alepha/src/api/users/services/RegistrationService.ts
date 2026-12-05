@@ -181,6 +181,19 @@ export class RegistrationService {
       }
     }
 
+    // This registration sets a password. A realm whose `signIn` lists none
+    // has no such sign-up, whatever `registrationAllowed` says: its accounts
+    // are created by their first email code.
+    if (!this.realmProvider.offersSignIn(realmSettings, "password")) {
+      this.log.warn(
+        "Password registration refused, the realm lists no password",
+        {
+          userRealmName,
+        },
+      );
+      throw new BadRequestError("Registration is not allowed");
+    }
+
     // Registration closed, unless the app vouches for THIS address.
     //
     // Consulted here and nowhere else, which is what keeps the seam from

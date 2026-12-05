@@ -26,7 +26,9 @@ describe("alepha/api/users passkey enrolment and sign-in (workerd)", () => {
     })
       .with(AlephaApiUsers)
       // The realm registers the audit tables too.
-      .with(() => ({ realm: $realm({ settings: { passkeys: "optional" } }) }));
+      .with(() => ({
+        realm: $realm({ settings: { signIn: ["password", "passkey"] } }),
+      }));
     const { statements } = await node
       .inject(DrizzleKitProvider)
       .generateMigration(node.inject(DatabaseProvider));
@@ -79,7 +81,7 @@ class HeaderSecurityProvider extends SecurityProvider {
   return id ? { id, realm: "users", roles: ["user"] } : undefined;
  }
 }
-class App { realm = $realm({ settings: { passkeys: "optional" } }); }
+class App { realm = $realm({ settings: { signIn: ["password", "passkey"] } }); }
 const app = run(Alepha.create({ env: { DATABASE_URL: "d1://DB" } })
  .with({ provide: SecurityProvider, use: HeaderSecurityProvider })
  .with(AlephaSecurity)

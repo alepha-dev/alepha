@@ -33,7 +33,7 @@ export class TotpRealm {
       // Passkeys beside the password: sign in with one alone, or clear the
       // TOTP step with one. The example the passkeys guide's manual check
       // runs on.
-      passkeys: "optional",
+      signIn: ["password", "passkey"],
 
       /*
        * The demo administrator, by username rather than by email.

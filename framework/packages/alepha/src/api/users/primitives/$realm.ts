@@ -430,8 +430,11 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
     const auth: Record<string, AuthPrimitive> = {};
     if (identities.credentials) {
       auth.credentials = $authCredentials(realm);
-    } else {
-      // if credentials auth is disabled, disable registration as well
+    } else if (
+      !realmProvider.offersSignIn(realmRegistration.settings, "code")
+    ) {
+      // if credentials auth is disabled, disable registration as well,
+      // unless the realm signs in by email code: the code is the sign-up.
       realmRegistration.settings.registrationAllowed = false;
     }
 
@@ -462,7 +465,7 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
     alepha.with(() => auth);
   }
 
-  // Always registered, whatever `passkeys` says (a realm with
+  // Always registered, whatever `signIn` says (a realm with
   // `features.parameters` can turn it on at runtime): a session cookie names
   // its provider, and one naming a provider that is not registered is dropped
   // on the next request. It has no login button of its own.
@@ -477,6 +480,31 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
       description: `Authentication and registration settings for realm "${name}"`,
       schema: realmAuthSettingsAtom.schema,
       default: realmRegistration.settings,
+      // A row stored before `signIn` replaced `passkeys`: without this, the
+      // automatic migration would strip `passkeys` and leave no `signIn`,
+      // silently turning passkey sign-in off where it was "optional". Rows
+      // already carrying `signIn` keep it.
+      migrate: (old) => {
+        const { passkeys, ...rest } = (old ?? {}) as Record<string, unknown> &
+          Partial<RealmAuthSettings>;
+        // Over the compiled settings, as the automatic migration's own merge
+        // does, so a row that also lacks another key still migrates here.
+        return {
+          ...realmRegistration.settings,
+          ...rest,
+          signIn:
+            rest.signIn ??
+            (passkeys === "optional" ? ["password", "passkey"] : ["password"]),
+        } as RealmAuthSettings;
+      },
+      // The checks the boot runs on the compiled settings, on every save of
+      // the stored row, so an admin cannot turn on what would not boot.
+      validate: (value) =>
+        realmProvider.assertSignInSettings(
+          name,
+          value,
+          realmRegistration.features,
+        ),
     });
     realmRegistration.settingsParameter = settingsParam;
     alepha.with(() => ({ [`realmSettings_${name}`]: settingsParam }));

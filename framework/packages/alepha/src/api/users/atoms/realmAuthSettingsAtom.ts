@@ -1,5 +1,10 @@
 import { $atom, type Infer, z } from "alepha";
 
+import {
+  type SignInMethod,
+  signInMethodSchema,
+} from "../schemas/signInMethodSchema.ts";
+
 /**
  * Tri-state field requirement for realm auth settings.
  *
@@ -120,7 +125,7 @@ export const realmAuthSettingsAtom = $atom({
     captchaRequired: z
       .boolean()
       .describe(
-        "Require captcha verification on registration (needs a CaptchaProvider registered, e.g. TurnstileCaptchaProvider)",
+        "Require captcha verification on registration and on the step that sends an email sign-in code, not on the password form, which `loginRateLimit` covers (needs a CaptchaProvider registered, e.g. TurnstileCaptchaProvider)",
       ),
     adminEmails: z
       .array(z.email())
@@ -210,15 +215,26 @@ export const realmAuthSettingsAtom = $atom({
           "both factors at once.",
       ),
     }),
-    passkeys: z
-      .enum(["disabled", "optional"])
-      .describe(
-        "Passkeys (WebAuthn). 'optional' lets a user add one from their " +
-          "account page, sign in with it and nothing else, and clear a " +
-          "second-factor step with it. 'disabled' offers none: passkeys " +
-          "added before stay listed and removable, and sign in nowhere.",
+    signIn: z
+      .array(signInMethodSchema)
+      .min(1)
+      .refine(
+        (methods) => new Set(methods).size === methods.length,
+        "Each sign-in method may be listed once",
       )
-      .default("disabled"),
+      .describe(
+        "The ways a person signs in, in the order the sign-in page offers " +
+          "them: the first is the form it opens on, the others are links " +
+          "under it. 'code' sends a one-time code by email, and a person's " +
+          "first code creates their account (needs `features.notifications` " +
+          "and an email). 'password' is the password form. 'passkey' lets a " +
+          "user add a passkey from their account page, sign in with it and " +
+          "nothing else, and clear a second-factor step with it; without it, " +
+          "passkeys added before stay listed and removable, and sign in " +
+          "nowhere. Without 'password', no password is asked, set, changed " +
+          "or reset, and the password registration is closed.",
+      )
+      .default(["password"]),
     passkeyRelyingParty: z
       .object({
         id: z
@@ -307,9 +323,9 @@ export const realmAuthSettingsAtom = $atom({
       totp: "disabled" as SecondFactorRequirement,
       emailCode: "disabled" as SecondFactorRequirement,
     },
-    // Off by default, so an upgrade changes nothing: the saas preset
-    // scaffolds "optional".
-    passkeys: "disabled" as "disabled" | "optional",
+    // A password only, so an upgrade changes nothing: the saas preset
+    // scaffolds `["password", "passkey"]`.
+    signIn: ["password"] as SignInMethod[],
     refreshToken: {
       // expirationIdle: undefined, opt-in
     },

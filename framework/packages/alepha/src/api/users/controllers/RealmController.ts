@@ -55,6 +55,9 @@ export class RealmController {
           .filter((key) => key in settings)
           .map((key) => [key, settings[key as keyof typeof settings]]),
       ) as RealmConfig["settings"];
+      // A stored row written before `signIn` has no key: the page reads the
+      // same default as every server-side reader.
+      publicSettings.signIn = this.realmProvider.signInMethods(settings);
 
       return {
         settings: publicSettings,

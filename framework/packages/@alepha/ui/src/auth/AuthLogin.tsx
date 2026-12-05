@@ -170,7 +170,8 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // appended to the computed hint, never in its place.
   const passkeyClient = useInject(PasskeyClient);
   const passkeysOffered =
-    settings.passkeys === "optional" && passkeyClient.isSupported();
+    (settings.signIn ?? ["password"]).includes("passkey") &&
+    passkeyClient.isSupported();
   const identifierAutoComplete = passkeysOffered
     ? `${baseAutoComplete} webauthn`
     : baseAutoComplete;

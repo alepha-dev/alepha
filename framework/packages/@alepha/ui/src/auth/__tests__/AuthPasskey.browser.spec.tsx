@@ -88,7 +88,8 @@ describe("AuthLogin and AuthMfaStep - passkeys", () => {
         phoneNumber: "none",
         registrationAllowed: true,
         resetPasswordAllowed: false,
-        passkeys,
+        signIn:
+          passkeys === "optional" ? ["password", "passkey"] : ["password"],
       },
     }) as unknown as RealmConfig;
 

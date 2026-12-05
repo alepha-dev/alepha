@@ -287,7 +287,7 @@ describe.each(drivers)(
     it("refuses the options route on a realm with passkeys off", async ({
       expect,
     }) => {
-      const h = await boot({ passkeys: "disabled" });
+      const h = await boot({ signIn: ["password"] });
       const options = await h
         .anonymous()
         .call("POST", "/_auth/passkey/options", {});

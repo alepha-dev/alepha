@@ -262,7 +262,12 @@ export class CredentialService {
       }
     }
 
-    if (realmSettings.resetPasswordAllowed === false) {
+    // Without "password" in `signIn` there is no password to reset, whatever
+    // `resetPasswordAllowed` says.
+    if (
+      realmSettings.resetPasswordAllowed === false ||
+      !this.realmProvider.offersSignIn(realmSettings, "password")
+    ) {
       this.log.debug("Password reset not allowed for realm", { userRealmName });
       return { intentId, expiresAt };
     }
@@ -417,6 +422,10 @@ export class CredentialService {
     // address has an intent, so this answers the same for all of them.
     const realm = this.realmProvider.getRealm(intent.realmName);
     const realmSettings = await realm.getSettings();
+    // The realm may have dropped "password" from `signIn` since the intent.
+    if (!this.realmProvider.offersSignIn(realmSettings, "password")) {
+      throw new BadRequestError("This realm does not use passwords");
+    }
     this.validatePasswordPolicy(body.newPassword, realmSettings.passwordPolicy);
 
     // Verify code using verification service

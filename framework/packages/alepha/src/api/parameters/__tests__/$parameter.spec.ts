@@ -1,4 +1,4 @@
-import { Alepha, jsonSchemaToZod, z } from "alepha";
+import { Alepha, AlephaError, jsonSchemaToZod, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaOrmTestPostgres } from "alepha/orm";
 import { describe, expect, it } from "vitest";
@@ -2443,5 +2443,70 @@ describe("$parameter: cross-instance delete", () => {
     // the Node default TTL is 0, so nothing ever revalidates. `save()`
     // already published; `delete()` did not.
     expect(seen).toContain("app.features.deleted");
+  });
+});
+
+describe("$parameter validate", () => {
+  const limitsSchema = z.object({
+    min: z.number(),
+    max: z.number(),
+  });
+
+  class LimitsConfig {
+    limits = $parameter({
+      name: "validate.limits",
+      schema: limitsSchema,
+      default: { min: 1, max: 10 },
+      validate: (value) => {
+        if (value.min > value.max) {
+          throw new AlephaError("min must not exceed max");
+        }
+      },
+    });
+  }
+
+  const boot = async () => {
+    const alepha = Alepha.create().with(AlephaOrmTestPostgres);
+    alepha.with(AlephaApiParameters);
+    alepha.with(LimitsConfig);
+    await alepha.start();
+    return alepha;
+  };
+
+  it("refuses a save the rule refuses, with a 400 carrying its message", async ({
+    expect,
+  }) => {
+    const alepha = await boot();
+    const config = alepha.inject(LimitsConfig);
+
+    const refused = await config.limits
+      .set({ min: 20, max: 10 })
+      .then(() => undefined)
+      .catch((error: unknown) => error as { status?: number; message: string });
+    expect(refused?.status).toBe(400);
+    expect(refused?.message).toContain("min must not exceed max");
+    expect(await config.limits.get()).toEqual({ min: 1, max: 10 });
+  });
+
+  it("accepts a save the rule accepts", async ({ expect }) => {
+    const alepha = await boot();
+    const config = alepha.inject(LimitsConfig);
+
+    await config.limits.set({ min: 2, max: 5 });
+    expect(await config.limits.get()).toEqual({ min: 2, max: 5 });
+  });
+
+  it("does not run on the automatic migration of a stored row", async ({
+    expect,
+  }) => {
+    const alepha = await boot();
+    const config = alepha.inject(LimitsConfig);
+    const provider = alepha.inject(ParameterProvider);
+
+    // A row from an older schema, which the rule would refuse.
+    await provider.save("validate.limits", { min: 20, max: 10 }, "old-hash");
+    await config.limits.reload();
+
+    expect(await config.limits.get()).toEqual({ min: 20, max: 10 });
   });
 });

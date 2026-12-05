@@ -173,7 +173,8 @@ export class PasskeyService {
     rpId: string,
   ): boolean {
     return (
-      settings.passkeys === "optional" && this.dataOf(identity).rpId === rpId
+      this.realmProvider.offersSignIn(settings, "passkey") &&
+      this.dataOf(identity).rpId === rpId
     );
   }
 
@@ -200,7 +201,7 @@ export class PasskeyService {
     url: URL,
   ): Promise<boolean> {
     const settings = await this.settings(realm);
-    if (settings.passkeys !== "optional") {
+    if (!this.realmProvider.offersSignIn(settings, "passkey")) {
       return false;
     }
     const rp = this.relyingParty(settings, this.realmName(realm), url);
@@ -783,7 +784,7 @@ export class PasskeyService {
 
   protected async assertEnabled(realm?: string): Promise<RealmAuthSettings> {
     const settings = await this.settings(realm);
-    if (settings.passkeys !== "optional") {
+    if (!this.realmProvider.offersSignIn(settings, "passkey")) {
       throw new PasskeysDisabledError();
     }
     return settings;
@@ -797,8 +798,8 @@ export class PasskeyService {
 
   protected async settings(realm?: string): Promise<RealmAuthSettings> {
     const settings = await this.realmProvider.getRealm(realm).getSettings();
-    // A stored parameter written before passkeys existed has no key.
-    return { ...settings, passkeys: settings.passkeys ?? "disabled" };
+    // A stored parameter written before `signIn` existed has no key.
+    return { ...settings, signIn: this.realmProvider.signInMethods(settings) };
   }
 
   protected realmName(realm?: string): string {

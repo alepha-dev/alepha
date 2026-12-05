@@ -20,7 +20,7 @@ import { AccountPasskeyRow } from "./AccountPasskeyRow.tsx";
 
 export interface AccountPasskeysProps {
   /**
-   * Carries `settings.passkeys`. Absent, the card renders when the browser
+   * Carries `settings.signIn`. Absent, the card renders when the browser
    * supports passkeys, and the server refuses an enrolment the realm does
    * not offer.
    */
@@ -66,7 +66,10 @@ export const AccountPasskeys = (props: AccountPasskeysProps) => {
     [],
   );
 
-  const offered = props.realmConfig?.settings?.passkeys !== "disabled";
+  // A missing `signIn` means `["password"]`, as on the server.
+  const offered = props.realmConfig?.settings
+    ? (props.realmConfig.settings.signIn ?? ["password"]).includes("passkey")
+    : true;
   const items = list?.items ?? [];
   if ((!offered || !direct.supported) && items.length === 0) {
     return null;

@@ -89,6 +89,7 @@ export * from "./schemas/registrationIntentResponseSchema.ts";
 export * from "./schemas/resetPasswordSchema.ts";
 export * from "./schemas/sessionQuerySchema.ts";
 export * from "./schemas/sessionResourceSchema.ts";
+export * from "./schemas/signInMethodSchema.ts";
 export * from "./schemas/updateMyProfileBodySchema.ts";
 export * from "./schemas/updateUserSchema.ts";
 export * from "./schemas/userQuerySchema.ts";

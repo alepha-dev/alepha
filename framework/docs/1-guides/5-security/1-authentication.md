@@ -536,7 +536,7 @@ at all.
 
 ### Passkeys
 
-Beside a password and the identity providers below, a realm with `passkeys: "optional"` in its settings lets a user add a passkey and sign in with it alone: no username, no password, through a button on the login page or the browser's autofill. See [Passkeys](/docs/guides-security-passkeys).
+Beside a password and the identity providers below, a realm with `"passkey"` in its `signIn` setting lets a user add a passkey and sign in with it alone: no username, no password, through a button on the login page or the browser's autofill. See [Passkeys](/docs/guides-security-passkeys).
 
 ### Identity Providers
 

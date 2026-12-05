@@ -66,7 +66,7 @@ export const SHOWCASE_REALM: RealmConfig = {
       totp: "disabled",
       emailCode: "disabled",
     },
-    passkeys: "disabled",
+    signIn: ["password"],
     refreshToken: {},
   } as RealmConfig["settings"],
 };

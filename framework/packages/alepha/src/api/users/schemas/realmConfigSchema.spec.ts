@@ -23,7 +23,7 @@ describe("publicRealmSettingsSchema", () => {
       "resetPasswordAllowed",
       "captchaRequired",
       "mfa",
-      "passkeys",
+      "signIn",
     ]) {
       expect(keys).toContain(key);
     }

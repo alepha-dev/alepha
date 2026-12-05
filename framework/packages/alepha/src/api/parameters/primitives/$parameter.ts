@@ -44,6 +44,15 @@ export interface ParameterPrimitiveOptions<T extends ZObject> {
    * If not provided or returns an invalid value, falls through to merge/default cascade.
    */
   migrate?: (old: unknown) => Infer<T>;
+
+  /**
+   * Optional rules a value must follow beyond its schema, such as a setting
+   * that needs another one. Called by every save of a new value, after the
+   * schema check; it throws to refuse, and the save answers 400 with the
+   * error's message. Not called for the seed from `default` nor for an
+   * automatic migration, which write what is already in force.
+   */
+  validate?: (value: Infer<T>) => void;
 }
 
 export class ParameterPrimitive<T extends ZObject> extends Primitive<

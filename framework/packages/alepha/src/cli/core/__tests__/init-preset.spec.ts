@@ -255,7 +255,7 @@ describe("alepha init --preset", () => {
       const realm = await readFile(fs, "/project/src/api/Realm.ts");
       // The atom's default is "disabled", so an upgrade changes nothing;
       // a new saas project starts with passkeys on.
-      expect(realm).toContain('passkeys: "optional"');
+      expect(realm).toContain('signIn: ["password", "passkey"]');
     });
 
     it("should document DATABASE_URL in .env.example", async () => {

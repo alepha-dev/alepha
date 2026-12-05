@@ -295,7 +295,7 @@ export class SessionService {
     }
 
     try {
-      if ((settings.passkeys ?? "disabled") !== "optional") {
+      if (!this.realmProvider.offersSignIn(settings, "passkey")) {
         throw new InvalidPasskeyError(
           "Passkeys are not available on this realm",
         );
@@ -381,7 +381,7 @@ export class SessionService {
       throw new InvalidPasskeyError();
     }
     try {
-      if ((settings.passkeys ?? "disabled") !== "optional") {
+      if (!this.realmProvider.offersSignIn(settings, "passkey")) {
         throw new InvalidPasskeyError(
           "Passkeys are not available on this realm",
         );
@@ -480,6 +480,16 @@ export class SessionService {
     }
 
     await this.randomDelay();
+
+    // A realm whose `signIn` lists no password takes none, and says so with
+    // the error a wrong password gets: the answer tells a prober nothing.
+    if (!this.realmProvider.offersSignIn(settings, "password")) {
+      this.log.warn("Password login refused, the realm lists no password", {
+        provider,
+        realm: name,
+      });
+      throw new InvalidCredentialsError();
+    }
 
     try {
       const where = users.createQueryWhere();

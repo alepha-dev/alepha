@@ -10,13 +10,13 @@ import { $realm } from "alepha/api/users";
 class AuthService {
   realm = $realm({
     settings: {
-      passkeys: "optional",
+      signIn: ["password", "passkey"],
     },
   });
 }
 ```
 
-`passkeys` is `"disabled"` (the default, so an upgrade changes nothing) or `"optional"`. A project made with `alepha init --preset saas` starts with `"optional"`.
+`signIn` lists the ways a person signs in, in the order the login page offers them; `"passkey"` in it turns passkeys on. The default is `["password"]`, so an upgrade changes nothing. A project made with `alepha init --preset saas` starts with `["password", "passkey"]`.
 
 Nothing else is needed: the account page, the login page and the second-factor step of `@alepha/ui` pick it up from the realm config.
 
@@ -34,7 +34,7 @@ import { $realm } from "alepha/api/users";
 class AuthService {
   realm = $realm({
     settings: {
-      passkeys: "optional",
+      signIn: ["password", "passkey"],
       passkeyRelyingParty: {
         id: "example.com",
         name: "Example",
