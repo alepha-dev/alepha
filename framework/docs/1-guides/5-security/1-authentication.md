@@ -595,6 +595,24 @@ sends the code again within a started attempt, with no captcha.
 - A TOTP the account has enrolled is asked after the code, as after a password.
   An email-code second factor never is: it would ask the same mailbox twice.
 
+**The screen.** `AuthLogin` from `@alepha/ui/auth` follows `signIn`: it opens
+on the first method's form and links the others under it. The code method is
+an email field (with the captcha widget when the realm asks for one), then the
+six-digit code, a resend counted down from `cooldown`, and a way back to
+another address. A realm that lists `"code"` does not link the separate
+registration page: the code is the sign-up. A page of your own calls the same
+routes through `useAuth()`:
+
+```typescript
+const { sendSignInCode, resendSignInCode, loginCode } = useAuth();
+
+const { sentTo, cooldown } = await sendSignInCode(email, { captchaToken });
+await loginCode(code); // rejects with MfaRequiredError when a TOTP is owed
+```
+
+The attempt lives in the `codeSignIn` cookie, so the three calls need a
+transport that keeps cookies.
+
 ### Passkeys
 
 Beside a password and the identity providers below, a realm with `"passkey"` in its `signIn` setting lets a user add a passkey and sign in with it alone: no username, no password, through a button on the login page or the browser's autofill. See [Passkeys](/docs/guides-security-passkeys).

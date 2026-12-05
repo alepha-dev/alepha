@@ -1,0 +1,280 @@
+import * as React from "react";
+
+void React;
+
+import { z } from "alepha";
+import {
+  type MfaChallenge,
+  MfaRequiredError,
+  useAuth,
+} from "alepha/react/auth";
+import { useForm, useFormState } from "alepha/react/form";
+import { useI18n } from "alepha/react/i18n";
+import { HttpError } from "alepha/server";
+import { AlertCircle, Mail } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { Alert, AlertDescription } from "../core/Alert.tsx";
+import { Button } from "../core/Button.tsx";
+import { Control } from "../form/Control.tsx";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "../otp/InputOTP.tsx";
+import {
+  TurnstileWidget,
+  type TurnstileWidgetHandle,
+} from "./TurnstileWidget.tsx";
+
+export interface AuthLoginCodeProps {
+  /**
+   * The realm to sign into, for multi-realm setups.
+   */
+  realm?: string;
+  /**
+   * The captcha widget's site key, when the realm requires a captcha: the
+   * send step then waits for a solved challenge.
+   */
+  captchaSiteKey?: string;
+  /**
+   * Focus the email field on mount.
+   */
+  focusEmail?: boolean;
+  /**
+   * Called once the code has been accepted and the session exists.
+   */
+  onSignedIn: () => void | Promise<void>;
+  /**
+   * Called when the account owes a TOTP after the code: the page shows its
+   * second-factor step.
+   */
+  onChallenge: (challenge: MfaChallenge) => void;
+}
+
+/**
+ * Sign in by email code: the address (and the captcha, when the realm asks
+ * for one), then the six-digit code mailed to it, with a resend counted down
+ * from the server's cooldown and a way back to another address.
+ *
+ * The same screen signs up: an address with no account gets one with its
+ * first code, where the realm allows it. Nothing here says whether an
+ * address has an account, and a refused code reads the same whatever the
+ * reason.
+ */
+export const AuthLoginCode = (props: AuthLoginCodeProps) => {
+  const auth = useAuth();
+  const { tr } = useI18n();
+
+  const [sentTo, setSentTo] = useState<string>();
+  const [cooldown, setCooldown] = useState(0);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string>();
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string>();
+  const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+
+  // One tick a second while a resend has to wait.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((it) => it - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  /**
+   * What a failed send or resend says. A 4xx is the server speaking to the
+   * person (a captcha to solve, too many codes asked for) and never about an
+   * account; anything else is ours.
+   */
+  const sendError = (err: unknown): string => {
+    if (err instanceof HttpError && err.status < 500) {
+      return err.message;
+    }
+    console.error("Sending a sign-in code failed:", err);
+    return tr("auth.login.codeSendFailed", {
+      default: "Could not send a code. Try again in a moment.",
+    });
+  };
+
+  const emailForm = useForm({
+    schema: z.object({
+      email: z.email().meta({
+        requiredMessage: tr("auth.login.emailRequired", {
+          default: "Enter your email address",
+        }),
+      }),
+    }),
+    // Shown in this step's own alert.
+    onError: () => {},
+    handler: async (data) => {
+      setError(undefined);
+      try {
+        const sent = await auth.sendSignInCode(data.email.trim(), {
+          captchaToken: props.captchaSiteKey ? captchaToken : undefined,
+          realm: props.realm,
+        });
+        setSentTo(sent.sentTo);
+        setCooldown(sent.cooldown);
+        setCode("");
+      } catch (err) {
+        setError(sendError(err));
+      } finally {
+        // A captcha token is single-use.
+        captchaRef.current?.reset();
+      }
+    },
+  });
+  const emailState = useFormState(emailForm, ["loading"]);
+
+  const verify = async (value: string) => {
+    setVerifying(true);
+    setError(undefined);
+    try {
+      await auth.loginCode(value, { realm: props.realm });
+      await props.onSignedIn();
+    } catch (err) {
+      setCode("");
+      if (err instanceof MfaRequiredError) {
+        props.onChallenge(err.data);
+        return;
+      }
+      if (err instanceof HttpError && err.status === 401) {
+        setError(
+          tr("auth.login.codeInvalid", { default: "That code did not work." }),
+        );
+      } else {
+        console.error("Code sign-in failed:", err);
+        setError(
+          tr("auth.login.error", {
+            default: "Something went wrong. Please try again.",
+          }),
+        );
+      }
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const resend = async () => {
+    setResending(true);
+    setError(undefined);
+    try {
+      const sent = await auth.resendSignInCode({ realm: props.realm });
+      setSentTo(sent.sentTo);
+      setCooldown(sent.cooldown);
+    } catch (err) {
+      setError(sendError(err));
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const alert = error ? (
+    <Alert variant="destructive">
+      <AlertCircle className="size-4" />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  ) : null;
+
+  if (!sentTo) {
+    return (
+      <form {...emailForm.props} className="flex flex-col gap-4">
+        {alert}
+        <Control
+          label={tr("auth.login.email", { default: "Email" })}
+          input={emailForm.input.email}
+          icon={Mail}
+          autoComplete="email"
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
+          autoFocus={props.focusEmail}
+        />
+        {props.captchaSiteKey && (
+          <TurnstileWidget
+            ref={captchaRef}
+            siteKey={props.captchaSiteKey}
+            onToken={setCaptchaToken}
+            className="flex justify-center"
+          />
+        )}
+        <Button
+          type="submit"
+          loading={emailState.loading}
+          disabled={!!props.captchaSiteKey && !captchaToken}
+        >
+          {tr("auth.login.codeSend", { default: "Send me a code" })}
+        </Button>
+      </form>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-muted-foreground text-center text-sm">
+        {tr("auth.login.codeSentTo", {
+          default: `We sent a code to ${sentTo}.`,
+          args: [sentTo],
+        })}
+      </p>
+      {alert}
+      <div className="flex justify-center">
+        <InputOTP
+          maxLength={6}
+          aria-label={tr("auth.login.codeLabel", { default: "Sign-in code" })}
+          value={code}
+          disabled={verifying}
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the step opens on the field the person came to type in
+          autoFocus
+          onChange={(value: string) => {
+            setCode(value);
+            // The sixth digit submits, as on the second-factor step.
+            if (value.length === 6) {
+              void verify(value);
+            }
+          }}
+        >
+          <InputOTPGroup>
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <InputOTPSlot key={index} index={index} />
+            ))}
+          </InputOTPGroup>
+        </InputOTP>
+      </div>
+      <Button
+        type="button"
+        loading={verifying}
+        disabled={code.length !== 6}
+        onClick={() => void verify(code)}
+      >
+        {tr("auth.login.submit", { default: "Sign in" })}
+      </Button>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button
+          type="button"
+          variant="minimal"
+          size="sm"
+          loading={resending}
+          disabled={cooldown > 0 || verifying}
+          onClick={() => void resend()}
+        >
+          {cooldown > 0
+            ? tr("auth.login.codeResendIn", {
+                default: `Resend (in ${cooldown} s)`,
+                args: [String(cooldown)],
+              })
+            : tr("auth.login.codeResend", { default: "Resend" })}
+        </Button>
+        <Button
+          type="button"
+          variant="minimal"
+          size="sm"
+          disabled={verifying}
+          onClick={() => {
+            setSentTo(undefined);
+            setCode("");
+            setError(undefined);
+            setCaptchaToken(undefined);
+          }}
+        >
+          {tr("auth.login.codeOtherEmail", { default: "Use another email" })}
+        </Button>
+      </div>
+    </div>
+  );
+};

@@ -10,6 +10,8 @@ import {
 import { HttpClient } from "alepha/server";
 import {
   alephaServerAuthRoutes,
+  type CodeSignInResponse,
+  codeSignInResponseSchema,
   mfaResendResponseSchema,
   type TokenResponse,
   type Tokens,
@@ -266,6 +268,85 @@ export class ReactAuth {
 
     await this.signedIn(data);
     return data;
+  }
+
+  /**
+   * Start a sign-in by email code: the server mails a code to `email` (or,
+   * for an address it would not let in, a mail saying so) and answers the
+   * same either way, with how long the code lives and when another may be
+   * asked for. The attempt is held in an `httpOnly` cookie, so the browser
+   * must keep cookies between this call and {@link loginCode}.
+   */
+  public async sendSignInCode(
+    email: string,
+    options: { captchaToken?: string; realm?: string; hostname?: string } = {},
+  ): Promise<CodeSignInResponse> {
+    const { data } = await this.httpClient.fetch(
+      this.authUrl(
+        `${alephaServerAuthRoutes.code}${this.realmQuery(options.realm)}`,
+        options.hostname,
+      ),
+      {
+        method: "POST",
+        ...(await this.transport.request({ authenticated: false })),
+        body: JSON.stringify({ email, captchaToken: options.captchaToken }),
+        schema: { response: codeSignInResponseSchema },
+      },
+    );
+    return data;
+  }
+
+  /**
+   * Send the code of a started sign-in again: no captcha, the same answer
+   * as {@link sendSignInCode}.
+   */
+  public async resendSignInCode(
+    options: { realm?: string; hostname?: string } = {},
+  ): Promise<CodeSignInResponse> {
+    const { data } = await this.httpClient.fetch(
+      this.authUrl(
+        `${alephaServerAuthRoutes.codeResend}${this.realmQuery(options.realm)}`,
+        options.hostname,
+      ),
+      {
+        method: "POST",
+        ...(await this.transport.request({ authenticated: false })),
+        schema: { response: codeSignInResponseSchema },
+      },
+    );
+    return data;
+  }
+
+  /**
+   * Finish a sign-in by email code with the code the person typed, and set
+   * the session exactly as a password login sets it. Rejects with an
+   * `MfaRequiredError` when the account owes a TOTP, as `login` does.
+   */
+  public async loginCode(
+    code: string,
+    options: { realm?: string; hostname?: string } = {},
+  ): Promise<Tokens> {
+    const { data } = await this.httpClient.fetch(
+      this.authUrl(
+        `${alephaServerAuthRoutes.codeVerify}${this.realmQuery(options.realm)}`,
+        options.hostname,
+      ),
+      {
+        method: "POST",
+        ...(await this.transport.request({ authenticated: false })),
+        body: JSON.stringify({ code }),
+        schema: { response: tokenResponseSchema },
+      },
+    );
+    await this.signedIn(data);
+    return data;
+  }
+
+  /**
+   * `?realm=<name>` for a named realm, nothing otherwise.
+   */
+  protected realmQuery(realm?: string): string {
+    return realm ? `?realm=${encodeURIComponent(realm)}` : "";
   }
 
   /**

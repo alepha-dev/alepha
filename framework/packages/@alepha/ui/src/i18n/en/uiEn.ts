@@ -232,6 +232,17 @@ export const uiEn: Record<string, DictionaryEntry> = {
 
   // Sign-in, registration, password reset, email verification.
   "auth.login.cancel": "Cancel",
+  "auth.login.codeInvalid": "That code did not work.",
+  "auth.login.codeLabel": "Sign-in code",
+  "auth.login.codeOtherEmail": "Use another email",
+  "auth.login.codeResend": "Resend",
+  "auth.login.codeResendIn": "Resend (in $1 s)",
+  "auth.login.codeSend": "Send me a code",
+  "auth.login.codeSendFailed": "Could not send a code. Try again in a moment.",
+  "auth.login.codeSentTo": "We sent a code to $1.",
+  "auth.login.useCode": "Use an email code",
+  "auth.login.usePasskey": "Use a passkey",
+  "auth.login.usePassword": "Use a password",
   "auth.login.continueWith": "Continue with $1",
   "auth.login.email": "Email",
   "auth.login.emailRequired": "Enter your email address",

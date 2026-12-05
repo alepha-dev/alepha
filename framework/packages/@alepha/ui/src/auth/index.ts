@@ -9,6 +9,7 @@
  */
 
 export { AuthLogin, type AuthLoginProps } from "./AuthLogin.tsx";
+export { AuthLoginCode, type AuthLoginCodeProps } from "./AuthLoginCode.tsx";
 export { AuthLoginSlots, type AuthLoginSlotProps } from "./AuthLoginSlots.ts";
 export { AuthMfaStep, type AuthMfaStepProps } from "./AuthMfaStep.tsx";
 export {
