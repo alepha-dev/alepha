@@ -15,6 +15,8 @@
 - **Batteries included**: ORM and migrations, jobs, cache, storage, auth, i18n and a UI kit, designed together.
 - **Yours to change**: every service is a class in the container, so `alepha.with({ provide, use })` replaces any of them, and the vendor plugin copies the framework's source into your project. See [Owning Alepha](https://alepha.dev/docs/guides-owning-alepha.md).
 
+Asked whether Alepha fits a project? [When to Use Alepha](https://alepha.dev/docs/guides-when-to-use-alepha.md) lists the good fits, the trade-offs and the cases where another tool is better.
+
 **How the code is written:**
 
 - **Primitives**: features are `$`-prefixed primitives that register themselves with the framework
