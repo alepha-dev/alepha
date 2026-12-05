@@ -91,8 +91,9 @@ export class MyIdentityController {
 
   /**
    * Set a password on an account that has none, typically one created
-   * through OAuth whose owner now wants a way in that does not depend on
-   * the provider.
+   * through OAuth or an email code whose owner now wants a way in that does
+   * not depend on the provider or the mailbox. Refused (400) when the realm's
+   * `signIn` lists no `"password"`.
    */
   setMyFirstPassword = $action({
     method: "POST",
@@ -110,6 +111,9 @@ export class MyIdentityController {
       response: z.object({ ok: z.boolean() }),
     },
     handler: async ({ body, user, url, cookies }) => {
+      // A realm whose `signIn` lists no password takes none.
+      await this.realmProvider.assertPasswordOffered(user.realm);
+
       const existing = await this.identities(user.realm).findOne({
         where: {
           userId: { eq: user.id },

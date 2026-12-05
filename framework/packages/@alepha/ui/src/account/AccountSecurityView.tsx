@@ -119,6 +119,16 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
   const totpStranded = totpDisabled && !!mfa?.totp.enabled;
   const showMfaRow = !totpDisabled || totpStranded;
 
+  /**
+   * A realm whose `signIn` lists no password takes none: there is no
+   * password to set or change, and the server refuses both. A password from
+   * before stays in the list of sign-in methods above, with its Remove.
+   * A missing list means `["password"]`, as on the server.
+   */
+  const passwordOffered = (
+    props.realmConfig?.settings?.signIn ?? ["password"]
+  ).includes("password");
+
   const reload = async () => setIdentities(await api.listMyIdentities());
 
   /**
@@ -351,35 +361,37 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
           </SettingsRow>
         ) : null}
 
-        <SettingsRow
-          label={tr("account.security.password", { default: "Password" })}
-          description={
-            hasPassword
-              ? tr("account.security.passwordChangeHint", {
-                  default: "Changing it signs out every other device.",
-                })
-              : tr("account.security.passwordSetHint", {
-                  default:
-                    "This account signs in without a password. Add one as a fallback.",
-                })
-          }
-        >
-          <Button
-            variant="solid"
-            intent="none"
-            size="sm"
-            onClick={() => setPasswordOpen(true)}
+        {passwordOffered ? (
+          <SettingsRow
+            label={tr("account.security.password", { default: "Password" })}
+            description={
+              hasPassword
+                ? tr("account.security.passwordChangeHint", {
+                    default: "Changing it signs out every other device.",
+                  })
+                : tr("account.security.passwordSetHint", {
+                    default:
+                      "This account signs in without a password. Add one as a fallback.",
+                  })
+            }
           >
-            <KeyRound className="size-4" />
-            {hasPassword
-              ? tr("account.security.passwordChange", {
-                  default: "Change password",
-                })
-              : tr("account.security.passwordSet", {
-                  default: "Set a password",
-                })}
-          </Button>
-        </SettingsRow>
+            <Button
+              variant="solid"
+              intent="none"
+              size="sm"
+              onClick={() => setPasswordOpen(true)}
+            >
+              <KeyRound className="size-4" />
+              {hasPassword
+                ? tr("account.security.passwordChange", {
+                    default: "Change password",
+                  })
+                : tr("account.security.passwordSet", {
+                    default: "Set a password",
+                  })}
+            </Button>
+          </SettingsRow>
+        ) : null}
       </SettingsSection>
 
       <AccountPasskeys realmConfig={props.realmConfig} onLoaded={setPasskeys} />

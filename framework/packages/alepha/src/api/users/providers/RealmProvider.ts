@@ -3,6 +3,7 @@ import type { ParameterPrimitive } from "alepha/api/parameters";
 import { CaptchaProvider } from "alepha/captcha";
 import { $logger } from "alepha/logger";
 import { $repository, type Repository } from "alepha/orm";
+import { BadRequestError } from "alepha/server";
 
 import {
   type RealmAuthSettings,
@@ -304,6 +305,18 @@ export class RealmProvider {
     method: SignInMethod,
   ): boolean {
     return this.signInMethods(settings).includes(method);
+  }
+
+  /**
+   * Refuses, with a 400, a password action on a realm whose `signIn` lists
+   * no `"password"`: setting a first password, changing one, completing a
+   * reset. Removing one stays allowed, since it is always safe.
+   */
+  public async assertPasswordOffered(realmName?: string): Promise<void> {
+    const settings = await this.getRealm(realmName).getSettings();
+    if (!this.offersSignIn(settings, "password")) {
+      throw new BadRequestError("This realm does not use passwords");
+    }
   }
 
   /**
