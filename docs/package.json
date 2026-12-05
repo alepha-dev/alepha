@@ -20,13 +20,13 @@
     "@alepha/ui": "workspace:*",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/marcellus": "^5.3.0",
-    "@tabler/icons-react": "^3.54.0",
+    "@tabler/icons-react": "^3.55.0",
     "alepha": "^0.37.0",
     "fuse.js": "^7.5.0",
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -41,8 +41,8 @@
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.170.0"
   }
 }
