@@ -47,7 +47,11 @@ const SwapSection = () => {
           <p className="section-sub">
             Nothing in the framework is sealed. Every provider is a class in the
             container, so a test replaces the one it does not want and leaves
-            the rest running for real.
+            the rest running for real. An app{" "}
+            <DocLink to="guides-owning-alepha">
+              replaces one the same way
+            </DocLink>
+            , in production.
           </p>
         </div>
 
