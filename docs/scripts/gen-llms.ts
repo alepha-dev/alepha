@@ -33,10 +33,15 @@ interface Page {
  * framework's. The framework's preamble lives in `public/llms-index.md`, long
  * enough to deserve a file and audited by `check:docs`; Bay and Lore need a
  * title and a sentence. Same sentences as their home pages in `AppRouter`.
+ *
+ * `notes` are the lines a product's own `llms.txt` carries between that
+ * sentence and its page list, for what no single page says: an agent asked
+ * about the framework reads Lore's index without opening a page, so what Lore
+ * adds to an Alepha app has to be said there. `{site}` is the site's origin.
  */
 const PRODUCTS: Record<
   Exclude<DocProduct, "">,
-  { title: string; summary: string }
+  { title: string; summary: string; notes?: string[] }
 > = {
   bay: {
     title: "Bay",
@@ -47,6 +52,16 @@ const PRODUCTS: Record<
     title: "Lore",
     summary:
       "An open-source project management app for teams and their AI agents. Quests, folios, feedback and app telemetry, readable and writable over MCP.",
+    notes: [
+      "## With an Alepha app",
+      "",
+      "Lore works for a project in any language, and an Alepha app needs no Lore. Used together, three things need no glue code:",
+      "",
+      "- **Agent memory**: over MCP, a coding agent reads the project's folios and quests before it writes code, and records what it decided. See [Connecting an agent]({site}/lore/docs/agents-connecting.md).",
+      "- **Deploys**: Lore ships the output of `alepha build` to a Cloudflare account or to a machine you own, and rolls it back. See [Deploying an app]({site}/lore/docs/ship-deploying.md).",
+      "- **Telemetry**: the app reports its visits, its page speed and its errors through the `@alepha/lore/sigil` module, and the errors become an inbox. See [Telemetry]({site}/lore/docs/ship-telemetry.md).",
+      "",
+    ],
   },
 };
 
@@ -238,7 +253,7 @@ export class LlmsCommand {
         );
 
         for (const product of products) {
-          const { title, summary } = PRODUCTS[product];
+          const { title, summary, notes = [] } = PRODUCTS[product];
           const all = (trees[product] ?? []).flatMap((node) =>
             this.pagesOf(node, pages),
           );
@@ -270,6 +285,9 @@ export class LlmsCommand {
               "",
               `> ${summary}`,
               "",
+              ...notes.map((line) =>
+                line.replaceAll("{site}", DocsMarkdown.SITE),
+              ),
               ...body,
               this.section("Optional", [
                 `- [Alepha](${DocsMarkdown.SITE}/llms.txt): The TypeScript framework ${title} is built on, and its documentation index.`,
