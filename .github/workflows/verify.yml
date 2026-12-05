@@ -115,10 +115,10 @@ jobs:
   framework-checks:
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    # A hang detector, not a budget. Public-repo minutes are free and the
-    # GitHub cap is 6 hours, so a generous number costs nothing while a tight
-    # one costs a blocked deploy.
-    timeout-minutes: 30
+    # A hang detector, not a budget (#Q4745): every job here is capped at 10
+    # minutes and every step limit at 8. The slowest job runs about 6, and a
+    # stuck build once held the merge queue for 30 under the old caps.
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: framework
@@ -203,7 +203,7 @@ jobs:
   framework-test:
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: framework
@@ -276,7 +276,7 @@ jobs:
   framework-mqtt-broker:
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: framework
@@ -325,7 +325,7 @@ jobs:
   framework-e2e-apps:
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: framework
@@ -358,7 +358,7 @@ jobs:
       # way. Yarn's recursion guard is keyed on the workspace AND the script
       # name, so it does not cover a shell calling the script.
       - name: Run E2E Tests
-        timeout-minutes: 20
+        timeout-minutes: 8
         run: yarn workspaces foreach -Wpt --exclude alepha-monorepo run e2e
 
   # The accessibility scan of the showcase (#Q3349): axe on every route of
@@ -376,7 +376,7 @@ jobs:
   framework-e2e-a11y:
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: framework
@@ -403,7 +403,7 @@ jobs:
           working-directory: framework
 
       - name: Run Accessibility Scan
-        timeout-minutes: 22
+        timeout-minutes: 8
         run: yarn w ui e2e:a11y --shard=${{ matrix.shard }}/3
 
   # `yarn pack`s the workspace and installs the tarball into a throwaway
@@ -418,7 +418,7 @@ jobs:
     name: framework-e2e-cli (${{ matrix.leg }})
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: framework
@@ -451,7 +451,7 @@ jobs:
       # `image.e2e.spec.ts` builds, runs and pushes a scaffolded project's
       # images with `alepha image` (#Q3361), on the runner's Docker.
       - name: Run CLI E2E Tests
-        timeout-minutes: 10
+        timeout-minutes: 8
         run: yarn e2e-cli ${{ matrix.files }}
 
   # ══════════════════════════════════════════════════════════════════════
@@ -461,7 +461,7 @@ jobs:
   lore-checks:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: lore
@@ -504,7 +504,7 @@ jobs:
   lore-test:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: lore
@@ -540,7 +540,7 @@ jobs:
   lore-test-postgres:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -629,7 +629,7 @@ jobs:
   lore-e2e:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: lore
@@ -653,13 +653,13 @@ jobs:
           working-directory: lore
 
       - name: Run E2E Tests
-        timeout-minutes: 20
+        timeout-minutes: 8
         run: yarn w e2e web --shard=${{ matrix.shard }}/6
 
   lore-e2e-cli:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: lore
@@ -681,7 +681,7 @@ jobs:
           cache-dependency-path: bay/go.sum
 
       - name: Run CLI E2E Tests
-        timeout-minutes: 10
+        timeout-minutes: 8
         run: yarn e2e-cli
 
   # The build Release runs, on every change (folio #F1338, #Q3363): the
@@ -691,7 +691,7 @@ jobs:
   lore-docker:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: lore
@@ -749,7 +749,7 @@ jobs:
   bay-check:
     if: contains(fromJSON('["all", "bay"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: bay
@@ -812,7 +812,7 @@ jobs:
   docs-check:
     if: contains(fromJSON('["all", "docs"]'), inputs.product || 'all')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: docs
@@ -852,7 +852,7 @@ jobs:
           working-directory: docs
 
       - name: Run E2E Tests
-        timeout-minutes: 15
+        timeout-minutes: 8
         run: yarn e2e
 
   # ══════════════════════════════════════════════════════════════════════
