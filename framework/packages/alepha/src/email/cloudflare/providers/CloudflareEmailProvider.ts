@@ -2,6 +2,7 @@ import { $env, $hook, $inject, Alepha, AlephaError, z } from "alepha";
 import {
   EmailError,
   type EmailProvider,
+  EmailRecipientRejectedError,
   type EmailSendOptions,
   type EmailSendResult,
 } from "alepha/email";
@@ -269,6 +270,15 @@ export class CloudflareEmailProvider implements EmailProvider {
       if (error instanceof EmailError) {
         throw error;
       }
+      if (this.isSuppressedRecipient(error)) {
+        // Permanent: Cloudflare keeps refusing this address. A warn, not an
+        // error, and a typed error the notification sender stops retrying on.
+        const message = `Cloudflare refuses this recipient (suppressed): ${error instanceof Error ? error.message : String(error)}`;
+        this.log.warn(message, { to, subject });
+        throw new EmailRecipientRejectedError(message, {
+          cause: error instanceof Error ? error : undefined,
+        });
+      }
       const status = (error as { status?: number })?.status;
       const message =
         status === 429
@@ -282,6 +292,20 @@ export class CloudflareEmailProvider implements EmailProvider {
       this.log.error(message, { to, subject, error: emailError });
       throw emailError;
     }
+  }
+
+  /**
+   * Whether Cloudflare refused the send because the recipient is on its
+   * suppression list ("Cannot send emails to this recipient. This email
+   * address has been suppressed due to repeated bounces or because it
+   * reported your emails as spam"), the same answer on every retry.
+   *
+   * Read from the message: neither transport gives this refusal a code of
+   * its own.
+   */
+  protected isSuppressedRecipient(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    return /address has been suppressed|recipient is suppressed/i.test(message);
   }
 
   /**
