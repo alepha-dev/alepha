@@ -5,14 +5,17 @@ import {
   outlineEntry,
 } from "@alepha/ui";
 import {
-  IconStar,
+  IconBug,
   IconChecklist,
   IconGitPullRequest,
+  IconListTree,
+  IconMessageCircle,
   IconPencil,
   IconRefresh,
   IconRobot,
   IconSailboat,
   IconShieldCheck,
+  IconStar,
   IconTestPipe,
 } from "@tabler/icons-react";
 import { Link } from "alepha/react/router";
@@ -35,6 +38,8 @@ import {
   type BlogTerminalLine,
   blogHeadingId,
 } from "./blogData.ts";
+import { BlogLoopGame } from "./BlogLoopGame.tsx";
+import { BlogQuestMap } from "./BlogQuestMap.tsx";
 import { BlogSproutFigure } from "./BlogSprout.tsx";
 import { BlogChart } from "./BlogVisuals.tsx";
 
@@ -70,8 +75,84 @@ const InlineCode = (props: { code: string }) => {
 
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 
+/** A quest giver's yellow mark, drawn where a text says `{!}`. */
+const QuestMark = () => (
+  <svg
+    className="eco-blog-quest-mark"
+    viewBox="0 0 12 24"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <defs>
+      <linearGradient id="eco-quest-gold" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#fff6a8" />
+        <stop offset="0.45" stopColor="#ffd60a" />
+        <stop offset="1" stopColor="#e89400" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M2.6 2.2C2.6 1 4 0.6 6 0.6s3.4 0.4 3.4 1.6L8 15.4c-0.1 0.9-0.9 1.3-2 1.3s-1.9-0.4-2-1.3z"
+      fill="url(#eco-quest-gold)"
+      stroke="#6b3d00"
+      strokeWidth="1"
+    />
+    <circle
+      cx="6"
+      cy="20.6"
+      r="2.6"
+      fill="url(#eco-quest-gold)"
+      stroke="#6b3d00"
+      strokeWidth="1"
+    />
+  </svg>
+);
+
+/** Text with every `{!}` drawn as a quest mark. */
+const MARK = /\{(!|error|feedback|agent|pr|deploy)\}/;
+
+/** An icon set before a word, `{error}feedback`, tinted by what it stands for. */
+const WordIcon = (props: { icon: BlogPipelineIcon }) => {
+  const Icon = PIPELINE_ICONS[props.icon];
+  return (
+    <Icon
+      className={`eco-blog-word-icon is-${props.icon}`}
+      size={16}
+      stroke={2}
+      aria-hidden="true"
+    />
+  );
+};
+
+const marks = (text: string, key: string): ReactNode[] =>
+  text
+    .split(MARK)
+    .map((chunk, index) =>
+      index % 2 === 0 ? (
+        chunk
+      ) : chunk === "!" ? (
+        <QuestMark key={`${key}-m${index}`} />
+      ) : (
+        <WordIcon key={`${key}-m${index}`} icon={chunk as BlogPipelineIcon} />
+      ),
+    );
+
+/** Plain text: `**bold**` spans, and quest marks. */
+const plain = (text: string, key: string): ReactNode[] =>
+  text
+    .split("**")
+    .flatMap<ReactNode>((chunk, index) =>
+      index % 2 === 1
+        ? [
+            <strong key={`${key}-b${index}`}>
+              {marks(chunk, `${key}-b${index}`)}
+            </strong>,
+          ]
+        : marks(chunk, `${key}-t${index}`),
+    );
+
 /**
- * Renders a text block's `code` spans (backticks) and `[label](href)` links.
+ * Renders a text block's `code` spans (backticks), `[label](href)` links,
+ * `**bold**` phrases, `{!}` quest marks and `{error}`-style word icons.
  */
 const Inline = (props: { text: string }) => {
   const parts: ReactNode[] = [];
@@ -83,7 +164,8 @@ const Inline = (props: { text: string }) => {
     let at = 0;
     for (const match of part.matchAll(LINK)) {
       const start = match.index ?? 0;
-      if (start > at) parts.push(part.slice(at, start));
+      if (start > at)
+        parts.push(...plain(part.slice(at, start), `${index}-${at}`));
       const [, label, href] = match;
       parts.push(
         href.startsWith("/") ? (
@@ -108,7 +190,11 @@ const Inline = (props: { text: string }) => {
       );
       at = start + match[0].length;
     }
-    parts.push(<Fragment key={`${index}-end`}>{part.slice(at)}</Fragment>);
+    parts.push(
+      <Fragment key={`${index}-end`}>
+        {plain(part.slice(at), `${index}-end`)}
+      </Fragment>,
+    );
   });
   return <>{parts}</>;
 };
@@ -468,7 +554,10 @@ const BlogLineChart = (props: BlogLineChartProps) => {
 // Pipeline
 
 const PIPELINE_ICONS: Record<BlogPipelineIcon, typeof IconRobot> = {
+  feedback: IconMessageCircle,
+  error: IconBug,
   quest: IconChecklist,
+  epic: IconListTree,
   agent: IconRobot,
   pr: IconGitPullRequest,
   verify: IconShieldCheck,
@@ -478,42 +567,200 @@ const PIPELINE_ICONS: Record<BlogPipelineIcon, typeof IconRobot> = {
   fix: IconRefresh,
 };
 
+interface BlogPipelineStep {
+  icon: BlogPipelineIcon;
+  label: string;
+  detail: string;
+  /** A step an agent job runs, drawn apart from the others. */
+  job?: boolean;
+  /** How many times the job runs before the dot moves on, counted on the node. */
+  repeat?: number;
+}
+
 interface BlogPipelineProps {
-  steps: Array<{ icon: BlogPipelineIcon; label: string; detail: string }>;
+  steps: Array<
+    BlogPipelineStep & {
+      /** A second source in the same column, below it, joining the line. */
+      or?: BlogPipelineStep;
+    }
+  >;
   caption: string;
 }
 
+/** Pipeline timing: the dot's hop, a step's dwell, the pause before a replay. */
+const HOP_MS = 1600;
+const DWELL_MS = 900;
+const REST_MS = 2000;
+/** A job's fake progress: uneven jumps and a stall near the end, like a real one. */
+const JOB_PROGRESS = [
+  0, 4, 11, 19, 23, 37, 48, 51, 62, 74, 81, 88, 96, 99, 99, 100,
+];
+const JOB_TICK_MS = 280;
+
+interface PipelineFrame {
+  /** Where the dot is: a column (half a column is the gap after it) and a row. */
+  col: number;
+  row: number;
+  /** The node lit: a step's index, or `<index>-or` for its second source. */
+  lit: string | null;
+  progress: number;
+  /** The job's run, from 1, when it runs more than once. */
+  round: number;
+  /** How long the dot takes to get here; 0 jumps, hidden. */
+  ms: number;
+  wait: number;
+}
+
 /**
- * A chain of steps with a pulse running through it, each step lighting up as
- * the pulse reaches it. The timing is CSS only: every step delays the same
- * keyframes by its own position.
+ * One run of the dot, from a source to the last step. A step with a second
+ * source alternates them run after run, the second one climbing to the line
+ * by its elbow.
  */
-const BlogPipeline = (props: BlogPipelineProps) => (
-  <figure className="eco-blog-figure">
-    <ol
-      className="eco-blog-pipe"
-      style={{ ["--pipe-steps" as string]: props.steps.length }}
-    >
-      {props.steps.map((step, index) => {
-        const Icon = PIPELINE_ICONS[step.icon];
-        return (
-          <li
-            key={step.label}
-            className="eco-blog-pipe-step"
-            style={{ ["--pipe-index" as string]: index }}
-          >
-            <span className="eco-blog-pipe-node">
-              <Icon size={20} stroke={1.7} />
-            </span>
-            <strong>{step.label}</strong>
-            <span>{step.detail}</span>
-          </li>
-        );
-      })}
-    </ol>
-    <figcaption className="eco-blog-caption">{props.caption}</figcaption>
-  </figure>
-);
+const pipelineRun = (
+  steps: BlogPipelineProps["steps"],
+  fromOr: boolean,
+): PipelineFrame[] => {
+  const frames: PipelineFrame[] = [];
+  const at = (
+    frame: Omit<PipelineFrame, "progress" | "round"> & {
+      progress?: number;
+      round?: number;
+    },
+  ) => frames.push({ progress: -1, round: 0, ...frame });
+
+  if (fromOr) {
+    at({ col: 0, row: 1, lit: "0-or", ms: 0, wait: DWELL_MS });
+    const leg = HOP_MS / 3;
+    at({ col: 0.5, row: 1, lit: null, ms: leg, wait: leg });
+    at({ col: 0.5, row: 0, lit: null, ms: leg, wait: leg });
+    at({ col: 1, row: 0, lit: null, ms: leg, wait: leg });
+  } else {
+    at({ col: 0, row: 0, lit: "0", ms: 0, wait: DWELL_MS });
+    at({ col: 1, row: 0, lit: null, ms: HOP_MS, wait: HOP_MS });
+  }
+
+  for (let index = 1; index < steps.length; index++) {
+    const last = index === steps.length - 1;
+    if (steps[index].job) {
+      const rounds = steps[index].repeat ?? 1;
+      for (let round = 1; round <= rounds; round++) {
+        for (const progress of JOB_PROGRESS) {
+          at({
+            col: index,
+            row: 0,
+            lit: String(index),
+            progress,
+            round: rounds > 1 ? round : 0,
+            ms: 0,
+            wait: JOB_TICK_MS,
+          });
+        }
+      }
+    }
+    at({
+      col: index,
+      row: 0,
+      lit: String(index),
+      ms: 0,
+      wait: last ? REST_MS : DWELL_MS,
+    });
+    if (!last) {
+      at({ col: index + 1, row: 0, lit: null, ms: HOP_MS, wait: HOP_MS });
+    }
+  }
+  return frames;
+};
+
+/**
+ * A chain of steps with a dot running through it, each step lighting up as the
+ * dot reaches it. At a job step the dot stops and the step counts a fake
+ * progress up to 100% before the dot moves on. Every step is in the markup from
+ * the start, so the block reads in full without JavaScript or with reduced
+ * motion.
+ */
+const BlogPipeline = (props: BlogPipelineProps) => {
+  const total = props.steps.length;
+  const alternate = props.steps[0]?.or !== undefined;
+  const [frame, setFrame] = useState<PipelineFrame>({
+    col: 0,
+    row: 0,
+    lit: "0",
+    progress: -1,
+    round: 0,
+    ms: 0,
+    wait: 0,
+  });
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let timer = 0;
+    let run = 0;
+    let frames = pipelineRun(props.steps, false);
+    let index = 0;
+
+    const next = () => {
+      if (index >= frames.length) {
+        run += 1;
+        frames = pipelineRun(props.steps, alternate && run % 2 === 1);
+        index = 0;
+      }
+      const current = frames[index];
+      index += 1;
+      setFrame(current);
+      timer = window.setTimeout(next, current.wait);
+    };
+
+    timer = window.setTimeout(next, 600);
+    return () => window.clearTimeout(timer);
+  }, [props.steps, alternate]);
+
+  const node = (step: BlogPipelineStep, key: string, extra: string) => {
+    const Icon = PIPELINE_ICONS[step.icon];
+    const active = frame.lit === key;
+    const running = active && step.job && frame.progress >= 0;
+    return (
+      <li
+        key={key}
+        className={`eco-blog-pipe-step${extra}${step.job ? " is-job" : ""}${active ? " is-active" : ""}`}
+      >
+        <span className="eco-blog-pipe-node">
+          {running ? (
+            <span className="eco-blog-pipe-progress">{frame.progress}%</span>
+          ) : (
+            <Icon size={20} stroke={1.7} />
+          )}
+          {running && frame.round > 0 ? (
+            <span className="eco-blog-pipe-round">×{frame.round}</span>
+          ) : null}
+        </span>
+        <strong>{step.label}</strong>
+        <span>{step.detail}</span>
+      </li>
+    );
+  };
+
+  return (
+    <figure className="eco-blog-figure">
+      <ol
+        className={`eco-blog-pipe${alternate ? " has-or" : ""}`}
+        style={{ ["--pipe-steps" as string]: total }}
+      >
+        <span
+          className="eco-blog-pipe-dot"
+          style={{
+            ["--pipe-col" as string]: frame.col,
+            ["--pipe-row" as string]: frame.row,
+            ["--pipe-ms" as string]: `${frame.ms}ms`,
+          }}
+          aria-hidden="true"
+        />
+        {props.steps[0]?.or ? node(props.steps[0].or, "0-or", " is-alt") : null}
+        {props.steps.map((step, index) => node(step, String(index), ""))}
+      </ol>
+      <figcaption className="eco-blog-caption">{props.caption}</figcaption>
+    </figure>
+  );
+};
 
 // -----------------------------------------------------------------------------
 // Code
@@ -690,8 +937,23 @@ export const BlogBlockView = (props: { block: BlogBlock }) => {
           sprout={block.sprout}
         />
       ) : (
-        <figure className="eco-blog-image">
-          <img src={block.src} alt={block.alt} width={960} height={600} />
+        <figure className="eco-blog-figure">
+          <div
+            className={block.small ? "eco-blog-image-small" : "eco-blog-image"}
+          >
+            <img
+              src={block.src}
+              alt={block.alt}
+              width={block.width ?? 960}
+              height={block.height ?? 600}
+              loading="lazy"
+            />
+          </div>
+          {block.caption ? (
+            <figcaption className="eco-blog-caption">
+              {block.caption}
+            </figcaption>
+          ) : null}
         </figure>
       );
     case "shot":
@@ -734,6 +996,10 @@ export const BlogBlockView = (props: { block: BlogBlock }) => {
       );
     case "pipeline":
       return <BlogPipeline steps={block.steps} caption={block.caption} />;
+    case "loop":
+      return <BlogLoopGame caption={block.caption} />;
+    case "questmap":
+      return <BlogQuestMap caption={block.caption} />;
     case "star":
       return (
         <aside className="eco-blog-star">
