@@ -326,7 +326,7 @@ describe.each(drivers)(
     it("refuses enrolment on a realm with passkeys off, and still lists", async ({
       expect,
     }) => {
-      const h = await boot({ settings: { passkeys: "disabled" } });
+      const h = await boot({ settings: { signIn: ["password"] } });
       const browser = await h.signIn(await h.user());
 
       const refused = await browser.call(
@@ -414,18 +414,20 @@ describe("alepha/api/users - PasskeyService.authenticate", () => {
 });
 
 describe("alepha/api/users - passkey settings", () => {
-  it("reads a stored settings parameter with no passkeys key as disabled", async ({
+  it("reads a stored settings parameter with no signIn key as password only", async ({
     expect,
   }) => {
     const h = await PasskeyHarness.boot({
-      settings: { passkeys: "disabled" },
+      settings: { signIn: ["password"] },
       features: { parameters: true },
     });
     const realm = h.realm.getRealm();
     const current = await realm.getSettings();
-    const { passkeys: _, ...stored } = current;
+    const { signIn: _, ...stored } = current;
     await realm.settingsParameter!.set(stored as never);
-    expect((await realm.getSettings()).passkeys ?? "disabled").toBe("disabled");
+    expect(h.realm.signInMethods(await realm.getSettings())).toEqual([
+      "password",
+    ]);
 
     const browser = await h.signIn(await h.user());
     expect(
@@ -449,7 +451,7 @@ describe("alepha/api/users - passkey settings", () => {
       publicRealmSettingsSchema,
       h.realm.getRealm().settings,
     ) as Record<string, unknown>;
-    expect(settings.passkeys).toBe("optional");
+    expect(settings.signIn).toEqual(["password", "passkey"]);
     expect(settings.passkeyRelyingParty).toBeUndefined();
     expect(h.realm.getRealm().settings.passkeyRelyingParty?.id).toBe(
       "example.test",

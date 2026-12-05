@@ -101,7 +101,7 @@ export class Realm {
        * it alone, or clears a second-factor step with it. "disabled" turns
        * them off.
        */
-      passkeys: "optional",
+      signIn: ["password", "passkey"],
     },
     identities: {
       credentials: true,

@@ -13,6 +13,7 @@ import { identities } from "../entities/identities.ts";
 import { sessions } from "../entities/sessions.ts";
 import { DEFAULT_USER_REALM_NAME, users } from "../entities/users.ts";
 import type { RealmFeatures, RealmOptions } from "../primitives/$realm.ts";
+import type { SignInMethod } from "../schemas/signInMethodSchema.ts";
 
 export interface RealmRepositories {
   identities: Repository<typeof identities.schema>;
@@ -36,6 +37,11 @@ export interface Realm {
   getSettings(): Promise<RealmAuthSettings>;
   isPreAuthorized?: RegistrationPreAuthorizationFn;
   bootstrapFirstUser?: boolean;
+  /**
+   * Whether the realm registered the password provider
+   * (`identities.credentials`).
+   */
+  credentials: boolean;
 }
 
 /**
@@ -201,6 +207,10 @@ export class RealmProvider {
     this.assertCaptchaProviderRegistered(realmName, realmOptions);
     this.assertBootstrapNotServerless(realmName, realmOptions);
 
+    const credentials = !!(realmOptions.identities ?? { credentials: true })
+      .credentials;
+    this.assertPasswordHasProvider(realmName, credentials, realmOptions);
+
     const realm: Realm = {
       name: realmName,
       default: realmOptions.issuer?.default,
@@ -209,6 +219,7 @@ export class RealmProvider {
         sessions: realmOptions.entities?.sessions ?? this.defaultSessions,
         users: realmOptions.entities?.users ?? this.defaultUsers,
       },
+      credentials,
       // Merged by hand, two levels deep: the realm's settings over the atom's
       // defaults, then `passwordPolicy` and `loginRateLimit`, the only nested
       // objects (and `passkeyRelyingParty`, which has no defaults to keep and is
@@ -252,8 +263,109 @@ export class RealmProvider {
       isPreAuthorized: realmOptions.isPreAuthorized,
       bootstrapFirstUser: realmOptions.bootstrapFirstUser,
     };
+    this.assertSignInSettings(realmName, realm.settings, features);
     this.realms.set(realmName, realm);
     return this.getRealm(realmName);
+  }
+
+  /**
+   * The realm's sign-in methods, in order.
+   *
+   * Every reader goes through here rather than `settings.signIn`: a stored
+   * parameter row may lack the key (`getSettings()` does not fill defaults),
+   * and a missing list means `["password"]`, the default.
+   */
+  public signInMethods(settings: {
+    signIn?: readonly SignInMethod[] | null;
+  }): SignInMethod[] {
+    return settings.signIn?.length ? [...settings.signIn] : ["password"];
+  }
+
+  /**
+   * Whether the realm offers this sign-in method. Reads
+   * {@link signInMethods}, so a stored row with no `signIn` offers the
+   * password only.
+   */
+  public offersSignIn(
+    settings: { signIn?: readonly SignInMethod[] | null },
+    method: SignInMethod,
+  ): boolean {
+    return this.signInMethods(settings).includes(method);
+  }
+
+  /**
+   * Rejects realm settings whose `signIn` cannot work.
+   *
+   * Run at boot on the compiled settings and, through the realm parameter's
+   * `validate`, on every save of the stored row, so an admin cannot turn on
+   * what the boot would have refused. With `"code"`:
+   *
+   * - `features.notifications` must be on: the code is sent by mail.
+   * - `email` must not be `"none"`: the code is sent to the account's email.
+   * - with registration open, no field a code sign-up cannot fill may be
+   *   `"required"` (`username`, `phoneNumber`, `firstNameLastName`):
+   *   refused rather than creating half-complete accounts. `username:
+   *   "email"` derives one, and is fine.
+   */
+  public assertSignInSettings(
+    realmName: string,
+    settings: RealmAuthSettings,
+    features: RealmFeatures,
+  ): void {
+    if (!this.offersSignIn(settings, "code")) {
+      return;
+    }
+
+    if (!features.notifications) {
+      throw new AlephaError(
+        `Realm "${realmName}" lists "code" in settings.signIn but features.notifications is off, ` +
+          `so no code could be sent. Set features: { notifications: true } on the realm, or drop "code".`,
+      );
+    }
+
+    if (settings.email === "none") {
+      throw new AlephaError(
+        `Realm "${realmName}" lists "code" in settings.signIn but settings.email is "none": ` +
+          `the code is sent to the account's email. Set email to "optional" or "required", or drop "code".`,
+      );
+    }
+
+    if (settings.registrationAllowed) {
+      const unfillable = (
+        ["username", "phoneNumber", "firstNameLastName"] as const
+      ).filter((field) => settings[field] === "required");
+      if (unfillable.length) {
+        throw new AlephaError(
+          `Realm "${realmName}" lists "code" in settings.signIn with registration open, ` +
+            `but requires ${unfillable.join(", ")}, which a code sign-up cannot fill. ` +
+            `Make them "optional" (or username "email"), close registration, or drop "code".`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Rejects a realm that lists `"password"` in `signIn` without the password
+   * provider (`identities.credentials`): nothing would serve the form.
+   *
+   * Only an explicit `signIn` can trip this, as for the other boot checks: a
+   * realm with only OAuth providers that never set `signIn` keeps booting on
+   * the default `["password"]`.
+   */
+  protected assertPasswordHasProvider(
+    realmName: string,
+    credentials: boolean,
+    realmOptions: RealmOptions,
+  ): void {
+    const signIn = realmOptions.settings?.signIn;
+    if (credentials || !signIn?.includes("password")) {
+      return;
+    }
+
+    throw new AlephaError(
+      `Realm "${realmName}" lists "password" in settings.signIn but identities.credentials is off, ` +
+        `so nothing would serve the password form. Set identities: { credentials: true }, or drop "password".`,
+    );
   }
 
   /**

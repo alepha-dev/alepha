@@ -211,7 +211,7 @@ describe("AccountPasskeys", () => {
 
   it("keeps a passkey enrolled before the realm turned them off listed, with no add", async () => {
     await mount(() => {}, {
-      settings: { passkeys: "disabled" },
+      settings: { signIn: ["password"] },
     } as unknown as RealmConfig);
     expect(screen.getByText("Laptop")).toBeTruthy();
     expect(screen.queryByText("Add a passkey")).toBeNull();

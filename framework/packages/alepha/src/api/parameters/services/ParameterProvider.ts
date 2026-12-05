@@ -14,6 +14,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { LockProvider } from "alepha/lock";
 import { $logger } from "alepha/logger";
 import { $repository, DbConflictError, RepositoryProvider } from "alepha/orm";
+import { BadRequestError, HttpError } from "alepha/server";
 import { $topic, MemoryTopicProvider } from "alepha/topic";
 
 import { type Parameter, parameters } from "../entities/parameters.ts";
@@ -541,6 +542,20 @@ export class ParameterProvider {
     const param = this.primitives.get(name);
     if (param && schemaHash === (await this.schemaHashes.get(name))) {
       content = this.alepha.codec.validate(param.schema, content) as Infer<T>;
+      // The parameter's own rules, past what a schema can say (a setting
+      // that needs another one). A refusal is the caller's to fix, so it
+      // answers 400 with its message, as a schema error does. Skipped for
+      // the seed and the migration, which write what is already in force.
+      if (param.options.validate && options.validate !== false) {
+        try {
+          param.options.validate(content);
+        } catch (error) {
+          if (error instanceof HttpError) throw error;
+          throw new BadRequestError(
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
     }
 
     const now = this.dateTimeProvider.now().toDate();
@@ -910,7 +925,10 @@ export class ParameterProvider {
           name,
           param.options.default as Infer<ZObject>,
           (await this.schemaHashes.get(name)) ?? "",
-          { changeDescription: "Auto-seeded from compiled defaults" },
+          {
+            changeDescription: "Auto-seeded from compiled defaults",
+            validate: false,
+          },
         );
       } catch (err) {
         // A concurrent caller may have raced us to insert v1; fall back to
@@ -1024,6 +1042,7 @@ export class ParameterProvider {
             schemaHash,
             {
               changeDescription: migration.description,
+              validate: false,
             },
           );
         } catch (e) {
@@ -1424,4 +1443,12 @@ export interface SaveParameterOptions {
    * change. Omitted, the new row takes the latest version + 1, as always.
    */
   expectedVersion?: number;
+  /**
+   * Whether the parameter's `validate` option runs on this save. `false`
+   * for the writes that only record what is already in force: the seed from
+   * the compiled default and an automatic migration.
+   *
+   * @default true
+   */
+  validate?: boolean;
 }

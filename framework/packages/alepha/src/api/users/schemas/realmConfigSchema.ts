@@ -31,7 +31,7 @@ export const publicRealmSettingsSchema = realmAuthSettingsAtom.schema.pick({
   captchaRequired: true,
   passwordPolicy: true,
   mfa: true,
-  passkeys: true,
+  signIn: true,
 });
 
 export const realmConfigSchema = z.object({

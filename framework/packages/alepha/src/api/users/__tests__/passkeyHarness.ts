@@ -68,7 +68,7 @@ export class PasskeyHarness {
     alepha.with(() => ({
       realm: $realm({
         settings: {
-          passkeys: "optional",
+          signIn: ["password", "passkey"],
           ...options.settings,
         } as RealmAuthSettings,
         features: options.features,
@@ -77,7 +77,9 @@ export class PasskeyHarness {
         ? {
             second: $realm({
               issuer: { name: options.secondRealm },
-              settings: { passkeys: "optional" } as RealmAuthSettings,
+              settings: {
+                signIn: ["password", "passkey"],
+              } as RealmAuthSettings,
             }),
           }
         : {}),
