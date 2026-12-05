@@ -15,11 +15,12 @@ The flags and lookup rules are in the [Docs Command](/docs/cli-commands-docs) re
 
 ## Why the docs ship in the package
 
-alepha.dev documents the latest release, and `alepha.dev/llms.txt` is its index for agents. Used
-from inside a project, that has three problems, and the package copy has none of them:
+alepha.dev documents `main`, the code ahead of every release, and `alepha.dev/llms.txt` is its
+index for agents. Used from inside a project, that has three problems, and the package copy has
+none of them:
 
-- **The version.** A project on an older release reads about APIs it does not have, or misses
-  the ones it does. The pages in `node_modules/alepha/docs/` are the pages of the installed
+- **The version.** A project on a release reads about APIs it does not have yet, or that
+  changed since. The pages in `node_modules/alepha/docs/` are the pages of the installed
   version, so they can never disagree with the code next to them.
 - **The summary.** A web fetch tool usually condenses a page before the model sees it, and a
   rule like "never call `Date.now()`" is exactly what a summary drops. `alepha docs` prints the
@@ -104,7 +105,7 @@ one stays on the installed version.
 
 ## On the site
 
-An agent with no project at hand can read the same pages at the latest release.
+An agent with no project at hand can read the same pages as they stand on `main`.
 `alepha.dev/llms.txt` is the index, every page is served as markdown at its URL plus `.md`, and
 each section of the guides and of the CLI has an `llms-full.txt` holding all of its pages.
 
