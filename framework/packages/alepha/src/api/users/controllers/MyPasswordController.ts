@@ -49,6 +49,10 @@ export class MyPasswordController {
       }),
     },
     handler: async ({ body, user }) => {
+      // A realm whose `signIn` lists no password takes none. Removing an old
+      // one (`removeMyPassword`) stays allowed.
+      await this.realmProvider.assertPasswordOffered(user.realm);
+
       const identities = this.realmProvider.identityRepository(user.realm);
       const credentials = await identities.findOne({
         where: { userId: { eq: user.id }, provider: { eq: "credentials" } },

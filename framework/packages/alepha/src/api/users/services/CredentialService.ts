@@ -423,9 +423,7 @@ export class CredentialService {
     const realm = this.realmProvider.getRealm(intent.realmName);
     const realmSettings = await realm.getSettings();
     // The realm may have dropped "password" from `signIn` since the intent.
-    if (!this.realmProvider.offersSignIn(realmSettings, "password")) {
-      throw new BadRequestError("This realm does not use passwords");
-    }
+    await this.realmProvider.assertPasswordOffered(intent.realmName);
     this.validatePasswordPolicy(body.newPassword, realmSettings.passwordPolicy);
 
     // Verify code using verification service
