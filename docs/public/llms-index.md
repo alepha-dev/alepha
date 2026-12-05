@@ -1,22 +1,36 @@
 # Alepha
 
-> Alepha is a convention-driven TypeScript framework for building robust, end-to-end type-safe full-stack applications.
+> Alepha is a full-stack TypeScript framework that starts small: one route in one file, deployed to Cloudflare's free tier with one command. The same code grows into a database, a typed API, background jobs, auth and React with SSR, on Workers or in a container on any machine, with no rewrite in between.
 
-**Working in a project that already installs Alepha? Run `npx alepha docs` instead of reading this site.** alepha.dev documents the latest release and latest.alepha.dev documents `main`, for a project that vendors Alepha; `npx alepha docs` prints the same pages for the version the project installed, word for word and offline, from `node_modules/alepha/docs/`. `npx alepha docs <slug>` prints a page (the slug is what follows `/docs/` in each URL below, without `.md`), and `npx alepha docs --grep <text>` searches every page.
+**Working in a project that already installs Alepha? Run `npx alepha docs` instead of reading this site.** alepha.dev documents `main`, which is ahead of every release; `npx alepha docs` prints the same pages for the version the project installed, word for word and offline, from `node_modules/alepha/docs/`. `npx alepha docs <slug>` prints a page (the slug is what follows `/docs/` in each URL below, without `.md`), and `npx alepha docs --grep <text>` searches every page.
 
 ## Overview
 
-**Core Principles:**
+**What you get:**
 
-- **Primitive Architecture**: Define features using `$`-prefixed primitives (`$action`, `$entity`, `$page`) that auto-register with the framework
-- **Class-Based Services**: All services are classes, not functional components. Primitives are class properties.
-- **Zero-Mapping**: No route files, no config files - code structure IS the configuration
-- **End-to-End Type Safety**: Types flow from database schema -> API -> React components
-- **Convention over Configuration**: Sensible defaults, minimal boilerplate
-- **Dependency Injection**: Built-in DI container manages all service instances
+- **A small start**: an app is one class with one `$route`, started by `run(App)`. No layer is required: add the database, the React pages or the jobs when the app needs them.
+- **One schema, end to end**: the Zod schema of an `$entity` is the table, the validation of an `$action` and the props of a `$page`. Nothing to generate.
+- **One build, any host**: `npx alepha deploy` puts it on Cloudflare Workers, where a small app fits the free tier, and `npx alepha image` puts the same build in a container. The code never names its host.
+- **Code an agent can read**: every feature is a `$`-prefixed primitive (`$action`, `$entity`, `$page`) declared where it is used. No file-system routing, no decorators, no hidden wiring.
+- **Batteries included**: ORM and migrations, jobs, cache, storage, auth, i18n and a UI kit, designed together.
+- **Yours to change**: every service is a class in the container, so `alepha.with({ provide, use })` replaces any of them, and the vendor plugin copies the framework's source into your project.
+
+**How the code is written:**
+
+- **Primitives**: features are `$`-prefixed primitives that register themselves with the framework
+- **Class-based services**: all services are classes, not functional components. Primitives are class properties.
+- **Zero-mapping**: no route files, no config files - code structure IS the configuration
+- **Dependency injection**: a built-in container builds every service, which is what makes each one replaceable
 
 **Built on**: Drizzle (ORM), React (SSR), Vite (bundler), Zod 4 (validation)
 **Runs on**: Node.js 26+, Bun, Cloudflare Workers, Vercel, Docker
+
+## Optional companions
+
+Two standalone products live in the same repository. Both are open source (MIT) and self-hostable, and an Alepha app needs neither.
+
+- **[Lore](https://alepha.dev/lore/llms.txt)**: project memory for people and AI agents, over MCP. Quests for the work, folios for the decisions. For an Alepha app it also runs the deploys and collects the errors and analytics the app reports.
+- **[Bay](https://alepha.dev/bay/llms.txt)**: one Go binary that turns a VPS into a deploy target, with TLS, rollback and backups.
 
 ## Creating a Project
 
