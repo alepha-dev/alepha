@@ -2,6 +2,7 @@ import { $inject } from "alepha";
 import {
   type EmailAttachment,
   EmailProvider,
+  EmailRecipientRejectedError,
   EmailTextRenderer,
 } from "alepha/email";
 
@@ -10,6 +11,7 @@ import { NotificationAttachmentService } from "../services/NotificationAttachmen
 import { NotificationUnsubscribeService } from "../services/NotificationUnsubscribeService.ts";
 import {
   NotificationChannel,
+  NotificationRecipientRejectedError,
   type NotificationRendered,
   type NotificationRenderInput,
 } from "./NotificationChannel.ts";
@@ -143,13 +145,24 @@ export class NotificationEmailChannel extends NotificationChannel<
   }
 
   public async send(rendered: NotificationEmailRendered) {
-    return this.emailProvider.send({
-      to: rendered.to,
-      subject: rendered.subject,
-      body: rendered.body,
-      text: rendered.text,
-      headers: rendered.headers,
-      attachments: rendered.attachments,
-    });
+    try {
+      return await this.emailProvider.send({
+        to: rendered.to,
+        subject: rendered.subject,
+        body: rendered.body,
+        text: rendered.text,
+        headers: rendered.headers,
+        attachments: rendered.attachments,
+      });
+    } catch (error) {
+      // The provider's permanent refusal, in the sender's own words, so it
+      // suppresses the address instead of retrying it.
+      if (error instanceof EmailRecipientRejectedError) {
+        throw new NotificationRecipientRejectedError(error.message, {
+          cause: error,
+        });
+      }
+      throw error;
+    }
   }
 }

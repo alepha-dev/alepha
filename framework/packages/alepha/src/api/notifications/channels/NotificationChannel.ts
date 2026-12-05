@@ -1,6 +1,24 @@
-import { AlephaError } from "alepha";
+import { $error, AlephaError } from "alepha";
 
 import type { NotificationPayload } from "../schemas/notificationPayloadSchema.ts";
+
+/**
+ * Thrown by a channel's `send()` when its provider refuses the recipient for
+ * good (an address on the provider's own suppression list).
+ *
+ * The sender treats it as an answer, not a failure: it suppresses the
+ * contact, writes a `skipped` receipt and returns, so the job ends `ok` and
+ * never retries a send that can only fail again. Channel-agnostic on purpose:
+ * each channel maps its own provider's permanent refusal onto it.
+ */
+export const NotificationRecipientRejectedError = $error({
+  name: "NOTIFICATION_RECIPIENT_REJECTED",
+  message: "The provider refuses this recipient permanently",
+});
+
+export type NotificationRecipientRejectedError = InstanceType<
+  typeof NotificationRecipientRejectedError
+>;
 
 /**
  * What a channel produced for one message.

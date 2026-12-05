@@ -1,9 +1,10 @@
 import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
-import type {
-  NotificationChannel,
-  NotificationRendered,
+import {
+  type NotificationChannel,
+  NotificationRecipientRejectedError,
+  type NotificationRendered,
 } from "../channels/NotificationChannel.ts";
 import { $notification } from "../primitives/$notification.ts";
 import { NotificationPreferenceProvider } from "../providers/NotificationPreferenceProvider.ts";
@@ -113,12 +114,24 @@ export class NotificationSenderService {
     }
 
     const rendered = await channel.render(this.renderInput(payload, channel));
-    const result = await this.attempt(
-      context,
-      payload,
-      rendered.recipient,
-      () => channel.send(rendered),
-    );
+    let result: Awaited<ReturnType<typeof channel.send>>;
+    try {
+      result = await this.attempt(
+        context,
+        payload,
+        rendered.recipient,
+        () => channel.send(rendered),
+        channel.addressable,
+      );
+    } catch (error) {
+      if (
+        channel.addressable &&
+        error instanceof NotificationRecipientRejectedError
+      ) {
+        return await this.rejected(context, payload, rendered.recipient, error);
+      }
+      throw error;
+    }
 
     this.log.info("Notification sent", {
       channel: channel.channel,
@@ -158,10 +171,17 @@ export class NotificationSenderService {
     payload: NotificationPayload,
     recipient: string,
     call: () => Promise<R>,
+    addressable = false,
   ): Promise<R> {
     try {
       return await call();
     } catch (error) {
+      if (addressable && error instanceof NotificationRecipientRejectedError) {
+        // Not a failure: `send()` turns it into a suppression and a
+        // `skipped` receipt. A sink has no contact to suppress, so its
+        // rejection stays a failure, receipt included.
+        throw error;
+      }
       await this.writeReceipt(context, payload, {
         status: "failed",
         error: error instanceof Error ? error.message : String(error),
@@ -169,6 +189,48 @@ export class NotificationSenderService {
       });
       throw error;
     }
+  }
+
+  /**
+   * The provider refused this recipient for good (an address on its own
+   * suppression list): suppress the contact, so the next send is skipped up
+   * front and a campaign counts it under `skipped.suppressed`, write a
+   * `skipped` receipt, and return rather than throw.
+   *
+   * Returning is what ends the job `ok`: a retry could only fail the same
+   * way, and each failed attempt used to land in the errors inbox. Logged at
+   * warn for the same reason: the address is dead, nothing on our side is
+   * broken.
+   */
+  protected async rejected(
+    context: NotificationSendContext,
+    payload: NotificationPayload,
+    recipient: string,
+    error: NotificationRecipientRejectedError,
+  ) {
+    await this.suppressions.suppress({
+      contact: recipient,
+      channel: payload.type,
+      reason: "bounced",
+      source: this.providerName(payload.type),
+    });
+    this.log.warn("Notification recipient rejected by the provider", {
+      type: payload.type,
+      template: payload.template,
+      contact: recipient,
+      reason: error.message,
+    });
+    await this.writeReceipt(context, payload, {
+      status: "skipped",
+      skipReason: "suppressed",
+      recipient,
+      error: error.message,
+    });
+    return {
+      type: payload.type,
+      to: recipient,
+      skipped: "suppressed" as const,
+    };
   }
 
   /**
