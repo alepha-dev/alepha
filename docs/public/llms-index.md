@@ -13,7 +13,7 @@
 - **One build, any host**: `npx alepha deploy` puts it on Cloudflare Workers, where a small app fits the free tier, and `npx alepha image` puts the same build in a container. The code never names its host.
 - **Code an agent can read**: every feature is a `$`-prefixed primitive (`$action`, `$entity`, `$page`) declared where it is used. No file-system routing, no decorators, no hidden wiring.
 - **Batteries included**: ORM and migrations, jobs, cache, storage, auth, i18n and a UI kit, designed together.
-- **Yours to change**: every service is a class in the container, so `alepha.with({ provide, use })` replaces any of them, and the vendor plugin copies the framework's source into your project.
+- **Yours to change**: every service is a class in the container, so `alepha.with({ provide, use })` replaces any of them, and the vendor plugin copies the framework's source into your project. See [Owning Alepha](https://alepha.dev/docs/guides-owning-alepha.md).
 
 **How the code is written:**
 
