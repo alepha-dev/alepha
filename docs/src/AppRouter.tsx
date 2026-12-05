@@ -271,7 +271,7 @@ export class AppRouter {
       }
       const social = article.social;
       return {
-        title: article.title,
+        title: article.seoTitle ?? article.title,
         description: article.excerpt,
         type: "article",
         // The post's own picture, with its own size: the site's size beside

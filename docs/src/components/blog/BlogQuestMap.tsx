@@ -5,6 +5,7 @@ import {
   IconPlus,
   IconX,
 } from "@tabler/icons-react";
+import { ClientOnly } from "alepha/react";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -503,16 +504,21 @@ export const BlogQuestMap = (props: { caption: string }) => {
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          {QUEST_MAP.edges.map((edge) => (
-            <path key={edge} d={edge} className="eco-qmap-link" />
-          ))}
-          {QUEST_MAP.clusters.map((cluster) => (
-            <Cluster
-              key={`${cluster.number}-${cluster.x}-${cluster.y}`}
-              cluster={cluster}
-              hueOf={hueOf}
-            />
-          ))}
+          {/* Drawn in the browser only: on the server the cards would put some
+              250 near-identical quest titles into the page's HTML, which a
+              search engine reads as repeated text in the middle of the post. */}
+          <ClientOnly>
+            {QUEST_MAP.edges.map((edge) => (
+              <path key={edge} d={edge} className="eco-qmap-link" />
+            ))}
+            {QUEST_MAP.clusters.map((cluster) => (
+              <Cluster
+                key={`${cluster.number}-${cluster.x}-${cluster.y}`}
+                cluster={cluster}
+                hueOf={hueOf}
+              />
+            ))}
+          </ClientOnly>
         </svg>
         {open ? (
           <QuestDialog card={open} onClose={() => setOpen(null)} />
