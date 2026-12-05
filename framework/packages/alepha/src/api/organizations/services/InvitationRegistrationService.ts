@@ -20,6 +20,16 @@ export class InvitationRegistrationService {
         ? { emailVerified: false }
         : false;
     }
+    // An email code: a pending invitation for the address is enough. At the
+    // send step nothing is proven yet, and that is safe, since the code goes
+    // to the invited mailbox and the answer does not change; at verify the
+    // code proved the mailbox (`emailVerified: true`), and only that answer
+    // creates the account.
+    if (context.method === "code") {
+      return (await this.findPendingFor(email))
+        ? { emailVerified: context.emailVerified === true }
+        : false;
+    }
     const invitation = await this.tokens.resolve(context.token);
     if (!invitation || invitation.email !== email) return false;
     return { emailVerified: true };
@@ -40,7 +50,7 @@ export class InvitationRegistrationService {
 
 export interface InvitationPreAuthorizationContext {
   email: string;
-  method: "credentials" | "oauth";
+  method: "credentials" | "oauth" | "code";
   provider?: string;
   emailVerified?: boolean;
   token?: string;

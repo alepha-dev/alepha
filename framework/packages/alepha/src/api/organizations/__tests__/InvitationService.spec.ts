@@ -388,6 +388,52 @@ describe("alepha/api/organizations - InvitationService", () => {
     ).resolves.toEqual({ emailVerified: false });
   });
 
+  it("pre-authorizes an email code from a pending invitation for the address, at send and at verify", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const invitation = await ctx.invitations.create(
+      ctx.organization.id,
+      { email: "code@example.com" },
+      ctx.owner,
+    );
+    const registration = ctx.alepha.inject(InvitationRegistrationService);
+
+    // The send step: nothing proven yet.
+    await expect(
+      registration.preAuthorize({
+        email: "Code@Example.com",
+        method: "code",
+      }),
+    ).resolves.toEqual({ emailVerified: false });
+    // The verify step: the code proved the mailbox.
+    await expect(
+      registration.preAuthorize({
+        email: invitation.email,
+        method: "code",
+        emailVerified: true,
+      }),
+    ).resolves.toEqual({ emailVerified: true });
+    // An address nobody invited.
+    await expect(
+      registration.preAuthorize({
+        email: "stranger@example.com",
+        method: "code",
+        emailVerified: true,
+      }),
+    ).resolves.toBe(false);
+
+    // Nor once the invitation has expired.
+    await ctx.alepha.inject(DateTimeProvider).travel([8, "days"]);
+    await expect(
+      registration.preAuthorize({
+        email: invitation.email,
+        method: "code",
+        emailVerified: true,
+      }),
+    ).resolves.toBe(false);
+  });
+
   it("resolves a link from its invitation:<id> verification purpose", async ({
     expect,
   }) => {
