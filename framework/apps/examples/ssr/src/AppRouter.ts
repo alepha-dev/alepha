@@ -1,4 +1,5 @@
 import { z } from "alepha";
+import { $serviceWorker } from "alepha/react/offline";
 import { $page } from "alepha/react/router";
 import { $sitemap } from "alepha/react/sitemap";
 import { isHttpError, NotFoundError } from "alepha/server";
@@ -9,6 +10,12 @@ import type { CountApi } from "./CountApi.ts";
 
 export class AppRouter {
   countApi = $client<CountApi>();
+
+  /**
+   * The app reopens offline: a page opened once comes back from the worker's
+   * cache, any other lands on the offline screen.
+   */
+  offline = $serviceWorker();
 
   sitemap = $sitemap({ hostname: "https://example-ssr.alepha.dev" });
 
