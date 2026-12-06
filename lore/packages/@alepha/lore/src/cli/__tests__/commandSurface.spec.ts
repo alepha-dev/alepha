@@ -103,6 +103,7 @@ describe("the Lore CLI command surface", () => {
       "subscription",
       "threshold",
       "usecase",
+      "whoami",
       "workflow",
     ]);
   });

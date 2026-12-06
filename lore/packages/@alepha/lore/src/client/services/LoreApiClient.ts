@@ -1,6 +1,8 @@
 import { $env, AlephaError, z } from "alepha";
 import { $logger } from "alepha/logger";
 
+import { resolveLoreUrl } from "../loreUrl.ts";
+
 /**
  * The HTTP seam every client call goes through: where Lore is, who is calling,
  * and what a refusal reads as.
@@ -38,10 +40,10 @@ export class LoreApiClient {
     z.object({
       LORE_URL: z
         .text({
-          default: "https://lore.alepha.app",
+          default: "",
           secret: false,
           description:
-            "Origin of the Lore instance. Defaults to the public one; set it to self-host.",
+            "Origin of the Lore instance. Required: there is no default instance.",
         })
         .optional(),
       LORE_API_KEY: z
@@ -63,13 +65,11 @@ export class LoreApiClient {
   );
 
   /**
-   * The origin, without a trailing slash.
+   * The origin, without a trailing slash. Throws `LoreNoInstanceError` when
+   * `LORE_URL` is unset: there is no default instance (#Q4777).
    */
   public origin(): string {
-    return String(this.env.LORE_URL || "https://lore.alepha.app").replace(
-      /\/+$/,
-      "",
-    );
+    return resolveLoreUrl(this.env.LORE_URL);
   }
 
   /**

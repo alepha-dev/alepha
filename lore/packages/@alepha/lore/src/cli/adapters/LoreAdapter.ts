@@ -109,7 +109,7 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
     _run: RunnerMethod,
   ): Promise<void> {
     this.configure(ctx);
-    await this.device.login();
+    await this.device.login({ remember: false });
   }
 
   override async logout(
@@ -192,9 +192,12 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
     const { projectId, instance } = await this.target(ctx);
     const label = `${ctx.project}/${ctx.env}`;
     const destination = await this.deployer.destinationOf(projectId, instance);
-    if (destination) {
-      this.log.info(`Deploying ${label} to ${destination}`);
-    }
+    // The instance, always: with no default one, the log is where a deploy
+    // that went to the wrong Lore shows (#Q4777).
+    const lore = this.client.instance();
+    this.log.info(
+      `Deploying ${label} through Lore at ${lore?.url} (${lore?.from})${destination ? `, to ${destination}` : ""}`,
+    );
 
     await run({
       name: `seal secrets for ${label}`,
@@ -349,10 +352,13 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
    * The project, and the origin applied, for this environment.
    *
    * `LORE_PROJECT` and `LORE_URL` win over the config, so CI needs no edit to a
-   * committed file.
+   * committed file. The instance is `LORE_URL`, `lore({ url })`, then
+   * `.alepha/lore.json`; there is no default (#Q4777).
    */
   protected configure(ctx: InfraContext<LoreEnvironmentOptions>): string {
-    this.client.useUrl(ctx.options.url);
+    // Never the last `lore login`: a deploy goes where the config, the
+    // environment or the directory says, not where someone signed in last.
+    this.client.forDeploy(ctx.options.url);
     const project = this.client.projectFromEnv() ?? ctx.options.project;
     if (!project) {
       throw new AlephaError(

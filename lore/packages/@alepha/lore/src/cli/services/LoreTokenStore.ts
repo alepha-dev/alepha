@@ -7,7 +7,7 @@ import { FileSystemProvider } from "alepha/system";
  *
  * ## ⚠️ Keyed by hostname, and that is not tidiness
  *
- * One laptop can talk to the public Lore and to a self-hosted one, and a token
+ * One laptop can talk to two Lore instances, and a token
  * minted by either is worthless to the other - worse, sending one to the other
  * hands a credential to a host that was never meant to see it. The file holds
  * a map, and `LORE_URL` picks the entry.
@@ -50,6 +50,15 @@ export class LoreTokenStore {
   public static readonly DIR = ".alepha";
 
   public static readonly FILE = "credentials.json";
+
+  /**
+   * The instance of the last `lore login <url>` (#Q4777), `{ "url": ... }`.
+   *
+   * ⚠️ Its own file, never a key of `credentials.json`: an older CLI
+   * rewrites that file with `{ version, hosts }` only on every refresh, and
+   * would erase it.
+   */
+  public static readonly CURRENT_FILE = "lore-instance.json";
 
   /**
    * The token for a hostname, if it has not expired.
@@ -166,6 +175,56 @@ export class LoreTokenStore {
    * stops working because of a stray byte in a cache, and the fix -
    * delete the file - is not something the error would suggest.
    */
+  /**
+   * The instance of the last `lore login <url>`, or undefined: none, no home
+   * directory, or a file that cannot be read.
+   */
+  public async current(): Promise<string | undefined> {
+    const home = this.homeDir();
+    if (!home) {
+      return undefined;
+    }
+    const path = this.fs.join(
+      home,
+      LoreTokenStore.DIR,
+      LoreTokenStore.CURRENT_FILE,
+    );
+    try {
+      if (!(await this.fs.exists(path))) {
+        return undefined;
+      }
+      const json = await this.fs.readJsonFile<{ url?: unknown }>(path);
+      return typeof json?.url === "string" && json.url ? json.url : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Make `url` the instance a bare `lore` command talks to, or forget it
+   * (`undefined`).
+   */
+  public async setCurrent(url: string | undefined): Promise<void> {
+    const path = this.fs.join(
+      this.homeDir(),
+      LoreTokenStore.DIR,
+      LoreTokenStore.CURRENT_FILE,
+    );
+    if (!url) {
+      if (await this.fs.exists(path)) {
+        await this.fs.rm(path, { force: true });
+      }
+      return;
+    }
+    // `path()` throws the readable error when there is no home directory.
+    this.path();
+    await this.fs.mkdir(this.fs.join(this.homeDir(), LoreTokenStore.DIR), {
+      recursive: true,
+      mode: 0o700,
+    });
+    await this.fs.writeJsonFile(path, { url });
+  }
+
   protected async load(): Promise<LoreCredentialsFile> {
     const path = this.path();
     if (!(await this.fs.exists(path))) {

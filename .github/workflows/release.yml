@@ -222,6 +222,7 @@ jobs:
         run: yarn lore releases check --tag "$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
 
       # The file IS the release body  -  `action-gh-release` reads it through
@@ -240,6 +241,7 @@ jobs:
       - name: Generate Release Notes
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
           RESUME_TAG: ${{ inputs.resume_tag }}
           VERSION: ${{ steps.version.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -272,6 +274,7 @@ jobs:
         run: yarn gen
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
 
       # This job installs no Bun (every Verify job does, through
       # `.github/actions/setup`), so no workspace here may build with it. A
@@ -498,6 +501,7 @@ jobs:
           yarn lore artifacts push-image --tag "$VERSION" --image "ghcr.io/alepha-dev/lore:$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
 
       - name: Publish the Lore release
@@ -505,6 +509,7 @@ jobs:
         run: yarn lore releases publish --tag "$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
 
       # After the publish, and it runs `gen:tree` again first (#Q3784): the
@@ -518,6 +523,7 @@ jobs:
         run: yarn alepha gen:tree && yarn alepha build --runtime=workerd && yarn alepha gen:llms
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
 
       # ──────────────────────────────────────────────────────────────
       # `alepha.dev` at each release, so its changelog lists the release just
@@ -540,6 +546,7 @@ jobs:
         run: yarn alepha deploy --env production --prebuilt
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
 
       # The same build under the release's own tag, so every version of
       # alepha.dev stays in Lore as an artifact to roll back to; `latest` is
@@ -550,6 +557,7 @@ jobs:
         run: yarn lore artifacts push --app docs --tag "$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
 
       # What a real run would have shipped, on the run page. Last, so it only

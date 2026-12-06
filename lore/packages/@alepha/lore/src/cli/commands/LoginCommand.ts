@@ -1,12 +1,19 @@
-import { $inject } from "alepha";
+import { $inject, z } from "alepha";
 import { $command } from "alepha/command";
+import { HttpClient, isHttpError } from "alepha/server";
 
+import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreDeviceLogin } from "../services/LoreDeviceLogin.ts";
 
 /**
- * `lore login` and `lore logout` - the OAuth 2.0 device flow
- * (RFC 8628), so a laptop can talk to Lore without pasting a token into a
- * shell.
+ * `lore login [url]`, `lore logout [url]` and `lore whoami`: the OAuth 2.0
+ * device flow (RFC 8628), so a laptop can talk to Lore without pasting a
+ * token into a shell.
+ *
+ * There is no default instance (#Q4777): `lore login <url>` names one and
+ * makes it current, for every later command that `LORE_URL` and
+ * `.alepha/lore.json` leave unnamed. `whoami` says which one a command run
+ * here would reach, why, and as whom.
  *
  * The flow itself is {@link LoreDeviceLogin}, shared with the platform
  * adapter's `login()`: this command is its name in the `lore` binary.
@@ -36,20 +43,91 @@ import { LoreDeviceLogin } from "../services/LoreDeviceLogin.ts";
  */
 export class LoginCommand {
   protected readonly device = $inject(LoreDeviceLogin);
+  protected readonly client = $inject(LoreClientService);
+  protected readonly http = $inject(HttpClient);
 
   public readonly login = $command({
     name: "login",
-    description: "Sign in to a Lore instance from this machine",
-    handler: async () => {
-      await this.device.login();
+    description:
+      "Sign in to a Lore instance from this machine, and make it the one a bare lore command talks to",
+    args: z
+      .text({
+        title: "url",
+        description:
+          "The instance, e.g. https://lore.example.com. Without it, the one LORE_URL, .alepha/lore.json or the last login names.",
+      })
+      .optional(),
+    handler: async ({ args, ask }) => {
+      let url = args;
+      // Nothing names an instance and someone is at the keyboard: ask for
+      // one rather than fail (#Q4777).
+      if (!url && !this.client.instance() && process.stdin?.isTTY) {
+        url = await ask.prompt(
+          "Lore instance URL (e.g. https://lore.example.com):",
+        );
+      }
+      await this.device.login({ url });
     },
   });
 
   public readonly logout = $command({
     name: "logout",
     description: "Forget this machine's login for a Lore instance",
-    handler: async () => {
-      await this.device.logout();
+    args: z
+      .text({
+        title: "url",
+        description: "The instance. Without it, the current one.",
+      })
+      .optional(),
+    handler: async ({ args }) => {
+      await this.device.logout({ url: args });
+    },
+  });
+
+  /**
+   * Which instance a command run here talks to, what named it, and as whom
+   * (#Q4777).
+   */
+  public readonly whoami = $command({
+    name: "whoami",
+    description:
+      "Print the Lore instance a command run here talks to, and the account",
+    handler: async ({ print }) => {
+      const found = this.client.instance();
+      const url = this.client.hostname();
+      print(`Instance: ${url} (from ${found?.from})`);
+
+      let authorization: string;
+      try {
+        authorization = await this.client.authorization();
+      } catch {
+        print(
+          `Account:  not signed in. Run \`lore login ${url}\`, or set LORE_API_KEY.`,
+        );
+        return;
+      }
+      try {
+        const res = await this.http.fetch(`${url}/api/users/me`, {
+          headers: { authorization },
+        });
+        const me = (res.data ?? {}) as {
+          email?: string | null;
+          username?: string | null;
+          name?: string | null;
+        };
+        print(`Account:  ${me.email ?? me.username ?? me.name ?? "signed in"}`);
+      } catch (error) {
+        if (
+          isHttpError(error) &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          print(
+            `Account:  refused (${error.status}). Run \`lore login ${url}\` again.`,
+          );
+          return;
+        }
+        throw error;
+      }
     },
   });
 }

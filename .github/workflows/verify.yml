@@ -834,6 +834,7 @@ jobs:
         run: yarn gen
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
 
       - name: Lint Site
         run: yarn lint

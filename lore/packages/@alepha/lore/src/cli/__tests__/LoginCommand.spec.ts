@@ -6,6 +6,7 @@ import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, expect, it } from "vitest";
 
 import { LoginCommand } from "../commands/LoginCommand.ts";
+import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreTokenStore } from "../services/LoreTokenStore.ts";
 
 /**
@@ -54,6 +55,22 @@ class FakeAuthServer {
         // a human who is a fixture.
         interval: 0,
       });
+    },
+  });
+
+  /**
+   * The bearer `lore whoami` sent.
+   */
+  public meAuthorization?: string;
+
+  public me = $route({
+    method: "GET",
+    path: "/api/users/me",
+    use: [],
+    handler: async ({ headers, reply }) => {
+      this.meAuthorization = headers.authorization;
+      reply.headers["content-type"] = "application/json";
+      reply.body = JSON.stringify({ email: "dev@example.com" });
     },
   });
 
@@ -106,6 +123,7 @@ describe("lore login", () => {
       command: cli.inject(LoginCommand),
       runner: cli.inject(CliProvider),
       tokens: cli.inject(LoreTokenStore),
+      client: cli.inject(LoreClientService),
       hostname: server.inject(ServerProvider).hostname,
     };
   };
@@ -195,7 +213,64 @@ describe("lore login", () => {
     expect(ctx.auth.polls).toBe(0);
   });
 
+  /**
+   * `lore login <url>` (#Q4777): there is no default instance, so the login
+   * names one and makes it the one a bare command talks to.
+   */
+  describe("with a url", () => {
+    it("signs in there and makes it current", async () => {
+      const ctx = await setup({ LORE_URL: "" });
+      ctx.auth.answers = [{ access_token: "granted", expires_in: 3600 }];
+
+      await ctx.runner.run(ctx.command.login, `${ctx.hostname}/`);
+
+      expect(await ctx.tokens.read(ctx.hostname)).toBe("granted");
+      expect(await ctx.tokens.current()).toBe(ctx.hostname);
+      expect(ctx.client.hostname()).toBe(ctx.hostname);
+    });
+
+    it("refuses with no url when nothing names an instance", async () => {
+      const ctx = await setup({ LORE_URL: "" });
+
+      await expect(ctx.runner.run(ctx.command.login, {})).rejects.toMatchObject(
+        { data: { exitCode: 3 } },
+      );
+      expect(ctx.auth.requested).toBeUndefined();
+    });
+  });
+
+  describe("whoami", () => {
+    it("asks the instance who the stored login is", async () => {
+      const ctx = await setup();
+      await ctx.tokens.write(ctx.hostname, { accessToken: "granted" });
+
+      await ctx.runner.run(ctx.command.whoami, {});
+
+      expect(ctx.auth.meAuthorization).toBe("Bearer granted");
+    });
+
+    it("says it is not signed in rather than failing", async () => {
+      const ctx = await setup();
+
+      await expect(
+        ctx.runner.run(ctx.command.whoami, {}),
+      ).resolves.toBeUndefined();
+      expect(ctx.auth.meAuthorization).toBeUndefined();
+    });
+  });
+
   describe("logout", () => {
+    it("forgets the last-login pointer that named the instance", async () => {
+      const ctx = await setup({ LORE_URL: "" });
+      await ctx.tokens.write(ctx.hostname, { accessToken: "granted" });
+      await ctx.tokens.setCurrent(ctx.hostname);
+
+      await ctx.runner.run(ctx.command.logout, ctx.hostname);
+
+      expect(await ctx.tokens.read(ctx.hostname)).toBeUndefined();
+      expect(await ctx.tokens.current()).toBeUndefined();
+    });
+
     it("forgets this hostname's token", async () => {
       const ctx = await setup();
       await ctx.tokens.write(ctx.hostname, { accessToken: "granted" });

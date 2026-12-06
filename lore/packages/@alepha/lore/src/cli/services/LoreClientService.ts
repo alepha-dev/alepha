@@ -1,8 +1,9 @@
-import { $env, $inject, AlephaError, z } from "alepha";
+import { $env, $hook, $inject, AlephaError, z } from "alepha";
 import { CommandError } from "alepha/command";
 import { HttpClient, isHttpError } from "alepha/server";
 import type { ClientScope } from "alepha/server/links";
 
+import { LoreNoInstanceError, normalizeLoreUrl } from "../../client/loreUrl.ts";
 import { LoreProjectLink } from "./LoreProjectLink.ts";
 import { LoreTokenStore } from "./LoreTokenStore.ts";
 
@@ -15,13 +16,6 @@ import { LoreTokenStore } from "./LoreTokenStore.ts";
  * inlined into whichever command needed one first.
  */
 export class LoreClientService {
-  /**
-   * Where an app reports when it names no other, matching `SIGIL_SINK`'s own
-   * default. A commons that is there if you want it and one variable away if
-   * you do not.
-   */
-  public static readonly DEFAULT_HOSTNAME = "https://lore.alepha.app";
-
   /**
    * The OAuth client `lore login` signs in as, and so the one its refresh must
    * name: the server binds a session to the client that created it and
@@ -38,6 +32,26 @@ export class LoreClientService {
    * `lore({ url })` in `alepha.config.ts` sets. See {@link useUrl}.
    */
   protected configuredUrl?: string;
+
+  /**
+   * The instance of the last `lore login <url>`, loaded at start. Read by the
+   * `lore` binary only: {@link forDeploy} turns it off.
+   */
+  protected lastLogin?: string;
+
+  /**
+   * Whether {@link lastLogin} may answer. Off for `alepha deploy` and
+   * `alepha login`, so a deploy never goes to whatever instance someone
+   * signed into last (#Q4777).
+   */
+  protected lastLoginAllowed = true;
+
+  protected readonly loadLastLogin = $hook({
+    on: "start",
+    handler: async () => {
+      this.lastLogin = await this.tokens.current().catch(() => undefined);
+    },
+  });
 
   /**
    * The refresh in flight, per hostname. The credential is resolved per
@@ -63,7 +77,7 @@ export class LoreClientService {
         default: "",
         secret: false,
         description:
-          "Origin of the Lore instance. Defaults to the public one (https://lore.alepha.app); set it to self-host.",
+          "Origin of the Lore instance. Wins over .alepha/lore.json and the last `lore login <url>`; there is no default instance.",
       }),
       LORE_PROJECT: z.text({
         default: "",
@@ -117,7 +131,60 @@ export class LoreClientService {
    * committed config. `undefined` clears it.
    */
   public useUrl(url: string | undefined): void {
-    this.configuredUrl = url || undefined;
+    this.configuredUrl = normalizeLoreUrl(url);
+  }
+
+  /**
+   * What `alepha deploy` and `alepha login` resolve the instance from:
+   * `LORE_URL`, `lore({ url })`, `.alepha/lore.json`, and never the last
+   * `lore login`, so a deploy cannot follow whatever someone signed into
+   * last (#Q4777).
+   */
+  public forDeploy(url: string | undefined): void {
+    this.useUrl(url);
+    this.lastLoginAllowed = false;
+  }
+
+  /**
+   * `LORE_URL`, or nothing: the one setting that wins over a host a caller
+   * names, as git's credential request names one.
+   */
+  public hostnameFromEnv(): string | undefined {
+    return normalizeLoreUrl(String(this.env.LORE_URL || ""));
+  }
+
+  /**
+   * Where this invocation is talking to, and what named it, or undefined
+   * when nothing does. Resolved once the CLI has started, since the link and
+   * the last login are read then; synchronous, since the scope reads it per
+   * request.
+   *
+   * 1. `LORE_URL`
+   * 2. `lore({ url })` in `alepha.config.ts` (deploys only)
+   * 3. `url` in the nearest `.alepha/lore.json`
+   * 4. the last `lore login <url>`, for the `lore` binary only
+   *
+   * There is no default instance (#Q4777).
+   */
+  public instance(): LoreInstanceSource | undefined {
+    const fromEnv = this.hostnameFromEnv();
+    if (fromEnv) {
+      return { url: fromEnv, from: "LORE_URL" };
+    }
+    if (this.configuredUrl) {
+      return { url: this.configuredUrl, from: "alepha.config.ts" };
+    }
+    const linked = normalizeLoreUrl(this.link.linkedUrl);
+    if (linked) {
+      return { url: linked, from: this.link.linkedFrom ?? ".alepha/lore.json" };
+    }
+    const last = this.lastLoginAllowed
+      ? normalizeLoreUrl(this.lastLogin)
+      : undefined;
+    if (last) {
+      return { url: last, from: "the last lore login" };
+    }
+    return undefined;
   }
 
   /**
@@ -128,26 +195,40 @@ export class LoreClientService {
    * whole tarball to send it. Both still come through here, which is what
    * keeps "where is Lore" one answer rather than two.
    *
-   * `||`, not `??`. A schema default only fills an ABSENT variable, and
-   * `LORE_URL=` in a `.env` file or a CI environment is present and empty -
-   * which would otherwise resolve to an empty hostname and send the request
-   * nowhere, with nothing saying why. Empty reads as "unset", which is how
-   * {@link authorization} already reads an empty key.
+   * ⚠️ Throws when nothing names an instance: a `CommandError` with exit code
+   * 3, like a missing credential, naming every way to name one.
    */
-  /**
-   * `LORE_URL`, or nothing: the one setting that wins over a host a caller
-   * names, as git's credential request names one.
-   */
-  public hostnameFromEnv(): string | undefined {
-    return String(this.env.LORE_URL || "") || undefined;
+  public hostname(): string {
+    const found = this.instance();
+    if (!found) {
+      throw new CommandError(
+        { exitCode: 3 },
+        { message: LoreNoInstanceError.MESSAGE },
+      );
+    }
+    return found.url;
   }
 
-  public hostname(): string {
-    return String(
-      this.env.LORE_URL ||
-        this.configuredUrl ||
-        LoreClientService.DEFAULT_HOSTNAME,
-    );
+  /**
+   * Remember `url` as the instance of the last `lore login`, for this
+   * process and the next ones.
+   */
+  public async rememberLogin(url: string): Promise<void> {
+    await this.tokens.setCurrent(url);
+    this.lastLogin = url;
+  }
+
+  /**
+   * Forget the last-login pointer when it names `url`.
+   */
+  public async forgetLogin(url: string): Promise<boolean> {
+    const current = normalizeLoreUrl(await this.tokens.current());
+    if (current !== url) {
+      return false;
+    }
+    await this.tokens.setCurrent(undefined);
+    this.lastLogin = undefined;
+    return true;
   }
 
   /**
@@ -193,7 +274,7 @@ export class LoreClientService {
     throw new CommandError(
       { exitCode: 3 },
       {
-        message: `Not authenticated to ${hostname}. Run \`lore login\` on a machine with a browser, or set LORE_API_KEY (which is what CI does).`,
+        message: `Not authenticated to ${hostname}. Run \`lore login ${hostname}\` on a machine with a browser, or set LORE_API_KEY (which is what CI does).`,
       },
     );
   }
@@ -342,4 +423,16 @@ export class LoreClientService {
   public envFromEnv(flag?: string): string | undefined {
     return flag || String(this.env.LORE_ENV || "") || undefined;
   }
+}
+
+/**
+ * The instance a command talks to, and what named it, for `lore whoami`.
+ */
+export interface LoreInstanceSource {
+  url: string;
+  /**
+   * `LORE_URL`, `alepha.config.ts`, the path of the `.alepha/lore.json` that
+   * names it, or `the last lore login`.
+   */
+  from: string;
 }
