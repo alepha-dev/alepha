@@ -6,6 +6,7 @@ import {
   type ChatAgentRequest,
   ChatResponderRegistry,
 } from "@lore/chat/api";
+import { LorePermissions, ProjectSecurityService } from "@lore/core/api";
 import { $inject, AlephaError } from "alepha";
 import { AI_CALL_DENIED, type AiPageContext } from "alepha/ai";
 import {
@@ -18,7 +19,7 @@ import {
 } from "alepha/api/ai";
 import { DateTimeProvider } from "alepha/datetime";
 import { $rateLimit } from "alepha/rate-limit";
-import type { UserAccountToken } from "alepha/security";
+import { SecurityProvider, type UserAccountToken } from "alepha/security";
 
 import { LoreAgentMemory } from "./LoreAgentMemory.ts";
 import { LoreAiBudget } from "./LoreAiBudget.ts";
@@ -57,6 +58,8 @@ export class LoreChatResponder {
   protected readonly access = $inject(LoreAiToolAccess);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly memory = $inject(LoreAgentMemory);
+  protected readonly security = $inject(SecurityProvider);
+  protected readonly members = $inject(ProjectSecurityService);
 
   /**
    * The assistant's turn limit, for runs started from a room.
@@ -92,7 +95,7 @@ export class LoreChatResponder {
     request: ChatAgentRequest,
   ): AsyncIterable<ChatAgentEvent> {
     const refused = await this.refused(
-      request.user.id,
+      request.user,
       request.agent?.name ?? "Lore",
       request.projectId,
     );
@@ -136,6 +139,17 @@ export class LoreChatResponder {
   public async *resume(
     decision: ChatAgentDecision,
   ): AsyncIterable<ChatAgentEvent> {
+    // A paused write resumes only for a caller who may still chat: a
+    // demoted or removed member's pending card does not run (#Q4783).
+    const denied = await this.denied(
+      decision.user,
+      decision.agent?.name ?? "Lore",
+      decision.projectId,
+    );
+    if (denied) {
+      yield { type: "error", message: denied };
+      return;
+    }
     const conversation = await this.ai.claim(
       decision.user.id,
       decision.conversationId,
@@ -335,10 +349,13 @@ export class LoreChatResponder {
    * Why a run may not start now, or nothing.
    */
   protected async refused(
-    userId: string,
+    user: UserAccountToken,
     name: string,
     projectId: number,
   ): Promise<string | undefined> {
+    const denied = await this.denied(user, name, projectId);
+    if (denied) return denied;
+    const userId = user.id;
     // The turn limit reads `settings.current`, which on Workers is the
     // compiled default until something loads the parameter.
     await this.settings.load();
@@ -350,6 +367,30 @@ export class LoreChatResponder {
     }
     if (!(await this.turns.consume(userId)).allowed) {
       return `Too many questions to ${name} this minute: ask again in a moment.`;
+    }
+    return undefined;
+  }
+
+  /**
+   * Why this caller may not run the assistant at all, before any budget or
+   * model call (#Q4783): only a member of the room's project holding
+   * `ai:chat` (a `user` or an `admin`, never a `guest`), since the run spends
+   * the instance's AI key. The answer is posted in the room as a short
+   * refusal.
+   */
+  protected async denied(
+    user: UserAccountToken,
+    name: string,
+    projectId: number,
+  ): Promise<string | undefined> {
+    if (
+      !this.security.checkUserPermission(user, LorePermissions.AI_CHAT)
+        .isAuthorized
+    ) {
+      return `${name} answers members with the user role only: ask an administrator to promote your account.`;
+    }
+    if (!(await this.members.isMemberById(projectId, user.id))) {
+      return `${name} answers members of this project only.`;
     }
     return undefined;
   }

@@ -30,7 +30,11 @@ const scriptAssistant = async (
   hold?: Promise<void>,
 ) => {
   const scripted: Record<string, unknown> = {
-    aiAssistantStatus: { enabled: true, model: "claude-sonnet-5-5" },
+    aiAssistantStatus: {
+      enabled: true,
+      model: "claude-sonnet-5-5",
+      allowed: true,
+    },
     listConversations: [],
   };
 

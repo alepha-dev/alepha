@@ -1,3 +1,4 @@
+import { createTestProject } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { AiProvider, type MemoryAiProvider } from "alepha/ai";
 import { AiController, type AiStreamEvent } from "alepha/api/ai";
@@ -44,23 +45,46 @@ export const bootAssistant = async (
 
   /**
    * A real user with an API key, for the HTTP endpoints, and the token the
-   * in-process calls run as.
+   * in-process calls run as. A `user` by default; `roles: []` is a guest,
+   * whose token carries the realm's default role alone (#Q4775).
    */
-  const signIn = async (userId?: string) => {
-    const id = userId ?? (await entities.users.create({ roles: ["user"] })).id;
+  const signIn = async (userId?: string, roles: string[] = ["user"]) => {
+    const id = userId ?? (await entities.users.create({ roles })).id;
     if (userId) {
-      await entities.users.updateById(id, { roles: ["user"] });
+      await entities.users.updateById(id, { roles });
     }
     const key = await keys.create({
       userId: id,
       name: "assistant spec",
-      roles: ["user"],
+      roles,
     });
-    const user: UserAccountToken = { id, roles: ["user"] };
+    const user: UserAccountToken = { id, roles: [...roles, "guest"] };
     return {
       id,
       user,
       headers: { authorization: `Bearer ${key.token}` },
+    };
+  };
+
+  /**
+   * A project, and its owner signed in: a turn runs inside a project only
+   * (#Q4783). `context` is the page context of a turn sent from it.
+   */
+  const signInToProject = async (
+    options: { title?: string; roles?: string[] } = {},
+  ) => {
+    const project = await createTestProject(alepha, {
+      title: options.title ?? "Assistant Works",
+    });
+    const session = await signIn(project.createdBy, options.roles);
+    return {
+      ...session,
+      project,
+      context: {
+        route: `/${project.slug}`,
+        page: "project",
+        data: { projectId: project.id },
+      },
     };
   };
 
@@ -79,6 +103,7 @@ export const bootAssistant = async (
     status,
     ai: alepha.inject(AiProvider) as MemoryAiProvider,
     signIn,
+    signInToProject,
     read,
   };
 };

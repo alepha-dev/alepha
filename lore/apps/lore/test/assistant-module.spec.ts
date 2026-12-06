@@ -64,6 +64,7 @@ describe("LoreAssistant", () => {
 
       expect(await status.aiAssistantStatus.run({}, { user })).toEqual({
         enabled: false,
+        allowed: false,
       });
       await alepha.stop();
     });
@@ -77,6 +78,7 @@ describe("LoreAssistant", () => {
         const { user } = await signIn();
         expect(await status.aiAssistantStatus.run({}, { user })).toEqual({
           enabled: false,
+          allowed: false,
         });
         await alepha.stop();
       },
@@ -87,16 +89,16 @@ describe("LoreAssistant", () => {
     it("streams a turn for a signed-in user and reports itself on", async ({
       expect,
     }) => {
-      const { alepha, controller, status, signIn, read, ai } =
+      const { alepha, controller, status, signInToProject, read, ai } =
         await bootAssistant({
           enabled: "true",
         });
-      const { headers, user } = await signIn();
+      const { headers, user, context } = await signInToProject();
       ai.script([{ type: "text", text: "Hello." }]);
 
       const res = await controller.chat.fetch({
         headers,
-        body: { message: "hi" },
+        body: { message: "hi", context },
       });
       expect(res.status).toBe(200);
       const events = await read(res);
@@ -111,6 +113,7 @@ describe("LoreAssistant", () => {
       expect(await status.aiAssistantStatus.run({}, { user })).toEqual({
         enabled: true,
         model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+        allowed: true,
       });
       await alepha.stop();
     });
@@ -118,9 +121,9 @@ describe("LoreAssistant", () => {
     it("runs on the model saved in api.ai and names it in the panel (#Q4383)", async ({
       expect,
     }) => {
-      const { alepha, controller, status, signIn, read, ai } =
+      const { alepha, controller, status, signInToProject, read, ai } =
         await bootAssistant({ enabled: "true" });
-      const { headers, user } = await signIn();
+      const { headers, user, context } = await signInToProject();
       const settings = alepha.inject(AiSettings);
       await settings.parameter.set({
         ...(await settings.load()),
@@ -128,7 +131,10 @@ describe("LoreAssistant", () => {
       });
       ai.script([{ type: "text", text: "Hello." }]);
       await read(
-        await controller.chat.fetch({ headers, body: { message: "hi" } }),
+        await controller.chat.fetch({
+          headers,
+          body: { message: "hi", context },
+        }),
       );
       expect(ai.requests.at(-1)?.model).toBe(
         "@cf/meta/llama-4-scout-17b-16e-instruct",
@@ -136,6 +142,7 @@ describe("LoreAssistant", () => {
       expect(await status.aiAssistantStatus.run({}, { user })).toEqual({
         enabled: true,
         model: "@cf/meta/llama-4-scout-17b-16e-instruct",
+        allowed: true,
       });
       await alepha.stop();
     });
@@ -153,23 +160,122 @@ describe("LoreAssistant", () => {
     it("refuses a turn once the user spent the 1M-token budget", async ({
       expect,
     }) => {
-      const { alepha, controller, signIn, read, ai } = await bootAssistant({
-        enabled: "true",
-      });
-      const { headers } = await signIn();
+      const { alepha, controller, signInToProject, read, ai } =
+        await bootAssistant({
+          enabled: "true",
+        });
+      const { headers, context } = await signInToProject();
       ai.script([
         { type: "text", text: "A long answer." },
         { type: "usage", inputTokens: 950_000, outputTokens: 50_001 },
       ]);
       await read(
-        await controller.chat.fetch({ headers, body: { message: "first" } }),
+        await controller.chat.fetch({
+          headers,
+          body: { message: "first", context },
+        }),
       );
 
       const over = await controller.chat.fetch({
         headers,
-        body: { message: "second" },
+        body: { message: "second", context },
       });
       expect(over.status).toBe(429);
+      await alepha.stop();
+    });
+  });
+
+  describe("who may talk to it (#Q4783)", () => {
+    it("refuses a guest with a 403 on chat, resume, list and detail, and says why in the status", async ({
+      expect,
+    }) => {
+      const { alepha, controller, status, signInToProject, ai } =
+        await bootAssistant({ enabled: "true" });
+      const { headers, user, context } = await signInToProject({ roles: [] });
+      const id = crypto.randomUUID();
+      const before = ai.requests.length;
+
+      const chat = await controller.chat.fetch({
+        headers,
+        body: { message: "hello", context },
+      });
+      expect(chat.status).toBe(403);
+      const resume = await controller.resume.fetch({
+        headers,
+        params: { id },
+        body: { callId: "c1", decision: "approve", context },
+      });
+      expect(resume.status).toBe(403);
+      await expect(
+        controller.listConversations.fetch({}, { request: { headers } }),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        controller.getConversation.fetch(
+          { params: { id } },
+          { request: { headers } },
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(ai.requests.length).toBe(before);
+
+      expect(await status.aiAssistantStatus.run({}, { user })).toMatchObject({
+        enabled: true,
+        allowed: false,
+        reason: "role",
+      });
+      await alepha.stop();
+    });
+
+    it("refuses a turn whose page names no project, with no model call", async ({
+      expect,
+    }) => {
+      const { alepha, controller, signIn, ai } = await bootAssistant({
+        enabled: "true",
+      });
+      const { headers } = await signIn();
+      const before = ai.requests.length;
+      const unpinned = await controller.chat.fetch({
+        headers,
+        body: { message: "hi", context: { route: "/", page: "home" } },
+      });
+      expect(unpinned.status).toBe(400);
+      const bare = await controller.chat.fetch({
+        headers,
+        body: { message: "hi" },
+      });
+      expect(bare.status).toBe(400);
+      expect(ai.requests.length).toBe(before);
+      await alepha.stop();
+    });
+
+    it("refuses a turn pinned to a project the caller is not a member of, with a 404", async ({
+      expect,
+    }) => {
+      const { alepha, controller, signIn, signInToProject, ai } =
+        await bootAssistant({ enabled: "true" });
+      const { context } = await signInToProject({ title: "Not Theirs" });
+      const stranger = await signIn();
+      const before = ai.requests.length;
+      const res = await controller.chat.fetch({
+        headers: stranger.headers,
+        body: { message: "what is open?", context },
+      });
+      expect(res.status).toBe(404);
+      expect(ai.requests.length).toBe(before);
+      await alepha.stop();
+    });
+
+    it("answers a user in their own project", async ({ expect }) => {
+      const { alepha, controller, signInToProject, read, ai } =
+        await bootAssistant({ enabled: "true" });
+      const { headers, context } = await signInToProject();
+      ai.script([{ type: "text", text: "Hello." }]);
+      const events = await read(
+        await controller.chat.fetch({
+          headers,
+          body: { message: "hi", context },
+        }),
+      );
+      expect(events.at(-1)).toEqual({ type: "end", reason: "stop" });
       await alepha.stop();
     });
   });
