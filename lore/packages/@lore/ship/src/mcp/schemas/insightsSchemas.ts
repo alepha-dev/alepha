@@ -90,7 +90,82 @@ export const insightsReadParamsSchema = projectParamsSchema.extend({
       "Which population the analytics segment counts. Defaults to `all`, where views count everybody and visitors, visits and the visit rates are people's (`peopleOnly`). `humans` excludes crawlers that identify themselves in their user-agent and anonymous visits from a listed cloud or hosting network; one driving a real browser from elsewhere is counted as human whatever it does. `bots` answers views only: a bot has no visit. Does not touch the `errors` segment: a crawler's crash is still the app's crash.",
     )
     .optional(),
+  path: z
+    .string()
+    .describe(
+      "Narrow to one page, as the Analytics tab's `?path=`: the path as stored, e.g. `/blog/first`. Every filter here narrows every analytics number and leaderboard, visitors included, and they combine. Vitals follow `path`, `referrer`, `campaign`, `country`, `device`, `browser` and `os`; the `errors` segment is never filtered.",
+    )
+    .optional(),
+  entry: z
+    .string()
+    .describe("Only visits that started on this page.")
+    .optional(),
+  exit: z.string().describe("Only visits that ended on this page.").optional(),
+  referrer: z
+    .string()
+    .describe(
+      "Only views from this source, as the `referrer` leaderboard names it (a host, e.g. `news.example.com`).",
+    )
+    .optional(),
+  campaign: z
+    .string()
+    .describe("Only views tagged with this campaign (`utm_campaign`).")
+    .optional(),
+  country: z
+    .string()
+    .describe("Only views from this country, its ISO code (e.g. `FR`).")
+    .optional(),
+  device: z
+    .string()
+    .describe("Only this device class: `mobile`, `tablet` or `desktop`.")
+    .optional(),
+  browser: z
+    .string()
+    .describe("Only this browser, as the `browser` leaderboard names it.")
+    .optional(),
+  os: z
+    .string()
+    .describe("Only this system, as the `os` leaderboard names it.")
+    .optional(),
+  auth: z
+    .string()
+    .describe(
+      "Only views of this sign-in state, as the `auth` leaderboard names it (`anon` for anonymous).",
+    )
+    .optional(),
+  network: z
+    .string()
+    .describe(
+      "Only views from this network, `AS<number> <name>` as the `network` leaderboard names it: how to set apart one's own visits or a cloud crawler.",
+    )
+    .optional(),
+  limit: z
+    .integer()
+    .min(1)
+    .max(100)
+    .describe(
+      "How many rows each leaderboard returns. Defaults to 10, the Analytics tab's top ten; up to 100, to find a page past the top ten.",
+    )
+    .optional(),
 });
+
+/**
+ * The analytics filters `insights_read` and `lore insights read` take, by
+ * the Insights API's own names: the dimensions of the Analytics tab.
+ */
+export const INSIGHTS_FILTER_KEYS = [
+  "path",
+  "entry",
+  "exit",
+  "referrer",
+  "campaign",
+  "country",
+  "device",
+  "browser",
+  "os",
+  "auth",
+  "network",
+] as const;
 
 /**
  * One metric, compacted for an agent: the range and the confidence, no chart.

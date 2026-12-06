@@ -195,6 +195,50 @@ describe("Lore MCP — insights", () => {
     expect(whole.analytics.visitorsSpanApps).toBe(true);
   });
 
+  it("narrows every number and leaderboard to one page, and widens a board with limit", async () => {
+    const { alepha, project, call, insightsTools, enrol } = await setup();
+    const sigil = await enrol("blog");
+    const visit = (visitor: string, path: string) =>
+      alepha.inject(SigilIngestService).absorb(sigil, {
+        visitor,
+        traffic: "human",
+        views: [{ path, entry: true }],
+      } as SigilForwarded);
+    await visit("alice", "/blog/first");
+    await visit("bob", "/pricing");
+    await visit("carol", "/pricing");
+    await visit("dave", "/about");
+
+    const page = await call(insightsTools.insights_read, {
+      project: project.id,
+      path: "/blog/first",
+      segments: ["analytics"],
+    });
+    expect(page.analytics).toMatchObject({ visitors: 1, visits: 1, views: 1 });
+    expect(
+      page.analytics.leaderboards.path.map((row: any) => row.value),
+    ).toEqual(["/blog/first"]);
+    expect(
+      page.analytics.leaderboards.entry.map((row: any) => row.value),
+    ).toEqual(["/blog/first"]);
+
+    const whole = await call(insightsTools.insights_read, {
+      project: project.id,
+      segments: ["analytics"],
+    });
+    expect(whole.analytics.visitors).toBe(4);
+    expect(whole.analytics.leaderboards.path).toHaveLength(3);
+
+    const top = await call(insightsTools.insights_read, {
+      project: project.id,
+      limit: 1,
+      segments: ["analytics"],
+    });
+    expect(top.analytics.leaderboards.path).toEqual([
+      expect.objectContaining({ value: "/pricing", visitors: 2 }),
+    ]);
+  });
+
   it("refuses an app that has no copy by that name", async () => {
     const { project, call, insightsTools } = await setup();
     await expect(

@@ -71,6 +71,25 @@ export class ErrorCommand {
       .optional(),
   };
 
+  /**
+   * The analytics filters `lore insights read` passes on, by the Insights
+   * API's own names: the dimensions the Analytics tab filters by, the same
+   * list `insights_read` takes.
+   */
+  protected static readonly INSIGHTS_FILTERS = [
+    "path",
+    "entry",
+    "exit",
+    "referrer",
+    "campaign",
+    "country",
+    "device",
+    "browser",
+    "os",
+    "auth",
+    "network",
+  ] as const;
+
   protected static readonly REF_ARG = z.text({
     title: "ref",
     description: "The error's id, as lore error list prints it: 12 or B12.",
@@ -445,6 +464,68 @@ export class ErrorCommand {
           "Which population analytics counts. Defaults to all: views count everybody, visitors and visits are people's. Bots answers views only. It does not touch errors.",
         )
         .optional(),
+      path: z
+        .text({
+          description:
+            "Narrow to one page, as the Analytics tab's ?path=: the path as stored, e.g. /blog/first. Every filter narrows every analytics number and leaderboard, visitors included, and they combine; vitals follow path, referrer, campaign, country, device, browser and os; errors are never filtered.",
+        })
+        .optional(),
+      entry: z
+        .text({ description: "Only visits that started on this page." })
+        .optional(),
+      exit: z
+        .text({ description: "Only visits that ended on this page." })
+        .optional(),
+      referrer: z
+        .text({
+          description:
+            "Only views from this source, as the referrer leaderboard names it (a host).",
+        })
+        .optional(),
+      campaign: z
+        .text({ description: "Only views tagged with this campaign." })
+        .optional(),
+      country: z
+        .text({
+          description: "Only views from this country, its ISO code (e.g. FR).",
+        })
+        .optional(),
+      device: z
+        .text({
+          description: "Only this device class: mobile, tablet or desktop.",
+        })
+        .optional(),
+      browser: z
+        .text({
+          description:
+            "Only this browser, as the browser leaderboard names it.",
+        })
+        .optional(),
+      os: z
+        .text({
+          description: "Only this system, as the os leaderboard names it.",
+        })
+        .optional(),
+      auth: z
+        .text({
+          description:
+            "Only views of this sign-in state, as the auth leaderboard names it (anon for anonymous).",
+        })
+        .optional(),
+      network: z
+        .text({
+          description:
+            "Only views from this network, AS<number> <name> as the network leaderboard names it.",
+        })
+        .optional(),
+      limit: z
+        .integer()
+        .min(1)
+        .max(100)
+        .describe(
+          "Rows in each leaderboard, 1-100. Defaults to 10, the Analytics tab's top ten.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -477,6 +558,12 @@ export class ErrorCommand {
             grain: flags.grain,
             sigilId,
             traffic: flags.traffic,
+            limit: flags.limit,
+            ...Object.fromEntries(
+              ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
+                (key) => [key, flags[key]],
+              ),
+            ),
           },
         });
 
@@ -493,6 +580,14 @@ export class ErrorCommand {
             ["Traffic", insights.traffic],
             ["Since", insights.since],
             ["Until", insights.until],
+            // What narrowed the read, so a filtered answer never reads as
+            // the whole project's.
+            ...ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
+              (key): [string, string] => [`Filter ${key}`, flags[key]!],
+            ),
+            ...(flags.limit
+              ? [["Limit", String(flags.limit)] as [string, string]]
+              : []),
           ],
           sections: [
             ...(wanted.includes("errors")
@@ -535,7 +630,7 @@ export class ErrorCommand {
 
   /**
    * The analytics segment as text: the totals, what makes visitors a sum,
-   * the timeline and the pages board.
+   * the timeline and every leaderboard with a row.
    */
   protected analyticsLines(
     insights: Awaited<ReturnType<InsightsController["getInsights"]["run"]>>,
@@ -568,10 +663,16 @@ export class ErrorCommand {
         .map((b) => `${b.bucket} ${b.visitors ?? "-"}/${b.views}`)
         .join("  ")}`,
     );
-    for (const row of insights.leaderboards.path) {
-      lines.push(
-        `${row.value}  ${row.visitors ?? "-"} visitors  ${row.views} views`,
-      );
+    // Every leaderboard with a row, pages first: a filtered read (one page,
+    // one network) is asked for what the other boards say about it.
+    for (const [dimension, rows] of Object.entries(insights.leaderboards)) {
+      if (!rows?.length) continue;
+      lines.push(`${dimension}:`);
+      for (const row of rows) {
+        lines.push(
+          `  ${row.value}  ${row.visitors ?? "-"} visitors  ${row.views} views`,
+        );
+      }
     }
     return lines;
   }
