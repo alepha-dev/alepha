@@ -283,6 +283,12 @@ export class InsightsController {
          * `previous`.
          */
         compare: z.boolean().optional(),
+        /**
+         * How many rows each leaderboard returns. Omitted means the top
+         * 10 the Analytics tab shows; up to 100, so a page past the top
+         * ten can be read without paging a dimension.
+         */
+        limit: z.integer().min(1).max(100).optional(),
       }),
       response: insightsResourceSchema,
     },
@@ -300,7 +306,11 @@ export class InsightsController {
           this.reader.read(reading),
           Promise.all(
             this.LEADERBOARDS.map((dimension) =>
-              this.reader.leaderboard(reading, dimension, this.TOP_N),
+              this.reader.leaderboard(
+                reading,
+                dimension,
+                query.limit ?? this.TOP_N,
+              ),
             ),
           ),
           query.compare ? this.readPrevious(reading) : undefined,

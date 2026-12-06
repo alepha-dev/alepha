@@ -151,4 +151,40 @@ describe("lore insights read", () => {
     expect(second.sent[0][1].query).toMatchObject({ range: "90d" });
     expect(second.sent[0][1].query.sigilId).toBeUndefined();
   });
+
+  it("passes a page filter, the other dimensions and a leaderboard limit to the API", async ({
+    expect,
+  }) => {
+    const { sent, printed, run } = create();
+    await run(
+      "--path /blog/first --country FR --device mobile --limit 25 --segment analytics",
+    );
+
+    const query = sent[0][1].query;
+    expect(query).toMatchObject({
+      path: "/blog/first",
+      country: "FR",
+      device: "mobile",
+      limit: 25,
+    });
+    // A filter not given is not sent, rather than sent empty.
+    expect(Object.keys(query)).not.toContain("network");
+    expect(Object.keys(query)).not.toContain("entry");
+    // Every leaderboard with a row is printed under its dimension.
+    const text = printed.join("\n");
+    expect(text).toContain("path:");
+    // The header says the read was narrowed.
+    expect(text).toMatch(/Filter path:\s+\/blog\/first/);
+    expect(text).toMatch(/Limit:\s+25/);
+    expect(text).toContain("  /docs  9 visitors  30 views");
+  });
+
+  it("sends no filter and no limit when none is given", async ({ expect }) => {
+    const { sent, run } = create();
+    await run("--segment analytics");
+    const query = sent[0][1].query;
+    for (const key of ["path", "network", "country", "limit"]) {
+      expect(query[key]).toBeUndefined();
+    }
+  });
 });
