@@ -453,10 +453,7 @@ export class CheckDocsCommand {
    * guides that already existed: the eight `$auth*` shorthands are one table
    * in the authentication guide.
    */
-  protected readonly primitivesWithoutGuide: string[] = [
-    // Its guide, 1-guides/8-frontend/9-offline.md, lands with #Q4771 (#E194).
-    "$serviceWorker",
-  ];
+  protected readonly primitivesWithoutGuide: string[] = [];
 
   /**
    * Compares the primitives with no guide mention against the baseline above.
