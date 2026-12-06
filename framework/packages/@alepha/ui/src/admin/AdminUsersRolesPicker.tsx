@@ -35,6 +35,12 @@ export interface AdminUsersRolesPickerProps {
   onToggle: (roles: string[]) => Promise<boolean>;
   rolesLabel: string;
   noRolesLabel: string;
+  /**
+   * When a change reaches the account: a role is read from the session's
+   * token, so it applies at the next refresh rather than at once. Shown under
+   * the roles when set.
+   */
+  appliesLabel?: string;
 }
 
 /**
@@ -88,7 +94,7 @@ export const AdminUsersRolesPicker = (props: AdminUsersRolesPickerProps) => {
       >
         {label}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 p-1">
+      <PopoverContent align="start" className="w-72 p-1">
         <div className="text-muted-foreground px-2 py-1.5 text-xs">
           {props.rolesLabel}
         </div>
@@ -130,7 +136,14 @@ export const AdminUsersRolesPicker = (props: AdminUsersRolesPickerProps) => {
                     }
                   }}
                 />
-                <span className="flex-1">{role.name}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span>{role.name}</span>
+                  {role.description && (
+                    <span className="text-muted-foreground text-xs">
+                      {role.description}
+                    </span>
+                  )}
+                </span>
                 {role.default && (
                   <span className="text-muted-foreground text-[10px] uppercase">
                     default
@@ -140,6 +153,11 @@ export const AdminUsersRolesPicker = (props: AdminUsersRolesPickerProps) => {
             );
           })}
         </div>
+        {props.appliesLabel && (
+          <div className="text-muted-foreground border-t px-2 py-1.5 text-xs">
+            {props.appliesLabel}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

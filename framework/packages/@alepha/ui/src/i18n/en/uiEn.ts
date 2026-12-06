@@ -1253,6 +1253,8 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "admin.users.noRoles": "No roles",
   "admin.users.noneActive": "No active users in selection",
   "admin.users.noneSelected": "No deletable users in selection",
+  "admin.users.rolesApply":
+    "A change applies at the account's next session refresh: 15 minutes at most, by default.",
   "admin.users.rolesLabel": "Roles",
   "admin.users.statusActive": "Active",
   "admin.users.statusAll": "All status",

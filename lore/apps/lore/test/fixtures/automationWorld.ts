@@ -118,7 +118,9 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(AutomationRepos);
   await alepha.start();
-  const user = await entities.users.create({});
+  // Stored as a `user`, as the token below says: a prompt run with no
+  // request builds its token from the owner's stored roles (#Q4775).
+  const user = await entities.users.create({ roles: ["user"] });
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
   const host = await createTestHost(alepha, owner, { slug: "agent-1" });
   await repos.hosts.updateById(host.id, {

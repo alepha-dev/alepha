@@ -118,6 +118,7 @@ describe("the project quota", () => {
     const before = await ctx.overview();
     expect(before.ownedCount).toBe(1);
     expect(before.canCreate).toBe(true);
+    expect(before.createRefusal).toBeUndefined();
 
     // And the create path agrees, which is the whole bug: it used to say 2.
     const third = await ctx.create("Alive two");
@@ -145,6 +146,7 @@ describe("the project quota", () => {
     const after = await ctx.overview();
     expect(after.ownedCount).toBe(2);
     expect(after.canCreate).toBe(false);
+    expect(after.createRefusal).toBe("limit");
 
     await expect(ctx.create("Three")).rejects.toThrow(
       /maximum number of projects/,

@@ -712,8 +712,22 @@ export class ServerLinksProvider {
   public async getUserApiLinks(
     options: GetApiLinksOptions,
   ): Promise<ApiRegistryResponse> {
-    const { user } = options;
     const { securityProvider } = this;
+    // With its realm's default roles, as every token gets them
+    // (`SecurityProvider.createUser`). A sign-in answers with the stored
+    // account, which never carries them: an account storing no role, in a
+    // realm whose `defaultRoles` is `[]` and whose default role grants the
+    // rest, was answered a registry refusing everything, and its first page
+    // failed until a reload fetched the registry again with the token.
+    const user =
+      options.user && securityProvider
+        ? {
+            ...options.user,
+            roles: securityProvider.createUser(options.user, {
+              realm: options.user.realm,
+            }).roles,
+          }
+        : options.user;
     // The identity itself, so `getPermissions` applies its permission scope.
     //
     // Nothing on the browser side needs its own copy of that rule:

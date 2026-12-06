@@ -21,10 +21,11 @@ import {
 } from "@lore/core/schemas";
 import { $hook, $inject, Alepha, z } from "alepha";
 import { $job } from "alepha/api/jobs";
+import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
-import type { UserAccountToken } from "alepha/security";
+import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import { type Prompt, prompts } from "../entities/prompts.ts";
@@ -102,6 +103,8 @@ export class PromptTriggers {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agents = $inject(AgentJobs);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly security = $inject(SecurityProvider);
+  protected readonly users = $repository(users);
 
   constructor() {
     for (const definition of [
@@ -642,7 +645,7 @@ export class PromptTriggers {
       await this.runs
         .run(
           projectId,
-          { id: entry.userId, roles: ["user"] },
+          await this.ownerToken(entry.userId),
           name,
           body,
           entry.cause,
@@ -768,7 +771,7 @@ export class PromptTriggers {
         ?.triggerRefusal?.(row.projectId, value);
       if (refusal) return { skipped: refusal };
     }
-    const owner: UserAccountToken = { id: row.createdBy, roles: ["user"] };
+    const owner = await this.ownerToken(row.createdBy);
     // An event or a schedule cannot pick a choice: a choice with no stored
     // value takes its first option (#Q4415).
     const defaults = Object.fromEntries(
@@ -903,6 +906,25 @@ export class PromptTriggers {
   // ---------------------------------------------------------------------
   // Health, and the run waiting behind a job
   // ---------------------------------------------------------------------
+
+  /**
+   * The token a prompt runs with on its owner's behalf, when no request
+   * carries one (a queued run, an event, a schedule).
+   *
+   * Built from the owner's STORED roles, the realm's default role added as
+   * `SecurityProvider.createUser` adds it to a session's token, and never a
+   * literal `user` (#Q4775): a guest's prompt runs as a guest. A stored role
+   * the realm no longer declares is dropped, as a token drops it.
+   */
+  protected async ownerToken(userId: string): Promise<UserAccountToken> {
+    const account = await this.users.findOne({ where: { id: { eq: userId } } });
+    const realm = account?.realm;
+    const declared = new Set(
+      this.security.getRoles(realm).map((role) => role.name),
+    );
+    const roles = (account?.roles ?? []).filter((role) => declared.has(role));
+    return this.security.createUser({ id: userId, roles }, { realm });
+  }
 
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
