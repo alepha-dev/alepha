@@ -28,10 +28,19 @@ export interface AutoFormBottomBarProps {
    * the bar slots into a `CardFooter`, which provides that chrome itself.
    */
   bare?: boolean;
+  /**
+   * The bar is the last row of a `layout="row"` card, under the row labels.
+   * Its quiet buttons (Cancel, Reset, an action with no `variant`) are then
+   * `outlined` rather than `minimal`: a minimal button's text sits inside its
+   * own invisible padding, so it read as indented past the labels above it.
+   * The outline draws the box that padding belongs to.
+   */
+  row?: boolean;
 }
 
 export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
   const { tr } = useI18n();
+  const quiet = props.row ? "outlined" : "minimal";
   return (
     <div
       className={
@@ -43,7 +52,7 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
       {props.onCancel && (
         <Button
           type="button"
-          variant="minimal"
+          variant={quiet}
           onClick={props.onCancel}
           disabled={props.disabled}
         >
@@ -54,7 +63,7 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
       {!props.skipReset && (
         <Button
           type="button"
-          variant="minimal"
+          variant={quiet}
           onClick={() => props.form.reset()}
           disabled={props.disabled || !props.dirty}
         >
@@ -73,7 +82,7 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
           <Button
             key={i}
             type="button"
-            variant={action.variant ?? "minimal"}
+            variant={action.variant ?? quiet}
             intent={action.intent}
             onClick={() => action.onClick()}
             disabled={props.disabled || action.disabled}

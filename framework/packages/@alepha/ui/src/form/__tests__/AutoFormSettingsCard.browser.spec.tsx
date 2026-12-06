@@ -85,6 +85,51 @@ describe("AutoForm settings-card layout", () => {
     }
   });
 
+  it("outlines the quiet buttons of the action row", async () => {
+    const alepha = await start();
+    mount(
+      alepha,
+      <Probe
+        layout="row"
+        groups={[{ fields: ["username"] }]}
+        onCancel={() => {}}
+        actions={[{ label: "Export", onClick: () => {} }]}
+      />,
+    );
+
+    // A minimal button's text sits inside its own invisible padding, so in
+    // the card's last row it read as indented past the row labels above it.
+    // The outline (neutral, not danger: Reset only drops unsaved edits) draws
+    // the box that padding belongs to.
+    for (const name of ["Reset", "Cancel", "Export"]) {
+      expect(screen.getByRole("button", { name }).className).toContain(
+        "border-border",
+      );
+    }
+  });
+
+  it("keeps the standalone bar's quiet buttons minimal", async () => {
+    const alepha = await start();
+    mount(alepha, <Probe groups={[{ fields: ["username"] }]} />);
+
+    // Outside a row card the bar draws its own bordered box, and nothing
+    // above it is a label to line up with.
+    expect(
+      screen.getByRole("button", { name: "Reset" }).className,
+    ).not.toContain("border-border");
+  });
+
+  it("keeps the card footer bar's quiet buttons minimal", async () => {
+    const alepha = await start();
+    mount(alepha, <Probe card groups={[{ fields: ["username"] }]} />);
+
+    // `card` mode puts the bar in a `CardFooter`, its own band under the
+    // fields, so it is `bare` without being a settings row.
+    expect(
+      screen.getByRole("button", { name: "Reset" }).className,
+    ).not.toContain("border-border");
+  });
+
   it("matches the card chrome SettingsSection renders", async () => {
     const alepha = await start();
     const { container } = mount(

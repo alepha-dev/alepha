@@ -371,7 +371,7 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     !props.card &&
     !skipBottomBar &&
     resolvedGroups.length ? (
-      <AutoFormBottomBar {...bottomBarProps} bare />
+      <AutoFormBottomBar {...bottomBarProps} bare row />
     ) : undefined;
 
   const fieldGroups = (
