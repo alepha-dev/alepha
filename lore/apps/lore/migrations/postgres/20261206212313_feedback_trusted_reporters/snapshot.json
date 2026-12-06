@@ -1,0 +1,289 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3957c936-ca23-43fc-b2b1-86b232a096e2",
+  "prevIds": ["e84f5a9d-4419-4a62-9a10-a3764d30a843"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "feedback_trusted_reporters"],
+      "writes": [
+        "s|tbl|public.feedback_trusted_reporters",
+        "n|tbl|public.feedback_trusted_reporters",
+        "e|tbl|public.feedback_trusted_reporters",
+        "n|rel|public.feedback_trusted_reporters",
+        "n|type|public.feedback_trusted_reporters",
+        "n|rel|public.feedback_trusted_reporters_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "feedback_trusted_reporters",
+        "feedback_trusted_reporters_project_id_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.feedback_trusted_reporters_project_id_user_id_idx",
+        "n|idx|public.feedback_trusted_reporters_project_id_user_id_idx",
+        "e|idx|public.feedback_trusted_reporters_project_id_user_id_idx",
+        "n|rel|public.feedback_trusted_reporters_project_id_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_trusted_reporters",
+        "n|sch|public",
+        "n|col|public.feedback_trusted_reporters.project_id",
+        "n|col|public.feedback_trusted_reporters.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "feedback_trusted_reporters"],
+      "writes": [
+        "s|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_project_id_projects_id_fkey",
+        "n|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_project_id_projects_id_fkey",
+        "e|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_project_id_projects_id_fkey",
+        "n|con|public.feedback_trusted_reporters.feedback_trusted_reporters_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_trusted_reporters",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.feedback_trusted_reporters.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "feedback_trusted_reporters"],
+      "writes": [
+        "s|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_user_id_users_id_fkey",
+        "n|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_user_id_users_id_fkey",
+        "e|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_user_id_users_id_fkey",
+        "n|con|public.feedback_trusted_reporters.feedback_trusted_reporters_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_trusted_reporters",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.feedback_trusted_reporters.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "feedback_trusted_reporters"],
+      "writes": [
+        "s|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_trusted_by_users_id_fkey",
+        "n|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_trusted_by_users_id_fkey",
+        "e|fk|public.feedback_trusted_reporters.feedback_trusted_reporters_trusted_by_users_id_fkey",
+        "n|con|public.feedback_trusted_reporters.feedback_trusted_reporters_trusted_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_trusted_reporters",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.feedback_trusted_reporters.trusted_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "feedback_trusted_reporters",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "feedback_trusted_reporters_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "trusted_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "feedback_trusted_reporters_project_id_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "feedback_trusted_reporters_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "feedback_trusted_reporters_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "feedback_trusted_reporters_trusted_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["trusted_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_trusted_reporters",
+        "name": "feedback_trusted_reporters_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { ProjectController } from "@lore/core/api";
 import { Alepha, z } from "alepha";
+import { audits } from "alepha/api/audits";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -11,7 +12,11 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { FeedbackController, QuestController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
-import { feedback, quests } from "../src/schemas/index.ts";
+import {
+  feedback,
+  feedbackTrustedReporters,
+  quests,
+} from "../src/schemas/index.ts";
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
@@ -71,11 +76,12 @@ const createTestUser = async (
 const createProject = async (
   ctx: TestContext,
   user: { id: string; roles: string[] },
+  title = "Untrusted Test",
 ): Promise<number> => {
   const created = await ctx.projectController.createProject.fetch(
     {
       body: {
-        title: "Untrusted Test",
+        title,
         capabilities: [{ key: "plan" as const, options: { feedback: true } }],
       },
     },
@@ -101,6 +107,8 @@ const submit = (
 class Rows {
   feedback = $repository(feedback);
   quests = $repository(quests);
+  trustedReporters = $repository(feedbackTrustedReporters);
+  audits = $repository(audits);
 }
 
 /**
@@ -315,6 +323,222 @@ describe("untrusted feedback", () => {
       expect(quest.untrusted).toBe(true);
       expect(quest.untrustedConfirmedAt).toBeTruthy();
       expect(quest.untrustedConfirmedBy).toBe(owner.id);
+    });
+  });
+
+  describe("trust a reporter (#Q4725)", () => {
+    const trustReporter = (
+      projectId: number,
+      feedbackId: number,
+      user: { id: string; roles: string[] },
+    ) =>
+      ctx.feedbackController.trustReporter.fetch(
+        { params: { projectId, feedbackId } },
+        { user },
+      );
+
+    const auditsOf = (action: string) =>
+      ctx.alepha.inject(Rows).audits.findMany({
+        where: { action: { eq: action } },
+      });
+
+    it("trusts the reporter's pending items in the project, and what they send later", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const other = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const elsewhere = await createProject(ctx, owner, "Elsewhere");
+      const a = await submit(ctx, projectId, outsider, 1);
+      // An outsider files five a day: the rate limit holds for a trusted
+      // reporter too.
+      const rejected = await submit(ctx, projectId, outsider, 3);
+      const theirs = await submit(ctx, projectId, other, 4);
+      const away = await submit(ctx, elsewhere, outsider, 5);
+      await ctx.feedbackController.rejectFeedback.fetch(
+        { params: { projectId, feedbackId: rejected.data.id } },
+        { user: owner },
+      );
+
+      const out = await trustReporter(projectId, a.data.id, owner);
+      expect(out.data).toEqual({ userId: outsider.id, trustedItems: 1 });
+
+      const row = await rowOf(a.data.id);
+      expect(row.untrusted).toBe(true);
+      expect(row.trustedAt).toBeTruthy();
+      expect(row.trustedBy).toBe(owner.id);
+      // Only pending items, only theirs, only in this project.
+      expect((await rowOf(rejected.data.id)).trustedAt).toBeFalsy();
+      expect((await rowOf(theirs.data.id)).trustedAt).toBeFalsy();
+      expect((await rowOf(away.data.id)).trustedAt).toBeFalsy();
+
+      // Later: still untrusted by origin, trusted at submit.
+      const later = await submit(ctx, projectId, outsider, 6);
+      const laterRow = await rowOf(later.data.id);
+      expect(laterRow.untrusted).toBe(true);
+      expect(laterRow.trustedAt).toBeTruthy();
+      expect(laterRow.trustedBy).toBe(owner.id);
+      // Another project does not trust them.
+      const laterAway = await submit(ctx, elsewhere, outsider, 7);
+      expect((await rowOf(laterAway.data.id)).trustedAt).toBeFalsy();
+
+      const audits = await auditsOf("trust-reporter");
+      expect(audits).toHaveLength(1);
+      expect(audits[0].userId).toBe(owner.id);
+    });
+
+    it("lists the trusted reporters, and a withdraw leaves trusted items trusted", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const a = await submit(ctx, projectId, outsider, 1);
+      await trustReporter(projectId, a.data.id, owner);
+
+      const listed = await ctx.feedbackController.listTrustedReporters.fetch(
+        { params: { projectId } },
+        { user: owner },
+      );
+      expect(listed.data).toHaveLength(1);
+      expect(listed.data[0].userId).toBe(outsider.id);
+      expect(listed.data[0].trustedBy?.id).toBe(owner.id);
+
+      await ctx.feedbackController.untrustReporter.fetch(
+        { params: { projectId, userId: outsider.id } },
+        { user: owner },
+      );
+      expect((await rowOf(a.data.id)).trustedAt).toBeTruthy();
+      const next = await submit(ctx, projectId, outsider, 2);
+      expect((await rowOf(next.data.id)).trustedAt).toBeFalsy();
+      expect(
+        (
+          await ctx.feedbackController.listTrustedReporters.fetch(
+            { params: { projectId } },
+            { user: owner },
+          )
+        ).data,
+      ).toEqual([]);
+      expect(await auditsOf("untrust-reporter")).toHaveLength(1);
+
+      await expect(
+        ctx.feedbackController.untrustReporter.fetch(
+          { params: { projectId, userId: outsider.id } },
+          { user: owner },
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("drops an item's trust when its reporter rewrites it once no longer trusted", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const a = await submit(ctx, projectId, outsider, 1);
+      const b = await submit(ctx, projectId, outsider, 2);
+      await trustReporter(projectId, a.data.id, owner);
+      const edit = (feedbackId: number, title: string) =>
+        ctx.feedbackController.updateMyFeedback.fetch(
+          {
+            params: { feedbackId },
+            body: { title, description: "Rewritten" },
+          },
+          { user: outsider },
+        );
+
+      // Still trusted: the reporter's new text is trusted, as a new item
+      // would be.
+      await edit(a.data.id, "Edited while trusted");
+      expect((await rowOf(a.data.id)).trustedAt).toBeTruthy();
+
+      await ctx.feedbackController.untrustReporter.fetch(
+        { params: { projectId, userId: outsider.id } },
+        { user: owner },
+      );
+      // Withdrawn: an untouched item stays trusted, a rewritten one waits
+      // for a member again.
+      await edit(a.data.id, "Edited after the withdraw");
+      const rewritten = await rowOf(a.data.id);
+      expect(rewritten.trustedAt).toBeFalsy();
+      expect(rewritten.trustedBy).toBeFalsy();
+      expect((await rowOf(b.data.id)).trustedAt).toBeTruthy();
+    });
+
+    it("drops the trust a member gave an item when its reporter rewrites it", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const a = await submit(ctx, projectId, outsider, 1);
+      await ctx.feedbackController.trustFeedback.fetch(
+        { params: { projectId, feedbackId: a.data.id } },
+        { user: owner },
+      );
+      await ctx.feedbackController.updateMyFeedback.fetch(
+        {
+          params: { feedbackId: a.data.id },
+          body: { title: "Not what the member read", description: "New" },
+        },
+        { user: outsider },
+      );
+      expect((await rowOf(a.data.id)).trustedAt).toBeFalsy();
+    });
+
+    it("trusts once: a second trust writes no second row and no second audit", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const a = await submit(ctx, projectId, outsider, 1);
+      await trustReporter(projectId, a.data.id, owner);
+      const again = await trustReporter(projectId, a.data.id, owner);
+      expect(again.data.trustedItems).toBe(0);
+      expect(
+        await ctx.alepha.inject(Rows).trustedReporters.findMany({}),
+      ).toHaveLength(1);
+      expect(await auditsOf("trust-reporter")).toHaveLength(1);
+    });
+
+    it("refuses a machine, a reporter outside the team, and an item the team wrote", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const theirs = await submit(ctx, projectId, outsider, 1);
+      const ours = await submit(ctx, projectId, owner, 2);
+
+      for (const credential of [
+        { type: "api-key", id: "key-1" },
+        { type: "oauth", clientId: "mcp-client" },
+      ]) {
+        await expect(
+          ctx.feedbackController.trustReporter.run(
+            { params: { projectId, feedbackId: theirs.data.id } },
+            { user: { ...owner, credential } as UserAccountToken },
+          ),
+        ).rejects.toThrow(/signed-in session/);
+      }
+      await expect(
+        trustReporter(projectId, theirs.data.id, outsider),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        trustReporter(projectId, ours.data.id, owner),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        ctx.feedbackController.listTrustedReporters.fetch(
+          { params: { projectId } },
+          { user: outsider },
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(
+        await ctx.alepha.inject(Rows).trustedReporters.findMany({}),
+      ).toHaveLength(0);
+      expect((await rowOf(theirs.data.id)).trustedAt).toBeFalsy();
     });
   });
 });

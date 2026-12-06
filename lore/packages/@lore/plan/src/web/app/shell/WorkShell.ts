@@ -182,6 +182,12 @@ export class WorkShell {
           labelKey: "project.settings.tab.tagColors",
         },
         {
+          // The trusted reporters (#Q4725), while the inbox is on.
+          route: "projectSettingsFeedback",
+          labelKey: "project.settings.tab.feedback",
+          option: "feedback",
+        },
+        {
           // What Requirements adds to Plan (#Q4259), out of the Quests tab.
           route: "projectSettingsRequirements",
           labelKey: "project.settings.tab.requirements",

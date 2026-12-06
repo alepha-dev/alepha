@@ -31,7 +31,6 @@ import {
   MessageSquare,
   Paperclip,
   Plus,
-  ShieldCheck,
 } from "lucide-react";
 import { Fragment, useState } from "react";
 
@@ -44,8 +43,10 @@ import {
 } from "../quest/questChips.ts";
 import QuestCreate from "../quest/QuestCreate.tsx";
 import FeedbackAgentJobLink from "./FeedbackAgentJobLink.tsx";
+import { feedbackReporterName } from "./feedbackReporterName.ts";
 import FeedbackThread from "./FeedbackThread.tsx";
 import FeedbackTrailList from "./FeedbackTrailList.tsx";
+import FeedbackTrustButton from "./FeedbackTrustButton.tsx";
 import FeedbackTrustMarker from "./FeedbackTrustMarker.tsx";
 
 export interface ProjectFeedbackDetailProps {
@@ -192,11 +193,53 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
     [feedbackApi, project?.id, feedback.id, props.onChanged, toaster, tr],
   );
 
+  // Trust its reporter (#Q4725), from the menu beside Trust. Confirmed:
+  // unlike the item's trust it reaches items not written yet, and a
+  // withdraw later leaves the items it trusted trusted.
+  const reporterName = feedbackReporterName(
+    feedback,
+    tr("feedback.trust.reporter.someone"),
+  );
+  const trustReporterAction = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        const confirmed = await dialog.confirm({
+          title: tr("feedback.trust.reporter.confirmTitle", {
+            args: [reporterName],
+          }),
+          description: tr("feedback.trust.reporter.confirm"),
+          confirmLabel: tr("feedback.trust.reporter.confirmLabel"),
+        });
+        if (!confirmed) return;
+        await feedbackApi.trustReporter({
+          params: { projectId: project.id, feedbackId: feedback.id },
+        });
+        toaster.show(
+          tr("feedback.trust.reporter.done", { args: [reporterName] }),
+          "success",
+        );
+        props.onChanged();
+      },
+    },
+    [
+      feedbackApi,
+      project?.id,
+      feedback.id,
+      reporterName,
+      dialog,
+      props.onChanged,
+      toaster,
+      tr,
+    ],
+  );
+
   const busy =
     promoteAction.loading ||
     rejectAction.loading ||
     deleteAction.loading ||
-    trustAction.loading;
+    trustAction.loading ||
+    trustReporterAction.loading;
   const handlePromote = () => void promoteAction.run();
   const handleReject = () => void rejectAction.run();
   const handleDelete = () => void deleteAction.run();
@@ -277,19 +320,15 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
           !feedback.trustedAt &&
           feedback.status === "pending" &&
           can("feedback:triage") && (
-            <Button
-              variant="outlined"
-              size="sm"
-              className="shrink-0"
-              onClick={() => void trustAction.run()}
+            // Trust this item, or its reporter from the menu (#Q4725).
+            <FeedbackTrustButton
+              feedback={feedback}
               disabled={busy}
-              loading={trustAction.loading}
-              title={tr("feedback.trust.description")}
-              data-testid="feedback-trust"
-            >
-              <ShieldCheck className="size-4" />
-              {tr("feedback.trust")}
-            </Button>
+              trustingItem={trustAction.loading}
+              trustingReporter={trustReporterAction.loading}
+              onTrustItem={() => void trustAction.run()}
+              onTrustReporter={() => void trustReporterAction.run()}
+            />
           )}
         <FeedbackAgentJobLink feedback={feedback} />
       </div>

@@ -92,6 +92,13 @@ keep the record.
 Accepting and rejecting both tell the reporter, unless they took the decision
 themselves.
 
+A report written by someone outside the team carries a shield: no agent reads
+it until a member who can triage clicks **Trust**. The **...** beside it trusts
+the reporter instead, in this project: their pending reports now, and what
+they send later. **Settings ▸ Plan ▸ Feedback** lists the trusted reporters,
+with **Withdraw**. See
+[Text from outside the team](/lore/docs/agents-jobs#text-from-outside-the-team).
+
 A quest points at the report it came from, so a report lists its quests and a
 quest shows its report.
 

@@ -250,6 +250,10 @@ export class LoreAudits {
       "trust",
       "comment",
       "submit-elsewhere",
+      // A reporter trusted, or their trust withdrawn, in the project
+      // (#Q4725).
+      "trust-reporter",
+      "untrust-reporter",
     ],
   });
 

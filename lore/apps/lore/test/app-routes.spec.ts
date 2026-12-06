@@ -79,6 +79,7 @@ const NAV_ROUTE_NAMES = [
   "projectSettingsWork",
   "projectSettingsBoard",
   "projectSettingsTagColors",
+  "projectSettingsFeedback",
   "projectSettingsRequirements",
   "projectSettingsQuality",
   "projectSettingsPrompts",

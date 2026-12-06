@@ -1433,6 +1433,7 @@ export default {
   "project.settings.tab.errors": "Erreurs",
   "project.settings.tab.board": "Tableau",
   "project.settings.tab.tagColors": "Étiquettes",
+  "project.settings.tab.feedback": "Retours",
   "project.settings.tab.quality": "Qualité",
   "project.settings.tab.prompts": "Invites",
   "project.settings.tab.jobs": "Tâches",
@@ -3720,6 +3721,30 @@ export default {
     "Confiance accordée : un agent peut maintenant trier ce retour",
   "feedback.trusted": "Confiance accordée par $1",
   "feedback.trusted.someone": "un membre",
+  "feedback.trust.more": "Autres façons de faire confiance",
+  "feedback.trust.reporter": "Faire confiance à $1",
+  "feedback.trust.reporter.someone": "cette personne",
+  "feedback.trust.reporter.description":
+    "Faire confiance à la personne dans ce projet : ses retours en attente maintenant, et ce qu'elle enverra ensuite, sans un clic par retour.",
+  "feedback.trust.reporter.confirmTitle": "Faire confiance à $1 ?",
+  "feedback.trust.reporter.confirm":
+    "Ses retours en attente dans ce projet reçoivent votre confiance maintenant, et ce qu'elle enverra ensuite arrive avec : un agent le lit sans qu'un membre l'ait lu d'abord. Vous pouvez la retirer dans Paramètres > Plan > Retours ; les retours qui l'ont déjà reçue la gardent.",
+  "feedback.trust.reporter.confirmLabel": "Faire confiance",
+  "feedback.trust.reporter.done": "$1 a votre confiance dans ce projet",
+  "feedback.trustedReporters.title": "Personnes de confiance",
+  "feedback.trustedReporters.description":
+    "Des personnes extérieures à l'équipe dont les retours arrivent avec la confiance du projet : un agent les lit sans qu'un membre fasse confiance à chacun. Faites confiance à une personne depuis le menu ... à côté de Faire confiance, sur l'un de ses retours.",
+  "feedback.trustedReporters.empty": "Aucune personne de confiance.",
+  "feedback.trustedReporters.loading": "Chargement...",
+  "feedback.trustedReporters.forbidden":
+    "Seul un membre qui trie les retours voit les personnes de confiance.",
+  "feedback.trustedReporters.since": "Confiance accordée par $1, $2",
+  "feedback.trustedReporters.withdraw": "Retirer",
+  "feedback.trustedReporters.withdrawTitle":
+    "Retirer la confiance accordée à $1 ?",
+  "feedback.trustedReporters.withdrawConfirm":
+    "Ce qu'elle enverra désormais attend qu'un membre lui fasse confiance. Les retours qui ont déjà reçu la confiance la gardent.",
+  "feedback.trustedReporters.withdrawn": "$1 n'a plus votre confiance",
   "feedback.awaitingTrust":
     "$1 retour(s) non fiable(s) en attente qu'un membre leur fasse confiance : aucun agent ne les lit avant.",
   "feedback.agent.job": "Tâche d'agent",
