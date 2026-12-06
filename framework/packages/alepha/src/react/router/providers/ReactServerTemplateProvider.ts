@@ -230,12 +230,15 @@ export class ReactServerTemplateProvider {
    * What an app shell ships, a WebView or a static host booting the client
    * with nothing rendered on the server. Body attributes are kept, so a global
    * `$head` that styles the body applies before the first render.
+   *
+   * `earlyHead` goes first in the head, ahead of the entry script: what the
+   * entry reads as it runs (`$serviceWorker`'s shell passes the browser env).
    */
-  public renderShellDocument(head: SimpleHead): string {
+  public renderShellDocument(head: SimpleHead, earlyHead = ""): string {
     return (
       "<!DOCTYPE html>\n" +
       `<html${this.renderAttributes(head.htmlAttributes)}>\n` +
-      `<head>${this.earlyHeadContent}${this.renderHeadContent(head)}</head>\n` +
+      `<head>${earlyHead}${this.earlyHeadContent}${this.renderHeadContent(head)}</head>\n` +
       `<body${this.renderAttributes(head.bodyAttributes)}>\n` +
       `<div id="${this.rootId}"></div>\n` +
       "</body>\n</html>"

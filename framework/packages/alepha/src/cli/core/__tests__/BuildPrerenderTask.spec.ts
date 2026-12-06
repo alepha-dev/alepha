@@ -1,4 +1,5 @@
 import { Alepha, AlephaError } from "alepha";
+import { $serviceWorker, AlephaReactOffline } from "alepha/react/offline";
 import { AlephaReactRouter } from "alepha/react/router";
 import { $sitemap, AlephaReactSitemap } from "alepha/react/sitemap";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
@@ -132,6 +133,47 @@ describe("BuildPrerenderTask", () => {
       const fs = await build();
 
       expect(fs.wasWritten("/project/dist/public/live.xml")).toBe(false);
+    });
+  });
+
+  describe("$serviceWorker", () => {
+    class App {
+      offline = $serviceWorker();
+    }
+
+    const build = async (flags: Record<string, boolean> = {}) => {
+      const { task, fs } = setup();
+      const app = Alepha.create()
+        .with(AlephaReactRouter)
+        .with(AlephaReactOffline);
+      app.inject(App);
+
+      await task.run({
+        alepha: app,
+        root: "/project",
+        hasClient: true,
+        options: {},
+        flags,
+        run: async (step: { handler: () => Promise<void> }) => step.handler(),
+      } as any);
+
+      return fs;
+    };
+
+    it("writes the worker and its shell, both files of one primitive", async ({
+      expect,
+    }) => {
+      const fs = await build();
+
+      expect(fs.wasWritten("/project/dist/public/sw.js")).toBe(true);
+      expect(fs.wasWritten("/project/dist/public/sw-shell.html")).toBe(true);
+    });
+
+    it("writes neither in an app shell build", async ({ expect }) => {
+      const fs = await build({ shell: true });
+
+      expect(fs.wasWritten("/project/dist/public/sw.js")).toBe(false);
+      expect(fs.wasWritten("/project/dist/public/sw-shell.html")).toBe(false);
     });
   });
 });

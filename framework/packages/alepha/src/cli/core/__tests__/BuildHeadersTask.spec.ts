@@ -6,7 +6,7 @@ import {
   helmetOptions,
   ServerHelmetProvider,
 } from "alepha/server";
-import { HeadersFileReader } from "alepha/server/static";
+import { HeadersFileReader, ServerStaticProvider } from "alepha/server/static";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, it } from "vitest";
 
@@ -147,6 +147,28 @@ describe("BuildHeadersTask", () => {
         {} as Record<string, string>,
       );
       expect(logo["cache-control"]).toBe("public, max-age=86400");
+    });
+
+    it("leaves $serviceWorker's files to the default, which never caches them", async ({
+      expect,
+    }) => {
+      // A static host answers /sw.js and /sw-shell from dist/public, so
+      // these headers, not the route's, are what a browser gets. A positive
+      // max-age on the worker would hold every deploy back.
+      const { task, fs, reader } = setup();
+      await withPublic(fs);
+
+      await build(task);
+
+      const rules = reader.read(fs.getFileContent(HEADERS) ?? "");
+      for (const path of ["/sw.js", "/sw-shell"]) {
+        const headers = reader.apply(rules, path, {
+          "cache-control": ServerStaticProvider.DEFAULT_CACHE_CONTROL,
+        } as Record<string, string>);
+        expect(headers["cache-control"]).toBe(
+          "public, max-age=0, must-revalidate",
+        );
+      }
     });
 
     it("keeps the author's other rules and comments verbatim, between the generated rules", async ({

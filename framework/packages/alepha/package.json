@@ -376,6 +376,13 @@
       "import": "./src/react/router/index.ts",
       "default": "./src/react/router/index.ts"
     },
+    "./react/offline": {
+      "types": "./src/react/offline/index.ts",
+      "react-native": "./src/react/offline/index.browser.ts",
+      "browser": "./src/react/offline/index.browser.ts",
+      "import": "./src/react/offline/index.ts",
+      "default": "./src/react/offline/index.ts"
+    },
     "./react/sitemap": {
       "types": "./src/react/sitemap/index.ts",
       "react-native": "./src/react/sitemap/index.browser.ts",
@@ -900,6 +907,13 @@
         "browser": "./dist/react/router/index.browser.js",
         "import": "./dist/react/router/index.js",
         "default": "./dist/react/router/index.js"
+      },
+      "./react/offline": {
+        "types": "./dist/react/offline/index.d.ts",
+        "react-native": "./dist/react/offline/index.browser.js",
+        "browser": "./dist/react/offline/index.browser.js",
+        "import": "./dist/react/offline/index.js",
+        "default": "./dist/react/offline/index.js"
       },
       "./react/sitemap": {
         "types": "./dist/react/sitemap/index.d.ts",

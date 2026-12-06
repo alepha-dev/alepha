@@ -1,4 +1,5 @@
 import { $hook, Alepha } from "alepha";
+import { offlineOptions } from "alepha/react/offline";
 import { reactBootOptions } from "alepha/react/router";
 import { linkOptionsAtom } from "alepha/server/links";
 import { describe, it } from "vitest";
@@ -91,6 +92,23 @@ describe("CapacitorConfigProvider", () => {
 
     expect(shell.store.get(reactBootOptions).offline).toBe(true);
     expect(web.store.get(reactBootOptions)?.offline ?? false).toBe(false);
+  });
+
+  it("turns $serviceWorker off in a shell, and only there", async ({
+    expect,
+  }) => {
+    const shell = Alepha.create().with({
+      provide: CapacitorConfigProvider,
+      use: MemoryCapacitorConfigProvider,
+    });
+    shell.inject(MemoryCapacitorConfigProvider).config = shellConfig;
+    shell.with(AlephaCapacitor);
+    await shell.start();
+    const web = Alepha.create().with(AlephaCapacitor);
+    await web.start();
+
+    expect(shell.store.get(offlineOptions).enabled).toBe(false);
+    expect(web.store.get(offlineOptions)?.enabled ?? true).toBe(true);
   });
 
   it("leaves a web build alone", async ({ expect }) => {

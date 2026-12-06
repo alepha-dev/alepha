@@ -1,4 +1,5 @@
 import { $hook, $inject, Alepha } from "alepha";
+import { offlineOptions } from "alepha/react/offline";
 import { reactBootOptions } from "alepha/react/router";
 import { linkOptionsAtom } from "alepha/server/links";
 
@@ -21,7 +22,10 @@ import type { CapacitorPublicConfig } from "../schemas/capacitorPublicConfigSche
  *   API that cannot be reached commits the offline screen within the boot
  *   deadline instead of leaving a blank WebView behind the splash. Keyed on
  *   the shell, not on `isNativePlatform()`, so the same shell opened in a
- *   browser boots exactly as a phone does.
+ *   browser boots exactly as a phone does;
+ * - `$serviceWorker` is turned off (`offlineOptions.enabled`): the shell's
+ *   files ship inside the app and it keeps its own session, so a worker would
+ *   cache what is already local and keep a user the native session owns.
  */
 export class CapacitorConfigProvider {
   protected readonly alepha = $inject(Alepha);
@@ -37,6 +41,7 @@ export class CapacitorConfigProvider {
         ...options,
         offline: true,
       }));
+      this.alepha.store.set(offlineOptions, { enabled: false });
       if (config.apiUrl) {
         this.alepha.store.mut(linkOptionsAtom, (options) => ({
           ...options,

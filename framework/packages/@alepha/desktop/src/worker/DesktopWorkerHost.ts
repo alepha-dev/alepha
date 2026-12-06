@@ -161,6 +161,7 @@ export class DesktopWorkerHost implements RunHost {
       // Before configure: an app's own configure hook still sees, and may
       // override, the desktop defaults.
       this.dataDefaults.apply(alepha, message.paths);
+      this.disableOfflineWorker(alepha);
       await options?.configure?.(alepha);
       await alepha.start();
       await options?.ready?.(alepha);
@@ -209,6 +210,28 @@ export class DesktopWorkerHost implements RunHost {
         message: this.protocol.sanitize(error),
       });
     }
+  }
+
+  /**
+   * The store key of `alepha/react/offline`'s options. By key, not through
+   * the `offlineOptions` atom: the app bundle carries its own copy of
+   * `alepha`, and the key is what both copies share.
+   */
+  public readonly offlineOptionsKey = "alepha.react.offline.options";
+
+  /**
+   * Turn `$serviceWorker` off: the window loads the app's own server, on
+   * loopback and already offline, on a new port at every launch
+   * (`SERVER_PORT=0`). A worker registered on one launch's origin would never
+   * be used again, and every launch would leave one more, with its cache, in
+   * the webview's storage. Set before `configure`, like the data defaults; an
+   * app with no `$serviceWorker` never reads it.
+   */
+  protected disableOfflineWorker(alepha: Alepha): void {
+    const store = alepha.store as unknown as {
+      set(key: string, value: unknown): unknown;
+    };
+    store.set(this.offlineOptionsKey, { enabled: false });
   }
 
   protected post(message: DesktopWorkerMessage): void {
