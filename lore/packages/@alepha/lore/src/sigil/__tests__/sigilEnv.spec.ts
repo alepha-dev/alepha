@@ -1,19 +1,21 @@
 import { Alepha } from "alepha";
 import { describe, expect, it } from "vitest";
 
-import { SIGIL_DEFAULT_SINK, sigilEnv } from "../sigilEnv.ts";
+import { sigilEnv } from "../sigilEnv.ts";
 
 describe("sigilEnv", () => {
-  it("enrols an app from the key alone", () => {
-    // The whole point of the shape: one secret, nothing to keep in sync with
-    // it. If this ever needs a second variable again, the reason had better be
-    // better than the one that was there before.
-    const alepha = Alepha.create({ env: { SIGIL_KEY: "sg_demo_secret" } });
+  it("reads the key and the sink, with no config", () => {
+    const alepha = Alepha.create({
+      env: {
+        SIGIL_KEY: "sg_demo_secret",
+        SIGIL_SINK: "https://lore.example.com",
+      },
+    });
 
     const env = alepha.parseEnv(sigilEnv);
 
     expect(env.SIGIL_KEY).toBe("sg_demo_secret");
-    expect(env.SIGIL_SINK).toBe(SIGIL_DEFAULT_SINK);
+    expect(env.SIGIL_SINK).toBe("https://lore.example.com");
     expect(env.SIGIL_CONFIG).toBeUndefined();
   });
 
@@ -29,20 +31,19 @@ describe("sigilEnv", () => {
     expect(env.SIGIL_SALT).toBe("");
   });
 
-  it("defaults the sink to the public instance, inertly", () => {
-    // The default is safe to carry only because it does nothing on its own:
-    // `hasSink()` gates every flush on the key, so an app that sets no
-    // variables sends nothing despite having a sink origin resolved. If this
-    // ever stops being true, the default becomes a data leak.
+  /**
+   * No default sink (#Q4778): an app that names none reports nowhere,
+   * whatever key it holds.
+   */
+  it("has no default sink", () => {
     const alepha = Alepha.create({ env: {} });
 
     const env = alepha.parseEnv(sigilEnv);
 
-    expect(env.SIGIL_SINK).toBe(SIGIL_DEFAULT_SINK);
-    expect(env.SIGIL_KEY).toBe("");
+    expect(env.SIGIL_SINK).toBe("");
   });
 
-  it("lets a self-hoster override the default sink with one flat name", () => {
+  it("names the sink with one flat variable", () => {
     const alepha = Alepha.create({
       env: { SIGIL_SINK: "https://lore.internal.example.com" },
     });

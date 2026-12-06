@@ -3,19 +3,14 @@ import { z } from "alepha";
 import { sigilConfig } from "./shared/schemas/sigilConfig.ts";
 
 /**
- * The commons an app reports to when it names no other.
- */
-export const SIGIL_DEFAULT_SINK = "https://lore.alepha.app";
-
-/**
  * Sigil configuration, read from the app's server env.
  *
- * **`SIGIL_KEY` is the only variable an app needs, and the only secret.**
- * Nothing is ever sent without it, and nothing else is required alongside it:
- * the key names its own project, and the sink has a default. An app that sets
- * none of these still captures locally and hands aggregated errors to its own
- * logger, phoning home to nothing. That is the headless case, and it stays the
- * default.
+ * **`SIGIL_KEY` and `SIGIL_SINK` are the two variables an app needs**, and
+ * the key is the only secret. Nothing is ever sent without both: the key
+ * names its own project, and the sink names the Lore instance that issued it.
+ * There is no default sink (#Q4778). An app that sets neither still captures
+ * locally and hands aggregated errors to its own logger, phoning home to
+ * nothing. That is the headless case, and it stays the default.
  *
  * `SIGIL_SINK` is one flat name because it is set once, before anything works,
  * by someone standing up their own instance, and it is a URL rather than a
@@ -37,11 +32,6 @@ export const SIGIL_DEFAULT_SINK = "https://lore.alepha.app";
  * all. Set this only to decouple the two: rotating `APP_SECRET` otherwise
  * restarts the period's visitor count, which is academic given that rotation also
  * invalidates every session.
- *
- * @example
- * ```
- * SIGIL_KEY=sg_alepha_…
- * ```
  *
  * @example
  * ```
@@ -68,24 +58,21 @@ export const sigilEnv = z.object({
       "Per-app enrolment key issued by the sink, shaped `sg_<project>_<secret>` - secret, server-only. Absent = capture locally, send nothing.",
   }),
   /**
-   * Where to report.
+   * Where to report: the origin of the Lore instance that issued the key.
    *
-   * Defaults to the public instance the way `npm` defaults to
-   * `registry.npmjs.org`: a commons that is there if you want it and one field
-   * away if you do not. Safe to carry as a default precisely because it does
-   * nothing alone. A key is still minted deliberately by whichever instance you
-   * chose, and a key from a self-hosted sink simply 401s against the public one
-   * rather than leaking into it.
+   * Required to send anything. There is no default (#Q4778): a default would
+   * send an app's telemetry to an instance its operator never chose. Lore
+   * writes it into every copy it deploys with a sigil.
    *
    * Not a secret, and declared plaintext so a deploy dashboard shows it. An
    * operator who cannot see which origin their app reports to cannot notice
    * that it is the wrong one.
    */
   SIGIL_SINK: z.text({
-    default: SIGIL_DEFAULT_SINK,
+    default: "",
     secret: false,
     description:
-      "Origin of the sink this app reports to. Defaults to the public Lore instance.",
+      "Origin of the Lore instance this app reports to, e.g. https://lore.example.com. Required to send anything; there is no default.",
   }),
   SIGIL_SALT: z.text({
     default: "",

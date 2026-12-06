@@ -20,12 +20,12 @@ export * from "./sigilEnv.ts";
  * The sigil an Alepha app reports under: page views, web vitals, and client
  * and server errors, pushed to a sink that the app names.
  *
- * Import this module in your WebModule and set `SIGIL_KEY`. That is the whole
- * enrolment: the key authorises the reporting and names the project reported
- * into, being shaped `sg_<project>_<secret>`. `SIGIL_SINK` defaults to the
- * public Lore instance and is only needed to self-host, `SIGIL_CONFIG` is
- * optional switches over what to collect, and `SIGIL_SALT` falls back to
- * `APP_SECRET`. Without a key the module still captures, but nothing leaves
+ * Import this module in your WebModule and set `SIGIL_KEY` and `SIGIL_SINK`.
+ * That is the whole enrolment: the key authorises the reporting and names the
+ * project reported into, being shaped `sg_<project>_<secret>`, and the sink is
+ * the origin of the Lore instance that issued it (there is no default).
+ * `SIGIL_CONFIG` is optional switches over what to collect, and `SIGIL_SALT`
+ * falls back to `APP_SECRET`. Without a key the module still captures, but nothing leaves
  * the machine: errors go to the logger instead, aggregated.
  *
  * **Production only, on both halves.** The browser bootstrap returns early

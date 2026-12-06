@@ -737,7 +737,28 @@ export class DeployService {
   ): Promise<Record<string, string>> {
     await this.secrets.ensureGenerated(instance.id);
     await this.secrets.ensureDefault(instance.id, DeployService.APP_NAME, name);
+    await this.ensureSigilSink(instance);
     return await this.secrets.open(instance.id);
+  }
+
+  /**
+   * `SIGIL_SINK` for a copy that reports and names no sink (#Q4778): this
+   * Lore's `PUBLIC_URL`. The reporting package has no default sink any more,
+   * so a copy enrolled before that would send nothing from its next build
+   * on. Written once, like {@link APP_NAME}; a sink an operator set is kept.
+   */
+  protected async ensureSigilSink(instance: AppInstance): Promise<void> {
+    const sink = this.apps.sinkUrl();
+    if (!sink) {
+      return;
+    }
+    const reports =
+      !!instance.sigilId ||
+      (await this.secrets.has(instance.id, AppService.SIGIL_KEY));
+    if (!reports) {
+      return;
+    }
+    await this.secrets.ensureDefault(instance.id, AppService.SIGIL_SINK, sink);
   }
 
   /**

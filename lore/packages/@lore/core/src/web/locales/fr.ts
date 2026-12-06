@@ -3193,7 +3193,7 @@ export default {
     "Aucun agent ne lit cette erreur tant qu’un membre ne lui a pas accordé sa confiance",
 
   "sigils.token.title":
-    "Copiez ce jeton maintenant : il est stocké haché et ne sera plus jamais affiché. Renseignez-le comme SIGIL_KEY dans l’application, seule variable nécessaire. Ajoutez SIGIL_SINK pointant vers cette instance si ce n’est pas le collecteur par défaut de l’application.",
+    "Copiez ce jeton maintenant : il est stocké haché et ne sera plus jamais affiché. Renseignez-le comme SIGIL_KEY dans l’application, et SIGIL_SINK avec l’adresse de cette instance : sans les deux, l’application n’envoie rien.",
   "sigils.token.copy": "Copier le jeton",
   "sigils.token.done": "Terminé",
   "sigils.lastSeen": "Dernière remontée",
