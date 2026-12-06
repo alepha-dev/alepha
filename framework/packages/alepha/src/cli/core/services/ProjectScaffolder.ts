@@ -1,7 +1,12 @@
 import { basename, dirname } from "node:path";
 
-import { $inject, AlephaError } from "alepha";
-import { CommandError, type RunnerMethod } from "alepha/command";
+import { $env, $inject, AlephaError, z } from "alepha";
+import {
+  type AskMethods,
+  CommandError,
+  NoInputError,
+  type RunnerMethod,
+} from "alepha/command";
 import { $logger, ConsoleColorProvider } from "alepha/logger";
 import { FileSystemProvider, ShellProvider } from "alepha/system";
 
@@ -54,6 +59,16 @@ import {
  * - Example code (HelloController, Home component)
  */
 export class ProjectScaffolder {
+  /**
+   * `LORE_URL`, the instance `--infra lore` deploys through when no
+   * `--lore-url` names one.
+   */
+  protected readonly loreEnv = $env(
+    z.object({
+      LORE_URL: z.text({ default: "", secret: false }).optional(),
+    }),
+  );
+
   protected readonly log = $logger();
   protected readonly colors = $inject(ConsoleColorProvider);
   protected readonly fs = $inject(FileSystemProvider);
@@ -495,6 +510,47 @@ export class ProjectScaffolder {
   }
 
   /**
+   * The Lore instance a `--infra lore` project deploys through: `--lore-url`,
+   * else `LORE_URL`, else asked for in a terminal. There is no default
+   * instance: with none of the three, the run is refused, naming the flag.
+   */
+  public async loreUrl(named?: string, ask?: AskMethods): Promise<string> {
+    const clean = (value?: string) => {
+      const trimmed = String(value ?? "").trim();
+      if (!trimmed) {
+        return undefined;
+      }
+      const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+        ? trimmed
+        : `https://${trimmed}`;
+      return url.replace(/\/+$/, "");
+    };
+    const given = clean(named) ?? clean(this.loreEnv.LORE_URL);
+    if (given) {
+      return given;
+    }
+    if (ask && process.stdin?.isTTY) {
+      const answer = await ask
+        .prompt("Lore instance URL (e.g. https://lore.example.com):", {
+          schema: z.text({ trim: true }),
+        })
+        .catch((error: unknown) => {
+          if (error instanceof NoInputError) {
+            return undefined;
+          }
+          throw error;
+        });
+      const asked = clean(answer);
+      if (asked) {
+        return asked;
+      }
+    }
+    throw new CommandError(
+      "--infra lore needs the Lore instance it deploys through: pass --lore-url https://lore.example.com, or set LORE_URL.",
+    );
+  }
+
+  /**
    * The Lore project a `--infra lore` project deploys to: `--lore-project`,
    * else the directory name as a slug (`My App` is `my-app`).
    */
@@ -552,13 +608,14 @@ export class ProjectScaffolder {
         "",
         "export default defineConfig({",
         lore
-          ? `  plugins: [infra({ environments: { production: lore({ project: ${JSON.stringify(opts.lore?.project ?? "my-app")} }) } })],`
+          ? `  plugins: [infra({ environments: { production: lore({ project: ${JSON.stringify(opts.lore?.project ?? "my-app")}, url: ${JSON.stringify(opts.lore?.url ?? "https://lore.example.com")} }) } })],`
           : "  plugins: [infra({ environments: { production: cloudflare() } })],",
         "});",
         ...(lore
           ? [
               "",
               'For telemetry, mount the sigil in src/main.server.ts and src/main.browser.ts: import { AlephaSigil } from "@alepha/lore/sigil"; alepha.with(AlephaSigil);',
+              `It reports to SIGIL_SINK (${opts.lore?.url ?? "your Lore instance"}) with SIGIL_KEY: Lore writes both into the copies it deploys; set them yourself anywhere else.`,
             ]
           : []),
         "",
@@ -837,15 +894,20 @@ export class ProjectScaffolder {
     root,
     flags,
     args,
+    ask,
   }: {
     run: RunnerMethod;
     root: string;
+    /**
+     * Asks for what no flag gave, in a terminal: the Lore instance, today.
+     */
+    ask?: AskMethods;
     flags: {
       preset?: Preset;
       infra?: InfraProvider;
       /**
-       * With `infra: "lore"`: the Lore project slug, and a self-hosted
-       * instance's origin.
+       * With `infra: "lore"`: the Lore project slug, and the instance's
+       * origin (no default: see {@link loreUrl}).
        */
       loreProject?: string;
       loreUrl?: string;
@@ -931,13 +993,13 @@ export class ProjectScaffolder {
     }
 
     // Refused before any scaffold file or install, so a refusal changes nothing.
-    // `--infra lore` names a project and, for a self-hosted instance, a URL;
+    // `--infra lore` names a project and an instance, which has no default;
     // never a host, which is chosen in Lore.
     const lore =
       flags.infra === "lore"
         ? {
             project: this.loreProjectSlug(root, flags.loreProject),
-            ...(flags.loreUrl ? { url: flags.loreUrl } : {}),
+            url: await this.loreUrl(flags.loreUrl, ask),
           }
         : undefined;
     await this.refuseInfraOverExistingConfig(root, { ...flags, lore });
@@ -1179,11 +1241,14 @@ export class ProjectScaffolder {
   // ===========================================
 
   /**
-   * Write `.alepha/lore.json` through the project's own `lore` CLI, the one
-   * `@alepha/lore` just installed, so the framework imports nothing of Lore.
-   * A self-hosted instance is not tried: this run cannot hand the CLI its
-   * `LORE_URL`, and linking against the wrong instance would be worse than
-   * not linking.
+   * Link the directory to its Lore project and instance.
+   *
+   * `.alepha/lore.json` gets the instance first (`{ "url": ... }`), written
+   * here, so the project's own `lore` CLI, the one `@alepha/lore` just
+   * installed, knows which instance to ask; then that CLI adds the project
+   * with `lore project link`, so the framework imports nothing of Lore. When
+   * the link cannot be made (no login yet, no such project), the next steps
+   * are printed instead.
    */
   protected async linkLoreProject(
     run: RunnerMethod,
@@ -1199,13 +1264,16 @@ export class ProjectScaffolder {
           : pmName === "bun"
             ? "bunx lore"
             : "npx lore";
-    const nextStep = () =>
-      this.log.info(
-        `Next, link this directory to Lore: ${lore.url ? `LORE_URL=${lore.url} ` : ""}${exec} login, then ${exec} project link ${lore.project} (create it first with ${exec} project create ${lore.project} if it does not exist).`,
-      );
     if (lore.url) {
-      nextStep();
-      return;
+      const dir = this.fs.join(root, ".alepha");
+      const path = this.fs.join(dir, "lore.json");
+      if (!(await this.fs.exists(path))) {
+        await this.fs.mkdir(dir, { recursive: true });
+        await this.fs.writeFile(
+          path,
+          `${JSON.stringify({ url: lore.url }, null, 2)}\n`,
+        );
+      }
     }
     try {
       await run(`${exec} project link ${lore.project}`, {
@@ -1213,7 +1281,9 @@ export class ProjectScaffolder {
         root,
       });
     } catch {
-      nextStep();
+      this.log.info(
+        `Next, link this directory to Lore: ${exec} login${lore.url ? ` ${lore.url}` : ""}, then ${exec} project link ${lore.project} (create it first with ${exec} project create ${lore.project} if it does not exist).`,
+      );
     }
   }
 

@@ -83,7 +83,7 @@ export class CreateAlephaCoreCommands {
       "lore-url": z
         .text({
           description:
-            "With --infra lore: a self-hosted Lore instance. Defaults to https://lore.alepha.app.",
+            "With --infra lore: the Lore instance, e.g. https://lore.example.com. Else LORE_URL, else asked for in a terminal.",
         })
         .optional(),
       preset: presetSchema
@@ -180,6 +180,7 @@ export class CreateAlephaCoreCommands {
       // silently ignored key.
       await this.scaffolder.init({
         run,
+        ask,
         root,
         flags: {
           pm: flags.pm,

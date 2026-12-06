@@ -2662,7 +2662,7 @@ export interface Env {
   APP_SECRET_FILE?: string;
 
   /**
-   * Public-facing base URL of the deployed app (e.g. "https://lore.alepha.app").
+   * Public-facing base URL of the deployed app (e.g. "https://lore.example.com").
    *
    * Used to render absolute links: emails, OAuth callbacks, sitemap. On the
    * Cloudflare platform it is auto-derived from the configured production

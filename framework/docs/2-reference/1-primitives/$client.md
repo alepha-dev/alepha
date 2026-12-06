@@ -34,7 +34,7 @@ For the boundary against `$remote`, see that primitive's own note.
 
 ```ts
 const lore = $client<QualityController>({
-  hostname: "https://lore.alepha.app",
+  hostname: "https://lore.example.com",
   authorization: () => `Bearer ${this.env.LORE_API_KEY}`,
 });
 
