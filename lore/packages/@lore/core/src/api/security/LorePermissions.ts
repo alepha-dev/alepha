@@ -270,6 +270,7 @@ export class LorePermissions {
     group: "ai",
     name: "chat",
     label: "permission.ai.chat",
+    groupLabel: "permission.group.ai",
   });
 
   /**

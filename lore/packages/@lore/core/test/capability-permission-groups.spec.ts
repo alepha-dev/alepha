@@ -41,6 +41,12 @@ const ALWAYS_SHOWN = [
   "agent_account",
 ];
 
+/**
+ * Groups a realm role grants, never a rank: no project matrix lists them.
+ * `ai:chat` is the assistant's (#Q4783), held by the role `user`.
+ */
+const REALM_ONLY = new Set(["ai"]);
+
 interface Ctx {
   alepha: Alepha;
   security: SecurityProvider;
@@ -112,6 +118,7 @@ describe("permission groups and capabilities", () => {
     const orphans = ctx.declared.filter(
       (name) =>
         !ALWAYS_SHOWN.includes(name) &&
+        !REALM_ONLY.has(name) &&
         !ctx.capabilities.ownerOfPermissionGroup(name),
     );
 

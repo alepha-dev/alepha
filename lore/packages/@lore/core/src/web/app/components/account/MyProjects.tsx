@@ -20,6 +20,7 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
 import { ProjectRailCard } from "../project/ProjectRailCard.tsx";
 import { useDock } from "../project/useDock.ts";
+import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { MyProjectsPinSwitch } from "./MyProjectsPinSwitch.tsx";
 import { useUserProjects } from "./useUserProjects.ts";
 
@@ -58,6 +59,7 @@ import { useUserProjects } from "./useUserProjects.ts";
 const MyProjects = () => {
   const { tr } = useI18n<I18n, "en">();
   const [overview] = useStore(userProjectsAtom);
+  const create = useProjectCreateEntry();
   const [dock] = useStore(userDockAtom);
   const dockActions = useDock();
   // Untyped on purpose: this navigates to a name or href a module
@@ -163,7 +165,7 @@ const MyProjects = () => {
             (values.archived === "archived") === !!project.archivedAt)
         }
         actions={
-          overview?.canCreate
+          create.state === "shown"
             ? [
                 {
                   icon: Plus,

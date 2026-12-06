@@ -12,6 +12,7 @@ import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
+import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { ProjectRailItem } from "./ProjectRailItem.tsx";
 import { ProjectRailMenu } from "./ProjectRailMenu.tsx";
 import { useDock } from "./useDock.ts";
@@ -120,6 +121,8 @@ const ProjectRail = () => {
       ?.focus();
   }, [picked, list.order.join(",")]);
 
+  const create = useProjectCreateEntry();
+
   // Every docked project's unread, in one request (#Q3981): the pins and
   // the current project. Above the early return, as every hook is.
   const unread = useDockUnread([
@@ -131,8 +134,8 @@ const ProjectRail = () => {
     return null;
   }
 
-  const canCreate = overview?.canCreate ?? true;
-  const maxProjects = overview?.maxProjects;
+  const canCreate = create.state === "shown";
+  const maxProjects = create.maxProjects;
   const temporary = ids.includes(project.id)
     ? undefined
     : (byId.get(project.id) ?? project);
@@ -241,17 +244,20 @@ const ProjectRail = () => {
       </DndContext>
       <div className="flex shrink-0 flex-col items-center gap-2 pb-2.5">
         <RailSeparator />
-        <RailButton
-          label={
-            canCreate || !maxProjects
-              ? tr("home.create-project")
-              : `${tr("home.create-project")}: ${tr("home.create-project.max", { args: [String(maxProjects)] })}`
-          }
-          testId="project-rail-create"
-          href={canCreate ? router.path("projectCreate") : undefined}
-        >
-          <Plus className="size-4" />
-        </RailButton>
+        {/* None for a guest, who may not create a project (#Q4776). */}
+        {create.state !== "hidden" && (
+          <RailButton
+            label={
+              canCreate || !maxProjects
+                ? tr("home.create-project")
+                : `${tr("home.create-project")}: ${tr("home.create-project.max", { args: [String(maxProjects)] })}`
+            }
+            testId="project-rail-create"
+            href={canCreate ? router.path("projectCreate") : undefined}
+          >
+            <Plus className="size-4" />
+          </RailButton>
+        )}
         <RailButton
           label={tr("account.projects.see-all")}
           testId="project-rail-all"

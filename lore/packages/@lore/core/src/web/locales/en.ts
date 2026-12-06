@@ -270,6 +270,9 @@ export default {
     "This account owns the maximum of $1 projects. Delete one you no longer need, or hand it to somebody else, and this page will let you through.",
   "project.create.limit.back": "Back to my projects",
   "home.start-first-project": "Start your first project",
+  "home.waiting.title": "Waiting for an invitation",
+  "home.waiting.description":
+    "When someone invites you to their project, it opens here.",
   "home.already-registered": "Already registered? Sign in",
   "home.sign-in": "Sign in",
   "home.registration-closed":
@@ -5149,6 +5152,7 @@ export default {
   "permission.project.read": "Open the project",
   "permission.project.update": "Rename the project and edit its details",
   "permission.project.delete": "Delete the project",
+  "permission.group.ai": "Assistant",
   "permission.ai.chat": "Talk to the assistant",
   "permission.project.create": "Create a project",
   "permission.group.member": "Members",

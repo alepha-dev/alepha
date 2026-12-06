@@ -8,7 +8,9 @@ import type { HomeBoardResource } from "../../../../api/schemas/homeBoardSchema.
 import { realmSettingsAtom } from "../../atoms/realmSettingsAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
+import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import HomeBoard from "./HomeBoard.tsx";
+import HomeWaiting from "./HomeWaiting.tsx";
 import HomeWelcome from "./HomeWelcome.tsx";
 
 export interface HomeProps {
@@ -27,8 +29,9 @@ const Home = (props: HomeProps) => {
   const auth = useAuth();
 
   const projects = overview?.projects ?? [];
-  const canCreate = overview?.canCreate ?? true;
-  const maxProjects = overview?.maxProjects;
+  const create = useProjectCreateEntry();
+  const canCreate = create.state === "shown";
+  const maxProjects = create.maxProjects;
   const sorted = [...projects].sort((a, b) =>
     a.updatedAt > b.updatedAt ? -1 : 1,
   );
@@ -60,7 +63,7 @@ const Home = (props: HomeProps) => {
       : loginPath;
 
   const hasProjects = !!auth.user && sorted.length > 0;
-  const createDisabled = !!auth.user && !canCreate;
+  const createDisabled = !!auth.user && create.state === "limit";
 
   useEffect(() => {
     const action =
@@ -85,6 +88,13 @@ const Home = (props: HomeProps) => {
   // explains what this app is.
   if (hasProjects && props.board) {
     return <HomeBoard board={props.board} />;
+  }
+
+  // A guest creates no project (#Q4776): with none to open yet, Home says
+  // they wait for an invitation, rather than offering a button that would
+  // be refused.
+  if (auth.user && create.state === "hidden") {
+    return <HomeWaiting />;
   }
 
   return (
