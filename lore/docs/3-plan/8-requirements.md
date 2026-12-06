@@ -101,6 +101,6 @@ referenced as `[[#S5]]`. The full list is in
 
 ## Next
 
-- [Verify and runs](/lore/docs/plan-verify): turning criteria into results.
+- [Tests and runs](/lore/docs/plan-verify): turning criteria into results.
 - [Traceability](/lore/docs/plan-traceability): what is covered, and what a
   release is ready to ship.

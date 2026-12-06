@@ -81,24 +81,29 @@ started the run may triage errors; otherwise the comment is the whole answer.
 It changes no code, and never resolves, trusts or deletes an error. Its key
 reaches that one error, and no agent runs on an error no member trusted.
 
-With **Requirements** on, seven more:
+With **Requirements** on, ten more:
 
-| Prompt                        | Takes                                 | Code       | What it does                                                           |
-| ----------------------------- | ------------------------------------- | ---------- | ---------------------------------------------------------------------- |
-| **Test a use case**           | a use case, draft, ready or validated | read-only  | plays it as its persona, fixing nothing, and records one run           |
-| **Write the end-to-end spec** | a use case, draft, ready or validated | read-write | one test per criterion, in a pull request, recorded on the use case    |
-| **Prepare a demo**            | a use case, ready or validated        | read-only  | writes the demo script and the data it needs, filed as a folio         |
-| **Explore as a persona**      | a persona                             | read-only  | uses the app in their shoes and comments every friction on the persona |
-| **Import a specification**    | a folio                               | none       | turns every requirement the folio states into a requirement            |
-| **Draft use cases**           | a requirement                         | none       | drafts the use cases that would verify it, left in draft               |
-| **Draft an epic's use cases** | an epic, draft, ready or in progress  | none       | drafts the use cases the epic delivers, left in draft                  |
+| Prompt                               | Takes                                 | Code       | What it does                                                           |
+| ------------------------------------ | ------------------------------------- | ---------- | ---------------------------------------------------------------------- |
+| **Test a use case**                  | a use case, draft, ready or validated | read-only  | plays it as its personas, fixing nothing, and records one run          |
+| **Test a persona's use cases**       | a persona                             | read-only  | plays every use case the persona acts in, one run each                 |
+| **Test a persona's stale use cases** | a persona                             | read-only  | the same, for its stale use cases only                                 |
+| **Test every stale use case**        | nothing                               | read-only  | plays every stale use case of the project, one run each                |
+| **Write the end-to-end spec**        | a use case, draft, ready or validated | read-write | one test per criterion, in a pull request, recorded on the use case    |
+| **Prepare a demo**                   | a use case, ready or validated        | read-only  | writes the demo script and the data it needs, filed as a folio         |
+| **Explore as a persona**             | a persona                             | read-only  | uses the app in their shoes and comments every friction on the persona |
+| **Import a specification**           | a folio                               | none       | turns every requirement the folio states into a requirement            |
+| **Draft use cases**                  | a requirement                         | none       | drafts the use cases that would verify it, left in draft               |
+| **Draft an epic's use cases**        | an epic, draft, ready or in progress  | none       | drafts the use cases the epic delivers, left in draft                  |
 
-Lore never holds a password, and nobody answers a run. So **Test a use case**
-and **Explore as a persona** sign in with the persona's demo account only when
-the run was given its credentials; otherwise they create a fresh account
-through the app's own sign-up, with a password they generate and never write
-down. What a new account cannot reach is recorded as not run, with the reason.
-They never play the app against production.
+Lore never holds a password, and nobody answers a run. So the tests and
+**Explore as a persona** never play a deployed copy: the agent builds the app
+and starts it on `127.0.0.1` with the environment the prompt carries
+(throwaway secrets and the personas it plays), then signs in on its login
+page, by the persona picker or the form it posts, with no password and no
+sign-up. What it cannot reach that way is recorded as not run, with the
+reason. See [Tests and runs](/lore/docs/plan-verify). They need the **Prompts**
+capability, like every prompt.
 
 **Dependency update** is written to run unattended, every day if you schedule
 it. It uses the package manager the lockfile at the repository's root names,
@@ -185,10 +190,11 @@ The built-ins come pinned to their pages, until you change where they show:
 
 Requirements' built-ins, with that option on, come pinned the same way: **Test
 a use case**, **Write the end-to-end spec** and **Prepare a demo** on the Use
-case view, **Explore as a persona** on the Persona view, **Draft use cases** on
-the Requirement view and **Draft an epic's use cases** on the Epic view.
+case view, the two persona tests and **Explore as a persona** on the Persona
+view, **Test every stale use case** on the Use case list, **Draft use cases**
+on the Requirement view and **Draft an epic's use cases** on the Epic view.
 **Import a specification** takes a folio, and no folio page can be pinned, so
-it starts pinned nowhere.
+it is pinned on the Requirement list, and its dialog asks the folio.
 
 Unpin one from every page and it stays unpinned. A prompt of your own starts
 pinned nowhere. **Pinned on**, `lore prompt list` and `prompt_list` show where

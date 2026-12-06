@@ -246,20 +246,6 @@ export class RequirementsPrompts {
     return match ? Number(match[1]) : undefined;
   }
 
-  /**
-   * Where a persona lives, as the run reads it: the copy's app and env
-   * names, or a line saying none is set.
-   */
-  protected environmentOf(persona?: {
-    environmentApp?: string;
-    environmentEnv?: string;
-  }): string {
-    const named = [persona?.environmentApp, persona?.environmentEnv]
-      .filter(Boolean)
-      .join(" ");
-    return named ? `app and env "${named}"` : "none named";
-  }
-
   protected demoAccountOf(persona?: { demoAccount?: string }): string {
     return persona?.demoAccount ? `"${persona.demoAccount}"` : "not set";
   }
@@ -306,7 +292,6 @@ export class RequirementsPrompts {
             .join("\n") || "None written yet.",
         persona: persona ? this.personaLine(persona) : "no actor set",
         demoAccount: this.demoAccountOf(persona),
-        environment: this.environmentOf(persona),
         localEnv: await this.localEnv.block(context.project.id, actors),
         signIn: LocalRunEnv.signInLines(actors),
       },
@@ -349,7 +334,6 @@ export class RequirementsPrompts {
           )
           .join("\n"),
         demoAccount: this.demoAccountOf(persona),
-        environment: this.environmentOf(persona),
         localEnv: await this.localEnv.block(context.project.id, [persona]),
         signIn: LocalRunEnv.signInLines([persona]),
         scenarios: this.scenariosText(played),

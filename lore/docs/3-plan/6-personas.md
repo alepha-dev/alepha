@@ -80,21 +80,31 @@ mints a sign-in link valid about a minute, used once. On a copy where it is
 off, the button opens the bare address, and its tooltip says why. The button
 is hidden when the persona names no copy, or the copy is gone, and is refused
 on a production copy whose persona sign-in was not confirmed. The robot
-button, **Verify**, offers **Test** and
-**Explore**, and opens the [Verify dialog](/lore/docs/plan-verify) for all the
-persona's use cases. **Delete** is under the three dots.
+button offers the persona's [prompts](/lore/docs/plan-verify): **Test a
+persona's use cases**, **Test a persona's stale use cases** and **Explore as
+a persona**. **Delete** is under the three dots.
 
 ## Signing in as a persona
 
-An app built with Alepha signs its personas in with no password once its
-copy allows it. Each copy has a **Persona sign-in** setting, on its
+An app built with Alepha signs its personas in with no password through
+`@alepha/lore/personas`. Where depends on who signs in:
+
+- A **test or explore prompt** plays a build of its own, started with a
+  persona environment the prompt carries, and signs in through its login
+  page: see [On a local build](#on-a-local-build).
+- **Open as**, a **public demo** and **end-to-end tests** sign into a deployed
+  copy, once the copy allows it.
+
+### On a deployed copy
+
+A deployed copy signs its personas in once it allows it. Each copy has a **Persona sign-in** setting, on its
 **Settings** tab (see [App instances](/lore/docs/ship-instances)):
 
-| Access          | Who signs in as a persona                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------ |
-| **Off**         | Nobody: the default.                                                                             |
-| **Agents only** | Lore: **Open as**, agents running a use case, and end-to-end tests, each through a sign-in link. |
-| **Public demo** | The same, and anyone reaching the copy's login page, through its persona picker.                 |
+| Access          | Who signs in as a persona                                                        |
+| --------------- | -------------------------------------------------------------------------------- |
+| **Off**         | Nobody: the default.                                                             |
+| **Agents only** | Lore: **Open as**, end-to-end tests and agents, each through a sign-in link.     |
+| **Public demo** | The same, and anyone reaching the copy's login page, through its persona picker. |
 
 - A setting other than **Off** on a copy named `production` asks you to
   confirm it, since anyone holding a link, or reaching the login page of a
@@ -110,7 +120,7 @@ copy allows it. Each copy has a **Persona sign-in** setting, on its
   first time and updates afterwards. Lore never signs a persona into an
   account somebody else made: an e-mail already taken refuses the sign-in.
 
-### The persona picker of a public demo
+#### The persona picker of a public demo
 
 A public demo copy's login page shows, under its sign-in form and an "or",
 a **Sign in as a persona** button beside the other ways to sign in. It opens
@@ -121,6 +131,20 @@ refused, saying how many personas fit, rather than leaving some out. Editing
 a persona bound to a public demo redeploys the copy a minute later, so its
 picker follows; a persona whose role the copy does not run blocks that
 redeploy, and the persona's card in Lore says why.
+
+### On a local build
+
+A test or explore prompt carries `LORE_PERSONA_MODE=public`, a throwaway
+`LORE_PERSONA_KEY` and `LORE_PERSONAS`, the personas the run plays (see
+[Tests and runs](/lore/docs/plan-verify)). The agent starts the built app with
+them on `127.0.0.1` and signs in on its login page:
+
+- with the persona picker, when the app installs `AlephaLorePersonaCards`;
+- without it, by posting the form the picker would to `/_lore/persona`, with
+  the persona's id, from a page of the app. An app that installs
+  `AlephaLorePersonas` alone needs nothing more.
+
+No copy is deployed and no sign-in link is minted.
 
 ## From the command line
 
@@ -138,13 +162,14 @@ See [The lore CLI](/lore/docs/reference-cli).
 
 An agent reads and writes personas with `persona_list`, `persona_get`,
 `persona_create`, `persona_update`, `persona_delete` and
-`persona_comment_add`. It signs in as one with `persona_signin_url`, called
-the moment it opens the browser: the link it answers is valid about a minute,
-once, and is never written into a prompt or a message. A persona is referenced as `[[#A2]]` in any quest,
+`persona_comment_add`. A test or explore prompt signs it in on a build of
+its own. On a deployed copy, `persona_signin_url` answers a sign-in link,
+called the moment the browser opens: it is valid about a minute, once, and is
+never written into a prompt or a message. A persona is referenced as `[[#A2]]` in any quest,
 epic, folio or comment, and the reference becomes a link. The full list is in
 [MCP tools](/lore/docs/reference-mcp-tools).
 
 ## Next
 
 - [Use cases](/lore/docs/plan-use-cases): what personas do.
-- [Verify and runs](/lore/docs/plan-verify): checking that they still can.
+- [Tests and runs](/lore/docs/plan-verify): checking that they still can.

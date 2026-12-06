@@ -35,12 +35,13 @@ the Requirements option is on.
 Beside the matrix, **Coverage gaps** lists what is missing, each with its
 fix:
 
-- **Requirements not verified**: **Agent: draft use cases** opens the
-  [Verify dialog](/lore/docs/plan-verify) with a prompt that drafts the use
-  cases a requirement needs.
+- **Requirements not verified**: each one's robot button offers the prompts
+  pinned on a requirement, **Draft use cases** by default, which drafts the
+  use cases it needs.
 - **Use cases without a requirement**.
 - **Personas without a passing use case**.
-- **Epics without a use case**: draft their use cases the same way, or
+- **Epics without a use case**: draft their use cases the same way
+  (**Draft an epic's use cases**), or
   **Mark as technical** an epic that has none on purpose (a migration, a
   logging change), which takes it out of the list.
 

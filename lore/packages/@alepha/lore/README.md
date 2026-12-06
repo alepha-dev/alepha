@@ -171,8 +171,8 @@ by how many distinct faults exist rather than by how much traffic you have.
 
 Personas are declared in Lore: a name, a title, a picture, the app's `$role`
 they play. `@alepha/lore/personas` lets the app sign them in with no
-password, from Lore's **Open as**, from an agent running a use case, from an
-end-to-end test, and, on a public demo, from a picker on the login page.
+password, from Lore's **Open as**, from an end-to-end test, on a public demo
+from a picker on the login page, and on a local build an agent tests.
 
 ```ts
 import { AlephaLorePersonas } from "@alepha/lore/personas";
@@ -235,6 +235,18 @@ another site cannot sign a visitor in with a link. The pictures load from
 Lore, so its origin joins the page's `img-src`; a persona without one shows
 initials. In any other mode the picker renders nothing. `@alepha/ui` is
 an optional peer, needed by this subpath alone.
+
+### On a local build
+
+An agent testing or exploring the app plays a build of its own, never a
+deployed copy. Lore's test and explore prompts carry the environment to start
+the built server with: a throwaway `APP_SECRET` and `LORE_PERSONA_KEY`,
+`LORE_PERSONA_MODE=public`, `LORE_PERSONAS` (the personas the run plays),
+`SERVER_HOST=127.0.0.1` and an empty site gate. The agent then signs in on
+the login page: through the picker when the app installs
+`AlephaLorePersonaCards`, or else by posting the same form, `persona` (the
+persona's Lore id) and `redirect`, to `/_lore/persona` from a page of the app.
+`AlephaLorePersonas` alone is all an app needs; no ticket is minted.
 
 ### In end-to-end tests
 

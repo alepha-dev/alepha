@@ -21,8 +21,9 @@ The counters at the top filter the list by **Last result**: **Passed**,
 **Failed**, **In development**, **Never run** and **Stale**. Each row shows
 the use case's actors, its status, how many quests of its epics are done
 (**Development**) and its last result. The **Persona** and **Status** filters
-start empty and show everything. **Verify all stale** opens the
-[Verify dialog](/lore/docs/plan-verify) on every stale use case.
+start empty and show everything. The robot button offers **Test every stale
+use case**, one agent job over all of them (see
+[Tests and runs](/lore/docs/plan-verify)).
 
 ## Writing a use case
 
@@ -46,7 +47,9 @@ its last run stale.
 
 The page shows the scenario as **Steps** or **Lanes** (one lane per actor),
 its acceptance criteria and the requirement each one verifies. **Export as
-Gherkin** copies it as a feature file. The other tabs:
+Gherkin** copies it as a feature file. The robot button offers its
+[prompts](/lore/docs/plan-verify): **Test a use case**, **Write the
+end-to-end spec** and **Prepare a demo**. The other tabs:
 
 - **Coverage**: the epics covering the use case and their quests. An epic
   covers a use case when it delivers it; **Development** is how many of
@@ -88,4 +91,4 @@ criteria keys. A use case is referenced as `[[#U7]]`. The full list is in
 ## Next
 
 - [Requirements](/lore/docs/plan-requirements): what the criteria verify.
-- [Verify and runs](/lore/docs/plan-verify): recording whether it works.
+- [Tests and runs](/lore/docs/plan-verify): recording whether it works.
