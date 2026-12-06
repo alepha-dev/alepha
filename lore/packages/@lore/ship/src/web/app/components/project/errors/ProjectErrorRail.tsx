@@ -38,12 +38,24 @@ export interface ProjectErrorRailProps {
     quest: (shortId: number) => string;
     useCase: (number: number) => string;
     monitor: (id: string) => string;
+    /** An agent job's page, in its own project (#Q4748). */
+    job: (projectSlug: string, jobId: string) => string;
   };
 }
 
+const JOB_STATUS_KEYS = {
+  queued: "jobs.header.status.queued",
+  running: "jobs.header.status.running",
+  succeeded: "jobs.header.status.succeeded",
+  failed: "jobs.header.status.failed",
+  timed_out: "jobs.header.status.timed_out",
+  cancelled: "jobs.header.status.cancelled",
+} as const;
+
 /**
  * The right rail of an error's page: its details, the apps that reported
- * it, the error on the other side of its request, its quest, the ignore
+ * it, what it was logged with and the agent job that names, the error on
+ * the other side of its request, its quest, the ignore
  * rules that match, and where a run or an uptime error came from.
  *
  * A block with nothing to say is left out, never drawn empty: a monitor's
@@ -55,7 +67,8 @@ export interface ProjectErrorRailProps {
  */
 const ProjectErrorRail = (props: ProjectErrorRailProps) => {
   const { tr, l } = useI18n<I18n, "en">();
-  const { error, kind, apps, quest, rules, run, monitor } = props.detail;
+  const { error, kind, apps, quest, rules, run, monitor, job } = props.detail;
+  const context = Object.entries(error.context ?? {});
   const verbs = props.verbs;
   const forwarded = error.status.startsWith(QUEST_STATUS_PREFIX);
   const linkClass = cn(textLinkUnderlineClassName, "hover:text-foreground");
@@ -149,6 +162,58 @@ const ProjectErrorRail = (props: ProjectErrorRailProps) => {
               </div>
             );
           })}
+        </ProjectErrorRailSection>
+      )}
+
+      {/* What the newest report was logged with (#Q4748): identifiers the
+          app sent, shown as text like the rest of its report. */}
+      {context.length > 0 && (
+        <ProjectErrorRailSection
+          title={tr("errors.rail.context")}
+          testId="error-rail-context"
+        >
+          {context.map(([key, value]) => (
+            <ProjectErrorRailRow key={key} label={key}>
+              <span className="font-mono font-normal break-all">{value}</span>
+            </ProjectErrorRailRow>
+          ))}
+        </ProjectErrorRailSection>
+      )}
+
+      {/* The agent job it names, for a reader who may open it (#Q4748). */}
+      {job && (
+        <ProjectErrorRailSection
+          title={tr("errors.rail.job")}
+          testId="error-rail-job"
+        >
+          <div className="flex items-center justify-between gap-3 py-1.5 text-xs">
+            <Link
+              href={props.hrefs.job(job.project.slug, job.id)}
+              className={cn(linkClass, "block min-w-0 truncate")}
+            >
+              {tr("errors.rail.jobIn", {
+                args: [job.prompt ?? job.id.slice(0, 8), job.project.title],
+              })}
+            </Link>
+            {job.status in JOB_STATUS_KEYS && (
+              <Badge variant="secondary" className="shrink-0">
+                {tr(
+                  JOB_STATUS_KEYS[job.status as keyof typeof JOB_STATUS_KEYS],
+                )}
+              </Badge>
+            )}
+          </div>
+          {job.reason && (
+            <span className="text-muted-foreground pb-1 text-xs break-words">
+              {job.reason}
+            </span>
+          )}
+          {job.endedAt && (
+            <TimeAgo
+              value={job.endedAt}
+              className="text-muted-foreground pb-1.5 text-xs"
+            />
+          )}
         </ProjectErrorRailSection>
       )}
 

@@ -1,0 +1,72 @@
+/**
+ * How many entries an error's context keeps, and how long a key and a value
+ * may be.
+ */
+export const SIGIL_CONTEXT_MAX_KEYS = 10;
+export const SIGIL_CONTEXT_MAX_KEY = 64;
+export const SIGIL_CONTEXT_MAX_VALUE = 128;
+
+/**
+ * The keys that travel: an id (`id`, `jobId`, `project_id`) or one of a few
+ * words that name a state rather than hold data. An allow list, not a deny
+ * list: a list of forbidden names always misses one (`pass`, `csrf`, `ip`),
+ * and a log's data is whatever its author put there.
+ */
+const KEY = /^(?:id|[A-Za-z][A-Za-z0-9]*(?:Id|_id)|status|kind|prompt|step)$/;
+
+/**
+ * An identifier: an id, a uuid, a slug, a status. No space, so no sentence;
+ * no `@`, so no email; no `/`, `?`, `=` or `&`, so no path or URL.
+ */
+const VALUE = /^[\w.:+-]+$/;
+
+/**
+ * The context a logged error carries beside its message (#Q4748): the log's
+ * data, scrubbed down to identifiers.
+ *
+ * A log line's message is what an error is fingerprinted on, so it stays
+ * stable (`Agent job work-quest failed`), and what tells one run from
+ * another (the job id, its project) travels here instead. Only the top
+ * level of a plain object is read, and only identifiers are kept:
+ *
+ * - under an id's key (`id`, `jobId`, `project_id`) or `status`, `kind`,
+ *   `prompt` or `step`, and under nothing else: a `reason`, an `ip` or a
+ *   `pass` stays in the log whatever its value looks like;
+ * - a finite number or a boolean, as text, or a string of identifier
+ *   characters at most {@link SIGIL_CONTEXT_MAX_VALUE} long: no space, `@`,
+ *   `/`, `?`, `=` or `&`.
+ *
+ * At most {@link SIGIL_CONTEXT_MAX_KEYS} entries, in the data's order.
+ * `undefined` when nothing is left. The sink applies it again: a sender
+ * holding the token is trusted no further than that.
+ */
+export const sigilErrorContext = (
+  data: unknown,
+): Record<string, string> | undefined => {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return undefined;
+  }
+  if (data instanceof Error) return undefined;
+  const out: Record<string, string> = {};
+  let kept = 0;
+  for (const [key, value] of Object.entries(data)) {
+    if (kept >= SIGIL_CONTEXT_MAX_KEYS) break;
+    if (key.length > SIGIL_CONTEXT_MAX_KEY || !KEY.test(key)) continue;
+    const text =
+      typeof value === "number"
+        ? Number.isFinite(value)
+          ? String(value)
+          : undefined
+        : typeof value === "boolean"
+          ? String(value)
+          : typeof value === "string"
+            ? value
+            : undefined;
+    if (!text || text.length > SIGIL_CONTEXT_MAX_VALUE || !VALUE.test(text)) {
+      continue;
+    }
+    out[key] = text;
+    kept += 1;
+  }
+  return kept > 0 ? out : undefined;
+};

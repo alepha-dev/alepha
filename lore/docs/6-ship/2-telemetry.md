@@ -142,7 +142,12 @@ See [Deploying an app](/lore/docs/ship-deploying).
   latency reads; see [Requirements](/lore/docs/plan-requirements). They follow
   the Web Vitals switch.
 - **Errors**, grouped in the app before they are sent, so the same bug in two
-  builds is one error.
+  builds is one error. An error your server logs (`log.error(message, data)`)
+  also sends the identifiers in its data: keys named `id`, ending in `Id` or
+  `_id`, or `status`, `kind`, `prompt` and `step`, with a value that is a
+  number, a boolean or an id-like word (no space, `@`, `/`, `?`, `=` or `&`).
+  Nothing else in the data leaves the app. Members reading the error see them
+  under **Logged with**, so put an id there, never a secret.
 - **Feedback**, when the project also has **Plan** with its **Feedback** option on:
   a button the app shows by itself, or a link you place with
   `useFeedbackUrl()`. See [Feedback](/lore/docs/plan-feedback).
