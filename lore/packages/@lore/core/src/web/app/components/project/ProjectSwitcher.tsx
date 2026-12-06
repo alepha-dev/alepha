@@ -20,6 +20,7 @@ import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
+import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { ProjectRailCard } from "./ProjectRailCard.tsx";
 import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
 
@@ -42,6 +43,7 @@ const ProjectSwitcher = () => {
   const account = useSettingsDialog("account");
   const [project] = useStore(currentProjectAtom);
   const [overview] = useStore(userProjectsAtom);
+  const create = useProjectCreateEntry();
   const [dock] = useStore(userDockAtom);
   const isMobile = useIsMobile();
 
@@ -74,8 +76,7 @@ const ProjectSwitcher = () => {
   }
 
   const projects = overview?.projects ?? [];
-  const canCreate = overview?.canCreate ?? true;
-  const maxProjects = overview?.maxProjects;
+  const maxProjects = create.maxProjects;
   // The rest, most recently updated first — NOT the first ten
   // alphabetically. This list used to be sorted by title, which is right for a
   // complete list (you scan it for a name you know) and wrong for a truncated
@@ -200,8 +201,8 @@ const ProjectSwitcher = () => {
                 {tr("account.projects.see-all")}
               </DropdownMenuItem>
             )}
-            <DropdownMenuSeparator />
-            {canCreate ? (
+            {create.state !== "hidden" && <DropdownMenuSeparator />}
+            {create.state === "hidden" ? null : create.state === "shown" ? (
               <DropdownMenuItem
                 render={<Link href={router.path("projectCreate")} />}
               >

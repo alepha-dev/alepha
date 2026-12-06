@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import type { I18n } from "../../services/I18n.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import LoreLogo from "../shared/LoreLogo.tsx";
+import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 
 /**
  * The landing page's header bar: the realm on the left, New Project and the
@@ -32,6 +33,7 @@ const HomeHeader = () => {
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.
   const router = useRouter<any>();
+  const create = useProjectCreateEntry();
 
   return (
     /*
@@ -51,23 +53,26 @@ const HomeHeader = () => {
           stays in the DOM as `sr-only`, so the link keeps its name, and the
           tooltip names it for sight only where the label is hidden. CSS, not
           a media-query hook, so the server renders the right one. */}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              href={router.path("projectCreate")}
-              data-testid="home-new-project"
-              className="max-sm:size-8 max-sm:px-0"
-            />
-          }
-        >
-          <Plus className="size-4" />
-          <span className="max-sm:sr-only">{tr("home.create-project")}</span>
-        </TooltipTrigger>
-        <TooltipContent className="sm:hidden">
-          {tr("home.create-project")}
-        </TooltipContent>
-      </Tooltip>
+      {/* None for a guest, who may not create a project (#Q4776). */}
+      {create.state !== "hidden" && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                href={router.path("projectCreate")}
+                data-testid="home-new-project"
+                className="max-sm:size-8 max-sm:px-0"
+              />
+            }
+          >
+            <Plus className="size-4" />
+            <span className="max-sm:sr-only">{tr("home.create-project")}</span>
+          </TooltipTrigger>
+          <TooltipContent className="sm:hidden">
+            {tr("home.create-project")}
+          </TooltipContent>
+        </Tooltip>
+      )}
       <ButtonInbox
         // The account dialog's Notifications section, by its link form: the
         // inbox navigates with `onOpen`, and `?account=` opens the dialog.

@@ -147,10 +147,14 @@ test.describe("the assistant", () => {
     // The page changed under the conversation, which is still there.
     await expect(dock.getByText("Two quests are open.")).toBeVisible();
 
-    // Project pages only: Home has neither the button nor the panel.
+    // Project pages only: on Home the button is off, saying why (#Q4783),
+    // and there is no panel.
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    await expect(page.getByTestId("assistant-button")).toHaveCount(0);
+    await expect(page.getByTestId("assistant-button")).toHaveAttribute(
+      "data-off",
+      "no-project",
+    );
     await expect(page.getByTestId("ai-chat-float")).toHaveCount(0);
   });
 

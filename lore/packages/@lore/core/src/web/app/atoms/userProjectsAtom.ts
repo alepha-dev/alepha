@@ -31,6 +31,11 @@ export const userProjectsAtom = $atom({
       ownedCount: z.integer(),
       maxProjects: z.integer(),
       canCreate: z.boolean(),
+      /**
+       * Why `canCreate` is false (#Q4775): `permission` for a reader who may
+       * not create a project (a guest), `limit` for one at `maxProjects`.
+       */
+      createRefusal: z.enum(["permission", "limit"]).optional(),
     })
     .optional(),
 });

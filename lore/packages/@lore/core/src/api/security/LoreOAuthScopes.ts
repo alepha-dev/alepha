@@ -108,6 +108,10 @@ export class LoreOAuthScopes {
     // organization routes are migration plumbing until the organization UI
     // replaces them, so connected project clients do not receive them.
     "organization",
+    // The assistant is the account's (`ai:chat` comes with the realm role
+    // `user`, #Q4783) and is reached from Lore's own pages, never by a
+    // connected app.
+    "ai",
   ];
 
   /**

@@ -277,6 +277,9 @@ export default {
     "Ce compte possède le maximum de $1 projets. Supprimez-en un dont vous n\u2019avez plus besoin, ou transférez-le, et cette page vous laissera passer.",
   "project.create.limit.back": "Revenir à mes projets",
   "home.start-first-project": "Lancer votre premier projet",
+  "home.waiting.title": "En attente d'une invitation",
+  "home.waiting.description":
+    "Quand quelqu'un vous invite dans son projet, il s'ouvre ici.",
   "home.already-registered": "Déjà inscrit ? Se connecter",
   "home.sign-in": "Se connecter",
   "home.registration-closed":
@@ -5215,6 +5218,7 @@ export default {
   "permission.project.update":
     "Renommer le projet et modifier ses informations",
   "permission.project.delete": "Supprimer le projet",
+  "permission.group.ai": "Assistant",
   "permission.ai.chat": "Parler à l'assistant",
   "permission.project.create": "Créer un projet",
   "permission.group.member": "Membres",

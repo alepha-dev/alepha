@@ -78,7 +78,7 @@ test.describe("Register", () => {
     await page.waitForURL(/^http:\/\/[^/]+\/$/, { timeout: 15_000 });
   });
 
-  test("?intent=createProject shows banner and lands on /new-project after signup", async ({
+  test("?intent=createProject shows banner and lands a new guest on the waiting Home, never on /new-project", async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -117,7 +117,12 @@ test.describe("Register", () => {
     await page.locator("#emailCode").fill(code!);
     await page.getByRole("button", { name: /complete registration/i }).click();
 
-    // Post-register redirect via ?r= → / ?action=createProject → Home pushes to projectCreate.
-    await page.waitForURL(/\/new-project(\?|$)/, { timeout: 15_000 });
+    // Post-register redirect via ?r= lands on / ?action=createProject. A new
+    // account is a guest (#Q4775), who creates no project, so Home does not
+    // push on to /new-project: it says they wait for an invitation (#Q4776).
+    await expect(page.getByTestId("home-waiting")).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(new URL(page.url()).pathname).toBe("/");
   });
 });

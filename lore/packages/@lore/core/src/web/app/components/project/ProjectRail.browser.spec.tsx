@@ -13,6 +13,7 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
+import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -74,7 +75,17 @@ const inboxApi = {
   },
 };
 
+/**
+ * The permissions the session's registry grants: `project:create` unless a
+ * spec plays a guest (#Q4776).
+ */
+const granted = { permissions: new Set(["project:create"]) };
+
 class FakeLinkProvider extends LinkProvider {
+  override can(permission: string): boolean {
+    return granted.permissions.has(permission);
+  }
+
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
@@ -130,6 +141,7 @@ describe("ProjectRail", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
+    granted.permissions = new Set(["project:create"]);
     dockApi.saved = [];
     dockApi.fail = false;
     inboxApi.unread = {};
@@ -219,6 +231,19 @@ describe("ProjectRail", () => {
     expect(create.getAttribute("href")).toBeNull();
     expect(create.getAttribute("aria-disabled")).toBe("true");
     expect(create.getAttribute("aria-label")).toContain("50");
+  });
+
+  it("shows no New project to a guest, who may not create one (#Q4776)", async ({
+    expect,
+  }) => {
+    granted.permissions = new Set();
+    const alepha = await mount([row(1, "Lore", "2026-01-01")], 1, [1]);
+    alepha.store.set(currentUserAtom, { id: "g1", roles: [] } as never);
+
+    await expect
+      .poll(() => screen.queryByTestId("project-rail-create"))
+      .toBeNull();
+    expect(screen.getByTestId("project-rail-all")).toBeTruthy();
   });
 
   it("draws the pins in dock order, not by update, and marks the current one", async ({
