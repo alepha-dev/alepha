@@ -123,10 +123,26 @@ export interface WorkspaceProjectsOptions {
 }
 
 /**
+ * Both timeouts, in milliseconds: 10 s unless `LORE_TEST_TIMEOUT` says
+ * otherwise.
+ *
+ * ⚠️ `--hookTimeout` and `--testTimeout` on the command line do NOT reach
+ * these projects: each is `extends: false`, and CLI flags land on the root
+ * config only (measured: a hook under `--hookTimeout=60000` still died at
+ * 10 s). A CI step that needs a longer budget, such as Nightly's Postgres
+ * suite, sets this variable instead (#Q4750).
+ */
+const testTimeout = (): number => {
+  const ms = Number(process.env.LORE_TEST_TIMEOUT);
+  return Number.isFinite(ms) && ms > 0 ? ms : 10_000;
+};
+
+/**
  * Everything a project needs regardless of which workspace it belongs to.
  */
 const sharedTestOptions = () => ({
-  testTimeout: 10_000,
+  testTimeout: testTimeout(),
+  hookTimeout: testTimeout(),
   globals: true,
   onConsoleLog: (log: string) => {
     if (log.includes("was not wrapped in act(")) {
