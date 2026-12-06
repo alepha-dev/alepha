@@ -328,6 +328,24 @@ describe("persona sign-in tickets", () => {
       // Another caller's run is not linked to this member's ticket.
       const other = (await record(ctx.owner)).data.run;
       expect(other.signInTicketId).toBeUndefined();
+
+      // A run naming no copy played a local build (#Q4751): it signs in
+      // with no ticket, so none is linked, even this member's own.
+      const local = (
+        await ctx.alepha.inject(RunController).recordUseCaseRun.fetch(
+          {
+            params: { projectId: ctx.projectId },
+            body: {
+              useCaseNumber: 1,
+              by: "agent",
+              note: "main 04bf57f",
+              results: [{ key: "C1", result: "passed" }],
+            },
+          },
+          ctx.as(member),
+        )
+      ).data.run;
+      expect(local.signInTicketId).toBeUndefined();
     });
   });
 });

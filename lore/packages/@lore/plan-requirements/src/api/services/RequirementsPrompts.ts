@@ -20,6 +20,7 @@ import {
   testUseCasePromptText,
   writeUseCaseSpecPromptText,
 } from "../prompts/requirementsPrompts.ts";
+import { LocalRunEnv } from "./LocalRunEnv.ts";
 import { RequirementsPromptService } from "./RequirementsPromptService.ts";
 import { UseCaseService } from "./UseCaseService.ts";
 
@@ -44,6 +45,7 @@ export class RequirementsPrompts {
   protected readonly scenario = $inject(UseCaseService);
   protected readonly render = $inject(RequirementsPromptService);
   protected readonly bound = $inject(BoundParameters);
+  protected readonly localEnv = $inject(LocalRunEnv);
 
   constructor() {
     const needs = { capability: "plan", option: "requirements" } as const;
@@ -219,15 +221,21 @@ export class RequirementsPrompts {
     });
     if (!row) return undefined;
     const [useCase] = await this.scenario.toResources([row]);
-    const actor = useCase.actors[0];
-    const persona = actor
-      ? await this.personas.findOne({
+    // Every actor, in the use case's order: a test plays each one's role,
+    // so the local build's snapshot holds them all (#Q4751).
+    const numbers = useCase.actors.map((it) => it.number);
+    const found = numbers.length
+      ? await this.personas.findMany({
           where: {
             projectId: { eq: context.project.id },
-            number: { eq: actor.number },
+            number: { inArray: numbers },
           },
         })
-      : undefined;
+      : [];
+    const actors = numbers
+      .map((n) => found.find((it) => it.number === n))
+      .filter((it) => it !== undefined);
+    const persona = actors[0];
     return {
       status: row.status,
       gone: !!row.deletedAt,
@@ -248,6 +256,8 @@ export class RequirementsPrompts {
         persona: persona ? this.render.personaLine(persona) : "no actor set",
         demoAccount: this.demoAccountOf(persona),
         environment: this.environmentOf(persona),
+        localEnv: await this.localEnv.block(context.project.id, actors),
+        signIn: LocalRunEnv.signInLines(actors),
       },
     };
   }
@@ -285,6 +295,8 @@ export class RequirementsPrompts {
           .join("\n"),
         demoAccount: this.demoAccountOf(persona),
         environment: this.environmentOf(persona),
+        localEnv: await this.localEnv.block(context.project.id, [persona]),
+        signIn: LocalRunEnv.signInLines([persona]),
       },
     };
   }

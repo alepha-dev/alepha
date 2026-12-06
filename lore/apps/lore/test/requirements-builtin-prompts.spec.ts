@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+
 import {
   PersonaController,
   RequirementController,
@@ -21,6 +23,7 @@ import {
 describe("Requirements built-in prompts", () => {
   let ctx: RequirementsProject;
   let prompts: PromptController;
+  let persona: { id: number };
 
   const NAMES = [
     "test-use-case",
@@ -37,17 +40,19 @@ describe("Requirements built-in prompts", () => {
     prompts = ctx.alepha.inject(PromptController);
     const as = ctx.as(ctx.owner);
     const params = { projectId: ctx.projectId };
-    await ctx.alepha.inject(PersonaController).createPersona.fetch(
-      {
-        params,
-        body: {
-          name: "Léa",
-          role: "Shop manager",
-          demoAccount: "lea@acme.test",
+    persona = (
+      await ctx.alepha.inject(PersonaController).createPersona.fetch(
+        {
+          params,
+          body: {
+            name: "Léa",
+            role: "Shop manager",
+            demoAccount: "lea@acme.test",
+          },
         },
-      },
-      as,
-    );
+        as,
+      )
+    ).data;
     await ctx.alepha.inject(UseCaseController).createUseCase.fetch(
       {
         params,
@@ -188,7 +193,7 @@ describe("Requirements built-in prompts", () => {
     }
   });
 
-  it("fills a use case's scenario and persona, and signs in through persona_signin_url, never a password (#Q4601)", async ({
+  it("fills a use case's scenario and persona, and plays a local build signed in by the picker or the POST fallback, never a ticket or a password (#Q4751)", async ({
     expect,
   }) => {
     const text = await render("test-use-case", { useCase: "#U1" });
@@ -198,13 +203,25 @@ describe("Requirements built-in prompts", () => {
       "C1 (e2e): Given a product, when she creates a code, then it is listed",
     );
     expect(text).toContain("As: #A1 Léa (Shop manager)");
-    expect(text).toContain("`persona_signin_url`");
-    expect(text).toContain("Never type a password and never sign up");
-    expect(text).toContain("persona sign-in is off on that copy");
-    expect(text).not.toContain("create a fresh account");
-    // No ticket ever goes in a prompt.
+    // A local build, never a deployed copy nor a ticket.
+    expect(text).not.toContain("persona_signin_url");
+    expect(text).not.toContain("app_instance_list");
     expect(text).not.toContain("_lore/persona?ticket=");
-    expect(text).toContain("Never play it against production");
+    expect(text).toContain("Start the built server (not a dev server)");
+    expect(text).toContain("never production and never a deployed copy");
+    expect(text).toContain("Never type a password and never sign up");
+    // The picker first, then the POST fallback with the persona's id.
+    expect(text).toContain("persona picker (`AlephaLorePersonaCards`)");
+    expect(text).toContain("to `/_lore/persona`, with `persona` the id above");
+    expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
+    // Both refusals end not_run with a reason.
+    expect(text).toContain(
+      '`not_run`, with the reason "the app does not install @alepha/lore/personas"',
+    );
+    expect(text).toContain("If it answers a conflict");
+    // The run records no copy, and names the build it played.
+    expect(text).toContain("no app and no env");
+    expect(text).toContain("its branch or ref and its commit");
     // A run plays the app in a browser when the host has one (#Q4429).
     expect(text).toContain("Play it in a real browser");
     expect(text).toContain("`command -v playwright-cli`");
@@ -238,7 +255,9 @@ describe("Requirements built-in prompts", () => {
     const explore = await render("explore-as-persona", { persona: "A1" });
     expect(explore).toContain('persona #A1, "Léa"');
     expect(explore).toContain("- #U1 Create a promo code");
-    expect(explore).toContain("Sign in as #A1 Léa with `persona_signin_url`");
+    expect(explore).toContain(`- #A1 Léa: persona id "${persona.id}"`);
+    expect(explore).toContain("export LORE_PERSONA_MODE='public'");
+    expect(explore).not.toContain("persona_signin_url");
 
     const folio = (
       await ctx.alepha.inject(FolioController).create.fetch(
@@ -266,5 +285,90 @@ describe("Requirements built-in prompts", () => {
     const epic = await render("draft-epic-use-cases", { epic: "1" });
     expect(epic).toContain('epic #E1, "Promotions"');
     expect(epic).toContain("`epic_get`, number 1");
+  });
+  describe("the env block of a local build (#Q4751)", () => {
+    /**
+     * The `sh` fence of a rendered prompt, as a shell runs it.
+     */
+    const blockOf = (text: string) => {
+      const match = /```sh\n([\s\S]*?)\n```/.exec(text);
+      if (!match) throw new Error("No env block in the prompt");
+      return match[1]!;
+    };
+
+    /**
+     * What the variables read once a POSIX shell ran the block.
+     */
+    const run = (block: string) =>
+      JSON.parse(
+        execFileSync(
+          "sh",
+          [
+            "-c",
+            `${block}\nnode -e 'process.stdout.write(JSON.stringify(process.env))'`,
+          ],
+          { encoding: "utf8", env: { PATH: process.env.PATH } },
+        ),
+      ) as Record<string, string>;
+
+    it("carries throwaway secrets drawn at each render, 127.0.0.1, public mode, the played personas without avatar, and an empty site gate", async ({
+      expect,
+    }) => {
+      const first = blockOf(await render("test-use-case", { useCase: "1" }));
+      const second = blockOf(await render("test-use-case", { useCase: "1" }));
+      const env = run(first);
+      const again = run(second);
+
+      expect(env.SERVER_HOST).toBe("127.0.0.1");
+      expect(Number(env.SERVER_PORT)).toBeGreaterThanOrEqual(20_000);
+      expect(env.LORE_PERSONA_MODE).toBe("public");
+      expect(env.APP_SECRET!.length).toBeGreaterThanOrEqual(32);
+      expect(env.LORE_PERSONA_KEY!.length).toBeGreaterThanOrEqual(32);
+      expect(again.APP_SECRET).not.toBe(env.APP_SECRET);
+      expect(again.LORE_PERSONA_KEY).not.toBe(env.LORE_PERSONA_KEY);
+      expect(env.SITE_GATE_USERNAME).toBe("");
+      expect(env.SITE_GATE_PASSWORD).toBe("");
+
+      const snapshot = JSON.parse(env.LORE_PERSONAS!);
+      expect(snapshot).toEqual({
+        v: 1,
+        personas: [
+          {
+            id: String(persona.id),
+            number: 1,
+            name: "Léa",
+            title: "Shop manager",
+            email: "lea@acme.test",
+          },
+        ],
+      });
+      // No ticket is ever minted for a local run.
+      expect(first).not.toContain("ticket");
+    });
+
+    it("keeps a persona name with an apostrophe whole through the shell, and posts its id", async ({
+      expect,
+    }) => {
+      const obrien = (
+        await ctx.alepha.inject(PersonaController).createPersona.fetch(
+          {
+            params: { projectId: ctx.projectId },
+            body: { name: "Seán O'Brien", role: 'Buyer\'s "lead"' },
+          },
+          ctx.as(ctx.owner),
+        )
+      ).data;
+      const text = await render("explore-as-persona", {
+        persona: String(obrien.number),
+      });
+      const env = run(blockOf(text));
+      const [entry] = JSON.parse(env.LORE_PERSONAS!).personas;
+      expect(entry.name).toBe("Seán O'Brien");
+      expect(entry.title).toBe('Buyer\'s "lead"');
+      expect(entry.id).toBe(String(obrien.id));
+      expect(text).toContain(
+        `- #A${obrien.number} Seán O'Brien: persona id "${obrien.id}"`,
+      );
+    });
   });
 });

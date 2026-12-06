@@ -128,6 +128,7 @@ export { RequirementMetricService } from "./services/RequirementMetricService.ts
 export { RequirementsPromptController } from "./controllers/RequirementsPromptController.ts";
 export { PersonaRoleService } from "./services/PersonaRoleService.ts";
 export { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
+export { LocalRunEnv } from "./services/LocalRunEnv.ts";
 export { PersonaTicketService } from "./services/PersonaTicketService.ts";
 export { PersonaAvatarController } from "./controllers/PersonaAvatarController.ts";
 export { RequirementsBuckets } from "./services/RequirementsBuckets.ts";

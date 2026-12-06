@@ -162,8 +162,10 @@ export class RunService {
 
   /**
    * The ticket minted for this run, if any: same caller, the copy the run
-   * played (when it names one), one of the use case's actors, newest first
-   * within {@link SIGN_IN_WINDOW_MS}.
+   * played, one of the use case's actors, newest first within
+   * {@link SIGN_IN_WINDOW_MS}. A run naming no copy played a local build
+   * (#Q4751), which signs in with no ticket: linking one the caller minted
+   * on any copy in the window would be a guess.
    */
   protected async signInTicketOf(input: {
     useCase: UseCase;
@@ -171,7 +173,7 @@ export class RunService {
     app?: string;
     env?: string;
   }): Promise<{ id: string; personaId: number } | undefined> {
-    if (!input.byUserId) return undefined;
+    if (!input.byUserId || !input.app || !input.env) return undefined;
     const actors = (
       await this.actors.findMany({
         where: { useCaseId: { eq: input.useCase.id } },
@@ -179,20 +181,16 @@ export class RunService {
       })
     ).map((it) => it.personaId);
     if (actors.length === 0) return undefined;
-    let instanceId: string | undefined;
-    if (input.app && input.env) {
-      const [copy] = await this.copies.findMany({
-        where: {
-          projectId: { eq: input.useCase.projectId },
-          app: { eq: input.app },
-          env: { eq: input.env },
-        },
-        columns: ["id"],
-        limit: 1,
-      });
-      if (!copy) return undefined;
-      instanceId = copy.id;
-    }
+    const [copy] = await this.copies.findMany({
+      where: {
+        projectId: { eq: input.useCase.projectId },
+        app: { eq: input.app },
+        env: { eq: input.env },
+      },
+      columns: ["id"],
+      limit: 1,
+    });
+    if (!copy) return undefined;
     const since = new Date(
       this.dt.nowMillis() - RunService.SIGN_IN_WINDOW_MS,
     ).toISOString();
@@ -202,7 +200,7 @@ export class RunService {
         callerId: { eq: input.byUserId },
         personaId: { inArray: actors },
         createdAt: { gte: since },
-        ...(instanceId ? { instanceId: { eq: instanceId } } : {}),
+        instanceId: { eq: copy.id },
       },
       orderBy: [{ column: "createdAt", direction: "desc" }],
       limit: 1,
