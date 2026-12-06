@@ -223,11 +223,13 @@ jobs:
       # Each of ~580 spec files builds Lore's ~90-table schema, three at a
       # time on four cores beside the server: a setup hook took past the
       # default 10 s, a different one each night. A hang detector here, not
-      # a budget; a spec's own explicit timeout still wins.
+      # a budget; a spec's own explicit timeout still wins. An env var, not
+      # `--hookTimeout`: Lore's projects are `extends: false` and never see
+      # CLI flags (#Q4750), see `lore/scripts/vitest.projects.ts`.
       - name: Test Project on Postgres
         run: yarn alepha test --dialect postgres --shard ${{ matrix.shard }}/6
         env:
-          VITEST_ARGS: --hookTimeout=60000 --testTimeout=60000
+          LORE_TEST_TIMEOUT: 60000
 
   # The Alepha CLI on Windows (#Q3726): the packed tarball installed into a
   # scaffolded project, then init, dev, test, build and run, as a Windows user
