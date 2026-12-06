@@ -4,6 +4,7 @@ import { $hook, $inject, Alepha } from "alepha";
 // none. The hook simply never fires there.
 import type {} from "alepha/api/jobs";
 
+import { sigilErrorContext } from "../shared/sigilErrorContext.ts";
 import { sigilScrubUrl } from "../shared/sigilScrubUrl.ts";
 import { SigilSinkProvider } from "./SigilSinkProvider.ts";
 
@@ -104,6 +105,10 @@ export class SigilServerErrors {
         route ? this.alepha.context.get<string>("context") : undefined,
       );
       const error = this.errorOf(entry.data);
+      // What it was logged with, beside the message rather than in it
+      // (#Q4748): `Agent job work-quest failed` stays one group, and its
+      // newest report still names the job and its project.
+      const context = this.contextOf(entry.data);
       if (!error) {
         const message = String(entry.message ?? "").slice(0, 2000);
         await this.ingest({
@@ -117,6 +122,7 @@ export class SigilServerErrors {
           sourceUrl: sigilScrubUrl(sourceUrl),
           origin: "server" as const,
           ...requestId,
+          ...context,
         });
         return;
       }
@@ -126,6 +132,7 @@ export class SigilServerErrors {
       await this.ingest({
         ...this.toError(error, sourceUrl, String(entry.message ?? "")),
         ...requestId,
+        ...context,
       });
     },
   });
@@ -172,6 +179,17 @@ export class SigilServerErrors {
   }
 
   /**
+   * `{ context }` when the log's data holds identifiers to report
+   * (`sigilErrorContext`), and nothing otherwise. Never part of the
+   * fingerprint: the name and the stack (or the message standing in for
+   * it) are.
+   */
+  protected contextOf(data: unknown): { context?: Record<string, string> } {
+    const context = sigilErrorContext(data);
+    return context ? { context } : {};
+  }
+
+  /**
    * `{ requestId }` when there is one to report, capped as the envelope
    * requires, and nothing otherwise.
    */
@@ -186,7 +204,10 @@ export class SigilServerErrors {
    * while it runs (a flush that fails, say) is not reported back into it.
    */
   protected ingest(
-    error: ReturnType<SigilServerErrors["toError"]> & { requestId?: string },
+    error: ReturnType<SigilServerErrors["toError"]> & {
+      requestId?: string;
+      context?: Record<string, string>;
+    },
   ) {
     return this.alepha.context.nest(async () => {
       this.alepha.context.set(SigilServerErrors.INGESTING, true);

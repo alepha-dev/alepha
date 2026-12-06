@@ -194,6 +194,11 @@ const ProjectErrorPage = (props: ProjectErrorPageProps) => {
               router.path("projectMonitor", {
                 params: { projectSlug, monitorId },
               }),
+            // The job's own project, which may not be this one (#Q4748).
+            job: (jobProjectSlug, jobId) =>
+              router.path("projectJob", {
+                params: { projectSlug: jobProjectSlug, jobId },
+              }),
           }}
         />
       </aside>

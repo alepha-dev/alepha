@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e84f5a9d-4419-4a62-9a10-a3764d30a843",
+  "prevIds": ["c86b55e3-e4bd-4cd7-907b-93fd66bbd463"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "project_errors", "context"],
+      "writes": [
+        "s|col|public.project_errors.context",
+        "n|col|public.project_errors.context",
+        "e|col|public.project_errors.context"
+      ],
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_errors",
+        "name": "context",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

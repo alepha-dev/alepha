@@ -208,7 +208,9 @@ export class SigilProxyController {
       const body = request.body.errors
         ? {
             ...request.body,
-            errors: request.body.errors.map((error) => ({
+            // And a context is a server's (#Q4748): a browser naming a job
+            // or a project would only be claiming one.
+            errors: request.body.errors.map(({ context: _, ...error }) => ({
               ...error,
               origin: "client" as const,
             })),

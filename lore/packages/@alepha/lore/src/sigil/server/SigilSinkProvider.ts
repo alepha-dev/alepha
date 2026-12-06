@@ -39,6 +39,7 @@ interface AggregatedError {
   action?: string;
   route?: string;
   requestId?: string;
+  context?: Record<string, string>;
 }
 
 /**
@@ -504,6 +505,8 @@ export class SigilSinkProvider {
       // the other side's report of the same request, and the other side keeps
       // its newest too (#Q4404).
       if (error.requestId) existing.requestId = error.requestId;
+      // The newest context too (#Q4748): it names the run that failed last.
+      if (error.context) existing.context = error.context;
       return;
     }
     batch.errors.set(key, {
@@ -516,6 +519,7 @@ export class SigilSinkProvider {
       action: error.action,
       route: error.route,
       requestId: error.requestId,
+      context: error.context,
     });
   }
 

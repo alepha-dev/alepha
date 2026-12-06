@@ -237,6 +237,10 @@ describe("SigilServerErrors — error-level logs", () => {
     public plain(message = "something is off") {
       this.log.error(message);
     }
+
+    public withData(message: string, data: Record<string, unknown>) {
+      this.log.error(message, data);
+    }
   }
 
   const setup = async () => {
@@ -295,6 +299,49 @@ describe("SigilServerErrors — error-level logs", () => {
     );
     expect(fingerprints[0]).toBe(fingerprints[2]);
     expect(fingerprints[0]).not.toBe(fingerprints[1]);
+  });
+
+  it("carries a failed agent job's ids beside its message, while two runs keep one fingerprint (#Q4748)", async () => {
+    const { errors, worker } = await setup();
+
+    const run = (jobId: string) => ({
+      projectId: 74,
+      jobId,
+      prompt: "work-quest",
+      status: "failed",
+      reason: "Bay lost the run: exit 1",
+    });
+    worker.withData("Agent job work-quest failed", run("job-a"));
+    worker.withData("Agent job work-quest failed", run("job-b"));
+
+    await expect.poll(() => errors().length).toBe(2);
+    const [first, second] = errors();
+    expect(
+      sigilFingerprintSource(String(first.name), String(first.stack)),
+    ).toBe(sigilFingerprintSource(String(second.name), String(second.stack)));
+    expect(first.message).toBe("Agent job work-quest failed");
+    // Identifiers only: the reason is free text, and stays in the log.
+    expect(first.context).toEqual({
+      projectId: "74",
+      jobId: "job-a",
+      prompt: "work-quest",
+      status: "failed",
+    });
+    expect(second.context.jobId).toBe("job-b");
+  });
+
+  it("keeps a logged Error's context too, and sends none when the data holds no identifier", async () => {
+    const { errors, worker } = await setup();
+
+    worker.withData("sync failed", {
+      error: new Error("down"),
+      step: "links",
+    });
+    worker.withData("nothing to name", { reason: "ECONNRESET", ip: "1.2.3.4" });
+
+    await expect.poll(() => errors().length).toBe(2);
+    expect(errors()[0].context).toEqual({ step: "links" });
+    expect(errors()[1].context).toBeUndefined();
   });
 
   it("ignores warnings", async () => {

@@ -1,5 +1,9 @@
 import { type Infer, z } from "alepha";
 
+import {
+  SIGIL_CONTEXT_MAX_KEY,
+  SIGIL_CONTEXT_MAX_VALUE,
+} from "../sigilErrorContext.ts";
 import { sigilNetworkSchema } from "../sigilNetwork.ts";
 import { sigilReportedConfig } from "./sigilReportedConfig.ts";
 
@@ -151,6 +155,20 @@ export const sigilEnvelope = z.object({
          * server error that caused it.
          */
         requestId: z.string().max(128).optional(),
+        /**
+         * What a server error was logged with, scrubbed to identifiers by
+         * `sigilErrorContext` (#Q4748): the job id and project id of
+         * an `Agent job work-quest failed`, say. Beside the message, never in
+         * it, so two runs of one failure stay one group while the newest
+         * still says which run it was. Server reports only: the proxy drops
+         * it from a browser's.
+         */
+        context: z
+          .record(
+            z.string().max(SIGIL_CONTEXT_MAX_KEY),
+            z.string().max(SIGIL_CONTEXT_MAX_VALUE),
+          )
+          .optional(),
       }),
     )
     .max(20)

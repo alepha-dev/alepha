@@ -1,10 +1,12 @@
 import {
   CommentService,
+  HostJobs,
+  HostService,
   ResourceRegistry,
   $ownsProject,
   ProjectSecurityService,
 } from "@lore/core/api";
-import type { Project } from "@lore/core/schemas";
+import { type Project, projects } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -92,6 +94,9 @@ export class ProjectErrorController {
   protected kinds = $inject(ProjectErrorKinds);
   protected datasets = $inject(DeployAnalytics);
   protected window = $inject(ErrorSeriesWindow);
+  protected hostJobs = $inject(HostJobs);
+  protected hostService = $inject(HostService);
+  protected projectRows = $repository(projects);
 
   /**
    * The window of one error's trend: what the `sigil_errors` dataset keeps
@@ -243,16 +248,25 @@ export class ProjectErrorController {
       }
       const kind = this.kinds.of(row);
       const monitorId = this.kinds.monitorId(row);
-      const [apps, linkedError, quest, rules, neighbours, trusters, useCase] =
-        await Promise.all([
-          kind === "sigil" ? this.appsOf(row) : [],
-          this.linkedErrorOf(row, agent),
-          this.questOf(row, user),
-          this.ruleService.listForProject(row.projectId),
-          this.neighboursOf(row, agent),
-          this.trusters([row]),
-          this.useCaseOf(row, user),
-        ]);
+      const [
+        apps,
+        linkedError,
+        quest,
+        rules,
+        neighbours,
+        trusters,
+        useCase,
+        job,
+      ] = await Promise.all([
+        kind === "sigil" ? this.appsOf(row) : [],
+        this.linkedErrorOf(row, agent),
+        this.questOf(row, user),
+        this.ruleService.listForProject(row.projectId),
+        this.neighboursOf(row, agent),
+        this.trusters([row]),
+        this.useCaseOf(row, user),
+        this.jobOf(row, user),
+      ]);
       return {
         error: {
           ...this.toResource(row, trusters),
@@ -261,6 +275,7 @@ export class ProjectErrorController {
         kind,
         apps,
         ...(quest ? { quest } : {}),
+        ...(job ? { job } : {}),
         ...(kind === "run"
           ? {
               run: {
@@ -981,6 +996,48 @@ export class ProjectErrorController {
   }
 
   /**
+   * The agent job the error's newest report named (#Q4748), for a reader
+   * who may open it: `host:read` in the job's own project, the gate of the
+   * job's page and of a host's job list (#Q4524), which may not be the
+   * error's project. The context is what the app claimed, so the job must
+   * exist here and, when the context names a project too, belong to it.
+   */
+  protected async jobOf(
+    row: ProjectError,
+    user: UserAccountToken,
+  ): Promise<ProjectErrorDetail["job"]> {
+    const jobId = row.context?.jobId;
+    if (!jobId || !ProjectErrorController.UUID.test(jobId)) return undefined;
+    const job = await this.hostJobs.get(jobId);
+    if (!job) return undefined;
+    const claimed = row.context?.projectId;
+    if (claimed !== undefined && claimed !== String(job.projectId)) {
+      return undefined;
+    }
+    const project = await this.projectRows.findOne({
+      where: { id: { eq: job.projectId } },
+    });
+    if (!project) return undefined;
+    const can = await this.hostService.hostPermissionsIn(job.projectId, user);
+    if (!can.includes("host:read")) return undefined;
+    return {
+      id: job.id,
+      status: job.status,
+      ...(job.prompt ? { prompt: job.prompt } : {}),
+      ...(job.reason ? { reason: job.reason } : {}),
+      ...(job.endedAt ? { endedAt: job.endedAt } : {}),
+      project: {
+        id: project.id,
+        title: project.title,
+        slug: project.slug || `project-${project.id}`,
+      },
+    };
+  }
+
+  protected static readonly UUID =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  /**
    * The use case a run error verified, through the `usecase` kind of the
    * resources registry, for the page's link to it. Absent for any other
    * error, where no module registers the kind, and for a caller who may not
@@ -1190,6 +1247,9 @@ export class ProjectErrorController {
       ...(b.action ? { action: b.action } : {}),
       ...(b.route ? { route: b.route } : {}),
       ...(b.requestId ? { requestId: b.requestId } : {}),
+      ...(b.context && Object.keys(b.context).length > 0
+        ? { context: b.context }
+        : {}),
       ...(b.useCaseRunId != null ? { useCaseRunId: b.useCaseRunId } : {}),
       ...(b.criterionKey ? { criterionKey: b.criterionKey } : {}),
     };
