@@ -80,7 +80,7 @@ class QualityController {
 class CoverageReporter {
   env = $env(
     z.object({
-      LORE_URL: z.text({ default: "https://lore.alepha.app" }),
+      LORE_URL: z.text({ default: "https://lore.example.com" }),
       LORE_API_KEY: z.text({ default: "" }),
     }),
   );

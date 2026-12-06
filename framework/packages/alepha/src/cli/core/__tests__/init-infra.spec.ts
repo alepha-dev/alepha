@@ -10,8 +10,9 @@ import { describe, it } from "vitest";
 
 import { InitCommand } from "../commands/init.ts";
 
-const setup = async (config?: string) => {
-  const alepha = Alepha.create()
+const setup = async (config?: string, env: Record<string, string> = {}) => {
+  // `LORE_URL` blanked: a developer who uses Lore has it exported.
+  const alepha = Alepha.create({ env: { LORE_URL: "", ...env } })
     .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
     .with({ provide: ShellProvider, use: MemoryShellProvider });
   const fs = alepha.inject(MemoryFileSystemProvider);
@@ -143,21 +144,24 @@ describe("init --infra", () => {
   });
 
   describe("--infra lore (#Q3142)", () => {
-    it("writes lore({ project }) from the directory name, @alepha/lore and the sigil", async ({
+    const url = "https://lore.example.com";
+
+    it("writes lore({ project, url }), @alepha/lore, the sigil and the link", async ({
       expect,
     }) => {
       const { cli, command, fs, shell } = await setup();
-      await cli.run(command.init, { root: "/project", argv: "--infra lore" });
+      await cli.run(command.init, {
+        root: "/project",
+        argv: `--infra lore --lore-url ${url}/`,
+      });
 
       const config = fs.getFileContent("/project/alepha.config.ts")!;
       expect(config).toContain('import { lore } from "@alepha/lore/cli";');
       expect(config).toContain('import { infra } from "alepha/cli/infra";');
-      expect(config).toContain('production: lore({ project: "project" }),');
-      // The Lore block names the project and nothing else: no host to deploy
-      // to, which Lore resolves from the copy (#E147).
+      // The project and the instance, nothing else: no host to deploy to,
+      // which Lore resolves from the copy (#E147).
       const block = config.match(/lore\(\{[^}]*\}\)/)?.[0];
-      expect(block).toBe('lore({ project: "project" })');
-      expect(config).not.toContain("url:");
+      expect(block).toBe(`lore({ project: "project", url: "${url}" })`);
 
       const pkg = JSON.parse(fs.getFileContent("/project/package.json")!);
       expect(pkg.dependencies["@alepha/lore"]).toMatch(/^\^/);
@@ -174,6 +178,11 @@ describe("init --infra", () => {
       );
       expect(browser).toContain("alepha.with(AlephaSigil);");
 
+      // The instance goes into the link first, so the project's `lore` CLI
+      // knows where to look the project up (#Q4777).
+      expect(
+        JSON.parse(fs.getFileContent("/project/.alepha/lore.json")!),
+      ).toEqual({ url });
       expect(
         shell.calls.some((call) =>
           call.command.endsWith("lore project link project"),
@@ -181,21 +190,35 @@ describe("init --infra", () => {
       ).toBe(true);
     });
 
-    it("takes --lore-project, and --lore-url only for a self-hosted instance, which it does not link", async ({
+    it("takes --lore-project, and LORE_URL when no flag names the instance", async ({
       expect,
     }) => {
-      const { cli, command, fs, shell } = await setup();
+      const { cli, command, fs } = await setup(undefined, { LORE_URL: url });
       await cli.run(command.init, {
         root: "/project",
-        argv: "--infra lore --lore-project acme --lore-url https://lore.example.com",
+        argv: "--infra lore --lore-project acme",
       });
 
       expect(fs.getFileContent("/project/alepha.config.ts")).toContain(
-        'production: lore({ project: "acme", url: "https://lore.example.com" }),',
+        `production: lore({ project: "acme", url: "${url}" }),`,
       );
-      expect(
-        shell.calls.some((call) => call.command.includes("project link")),
-      ).toBe(false);
+    });
+
+    /**
+     * No default instance (#Q4779): with no flag, no `LORE_URL` and no
+     * terminal to ask in, the run is refused before anything is written.
+     */
+    it("refuses with no instance, naming the flag, before writing anything", async ({
+      expect,
+    }) => {
+      const { cli, command, fs, shell } = await setup();
+      const writes = fs.writeFileCalls.length;
+
+      await expect(
+        cli.run(command.init, { root: "/project", argv: "--infra lore" }),
+      ).rejects.toThrow(/--lore-url/);
+      expect(fs.writeFileCalls).toHaveLength(writes);
+      expect(shell.calls).toHaveLength(0);
     });
 
     it("keeps Cloudflare's config, dependencies and entry free of Lore", async ({
@@ -223,9 +246,12 @@ describe("init --infra", () => {
       const { cli, command, fs, shell } = await setup(canonical);
       const writes = fs.writeFileCalls.length;
       await expect(
-        cli.run(command.init, { root: "/project", argv: "--infra lore" }),
+        cli.run(command.init, {
+          root: "/project",
+          argv: `--infra lore --lore-url ${url}`,
+        }),
       ).rejects.toThrow(
-        /already exists[\s\S]*@alepha\/lore\/cli[\s\S]*lore\(\{ project: "project" \}\)[\s\S]*AlephaSigil[\s\S]*--force/,
+        /already exists[\s\S]*@alepha\/lore\/cli[\s\S]*lore\(\{ project: "project", url: "https:\/\/lore\.example\.com" \}\)[\s\S]*AlephaSigil[\s\S]*SIGIL_SINK[\s\S]*--force/,
       );
       expect(fs.writeFileCalls).toHaveLength(writes);
       expect(shell.calls).toHaveLength(0);
