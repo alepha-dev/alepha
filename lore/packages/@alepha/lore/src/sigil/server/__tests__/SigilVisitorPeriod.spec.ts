@@ -157,12 +157,13 @@ describe("the visitor hash per period", () => {
 });
 
 describe("the visitor's network", () => {
-  const stampWith = async (geo: unknown) => {
+  const stampWith = async (geo: unknown, user?: { id: string }) => {
     const { ctrl, sink } = await boot();
     await ctrl.ingest.options.handler({
       body: { views: [{ path: "/" }] },
       ip: "1.2.3.4",
       geo,
+      user,
       headers: { host: "app.example.com", "user-agent": "UA" },
     } as any);
     return sink.ingested[0].stamp;
@@ -173,6 +174,21 @@ describe("the visitor's network", () => {
       network: { number: 13335, name: "  Cloudflare, Inc.\u0007 " },
     });
     expect(stamp.network).toEqual({ number: 13335, name: "Cloudflare, Inc." });
+  });
+
+  it("makes a view from a listed hosting network a bot, whatever its user-agent", async () => {
+    // "UA" declares nothing: only the network classifies it.
+    const cloud = await stampWith({ network: { number: 132203 } });
+    expect(cloud.traffic).toBe("bot");
+    const warp = await stampWith({ network: { number: 13335 } });
+    expect(warp.traffic).toBe("human");
+    expect((await stampWith({})).traffic).toBe("human");
+    // Signed in, the same network is a person with an account.
+    const member = await stampWith(
+      { network: { number: 132203 } },
+      { id: "u" },
+    );
+    expect(member.traffic).toBe("human");
   });
 
   it("is omitted elsewhere, and when the value is not a network", async () => {

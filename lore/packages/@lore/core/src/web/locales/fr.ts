@@ -2971,7 +2971,7 @@ export default {
   "insights.traffic.humans": "Humains",
   "insights.traffic.bots": "Robots",
   "insights.traffic.note":
-    "Les robots qui s’annoncent sont comptés comme tels. Celui qui pilote un vrai navigateur et envoie un user-agent ordinaire ne l’est pas : seul le taux d’engagement le trahit.",
+    "Les robots qui s’annoncent, et les visites anonymes venues de réseaux d’hébergement et de cloud connus, sont comptés comme tels. Celui qui pilote un vrai navigateur depuis ailleurs ne l’est pas : seul le taux d’engagement le trahit.",
   "insights.uniqueVisitors": "Visiteurs",
   "insights.uniqueVisitors.peopleOnly":
     "Personnes seulement : les robots déclarés n'ont pas de visites. Les pages vues comptent tout le monde.",

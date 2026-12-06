@@ -12,7 +12,8 @@ import { type Infer, z } from "alepha";
  * `all` is what an omitted parameter means, so every caller predating the
  * filter keeps the answer it always got.
  *
- * **`humans` means "did not declare itself a crawler", not "verified human".**
+ * **`humans` means "did not declare itself a crawler and came from no listed
+ * hosting network", not "verified human".**
  * A scraper driving a real browser sends an ordinary user-agent and lands in
  * this bucket; what gives it away is that it never scrolls, which is what the
  * `engaged` measure records. See `sigilTrafficKind` in `@alepha/lore`.

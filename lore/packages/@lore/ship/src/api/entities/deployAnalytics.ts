@@ -123,11 +123,12 @@ export class DeployAnalytics {
       device: z.string().default("desktop"),
       /**
        * `bot` | `human`, classified by the app's own proxy from the
-       * user-agent it already holds. See `sigilTrafficKind` for what that
-       * claim is worth: it catches a crawler that announces itself, and the
-       * largest automated population on this project's own docs app announces
-       * nothing at all. `human` therefore means "did not declare itself a
-       * bot", and `engaged` remains the honest discriminator for the rest.
+       * user-agent it already holds and the visitor's network. See
+       * `sigilTrafficKind` for what that claim is worth: it catches a crawler
+       * that announces itself or browses from a listed hosting network, and
+       * nothing else. `human` therefore means "neither", and `engaged`
+       * remains the honest discriminator for the rest. Rows stored before the
+       * network rule keep the class they were written with.
        *
        * **The name used to be load-bearing, and is not any more.** While
        * slots derived from alphabetically sorted names, a new dimension only

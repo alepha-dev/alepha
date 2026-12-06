@@ -106,7 +106,8 @@ export class UniqueVisitorsMetric implements DashboardMetricResolver {
     const days = this.daysBack(until, length);
     const previousDays = this.daysBack(this.shift(days[0]!, -1), length);
     // Humans only: a crawler is not an audience. `humans` means "did not
-    // declare itself a bot", the same population as the Insights page's
+    // declare itself a bot and came from no listed hosting network", the same
+    // population as the Insights page's
     // default (`trafficFilterSchema`).
     // Distinct sessions per day from the page view log: each day exact. The
     // window and the one before reach 60 days back at most, inside the

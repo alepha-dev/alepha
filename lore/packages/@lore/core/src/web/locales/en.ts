@@ -2966,7 +2966,7 @@ export default {
   "insights.traffic.humans": "Humans",
   "insights.traffic.bots": "Bots",
   "insights.traffic.note":
-    "Crawlers that identify themselves are counted as bots. One driving a real browser and sending an ordinary user-agent is not, and only the engagement rate gives it away.",
+    "Crawlers that identify themselves, and anonymous visits from known cloud and hosting networks, are counted as bots. One driving a real browser from elsewhere is not, and only the engagement rate gives it away.",
   "insights.uniqueVisitors": "Visitors",
   "insights.uniqueVisitors.peopleOnly":
     "People only: declared bots have no visits. Views count everybody.",

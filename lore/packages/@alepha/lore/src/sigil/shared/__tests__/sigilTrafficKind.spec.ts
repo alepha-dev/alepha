@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { sigilTrafficKind } from "../sigilTrafficKind.ts";
+import {
+  SIGIL_HOSTING_NETWORKS,
+  sigilTrafficKind,
+} from "../sigilTrafficKind.ts";
 
 describe("sigilTrafficKind", () => {
   it("catches the crawlers that announce themselves", () => {
@@ -57,6 +60,45 @@ describe("sigilTrafficKind", () => {
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       ),
     ).toBe("human");
+  });
+
+  it("counts an ordinary browser from a listed hosting network as a bot", () => {
+    // The undeclared scraper above, seen from where it runs: about half the
+    // "human" visitors of the docs app in one week came from these networks,
+    // each with one view.
+    const chrome =
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    for (const number of [132203, 55990, 45090, 16509]) {
+      expect(sigilTrafficKind(chrome, { number }), `AS${number}`).toBe("bot");
+    }
+    // Whatever the user-agent, or with none at all.
+    expect(sigilTrafficKind(undefined, { number: 132203 })).toBe("bot");
+  });
+
+  it("leaves Cloudflare and an unlisted network human", () => {
+    // WARP and corporate VPNs exit through Cloudflare: a reader, not a bot.
+    const chrome =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36";
+    expect(
+      sigilTrafficKind(chrome, { number: 13335, name: "Cloudflare, Inc." }),
+    ).toBe("human");
+    expect(sigilTrafficKind(chrome, { number: 3215, name: "Orange" })).toBe(
+      "human",
+    );
+    expect(sigilTrafficKind(chrome, undefined)).toBe("human");
+  });
+
+  it("keeps a signed-in visitor human on a hosting network", () => {
+    // A developer on a cloud workstation is a reader with an account.
+    const chrome =
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    expect(sigilTrafficKind(chrome, { number: 16509 }, true)).toBe("human");
+    // A declared bot stays one either way.
+    expect(sigilTrafficKind("GPTBot/1.0", { number: 16509 }, true)).toBe("bot");
+  });
+
+  it("never lists a network people browse through", () => {
+    expect(SIGIL_HOSTING_NETWORKS.has(13335)).toBe(false);
   });
 
   it("treats a missing user-agent as human", () => {

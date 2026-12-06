@@ -87,7 +87,7 @@ export const insightsReadParamsSchema = projectParamsSchema.extend({
   traffic: z
     .enum(["all", "humans", "bots"])
     .describe(
-      "Which population the analytics segment counts. Defaults to `all`, where views count everybody and visitors, visits and the visit rates are people's (`peopleOnly`). `humans` excludes crawlers that identify themselves in their user-agent; one driving a real browser is counted as human whatever it does. `bots` answers views only: a declared bot has no visit. Does not touch the `errors` segment: a crawler's crash is still the app's crash.",
+      "Which population the analytics segment counts. Defaults to `all`, where views count everybody and visitors, visits and the visit rates are people's (`peopleOnly`). `humans` excludes crawlers that identify themselves in their user-agent and anonymous visits from a listed cloud or hosting network; one driving a real browser from elsewhere is counted as human whatever it does. `bots` answers views only: a bot has no visit. Does not touch the `errors` segment: a crawler's crash is still the app's crash.",
     )
     .optional(),
 });
