@@ -1,6 +1,11 @@
 import { $env, $inject, Alepha, createPrimitive, z } from "alepha";
 import { BuildClientTask } from "alepha/cli";
-import { $page, reactBootOptions } from "alepha/react/router";
+import {
+  $page,
+  ReactServerProvider,
+  ReactServerTemplateProvider,
+  reactBootOptions,
+} from "alepha/react/router";
 import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 
@@ -226,6 +231,58 @@ describe("$serviceWorker", () => {
       const alepha = Alepha.create().with(AlephaReactOffline).with(DevApp);
 
       expect(alepha.store.get(reactBootOptions).offline).toBe(true);
+    });
+  });
+
+  describe("the private script", () => {
+    const privateOf = (html: string) =>
+      /<script id="__ssr_private"[^>]*>(.*?)<\/script>/s.exec(html)?.[1];
+
+    it("is written for a visitor nobody signed in, on a page rendered for a request", async ({
+      expect,
+    }) => {
+      const { alepha, get } = await start(BuiltApp);
+
+      const html = await (await get("/")).text();
+      const data = JSON.parse(privateOf(html) ?? "null");
+
+      expect(data).toBeTypeOf("object");
+      expect(data).not.toHaveProperty("alepha.security.user");
+      await alepha.stop();
+    });
+
+    it("is written even with no personal state at all ({})", async ({
+      expect,
+    }) => {
+      const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
+        .with(AlephaReactOffline)
+        .with(BuiltApp);
+      const template = alepha.inject(ReactServerTemplateProvider);
+
+      const script = await alepha.context.run(async () => {
+        alepha.store.set("alepha.react.router.privateAlways", true);
+        return template.renderPrivateScript();
+      });
+
+      expect(script).toBe(
+        '<script id="__ssr_private" type="application/json">{}</script>',
+      );
+      expect(template.renderPrivateScript()).toBe("");
+    });
+
+    it("is not written by a prerender, which renders for nobody", async ({
+      expect,
+    }) => {
+      const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
+        .with(AlephaReactOffline)
+        .with(BuiltApp);
+      await alepha.events.emit("configure", alepha);
+
+      const { html } = await alepha
+        .inject(ReactServerProvider)
+        .render("home", { html: true });
+
+      expect(privateOf(html)).toBeUndefined();
     });
   });
 
