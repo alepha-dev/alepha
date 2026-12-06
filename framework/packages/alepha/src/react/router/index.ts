@@ -61,6 +61,13 @@ declare module "alepha" {
      */
     "alepha.react.router.nonce"?: string;
     /**
+     * Whether the page being rendered for a request writes its
+     * `#__ssr_private` element even with no personal state (`{}`), so the
+     * browser can tell "signed out" from "a page with no private state" (a
+     * prerendered one). Set by `alepha/react/offline` for each request.
+     */
+    "alepha.react.router.privateAlways"?: boolean;
+    /**
      * Whether the page being rendered on the server streams its deferred
      * values (`DeferredScript`), or settles them first and ships them in the
      * payload (`stream: false`, a prerender, a client-rendered page).

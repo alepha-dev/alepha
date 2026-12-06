@@ -19,6 +19,7 @@ import { createElement } from "react";
 import { reactBootOptions } from "../atoms/reactBootOptions.ts";
 import BootMarker from "../components/BootMarker.tsx";
 import OfflineScreen from "../components/OfflineScreen.tsx";
+import { isChunkUnreachable } from "../errors/chunkUnreachable.ts";
 import { ReactBootHealth } from "../services/ReactBootHealth.ts";
 import { ReactDeferred } from "../services/ReactDeferred.ts";
 import type { RouterPushOptions } from "../services/ReactRouter.ts";
@@ -626,6 +627,26 @@ export class ReactBrowserProvider {
       }
     }
 
+    // A page whose code is out of reach with no network: its offline screen,
+    // for this URL, rather than an error page. The bounded boot has its own.
+    if (
+      !this.booting &&
+      this.state?.layers.some((layer) => isChunkUnreachable(layer.error))
+    ) {
+      this.log.warn(
+        "The page's code could not be loaded offline, showing the offline screen",
+      );
+      this.showOffline("network", {
+        url,
+        retry: () => this.retryRender(url),
+      });
+      // The views took the error layer from the transition that just ended:
+      // announce the screen that replaced it.
+      await this.alepha.events.emit("react:transition:end", {
+        state: this.state,
+      });
+    }
+
     const ms = this.dateTimeProvider.now().diff(start);
     this.log.info(`Transition OK [${ms}ms]`, this.transitioning);
 
@@ -829,6 +850,12 @@ export class ReactBrowserProvider {
    * so the first screen scrolls from `react:transition:end`.
    */
   protected viewsMounted = false;
+
+  /**
+   * Set while the bounded boot runs its first transition, which decides on
+   * its own whether it ends on the offline screen.
+   */
+  protected booting = false;
 
   protected readonly onFirstTransitionEnd = $hook({
     on: "react:transition:end",
@@ -1139,6 +1166,7 @@ export class ReactBrowserProvider {
     // Boot tasks (a session restore) run inside the race, so an API that
     // never answers them is bounded like a loader. One that fails for lack of
     // a response ends on the offline screen; any other failure propagates.
+    this.booting = true;
     const rendering = (async () => {
       try {
         await this.bootHealth.runBootTasks();
@@ -1154,13 +1182,18 @@ export class ReactBrowserProvider {
       await this.render({ previous, transitionId: myTransitionId });
       return "rendered" as const;
     })();
-    const outcome = await Promise.race([
-      rendering,
-      this.dateTimeProvider
-        .wait(this.bootOptions.deadline, { signal: controller.signal })
-        .then(() => "deadline" as const),
-    ]);
-    controller.abort();
+    let outcome: "rendered" | "unreachable" | "deadline";
+    try {
+      outcome = await Promise.race([
+        rendering,
+        this.dateTimeProvider
+          .wait(this.bootOptions.deadline, { signal: controller.signal })
+          .then(() => "deadline" as const),
+      ]);
+    } finally {
+      controller.abort();
+      this.booting = false;
+    }
 
     if (outcome === "deadline" && myTransitionId === this.transitionId) {
       this.log.warn(
@@ -1186,13 +1219,19 @@ export class ReactBrowserProvider {
   }
 
   /**
-   * Commit the offline screen as the router state, for the current URL.
+   * Commit the offline screen as the router state, for a URL (the current
+   * one by default).
    *
    * A layer of its own, named `offline`, so nothing mistakes it for a page or
-   * an error. Retry re-runs the bounded transition for the same URL.
+   * an error. Retry re-runs the bounded transition for the same URL, unless
+   * the caller gives its own.
    */
-  protected showOffline(reason: "network" | "deadline") {
-    const url = new URL(`http://localhost${this.url}`);
+  protected showOffline(
+    reason: "network" | "deadline",
+    options: { url?: string; retry?: () => Promise<void> } = {},
+  ) {
+    const url = new URL(`http://localhost${options.url ?? this.url}`);
+    const retry = options.retry ?? (() => this.retryBoot());
     const screen = this.bootHealth.offlineScreen ?? OfflineScreen;
     const state = {
       url,
@@ -1209,12 +1248,20 @@ export class ReactBrowserProvider {
           path: "/",
           element: createElement(screen, {
             reason,
-            retry: () => this.retryBoot(),
+            retry,
           }),
         },
       ],
     } as unknown as ReactRouterState;
     this.alepha.store.set("alepha.react.router.state", state);
+  }
+
+  /**
+   * Retry a page whose code was out of reach: the same URL again, from no
+   * previous layer (the offline screen once more if still out of reach).
+   */
+  protected async retryRender(url: string) {
+    await this.render({ url, previous: [] });
   }
 
   /**

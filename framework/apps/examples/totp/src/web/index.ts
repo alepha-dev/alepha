@@ -4,6 +4,7 @@ import { AuthRouter } from "@alepha/ui/auth";
 import { $module } from "alepha";
 import { AlephaReactAuth } from "alepha/react/auth";
 import { AlephaReactI18n } from "alepha/react/i18n";
+import { AlephaReactOffline } from "alepha/react/offline";
 import { AlephaReactUi } from "alepha/react/ui";
 
 import { AppRouter } from "./AppRouter.tsx";
@@ -40,6 +41,11 @@ import { AppRouter } from "./AppRouter.tsx";
  */
 export const TotpWeb = $module({
   name: "totp.web",
-  imports: [AlephaReactAuth, AlephaReactI18n, AlephaReactUi],
+  imports: [
+    AlephaReactAuth,
+    AlephaReactI18n,
+    AlephaReactOffline,
+    AlephaReactUi,
+  ],
   services: [AppRouter, AuthRouter, AccountDialog, AdminRouter],
 });

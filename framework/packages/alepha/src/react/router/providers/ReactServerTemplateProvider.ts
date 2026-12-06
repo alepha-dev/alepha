@@ -482,7 +482,8 @@ export class ReactServerTemplateProvider {
 
   /**
    * The `<script id="__ssr_private">` element for the current request, or
-   * an empty string when the request has no personal state.
+   * an empty string when the request has no personal state (unless
+   * `alepha.react.router.privateAlways` asks for it anyway).
    *
    * Public because a page cache hit appends it to bytes it did not render.
    */
@@ -493,7 +494,11 @@ export class ReactServerTemplateProvider {
     // `script[nonce]`) to allow the head scripts of a later navigation. It is
     // never shared bytes, so the nonce stays out of the page cache.
     const nonce = this.nonce();
-    if (Object.keys(data).length === 0 && !nonce) {
+    if (
+      Object.keys(data).length === 0 &&
+      !nonce &&
+      !this.alepha.store.getUntracked("alepha.react.router.privateAlways")
+    ) {
       return "";
     }
     const attribute = nonce ? ` nonce="${nonce}"` : "";

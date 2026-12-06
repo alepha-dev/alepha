@@ -27,11 +27,13 @@ import {
 } from "react";
 
 import { loginRoutesAtom } from "../atoms/loginRoutesAtom.ts";
+import { reactBootOptions } from "../atoms/reactBootOptions.ts";
 import DeferredScript from "../components/DeferredScript.tsx";
 import ErrorViewer from "../components/ErrorViewer.tsx";
 import NestedView from "../components/NestedView.tsx";
 import NotFoundPage from "../components/NotFound.tsx";
 import { RouterLayerContext } from "../contexts/RouterLayerContext.ts";
+import { chunkUnreachableError } from "../errors/chunkUnreachable.ts";
 import { Redirection } from "../errors/Redirection.ts";
 import {
   $page,
@@ -935,6 +937,15 @@ export class ReactPageProvider {
         return createElement(component.default, props);
       } catch (error) {
         if (this.alepha.isBrowser() && this.isChunkLoadError(error)) {
+          if (
+            this.alepha.store.get(reactBootOptions).offline &&
+            (await this.isOffline())
+          ) {
+            // No network: no deploy replaced the chunk, and a reload would
+            // only trade the app for the browser's own offline page. The
+            // router shows its offline screen for this page instead.
+            throw chunkUnreachableError(error);
+          }
           if (this.reloadAfterChunkError(targetUrl)) {
             // The browser is leaving for a fresh document. Settling here would
             // commit this navigation (an empty layer) or let the next lazy
@@ -967,6 +978,25 @@ export class ReactPageProvider {
       /Unable to preload CSS/.test(msg) ||
       /Importing a module script failed/.test(msg)
     );
+  }
+
+  /**
+   * Whether the network is gone: the browser says so, or a `HEAD` of the
+   * app's base gets no answer at all (any status is an answer). A `HEAD` is
+   * never answered by the offline worker, which serves `GET` only.
+   */
+  protected async isOffline(): Promise<boolean> {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return true;
+    }
+    const raw = import.meta.env?.BASE_URL ?? "/";
+    const base = `/${raw}/`.replace(/\/+/g, "/");
+    try {
+      await fetch(base, { method: "HEAD", cache: "no-store" });
+      return false;
+    } catch {
+      return true;
+    }
   }
 
   /**

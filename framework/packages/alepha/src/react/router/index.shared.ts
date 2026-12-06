@@ -11,6 +11,7 @@ export { default as NotFound } from "./components/NotFound.tsx";
 export { default as OverlayView } from "./components/OverlayView.tsx";
 export * from "./constants/PAGE_PRELOAD_KEY.ts";
 export * from "./contexts/RouterLayerContext.ts";
+export * from "./errors/chunkUnreachable.ts";
 export * from "./errors/Redirection.ts";
 export * from "./hooks/useActive.ts";
 export * from "./hooks/useCspNonce.ts";

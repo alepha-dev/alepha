@@ -399,6 +399,7 @@ export class ReactAuth {
   }
 
   public async logout(): Promise<void> {
+    await this.alepha.events.emit("react:auth:logout:before", {});
     if (await this.transport.signOut()) {
       return;
     }
