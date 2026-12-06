@@ -12,6 +12,7 @@ import {
   type Project,
   projects,
   type User,
+  users,
 } from "@lore/core/schemas";
 import { displayName } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
@@ -45,8 +46,13 @@ import {
   type MyFeedbackResource,
   myFeedbackResourceSchema,
 } from "../schemas/myFeedbackResourceSchema.ts";
+import {
+  type TrustedReporterResource,
+  trustedReporterResourceSchema,
+} from "../schemas/trustedReporterResourceSchema.ts";
 import { FeedbackNotifier } from "../services/FeedbackNotifier.ts";
 import { FeedbackRateLimiter } from "../services/FeedbackRateLimiter.ts";
+import { FeedbackTrustedReporters } from "../services/FeedbackTrustedReporters.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { WorkBuckets } from "../services/WorkBuckets.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
@@ -85,6 +91,7 @@ export class FeedbackController {
    */
   protected feedbackWith = $repository(workRelations, "feedback");
   protected projects = $repository(projects);
+  protected users = $repository(users);
   protected fileRepo = $repository(files);
   protected comments = $repository(comments);
   protected commentService = $inject(CommentService);
@@ -117,6 +124,7 @@ export class FeedbackController {
   protected security = $inject(ProjectSecurityService);
   protected fileService = $inject(FileService);
   protected fileSystem = $inject(FileSystemProvider);
+  protected trustedReporters = $inject(FeedbackTrustedReporters);
 
   /**
    * Per-project sequence for `feedback.shortId`. Used in MCP responses and
@@ -193,6 +201,13 @@ export class FeedbackController {
         await this.assertAttachmentsBelongToUser(attachments, user.id);
       }
 
+      // A reporter the project trusts (#Q4725): the item stays `untrusted`,
+      // Lore's fact of origin, and arrives trusted, by the member who
+      // trusted its reporter.
+      const trustedReporter = insider
+        ? undefined
+        : await this.trustedReporters.find(params.projectId, user.id);
+
       const shortId = await this.feedbackShortId.next(String(params.projectId));
 
       const created = await this.eventSources.submit({
@@ -206,6 +221,14 @@ export class FeedbackController {
         tags: (body.tags ?? []).slice(0, 20),
         source: this.scrubSource(body.source),
         untrusted: !insider,
+        ...(trustedReporter
+          ? {
+              trustedAt: this.dateTime.nowISOString(),
+              ...(trustedReporter.trustedBy
+                ? { trustedBy: trustedReporter.trustedBy }
+                : {}),
+            }
+          : {}),
       });
 
       await this.audits.feedback.logSuccess("create", {
@@ -816,6 +839,202 @@ export class FeedbackController {
   });
 
   /**
+   * Trust the reporter of an untrusted item (#Q4725): rather than one item,
+   * the person. Their pending untrusted items in this project are trusted
+   * now, each recorded as `trustFeedback` records one (who, when, and a
+   * `feedback.trusted` event), and what they submit later arrives trusted
+   * (`submitFeedback`). Per project: they stay an outsider everywhere else.
+   *
+   * ⚠️ **A signed-in session only**, like `trustFeedback` and for the same
+   * reason: a human decides what outside text an agent reads. No MCP tool
+   * and no CLI command calls this.
+   */
+  trustReporter = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        requires: "feedback:triage",
+        secure: { sessionOnly: true },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/feedback/:feedbackId/trust-reporter",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        feedbackId: z.integer(),
+      }),
+      response: z.object({
+        userId: z.uuid(),
+        /**
+         * How many of the reporter's pending items this call trusted.
+         */
+        trustedItems: z.integer(),
+      }),
+    },
+    handler: async ({ params, user }) => {
+      await this.security.assertCapability(params.projectId, "plan", {
+        option: "feedback",
+        action: "trust a reporter",
+      });
+      const item = await this.loadFeedback(params.projectId, params.feedbackId);
+      if (!item.untrusted || !item.reporterUserId) {
+        throw new BadRequestError(
+          `Feedback ${item.shortId} was written by the team: its reporter needs no trust`,
+        );
+      }
+      const reporterId = item.reporterUserId;
+      const { created } = await this.trustedReporters.trust(
+        params.projectId,
+        reporterId,
+        user.id,
+      );
+
+      const pending = await this.feedback.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          reporterUserId: { eq: reporterId },
+          status: { eq: "pending" },
+          untrusted: { eq: true },
+          trustedAt: { isNull: true },
+        },
+        orderBy: [{ column: "shortId", direction: "asc" }],
+      });
+      const trusted: number[] = [];
+      try {
+        for (const row of pending) {
+          try {
+            await this.eventSources.trustFeedback(
+              row,
+              user.id,
+              this.dateTime.nowISOString(),
+            );
+            trusted.push(row.shortId);
+          } catch (error) {
+            // Trusted by somebody else in between: already what was asked.
+            if (!(error instanceof ConflictError)) throw error;
+          }
+        }
+      } finally {
+        // Written even when the sweep failed halfway: the trust and the
+        // items it reached are on the record either way.
+        if (created || trusted.length > 0) {
+          await this.audits.feedback.logSuccess("trust-reporter", {
+            ...this.audits.actor(user),
+            ...this.audits.scope(params.projectId),
+            resourceType: "feedback",
+            resourceId: String(item.shortId),
+            description: item.title,
+            metadata: { userId: reporterId, trusted },
+          });
+        }
+      }
+      return { userId: reporterId, trustedItems: trusted.length };
+    },
+  });
+
+  /**
+   * The project's trusted reporters (#Q4725), for Plan > Feedback in the
+   * settings, where a member withdraws one.
+   */
+  listTrustedReporters = $action({
+    use: [$ownsProject({ param: "projectId", requires: "feedback:triage" })],
+    method: "GET",
+    path: "/projects/:projectId/feedback/trusted-reporters",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.array(trustedReporterResourceSchema),
+    },
+    handler: async ({ params }) => {
+      await this.security.assertCapability(params.projectId, "plan", {
+        option: "feedback",
+        action: "list trusted reporters",
+      });
+      const rows = await this.trustedReporters.list(params.projectId);
+      if (rows.length === 0) return [];
+      const ids = [
+        ...new Set(
+          rows.flatMap((it) =>
+            it.trustedBy ? [it.userId, it.trustedBy] : [it.userId],
+          ),
+        ),
+      ];
+      const people = new Map(
+        (await this.users.findMany({ where: { id: { inArray: ids } } })).map(
+          (it) => [it.id, it],
+        ),
+      );
+      return rows.map((row): TrustedReporterResource => {
+        const reporter = people.get(row.userId);
+        const truster = row.trustedBy ? people.get(row.trustedBy) : undefined;
+        return {
+          userId: row.userId,
+          name: reporter ? this.nameOf(reporter) : undefined,
+          username: reporter?.username ?? undefined,
+          picture: reporter?.picture ?? undefined,
+          trustedAt: row.createdAt,
+          ...(truster
+            ? { trustedBy: { id: truster.id, name: this.nameOf(truster) } }
+            : {}),
+        };
+      });
+    },
+  });
+
+  /**
+   * A person's name as the inbox shows it (#Q3886), with no fallback: the
+   * page supplies its own for a user without one.
+   */
+  protected nameOf(user: User): string | undefined {
+    return (
+      displayName({ firstName: user.firstName, lastName: user.lastName }, "") ||
+      undefined
+    );
+  }
+
+  /**
+   * Withdraw a reporter's trust (#Q4725): what they submit from now on is
+   * untrusted again, until a member trusts it. The items already trusted
+   * stay trusted. A signed-in session only, like the trust itself.
+   */
+  untrustReporter = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        requires: "feedback:triage",
+        secure: { sessionOnly: true },
+      }),
+    ],
+    method: "DELETE",
+    path: "/projects/:projectId/feedback/trusted-reporters/:userId",
+    schema: {
+      params: z.object({ projectId: z.integer(), userId: z.uuid() }),
+      response: okSchema,
+    },
+    handler: async ({ params, user }) => {
+      await this.security.assertCapability(params.projectId, "plan", {
+        option: "feedback",
+        action: "withdraw a reporter's trust",
+      });
+      const removed = await this.trustedReporters.untrust(
+        params.projectId,
+        params.userId,
+      );
+      if (!removed) {
+        throw new NotFoundError("This reporter is not trusted in the project");
+      }
+      await this.audits.feedback.logSuccess("untrust-reporter", {
+        ...this.audits.actor(user),
+        ...this.audits.scope(params.projectId),
+        resourceType: "user",
+        resourceId: params.userId,
+        metadata: { userId: params.userId },
+      });
+      return { ok: true };
+    },
+  });
+
+  /**
    * Accept a feedback item — owner declares the request valid. Status flips
    * `pending → accepted`; quests are created separately via the regular
    * `createQuest` flow, passing `feedbackId` so the spawned work links back
@@ -1126,10 +1345,20 @@ export class FeedbackController {
         throw new BadRequestError("Only pending feedback can be edited");
       }
 
+      // A member trusted the text they read, or its reporter (#Q4725). A
+      // new text from a reporter the project no longer trusts was read by
+      // nobody: the item waits for a member again, or a withdraw would leave
+      // the reporter a way to reach an agent through an old item.
+      const dropTrust =
+        feedback.untrusted &&
+        !!feedback.trustedAt &&
+        !(await this.trustedReporters.find(feedback.projectId, user.id));
+
       await this.feedback.updateById(feedback.id, {
         title: body.title.slice(0, 200),
         description: body.description.slice(0, 10_000),
         tags: (body.tags ?? []).slice(0, 20),
+        ...(dropTrust ? { trustedAt: null, trustedBy: null } : {}),
       });
 
       const updated = await this.feedbackWith.findById(feedback.id, {

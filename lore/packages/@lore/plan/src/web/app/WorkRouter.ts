@@ -518,6 +518,20 @@ export class WorkRouter {
   });
 
   /**
+   * Plan > Feedback (#Q4725): the reporters the project trusts, and the
+   * withdraw. Its tab is listed while the `feedback` option is on.
+   */
+  projectSettingsFeedback = $pageProjectSettings({
+    name: "projectSettingsFeedback",
+    path: "/work/feedback",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Feedback`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsFeedbackPage.tsx"),
+  });
+
+  /**
    * Quests > Board: the kanban columns. Its tab is listed while the `board`
    * option is on; the route is not guarded, like every settings route.
    */

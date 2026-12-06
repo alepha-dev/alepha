@@ -1442,6 +1442,7 @@ export default {
   "project.settings.tab.errors": "Errors",
   "project.settings.tab.board": "Board",
   "project.settings.tab.tagColors": "Tags",
+  "project.settings.tab.feedback": "Feedback",
   "project.settings.tab.quality": "Quality",
   "project.settings.tab.prompts": "Prompts",
   "project.settings.tab.jobs": "Jobs",
@@ -3697,6 +3698,29 @@ export default {
   "feedback.trust.done": "Trusted: an agent may now triage this item",
   "feedback.trusted": "Trusted by $1",
   "feedback.trusted.someone": "a member",
+  "feedback.trust.more": "More ways to trust",
+  "feedback.trust.reporter": "Trust $1",
+  "feedback.trust.reporter.someone": "this reporter",
+  "feedback.trust.reporter.description":
+    "Trust the person in this project: their pending items now, and what they send later, with no click per item.",
+  "feedback.trust.reporter.confirmTitle": "Trust $1?",
+  "feedback.trust.reporter.confirm":
+    "Their pending items in this project are trusted now, and what they send later arrives trusted: an agent reads it with no member reading it first. You can withdraw this in Settings > Plan > Feedback; the items already trusted stay trusted.",
+  "feedback.trust.reporter.confirmLabel": "Trust reporter",
+  "feedback.trust.reporter.done": "$1 is trusted in this project",
+  "feedback.trustedReporters.title": "Trusted reporters",
+  "feedback.trustedReporters.description":
+    "People outside the team whose feedback arrives trusted in this project: an agent reads it with no member trusting each item. Trust a reporter from the ... menu beside Trust on one of their items.",
+  "feedback.trustedReporters.empty": "No reporter is trusted.",
+  "feedback.trustedReporters.loading": "Loading...",
+  "feedback.trustedReporters.forbidden":
+    "Only a member who triages feedback sees the trusted reporters.",
+  "feedback.trustedReporters.since": "Trusted by $1, $2",
+  "feedback.trustedReporters.withdraw": "Withdraw",
+  "feedback.trustedReporters.withdrawTitle": "Withdraw the trust in $1?",
+  "feedback.trustedReporters.withdrawConfirm":
+    "What they send from now on waits for a member to trust it. The items already trusted stay trusted.",
+  "feedback.trustedReporters.withdrawn": "$1 is no longer trusted",
   "feedback.awaitingTrust":
     "$1 untrusted pending item(s) wait for a member to trust them: no agent reads them before that.",
   "feedback.agent.job": "Agent job",

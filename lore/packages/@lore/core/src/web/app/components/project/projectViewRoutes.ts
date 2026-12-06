@@ -78,6 +78,7 @@ const ROUTES_SETTINGS = [
   "projectSettingsArea",
   "projectSettingsBoard",
   "projectSettingsTagColors",
+  "projectSettingsFeedback",
   "projectSettingsRequirements",
   "projectSettingsQuality",
   "projectSettingsPrompts",

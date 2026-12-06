@@ -31,6 +31,7 @@ class FakeLinkProvider extends LinkProvider {
   accepted: number[] = [];
   rejected: number[] = [];
   trusted: number[] = [];
+  trustedReporters: number[] = [];
 
   /**
    * A Proxy rather than a literal: opening the create-a-quest sheet mounts
@@ -54,6 +55,13 @@ class FakeLinkProvider extends LinkProvider {
         trustFeedback: async (config: { params: { feedbackId: number } }) => {
           this.trusted.push(config.params.feedbackId);
           return { trustedAt: "2026-11-23T20:00:00.000Z" };
+        },
+        trustReporter: async (config: { params: { feedbackId: number } }) => {
+          this.trustedReporters.push(config.params.feedbackId);
+          return {
+            userId: "00000000-0000-4000-8000-000000000002",
+            trustedItems: 1,
+          };
         },
       } as Record<string, unknown>,
       {
@@ -495,6 +503,61 @@ describe("ProjectFeedbackDetail - Trust", () => {
     await waitFor(() => expect(changes).toEqual([1]));
   });
 
+  it("offers Trust <reporter> behind the ... beside Trust, confirmed, and tells the list (#Q4725)", async ({
+    expect,
+  }) => {
+    const changes: number[] = [];
+    const { alepha, view } = await show(
+      {
+        ...pendingFeedback,
+        untrusted: true,
+        reporter: {
+          id: "00000000-0000-4000-8000-000000000002",
+          name: "Grace Hopper",
+        },
+      } as FeedbackResource,
+      () => changes.push(1),
+    );
+    const fake = alepha.inject(FakeLinkProvider);
+    // One group: Trust, and a ... that is not a second full button.
+    const group = await view.findByTestId("feedback-trust-group");
+    const more = within(group).getByRole("button", {
+      name: "More ways to trust",
+    });
+    expect(more.textContent).toBe("");
+
+    fireEvent.click(more);
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Trust Grace Hopper" }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm.textContent).toContain("Trust Grace Hopper?");
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Trust reporter" }),
+    );
+    await waitFor(() => expect(fake.trustedReporters).toEqual([42]));
+    await waitFor(() => expect(changes).toEqual([1]));
+    // The item itself was not trusted on its own.
+    expect(fake.trusted).toEqual([]);
+  });
+
+  it("trusts nobody when the reporter's trust is cancelled", async ({
+    expect,
+  }) => {
+    const { alepha, view } = await show({
+      ...pendingFeedback,
+      untrusted: true,
+    });
+    fireEvent.click(await view.findByTestId("feedback-trust-more"));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Trust this reporter" }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(alepha.inject(FakeLinkProvider).trustedReporters).toEqual([]);
+  });
+
   it("marks an untrusted item with a shield icon, not a second chip beside the status", async ({
     expect,
   }) => {
@@ -512,6 +575,7 @@ describe("ProjectFeedbackDetail - Trust", () => {
     const { view } = await show(pendingFeedback);
     await view.findByTestId("feedback-detail-title");
     expect(view.queryByTestId("feedback-trust")).toBeNull();
+    expect(view.queryByTestId("feedback-trust-more")).toBeNull();
     expect(view.queryByTestId("feedback-untrusted")).toBeNull();
   });
 

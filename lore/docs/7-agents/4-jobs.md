@@ -644,6 +644,16 @@ agent reads it until a member trusts it.**
   Lore records with their name. The shield stays, muted, and says on hover
   who trusted the item; from then on the item is triaged like one the team
   wrote.
+- **A trusted reporter.** The **...** beside **Trust** offers **Trust**
+  followed by the reporter's name: after a confirmation, their pending items
+  in the project are trusted at once, each recorded with your name, and what
+  they send later arrives trusted, still marked by the shield. The trust holds
+  in this project only. **Settings ▸ Plan ▸ Feedback** lists the trusted
+  reporters, and **Withdraw** ends a trust: what they send next waits for a
+  member again, and the items already trusted stay trusted.
+- **An edit by the reporter.** A reporter rewriting a trusted item that is
+  still pending takes its trust away, since no member read the new text: it
+  waits for a member again. A reporter the project trusts keeps it.
 - **Errors.** An agent's error list holds only the trusted error groups;
   the **Errors** page marks each one, offers **Trust** on an open group, and
   says how many wait. An error your app's server reports is trusted on
@@ -659,7 +669,8 @@ agent reads it until a member trusts it.**
   a server error whose message carries outside text (a driver message
   quoting a value, a third party's response). It stays withdrawn when the
   group is reported again, until a member trusts it.
-- **Trust** and **Withdraw trust** take a person signed in to Lore. An API
+- **Trust**, trusting a reporter and **Withdraw trust** take a person signed
+  in to Lore. An API
   key, a job key and the MCP are refused: an agent that could trust text
   would undo the rule, so no MCP tool and no CLI command does it.
 - A quest filed from untrusted feedback is marked **Untrusted** too: a run of

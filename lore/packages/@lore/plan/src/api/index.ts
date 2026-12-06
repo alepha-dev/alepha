@@ -40,6 +40,7 @@ import { EpicsInFlightMetric } from "./services/EpicsInFlightMetric.ts";
 import { EpicWorkflowService } from "./services/EpicWorkflowService.ts";
 import { FeedbackAgentService } from "./services/FeedbackAgentService.ts";
 import { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
+import { FeedbackTrustedReporters } from "./services/FeedbackTrustedReporters.ts";
 import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
 import { OpenQuestScope } from "./services/OpenQuestScope.ts";
 import { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
@@ -116,6 +117,9 @@ export const LorePlanApi = $module({
   services: [
     // Feedback triaged by an agent job on the Agent host (#Q3988).
     FeedbackAgentService,
+    // The project's trusted reporters (#Q4725), listed so their table is
+    // declared at boot: the controller writing it is created on first use.
+    FeedbackTrustedReporters,
     // The built-in prompts and their epic, quest and feedback args (#E174).
     PlanPrompts,
     // Pull requests and commits naming a quest attach themselves, from

@@ -77,6 +77,10 @@ const NOT_MOVED: Record<string, string> = {
   // A run waiting behind one of the source's jobs (#Q4354): that job stays
   // with the source, and its end starts the waiting run there.
   prompt_queue: "the source's waiting runs, behind the source's jobs",
+  // A reporter trusted in the source (#Q4725): a trust lets outside text
+  // reach agents, so it is not carried into a project whose members never
+  // gave it. The target's members trust the reporter again by hand.
+  feedback_trusted_reporters: "a trust the target's members never gave",
   // Retired (#E185): its rows were copied to core's `comments`, which core's
   // step moves. Nothing reads this table; it waits for its drop.
   requirements_comments: "retired, read by nothing: the threads are comments",
