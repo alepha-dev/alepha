@@ -111,6 +111,17 @@ export const projectErrors = $entity({
      * newest pair.
      */
     requestId: z.string().max(128).optional(),
+    /**
+     * What the newest server report that carried one was logged with
+     * (#Q4748): identifiers only, scrubbed by `sigilErrorContext` on both
+     * sides, such as the job id and project id of an `Agent job work-quest
+     * failed`. Never part of the fingerprint, so a group keeps its runs
+     * together while this names the last one. Overwritten by each report
+     * that carries one, like `requestId`. Sender-claimed: a value here is
+     * what the app said, and whatever it points at is read under the
+     * reader's own permissions.
+     */
+    context: z.record(z.string().max(64), z.string().max(128)).optional(),
   }),
   indexes: [
     { columns: ["projectId", "fingerprint"], unique: true },

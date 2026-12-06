@@ -95,6 +95,11 @@ class Routes {
     path: "/:projectSlug/uptime/:monitorId",
     component: () => null,
   });
+  projectJob = $page({
+    name: "projectJob",
+    path: "/:projectSlug/jobs/:jobId",
+    component: () => null,
+  });
   app = $page({
     name: "app",
     path: "/:projectSlug/apps/:app/:env",
@@ -337,6 +342,47 @@ describe("ProjectErrorPage", () => {
     expect(linked?.getAttribute("href")).toBe("/acme/errors/77");
     // No series read yet, or none at all: no chart is drawn empty.
     expect(screen.queryByTestId("error-trend")).toBeNull();
+  });
+
+  it("lists what the error was logged with, and links its agent job in the job's own project (#Q4748)", async ({
+    expect,
+  }) => {
+    const JOB = "00000000-0000-4000-8000-0000000000bb";
+    await show(
+      detail({
+        error: {
+          name: "Error",
+          message: "Agent job work-quest failed",
+          context: { projectId: "74", jobId: JOB, prompt: "work-quest" },
+        },
+        job: {
+          id: JOB,
+          status: "timed_out",
+          prompt: "work-quest",
+          reason: "It ran past its timeout",
+          endedAt: "2026-12-06T16:14:51.000Z",
+          project: { id: 74, title: "Borrower", slug: "borrower" },
+        },
+      }),
+    );
+
+    const context = screen.getByTestId("error-rail-context");
+    expect(context.textContent).toContain("jobId");
+    expect(context.textContent).toContain(JOB);
+    const job = screen.getByTestId("error-rail-job");
+    const link = job.querySelector("a");
+    expect(link?.textContent).toBe("work-quest in Borrower");
+    expect(link?.getAttribute("href")).toBe(`/borrower/jobs/${JOB}`);
+    expect(job.textContent).toContain("timed out");
+    expect(job.textContent).toContain("It ran past its timeout");
+  });
+
+  it("names no job when the reader may not open it, and draws no context block without one", async ({
+    expect,
+  }) => {
+    await show(detail());
+    expect(screen.queryByTestId("error-rail-context")).toBeNull();
+    expect(screen.queryByTestId("error-rail-job")).toBeNull();
   });
 
   it("renders an uptime error as a monitor's: no app, no trend, a link to its monitor", async ({

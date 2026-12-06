@@ -32,7 +32,18 @@ import { prompts } from "../entities/prompts.ts";
  * which the app's sigil files in Errors: nobody watches an agent job run,
  * so its failure would otherwise be silent. The message names only the
  * prompt and the kind (`Agent job work-epic timed out`), so repeats bump one
- * error; the job, the host and the reason go in the log's data.
+ * error; the job, the host and the reason go in the log's data. Its
+ * identifiers (`jobId`, `projectId`, the prompt, the status) travel beside
+ * the message as the error's context (#Q4748), and the error's page links
+ * the newest job for a reader holding `host:read` in its project. The host
+ * and the reason are not under an id's key, so `sigilErrorContext` keeps
+ * them in the log: the page reads the reason from the job, behind its gate.
+ *
+ * **Where it lands** (#Q4748): in the instance sigil's project, every
+ * project's failures alike, and not in the job's own project. These errors
+ * are the operator's signal that the instance's agent jobs fail (a host
+ * down, a timeout too short); the project hears of its own runs through
+ * `agent.job.failed`, which a member subscribes to.
  *
  * Read with `host:read`, like the hosts, and offered only while the project
  * has the `prompts` capability (#E175): off, no agent job runs.

@@ -169,6 +169,34 @@ describe("SigilSinkProvider", () => {
     ]);
   });
 
+  it("folds two reports of one logged failure, keeping the newest context (#Q4748)", async () => {
+    const alepha = withSink();
+    const sink = alepha.inject(SigilSinkProvider);
+    const http = alepha.inject(HttpClient) as RecordingHttpClient;
+    await alepha.start();
+
+    const failed = (jobId?: string) => ({
+      name: "Error",
+      message: "Agent job work-quest failed",
+      stack: "Agent job work-quest failed",
+      sourceUrl: "log:lore.prompts.api",
+      origin: "server" as const,
+      ...(jobId ? { context: { jobId, projectId: "74" } } : {}),
+    });
+    await sink.ingest({ errors: [failed("job-a")] });
+    await sink.ingest({ errors: [failed("job-b")] });
+    await sink.ingest({ errors: [failed()] });
+    await sink.flush();
+
+    const sent = JSON.parse(ingests(http).at(-1)!.body);
+    expect(sent.errors).toEqual([
+      expect.objectContaining({
+        count: 3,
+        context: { jobId: "job-b", projectId: "74" },
+      }),
+    ]);
+  });
+
   it("presents the key as a bearer, and never in the body", async () => {
     const alepha = withSink();
     const sink = alepha.inject(SigilSinkProvider);

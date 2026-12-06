@@ -19,6 +19,7 @@ export * from "./sigilBrowserName.ts";
 export * from "./sigilCampaign.ts";
 export * from "./sigilClientAtom.ts";
 export * from "./sigilDeviceClass.ts";
+export * from "./sigilErrorContext.ts";
 export * from "./sigilFeatures.ts";
 export * from "./sigilFeedbackContext.ts";
 export * from "./sigilFeedbackPosition.ts";

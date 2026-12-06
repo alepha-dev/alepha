@@ -64,6 +64,17 @@ other side of the same request, the quest it was forwarded to, the ignore
 rules its message matches, and the use case or the monitor behind it when it
 has one.
 
+**Logged with** lists what the newest report of a server error was logged
+with, when the code logged identifiers beside its message: a job id, a project
+id, a status. Only ids travel (see
+[What an app sends](/lore/docs/ship-telemetry#what-an-app-sends)), and they
+never split the
+error: two runs of one failure stay one error, and the panel shows the newest.
+When they name an agent job, **Agent job** links it, with its status and why
+it ended, if you may open that job in its own project. An instance's own
+errors can name a job of a project you are no member of: you then see the ids
+and no link.
+
 ⚠️ An error's name, message, stack and page come from the app's runtime, and
 anyone using the app can shape them. Lore shows them as plain text everywhere,
 never as formatted text or a link.
@@ -234,12 +245,12 @@ list is in [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
-| Tool                             | What it does                                                        |
-| -------------------------------- | ------------------------------------------------------------------- |
-| `error_list`                     | The open errors an agent may read; `include_resolved` for the rest. |
-| `error_get`                      | One error whole: its apps, its quest, its 30 days and its thread.   |
-| `error_comment_add`              | A comment on its thread, marked as an agent's.                      |
-| `error_resolve`, `error_forward` | Close an error, or turn it into a quest, new or already filed.      |
+| Tool                             | What it does                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| `error_list`                     | The open errors an agent may read; `include_resolved` for the rest.              |
+| `error_get`                      | One error whole: its apps, its quest, its agent job, its 30 days and its thread. |
+| `error_comment_add`              | A comment on its thread, marked as an agent's.                                   |
+| `error_resolve`, `error_forward` | Close an error, or turn it into a quest, new or already filed.                   |
 
 Trusting, deleting and managing ignore rules have no tool. See
 [MCP tools](/lore/docs/reference-mcp-tools).

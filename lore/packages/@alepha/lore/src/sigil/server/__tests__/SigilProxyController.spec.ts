@@ -160,6 +160,7 @@ describe("SigilProxyController.ingest", () => {
             stack: "",
             sourceUrl: "",
             origin: "server",
+            context: { jobId: "claimed" },
           },
           { name: "F", message: "n", stack: "", sourceUrl: "" },
         ],
@@ -171,6 +172,8 @@ describe("SigilProxyController.ingest", () => {
     expect(
       fwd.ingested[0].env.errors.map((error: any) => error.origin),
     ).toEqual(["client", "client"]);
+    // A context is a server's to send (#Q4748): a browser's is dropped.
+    expect(fwd.ingested[0].env.errors[0].context).toBeUndefined();
   });
 
   it("refuses a count past the envelope cap", async () => {

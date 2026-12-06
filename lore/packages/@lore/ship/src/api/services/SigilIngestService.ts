@@ -1,7 +1,7 @@
 import type { SigilForwarded } from "@alepha/lore/sigil";
 import { sigilFingerprintSource } from "@alepha/lore/sigil";
 import { sigilHost, sigilNormalizeReportedConfig } from "@alepha/lore/sigil";
-import { sigilScrubUrl } from "@alepha/lore/sigil";
+import { sigilErrorContext, sigilScrubUrl } from "@alepha/lore/sigil";
 import {
   bucketIndex,
   REQUEST_BUCKETS,
@@ -407,6 +407,7 @@ export class SigilIngestService {
         action: error.action,
         route: error.route,
         requestId: error.requestId,
+        context: error.context,
       })),
       {
         target: ["projectId", "fingerprint"],
@@ -420,6 +421,9 @@ export class SigilIngestService {
           // side's group follows the newest pair (#Q4404); a report naming
           // none keeps the one stored.
           requestId: sql`COALESCE(${this.projectErrors.excluded("requestId")}, ${this.projectErrors.table.requestId})`,
+          // The newest context likewise (#Q4748): it names the run that
+          // failed last, and a report carrying none keeps the stored one.
+          context: sql`COALESCE(${this.projectErrors.excluded("context")}, ${this.projectErrors.table.context})`,
           // Which app reported it last. Deliberately overwritten:
           // "still happening, most recently over there" is the useful fact
           // for triage, and the per-app split is kept in full by
@@ -520,6 +524,8 @@ export class SigilIngestService {
         already.count = Math.min(already.count + seen, this.maxCount);
         // The newest request, as the upsert keeps it (#Q4404).
         if (error.requestId) already.requestId = error.requestId;
+        const context = this.contextOf(error);
+        if (context) already.context = context;
         continue;
       }
 
@@ -540,10 +546,24 @@ export class SigilIngestService {
         action: error.action,
         route: error.route,
         requestId: error.requestId,
+        context: this.contextOf(error),
       });
     }
 
     return [...folded.values()];
+  }
+
+  /**
+   * A server report's context, scrubbed again here (#Q4748): the sender
+   * holds the token, and is trusted no further than a browser on what it
+   * puts in a row every member reads. A client report carries none: the
+   * app's proxy drops it, and an older proxy may not.
+   */
+  protected contextOf(
+    error: NonNullable<SigilForwarded["errors"]>[number],
+  ): Record<string, string> | undefined {
+    if (error.origin !== "server") return undefined;
+    return sigilErrorContext(error.context);
   }
 
   protected async absorbViews(options: {
@@ -996,4 +1016,5 @@ interface FoldedError {
   action?: string;
   route?: string;
   requestId?: string;
+  context?: Record<string, string>;
 }
