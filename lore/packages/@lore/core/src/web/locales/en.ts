@@ -3180,7 +3180,7 @@ export default {
     "No agent reads this error until a member trusts it",
 
   "sigils.token.title":
-    "Copy this token now: it is stored hashed and will never be shown again. Set it as SIGIL_KEY in the app, which is the only variable an app needs. Add SIGIL_SINK pointing at this instance if it is not the app's default sink.",
+    "Copy this token now: it is stored hashed and will never be shown again. Set it as SIGIL_KEY in the app, and set SIGIL_SINK to this instance's address: the app sends nothing without both.",
   "sigils.token.copy": "Copy token",
   "sigils.token.done": "Done",
   "sigils.lastSeen": "Last reported",

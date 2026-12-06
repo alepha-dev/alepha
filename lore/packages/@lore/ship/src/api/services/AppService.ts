@@ -261,16 +261,25 @@ export class AppService {
   }
 
   /**
-   * The variable an app reports with, and the sink it reports to.
-   *
-   * `SIGIL_KEY` is the only required one; `SIGIL_SINK` defaults to the public
-   * Lore inside the reporting package, so it is written only when THIS Lore is
-   * somewhere else - which is exactly the self-hosted case that would
-   * otherwise send a self-hosted app's telemetry to lore.alepha.app.
+   * The variable an app reports with, and the sink it reports to. Both are
+   * required: the reporting package has no default sink (#Q4778), so a copy
+   * with a key and no sink sends nothing.
    */
   public static readonly SIGIL_KEY = "SIGIL_KEY";
   public static readonly SIGIL_SINK = "SIGIL_SINK";
-  public static readonly PUBLIC_SINK = "https://lore.alepha.app";
+
+  /**
+   * Where a copy this Lore enrols reports: this Lore's own `PUBLIC_URL`,
+   * without its trailing slash. Undefined when it has none, and then nothing
+   * is written: a guess would send the copy's telemetry somewhere else.
+   */
+  public sinkUrl(): string | undefined {
+    return (
+      String(this.alepha.env.PUBLIC_URL ?? "")
+        .trim()
+        .replace(/\/+$/, "") || undefined
+    );
+  }
 
   /**
    * Give a copy a sigil and put its key straight into that copy's environment.
@@ -324,11 +333,9 @@ export class AppService {
       ...(input.createdBy ? { updatedBy: input.createdBy } : {}),
     });
 
-    // Only when this Lore is not the one the reporting package already
-    // defaults to. Writing it always would pin every copy to a URL that is
-    // right today and wrong after a rename.
-    const sink = String(this.alepha.env.PUBLIC_URL ?? "").replace(/\/+$/, "");
-    if (sink && sink !== AppService.PUBLIC_SINK) {
+    // Always: the reporting package has no default sink (#Q4778).
+    const sink = this.sinkUrl();
+    if (sink) {
       await this.secrets.set({
         instanceId: instance.id,
         key: AppService.SIGIL_SINK,

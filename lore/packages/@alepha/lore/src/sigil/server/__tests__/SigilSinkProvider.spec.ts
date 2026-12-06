@@ -1,13 +1,16 @@
 import { Alepha } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
+import {
+  LogDestinationProvider,
+  MemoryDestinationProvider,
+} from "alepha/logger";
 import { SecurityProvider } from "alepha/security";
 import { HttpClient } from "alepha/server";
 import { describe, expect, it } from "vitest";
 
 import { AlephaSigil } from "../../index.ts";
 import { sigilClientAtom } from "../../shared/sigilClientAtom.ts";
-import { SIGIL_DEFAULT_SINK } from "../../sigilEnv.ts";
 import { SigilSinkProvider } from "../SigilSinkProvider.ts";
 
 /**
@@ -31,12 +34,17 @@ class RecordingHttpClient extends HttpClient {
   }
 }
 
+/**
+ * `SIGIL_SINK` is set unless a case blanks it: there is no default sink
+ * (#Q4778), and most cases are about something else.
+ */
 const make = (env: Record<string, any> = {}) =>
   Alepha.create({
     env: {
       NODE_ENV: "production",
       APP_SECRET: "test-secret",
       SERVER_PORT: 0,
+      SIGIL_SINK: "https://sigil.example.com/",
       ...env,
     },
   }).with({ provide: HttpClient, use: RecordingHttpClient });
@@ -450,18 +458,50 @@ describe("SigilSinkProvider — half-configured", () => {
    * would make rolling this variable out the riskiest kind of deploy — the app
    * that fails to boot being the one about to start reporting correctly.
    */
-  it("reports on the key alone, with no config at all", async () => {
-    // The state this file used to call "half-configured" and refuse to act
-    // on. It is now simply an enrolled app: the sink has a default and the key
-    // names its own project, so there is no second half left to be missing.
+  it("reports on the key and the sink, with no config at all", async () => {
+    // An enrolled app: the key names its own project and the sink names the
+    // instance that issued it. No config is needed on top.
     const alepha = make({ SIGIL_KEY: "sg_demo_secret" });
     const sink = alepha.inject(SigilSinkProvider);
 
     await expect(alepha.start()).resolves.toBeDefined();
     expect(sink.hasSink()).toBe(true);
     expect(sink.project()).toBe("demo");
-    expect(sink.sinkOrigin()).toBe(SIGIL_DEFAULT_SINK);
-    expect(sink.feedbackUrl()).toBe(`${SIGIL_DEFAULT_SINK}/demo/request`);
+    expect(sink.sinkOrigin()).toBe("https://sigil.example.com");
+    expect(sink.feedbackUrl()).toBe("https://sigil.example.com/demo/request");
+  });
+
+  /**
+   * No default sink (#Q4778): a key alone sends nothing and offers no
+   * feedback button, and the boot says so once, as a warning, since an app
+   * that relied on the old default goes quiet otherwise without a word.
+   */
+  it("sends nothing on a key with no sink, hides the feedback button and warns once", async () => {
+    const alepha = make({
+      SIGIL_KEY: "sg_demo_secret",
+      SIGIL_SINK: "",
+      LOG_LEVEL: "info",
+    }).with({
+      provide: LogDestinationProvider,
+      use: MemoryDestinationProvider,
+    });
+    const sink = alepha.inject(SigilSinkProvider);
+    const http = alepha.inject(HttpClient) as RecordingHttpClient;
+    const logs = alepha.inject(MemoryDestinationProvider);
+    await alepha.start();
+
+    expect(sink.hasSink()).toBe(false);
+    expect(sink.feedbackUrl()).toBeUndefined();
+
+    await sink.ingest({ errors: [anError("boom")] });
+    await sink.flush();
+    expect(http.calls).toHaveLength(0);
+
+    const warnings = logs.logs.filter((entry) =>
+      String(entry.message).includes("SIGIL_SINK is not"),
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.level).toBe("WARN");
   });
 
   it("stays inert and boots when a config arrives without a key", async () => {

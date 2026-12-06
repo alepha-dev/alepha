@@ -63,6 +63,8 @@ const setup = async () => {
       // published default secret in EVERY environment, tests included, so a
       // spec that seals without setting this fails at the first `set`.
       APP_SECRET: "a-strong-and-unique-app-secret-for-tests",
+      // The sink this Lore writes into the copies it enrols (#Q4778).
+      PUBLIC_URL: "https://lore.example.test/",
     },
   });
   alepha.with(AlephaOrm);
@@ -839,6 +841,41 @@ describe("a deployed copy's environment", () => {
     const opened = async (w: Awaited<ReturnType<typeof world>>) =>
       await alepha.inject(AppSecretService).open(w.instance.id);
 
+    /**
+     * No default sink in the reporting package (#Q4778): a copy enrolled
+     * before it names none, and would go quiet from its next build. The
+     * deploy fills this Lore's own origin in.
+     */
+    it("fills SIGIL_SINK into a copy that reports and names no sink", async ({
+      expect,
+    }) => {
+      const w = await world();
+      await deployable(w);
+      await set(w, "SIGIL_KEY", "sg_demo_secret");
+
+      await deploy(w);
+
+      expect((await opened(w)).SIGIL_SINK).toBe("https://lore.example.test");
+    });
+
+    it("keeps a sink an operator set, and fills none into a copy that does not report", async ({
+      expect,
+    }) => {
+      const kept = await world();
+      await deployable(kept);
+      await set(kept, "SIGIL_KEY", "sg_demo_secret");
+      await set(kept, "SIGIL_SINK", "https://other.example.test");
+      await deploy(kept);
+      expect((await opened(kept)).SIGIL_SINK).toBe(
+        "https://other.example.test",
+      );
+
+      const silent = await world();
+      await deployable(silent);
+      await deploy(silent);
+      expect((await opened(silent)).SIGIL_SINK).toBeUndefined();
+    });
+
     it("names it after its Worker", async ({ expect }) => {
       const w = await world();
       await deployable(w);
@@ -925,6 +962,8 @@ describe("a deployed copy's environment", () => {
       expect(result.minted).toBe(true);
       const stored = await alepha.inject(AppSecretService).open(w.instance.id);
       expect(stored.SIGIL_KEY).toMatch(/^sg_/);
+      // Always, with the key: there is no default sink (#Q4778).
+      expect(stored.SIGIL_SINK).toBe("https://lore.example.test");
     });
 
     it("never puts the token in a response", async ({ expect }) => {

@@ -216,6 +216,10 @@ export default defineConfig({
           // address answers `Disallow: /`. A self-hosted image has none, and
           // answers for its own host.
           PUBLIC_URL: "https://lore.alepha.app",
+          // Where Lore reports its own telemetry and builds its feedback
+          // link: itself. The reporting package has no default sink
+          // (#Q4778), and the deploy job's `env:` gives only SIGIL_KEY.
+          SIGIL_SINK: "https://lore.alepha.app",
         },
       },
     },
