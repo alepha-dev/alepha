@@ -208,7 +208,7 @@ See [Feedback](/lore/docs/plan-feedback).
 ## Personas, use cases and requirements
 
 See [Personas](/lore/docs/plan-personas), [Use cases](/lore/docs/plan-use-cases),
-[Requirements](/lore/docs/plan-requirements), [Verify and runs](/lore/docs/plan-verify)
+[Requirements](/lore/docs/plan-requirements), [Tests and runs](/lore/docs/plan-verify)
 and [Traceability](/lore/docs/plan-traceability).
 
 | Tool                                                             | What it does                                                                     |

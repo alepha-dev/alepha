@@ -8,7 +8,7 @@ error has a page of its own where you read it, talk about it and decide.
 Errors come from three places: an app that reports them with its sigil (see
 [Telemetry](/lore/docs/ship-telemetry)), a monitor whose target is down (see
 [Healthchecks](/lore/docs/ship-healthchecks)), and a use case run whose
-criterion failed (see [Verify](/lore/docs/plan-verify)). The entry appears in
+criterion failed (see [Tests and runs](/lore/docs/plan-verify)). The entry appears in
 the sidebar once an instance collects errors, or while an error is open.
 
 ## The inbox

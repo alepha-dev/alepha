@@ -1,52 +1,80 @@
-# Verify and runs
+# Tests and runs
 
-Lore runs no agent and no test. **Verify** builds the prompt you paste into
-an agent, or the command that prints it, and a **run** records what came of
-it: one result per acceptance criterion, with its evidence.
+Lore runs no test itself. An agent does: a **prompt** tells it what to play
+and how, and a **run** records what came of it, one result per acceptance
+criterion, with its evidence.
 
-Verify and runs are part of the **Requirements** option of the **Plan**
-capability. See [Personas](/lore/docs/plan-personas) for turning it on.
+Tests and runs are part of the **Requirements** option of the **Plan**
+capability. See [Personas](/lore/docs/plan-personas) for turning it on. The
+prompts are [built-in prompts](/lore/docs/agents-prompts): they need the
+**Prompts** capability too.
 
-## The Verify dialog
+## The prompts
 
-**Verify** is the robot button on a use case's page and on a persona's page,
-where it lists the missions, and **Verify all stale** on the Use cases tab.
-It opens a dialog:
+Each page offers its prompts on its robot button, the item already filled
+in. **Copy prompt** copies the words to paste into an agent; **Run job** runs
+them on the project's [Agent host](/lore/docs/agents-prompts).
 
-![The Verify dialog](/screenshots/lore/requirements-verify-light.png)
+![The prompts of a use case](/screenshots/lore/requirements-pins-light.png)
 
-- **Mission**: **Test** (play the criteria and record one run, fixing
-  nothing), **Write the e2e test** (an end-to-end spec tagged `@U7`), **Demo** (a
-  demo script and its data) or, on a persona, **Explore** (exploratory testing
-  in their shoes).
-- **App** and **Environment**: the app copy to play on, or `local`.
-- **Play as**: the persona whose role the agent takes.
+| Prompt                               | On                   | What the agent does                                                 |
+| ------------------------------------ | -------------------- | ------------------------------------------------------------------- |
+| **Test a use case**                  | A use case           | Plays it, fixing nothing, and records one run.                      |
+| **Test a persona's use cases**       | A persona            | Plays every use case the persona acts in, one run each.             |
+| **Test a persona's stale use cases** | A persona            | The same, for the stale ones only.                                  |
+| **Test every stale use case**        | The Use cases tab    | Plays every stale use case of the project, one run each.            |
+| **Explore as a persona**             | A persona            | Uses the app in their shoes and comments every friction on them.    |
+| **Write the end-to-end spec**        | A use case           | Writes one test per criterion into a pull request.                  |
+| **Prepare a demo**                   | A use case           | Writes the demo script and the data it needs.                       |
+| **Import a specification**           | The Requirements tab | Turns a folio's requirements into requirements; the dialog asks it. |
+| **Draft use cases**                  | A requirement, a gap | Drafts the use cases that would verify it.                          |
+| **Draft an epic's use cases**        | An epic, a gap       | Drafts the use cases an epic delivers.                              |
 
-The preview is the prompt itself. **Copy prompt** copies it; **Copy command**
-copies the `lore usecase prompt` line that prints the same text.
+**Settings ▸ Prompts** pins a prompt to other pages, or unpins it.
 
-The prompts are templates the project can edit in **Settings ▸ Agent
-prompts**, which lists them whenever the Requirements option is on. Besides
-the usual placeholders, they fill `{{steps}}`, `{{criteria}}`, `{{persona}}`,
-`{{demoAccount}}`, `{{signIn}}`, `{{app}}`, `{{env}}` and `{{appUrl}}`.
+### On a build of its own
+
+A test or an explore never plays a deployed copy, and never production. The
+agent builds the app in its own checkout (on an Agent host, the ref the job
+was given), starts the **built** server, and plays it in a browser with
+`playwright-cli`. The prompt carries the environment to start it with, as
+shell `export` lines:
+
+```sh
+export APP_SECRET='…'          # drawn for this prompt, thrown away after
+export SERVER_HOST='127.0.0.1'
+export SERVER_PORT='24817'     # drawn at random: another free port if taken
+export LORE_PERSONA_MODE='public'
+export LORE_PERSONA_KEY='…'    # drawn for this prompt
+export LORE_PERSONAS='{"v":1,"personas":[…]}'
+export SITE_GATE_USERNAME=''
+export SITE_GATE_PASSWORD=''
+```
+
+- The secrets are new at every copy or run, and belong to nobody: a deployed
+  copy's key never leaves Lore.
+- The server listens on `127.0.0.1` only, since anyone reaching its login
+  page could sign in as a persona.
+- `LORE_PERSONAS` holds the personas the run plays: a use case's actors, or
+  a persona and those it plays with. The site gate is left off.
 
 ### Signing in
 
 An agent never types a password and never makes an account of its own. The
-prompt tells it to call `persona_signin_url` the moment it opens the browser,
-with the persona and the copy, and to open the link it answers: it lands
-signed in as the persona, on a [protected copy](/lore/docs/ship-deploying)
-too. No link is ever written into the prompt itself: it is valid about a
-minute, once, and a prompt is copied and pasted.
+app installs [`@alepha/lore/personas`](/lore/docs/plan-personas), and with the
+environment above:
 
-`{{signIn}}` says what applies to the copy chosen in the dialog: the call to
-make when its **Persona sign-in** is on and deployed, or why it cannot be,
-in which case the criteria that need the persona's role are **Not run**,
-with that reason. See [Personas](/lore/docs/plan-personas) for the setting.
+1. On a login page that shows the persona picker, it picks the persona.
+2. Without the picker (an app with `AlephaLorePersonas` alone), it posts the
+   form the picker would, from a page of the app, to `/_lore/persona`, with
+   the persona's id the prompt prints beside its reference.
 
-A run an agent records is tied to the sign-in link Lore minted for it: the
-same member, one of the use case's personas, the same copy, within two hours
-before the run.
+A criterion that needs the persona's role is **Not run**, with the reason,
+when the app does not install `@alepha/lore/personas`, or when the persona's
+e-mail is already taken by an account the app's own seed made.
+
+The run is recorded with no app and no environment, and its note names the
+build played: its branch or ref, and its commit.
 
 ## Runs
 
@@ -77,7 +105,7 @@ Details: page /overview, region north. Repro: Overview, then Region.
 
 The Runs tab shows **Expected**, **Seen** and **Also** as rows, and folds
 **Details** under them for whoever fixes it. A note without these labels
-shows as written. The prompt Lore gives an agent asks for this shape.
+shows as written. The test prompts ask for this shape.
 
 ### Evidence
 
@@ -104,8 +132,8 @@ test("the discount shows @U7 @C2", async ({ page }) => {
 });
 ```
 
-A test signs in as a persona with the `loginAs` fixture, through the same
-sign-in links, with no password:
+A test signs in as a persona with the `loginAs` fixture, through a sign-in
+link Lore mints for the copy under test, with no password:
 
 ```ts
 import { expect, test } from "@alepha/lore/playwright/fixtures";
@@ -125,7 +153,8 @@ project whose tests start signed in.
 
 ```bash
 lore prompt render test-use-case --set useCase=U7
-lore usecase run record U7 --by agent --result "C1=passed,C2=failed:no discount"
+lore prompt run test-persona --set persona=A2
+lore usecase run record U7 --by agent --result "C1=passed,C2=failed:no discount" --note "main 3f2a91c"
 lore attachments push --run 41 --criterion C2 screenshot.png
 ```
 
@@ -133,11 +162,11 @@ See [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
-`prompt_render` returns the `test-use-case` prompt, `prompt_run` runs it on
-an Agent host, and `usecase_run_record` records a run. An agent following a Test prompt plays
-the criteria, records one run, and fixes nothing. `usecase_run_attachment_add`
-answers the command that attaches a screenshot to the run, on the criterion it
-shows. The full list is in
+`prompt_render` returns a prompt's words, `prompt_run` runs it on an Agent
+host, and `usecase_run_record` records a run. An agent following a test
+prompt plays the criteria, records one run per use case, and fixes nothing.
+`usecase_run_attachment_add` answers the command that attaches a screenshot
+to the run, on the criterion it shows. The full list is in
 [MCP tools](/lore/docs/reference-mcp-tools).
 
 ## Next

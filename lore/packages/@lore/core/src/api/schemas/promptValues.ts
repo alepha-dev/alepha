@@ -74,7 +74,6 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
     "criteria",
     "persona",
     "demoAccount",
-    "environment",
     "localEnv",
     "signIn",
   ],
@@ -88,7 +87,6 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
     "useCases",
     "criteria",
     "demoAccount",
-    "environment",
     "localEnv",
     "signIn",
     // A test of all its use cases, or the stale ones, and the env block of

@@ -363,7 +363,7 @@ See [Feedback](/lore/docs/plan-feedback).
 
 The commands of Plan's Requirements option. See [Personas](/lore/docs/plan-personas),
 [Use cases](/lore/docs/plan-use-cases), [Requirements](/lore/docs/plan-requirements),
-[Verify and runs](/lore/docs/plan-verify) and [Traceability](/lore/docs/plan-traceability).
+[Tests and runs](/lore/docs/plan-verify) and [Traceability](/lore/docs/plan-traceability).
 
 | Command                              | What it does                                                                     | Flags                                                                                                                                                                               |
 | ------------------------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
