@@ -7,6 +7,7 @@ import { $action, ForbiddenError } from "alepha/server";
 import { notificationPreferences } from "../entities/notificationPreferences.ts";
 import { notificationPreferenceResourceSchema } from "../schemas/notificationPreferenceResourceSchema.ts";
 import { updateNotificationPreferenceBodySchema } from "../schemas/updateNotificationPreferenceBodySchema.ts";
+import { LoreCliHint } from "../services/LoreCliHint.ts";
 
 /**
  * The caller's own notification preferences.
@@ -20,6 +21,7 @@ import { updateNotificationPreferenceBodySchema } from "../schemas/updateNotific
  */
 export class NotificationPreferenceController {
   protected readonly alepha = $inject(Alepha);
+  protected readonly cliHint = $inject(LoreCliHint);
   protected readonly prefs = $repository(notificationPreferences);
 
   getMyNotificationPreferences = $action({
@@ -112,7 +114,7 @@ export class NotificationPreferenceController {
     )
       return;
     throw new ForbiddenError(
-      `Changing your notification preferences needs a signed-in session or \`lore login\`, and this request was authenticated by a machine credential (${credential.type})`,
+      `Changing your notification preferences needs a signed-in session or \`${this.cliHint.login()}\`, and this request was authenticated by a machine credential (${credential.type})`,
     );
   }
 
