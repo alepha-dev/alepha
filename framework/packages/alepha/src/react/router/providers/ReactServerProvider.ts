@@ -517,18 +517,30 @@ export class ReactServerProvider {
    *
    * `viewport` replaces the app's own: a native shell declares
    * `viewport-fit=cover`, which the same app served as a website must not.
+   * `head` is written first in the head, ahead of the entry, and
+   * `htmlAttributes` join the `<html>` element's.
    */
-  public renderShell(opts: { viewport?: string } = {}): string {
+  public renderShell(
+    opts: {
+      viewport?: string;
+      head?: string;
+      htmlAttributes?: Record<string, string>;
+    } = {},
+  ): string {
     this.setupEarlyHeadContent(
       opts.viewport ? { viewport: opts.viewport } : undefined,
     );
 
     const head = this.serverHeadProvider.resolveGlobal();
     head.title ??= "App";
-    head.htmlAttributes = { lang: "en", ...head.htmlAttributes };
+    head.htmlAttributes = {
+      lang: "en",
+      ...head.htmlAttributes,
+      ...opts.htmlAttributes,
+    };
 
     try {
-      return this.templateProvider.renderShellDocument(head);
+      return this.templateProvider.renderShellDocument(head, opts.head);
     } finally {
       // The early head is the server's, shared by every page it renders: the
       // shell's viewport must not outlive the shell.

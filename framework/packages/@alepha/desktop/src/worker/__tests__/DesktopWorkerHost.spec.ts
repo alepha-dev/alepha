@@ -1,4 +1,9 @@
 import { $hook, Alepha } from "alepha";
+import {
+  $serviceWorker,
+  AlephaReactOffline,
+  offlineOptions,
+} from "alepha/react/offline";
 import { describe, it } from "vitest";
 
 import { DesktopServer } from "../DesktopServer.ts";
@@ -78,6 +83,42 @@ describe("DesktopWorkerHost", () => {
     await settle();
     expect(order).toContain("stop hook");
     expect(posted.at(-1)).toEqual({ type: "stopped" });
+  });
+
+  it("turns $serviceWorker off before configure: a window's origin changes at every launch", async ({
+    expect,
+  }) => {
+    class App {
+      offline = $serviceWorker();
+    }
+    let seen: boolean | undefined;
+    const app = Alepha.create({ env: { LOG_LEVEL: "silent", SERVER_PORT: 0 } })
+      .with(AlephaReactOffline)
+      .with(App);
+    const { send, settle } = setup(async (host) => {
+      host.attach(app, {
+        configure: (alepha) => {
+          seen = alepha.store.get(offlineOptions).enabled;
+        },
+      });
+    });
+
+    send({
+      type: "init",
+      version: 1,
+      name: "A",
+      identifier: "a.b",
+      env: {},
+      defaults: {},
+      paths: { data: "/d", logs: "/l", resources: "/r" },
+      capability,
+    });
+    await settle();
+
+    expect(seen).toBe(false);
+    expect(app.store.get(offlineOptions).enabled).toBe(false);
+    send({ type: "stop" });
+    await settle();
   });
 
   it("refuses a second run() and run({ once: true })", ({ expect }) => {

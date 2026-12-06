@@ -11,9 +11,10 @@ import { BuildTask, type BuildTaskContext } from "./BuildTask.ts";
  * Two passes, both writing into `dist/public`:
  * - **pages**: every `$page` with `static: true` is rendered to an HTML file
  *   (supports parameterized routes via `static.entries`).
- * - **routes**: every `static` route primitive (a `$route({ static: true })`
- *   or a `$sitemap` unless it says `static: false`) is invoked in-process and
- *   its body written verbatim to `{path}` (e.g. `sitemap.xml`, `robots.txt`).
+ * - **routes**: every `static` route primitive (a `$route({ static: true })`,
+ *   a `$sitemap` unless it says `static: false`, a `$serviceWorker`) is
+ *   invoked in-process and each body it renders written verbatim to `{path}`
+ *   (e.g. `sitemap.xml`, `robots.txt`, `sw.js` and `sw-shell.html`).
  *
  * Both passes read the primitive registry and call a method on the already
  * created primitive instances: no provider is re-injected, so this works in
@@ -90,8 +91,9 @@ export class BuildPrerenderTask extends BuildTask {
   /**
    * The static route primitives to snapshot: `$route({ static: true })`, every
    * `$sitemap` and `$manifest` that is not `static: false`, whose default is
-   * `true`, and a `$robots({ static: true })`, whose default is not. All expose
-   * a `prerender(): { path, body }`.
+   * `true`, a `$robots({ static: true })`, whose default is not, and every
+   * `$serviceWorker` (the worker and its shell). All expose a `prerender()`
+   * answering `{ path, body }`, or several of them.
    */
   protected getStaticRoutePrimitives(ctx: BuildTaskContext): any[] {
     const routes = (ctx.alepha.primitives("route") as any[]).filter(
@@ -104,7 +106,8 @@ export class BuildPrerenderTask extends BuildTask {
       ...(ctx.alepha.primitives("sitemap") as any[]),
       ...(ctx.alepha.primitives("manifest") as any[]),
     ].filter((it) => it.options?.static !== false);
-    return [...routes, ...robots, ...generated];
+    const workers = ctx.alepha.primitives("serviceWorker") as any[];
+    return [...routes, ...robots, ...generated, ...workers];
   }
 
   protected async prerenderFromAlepha(
@@ -139,10 +142,17 @@ export class BuildPrerenderTask extends BuildTask {
     dist: string,
   ): Promise<void> {
     for (const primitive of primitives) {
-      const { path, body } = await primitive.prerender();
-      const filepath = this.fs.join(dist, path);
-      await this.fs.mkdir(dirname(filepath));
-      await this.fs.writeFile(filepath, body);
+      const rendered = await primitive.prerender();
+      const files: Array<{ path: string; body: string }> = Array.isArray(
+        rendered,
+      )
+        ? rendered
+        : [rendered];
+      for (const { path, body } of files) {
+        const filepath = this.fs.join(dist, path);
+        await this.fs.mkdir(dirname(filepath));
+        await this.fs.writeFile(filepath, body);
+      }
     }
   }
 
