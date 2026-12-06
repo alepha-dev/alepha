@@ -75,6 +75,8 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
     "persona",
     "demoAccount",
     "environment",
+    "localEnv",
+    "signIn",
   ],
   persona: [
     "reference",
@@ -87,6 +89,8 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
     "criteria",
     "demoAccount",
     "environment",
+    "localEnv",
+    "signIn",
   ],
   requirement: [
     "reference",

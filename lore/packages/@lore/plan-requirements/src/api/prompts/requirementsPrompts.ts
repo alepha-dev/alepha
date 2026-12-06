@@ -1,37 +1,59 @@
 import { landingRule } from "@lore/plan/api";
 
 /**
- * The words of Requirements' built-in prompts (#Q4343), the registry's
- * versions of the Verify dialog's six kinds (`RequirementsPromptDefaults`):
- * one-shot, since nobody answers a run, so no step asks for anything.
+ * The words of Requirements' built-in prompts (#Q4343): one-shot, since
+ * nobody answers a run, so no step asks for anything.
  *
- * ⚠️ English, never localized: their words name the tools they call. No
- * secret ever goes in: they leave Lore on a clipboard or in a job.
+ * ⚠️ English, never localized: their words name the tools they call. A
+ * test or explore prompt carries an env block (#Q4751) whose `APP_SECRET`
+ * and `LORE_PERSONA_KEY` are throwaway on purpose, drawn at each render for
+ * a local build: never a deployed copy's secret, which no prompt carries.
  */
 
 /**
- * Where a run plays the app: no arg names the copy, so the run finds one.
+ * Where a test or explore run plays the app (#Q4751): a build of its own,
+ * started on `127.0.0.1` with the env block the render drew. Never
+ * production, never a deployed copy.
  */
-const whereRule = (environment: string) => `## Where
+const localRule = (arg: "useCase" | "persona") => `## Where
 
-The persona's environment: ${environment}. Find its copy and URL with \`app_instance_list\` (project_name "{{project}}"). With no copy named, take a development, staging or preview copy, or else run the app from the repository as its AGENTS.md or README says. Never play it against production.
+On a build of your own, never production and never a deployed copy:
 
-Play it in a real browser, as the persona would: with \`playwright-cli\` when it is on the host (\`command -v playwright-cli\`), opening only that copy. Without a browser, say what you could not play and why: reading the code is not a run.`;
+1. Work in your own checkout of the project's repository: the job's workspace on an Agent host, or the checkout this prompt was pasted into. A job that reads the repository plays the ref it was given, not a branch of its own.
+2. Build the app as the repository's AGENTS.md or README says (\`yarn build\` most often).
+3. Start the built server (not a dev server) in a shell where you first ran this block, as is:
+
+\`\`\`sh
+{{${arg}.localEnv}}
+\`\`\`
+
+   \`SERVER_PORT\` is drawn at random: if it is taken, export another free port. Keep \`SERVER_HOST\` on 127.0.0.1, never 0.0.0.0: the persona picker would sign anyone on the network in. The secrets are throwaway, drawn for this run: use no other, and none from the app's \`.env\`. Leave the site gate empty, whatever the \`.env\` says.
+4. Play it in a real browser, as the persona would: with \`playwright-cli\` when it is on the host (\`command -v playwright-cli\`), opening only the server you started. Without a browser, say what you could not play and why: reading the code is not a run.
+5. Stop the server when you are done.`;
 
 /**
- * How a run signs in (#Q4343, rewritten by #Q4601): through a sign-in URL
- * Lore mints the moment the browser opens, never a password and never an
- * account of its own. ⚠️ No ticket goes in the prompt itself: it leaves Lore
- * on a clipboard or in a job, and a 60-second ticket is dead before a job
- * starts. An agent job's key works on Lore's MCP only, so the tool comes
- * first.
+ * How a test or explore run signs in on its local build (#Q4751): the
+ * login page's persona picker when the app shows it, else the same-origin
+ * POST it would send. `persona` is the snapshot entry's id, Lore's persona
+ * id: `PersonaSignInService.fromCard` matches nothing else.
  */
-const signInRule = (who: string) => `## Signing in
+const localSignInRule = (arg: "useCase" | "persona") => `## Signing in
 
-Sign in as ${who} with \`persona_signin_url\` (project_name "{{project}}", the persona's number: 2 for #A2, and the app and env of the copy you play) the moment you open the browser, then open the URL it answers with \`playwright-cli\`: it lands you signed in, on a protected copy too. It is valid about a minute, once: request a new one each time, and never paste it anywhere. Without MCP, \`lore persona signin <persona>\` prints the same URL.
+The personas you play, with the id each signs in by:
+{{${arg}.signIn}}
 
-- Never type a password and never sign up: the persona's account is the one Lore signs you into.
-- If \`persona_signin_url\` answers that persona sign-in is off on that copy, everything that needs the persona's role is \`not_run\`, with that reason. Any other refusal (not deployed since, no address): say what it answered, and the same criteria are \`not_run\` with it.`;
+1. Open the app's login page with \`playwright-cli\`. If it shows the persona picker (\`AlephaLorePersonaCards\`), pick the persona.
+2. If it does not (the app installs only \`AlephaLorePersonas\`), sign in from any page of the app with the same POST the picker sends: a form posted from that page to \`/_lore/persona\`, with \`persona\` the id above and \`redirect\` the in-app path to land on, for instance with \`playwright-cli eval\`:
+
+\`\`\`js
+const form = Object.assign(document.createElement("form"), { method: "POST", action: "/_lore/persona" });
+for (const [name, value] of [["persona", "<id>"], ["redirect", "/"]]) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+document.body.append(form); form.submit();
+\`\`\`
+
+- Never type a password and never sign up: the persona's account is the one the app signs you into.
+- If \`/_lore/persona\` answers 404 although the server runs with the block, check the app installs \`@alepha/lore/personas\` (\`AlephaLorePersonas\`). When it does not, every criterion that needs a role is \`not_run\`, with the reason "the app does not install @alepha/lore/personas".
+- If it answers a conflict (the e-mail belongs to an account the app's own seed created), every criterion that needs that persona's role is \`not_run\`, with what it answered. Never sign in with the seed's password.`;
 
 export const testUseCasePromptText = `You are testing use case {{useCase.reference}}, "{{useCase.title}}", of the Lore project "{{project}}" ({{useCase.url}}). Play it; fix nothing.
 
@@ -43,15 +65,15 @@ Scenario:
 Acceptance criteria:
 {{useCase.criteria}}
 
-${whereRule("{{useCase.environment}}")}
+${localRule("useCase")}
 
-${signInRule("{{useCase.persona}}")}
+${localSignInRule("useCase")}
 
 ## The run
 
 1. Play the main flow and every alternative, in each actor's role.
 2. For each criterion, decide passed, failed or not_run. A failure's note reads for a person first, one line per label: \`Expected: <what should happen>\`, \`Seen: <what happened>\`, \`Also: <anything else worth knowing>\` if any, then \`Details: <page, state, repro steps, ids>\` for the developer. Lore shows the first three as rows and folds the details.
-3. Record ONE run with \`usecase_run_record\` (project_name "{{project}}", number {{useCase.number}}, by "agent", your client name, the app and env you played, one result per criterion), or \`lore usecase run record {{useCase.reference}} --by agent --result C1=passed,C2=failed:why\`.
+3. Record ONE run with \`usecase_run_record\` (project_name "{{project}}", number {{useCase.number}}, by "agent", your client name, no app and no env, one result per criterion, and a note naming the build you played: its branch or ref and its commit), or \`lore usecase run record U{{useCase.number}} --by agent --result C1=passed,C2=failed:why --note "<ref> <commit>"\`.
 4. Attach your screenshots or recording to the criterion they show with \`lore attachments push <file> --run <runId> --criterion C2\` (\`usecase_run_attachment_add\` gives you that line).
 5. A failure opens an error only once every quest covering the use case is done and the project tracks errors; do not open quests or fix code yourself. End with what failed and where.`;
 
@@ -88,16 +110,16 @@ export const exploreAsPersonaPromptText = `Explore the app as the persona {{pers
 Their use cases:
 {{persona.useCases}}
 
-${whereRule("{{persona.environment}}")}
+${localRule("persona")}
 
-${signInRule("{{persona.reference}} {{persona.title}}")}
+${localSignInRule("persona")}
 
 ## The run
 
 1. Read the persona with \`persona_get\` (project_name "{{project}}", number {{persona.number}}) and its use cases with \`usecase_get\`.
 2. Use the app in their shoes for half an hour: the tasks they come for, the way they would do them.
 3. List every friction you meet, each cited against a requirement (\`requirement_list\`) where one applies, and comment them on the persona with \`persona_comment_add\`.
-4. Change nothing in the code. End with the frictions, most serious first.`;
+4. Change nothing in the code. End with the build you played (its branch or ref and its commit) and the frictions, most serious first.`;
 
 export const importSpecificationPromptText = `Import the specification {{folio.reference}}, "{{folio.title}}", of the Lore project "{{project}}" ({{folio.url}}) as requirements.
 
