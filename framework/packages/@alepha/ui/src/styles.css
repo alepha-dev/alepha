@@ -191,6 +191,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-primary-text: var(--primary-text);
+  --color-link: var(--link);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-success-text: var(--success-text);
@@ -295,6 +296,16 @@
   --danger: #cd4246;
   --danger-foreground: #ffffff;
   --danger-text: #ac2f33;
+  /*
+   * A link in rendered prose (`MarkdownView`): blue, so a link reads as one
+   * inside a paragraph rather than as emphasis. Not derived from
+   * `--primary`, which a theme retints to its brand (a green, a violet): a
+   * link stays blue whatever the theme. Light is a darker blue that holds
+   * AA (4.5:1) on white and on every theme's page background; dark is a
+   * soft blue for near-black surfaces. Hover keeps the colour and only
+   * solidifies the underline.
+   */
+  --link: #1f63c7;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -451,6 +462,7 @@
   --danger: #cd4246;
   --danger-foreground: #ffffff;
   --danger-text: #fa999c;
+  --link: #6aa6f8;
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);

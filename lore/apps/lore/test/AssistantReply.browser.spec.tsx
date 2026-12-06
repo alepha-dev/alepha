@@ -109,6 +109,9 @@ describe("AssistantReply", () => {
     const link = screen.getByRole("link", { name: "#Q12" });
     expect(link.className).toContain("underline");
     expect(link.className).toContain("hover:decoration-current");
+    // #Q4756: in the link blue of every markdown link, kept on hover.
+    expect(link.className.split(/\s+/)).toContain("text-link");
+    expect(link.className).not.toContain("hover:text-foreground");
   });
 
   it("opens a reference's hover card", async ({ expect }) => {

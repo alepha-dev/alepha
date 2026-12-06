@@ -1493,9 +1493,9 @@ body::before {
  * — the same convention a footnote or a glossary term uses, rather than
  * the solid rule that means "you are leaving".
  *
- * Nothing here touches `text-decoration-line` or the colour, so the
- * `underline decoration-primary/50 hover:decoration-primary` the component
- * sets still does its work; only the STYLE of the line changes.
+ * Nothing here touches `text-decoration-line` or the colour, so the link
+ * blue and the underline `MarkdownView` sets (in `currentColor`) still do
+ * their work; only the STYLE of the line changes.
  */
 [data-slot="folio-document"]
   [data-slot="markdown-view"]
@@ -1503,4 +1503,15 @@ body::before {
   text-decoration-style: dotted;
   text-decoration-thickness: from-font;
   text-underline-offset: 3px;
+}
+/*
+ * `from-font` above outranks the `hover:decoration-1` every markdown link
+ * carries (this rule is unlayered), so the hover thickening is restated
+ * here. 2px rather than the solid links' 1px on purpose: a dotted line
+ * starts at the font's own thickness, and at 1px its dots barely change.
+ */
+[data-slot="folio-document"]
+  [data-slot="markdown-view"]
+  a[href^="/"]:not([href^="/api/"]):hover {
+  text-decoration-thickness: 2px;
 }
