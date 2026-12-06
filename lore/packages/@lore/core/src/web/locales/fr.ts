@@ -1472,7 +1472,7 @@ export default {
     "Refuser de publier une version tant qu’une de ses exigences Must est en échec. Désactivé, la préparation n’est qu’un avertissement. Nécessite les exigences.",
   "project.capability.plan.option.requirements.label": "Exigences",
   "project.capability.plan.option.requirements.description":
-    "Personas, cas d’usage et exigences, vérifiés par des passages et tracés jusqu’aux épopées et aux versions.",
+    "Personas, cas d’usage et exigences, vérifiés par des passages et tracés jusqu’aux épopées et aux versions. Leurs invites d’agent (tester, explorer, importer, rédiger) demandent Prompts.",
   "project.capability.remember.label": "Se souvenir",
   "project.capability.remember.description":
     "Des folios liés entre eux, des fichiers, des révisions.",

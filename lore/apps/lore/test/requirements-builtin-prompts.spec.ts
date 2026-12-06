@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 
+import { ProjectCapabilityController } from "@lore/core/api";
 import {
   PersonaController,
   RequirementController,
@@ -213,6 +214,37 @@ describe("Requirements built-in prompts", () => {
       ).rejects.toThrow("No page 'use-case' to pin a prompt to");
     } finally {
       await off.alepha.stop();
+    }
+  });
+
+  it("offers none of them with Requirements on and Prompts off (#Q4753)", async ({
+    expect,
+  }) => {
+    await ctx.alepha.inject(ProjectCapabilityController).setCapability.fetch(
+      {
+        params: { projectId: ctx.projectId, key: "prompts" },
+        body: { enabled: false, options: {} },
+      },
+      ctx.as(ctx.owner),
+    );
+    // Each call made when awaited, so no rejection is left unhandled.
+    const calls = [
+      () =>
+        prompts.listPrompts.fetch(
+          { params: { projectId: ctx.projectId } },
+          ctx.as(ctx.owner),
+        ),
+      () =>
+        prompts.renderPrompt.fetch(
+          {
+            params: { projectId: ctx.projectId, name: "test-use-case" },
+            body: { args: { useCase: "1" } },
+          },
+          ctx.as(ctx.owner),
+        ),
+    ];
+    for (const call of calls) {
+      await expect(call()).rejects.toThrow(/prompts/i);
     }
   });
 

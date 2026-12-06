@@ -2,7 +2,7 @@
  * Plan's Requirements through the built `lore` binary, against one real Lore
  * (#E153, #Q3776): a persona, a use case and a requirement created from the
  * command line, a criterion linked, a run recorded, then the requirement,
- * its coverage and the Verify prompt read back, as an agent would.
+ * its coverage and the test prompt read back, as an agent would.
  *
  * Boots `apps/lore/dist` and runs `packages/@alepha/lore/dist/bin`, so it
  * needs `yarn build` first. Nothing here reads the machine's environment: the
@@ -185,6 +185,11 @@ describe("requirements from the CLI", () => {
         options: { epics: true, releases: true, requirements: true },
       },
     });
+    // Requirements' prompts are built-ins of Prompts, like every prompt.
+    await call("setCapability", {
+      params: { projectId, key: "prompts" },
+      body: { enabled: true, options: {} },
+    });
     key = (
       await call<{ token: string }>("createApiKey", {
         body: { name: "requirements e2e" },
@@ -268,12 +273,18 @@ describe("requirements from the CLI", () => {
     expect(read.out).toContain("U1 C1");
   });
 
-  it("reads the coverage and prints the Verify prompt", async () => {
+  it("reads the coverage and prints the test prompt", async () => {
     const coverage = await lore(["requirement", "coverage"]);
     expect(coverage.code, coverage.err).toBe(0);
     expect(coverage.out).toContain("1 / 1 verified");
 
-    const prompt = await lore(["usecase", "prompt", "U1", "--mode", "test"]);
+    const prompt = await lore([
+      "prompt",
+      "render",
+      "test-use-case",
+      "--set",
+      "useCase=U1",
+    ]);
     expect(prompt.code, prompt.err).toBe(0);
     expect(prompt.out).toContain("Apply a promo code");
     expect(prompt.out).toContain("usecase_run_record");

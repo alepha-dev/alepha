@@ -124,7 +124,7 @@ project whose tests start signed in.
 ## From the command line
 
 ```bash
-lore usecase prompt U7 --mode test --app acme --env staging
+lore prompt render test-use-case --set useCase=U7
 lore usecase run record U7 --by agent --result "C1=passed,C2=failed:no discount"
 lore attachments push --run 41 --criterion C2 screenshot.png
 ```
@@ -133,8 +133,8 @@ See [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
-`usecase_prompt` returns the same prompt as the dialog, and
-`usecase_run_record` records a run. An agent following a Test prompt plays
+`prompt_render` returns the `test-use-case` prompt, `prompt_run` runs it on
+an Agent host, and `usecase_run_record` records a run. An agent following a Test prompt plays
 the criteria, records one run, and fixes nothing. `usecase_run_attachment_add`
 answers the command that attaches a screenshot to the run, on the criterion it
 shows. The full list is in

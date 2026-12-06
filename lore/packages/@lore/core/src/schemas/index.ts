@@ -161,13 +161,6 @@ export { projectCapabilities } from "../api/entities/projectCapabilities.ts";
 export { projectDashboardCards } from "../api/entities/projectDashboardCards.ts";
 export { projectDashboards } from "../api/entities/projectDashboards.ts";
 
-export {
-  type AgentPromptItemSubject,
-  type AgentPromptProjectSubject,
-  type AgentPromptScenarioSubject,
-  type AgentPromptSubject,
-  renderPromptTemplate,
-} from "../api/schemas/renderPromptTemplate.ts";
 export { jobKeys, type JobKey } from "../api/entities/jobKeys.ts";
 export { githubApps, type GitHubAppRow } from "../api/entities/githubApps.ts";
 export {

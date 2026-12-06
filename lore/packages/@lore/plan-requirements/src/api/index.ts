@@ -8,7 +8,6 @@ import { PersonaController } from "./controllers/PersonaController.ts";
 import { PersonaInsightController } from "./controllers/PersonaInsightController.ts";
 import { RequirementController } from "./controllers/RequirementController.ts";
 import { RequirementCoverageController } from "./controllers/RequirementCoverageController.ts";
-import { RequirementsPromptController } from "./controllers/RequirementsPromptController.ts";
 import { RunController } from "./controllers/RunController.ts";
 import { UseCaseController } from "./controllers/UseCaseController.ts";
 import { RequirementMetricJobs } from "./jobs/RequirementMetricJobs.ts";
@@ -34,7 +33,6 @@ import { RequirementsMetricResolvers } from "./services/RequirementsMetricResolv
 import { RequirementSourceWatcher } from "./services/RequirementSourceWatcher.ts";
 import { RequirementsProjectMerge } from "./services/RequirementsProjectMerge.ts";
 import { RequirementsPrompts } from "./services/RequirementsPrompts.ts";
-import { RequirementsPromptService } from "./services/RequirementsPromptService.ts";
 import { RequirementsReleaseGuard } from "./services/RequirementsReleaseGuard.ts";
 import { RetiredCommentTables } from "./services/RetiredCommentTables.ts";
 import { RunService } from "./services/RunService.ts";
@@ -69,7 +67,6 @@ export const LorePlanRequirementsApi = $module({
     PersonaTicketService,
     RequirementsFileAccess,
     RunService,
-    RequirementsPromptService,
     // Its built-ins and args on core's prompts registry (#Q4343); nothing
     // injects it.
     RequirementsPrompts,
@@ -106,7 +103,6 @@ export const LorePlanRequirementsApi = $module({
     UseCaseController,
     RequirementController,
     RunController,
-    RequirementsPromptController,
     PersonaInsightController,
     RequirementCoverageController,
   ],
@@ -125,7 +121,6 @@ export { RequirementsCoverageSnapshot } from "./services/RequirementsCoverageSna
 export { RequirementsDashboardMetrics } from "./services/RequirementsDashboardMetrics.ts";
 export { PersonaInsightService } from "./services/PersonaInsightService.ts";
 export { RequirementMetricService } from "./services/RequirementMetricService.ts";
-export { RequirementsPromptController } from "./controllers/RequirementsPromptController.ts";
 export { PersonaRoleService } from "./services/PersonaRoleService.ts";
 export { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
 export { LocalRunEnv } from "./services/LocalRunEnv.ts";

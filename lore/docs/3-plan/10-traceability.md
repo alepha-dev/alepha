@@ -65,7 +65,7 @@ use cases and the changed specifications.
 
 ```bash
 lore requirement coverage --project acme --release 2.4.0
-lore usecase prompt --mode draft --requirement S5
+lore prompt render draft-use-cases --set requirement=S5
 ```
 
 See [The lore CLI](/lore/docs/reference-cli).
@@ -73,9 +73,10 @@ See [The lore CLI](/lore/docs/reference-cli).
 ## From an agent
 
 `requirement_coverage` answers the readiness counts, the failing Musts and
-the four gap lists, for a release or the whole project, and `usecase_prompt`
-with mode `draft` returns the prompt that drafts use cases. The full list is
-in [MCP tools](/lore/docs/reference-mcp-tools).
+the four gap lists, for a release or the whole project, and `prompt_render`
+or `prompt_run` on `draft-use-cases` (a requirement) or `draft-epic-use-cases`
+(an epic) drafts the use cases a gap lacks. The full list is in
+[MCP tools](/lore/docs/reference-mcp-tools).
 
 ## Next
 

@@ -356,12 +356,6 @@ export {
   type ProjectTrailCrumb,
 } from "./app/services/ProjectTrail.ts";
 export { useRank } from "./app/components/shared/useRank.ts";
-export {
-  type AgentPromptItemSubject,
-  type AgentPromptProjectSubject,
-  type AgentPromptSubject,
-  renderPromptTemplate,
-} from "../api/schemas/renderPromptTemplate.ts";
 export { AccountDeletionRegistry } from "./app/registries/AccountDeletionRegistry.ts";
 export { hostErrorMessage } from "./app/components/shared/hostCreateDraft.ts";
 export {

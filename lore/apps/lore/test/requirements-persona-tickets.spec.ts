@@ -3,7 +3,6 @@ import { ProjectCapabilityController } from "@lore/core/api";
 import {
   PersonaController,
   PersonaInsightController,
-  RequirementsPromptController,
   RunController,
   UseCaseController,
 } from "@lore/plan-requirements/api";
@@ -245,56 +244,6 @@ describe("persona sign-in tickets", () => {
         },
         ctx.as(ctx.owner),
       );
-
-    const prompt = async (app: string, env: string) =>
-      (
-        await ctx.alepha
-          .inject(RequirementsPromptController)
-          .renderRequirementsPrompt.fetch(
-            {
-              params: { projectId: ctx.projectId },
-              query: {
-                kind: "useCaseTest",
-                useCaseNumber: 1,
-                app,
-                env,
-              } as never,
-            },
-            ctx.as(ctx.owner),
-          )
-      ).data.prompt;
-
-    it("sends the agent to persona_signin_url on a ready copy, with no ticket in the prompt", async ({
-      expect,
-    }) => {
-      const made = await copy();
-      await shipped(made.id, "agents");
-      const lea = await persona();
-      await useCase(lea.id);
-
-      const text = await prompt("shop", "staging");
-      expect(text).toContain(
-        "Sign in as Léa Martin with `persona_signin_url` (project_name",
-      );
-      expect(text).toContain(
-        `number ${lea.number}, app "shop", env "staging")`,
-      );
-      expect(text).toContain("Never type a password, never sign up");
-      expect(text).not.toContain("ticket=");
-      // Rendering the prompt minted nothing.
-      expect(await ctx.alepha.inject(Rows).tickets.findMany({})).toEqual([]);
-    });
-
-    it("keeps not_run, with the reason, for a copy whose sign-in is off", async ({
-      expect,
-    }) => {
-      await copy("staging", "off");
-      const lea = await persona();
-      await useCase(lea.id);
-      expect(await prompt("shop", "staging")).toContain(
-        'is not_run, with the reason "persona sign-in is off on shop/staging"',
-      );
-    });
 
     it("links a recorded run to the ticket minted for the same caller, persona and copy", async ({
       expect,

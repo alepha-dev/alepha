@@ -223,7 +223,6 @@ and [Traceability](/lore/docs/plan-traceability).
 | `usecase_validate`                                               | Answer a use case's validation.                                                  |
 | `usecase_run_record`                                             | Record a run: one result per criterion.                                          |
 | `usecase_run_attachment_add`                                     | How to attach a screenshot or a recording to a run, on the criterion it shows.   |
-| `usecase_prompt`                                                 | The Verify prompt: test, spec, demo, explore, import or draft.                   |
 | `requirement_list`, `requirement_get`                            | A project's requirements, and one with its criteria, epics, release and measure. |
 | `requirement_create`, `requirement_update`, `requirement_delete` | Write a requirement; `metric_*` parameters set a measure.                        |
 | `requirement_set_release`                                        | Set the release a requirement ships in.                                          |
