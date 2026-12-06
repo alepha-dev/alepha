@@ -60,6 +60,10 @@ export class LoreRankBounds {
    */
   public static readonly OUT_OF_SCOPE: string[] = [
     "project:create",
+    // Talking to the assistant (#Q4783): a realm role's to grant (`user`,
+    // never `guest`), since it spends the instance's AI key. Declared by the
+    // assistant module (`LoreAiPermissions`).
+    "ai:chat",
     // The organization behind a project is plumbing Lore never shows: it is
     // created with the project, renamed with it, and its deletion is refused
     // outright (`LoreOrganizationPolicyProvider`). The framework still

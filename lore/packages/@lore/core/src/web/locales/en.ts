@@ -5149,6 +5149,7 @@ export default {
   "permission.project.read": "Open the project",
   "permission.project.update": "Rename the project and edit its details",
   "permission.project.delete": "Delete the project",
+  "permission.ai.chat": "Talk to the assistant",
   "permission.project.create": "Create a project",
   "permission.group.member": "Members",
   "permission.member.read": "See who is in the project",
@@ -5571,6 +5572,10 @@ export default {
   "assistant.activity.running": "Lore is answering",
   "assistant.activity.waiting": "Lore waits for your approval",
   "assistant.activity.unread": "Lore answered",
+  "assistant.offNoProject":
+    "Lore works inside a project: open one to talk to her.",
+  "assistant.offRole":
+    "Lore answers members with the user role: ask an administrator to promote your account.",
   "assistant.open": "Talk to Lore",
   "assistant.title": "Lore",
   "assistant.placeholder": "Ask Lore",

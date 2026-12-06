@@ -186,6 +186,12 @@ export class LorePermissions {
    */
   public static readonly OUT_OF_SCOPE = LoreRankBounds.OUT_OF_SCOPE;
 
+  /**
+   * The assistant's permission, by name, for a gate that needs the string
+   * ({@link aiChat}).
+   */
+  public static readonly AI_CHAT = "ai:chat";
+
   // ---------------------------------------------------------------------------
   // Core: the project itself. No capability owns these, so they are always in
   // the matrix, including for a project with every capability switched off.
@@ -248,6 +254,22 @@ export class LorePermissions {
     group: "project",
     name: "create",
     label: "permission.project.create",
+  });
+
+  /**
+   * Talking to the assistant at all (#Q4783): in the dock, with `@lore` in a
+   * room, or to a project's chat agent. Application scope, like
+   * {@link projectCreate}: a realm role grants it (`user` and `admin` hold
+   * it, `guest` does not, since the assistant spends the instance's AI key),
+   * never a project rank, so it sits in {@link OUT_OF_SCOPE}.
+   *
+   * ⚠️ The guest role's `exclude` names it (`AppSecurityProvider`): rename
+   * both or neither.
+   */
+  aiChat = $permission({
+    group: "ai",
+    name: "chat",
+    label: "permission.ai.chat",
   });
 
   /**

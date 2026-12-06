@@ -65,10 +65,29 @@ export class McpProjectScope {
    * than asked for in the prompt. `work` must do all its awaiting inside:
    * the pin is the async context it runs in.
    */
-  public pinned<R>(projectId: number, work: () => R): R {
+  public pinned<R>(
+    projectId: number,
+    work: () => R,
+    options: { memberPays?: boolean } = {},
+  ): R {
     return this.alepha.context.run(work, {
-      [McpProjectScope.KEY]: { pinned: projectId } satisfies McpProjectHolder,
+      [McpProjectScope.KEY]: {
+        pinned: projectId,
+        ...(options.memberPays ? { memberPays: true } : {}),
+      } satisfies McpProjectHolder,
     });
+  }
+
+  /**
+   * Whether this pinned run is paid by the member who started it rather
+   * than by its project's AI budget: a turn of the assistant's dock
+   * (#Q4783). A project's budget is for its chat agents (#Q4237).
+   */
+  public memberPays(): boolean {
+    return (
+      this.alepha.context.get<McpProjectHolder>(McpProjectScope.KEY)
+        ?.memberPays === true
+    );
   }
 
   /**
@@ -105,4 +124,8 @@ interface McpProjectHolder {
    * The only project a pinned run may resolve.
    */
   pinned?: number;
+  /**
+   * The member pays, not the project's budget (`memberPays()`).
+   */
+  memberPays?: boolean;
 }

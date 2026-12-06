@@ -74,6 +74,7 @@ export const LoreAssistant = $module({
   },
   imports: [AlephaApiAi],
   services: [
+    // `ai:chat`, declared whatever the switch (#Q4783).
     LoreAiSwitch,
     LoreAiContext,
     LoreAiPrompt,

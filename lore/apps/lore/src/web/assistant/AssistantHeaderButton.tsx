@@ -27,9 +27,10 @@ const ACTIVITY_LABEL = {
 
 /**
  * The header's assistant toggle (#Q3211), registered on core's
- * `ShellExtensionRegistry`: shown only inside a project (#Q3235, owner's
- * call: project pages only for now), and only once `aiAssistantStatus` says
- * the assistant answers, hidden while loading and on error.
+ * `ShellExtensionRegistry`: shown once `aiAssistantStatus` says the
+ * assistant answers, hidden while loading and on error. It is OFF, with a
+ * tooltip saying why, on a page with no project (a turn runs inside one
+ * only) and for a reader who may not chat, a guest (#Q4783).
  *
  * Closing the chat never stops Lore (#Q4563), so while it is closed the
  * button says what she is doing, as the jobs robot beside it does: a ring
@@ -40,14 +41,50 @@ const ACTIVITY_LABEL = {
  */
 const AssistantHeaderButton = () => {
   const { tr } = useI18n<I18n, "en">();
-  const enabled = useAssistantStatus();
+  const { enabled, allowed } = useAssistantStatus();
   const [open, setOpen] = useStore(assistantOpenAtom);
   const [activity] = useStore(assistantActivityAtom);
   const [project] = useStore(currentProjectAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
 
-  if (!enabled || project?.id === undefined) {
+  if (!enabled) {
     return null;
+  }
+
+  // Off, and why (#Q4783): the role first, since opening a project would not
+  // change it.
+  const off = !allowed
+    ? tr("assistant.offRole")
+    : project?.id === undefined
+      ? tr("assistant.offNoProject")
+      : undefined;
+  if (off) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="minimal"
+              size="icon"
+              aria-label={`${tr("assistant.open")} · ${off}`}
+              aria-disabled="true"
+              data-testid={AssistantHeaderButton.TEST_ID}
+              data-off={allowed ? "no-project" : "role"}
+              // `aria-disabled` rather than `disabled`, so the tooltip still
+              // opens on hover and focus and says why; the Button's own
+              // `aria-disabled:pointer-events-none` would swallow the hover.
+              className="text-muted-foreground relative me-1.5 cursor-not-allowed opacity-60 aria-disabled:pointer-events-auto"
+              onClick={(event) => event.preventDefault()}
+            >
+              <span className="relative grid size-4 place-items-center">
+                <MessageCircle className="size-4" />
+              </span>
+            </Button>
+          }
+        />
+        <TooltipContent>{off}</TooltipContent>
+      </Tooltip>
+    );
   }
 
   // Open, the panel itself shows what Lore does.

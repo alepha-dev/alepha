@@ -5,14 +5,21 @@ import type { LoreAiStatusController } from "../../assistant/LoreAiStatusControl
 
 /**
  * Whether the assistant answers on this copy, for the signed-in reader
- * (`aiAssistantStatus`). `false` while loading, signed out or on error: the
- * assistant shows only once the server said yes, and a failure stays quiet,
- * since a missing button is the whole answer.
+ * (`aiAssistantStatus`). `enabled` is `false` while loading, signed out or
+ * on error: the assistant shows only once the server said yes, and a failure
+ * stays quiet, since a missing button is the whole answer.
+ *
+ * `allowed` says whether THIS reader may talk to it (#Q4783): `false` for a
+ * guest, whose button stays, off, saying why.
  */
-export const useAssistantStatus = (): boolean => {
+export const useAssistantStatus = (): {
+  enabled: boolean;
+  allowed: boolean;
+} => {
   const auth = useAuth();
   const status = useAssistantStatusQuery();
-  return !!auth.user && status.data?.enabled === true;
+  const enabled = !!auth.user && status.data?.enabled === true;
+  return { enabled, allowed: enabled && status.data?.allowed === true };
 };
 
 /**

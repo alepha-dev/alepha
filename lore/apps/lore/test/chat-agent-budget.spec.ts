@@ -152,6 +152,7 @@ describe("a project's AI budget for its chat agents", () => {
     return {
       ...ctx,
       errors,
+      roomId: room.id,
       project,
       owner,
       talker,
@@ -189,6 +190,67 @@ describe("a project's AI budget for its chat agents", () => {
     expect(
       await ctx.lore.spentSince(conversationId, "2000-01-01T00:00:00.000Z"),
     ).toBe(20_000);
+  });
+
+  it("checks and charges a dock turn to the member, even pinned to a project whose budget has tokens left (#Q4783)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    await ctx.setBudget(5_000);
+    const context = {
+      route: `/${ctx.project.slug}`,
+      page: "project",
+      data: { projectId: ctx.project.id },
+    };
+
+    // Charged: the turn's tokens leave the member's budget, never the
+    // project's.
+    ctx.ai.script([
+      { type: "text", text: "Done." },
+      { type: "usage", inputTokens: 3_000, outputTokens: 0 },
+    ]);
+    const before = (await ctx.lore.remaining(ctx.owner.id)) ?? 0;
+    await ctx.read(
+      await ctx.controller.chat.fetch({
+        headers: ctx.owner.headers,
+        body: { message: "hi", context },
+      }),
+    );
+    expect(await ctx.lore.remaining(ctx.owner.id)).toBe(before - 3_000);
+    expect(await ctx.budget()).toMatchObject({ spent: 0 });
+    expect(await ctx.repos.charges.findMany({})).toEqual([]);
+
+    // Checked: with the member's own budget spent, the project's unspent
+    // share does not let a dock turn through.
+    await ctx.spendOwn();
+    const over = await ctx.controller.chat.fetch({
+      headers: ctx.owner.headers,
+      body: { message: "again", context },
+    });
+    expect(over.status).toBe(429);
+  });
+
+  it("answers a guest's @lore in the room with a refusal and no model call (#Q4783)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const guest = await ctx.signIn(undefined, []);
+    await createTestMemberByProjectId(ctx.alepha, ctx.project.id, guest.id, {
+      rank: "talker",
+    });
+    const before = ctx.ai.requests.length;
+    await ctx.alepha.inject(ChatMessageController).sendChatMessage.fetch(
+      {
+        params: { projectId: ctx.project.id, roomId: ctx.roomId },
+        body: { body: "@lore what is open?" },
+      },
+      { user: guest.user as never },
+    );
+    await ctx.runner.settled();
+
+    const [answer] = await ctx.answers();
+    expect(answer?.body).toMatch(/user role only/);
+    expect(ctx.ai.requests.length).toBe(before);
   });
 
   it("charges a run to the project, and not to the member who asked", async ({

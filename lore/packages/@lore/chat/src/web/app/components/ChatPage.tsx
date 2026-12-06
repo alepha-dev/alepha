@@ -67,7 +67,8 @@ const ChatPage = () => {
   const router = useRouter();
   const state = useRouterState();
   const roomName = state.params.room as string | undefined;
-  const me = useAuth().user?.id;
+  const auth = useAuth();
+  const me = auth.user?.id;
   const isMobile = useIsMobile();
   const dialogs = useDialog();
   // The room list's width: the cookie's, and the drag's while one is under
@@ -419,7 +420,12 @@ const ChatPage = () => {
           handle: mentionHandle(user),
           label: displayName(user),
         }));
-  const candidates: ChatMentionCandidate[] = [...agents, ...people];
+  // Agents answer a reader who may talk to the assistant only (#Q4783): a
+  // guest's `@` offers people, and a typed agent handle gets a refusal.
+  const candidates: ChatMentionCandidate[] = [
+    ...(auth.has("ai:chat") ? agents : []),
+    ...people,
+  ];
 
   const [now] = useState(() => dateTime.nowMillis());
 

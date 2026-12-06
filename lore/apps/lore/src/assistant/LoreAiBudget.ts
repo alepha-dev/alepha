@@ -18,7 +18,9 @@ import { $repository } from "alepha/orm";
  * a project (`McpProjectScope.pinned`, every chat agent run) whose budget
  * has tokens left, `remaining()` is the project's. Everywhere else it is the
  * member's, less what projects paid for their runs over the window, since
- * those tokens are on the member's own `ai_messages` rows too.
+ * those tokens are on the member's own `ai_messages` rows too. A turn of the
+ * dock is pinned and still the member's (`McpProjectScope.memberPays`,
+ * #Q4783).
  */
 export class LoreAiBudget extends AiBudgetService {
   protected readonly projects = $inject(ChatAgentBudgetService);
@@ -91,7 +93,9 @@ export class LoreAiBudget extends AiBudgetService {
   ): Promise<{ used: number; limit: number } | undefined> {
     await this.settings.load();
     const pinned = this.scope.pinnedProject();
-    if (pinned !== undefined) {
+    // A dock turn is pinned too, and pays with the caller's own budget
+    // (#Q4783): the project's share is for its chat agents.
+    if (pinned !== undefined && !this.scope.memberPays()) {
       const project = await this.projects.usage(pinned);
       if (project && project.used < project.limit) {
         return { used: project.used, limit: project.limit };

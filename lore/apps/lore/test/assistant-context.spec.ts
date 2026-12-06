@@ -78,29 +78,29 @@ describe("the assistant's context", () => {
 
   // Outside a project there is no assistant since it answers in a chat
   // room (#Q3942): a turn there is offered nothing.
-  it("offers no tool off a project page", async ({ expect }) => {
-    const { alepha, controller, signIn, read, ai } = await bootAssistant({
+  it("runs no turn off a project page (#Q4783), so offers no tool there", async ({
+    expect,
+  }) => {
+    const { alepha, controller, signIn, ai } = await bootAssistant({
       enabled: "1",
     });
     const { headers } = await signIn();
-    ai.script([{ type: "text", text: "Which project?" }]);
+    const before = ai.requests.length;
 
-    await read(
-      await controller.chat.fetch({
-        headers,
-        body: {
-          message: "what is open?",
-          context: { route: "/", page: "home" },
-        },
-      }),
-    );
-    expect(ai.last!.tools ?? []).toEqual([]);
-
-    ai.script([{ type: "text", text: "Which project?" }]);
-    await read(
-      await controller.chat.fetch({ headers, body: { message: "hello" } }),
-    );
-    expect(ai.last!.tools ?? []).toEqual([]);
+    const home = await controller.chat.fetch({
+      headers,
+      body: {
+        message: "what is open?",
+        context: { route: "/", page: "home" },
+      },
+    });
+    expect(home.status).toBe(400);
+    const bare = await controller.chat.fetch({
+      headers,
+      body: { message: "hello" },
+    });
+    expect(bare.status).toBe(400);
+    expect(ai.requests.length).toBe(before);
     await alepha.stop();
   });
 

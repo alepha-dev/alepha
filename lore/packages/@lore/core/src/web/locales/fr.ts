@@ -5190,6 +5190,7 @@ export default {
   "permission.project.update":
     "Renommer le projet et modifier ses informations",
   "permission.project.delete": "Supprimer le projet",
+  "permission.ai.chat": "Parler à l'assistant",
   "permission.project.create": "Créer un projet",
   "permission.group.member": "Membres",
   "permission.member.read": "Voir qui fait partie du projet",
@@ -5621,6 +5622,10 @@ export default {
   "assistant.activity.running": "Lore répond",
   "assistant.activity.waiting": "Lore attend votre accord",
   "assistant.activity.unread": "Lore a répondu",
+  "assistant.offNoProject":
+    "Lore travaille dans un projet : ouvrez-en un pour lui parler.",
+  "assistant.offRole":
+    "Lore répond aux membres qui ont le rôle utilisateur : demandez à un administrateur de promouvoir votre compte.",
   "assistant.open": "Parler à Lore",
   "assistant.title": "Lore",
   "assistant.placeholder": "Demandez à Lore",
