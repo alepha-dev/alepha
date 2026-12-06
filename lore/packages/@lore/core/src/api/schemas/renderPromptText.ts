@@ -7,7 +7,7 @@ const PROMPT_PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)?)\s*\}\}/g;
  * Render a prompt's text against its values (#Q4274): the project's
  * placeholders and each arg's fields, keyed `project`, `epic.title`...
  *
- * The rules of `renderPromptTemplate` are kept:
+ * Two rules:
  * - **one pass**, so a placeholder arriving inside a value (a quest titled
  *   `Fix {{epic.url}}`) is never expanded;
  * - **an allowlist**: only a key the caller put in `values` is substituted,

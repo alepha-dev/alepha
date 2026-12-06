@@ -166,13 +166,13 @@ Rules a change keeps:
 - **`prompt:manage` writes; every member reads and copies.** Run needs a ready Agent host and the prompt's own permission.
 - A job belongs to the project, not to a host: its list is the Jobs tab, and no host page lists jobs.
 
-`project_prompts`, the web prompt copies, `AgentPromptsMenu`, `AgentPromptRegistry` and Plan's `agentPrompts` option went with #Q4281. Requirements' Verify prompts are Requirements' own (`RequirementsPromptService`), rendered from their defaults.
+`project_prompts`, the web prompt copies, `AgentPromptsMenu`, `AgentPromptRegistry` and Plan's `agentPrompts` option went with #Q4281. Requirements' tests, explores, imports and drafts are built-ins of the registry like every other prompt (#Q4753), so they need the `prompts` capability.
 
 ### Prompts: the contract (#E175)
 
 Plan, Ship and Requirements contribute prompts and a feature package never imports another, so core keeps what they write to, and the engine fills it. They import nothing of prompts beyond this list:
 
-- **Server**: `PromptRegistry` (built-ins, args, pages, checks, and `projectUrlOf` for a prompt's `{{projectUrl}}`; a built-in with no arg that still reads the project's items fills bare placeholders with `fill`, gated by `fillPermissions`, #Q4752) and the schemas built-ins and job rows are written in: `promptArgSchema`, `promptResourceSchema`, `promptValues`, `renderPromptTemplate`, `renderPromptText`, `agentRunSchema`, `promptJobArgSchema`, `promptJobCauseSchema`.
+- **Server**: `PromptRegistry` (built-ins, args, pages, checks, and `projectUrlOf` for a prompt's `{{projectUrl}}`; a built-in with no arg that still reads the project's items fills bare placeholders with `fill`, gated by `fillPermissions`, #Q4752) and the schemas built-ins and job rows are written in: `promptArgSchema`, `promptResourceSchema`, `promptValues`, `renderPromptText`, `agentRunSchema`, `promptJobArgSchema`, `promptJobCauseSchema`.
 - **The jobs**: `host_jobs` (an agent job is a row of kind `agent`), `host_job_logs`, `job_keys`, `HostJobs`, `HostJobService`, `HostJobController`, `JobKeyService`, `job_list`/`job_get`/`job_cancel`.
 - **`AgentJobs`**, the port a job starts through: the runner (`AgentJobService`) registers on it with `register`. Unfilled, `available` is false, `choices` answers `[]` and `start`/`resolve` throw `AgentJobsUnavailableError` (a 400). The same holds for a project with the `prompts` capability off (#Q4314), read through `AgentJobs.isOn(projectId)`: only the asking project's switch decides, never the host's. `AgentJobs.PREAMBLE_MARKER` is where a prompt wants the run's preamble.
 - **`AgentJobSteps`**, the port a job's steps are read through (#Q4433, epic #E181): Plan's `QuestJobSteps` registers on it and reads them from the quests whose `workedByJobId` names the job (set only by a job's key, never cleared), in one query for a list of jobs. Unfilled, every job reads as one with no steps. `HostJobService.end` keeps the count a job ended with on `host_jobs.steps`, read in place of the live one from then on.

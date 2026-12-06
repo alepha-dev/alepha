@@ -2,7 +2,6 @@ import {
   PersonaController,
   RequirementController,
   RequirementCoverageController,
-  RequirementsPromptController,
   RunController,
   UseCaseController,
 } from "@lore/plan-requirements/api";
@@ -302,37 +301,5 @@ describe("requirement traceability", () => {
     expect(lines).toHaveLength(3);
     expect(text).toContain('"Codes are, well, codes"');
     expect(text).toContain(`U${t.uc.number} C1`);
-  });
-
-  it("renders the useCaseDraft prompt for a requirement and for an epic", async ({
-    expect,
-  }) => {
-    const t = await setup();
-    const prompts = ctx.alepha.inject(RequirementsPromptController);
-    const forRequirement = (
-      await prompts.renderRequirementsPrompt.fetch(
-        {
-          params: { projectId: ctx.projectId },
-          query: { kind: "useCaseDraft", requirementNumber: t.must.number },
-        },
-        t.as,
-      )
-    ).data;
-    expect(forRequirement.prompt).toContain(`#S${t.must.number}`);
-    expect(forRequirement.prompt).toContain("The discount is visible");
-    expect(forRequirement.command).toContain(
-      `--requirement S${t.must.number} --mode draft`,
-    );
-    const forEpic = (
-      await prompts.renderRequirementsPrompt.fetch(
-        {
-          params: { projectId: ctx.projectId },
-          query: { kind: "useCaseDraft", epicNumber: t.lonely.number },
-        },
-        t.as,
-      )
-    ).data;
-    expect(forEpic.prompt).toContain(`#E${t.lonely.number}`);
-    expect(forEpic.command).toContain(`--epic E${t.lonely.number}`);
   });
 });

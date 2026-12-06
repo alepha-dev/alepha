@@ -1178,6 +1178,13 @@ export const docsCorpus: DocsSection[] = [
   },
   {
     guide: "Requirements",
+    section: "Agent prompts need Prompts",
+    url: "https://alepha.dev/lore/docs/plan-requirements#agent-prompts-need-prompts",
+    capability: "plan",
+    text: "Testing a use case or a persona, exploring the app as a persona, importing a\nspecification and drafting use cases are [prompts](/lore/docs/agents-prompts),\nbuilt-ins like every other one: they need the **Prompts** capability. A\nproject with Requirements on and Prompts off shows none of them, on any\npage.",
+  },
+  {
+    guide: "Requirements",
     section: "Verified by a measure",
     url: "https://alepha.dev/lore/docs/plan-requirements#verified-by-a-measure",
     capability: "plan",
@@ -1230,14 +1237,14 @@ export const docsCorpus: DocsSection[] = [
     section: "From the command line",
     url: "https://alepha.dev/lore/docs/plan-verify#from-the-command-line",
     capability: "plan",
-    text: '```bash\nlore usecase prompt U7 --mode test --app acme --env staging\nlore usecase run record U7 --by agent --result "C1=passed,C2=failed:no discount"\nlore attachments push --run 41 --criterion C2 screenshot.png\n```\n\nSee [The lore CLI](/lore/docs/reference-cli).',
+    text: '```bash\nlore prompt render test-use-case --set useCase=U7\nlore usecase run record U7 --by agent --result "C1=passed,C2=failed:no discount"\nlore attachments push --run 41 --criterion C2 screenshot.png\n```\n\nSee [The lore CLI](/lore/docs/reference-cli).',
   },
   {
     guide: "Verify and runs",
     section: "From an agent",
     url: "https://alepha.dev/lore/docs/plan-verify#from-an-agent",
     capability: "plan",
-    text: "`usecase_prompt` returns the same prompt as the dialog, and\n`usecase_run_record` records a run. An agent following a Test prompt plays\nthe criteria, records one run, and fixes nothing. `usecase_run_attachment_add`\nanswers the command that attaches a screenshot to the run, on the criterion it\nshows. The full list is in\n[MCP tools](/lore/docs/reference-mcp-tools).",
+    text: "`prompt_render` returns the `test-use-case` prompt, `prompt_run` runs it on\nan Agent host, and `usecase_run_record` records a run. An agent following a Test prompt plays\nthe criteria, records one run, and fixes nothing. `usecase_run_attachment_add`\nanswers the command that attaches a screenshot to the run, on the criterion it\nshows. The full list is in\n[MCP tools](/lore/docs/reference-mcp-tools).",
   },
   {
     guide: "Verify and runs",
@@ -1293,14 +1300,14 @@ export const docsCorpus: DocsSection[] = [
     section: "From the command line",
     url: "https://alepha.dev/lore/docs/plan-traceability#from-the-command-line",
     capability: "plan",
-    text: "```bash\nlore requirement coverage --project acme --release 2.4.0\nlore usecase prompt --mode draft --requirement S5\n```\n\nSee [The lore CLI](/lore/docs/reference-cli).",
+    text: "```bash\nlore requirement coverage --project acme --release 2.4.0\nlore prompt render draft-use-cases --set requirement=S5\n```\n\nSee [The lore CLI](/lore/docs/reference-cli).",
   },
   {
     guide: "Traceability",
     section: "From an agent",
     url: "https://alepha.dev/lore/docs/plan-traceability#from-an-agent",
     capability: "plan",
-    text: "`requirement_coverage` answers the readiness counts, the failing Musts and\nthe four gap lists, for a release or the whole project, and `usecase_prompt`\nwith mode `draft` returns the prompt that drafts use cases. The full list is\nin [MCP tools](/lore/docs/reference-mcp-tools).",
+    text: "`requirement_coverage` answers the readiness counts, the failing Musts and\nthe four gap lists, for a release or the whole project, and `prompt_render`\nor `prompt_run` on `draft-use-cases` (a requirement) or `draft-epic-use-cases`\n(an epic) drafts the use cases a gap lacks. The full list is in\n[MCP tools](/lore/docs/reference-mcp-tools).",
   },
   {
     guide: "Traceability",

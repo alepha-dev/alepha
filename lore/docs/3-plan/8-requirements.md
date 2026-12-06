@@ -47,9 +47,17 @@ release, it is set **by hand**.
 A requirement can name the folio it comes from, and the heading of its
 section. When that section changes, the requirement shows **Source changed**
 and the pane shows what changed. **Update the requirement** takes the new
-text, **Keep** dismisses the change. **Import a specification** opens the
-[Verify dialog](/lore/docs/plan-verify) with a prompt that splits a folio into
-requirements.
+text, **Keep** dismisses the change. **Import a specification** is a prompt
+on the robot button of the Requirements tab: its dialog asks the folio, and
+the agent splits it into requirements.
+
+## Agent prompts need Prompts
+
+Testing a use case or a persona, exploring the app as a persona, importing a
+specification and drafting use cases are [prompts](/lore/docs/agents-prompts),
+built-ins like every other one: they need the **Prompts** capability. A
+project with Requirements on and Prompts off shows none of them, on any
+page.
 
 ## Verified by a measure
 

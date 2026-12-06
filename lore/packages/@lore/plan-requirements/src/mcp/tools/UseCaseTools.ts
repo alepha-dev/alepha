@@ -4,7 +4,6 @@ import { $tool } from "alepha/mcp";
 import { BadRequestError } from "alepha/server";
 
 import { PersonaController } from "../../api/controllers/PersonaController.ts";
-import { RequirementsPromptController } from "../../api/controllers/RequirementsPromptController.ts";
 import { RunController } from "../../api/controllers/RunController.ts";
 import { UseCaseController } from "../../api/controllers/UseCaseController.ts";
 import type { UseCaseInput } from "../../api/schemas/useCaseInputSchema.ts";
@@ -21,8 +20,6 @@ import {
   useCaseListParamsSchema,
   useCaseListResultSchema,
   useCaseUpdateParamsSchema,
-  useCasePromptParamsSchema,
-  useCasePromptResultSchema,
   useCaseRunAttachmentAddParamsSchema,
   useCaseRunAttachmentAddResultSchema,
   useCaseRunRecordParamsSchema,
@@ -40,7 +37,6 @@ export class UseCaseTools {
   protected readonly useCases = $inject(UseCaseController);
   protected readonly personas = $inject(PersonaController);
   protected readonly runs = $inject(RunController);
-  protected readonly prompts = $inject(RequirementsPromptController);
   protected readonly projectTools = $inject(ProjectTools);
   protected readonly attachmentPush = $inject(AttachmentPushCommand);
 
@@ -326,56 +322,6 @@ export class UseCaseTools {
         projectId: run.projectId,
         shortId: run.id,
       };
-    },
-  });
-
-  usecase_prompt = $tool({
-    description:
-      "The Verify prompt of a use case, a persona or a specification, as the project wrote it: play the criteria and record a run (test), write the tagged e2e spec (spec), a demo script (demo), explore as a persona (explore), import a specification folio into requirements (import), or draft the use cases of a requirement or an epic (draft). Lore runs nothing: follow the prompt yourself.",
-    title: "Use case prompt",
-    annotations: { readOnlyHint: true, idempotentHint: true },
-    schema: {
-      params: useCasePromptParamsSchema,
-      result: useCasePromptResultSchema,
-    },
-    handler: async ({ params }) => {
-      const projectId = await this.projectId(
-        params.project,
-        params.project_name,
-      );
-      const kind = {
-        test: "useCaseTest",
-        spec: "useCaseSpec",
-        demo: "useCaseDemo",
-        explore: "personaExplore",
-        import: "requirementImport",
-        draft: "useCaseDraft",
-      }[params.mode] as "useCaseTest";
-      return await this.prompts.renderRequirementsPrompt({
-        params: { projectId },
-        query: {
-          kind,
-          ...(params.number !== undefined
-            ? { useCaseNumber: params.number }
-            : {}),
-          ...(params.persona !== undefined
-            ? { personaNumber: params.persona }
-            : {}),
-          ...(params.folio_shortId !== undefined
-            ? { folioShortId: params.folio_shortId }
-            : {}),
-          ...(params.requirement_number !== undefined
-            ? { requirementNumber: params.requirement_number }
-            : {}),
-          ...(params.epic_number !== undefined
-            ? { epicNumber: params.epic_number }
-            : {}),
-          ...(params.stale ? { staleOnly: true } : {}),
-          ...(params.app ? { app: params.app } : {}),
-          ...(params.env ? { env: params.env } : {}),
-          ...(params.as !== undefined ? { asPersona: params.as } : {}),
-        },
-      });
     },
   });
 

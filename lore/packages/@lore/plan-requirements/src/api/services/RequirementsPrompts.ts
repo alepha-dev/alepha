@@ -25,7 +25,6 @@ import {
 } from "../prompts/requirementsPrompts.ts";
 import type { UseCaseResource } from "../schemas/useCaseResourceSchema.ts";
 import { LocalRunEnv } from "./LocalRunEnv.ts";
-import { RequirementsPromptService } from "./RequirementsPromptService.ts";
 import { UseCaseService } from "./UseCaseService.ts";
 
 /**
@@ -48,7 +47,6 @@ export class RequirementsPrompts {
   protected readonly requirements = $repository(requirements);
   protected readonly criteria = $repository(useCaseCriteria);
   protected readonly scenario = $inject(UseCaseService);
-  protected readonly render = $inject(RequirementsPromptService);
   protected readonly bound = $inject(BoundParameters);
   protected readonly localEnv = $inject(LocalRunEnv);
 
@@ -298,15 +296,15 @@ export class RequirementsPrompts {
         url: `${context.projectUrl}/requirements/use-cases/${row.number}`,
         number: row.number,
         id: row.id,
-        steps: this.render.stepsText(useCase) || "None written yet.",
+        steps: this.stepsText(useCase) || "None written yet.",
         criteria:
           useCase.criteria
             .map(
               (c) =>
-                `- ${c.key} (${c.method})${c.alternativeKey ? ` [${c.alternativeKey}]` : ""}: ${this.render.criterionText(c)}`,
+                `- ${c.key} (${c.method})${c.alternativeKey ? ` [${c.alternativeKey}]` : ""}: ${this.criterionText(c)}`,
             )
             .join("\n") || "None written yet.",
-        persona: persona ? this.render.personaLine(persona) : "no actor set",
+        persona: persona ? this.personaLine(persona) : "no actor set",
         demoAccount: this.demoAccountOf(persona),
         environment: this.environmentOf(persona),
         localEnv: await this.localEnv.block(context.project.id, actors),
@@ -322,7 +320,7 @@ export class RequirementsPrompts {
       where: { projectId: { eq: context.project.id }, number: { eq: number } },
     });
     if (!persona) return undefined;
-    const theirs = await this.render.useCasesOf(context.project.id, persona.id);
+    const theirs = await this.useCasesOf(context.project.id, persona.id);
     const played = theirs.filter((it) =>
       RequirementsPrompts.PLAYABLE.includes(it.status),
     );
@@ -346,7 +344,7 @@ export class RequirementsPrompts {
           .flatMap((it) =>
             it.criteria.map(
               (c) =>
-                `- ${formatReference("usecase", it.number)} ${c.key} (${c.method}): ${this.render.criterionText(c)}`,
+                `- ${formatReference("usecase", it.number)} ${c.key} (${c.method}): ${this.criterionText(c)}`,
             ),
           )
           .join("\n"),
@@ -394,11 +392,72 @@ export class RequirementsPrompts {
           verifying
             .map(
               (c) =>
-                `- ${formatReference("usecase", cases.find((it) => it.id === c.useCaseId)?.number ?? 0)} ${c.key}: ${this.render.criterionText(c)}`,
+                `- ${formatReference("usecase", cases.find((it) => it.id === c.useCaseId)?.number ?? 0)} ${c.key}: ${this.criterionText(c)}`,
             )
             .join("\n") || "Nothing yet.",
       },
     };
+  }
+
+  /**
+   * A use case's numbered steps, each with its actor ("System" for none),
+   * then its alternatives.
+   */
+  protected stepsText(useCase: UseCaseResource): string {
+    const who = new Map(useCase.actors.map((a) => [a.personaId, a.name]));
+    return [
+      ...useCase.steps.map(
+        (s) =>
+          `${s.position}. ${s.actorPersonaId ? `${who.get(s.actorPersonaId) ?? "?"}: ` : "System: "}${s.text}`,
+      ),
+      ...useCase.alternatives.map((a) => `${a.key}. ${a.text}`),
+    ].join("\n");
+  }
+
+  /**
+   * A criterion in one line: its free text, or its Given / When / Then.
+   */
+  protected criterionText(c: {
+    text?: string;
+    givenText?: string;
+    whenText?: string;
+    thenText?: string;
+  }): string {
+    return (
+      c.text ??
+      [
+        c.givenText && `Given ${c.givenText}`,
+        c.whenText && `when ${c.whenText}`,
+        c.thenText && `then ${c.thenText}`,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    );
+  }
+
+  /**
+   * `#A2 Léa (Shop manager)`.
+   */
+  protected personaLine(p: {
+    number: number;
+    name: string;
+    role?: string;
+  }): string {
+    return `${formatReference("persona", p.number)} ${p.name}${p.role ? ` (${p.role})` : ""}`;
+  }
+
+  /**
+   * The use cases a persona acts in.
+   */
+  protected async useCasesOf(
+    projectId: number,
+    personaId: number,
+  ): Promise<UseCaseResource[]> {
+    const rows = await this.useCases.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    const all = await this.scenario.toResources(rows);
+    return all.filter((it) => it.actors.some((a) => a.personaId === personaId));
   }
 
   /**
@@ -412,16 +471,16 @@ export class RequirementsPrompts {
         [
           `### ${formatReference("usecase", it.number)} ${it.title}${it.stale ? " (stale)" : ""}`,
           "",
-          `As: ${it.actors.map((a) => this.render.personaLine({ number: a.number, name: a.name })).join(", ") || "no actor set"}`,
+          `As: ${it.actors.map((a) => this.personaLine({ number: a.number, name: a.name })).join(", ") || "no actor set"}`,
           "",
           "Scenario:",
-          this.render.stepsText(it) || "None written yet.",
+          this.stepsText(it) || "None written yet.",
           "",
           "Acceptance criteria:",
           it.criteria
             .map(
               (c) =>
-                `- ${c.key} (${c.method})${c.alternativeKey ? ` [${c.alternativeKey}]` : ""}: ${this.render.criterionText(c)}`,
+                `- ${c.key} (${c.method})${c.alternativeKey ? ` [${c.alternativeKey}]` : ""}: ${this.criterionText(c)}`,
             )
             .join("\n") || "None written yet.",
         ].join("\n"),

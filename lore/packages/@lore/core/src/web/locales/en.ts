@@ -1485,7 +1485,7 @@ export default {
     "Refuse to publish a release while one of its Must requirements fails. Off, readiness is a warning only. Needs Requirements.",
   "project.capability.plan.option.requirements.label": "Requirements",
   "project.capability.plan.option.requirements.description":
-    "Personas, use cases and requirements, verified by runs and traced to epics and releases.",
+    "Personas, use cases and requirements, verified by runs and traced to epics and releases. Their agent prompts (test, explore, import, draft) need Prompts.",
   "project.capability.remember.label": "Remember",
   "project.capability.remember.description":
     "Wiki linked folios, files, revisions.",

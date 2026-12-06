@@ -206,7 +206,6 @@ export const assistantToolGates: Record<string, string[][]> = {
   usecase_get: [["usecase:read"]],
   usecase_link_epic: [["usecase:write"]],
   usecase_list: [["usecase:read"]],
-  usecase_prompt: [["usecase:read"]],
   usecase_run_attachment_add: [["usecase:read"]],
   usecase_run_record: [["usecase:write"]],
   usecase_update: [["usecase:write"]],
