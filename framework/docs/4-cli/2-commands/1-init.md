@@ -164,16 +164,16 @@ Expo brings its own client runtime, so `init` skips the web module for it - and 
 ## Cloudflare Infra
 
 ```bash
-alepha init my-app --infra cf
+alepha init my-app --infra cloudflare
 cd my-app
 alepha deploy
 ```
 
-`--infra cloudflare` is equivalent. Both `default` and `saas` presets support it. The flag writes an active `infra({ environments: { production: cloudflare() } })` plugin and the canonical imports from `alepha/cli/config` and `alepha/cli/infra`. It does not force a general build runtime. With no flag, the optional plugin stays commented out. Init never authenticates or calls Cloudflare.
+`--infra cf` is equivalent. Both `default` and `saas` presets support it. The flag writes an active `infra({ environments: { production: cloudflare() } })` plugin and the canonical imports from `alepha/cli/config` and `alepha/cli/infra`. It does not force a general build runtime. With no flag, the optional plugin stays commented out. Init never authenticates or calls Cloudflare.
 
-`npm create alepha my-app -- --yes --infra cf` forwards the same typed choice without a provider question. Other providers and the old `--platform` and `--deploy` flags are rejected. `create-alepha` does not forward a force flag.
+`npm create alepha my-app -- --yes --infra cloudflare` forwards the same typed choice without a provider question. Other providers and the old `--platform` and `--deploy` flags are rejected. `create-alepha` does not forward a force flag.
 
-`--infra` only writes a fresh `alepha.config.ts`. When the file already exists, `alepha init --infra cf` refuses before scaffolding anything or installing, and prints the canonical configuration to add by hand: an in-place edit would need a parser for your imports and plugin list, and the TypeScript compiler as a dependency, for a change made once. Naming an existing nonempty target still requires `--force`, and so does replacing the config: force is the broad scaffold replacement mode, `alepha.config.ts` included, while an existing `.env` is preserved.
+`--infra` only writes a fresh `alepha.config.ts`. When the file already exists, `alepha init --infra cloudflare` refuses before scaffolding anything or installing, and prints the canonical configuration to add by hand: an in-place edit would need a parser for your imports and plugin list, and the TypeScript compiler as a dependency, for a change made once. Naming an existing nonempty target still requires `--force`, and so does replacing the config: force is the broad scaffold replacement mode, `alepha.config.ts` included, while an existing `.env` is preserved.
 
 See [Infra](/docs/cli-plugins-infra) for auth, full versus granular deployment, and arbitrary environment names.
 

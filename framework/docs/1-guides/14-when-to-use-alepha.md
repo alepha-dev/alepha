@@ -41,7 +41,7 @@ run(App);
 Creating it and putting it online:
 
 ```bash
-npm create alepha my-app -- --infra cf
+npx alepha init my-app --infra cloudflare
 cd my-app
 npx alepha deploy
 ```
