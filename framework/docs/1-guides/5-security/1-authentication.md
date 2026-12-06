@@ -497,6 +497,16 @@ setup before the instance is publicly reachable.
 > container gates the option on `!alepha.isServerless()` and grants its
 > administrator through `adminEmails` on the Worker.
 
+**Code only, whatever `features.parameters` says.** With `features.parameters`,
+the realm's settings become the runtime parameter `api.realms.<name>`, edited
+from the admin Parameters page, and a stored row wins over the code. Six keys
+are left out of it and always read from the code: `defaultRoles`,
+`adminEmails`, `adminUsernames`, `trustProviderEmail`, `passkeyRelyingParty`
+and `username`. Each decides who an account is or what it may do, so a stored
+row must never keep or widen what the code says. A row saved before they left
+is migrated to drop them, and an admin grants or removes `admin` per account
+from the users page.
+
 **What `adminEmails` grants depends on whether the realm verifies addresses**
 (`verifyEmailRequired`):
 

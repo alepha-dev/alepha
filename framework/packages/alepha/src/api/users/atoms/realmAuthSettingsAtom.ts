@@ -334,3 +334,71 @@ export const realmAuthSettingsAtom = $atom({
 });
 
 export type RealmAuthSettings = Infer<typeof realmAuthSettingsAtom.schema>;
+
+/**
+ * The realm settings that live in code only, never in the runtime parameter
+ * `api.realms.<name>`.
+ *
+ * Each one decides who an account is or what it may do: the roles every new
+ * account gets, who is promoted to admin, whether a provider's email links an
+ * account, the passkey relying party (changing it breaks every passkey) and
+ * the identity field. A stored parameter row wins over the code from the first
+ * time an admin opens Parameters, so a key left there would let a stored row
+ * keep, or widen, what the code says: anyone able to edit parameters could
+ * hand every new account more roles, and a change in code would never reach
+ * an instance with a row.
+ *
+ * The realm always reads them from its compiled settings; the parameter's
+ * schema leaves them out, and a stored row that still carries them is
+ * migrated to drop them.
+ */
+export const realmCodeOnlySettingKeys = [
+  "defaultRoles",
+  "adminEmails",
+  "adminUsernames",
+  "trustProviderEmail",
+  "passkeyRelyingParty",
+  "username",
+] as const;
+
+export type RealmCodeOnlySettingKey = (typeof realmCodeOnlySettingKeys)[number];
+
+/**
+ * The schema of the runtime parameter `api.realms.<name>`: the realm settings
+ * without {@link realmCodeOnlySettingKeys}.
+ */
+export const realmRuntimeSettingsSchema = realmAuthSettingsAtom.schema.omit({
+  defaultRoles: true,
+  adminEmails: true,
+  adminUsernames: true,
+  trustProviderEmail: true,
+  passkeyRelyingParty: true,
+  username: true,
+});
+
+export type RealmRuntimeSettings = Infer<typeof realmRuntimeSettingsSchema>;
+
+/**
+ * Drops the code-only keys from a settings object, keeping the rest as is.
+ */
+export const withoutCodeOnlySettings = <T extends Record<string, unknown>>(
+  settings: T,
+): Omit<T, RealmCodeOnlySettingKey> => {
+  const copy: Record<string, unknown> = { ...settings };
+  for (const key of realmCodeOnlySettingKeys) delete copy[key];
+  return copy as Omit<T, RealmCodeOnlySettingKey>;
+};
+
+/**
+ * The code-only keys of a realm's compiled settings, the keys absent left
+ * absent.
+ */
+export const codeOnlySettingsOf = (
+  settings: RealmAuthSettings,
+): Partial<Pick<RealmAuthSettings, RealmCodeOnlySettingKey>> => {
+  const picked: Record<string, unknown> = {};
+  for (const key of realmCodeOnlySettingKeys) {
+    if (settings[key] !== undefined) picked[key] = settings[key];
+  }
+  return picked as Partial<Pick<RealmAuthSettings, RealmCodeOnlySettingKey>>;
+};
