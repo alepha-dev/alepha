@@ -97,10 +97,17 @@ export class AppSecurityProvider {
       // `getCurrentWithDefault`). From that moment, editing anything in this
       // block changes nothing on a deployed instance: the stored row wins.
       // Env-derived keys (`captchaRequired`, `registrationIpMaxAttempts`,
-      // `adminEmails`, `registrationAllowed`, `verifyEmailRequired`,
+      // `registrationAllowed`, `verifyEmailRequired`,
       // `resetPasswordAllowed`) are frozen the same way, so adding
-      // `TURNSTILE_SITE_KEY`, `ADMIN_EMAIL` or `EMAIL_HOST` to a running
-      // instance also means flipping the matching field in admin.
+      // `TURNSTILE_SITE_KEY` or `EMAIL_HOST` to a running instance also
+      // means flipping the matching field in admin.
+      //
+      // Six keys are the exception, read from this block always and never
+      // stored (`realmCodeOnlySettingKeys`, #Q4782): `defaultRoles`,
+      // `adminEmails`, `adminUsernames`, `trustProviderEmail`,
+      // `passkeyRelyingParty` and `username`. So `ADMIN_EMAIL` applies on
+      // the next boot, and a change of the roles a new account gets reaches
+      // every instance with its deploy.
       parameters: true,
     },
     settings: {

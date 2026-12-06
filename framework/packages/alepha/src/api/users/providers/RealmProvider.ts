@@ -7,7 +7,10 @@ import { BadRequestError } from "alepha/server";
 
 import {
   type RealmAuthSettings,
+  codeOnlySettingsOf,
   realmAuthSettingsAtom,
+  type realmRuntimeSettingsSchema,
+  withoutCodeOnlySettings,
 } from "../atoms/realmAuthSettingsAtom.ts";
 import { UserAudits } from "../audits/UserAudits.ts";
 import { identities } from "../entities/identities.ts";
@@ -34,7 +37,17 @@ export interface Realm {
   repositories: RealmRepositories;
   settings: RealmAuthSettings;
   features: RealmFeatures;
-  settingsParameter?: ParameterPrimitive<typeof realmAuthSettingsAtom.schema>;
+  /**
+   * The runtime parameter `api.realms.<name>`, with `features.parameters`.
+   * It holds every setting but the code-only ones
+   * (`realmCodeOnlySettingKeys`): read the whole settings with
+   * {@link getSettings}.
+   */
+  settingsParameter?: ParameterPrimitive<typeof realmRuntimeSettingsSchema>;
+  /**
+   * The realm's settings: the stored parameter row when there is one, with
+   * the code-only keys always taken from the compiled {@link settings}.
+   */
   getSettings(): Promise<RealmAuthSettings>;
   isPreAuthorized?: RegistrationPreAuthorizationFn;
   bootstrapFirstUser?: boolean;
@@ -270,7 +283,15 @@ export class RealmProvider {
       features,
       getSettings: async function () {
         if (this.settingsParameter) {
-          return await this.settingsParameter.get();
+          // The code-only keys come from the code, whatever the stored row
+          // carries: a row written before they left the parameter, or a
+          // value saved with extra keys, changes none of them.
+          return {
+            ...withoutCodeOnlySettings(
+              (await this.settingsParameter.get()) as Record<string, unknown>,
+            ),
+            ...codeOnlySettingsOf(this.settings),
+          } as RealmAuthSettings;
         }
         return this.settings;
       },

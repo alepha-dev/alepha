@@ -46,8 +46,11 @@ import {
 } from "alepha/server/auth";
 
 import {
+  codeOnlySettingsOf,
   type RealmAuthSettings,
-  realmAuthSettingsAtom,
+  type RealmRuntimeSettings,
+  realmRuntimeSettingsSchema,
+  withoutCodeOnlySettings,
 } from "../atoms/realmAuthSettingsAtom.ts";
 import { SessionAudits } from "../audits/SessionAudits.ts";
 import { UserAudits } from "../audits/UserAudits.ts";
@@ -498,8 +501,11 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
     const settingsParam = $parameter({
       name: `api.realms.${name}`,
       description: `Authentication and registration settings for realm "${name}"`,
-      schema: realmAuthSettingsAtom.schema,
-      default: realmRegistration.settings,
+      // Every setting but the code-only ones (`realmCodeOnlySettingKeys`):
+      // a stored row wins over the code, so a key that decides who an account
+      // is or what it may do never lives in one.
+      schema: realmRuntimeSettingsSchema,
+      default: withoutCodeOnlySettings(realmRegistration.settings),
       // A row stored before `signIn` replaced `passkeys`: without this, the
       // automatic migration would strip `passkeys` and leave no `signIn`,
       // silently turning passkey sign-in off where it was "optional". Rows
@@ -509,20 +515,25 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
           Partial<RealmAuthSettings>;
         // Over the compiled settings, as the automatic migration's own merge
         // does, so a row that also lacks another key still migrates here.
-        return {
+        // A row written before the code-only keys left the parameter drops
+        // them: the realm reads them from the code.
+        return withoutCodeOnlySettings({
           ...realmRegistration.settings,
           ...rest,
           signIn:
             rest.signIn ??
             (passkeys === "optional" ? ["password", "passkey"] : ["password"]),
-        } as RealmAuthSettings;
+        }) as RealmRuntimeSettings;
       },
       // The checks the boot runs on the compiled settings, on every save of
       // the stored row, so an admin cannot turn on what would not boot.
       validate: (value) =>
         realmProvider.assertSignInSettings(
           name,
-          value,
+          {
+            ...value,
+            ...codeOnlySettingsOf(realmRegistration.settings),
+          } as RealmAuthSettings,
           realmRegistration.features,
         ),
     });
