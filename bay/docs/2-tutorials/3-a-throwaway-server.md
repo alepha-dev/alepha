@@ -127,7 +127,7 @@ An app scaffolded for Lore deploys with one command, which ends with where it
 answers:
 
 ```bash
-npm create alepha hello -- --infra lore --lore-project scratch
+npx alepha init hello --infra lore --lore-project scratch
 cd hello
 npx alepha deploy
 # → https://hello.203-0-113-10.sslip.io

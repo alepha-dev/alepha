@@ -48,8 +48,9 @@ run(App);
 Two commands put it online, on Cloudflare's free tier:
 
 ```bash
-npm create alepha my-app -- --infra cf
-cd my-app && npx alepha deploy
+npx alepha init my-app --infra cloudflare
+cd my-app
+npx alepha deploy
 ```
 
 ## A table, an API and a page

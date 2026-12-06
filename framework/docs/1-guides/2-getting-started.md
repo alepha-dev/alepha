@@ -3,7 +3,7 @@
 Create a full-stack app with an explicit Cloudflare production environment, then deploy it:
 
 ```bash
-npm create alepha my-app -- --infra cf
+npx alepha init my-app --infra cloudflare
 cd my-app
 npx alepha deploy
 ```
@@ -32,20 +32,21 @@ You need one of the following:
 ## Create a Project
 
 ```bash
-npm create alepha my-app -- --infra cf
+npx alepha init my-app --infra cloudflare
 ```
 
-`create-alepha` has no dependencies of its own, so it starts fast and downloads
-the framework once, into the new project. `yarn create alepha`, `pnpm create alepha`
-and `bun create alepha` work too, and each picks its own package manager. With npm,
-flags go after `--` so npm forwards them; the other three need no separator.
+`npm create alepha my-app` does the same through `create-alepha`, which has no
+dependencies of its own, so it starts fast and downloads the framework once, into
+the new project. `yarn create alepha`, `pnpm create alepha` and `bun create alepha`
+work too, and each picks its own package manager. With `npm create`, flags go after
+`--` so npm forwards them; the other three need no separator.
 
 This creates a `my-app` directory with:
 
 - `package.json` with `alepha`, `react` and `react-dom` as dependencies, and the
   `dev`, `build`, `test`, `lint`, `typecheck` and `verify` scripts
 - `tsconfig.json` configured for TypeScript
-- `alepha.config.ts` with documented build options (with `--infra cf`, the
+- `alepha.config.ts` with documented build options (with `--infra cloudflare`, the
   Cloudflare `infra()` plugin is already enabled)
 - `.oxlintrc.json` and `.oxfmtrc.json` for linting and formatting
 - `src/api/` with an example controller
@@ -68,7 +69,7 @@ project, human or AI, already knows where things live. If you don't need the
 frontend, delete `src/web/`. A [preset](#presets) can add more on top of this
 base, but never moves it around.
 
-`--preset` adds features, and `--infra cf` (also `--infra cloudflare`) adds the Cloudflare production environment, while `--infra lore` deploys through Lore (see [Deploy through Lore](#deploy-through-lore)). `--pm` (`npm`, `yarn`, `pnpm` or `bun`) selects the package manager, which is otherwise detected from how you ran the command. For example, a Bun project:
+`--preset` adds features, and `--infra cloudflare` (also `--infra cf`) adds the Cloudflare production environment, while `--infra lore` deploys through Lore (see [Deploy through Lore](#deploy-through-lore)). `--pm` (`npm`, `yarn`, `pnpm` or `bun`) selects the package manager, which is otherwise detected from how you ran the command. For example, a Bun project:
 
 ```bash
 bun create alepha my-app
@@ -285,7 +286,7 @@ export default defineConfig({
 
 Once your app builds, you can deploy it to Cloudflare Workers in one command.
 
-`init --infra cf` already adds this configuration. For an existing project, register the infra plugin:
+`init --infra cloudflare` already adds this configuration. For an existing project, register the infra plugin:
 
 ```typescript filename="alepha.config.ts"
 import { defineConfig } from "alepha/cli/config";
@@ -329,7 +330,7 @@ See the [Infra Plugin](/docs/cli-plugins-infra) guide for full configuration, se
 [Lore](/lore/docs/ship-deploying) deploys an app to the machines you lend a project, a Bay server or a Cloudflare account, and collects its telemetry. Scaffold the app for it:
 
 ```bash
-npm create alepha my-app -- --infra lore
+npx alepha init my-app --infra lore
 ```
 
 That writes a `lore()` environment naming the Lore project (`--lore-project`, else the directory name; `--lore-url` for a self-hosted Lore), adds `@alepha/lore` to `package.json`, and mounts its sigil in `src/main.server.ts` and `src/main.browser.ts`, so telemetry is on from the first deploy. When you are signed in and the project exists, it also links the directory (`.alepha/lore.json`); otherwise it prints the `lore project link` command to run.
