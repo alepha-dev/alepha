@@ -5,6 +5,8 @@ import type {
   TestResult,
 } from "@playwright/test/reporter";
 
+import { resolveLoreUrl } from "../client/loreUrl.ts";
+
 /**
  * Where the reporter records, and as whom.
  */
@@ -20,8 +22,8 @@ export interface LoreReporterOptions {
   app?: string;
   env?: string;
   /**
-   * The origin of the Lore instance. Defaults to `LORE_URL`, then the public
-   * one.
+   * The origin of the Lore instance. Defaults to `LORE_URL`; with neither,
+   * nothing is recorded.
    */
   url?: string;
   /**
@@ -110,11 +112,14 @@ export class LoreReporter implements Reporter {
   public async onEnd(_result: FullResult): Promise<void> {
     if (this.outcomes.size === 0) return;
     const env = typeof process === "undefined" ? {} : process.env;
-    const url = (
-      this.options.url ??
-      env.LORE_URL ??
-      "https://lore.alepha.app"
-    ).replace(/\/$/, "");
+    let url: string;
+    try {
+      url = resolveLoreUrl(this.options.url, env.LORE_URL);
+    } catch (error) {
+      // A reporter that throws at the end fails a suite that passed.
+      console.warn(`[lore] ${(error as Error).message} Nothing recorded.`);
+      return;
+    }
     const apiKey = this.options.apiKey ?? env.LORE_API_KEY;
     const project = this.options.project ?? env.LORE_PROJECT;
     if (!apiKey || !project) {

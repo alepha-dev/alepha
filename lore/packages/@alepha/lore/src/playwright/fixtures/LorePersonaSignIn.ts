@@ -1,3 +1,5 @@
+import { resolveLoreUrl } from "../../client/loreUrl.ts";
+
 /**
  * Where a fixture asks Lore for persona sign-in URLs (#Q4602), from the
  * same variables the reporter reads: `LORE_URL`, `LORE_API_KEY`,
@@ -24,7 +26,7 @@ export interface LorePersonaSignInOptions {
  * with that reason rather than with a 401 from the API.
  */
 export class LorePersonaSignIn {
-  protected readonly url: string;
+  protected readonly urlOption: string | undefined;
   protected readonly apiKey: string | undefined;
   protected readonly project: string | number | undefined;
   protected readonly app: string | undefined;
@@ -34,15 +36,20 @@ export class LorePersonaSignIn {
   constructor(options: LorePersonaSignInOptions = {}) {
     const env: Record<string, string | undefined> =
       typeof process === "undefined" ? {} : process.env;
-    this.url = (
-      options.url ??
-      env.LORE_URL ??
-      "https://lore.alepha.app"
-    ).replace(/\/+$/, "");
+    this.urlOption = options.url ?? env.LORE_URL;
     this.apiKey = options.apiKey ?? env.LORE_API_KEY;
     this.project = options.project ?? env.LORE_PROJECT;
     this.app = options.app ?? env.LORE_APP;
     this.env = options.env ?? env.LORE_ENV;
+  }
+
+  /**
+   * The instance, resolved when first asked for rather than in the
+   * constructor: a suite that never signs a persona in needs no `LORE_URL`.
+   * Throws `LoreNoInstanceError` when nothing names one (#Q4777).
+   */
+  protected get url(): string {
+    return resolveLoreUrl(this.urlOption);
   }
 
   /**

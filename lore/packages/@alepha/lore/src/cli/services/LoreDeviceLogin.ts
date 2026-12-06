@@ -3,6 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { HttpClient, isHttpError } from "alepha/server";
 
+import { normalizeLoreUrl } from "../../client/loreUrl.ts";
 import { LoreClientService } from "./LoreClientService.ts";
 import { type LoreToken, LoreTokenStore } from "./LoreTokenStore.ts";
 
@@ -64,16 +65,26 @@ export class LoreDeviceLogin {
   protected static readonly MIN_INTERVAL_SECONDS = 1;
 
   /**
-   * Sign this machine in to the configured Lore instance, and store the token.
+   * Sign this machine in to a Lore instance, and store the token.
+   *
+   * `url` names the instance (`lore login <url>`); without it, the one the
+   * command resolves (`LORE_URL`, `.alepha/lore.json`, the last login), and
+   * an exit-3 error naming `lore login <url>` when there is none.
+   *
+   * `remember` makes it the instance of the last login, which a bare `lore`
+   * command falls back to (#Q4777). `alepha login` passes false: a deploy
+   * never reads that pointer, so it has no business moving it.
    */
-  public async login(): Promise<void> {
+  public async login(
+    options: { url?: string; remember?: boolean } = {},
+  ): Promise<void> {
     if (this.env.CI) {
       throw new AlephaError(
         "`lore login` needs a human to approve a code, and CI has none. Set LORE_API_KEY in the job's environment instead.",
       );
     }
 
-    const hostname = this.client.hostname();
+    const hostname = normalizeLoreUrl(options.url) ?? this.client.hostname();
     // `cli`, a scope of its own. The approval page shows the human the scope
     // beside the instance's copy for it, and this used to borrow `mcp` - the
     // one Lore made for Claude connecting - so a sign-in from a terminal read
@@ -95,20 +106,27 @@ export class LoreDeviceLogin {
 
     const token = await this.poll(hostname, start);
     await this.tokens.write(hostname, token);
+    if (options.remember !== false) {
+      await this.client.rememberLogin(hostname);
+    }
 
     this.log.info(`Signed in to ${hostname}.`);
   }
 
   /**
-   * Forget this machine's login for the configured instance.
+   * Forget this machine's login for an instance (`url`, else the configured
+   * one), and the last-login pointer if it named that instance.
    *
    * "Nothing to forget" is said out loud rather than reported as a success: a
    * logout that quietly does nothing leaves someone believing they revoked a
    * credential they are still carrying, on some other hostname.
    */
-  public async logout(): Promise<void> {
-    const hostname = this.client.hostname();
+  public async logout(options: { url?: string } = {}): Promise<void> {
+    const hostname = normalizeLoreUrl(options.url) ?? this.client.hostname();
     const had = await this.tokens.clear(hostname);
+    // The pointer goes with the login it names: a bare `lore` must not keep
+    // talking to an instance this machine just signed out of.
+    await this.client.forgetLogin(hostname);
     this.log.info(
       had
         ? `Forgot the login for ${hostname}.`

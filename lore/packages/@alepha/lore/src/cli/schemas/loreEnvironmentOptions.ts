@@ -13,8 +13,8 @@ export const loreEnvironmentOptionsSchema = z.object({
    */
   project: z.text().optional(),
   /**
-   * Origin of the Lore instance. Defaults to `https://lore.alepha.app`, and
-   * `LORE_URL` overrides.
+   * Origin of the Lore instance. `LORE_URL` overrides; without either, the
+   * `url` in `.alepha/lore.json`. There is no default instance.
    */
   url: z.text().optional(),
   /**

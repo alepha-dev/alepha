@@ -39,13 +39,12 @@ describe("LoreClientService", () => {
 
   describe("where Lore is", () => {
     /**
-     * The same default `SIGIL_SINK` carries, and for the same reason: a
-     * commons that is there if you want it and one variable away if you do
-     * not.
+     * No default instance (#Q4777): `LoreInstance.spec.ts` covers the rest
+     * of the order.
      */
-    it("defaults to the public instance", () => {
-      expect(create({ LORE_API_KEY: "k" }).scope().hostname).toBe(
-        "https://lore.alepha.app",
+    it("has no default instance", () => {
+      expect(() => create({ LORE_API_KEY: "k" }).scope().hostname).toThrow(
+        /No Lore instance/,
       );
     });
 
@@ -86,7 +85,7 @@ describe("LoreClientService", () => {
      * `LoreCredentials.spec.ts` for the precedence in full.
      */
     it("names both fixes when there is no credential at all", async () => {
-      const scope = create().scope();
+      const scope = create({ LORE_URL: "https://lore.example.com" }).scope();
 
       await expect(
         (scope.authorization as () => Promise<string>)(),

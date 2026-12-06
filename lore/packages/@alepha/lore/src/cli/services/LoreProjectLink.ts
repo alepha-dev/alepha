@@ -5,6 +5,11 @@ import { FileSystemProvider } from "alepha/system";
  * `.alepha/lore.json`: the file that links a directory to its Lore project,
  * `{ "project": "<slug>" }`.
  *
+ * And to its instance, `"url": "https://lore.example.com"` (#Q4777): below
+ * `LORE_URL`, above the last `lore login`. There is no default instance, so
+ * a repository that names one here works for anyone who clones it, signed in
+ * to whatever else.
+ *
  * One more key is read, by the artifact push only: `"bareQuestRefs": true`
  * makes a bare `#123` in a commit message count as `#Q123` when the push
  * records the quests a commit's history references (#E154). Off by default,
@@ -45,12 +50,19 @@ export class LoreProjectLink {
    */
   public linkedFrom?: string;
 
+  /**
+   * The instance the nearest link names, loaded at start; undefined when it
+   * names none.
+   */
+  public linkedUrl?: string;
+
   protected readonly load = $hook({
     on: "start",
     handler: async () => {
       const found = await this.find(process.cwd());
-      this.linked = found?.project;
+      this.linked = found?.project || undefined;
       this.linkedFrom = found?.path;
+      this.linkedUrl = found?.url;
     },
   });
 
@@ -65,12 +77,20 @@ export class LoreProjectLink {
         try {
           const json = await this.fs.readJsonFile<{
             project?: unknown;
+            url?: unknown;
             bareQuestRefs?: unknown;
             apps?: unknown;
           }>(path);
-          if (typeof json.project === "string" && json.project) {
+          const project = typeof json.project === "string" ? json.project : "";
+          const url =
+            typeof json.url === "string" && json.url.trim()
+              ? json.url.trim().replace(/\/+$/, "")
+              : undefined;
+          // A file naming only the instance is a link too.
+          if (project || url) {
             return {
-              project: json.project,
+              project,
+              url,
               path,
               bareQuestRefs: json.bareQuestRefs === true,
               apps: this.appsOf(json.apps),
@@ -165,7 +185,14 @@ export class LoreProjectLink {
 }
 
 export interface LoreLink {
+  /**
+   * Empty when the file names only an instance.
+   */
   project: string;
+  /**
+   * The instance, without its trailing slash, when the file names one.
+   */
+  url?: string;
   path: string;
   bareQuestRefs: boolean;
   /**

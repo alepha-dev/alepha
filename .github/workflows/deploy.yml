@@ -77,7 +77,8 @@ on:
         default: all
 
 # Where every `lore` command reports. Not a secret: `LORE_API_KEY` is, and it
-# stays on the steps that need it.
+# stays on the steps that need it, beside `LORE_URL`: there is no default
+# instance (#Q4777), and a top-level `LORE_URL` would reach the specs.
 env:
   LORE_PROJECT: alepha
 
@@ -220,6 +221,7 @@ jobs:
         run: yarn lore artifacts push
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
 
   # ──────────────────────────────────────────────────────────────────────
   # The framework's apps, deployed with `alepha deploy` through Lore
@@ -275,6 +277,7 @@ jobs:
         run: yarn alepha deploy --env production
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
 
   shop:
     needs: [verified, lore]
@@ -317,6 +320,7 @@ jobs:
         run: yarn alepha deploy --env production
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
           APP_SECRET: ${{ secrets.APP_SECRET }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
@@ -359,6 +363,7 @@ jobs:
       - name: Build for workerd
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
         run: |
           yarn alepha gen:tree
           yarn alepha build --runtime=workerd
@@ -368,3 +373,4 @@ jobs:
         run: yarn alepha deploy --env production --prebuilt
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
