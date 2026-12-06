@@ -258,7 +258,7 @@ jobs as that user. No `sudo`, no Docker:
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh \
-  | BAY_USER=1 LORE_URL=https://lore.alepha.app LORE_ESTATE_SECRET=est_... sh
+  | BAY_USER=1 LORE_URL=https://lore.example.com LORE_ESTATE_SECRET=est_... sh
 ```
 
 It installs Bay under `~/.local/share/bay`, links `~/.local/bin/bay`, records

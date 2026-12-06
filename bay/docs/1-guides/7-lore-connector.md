@@ -35,7 +35,7 @@ when `install.sh` is given the Lore URL and the host's secret:
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh \
-  | sudo LORE_URL=https://lore.alepha.app LORE_ESTATE_SECRET=est_... sh
+  | sudo LORE_URL=https://lore.example.com LORE_ESTATE_SECRET=est_... sh
 ```
 
 The installer writes the unit from the installation guide unless one exists,
@@ -478,7 +478,7 @@ The installer sets it up for the user who runs it, with no `sudo`:
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh \
-  | BAY_USER=1 LORE_URL=https://lore.alepha.app LORE_ESTATE_SECRET=est_... sh
+  | BAY_USER=1 LORE_URL=https://lore.example.com LORE_ESTATE_SECRET=est_... sh
 ```
 
 `BAY_MONITOR_ONLY=1`, its earlier name, still works. It installs Bay under
