@@ -1307,6 +1307,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "admin.users.noRoles": "Aucun rôle",
   "admin.users.noneActive": "Aucun utilisateur actif dans la sélection",
   "admin.users.noneSelected": "Aucun utilisateur supprimable dans la sélection",
+  "admin.users.rolesApply":
+    "Un changement s'applique au prochain rafraîchissement de la session du compte : 15 minutes au plus, par défaut.",
   "admin.users.rolesLabel": "Rôles",
   "admin.users.statusActive": "Actif",
   "admin.users.statusAll": "Tous les statuts",

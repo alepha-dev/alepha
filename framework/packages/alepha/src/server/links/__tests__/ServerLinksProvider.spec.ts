@@ -265,6 +265,53 @@ describe("ServerLinksProvider", () => {
       expect(adminRegistry.actions.adminOnly).toBeDefined();
     });
 
+    it("grants a stored account with no role what its realm's default role grants", async ({
+      expect,
+    }) => {
+      class App {
+        memberAction = $action({
+          path: "/memberAction",
+          method: "GET",
+          use: [$secure({ permissions: ["member:read"] })],
+          schema: { response: z.text() },
+          handler: () => "MEMBER",
+        });
+        adminOnly = $action({
+          path: "/adminOnly",
+          method: "GET",
+          use: [$secure({ permissions: ["admin:manage"] })],
+          schema: { response: z.text() },
+          handler: () => "ADMIN",
+        });
+        issuer = $issuer({
+          secret: "test",
+          roles: [
+            { name: "admin", permissions: [{ name: "*" }] },
+            {
+              name: "guest",
+              default: true,
+              permissions: [{ name: "member:*" }],
+            },
+          ],
+        });
+      }
+
+      const alepha = Alepha.create()
+        .with(App)
+        .with(ServerLinksProvider)
+        .with(AlephaSecurity);
+      await alepha.start();
+
+      // What a sign-in answers with: the stored account, no role on it.
+      const registry = await alepha
+        .inject(ServerLinksProvider)
+        .getUserApiLinks({ user: { id: randomUUID(), roles: [] } });
+
+      expect(registry.actions.memberAction).toBeDefined();
+      expect(registry.actions.adminOnly).toBeUndefined();
+      expect(registry.restricted).toEqual(["adminOnly"]);
+    });
+
     it("should show auth-only $secure() actions to any authenticated user", async ({
       expect,
     }) => {

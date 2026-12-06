@@ -165,6 +165,10 @@ export class AppSecurityProvider {
           }
         : {}),
       adminEmails: this.env.ADMIN_EMAIL ? [this.env.ADMIN_EMAIL] : [],
+      // Nothing stored on a new account: `guest`, the default role below,
+      // reaches every token on its own, and `user` is added by an admin
+      // (#Q4775). Code only (#Q4782), so no stored row can widen it.
+      defaultRoles: [],
       // Sliding idle window: a session (web login or OAuth/MCP connection)
       // unused for 30 days is invalidated even before the absolute ceiling.
       // Actively-used connections keep refreshing and never hit this.
@@ -173,6 +177,50 @@ export class AppSecurityProvider {
       },
     },
     issuer: {
+      /**
+       * Every new account is a `guest` (#Q4775, folio #F1580): it can be
+       * invited into a project and work there, and send feedback, but it
+       * creates no project and never runs the assistant, which spends the
+       * instance's AI key. An admin promotes it to `user` from Admin > Users.
+       *
+       * ⚠️ A `default: true` role is added to EVERY token, whatever the
+       * account stores, and roles are a union: so `user` must not be
+       * default, or nobody would be a guest. Accounts created before this
+       * keep their stored `user`. A role the realm does not declare is
+       * dropped from the token, which is why all three are declared here.
+       */
+      roles: [
+        {
+          name: "admin",
+          description: "Administers the instance: every permission.",
+          permissions: [{ name: "*" }],
+        },
+        {
+          name: "guest",
+          default: true,
+          description:
+            "Every account. Works in the projects it is invited to; creates no project and has no assistant.",
+          permissions: [
+            {
+              name: "*",
+              ownership: true,
+              exclude: ["admin:*", "project:create", "ai:chat"],
+            },
+          ],
+        },
+        {
+          name: "user",
+          description:
+            "Creates projects and uses the assistant in the projects it belongs to.",
+          permissions: [
+            {
+              name: "*",
+              ownership: true,
+              exclude: ["admin:*"],
+            },
+          ],
+        },
+      ],
       settings: {
         // Absolute ceiling: even a continuously-used session must re-auth
         // after 180 days. Pairs with `expirationIdle` above — active

@@ -562,6 +562,10 @@ export const AdminUsers = (props: AdminUsersProps) => {
                   noRolesLabel={tr("admin.users.noRoles", {
                     default: "No roles",
                   })}
+                  appliesLabel={tr("admin.users.rolesApply", {
+                    default:
+                      "A change applies at the account's next session refresh: 15 minutes at most, by default.",
+                  })}
                 />
               </div>
             ),

@@ -16,6 +16,7 @@ import {
   $secure,
   OwnedResourceProvider,
   ResourceGateMemoProvider,
+  SecurityProvider,
   type UserAccountToken,
 } from "alepha/security";
 import {
@@ -149,6 +150,7 @@ export class ProjectController {
   defaultRanks = $inject(DefaultRankService);
   capabilityHooks = $inject(ProjectCapabilityHooks);
   protected readonly readers = $inject(ProjectReaderPermissions);
+  protected readonly security = $inject(SecurityProvider);
 
   /**
    * Reserve-and-collision gate for a project slug.
@@ -575,6 +577,14 @@ export class ProjectController {
         maxProjects: z.integer(),
         canCreate: z.boolean(),
         /**
+         * Why `canCreate` is false (#Q4775): `permission` when the caller's
+         * roles do not hold `project:create` (a guest), `limit` when they do
+         * and own `maxProjects` already. Absent when `canCreate` is true.
+         * The web hides the create entry on `permission` and disables it,
+         * with the limit message, on `limit`.
+         */
+        createRefusal: z.enum(["permission", "limit"]).optional(),
+        /**
          * The caller's dock (#E139): the pinned project ids, in order. Here
          * so the rail is right on the first paint with no request of its
          * own; the browser keeps it in `userDockAtom`, which is personal and
@@ -643,6 +653,16 @@ export class ProjectController {
       // by seven in production (feedback #P2133): this side filtered
       // soft-deleted projects and that side did not.
       const ownedCount = ownedIds.size;
+      // The same check `$secure({ permissions: ["project:create"] })` makes
+      // on `createProject`, so the overview never offers what it refuses.
+      const createRefusal = !this.security.checkUserPermission(
+        user,
+        "project:create",
+      ).isAuthorized
+        ? ("permission" as const)
+        : ownedCount >= maxProjectsPerUser
+          ? ("limit" as const)
+          : undefined;
 
       return {
         projects: result.map((it) => ({
@@ -655,7 +675,8 @@ export class ProjectController {
         totalCount: result.length,
         ownedCount,
         maxProjects: maxProjectsPerUser,
-        canCreate: ownedCount < maxProjectsPerUser,
+        canCreate: createRefusal === undefined,
+        ...(createRefusal ? { createRefusal } : {}),
         // After the reads above, not beside them: the first call seeds the
         // row, and the membership list it seeds from is already in hand.
         dock: await this.dock.read(user.id, result),
