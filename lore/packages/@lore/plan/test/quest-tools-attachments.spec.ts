@@ -36,7 +36,12 @@ const MOCKUP_HTML =
 
 const setup = async () => {
   const alepha = Alepha.create({
-    env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+    env: {
+      LOG_LEVEL: "error",
+      SERVER_PORT: 0,
+      DATABASE_URL: ":memory:",
+      PUBLIC_URL: "https://lore.example.test/",
+    },
   });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
@@ -320,6 +325,11 @@ describe("Lore MCP: quest attachments", () => {
 
       expect(answer.authentication).toContain("lore login");
       expect(answer.authentication).toContain("LORE_API_KEY");
+      // This instance, by its PUBLIC_URL: the CLI has no default one, and
+      // the `--project` id only means something here (#Q4784).
+      expect(answer.authentication).toContain(
+        "LORE_URL=https://lore.example.test lore login",
+      );
     });
 
     it("refuses a quest that is not in the project", async () => {

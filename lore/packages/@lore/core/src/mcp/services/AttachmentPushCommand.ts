@@ -1,3 +1,7 @@
+import { $inject } from "alepha";
+
+import { LoreCliHint } from "../../api/services/LoreCliHint.ts";
+
 /**
  * Composes the `lore attachments push` line the attach tools hand back: a
  * quest's, a folio's, and a use case run's (#Q3977), and the `pull` line
@@ -23,6 +27,8 @@
  * something the other does not.
  */
 export class AttachmentPushCommand {
+  protected readonly hint = $inject(LoreCliHint);
+
   /**
    * ⚠️ `--project` carries the project's numeric id rather than its slug, and
    * that is a deliberate cost saving rather than an omission.
@@ -93,9 +99,13 @@ export class AttachmentPushCommand {
    * failure one layer removed from the tool that sent it there, and reads it
    * as a broken CLI. Both fixes are named, echoing what
    * `LoreClientService.authorization()` already says at the moment of failure.
+   *
+   * It names this instance (#Q4784): the CLI has no default one, and the
+   * `--project` id in the line only means something here.
    */
-  public readonly authentication =
-    "Run it in a shell that can authenticate to Lore: `lore login` on a machine with a browser, or LORE_API_KEY set from the account's API keys page. Your MCP session's credential does not reach a shell.";
+  public get authentication(): string {
+    return this.hint.authentication();
+  }
 
   /**
    * A path or a name, safe to paste into a shell.
