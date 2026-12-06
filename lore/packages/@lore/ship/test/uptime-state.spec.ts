@@ -278,8 +278,12 @@ describe("The uptime tick and state machine", () => {
               where: { projectId: ctx.project.id, status: "up" },
             })
           ).length,
+        UptimeTickWatch.poll,
       )
       .toBe(24);
+    // A monitor turns up midway through the tick, and the heartbeats are
+    // written in one batch at its end: count them once the tick is over.
+    await UptimeTickWatch.settled(ctx.clock);
     expect(ctx.prober.maximumActive).toBeGreaterThan(1);
     expect(ctx.prober.maximumActive).toBeLessThanOrEqual(10);
     expect(
