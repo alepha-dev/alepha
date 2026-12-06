@@ -62,8 +62,9 @@ const AppInsightsControls = (props: AppInsightsControlsProps) => {
         <UiTooltip>
           {/*
             The caveat rides on the control itself, because that is where the
-            claim is made. "Humans" means "did not declare itself a crawler" -
-            a scraper driving a real browser sits in that bucket, and only the
+            claim is made. "Humans" means "did not declare itself a crawler and
+            came from no listed hosting network" - a scraper driving a real
+            browser elsewhere sits in that bucket, and only the
             engagement rate gives it away.
 
             The trigger is a wrapper rather than the `Segmented` itself: the

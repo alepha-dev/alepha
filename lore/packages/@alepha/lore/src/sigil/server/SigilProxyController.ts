@@ -165,12 +165,20 @@ export class SigilProxyController {
       // envelope bytes on something the app can read for free would be waste.
       const device = sigilDeviceClass(ua);
 
+      // The visitor's network, when the platform names it (Cloudflare
+      // Workers puts it on the request; Node does not, and then it is
+      // absent). Read from the framework's `request.geo`, never from a
+      // header a client could send.
+      const network = sigilNetwork(request.geo?.network);
+
       // Same header, second question, and the same argument for asking it here:
       // the app's server already holds the user-agent. Only a client that runs
       // JavaScript ever reaches this endpoint, so what this separates is the
       // crawler that renders from the reader - not the crawler that merely
-      // fetches, which never arrives.
-      const traffic = sigilTrafficKind(ua);
+      // fetches, which never arrives. The network answers it too: a view from
+      // a listed hosting network is a bot whatever its user-agent says, unless
+      // a session is on the request.
+      const traffic = sigilTrafficKind(ua, network, !!request.user?.id);
 
       // Third and fourth questions of the same header, in the same place, at
       // the same cost. This seam has taken four fields now, which is what it
@@ -184,12 +192,6 @@ export class SigilProxyController {
       // it, because a hash is opaque by construction and `SigilSinkProvider`'s
       // own doctrine is that redundancy must not be made load-bearing.
       const auth = request.user?.id ? "user" : "anon";
-
-      // The visitor's network, when the platform names it (Cloudflare
-      // Workers puts it on the request; Node does not, and then it is
-      // absent). Read from the framework's `request.geo`, never from a
-      // header a client could send.
-      const network = sigilNetwork(request.geo?.network);
 
       // The kill-switches are applied by the sink provider. Filtering here too
       // would be a second place to keep in sync with the fetched config.

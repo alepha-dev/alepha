@@ -40,8 +40,14 @@ views. Clicking a row filters the whole page by it, visitors included.
   tile marks it with **Σ** and says why.
 
 A traffic switch narrows the page to **Humans** or **Bots**. Bots are the
-crawlers that identify themselves, and they are counted in views only: no
-visitors, visits or bounce. **All** adds their views to the people's.
+crawlers that identify themselves, and, when the app runs on Cloudflare
+Workers, every anonymous visit from a known cloud or hosting network (Amazon, Google
+Cloud, Microsoft, Alibaba, Tencent, Huawei, DigitalOcean, OVH, Hetzner),
+whatever browser it claims to be: those are crawlers that do not say so. A
+network people browse through, such as Cloudflare's own WARP, is never one of
+them. Views stored before a network joined the list keep their class. Bots are
+counted in views only: no visitors, visits or bounce. **All** adds their views
+to the people's.
 
 Visitors are the number to trust. Page views come from the browser, so anyone
 who can load the app can inflate them.
@@ -124,7 +130,8 @@ See [Deploying an app](/lore/docs/ship-deploying).
 
 - **Page views**, each with its path, referring host, campaign (`utm_campaign`,
   else `utm_source`), country (when Cloudflare sends it), device class, browser,
-  OS, whether it declared itself a bot, and whether the visitor was signed in.
+  OS, whether it is a bot (declared, or from a known hosting network), and
+  whether the visitor was signed in.
 - **Visitors**, counted with no cookie and no local storage. The app's server
   hashes its host with the visitor's address and user-agent, or their user id
   when signed in, with a salt that changes every period: a calendar month by

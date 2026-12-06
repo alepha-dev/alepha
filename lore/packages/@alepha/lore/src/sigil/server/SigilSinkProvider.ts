@@ -817,7 +817,7 @@ export interface SigilStamp {
   network?: SigilNetwork;
   device?: string;
   /**
-   * `bot` | `human`, from the user-agent. See {@link sigilTrafficKind} for what
+   * `bot` | `human`, from the user-agent and the network. See {@link sigilTrafficKind} for what
    * that claim is and is not worth.
    */
   traffic?: string;
