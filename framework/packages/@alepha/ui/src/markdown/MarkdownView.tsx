@@ -89,10 +89,12 @@ export type MarkdownLinkRenderer = (link: {
 }) => ReactNode;
 
 /**
- * The classes a link in rendered markdown wears: the house text link
- * underline, on medium text that turns to the foreground on hover.
+ * The classes a link in rendered markdown wears: medium text in the theme's
+ * link blue (`--link`), with the house text link underline. Hover keeps the
+ * blue and only makes the underline solid and thicker, since the underline
+ * takes `currentColor`.
  */
-const markdownLinkClassName = `hover:text-foreground font-medium ${textLinkUnderlineClassName}`;
+const markdownLinkClassName = `text-link font-medium ${textLinkUnderlineClassName}`;
 
 /**
  * Renders markdown as formatted prose.

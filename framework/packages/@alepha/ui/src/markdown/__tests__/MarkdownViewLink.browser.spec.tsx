@@ -30,4 +30,18 @@ describe("MarkdownView links", () => {
     expect(custom.className).toContain("underline");
     expect(custom.className).toContain("hover:decoration-current");
   });
+
+  // A link is blue (the `--link` token), and stays blue on hover: hover only
+  // solidifies and thickens the underline, which takes `currentColor`.
+  it("draws a link in the link colour, kept on hover", () => {
+    render(<MarkdownView content="[a link](https://example.app)" />);
+    const classes = screen
+      .getByRole("link", { name: "a link" })
+      .className.split(/\s+/);
+
+    expect(classes).toContain("text-link");
+    expect(classes).toContain("decoration-current/40");
+    expect(classes).toContain("hover:decoration-1");
+    expect(classes.filter((c) => c.startsWith("hover:text-"))).toEqual([]);
+  });
 });
