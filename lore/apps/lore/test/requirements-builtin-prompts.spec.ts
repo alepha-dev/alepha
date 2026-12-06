@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import {
   PersonaController,
   RequirementController,
+  RunController,
   UseCaseController,
 } from "@lore/plan-requirements/api";
 import { EpicController } from "@lore/plan/api";
@@ -27,6 +28,9 @@ describe("Requirements built-in prompts", () => {
 
   const NAMES = [
     "test-use-case",
+    "test-persona",
+    "test-persona-stale",
+    "test-stale-use-cases",
     "write-use-case-spec",
     "prepare-use-case-demo",
     "explore-as-persona",
@@ -98,7 +102,7 @@ describe("Requirements built-in prompts", () => {
       )
     ).text;
 
-  it("lists the seven built-ins after Plan's, one-shot, each with its arg", async ({
+  it("lists the ten built-ins after Plan's, one-shot, each with its arg", async ({
     expect,
   }) => {
     const items = (
@@ -120,12 +124,20 @@ describe("Requirements built-in prompts", () => {
     expect(byName["import-specification"]!.args).toEqual([
       { name: "folio", type: "folio" },
     ]);
+    // A persona's test takes the persona; the stale flag is in its name
+    // (#Q4752), and the project's stale use cases take no arg.
+    for (const name of ["test-persona", "test-persona-stale"]) {
+      expect(byName[name]!.args).toEqual([
+        { name: "persona", type: "persona" },
+      ]);
+    }
+    expect(byName["test-stale-use-cases"]!.args).toEqual([]);
     for (const name of NAMES) {
       expect(byName[name]!.text).not.toContain("ask for");
     }
   });
 
-  it("registers the use case, persona and requirement views and the use case list as pinnable pages, and pins each built-in to the view its item fills (#Q4412)", async ({
+  it("registers the use case, persona and requirement views and the use case and requirement lists as pinnable pages, and pins each built-in to the view its item fills (#Q4412, #Q4752)", async ({
     expect,
   }) => {
     const answer = await prompts.listPrompts.run(
@@ -134,6 +146,7 @@ describe("Requirements built-in prompts", () => {
     );
     const pages = new Map(answer.pages.map((it) => [it.key, it]));
     expect(pages.get("use-cases")?.gives).toBeUndefined();
+    expect(pages.get("requirements")?.gives).toBeUndefined();
     expect(pages.get("use-case")?.gives).toBe("useCase");
     expect(pages.get("persona")?.gives).toBe("persona");
     expect(pages.get("requirement")?.gives).toBe("requirement");
@@ -142,13 +155,17 @@ describe("Requirements built-in prompts", () => {
     );
     expect(pins).toMatchObject({
       "test-use-case": ["use-case"],
+      "test-persona": ["persona"],
+      "test-persona-stale": ["persona"],
+      "test-stale-use-cases": ["use-cases"],
       "write-use-case-spec": ["use-case"],
       "prepare-use-case-demo": ["use-case"],
       "explore-as-persona": ["persona"],
       "draft-use-cases": ["requirement"],
       "draft-epic-use-cases": ["epic"],
-      // No folio view is pinnable.
-      "import-specification": [],
+      // No folio view is pinnable: the requirements list, whose run dialog
+      // asks the folio.
+      "import-specification": ["requirements"],
     });
   });
 
@@ -175,7 +192,13 @@ describe("Requirements built-in prompts", () => {
       for (const name of NAMES) expect(names).not.toContain(name);
       // Nor are their pages offered to pin a prompt to (#Q4412).
       const pages = answer.pages.map((it) => it.key);
-      for (const page of ["use-cases", "use-case", "persona", "requirement"]) {
+      for (const page of [
+        "requirements",
+        "use-cases",
+        "use-case",
+        "persona",
+        "requirement",
+      ]) {
         expect(pages).not.toContain(page);
       }
       // And a pin to one of them is refused.
@@ -286,6 +309,107 @@ describe("Requirements built-in prompts", () => {
     expect(epic).toContain('epic #E1, "Promotions"');
     expect(epic).toContain("`epic_get`, number 1");
   });
+  describe("a persona's and the project's stale use cases (#Q4752)", () => {
+    /**
+     * A second persona and a second use case both play, and a run of #U1
+     * its scenario then moved past: #U1 is stale, #U2 never ran.
+     */
+    const stage = async () => {
+      const params = { projectId: ctx.projectId };
+      const as = ctx.as(ctx.owner);
+      const marc = (
+        await ctx.alepha
+          .inject(PersonaController)
+          .createPersona.fetch({ params, body: { name: "Marc" } }, as)
+      ).data;
+      await ctx.alepha.inject(UseCaseController).createUseCase.fetch(
+        {
+          params,
+          body: {
+            title: "Redeem a code",
+            actors: [{ personaId: persona.id }, { personaId: marc.id }],
+            steps: [{ actorPersonaId: marc.id, text: "Types the code" }],
+            criteria: [{ text: "The total drops" }],
+          },
+        },
+        as,
+      );
+      await ctx.alepha.inject(RunController).recordUseCaseRun.fetch(
+        {
+          params,
+          body: {
+            useCaseNumber: 1,
+            by: "agent",
+            results: [{ key: "C1", result: "passed" }],
+          },
+        },
+        as,
+      );
+      const one = (
+        await ctx.alepha
+          .inject(UseCaseController)
+          .getUseCaseByNumber.fetch({ params: { ...params, number: 1 } }, as)
+      ).data;
+      await ctx.alepha.inject(UseCaseController).updateUseCase.fetch(
+        {
+          params: { id: one.id },
+          body: {
+            criteria: [{ key: "C1", text: "It is listed" }, { text: "New" }],
+          },
+        },
+        as,
+      );
+      return { marc };
+    };
+
+    it("test-persona plays every use case the persona acts in, one run each, with every actor in the env block", async ({
+      expect,
+    }) => {
+      const { marc } = await stage();
+      const text = await render("test-persona", { persona: "1" });
+      expect(text).toContain('every use case persona #A1, "Léa", acts in');
+      expect(text).toContain("### #U1 Create a promo code (stale)");
+      expect(text).toContain("### #U2 Redeem a code");
+      expect(text).toContain("As: #A1 Léa, #A2 Marc");
+      expect(text).toContain("1. Marc: Types the code");
+      expect(text).toContain("Record ONE run per use case");
+      expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
+      expect(text).toContain(`- #A2 Marc: persona id "${marc.id}"`);
+      expect(text).toContain("export LORE_PERSONA_MODE='public'");
+      expect(text).not.toContain("persona_signin_url");
+      expect(text).not.toContain("{{");
+    });
+
+    it("test-persona-stale plays only the stale ones", async ({ expect }) => {
+      expect(await render("test-persona-stale", { persona: "1" })).toContain(
+        "None: there is nothing to play.",
+      );
+      await stage();
+      const text = await render("test-persona-stale", { persona: "1" });
+      expect(text).toContain('the stale use cases persona #A1, "Léa", acts in');
+      expect(text).toContain("### #U1 Create a promo code (stale)");
+      expect(text).not.toContain("#U2 Redeem a code");
+    });
+
+    it("test-stale-use-cases takes no arg and fills the project's stale use cases and their env block at each render", async ({
+      expect,
+    }) => {
+      await stage();
+      const text = await render("test-stale-use-cases", {});
+      expect(text).toContain('every stale use case of the Lore project "Acme"');
+      expect(text).toContain("### #U1 Create a promo code (stale)");
+      expect(text).not.toContain("#U2 Redeem a code");
+      expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
+      expect(text).not.toContain("#A2 Marc");
+      expect(text).not.toContain("{{");
+      const again = await render("test-stale-use-cases", {});
+      const secret = (it: string) =>
+        /export APP_SECRET='([^']+)'/.exec(it)?.[1];
+      expect(secret(again)).toBeDefined();
+      expect(secret(again)).not.toBe(secret(text));
+    });
+  });
+
   describe("the env block of a local build (#Q4751)", () => {
     /**
      * The `sh` fence of a rendered prompt, as a shell runs it.

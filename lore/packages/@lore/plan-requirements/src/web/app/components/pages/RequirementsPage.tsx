@@ -12,6 +12,7 @@ import {
   currentProjectAtom,
   formatReference,
   type I18n,
+  PinnedPromptsButton,
 } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
@@ -24,7 +25,6 @@ import {
   CircleDot,
   ClipboardCheck,
   Download,
-  FileInput,
   Flag,
   Grid3x3,
   Layers,
@@ -62,7 +62,6 @@ import CoverageGaps from "../traceability/CoverageGaps.tsx";
 import ImpactChain from "../traceability/ImpactChain.tsx";
 import ReadinessBanner from "../traceability/ReadinessBanner.tsx";
 import TraceabilityMatrix from "../traceability/TraceabilityMatrix.tsx";
-import VerifyDialog from "../verify/VerifyDialog.tsx";
 
 /**
  * The Requirements page (#E153). The List view is a table of every
@@ -89,7 +88,6 @@ const RequirementsPage = () => {
   const projectId = project?.id ?? 0;
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [view, setView] = useState<"list" | "matrix">("list");
   // The table's filter values, which the matrix and the readiness banner
   // read too (`filters.onChange`).
@@ -327,15 +325,6 @@ const RequirementsPage = () => {
         );
       },
     },
-    ...(canWrite
-      ? [
-          {
-            icon: FileInput,
-            label: tr("requirements.requirement.import"),
-            onClick: () => setImporting(true),
-          },
-        ]
-      : []),
   ];
   // The page's main action, in the List's toolbar; the Matrix has none.
   const create = canWrite
@@ -461,6 +450,15 @@ const RequirementsPage = () => {
                 }}
                 toolbar={
                   <div className="flex items-center gap-2">
+                    {/* The prompts pinned on the Requirement list (#Q4752):
+                        `import-specification`, whose run dialog asks the
+                        folio. */}
+                    <PinnedPromptsButton
+                      page="requirements"
+                      // The open requirement's panel tells the spotlight its
+                      // page, as the feedback list leaves it to its item.
+                      publish={false}
+                    />
                     <div className="w-40">
                       <Control
                         input={grouping.input.group}
@@ -603,11 +601,6 @@ const RequirementsPage = () => {
           />
         </aside>
       ) : null}
-      <VerifyDialog
-        subject={{ kind: "import" }}
-        open={importing}
-        onOpenChange={setImporting}
-      />
       <RequirementSheet
         projectId={projectId}
         open={creating}

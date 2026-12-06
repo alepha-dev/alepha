@@ -15,7 +15,7 @@ import { landingRule } from "@lore/plan/api";
  * started on `127.0.0.1` with the env block the render drew. Never
  * production, never a deployed copy.
  */
-const localRule = (arg: "useCase" | "persona") => `## Where
+const localRule = (env: string) => `## Where
 
 On a build of your own, never production and never a deployed copy:
 
@@ -24,7 +24,7 @@ On a build of your own, never production and never a deployed copy:
 3. Start the built server (not a dev server) in a shell where you first ran this block, as is:
 
 \`\`\`sh
-{{${arg}.localEnv}}
+${env}
 \`\`\`
 
    \`SERVER_PORT\` is drawn at random: if it is taken, export another free port. Keep \`SERVER_HOST\` on 127.0.0.1, never 0.0.0.0: the persona picker would sign anyone on the network in. The secrets are throwaway, drawn for this run: use no other, and none from the app's \`.env\`. Leave the site gate empty, whatever the \`.env\` says.
@@ -37,10 +37,10 @@ On a build of your own, never production and never a deployed copy:
  * POST it would send. `persona` is the snapshot entry's id, Lore's persona
  * id: `PersonaSignInService.fromCard` matches nothing else.
  */
-const localSignInRule = (arg: "useCase" | "persona") => `## Signing in
+const localSignInRule = (signIn: string) => `## Signing in
 
 The personas you play, with the id each signs in by:
-{{${arg}.signIn}}
+${signIn}
 
 1. Open the app's login page with \`playwright-cli\`. If it shows the persona picker (\`AlephaLorePersonaCards\`), pick the persona.
 2. If it does not (the app installs only \`AlephaLorePersonas\`), sign in from any page of the app with the same POST the picker sends: a form posted from that page to \`/_lore/persona\`, with \`persona\` the id above and \`redirect\` the in-app path to land on, for instance with \`playwright-cli eval\`:
@@ -65,9 +65,9 @@ Scenario:
 Acceptance criteria:
 {{useCase.criteria}}
 
-${localRule("useCase")}
+${localRule("{{useCase.localEnv}}")}
 
-${localSignInRule("useCase")}
+${localSignInRule("{{useCase.signIn}}")}
 
 ## The run
 
@@ -76,6 +76,52 @@ ${localSignInRule("useCase")}
 3. Record ONE run with \`usecase_run_record\` (project_name "{{project}}", number {{useCase.number}}, by "agent", your client name, no app and no env, one result per criterion, and a note naming the build you played: its branch or ref and its commit), or \`lore usecase run record U{{useCase.number}} --by agent --result C1=passed,C2=failed:why --note "<ref> <commit>"\`.
 4. Attach your screenshots or recording to the criterion they show with \`lore attachments push <file> --run <runId> --criterion C2\` (\`usecase_run_attachment_add\` gives you that line).
 5. A failure opens an error only once every quest covering the use case is done and the project tracks errors; do not open quests or fix code yourself. End with what failed and where.`;
+
+/**
+ * The run of a test over several use cases (#Q4752): one job plays each in
+ * turn, and records one run per use case.
+ */
+const severalRunsRule = `## The run
+
+1. Play each use case below in turn: its main flow and every alternative, in each actor's role.
+2. For each criterion, decide passed, failed or not_run. A failure's note reads for a person first, one line per label: \`Expected: <what should happen>\`, \`Seen: <what happened>\`, \`Also: <anything else worth knowing>\` if any, then \`Details: <page, state, repro steps, ids>\` for the developer. Lore shows the first three as rows and folds the details.
+3. Record ONE run per use case with \`usecase_run_record\` (project_name "{{project}}", the use case's number, by "agent", your client name, no app and no env, one result per criterion, and a note naming the build you played: its branch or ref and its commit), or \`lore usecase run record U<number> --by agent --result C1=passed,C2=failed:why --note "<ref> <commit>"\`, as soon as that use case is played.
+4. Attach your screenshots or recording to the criterion they show with \`lore attachments push <file> --run <runId> --criterion C2\` (\`usecase_run_attachment_add\` gives you that line).
+5. A failure opens an error only once every quest covering the use case is done and the project tracks errors; do not open quests or fix code yourself. With no use case to play, record nothing and say so. End with what failed and where, use case by use case.`;
+
+/**
+ * Test every use case a persona acts in, or only the stale ones (#Q4752,
+ * review answer 1): two built-ins of one template, the flag fixed at
+ * registration, since an arg carries no option. The env block holds every
+ * persona the run plays: the persona and the other actors of its use cases.
+ */
+export const testPersonaPromptText = (
+  stale: boolean,
+) => `You are testing ${stale ? "the stale use cases" : "every use case"} persona {{persona.reference}}, "{{persona.title}}", acts in, of the Lore project "{{project}}" ({{persona.url}}): ${stale ? "those whose last run predates their scenario's last change or a quest covering them completed since" : "each played in all its actors' roles"}. Play them; fix nothing.
+
+The use cases:
+{{persona.${stale ? "staleScenarios" : "scenarios"}}}
+
+${localRule("{{persona.castEnv}}")}
+
+${localSignInRule("{{persona.castSignIn}}")}
+
+${severalRunsRule}`;
+
+/**
+ * Test every stale use case of the project (#Q4752), in one job: no arg,
+ * the use cases and the env block filled from the project at each render.
+ */
+export const testStaleUseCasesPromptText = `You are testing every stale use case of the Lore project "{{project}}" ({{projectUrl}}/requirements/use-cases): those whose last run predates their scenario's last change or a quest covering them completed since. Play them; fix nothing.
+
+The use cases:
+{{staleUseCases}}
+
+${localRule("{{staleEnv}}")}
+
+${localSignInRule("{{staleSignIn}}")}
+
+${severalRunsRule}`;
 
 export const writeUseCaseSpecPromptText = `Write the end-to-end spec of use case {{useCase.reference}}, "{{useCase.title}}", of the Lore project "{{project}}" ({{useCase.url}}).
 
@@ -110,9 +156,9 @@ export const exploreAsPersonaPromptText = `Explore the app as the persona {{pers
 Their use cases:
 {{persona.useCases}}
 
-${localRule("persona")}
+${localRule("{{persona.localEnv}}")}
 
-${localSignInRule("persona")}
+${localSignInRule("{{persona.signIn}}")}
 
 ## The run
 

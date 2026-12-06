@@ -222,6 +222,9 @@ describe("Personas screens", () => {
 
     await screen.findByText("Léa");
     expect(screen.getAllByTestId("persona-card")).toHaveLength(2);
+    // No Verify on a card: its prompts are on the persona's page (#Q4752).
+    expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+    expect(screen.queryByTestId("verify-menu")).toBeNull();
     // Each kind tab counts its personas, from the one list (#Q3961).
     expect(
       ["all", "human", "system", "agent"].map(

@@ -208,6 +208,23 @@ export interface BuiltinPrompt {
    */
   text: string;
   /**
+   * Bare placeholders it fills from the project itself, at each render and
+   * run (#Q4752): for a built-in with no arg whose words still need the
+   * project's items, `test-stale-use-cases`' stale use cases and env block.
+   * A placeholder it answers that the text does not read is ignored, and
+   * one the text reads that it does not answer is left verbatim. A project
+   * that duplicates the built-in keeps the words, not this.
+   */
+  fill?: (
+    context: Omit<PromptArgContext, "value">,
+  ) => Promise<Record<string, string | number>>;
+  /**
+   * What a caller needs to read what `fill` answers, as an arg's resolver
+   * says it: each is checked before `fill` runs, and a caller missing one
+   * is refused, naming it.
+   */
+  fillPermissions?: string[];
+  /**
    * What only the server knows, added to a run of it (#Q4275): its key's
    * pin, its workspace, the items it is given, a refusal. Absent, the run
    * is the rendered text under Lore's preamble and nothing more.

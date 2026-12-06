@@ -7,7 +7,6 @@ import { Link } from "alepha/react/router";
 import { ShieldUser } from "lucide-react";
 
 import type { PersonaResource } from "../../../../api/schemas/personaResourceSchema.ts";
-import VerifyMenu from "../verify/VerifyMenu.tsx";
 import { alephaRoleLabel } from "./alephaRoleLabel.ts";
 import PersonaAvatar from "./PersonaAvatar.tsx";
 import type { PersonaCoverage } from "./personaCoverage.ts";
@@ -32,7 +31,7 @@ export interface PersonaCardProps {
  * One persona on the Personas page (#E153): avatar, reference, name, role,
  * kind, the first line of its goals and the Alepha role it plays, then the
  * use cases, epics and requirements it reaches, how their last runs went,
- * and Open as and Verify.
+ * and Open as (its prompts are on its page, #Q4752).
  *
  * The whole card opens the persona's page through its name's link, stretched
  * over the card, rather than by wrapping the card in a link: the footer's
@@ -185,14 +184,11 @@ const PersonaCard = (props: PersonaCardProps) => {
           </div>
           <PersonaRunBar coverage={coverage} />
         </div>
-        {/* Above the name's stretched link, so a click here is the button's. */}
-        <div className="relative z-10 flex gap-2 border-t pt-3">
+        {/* Above the name's stretched link, so a click here is the button's.
+            Open as alone (#Q4752): a test or explore starts from the persona
+            page's pinned prompts. With no copy to open, no footer. */}
+        <div className="relative z-10 flex gap-2 border-t pt-3 empty:hidden">
           <PersonaOpenAsButton persona={persona} className="flex-1" />
-          <VerifyMenu
-            variant="button"
-            className="flex-1"
-            subject={{ kind: "persona", number: persona.number }}
-          />
         </div>
       </CardContent>
     </Card>
