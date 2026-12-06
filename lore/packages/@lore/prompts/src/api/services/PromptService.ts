@@ -368,7 +368,7 @@ export class PromptService {
   public async resolveArgs(
     projectId: number,
     user: UserAccountToken,
-    prompt: Pick<PromptResource, "args">,
+    prompt: Pick<PromptResource, "args"> & { name?: string },
     args: Record<string, string>,
     kept: Record<string, string> = {},
   ): Promise<{
@@ -384,6 +384,24 @@ export class PromptService {
       slug: project.slug ?? String(project.id),
       projectUrl,
     };
+    // A built-in's own bare placeholders (#Q4752), under the project's: a
+    // fill never overrides `{{project}}`, `{{slug}}` or `{{projectUrl}}`.
+    const builtin = prompt.name ? this.registry.get(prompt.name) : undefined;
+    const fill = builtin?.fill;
+    if (fill) {
+      for (const permission of builtin.fillPermissions ?? []) {
+        if (!(await this.security.holds(projectId, user.id, permission))) {
+          throw new BadRequestError(
+            `The prompt '${builtin.name}' needs ${permission} to read what it fills`,
+          );
+        }
+      }
+      for (const [key, value] of Object.entries(
+        await fill({ project, projectUrl }),
+      )) {
+        if (!(key in values) && !key.includes(".")) values[key] = value;
+      }
+    }
     const items: Array<{ arg: PromptArg; value: string; item: PromptArgItem }> =
       [];
     for (const arg of prompt.args) {

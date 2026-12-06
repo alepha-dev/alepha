@@ -154,7 +154,15 @@ describe("prompts", () => {
         if (page?.gives) {
           expect(builtin.args.map((it) => it.type)).toContain(page.gives);
         } else {
-          expect(builtin.args).toEqual([]);
+          // A list gives no item: a prompt pinned to it takes no arg, or
+          // only args no page gives, which its run dialog asks
+          // (`import-specification` on the requirement list, #Q4752).
+          const given = new Set(registry.pages().map((it) => it.gives));
+          for (const arg of builtin.args) {
+            expect(given.has(arg.type), `${builtin.name} ${arg.name}`).toBe(
+              false,
+            );
+          }
         }
       }
     }

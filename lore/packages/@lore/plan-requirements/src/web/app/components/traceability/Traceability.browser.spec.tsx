@@ -4,6 +4,7 @@ import {
   currentProjectAtom,
   I18n,
   ElementReferenceRegistry,
+  PinnedPromptsSlot,
 } from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -124,7 +125,10 @@ describe("Traceability", () => {
     alepha = undefined;
   });
 
-  const boot = async () => {
+  const boot = async (
+    capabilities: string[] = ["plan"],
+    fill?: (app: Alepha) => void,
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -133,11 +137,13 @@ describe("Traceability", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)
-      .with(ElementReferenceRegistry);
+      .with(ElementReferenceRegistry)
+      .with(PinnedPromptsSlot);
+    if (fill) fill(alepha);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
-      ...projectFixture({ capabilities: ["plan"] }),
+      ...projectFixture({ capabilities: capabilities as never }),
       slug: "acme",
       permissions: ["requirement:read", "requirement:write"],
     } as never);
@@ -228,5 +234,75 @@ describe("Traceability", () => {
       screen.getByRole("button", { name: /Mark #E6 as technical/ }),
     );
     await waitFor(() => expect(marked).toHaveLength(1));
+  });
+
+  it("offers each requirement and epic gap the prompts pinned on its view, and none without Prompts (#Q4752)", async ({
+    expect,
+  }) => {
+    const asked: Array<[string, unknown]> = [];
+    const fill = (app: Alepha) =>
+      app.inject(PinnedPromptsSlot).fill({
+        Button: () => null,
+        usePins: () => ({
+          rowGroup: (page, item) => {
+            asked.push([page, item]);
+            return [
+              {
+                label: "Prompts",
+                children: [
+                  {
+                    label:
+                      page === "epic"
+                        ? "Draft an epic's use cases"
+                        : "Draft use cases",
+                    children: [{ label: "Copy prompt", onClick: () => {} }],
+                  },
+                ],
+              },
+            ];
+          },
+          dialog: null,
+        }),
+      });
+
+    const app = await boot(["plan", "prompts"], fill);
+    const { unmount } = render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <CoverageGaps projectId={1} canWrite coverage={COVERAGE} />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByTestId("gap-requirements");
+    expect(
+      screen.getByRole("button", { name: "Prompts for #S5" }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Prompts for #E6" }),
+    ).toBeDefined();
+    // No Verify's one-button draft any more.
+    expect(screen.queryByText("Agent: draft use cases")).toBeNull();
+    expect(asked).toContainEqual([
+      "requirement",
+      { type: "requirement", value: "5" },
+    ]);
+    expect(asked).toContainEqual(["epic", { type: "epic", value: "6" }]);
+    // A use case or persona gap has no view prompts are pinned to here.
+    expect(
+      screen.queryByRole("button", { name: /Prompts for #U12/ }),
+    ).toBeNull();
+    unmount();
+    await alepha?.stop();
+
+    const off = await boot(["plan"], fill);
+    render(
+      <AlephaContext.Provider value={off}>
+        <DialogProvider>
+          <CoverageGaps projectId={1} canWrite coverage={COVERAGE} />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByTestId("gap-requirements");
+    expect(screen.queryByRole("button", { name: /Prompts for/ })).toBeNull();
   });
 });

@@ -42,7 +42,6 @@ import RunStateBadge from "../usecases/RunStateBadge.tsx";
 import { USE_CASE_STATUS_LABEL_KEYS } from "../usecases/useCaseLabels.ts";
 import UseCaseSheet from "../usecases/UseCaseSheet.tsx";
 import UseCaseStatusBadge from "../usecases/UseCaseStatusBadge.tsx";
-import VerifyDialog from "../verify/VerifyDialog.tsx";
 
 /**
  * The Use cases page (#E153): every use case of the project in one table,
@@ -68,7 +67,6 @@ const UseCasesPage = () => {
   const router = useRouter<any>();
   const projectId = project?.id ?? 0;
   const [creating, setCreating] = useState(false);
-  const [verifying, setVerifying] = useState(false);
 
   const useCases = useQuery<UseCaseResource[]>(
     {
@@ -264,7 +262,8 @@ const UseCasesPage = () => {
         noMatchState={{ title: tr("requirements.usecase.emptyFilter") }}
         toolbar={
           <div className="flex items-center gap-2">
-            {/* The prompts pinned on the Use case list (#Q4412). */}
+            {/* The prompts pinned on the Use case list (#Q4412):
+                `test-stale-use-cases` among them (#Q4752). */}
             <PinnedPromptsButton page="use-cases" />
             <div className="w-44">
               <Control
@@ -280,15 +279,8 @@ const UseCasesPage = () => {
             </div>
           </div>
         }
-        actions={[
-          {
-            icon: ClipboardCheck,
-            label: tr("requirements.verify.allStale", {
-              args: [String(staleCount)],
-            }),
-            onClick: () => setVerifying(true),
-          },
-          ...(canWrite
+        actions={
+          canWrite
             ? [
                 {
                   icon: Plus,
@@ -297,8 +289,8 @@ const UseCasesPage = () => {
                   onClick: () => setCreating(true),
                 },
               ]
-            : []),
-        ]}
+            : []
+        }
         columns={{
           useCase: {
             label: tr("requirements.usecase.col.useCase"),
@@ -365,11 +357,6 @@ const UseCasesPage = () => {
             ),
           },
         }}
-      />
-      <VerifyDialog
-        subject={{ kind: "allStale" }}
-        open={verifying}
-        onOpenChange={setVerifying}
       />
       <UseCaseSheet
         projectId={projectId}

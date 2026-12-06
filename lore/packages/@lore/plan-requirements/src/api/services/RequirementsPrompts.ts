@@ -3,11 +3,12 @@ import {
   type PromptArgContext,
   PromptRegistry,
 } from "@lore/core/api";
+import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
-import { personas } from "../entities/personas.ts";
+import { type Persona, personas } from "../entities/personas.ts";
 import { requirements } from "../entities/requirements.ts";
 import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
@@ -17,18 +18,22 @@ import {
   exploreAsPersonaPromptText,
   importSpecificationPromptText,
   prepareUseCaseDemoPromptText,
+  testPersonaPromptText,
+  testStaleUseCasesPromptText,
   testUseCasePromptText,
   writeUseCaseSpecPromptText,
 } from "../prompts/requirementsPrompts.ts";
+import type { UseCaseResource } from "../schemas/useCaseResourceSchema.ts";
 import { LocalRunEnv } from "./LocalRunEnv.ts";
 import { RequirementsPromptService } from "./RequirementsPromptService.ts";
 import { UseCaseService } from "./UseCaseService.ts";
 
 /**
- * Requirements' built-in prompts and the items its args name (#Q4343): the
- * six kinds of the Verify dialog as registry built-ins, so a project can
- * run, trigger and pin them. The old `useCaseDraft` took a requirement or an
- * epic, which is two built-ins here, since an arg has one type.
+ * Requirements' built-in prompts and the items its args name (#Q4343): its
+ * tests, explore, spec, demo, import and drafts, the only way in since the
+ * Verify dialog went (#Q4752), so a project can run, trigger and pin them.
+ * Drafting takes a requirement or an epic, which is two built-ins, since an
+ * arg has one type.
  *
  * Each needs Plan's `requirements` option, and comes pinned to the view
  * whose item fills its arg (#Q4412): the use case, persona and requirement
@@ -47,14 +52,25 @@ export class RequirementsPrompts {
   protected readonly bound = $inject(BoundParameters);
   protected readonly localEnv = $inject(LocalRunEnv);
 
+  /**
+   * The statuses of a use case a test plays: never a deprecated one.
+   */
+  public static readonly PLAYABLE: readonly string[] = [
+    "draft",
+    "ready",
+    "validated",
+  ];
+
   constructor() {
     const needs = { capability: "plan", option: "requirements" } as const;
-    const playable = ["draft", "ready", "validated"];
+    const playable = [...RequirementsPrompts.PLAYABLE];
     // The pages Requirements' prompts are pinned to (#Q4412), each shown
     // with its item filled in. The requirement view is the detail panel of
     // the requirements list, as the feedback view is of the feedback list.
-    // No folio view is pinnable, so `import-specification` comes unpinned.
+    // No folio view is pinnable: `import-specification` is pinned to the
+    // requirements list, whose run dialog asks the folio (#Q4752).
     for (const page of [
+      { key: "requirements", label: "Requirement list" },
       { key: "use-cases", label: "Use case list" },
       { key: "use-case", label: "Use case view", gives: "useCase" },
       { key: "persona", label: "Persona view", gives: "persona" },
@@ -73,6 +89,42 @@ export class RequirementsPrompts {
       needs,
       text: testUseCasePromptText,
       pins: ["use-case"],
+      oneShot: true,
+    });
+    // One template, two built-ins (#Q4752, review answer 1): the stale
+    // flag is fixed here, since an arg carries no option.
+    for (const stale of [false, true]) {
+      this.registry.register({
+        name: stale ? "test-persona-stale" : "test-persona",
+        title: stale
+          ? "Test a persona's stale use cases"
+          : "Test a persona's use cases",
+        description: stale
+          ? "Play each stale use case a persona acts in, fixing nothing, and record one run per use case."
+          : "Play every use case a persona acts in, fixing nothing, and record one run per use case.",
+        args: [{ name: "persona", type: "persona" }],
+        source: "read",
+        permission: "usecase:write",
+        needs,
+        text: testPersonaPromptText(stale),
+        pins: ["persona"],
+        oneShot: true,
+      });
+    }
+    this.registry.register({
+      name: "test-stale-use-cases",
+      title: "Test every stale use case",
+      description:
+        "Play every stale use case of the project in one job, fixing nothing, and record one run per use case.",
+      args: [],
+      source: "read",
+      permission: "usecase:write",
+      needs,
+      text: testStaleUseCasesPromptText,
+      pins: ["use-cases"],
+      fill: ({ project }) => this.staleFill(project),
+      // What the use case and persona args need, for the same items.
+      fillPermissions: ["usecase:read", "persona:read"],
       oneShot: true,
     });
     this.registry.register({
@@ -126,6 +178,7 @@ export class RequirementsPrompts {
       permission: "requirement:write",
       needs,
       text: importSpecificationPromptText,
+      pins: ["requirements"],
       oneShot: true,
     });
     this.registry.register({
@@ -270,6 +323,10 @@ export class RequirementsPrompts {
     });
     if (!persona) return undefined;
     const theirs = await this.render.useCasesOf(context.project.id, persona.id);
+    const played = theirs.filter((it) =>
+      RequirementsPrompts.PLAYABLE.includes(it.status),
+    );
+    const cast = await this.castOf(context.project.id, played, persona);
     return {
       gone: !!persona.deletedAt,
       fields: {
@@ -297,6 +354,10 @@ export class RequirementsPrompts {
         environment: this.environmentOf(persona),
         localEnv: await this.localEnv.block(context.project.id, [persona]),
         signIn: LocalRunEnv.signInLines([persona]),
+        scenarios: this.scenariosText(played),
+        staleScenarios: this.scenariosText(played.filter((it) => it.stale)),
+        castEnv: await this.localEnv.block(context.project.id, cast),
+        castSignIn: LocalRunEnv.signInLines(cast),
       },
     };
   }
@@ -337,6 +398,81 @@ export class RequirementsPrompts {
             )
             .join("\n") || "Nothing yet.",
       },
+    };
+  }
+
+  /**
+   * Use cases as a test of several reads them (#Q4752): each with its
+   * actors, scenario and criteria, or a line saying there is none.
+   */
+  protected scenariosText(list: UseCaseResource[]): string {
+    if (list.length === 0) return "None: there is nothing to play.";
+    return list
+      .map((it) =>
+        [
+          `### ${formatReference("usecase", it.number)} ${it.title}${it.stale ? " (stale)" : ""}`,
+          "",
+          `As: ${it.actors.map((a) => this.render.personaLine({ number: a.number, name: a.name })).join(", ") || "no actor set"}`,
+          "",
+          "Scenario:",
+          this.render.stepsText(it) || "None written yet.",
+          "",
+          "Acceptance criteria:",
+          it.criteria
+            .map(
+              (c) =>
+                `- ${c.key} (${c.method})${c.alternativeKey ? ` [${c.alternativeKey}]` : ""}: ${this.render.criterionText(c)}`,
+            )
+            .join("\n") || "None written yet.",
+        ].join("\n"),
+      )
+      .join("\n\n");
+  }
+
+  /**
+   * Every persona a set of use cases is played as, by number, `first` (the
+   * persona a test is about) included even when it plays none.
+   */
+  protected async castOf(
+    projectId: number,
+    list: UseCaseResource[],
+    first?: Persona,
+  ): Promise<Persona[]> {
+    const numbers = new Set(
+      list.flatMap((it) => it.actors.map((a) => a.number)),
+    );
+    if (first) numbers.delete(first.number);
+    const others = numbers.size
+      ? await this.personas.findMany({
+          where: {
+            projectId: { eq: projectId },
+            number: { inArray: [...numbers] },
+          },
+          orderBy: [{ column: "number", direction: "asc" }],
+        })
+      : [];
+    return [...(first ? [first] : []), ...others.filter((it) => !it.deletedAt)];
+  }
+
+  /**
+   * What `test-stale-use-cases` reads from the project at each render: the
+   * stale use cases it may play, and the env block of their cast.
+   */
+  protected async staleFill(project: Project) {
+    const rows = await this.useCases.findMany({
+      where: { projectId: { eq: project.id } },
+      orderBy: [{ column: "number", direction: "asc" }],
+    });
+    const stale = (
+      await this.scenario.toResources(rows.filter((it) => !it.deletedAt))
+    ).filter(
+      (it) => it.stale && RequirementsPrompts.PLAYABLE.includes(it.status),
+    );
+    const cast = await this.castOf(project.id, stale);
+    return {
+      staleUseCases: this.scenariosText(stale),
+      staleEnv: await this.localEnv.block(project.id, cast),
+      staleSignIn: LocalRunEnv.signInLines(cast),
     };
   }
 

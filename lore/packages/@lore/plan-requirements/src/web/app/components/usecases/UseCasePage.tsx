@@ -29,7 +29,6 @@ import { currentUseCaseAtom } from "../../atoms/currentUseCaseAtom.ts";
 import DetailMoreMenu from "../shared/DetailMoreMenu.tsx";
 import RequirementsHover from "../shared/RequirementsHover.tsx";
 import WarningNotice from "../shared/WarningNotice.tsx";
-import VerifyMenu from "../verify/VerifyMenu.tsx";
 import UseCaseAiContextPublisher from "./UseCaseAiContextPublisher.tsx";
 import UseCaseAside from "./UseCaseAside.tsx";
 import UseCaseCoverage from "./UseCaseCoverage.tsx";
@@ -179,7 +178,6 @@ const UseCasePage = (props: UseCasePageProps) => {
         onTabChange={(value) => setTab(value as TabKey)}
         actions={
           <>
-            <VerifyMenu subject={{ kind: "usecase", number: useCase.number }} />
             {/* The prompts pinned on the Use case view (#Q4412), the use
                 case filled in, each shown when its arg accepts its status. */}
             <PinnedPromptsButton

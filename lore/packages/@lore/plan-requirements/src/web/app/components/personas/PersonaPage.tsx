@@ -50,7 +50,6 @@ import { currentPersonaAtom } from "../../atoms/currentPersonaAtom.ts";
 import DetailMoreMenu from "../shared/DetailMoreMenu.tsx";
 import RequirementsHover from "../shared/RequirementsHover.tsx";
 import WarningNotice from "../shared/WarningNotice.tsx";
-import VerifyMenu from "../verify/VerifyMenu.tsx";
 import PersonaAside from "./PersonaAside.tsx";
 import PersonaChanges from "./PersonaChanges.tsx";
 import PersonaSheet from "./PersonaSheet.tsx";
@@ -235,9 +234,8 @@ const PersonaPage = (props: PersonaPageProps) => {
       onTabChange={(value) => setTab(value as TabKey)}
       actions={
         <>
-          <VerifyMenu subject={{ kind: "persona", number: persona.number }} />
           {/* The prompts pinned on the Persona view (#Q4412), the persona
-              filled in. */}
+              filled in: its tests and explore start here (#Q4752). */}
           <PinnedPromptsButton
             page="persona"
             item={{ type: "persona", value: String(persona.number) }}

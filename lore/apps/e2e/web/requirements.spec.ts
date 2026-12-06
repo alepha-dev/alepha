@@ -278,19 +278,19 @@ test.describe("Requirements", () => {
       await shoot(page, "requirements-matrix");
     });
 
-    await test.step("Verify builds the prompt", async () => {
+    await test.step("the pinned prompts replace Verify (#Q4752)", async () => {
+      // Requirements' prompts need the Prompts capability, like every
+      // prompt (#Q4753): off, the page offers none.
+      await setCapability(page, project.id, "prompts");
       await page.goto(`/${slug}/requirements/use-cases/${ids.uc.number}`);
       await page.waitForLoadState("networkidle");
-      // Verify sits behind the robot glyph, as every agent prompt does.
-      await page.getByTestId("verify-menu").click();
-      await page.getByRole("menuitem", { name: "Test", exact: true }).click();
-      await expect(page.getByTestId("verify-preview")).toContainText(
-        "Apply a promo code",
-      );
-      await expect(page.getByTestId("verify-command")).toContainText(
-        `lore usecase prompt U${ids.uc.number} --mode test`,
-      );
-      await shoot(page, "requirements-verify");
+      await expect(page.getByTestId("verify-menu")).toHaveCount(0);
+      await page.getByTestId("pinned-prompts").click();
+      await page.getByRole("menuitem", { name: "Test a use case" }).hover();
+      await expect(
+        page.getByRole("menuitem", { name: "Copy prompt", exact: true }),
+      ).toBeVisible();
+      await shoot(page, "requirements-pins");
       await page.keyboard.press("Escape");
     });
 

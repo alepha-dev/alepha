@@ -91,6 +91,12 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
     "environment",
     "localEnv",
     "signIn",
+    // A test of all its use cases, or the stale ones, and the env block of
+    // every persona they are played as (#Q4752).
+    "scenarios",
+    "staleScenarios",
+    "castEnv",
+    "castSignIn",
   ],
   requirement: [
     "reference",
