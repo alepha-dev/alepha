@@ -873,6 +873,38 @@ describe("an agent job's pull requests", () => {
       headRef: "lore/q5",
     });
   });
+
+  it("reads the Jobs tab's 200 jobs in batches under D1's 100 bound parameters (#Q4798)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ head: { ref: "lore/q5", sha: "a".repeat(40) } }),
+    });
+    const branches: string[] = [];
+    ctx.alepha.events.on("repository:read:before", ({ tableName, query }) => {
+      if (tableName !== "pull_requests") return;
+      const bound = JSON.stringify(query).match(/lore\/job-\d+|lore\/q5/g);
+      branches.push(String(bound?.length ?? 0));
+    });
+    const jobs = Array.from({ length: 200 }, (_, index) => ({
+      id: `job-${index}`,
+      projectId: ctx.project.id,
+      input: {
+        source: {
+          mode: "write",
+          branch: index === 0 ? "lore/q5" : `lore/job-${index}`,
+        },
+      },
+    }));
+    const linked = await ctx.states.ofJobs(jobs);
+    expect([...linked.keys()]).toEqual(["job-0"]);
+    // Every branch is read once, and no statement binds more than a batch.
+    expect(branches.map(Number).reduce((a, b) => a + b, 0)).toBe(200);
+    expect(branches.length).toBeGreaterThan(1);
+    for (const count of branches) expect(Number(count)).toBeLessThanOrEqual(90);
+  });
 });
 
 describe("awaiting merge (#Q4691)", () => {

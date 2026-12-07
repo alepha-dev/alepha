@@ -282,17 +282,32 @@ export class PullRequestStateService {
       const mine = wanted.filter((it) => it.job.projectId === projectId);
       const connection = await this.repositories.latestOf(projectId);
       if (!connection) continue;
-      const numbers = mine.flatMap((it) => (it.number ? [it.number] : []));
-      const branches = mine.flatMap((it) => (it.branch ? [it.branch] : []));
-      const rows = await this.rows.findMany({
-        where: {
-          repositoryId: { eq: connection.repositoryId },
-          or: [
-            ...(numbers.length ? [{ number: { inArray: numbers } }] : []),
-            ...(branches.length ? [{ headRef: { inArray: branches } }] : []),
-          ],
-        },
-        limit: 200,
+      // Batched under D1's 100 bound parameters (#Q4798): the Jobs tab lists
+      // 200 jobs, and one `inArray` over every branch failed the whole list.
+      const keys = [
+        ...new Set(
+          mine.map((it) =>
+            it.number !== undefined ? `#${it.number}` : `@${it.branch}`,
+          ),
+        ),
+      ];
+      const rows = await this.bound.collect(keys, (batch) => {
+        const numbers = batch.flatMap((key) =>
+          key.startsWith("#") ? [Number(key.slice(1))] : [],
+        );
+        const branches = batch.flatMap((key) =>
+          key.startsWith("@") ? [key.slice(1)] : [],
+        );
+        return this.rows.findMany({
+          where: {
+            repositoryId: { eq: connection.repositoryId },
+            or: [
+              ...(numbers.length ? [{ number: { inArray: numbers } }] : []),
+              ...(branches.length ? [{ headRef: { inArray: branches } }] : []),
+            ],
+          },
+          limit: 200,
+        });
       });
       for (const it of mine) {
         const found = rows.filter((row) =>
