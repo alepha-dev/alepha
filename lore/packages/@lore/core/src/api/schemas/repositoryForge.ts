@@ -7,8 +7,10 @@
  * paths a commit and a pull request take under the repository's root, so
  * adding one (GitLab's `/-/commit/` and `/-/merge_requests/`, Azure DevOps'
  * `/commit/` and `/pullrequest/`) is a row here, never a branch in a
- * component. GitHub is the one implemented; a URL on any other host links
- * nothing, since a link that 404s is worse than none (quest #1571).
+ * component. GitHub is the one implemented for commits and pull requests; on
+ * any other host they link nothing, since a link that 404s is worse than
+ * none (quest #1571). The repository's own page (`repositoryWebUrl`) is the
+ * URL itself, so it is linked on any forge.
  *
  * ⚠️ Relative imports only, none at all today: the api and the web both
  * import this file.
@@ -44,6 +46,44 @@ export interface RepositoryLinks {
   commit: (sha: string) => string;
   pullRequest: (number: number) => string;
 }
+
+/**
+ * The page a reader opens for the repository itself (#Q4794): its root on
+ * the web, for any forge, or `undefined` when the URL leads to no page.
+ *
+ * - An `http(s)` URL, on any host, is its own page: a trailing slash and a
+ *   `.git` suffix are dropped, since the clone URL GitLab and GitHub both
+ *   print ends in `.git`.
+ * - GitHub's ssh forms, `git@github.com:owner/name.git` and
+ *   `ssh://git@github.com/owner/name.git`, are its https page.
+ * - Any other ssh remote has no page Lore can name (a server of one's own
+ *   may serve its web on another host or port), so nothing: a link that
+ *   404s is worse than none.
+ */
+export const repositoryWebUrl = (
+  repositoryUrl: string | null | undefined,
+): string | undefined => {
+  const raw = repositoryUrl?.trim();
+  if (!raw) return undefined;
+  const ssh =
+    /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(
+      raw,
+    );
+  if (ssh) return `https://github.com/${ssh[1]}/${ssh[2]}`;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  // The clone URL Bitbucket and Azure DevOps print carries a user name
+  // (`https://user@host/...`): the page is the same without it, and a
+  // password in the URL never reaches a link a page draws.
+  const path = url.pathname.replace(/\/+$/, "").replace(/\.git$/i, "");
+  if (!path) return undefined;
+  return `${url.origin}${path}`;
+};
 
 export const repositoryLinks = (
   repositoryUrl: string | null | undefined,

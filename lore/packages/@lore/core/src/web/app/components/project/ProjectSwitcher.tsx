@@ -61,9 +61,9 @@ const ProjectSwitcher = () => {
             render={<div />}
             className="hover:text-foreground active:text-foreground cursor-default hover:bg-transparent active:bg-transparent"
           >
-            {/* The rail's card, compact (#Q3420): image, title and, under
-                it, the repository, which used to be an icon among the
-                header's actions. No second line without a repository. */}
+            {/* The rail's card, compact (#Q3420): image and title. The
+                repository is the Git logo among the header's actions
+                (#Q4794). */}
             <ProjectRailCard
               compact
               project={project}

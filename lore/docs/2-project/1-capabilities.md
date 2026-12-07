@@ -104,7 +104,8 @@ given that right in the **Ranks** tab ("Turn capabilities on and off").
 - **Preferred Language**: the language agents should write quests and folios
   in.
 - **Repository**: where the project's commits live. Once it is set, the commits
-  recorded on a quest become links.
+  recorded on a quest become links, and the project's header shows the Git
+  logo, which opens the repository in a new tab.
 - **Archive project** hides it from the switcher, search and the home page
   without deleting anything, and makes it read-only: everything in it can be
   read, nothing can be changed, from the browser, the command line or an

@@ -1,6 +1,9 @@
 import { describe, it } from "vitest";
 
-import { repositoryLinks } from "../src/api/schemas/repositoryForge.ts";
+import {
+  repositoryLinks,
+  repositoryWebUrl,
+} from "../src/api/schemas/repositoryForge.ts";
 
 /**
  * A project's commit and pull request links, built from the repository URL
@@ -35,5 +38,56 @@ describe("repositoryLinks", () => {
     expect(repositoryLinks("acme/api")).toBeUndefined();
     expect(repositoryLinks("ftp://github.com/acme/api")).toBeUndefined();
     expect(repositoryLinks("https://git.example.app/acme/api")).toBeUndefined();
+  });
+});
+
+/**
+ * The repository's own page, for the project header's git button (#Q4794):
+ * any forge on the web, GitHub's ssh form, nothing for another ssh remote.
+ */
+describe("repositoryWebUrl", () => {
+  it("is an http(s) URL on any forge, without a trailing slash or .git", ({
+    expect,
+  }) => {
+    expect(repositoryWebUrl("https://github.com/acme/api")).toBe(
+      "https://github.com/acme/api",
+    );
+    expect(repositoryWebUrl(" https://gitlab.com/acme/api.git/ ")).toBe(
+      "https://gitlab.com/acme/api",
+    );
+    expect(repositoryWebUrl("https://git.example.app:8443/acme/api")).toBe(
+      "https://git.example.app:8443/acme/api",
+    );
+  });
+
+  it("turns GitHub's ssh forms into its page", ({ expect }) => {
+    expect(repositoryWebUrl("git@github.com:acme/api.git")).toBe(
+      "https://github.com/acme/api",
+    );
+    expect(repositoryWebUrl("ssh://git@github.com/acme/api.git")).toBe(
+      "https://github.com/acme/api",
+    );
+  });
+
+  it("drops the credentials a clone URL carries", ({ expect }) => {
+    expect(repositoryWebUrl("https://user@bitbucket.org/acme/api.git")).toBe(
+      "https://bitbucket.org/acme/api",
+    );
+    expect(repositoryWebUrl("https://me:secret@git.example.app/acme/api")).toBe(
+      "https://git.example.app/acme/api",
+    );
+  });
+
+  it("is nothing without a URL, for another ssh remote or a bare host", ({
+    expect,
+  }) => {
+    expect(repositoryWebUrl(undefined)).toBeUndefined();
+    expect(repositoryWebUrl("")).toBeUndefined();
+    expect(repositoryWebUrl("acme/api")).toBeUndefined();
+    expect(repositoryWebUrl("git@gitlab.com:acme/api.git")).toBeUndefined();
+    expect(
+      repositoryWebUrl("ssh://git@git.example.app/acme/api"),
+    ).toBeUndefined();
+    expect(repositoryWebUrl("https://git.example.app/")).toBeUndefined();
   });
 });

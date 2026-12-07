@@ -224,6 +224,7 @@ export default {
   "header.actions.colorMode.dark": "Sombre",
   "header.actions.colorMode.light": "Clair",
   "header.actions.search": "Rechercher",
+  "header.actions.repository": "Dépôt",
 
   "spotlight.title": "Rechercher",
   "spotlight.description": "Trouver des quêtes et des folios dans ce projet.",
