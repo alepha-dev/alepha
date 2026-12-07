@@ -1,14 +1,21 @@
 import type { HostJobController } from "@lore/core/api";
-import { AgentTranscript } from "@lore/core/schemas";
+import {
+  AgentTranscript,
+  HOST_JOB_SAFETY_POLL_MS,
+  HOST_JOB_TERMINAL,
+} from "@lore/core/schemas";
 import { useClient, useQuery } from "alepha/react";
 import { useId, useMemo, useRef, useState } from "react";
 
 import { jobInFlight } from "./jobStatusIcon.ts";
+import { useJobChanged } from "./useJobChanged.ts";
 
 /**
- * One job as a page reads it (#Q4515): its row every 3 s and its log by byte
- * offsets every 2 s, each asking only for what lies past what is held, until
- * the job ends; neither in a hidden tab. The job page and the side panel are two views of this one
+ * One job as a page reads it (#Q4515): its row when its status changes
+ * (#Q4760, pushed on the member feed, with a slow safety poll), and its log
+ * by byte offsets every 2 s, asking only for what lies past what is held,
+ * until the job ends; neither in a hidden tab. A log is not pushed: a
+ * status frame cannot say a line arrived. The job page and the side panel are two views of this one
  * reader, never two implementations. Off (`enabled: false`), nothing is
  * read: the side panel closed.
  */
@@ -37,11 +44,21 @@ export const useJobReader = (
       enabled,
       key: ["host-job", jobId],
       keepPreviousData: true,
-      runEvery: enabled && live ? 3000 : undefined,
+      runEvery: enabled && live ? HOST_JOB_SAFETY_POLL_MS : undefined,
       handler: async () => api.getJob({ params: { jobId: jobId as string } }),
     },
     [jobId, live, enabled],
   );
+  // Its status moved, or the feed reconnected: the row again, and the log
+  // once more, whose answer says whether it is still live (so a job that
+  // ended stops its poll after one last read).
+  useJobChanged((frame, hub) => {
+    if (!enabled || (frame && frame.jobId !== jobId)) return;
+    hub.refresh(["host-job", jobId]);
+    if (frame && HOST_JOB_TERMINAL.includes(frame.status)) {
+      hub.refresh(["host-job-log", jobId]);
+    }
+  });
 
   // The log, read through `useQuery` like every poll (#Q3860): each read
   // asks for what lies past the bytes held, every 2 s while the job is live,

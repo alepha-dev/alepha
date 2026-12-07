@@ -6,7 +6,10 @@ import {
   PopoverTrigger,
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
-import type { HostJobResource } from "@lore/core/schemas";
+import {
+  HOST_JOB_SAFETY_POLL_MS,
+  type HostJobResource,
+} from "@lore/core/schemas";
 import {
   currentProjectAtom,
   hasCapability,
@@ -24,6 +27,7 @@ import { useEffect, useState } from "react";
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
+import { useJobChanged } from "../host-jobs/useJobChanged.ts";
 import {
   jobsAnnouncementAtom,
   jobsStartedHereAtom,
@@ -63,7 +67,6 @@ const PromptJobsButton = () => {
   const [, setJobPanel] = useStore(jobPanelAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => dateTime.nowMillis());
   const shown =
     project?.id !== undefined &&
@@ -76,23 +79,27 @@ const PromptJobsButton = () => {
       enabled: shown,
       key: ["host-jobs-header", project?.id],
       keepPreviousData: true,
-      runEvery: busy || open ? 3000 : 30000,
+      // A job's status is pushed (#Q4760): this only catches a frame lost
+      // while the socket was up, and never runs in a hidden tab.
+      runEvery: shown ? HOST_JOB_SAFETY_POLL_MS : undefined,
       handler: async () => {
         const page = await api.listProjectJobs({
           params: { projectId: project?.id as number },
-          // Every kind is listed: enough rows that the agent jobs in flight
-          // are among them.
-          query: { limit: 100 },
+          // Agent jobs only, filtered by the server: what the list shows
+          // is in flight or ended in the last few minutes.
+          query: { limit: 50, kind: "agent" },
         });
-        const items = page.items.filter((job) => job.kind === "agent");
-        // Polled every 3 s while one may still move, as the jobs table is.
-        setBusy(items.some((job) => jobInFlight(job.status)));
-        return items;
+        return page.items;
       },
       onError: () => {},
     },
-    [api, project?.id, shown, busy, open],
+    [api, project?.id, shown],
   );
+  // A job of this project moved, or the feed reconnected: read again.
+  useJobChanged((frame, hub) => {
+    if (!shown || (frame && frame.projectId !== project?.id)) return;
+    hub.refresh(["host-jobs-header", project?.id]);
+  });
   const titles = useQuery(
     {
       enabled: shown,

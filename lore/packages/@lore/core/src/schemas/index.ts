@@ -28,7 +28,9 @@ export {
   hostJobSourceSchema,
 } from "../api/schemas/hostJobInputSchema.ts";
 export {
+  HOST_JOB_CHANGED,
   HOST_JOB_KINDS,
+  HOST_JOB_SAFETY_POLL_MS,
   HOST_JOB_STATUSES,
   HOST_JOB_TERMINAL,
   HOST_JOB_WAKE_UP,

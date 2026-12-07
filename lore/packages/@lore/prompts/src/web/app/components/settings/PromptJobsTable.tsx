@@ -1,19 +1,22 @@
 import { cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
-import type { HostJobResource } from "@lore/core/schemas";
+import {
+  HOST_JOB_SAFETY_POLL_MS,
+  type HostJobResource,
+} from "@lore/core/schemas";
 import { AgentJobStepper, type I18n, currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { CircleDot, Server, Sparkles } from "lucide-react";
-import { useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import JobPullRequestState from "../host-jobs/JobPullRequestState.tsx";
 import JobStatusBadge from "../host-jobs/JobStatusBadge.tsx";
 import { argsText, durationText } from "../host-jobs/jobText.ts";
+import { useJobChanged } from "../host-jobs/useJobChanged.ts";
 
 export interface PromptJobsTableProps {
   /**
@@ -43,7 +46,6 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
   const api = useClient<HostJobController>();
   const prompts = useClient<PromptController>();
   const [project] = useStore(currentProjectAtom);
-  const [polling, setPolling] = useState(false);
   const fixed = props.prompt;
   const asked = props.seedPrompt;
 
@@ -52,23 +54,24 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       enabled: Boolean(project),
       key: ["host-jobs", project?.id],
       keepPreviousData: true,
-      runEvery: polling ? 3000 : undefined,
+      // A job's status is pushed (#Q4760): this only catches a frame lost
+      // while the socket was up, and never runs in a hidden tab.
+      runEvery: project ? HOST_JOB_SAFETY_POLL_MS : undefined,
       handler: async () => {
         if (!project) return undefined;
-        const page = await api.listProjectJobs({
+        return api.listProjectJobs({
           params: { projectId: project.id },
           query: { limit: 200 },
         });
-        setPolling(
-          page.items.some(
-            (job) => job.status === "queued" || job.status === "running",
-          ),
-        );
-        return page;
       },
     },
-    [project?.id, polling],
+    [project?.id],
   );
+  // A job of this project moved, or the feed reconnected: read again.
+  useJobChanged((frame, hub) => {
+    if (!project || (frame && frame.projectId !== project.id)) return;
+    hub.refresh(["host-jobs", project.id]);
+  });
   const list = useQuery(
     {
       enabled: Boolean(project),
