@@ -95,6 +95,7 @@ export default {
   "notifications.bell.events": "De quoi",
   "notifications.bell.authors": "De qui",
   "notifications.bell.confirm": "Me notifier",
+  "notifications.bell.turnOff": "Désactiver",
   "notifications.event.feedback.created": "Nouveau retour",
   "notifications.event.feedback.trusted": "Retour approuvé",
   "notifications.event.release.published": "Version publiée",

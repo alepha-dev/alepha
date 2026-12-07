@@ -35,12 +35,14 @@ export interface SubscriptionBellFormProps {
   events: Array<{ value: string; label: string }>;
   authors?: SubscriptionBellAuthors;
   /**
-   * Whether the viewer is notified already: the confirm button says Save.
+   * Whether the viewer is notified already: the confirm button says Save,
+   * or Turn off when the pick is empty.
    */
   on: boolean;
   busy: boolean;
   /**
-   * Saves the pick; with no channel, it turns the bell off (#Q4452).
+   * Saves the pick; with no channel or no event, it turns the bell off
+   * (#Q4452, #Q4791).
    */
   onSave: (pick: SubscriptionBellPick) => void;
   onCancel: () => void;
@@ -57,7 +59,8 @@ export interface SubscriptionBellAuthors {
  * bell with authors, From whom, a single select; the events as checkboxes
  * when the bell has several. Mounted each time the dialog opens, so it
  * starts from what the viewer's rows say. No Stop button (#Q4452): Channels
- * may be left empty, and Save then turns the bell off.
+ * may be left empty, or every event unchecked (#Q4791), and the confirm
+ * button then reads Turn off.
  */
 const SubscriptionBellForm = (props: SubscriptionBellFormProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -76,6 +79,9 @@ const SubscriptionBellForm = (props: SubscriptionBellFormProps) => {
   });
   const values = useFormValues(form);
   const channels = values.channels ?? [];
+  // No channel or no event picked says "none": Save turns the bell off
+  // (#Q4452, #Q4791), which an off bell has nothing to do.
+  const off = channels.length === 0 || events.length === 0;
 
   return (
     <>
@@ -142,18 +148,15 @@ const SubscriptionBellForm = (props: SubscriptionBellFormProps) => {
               from: (values.from ?? "all") as SubscriptionBellFrom,
             })
           }
-          // With channels, an event at least; with none, Save turns it off,
-          // which an off bell has nothing to do.
-          disabled={
-            (channels.length > 0 && events.length === 0) ||
-            (!props.on && channels.length === 0)
-          }
+          disabled={off && !props.on}
           loading={props.busy}
           data-testid="subscription-bell-confirm"
         >
-          {props.on
-            ? tr("notifications.form.save")
-            : tr("notifications.bell.confirm")}
+          {!props.on
+            ? tr("notifications.bell.confirm")
+            : off
+              ? tr("notifications.bell.turnOff")
+              : tr("notifications.form.save")}
         </Button>
       </DialogFooter>
     </>

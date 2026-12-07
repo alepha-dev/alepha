@@ -328,8 +328,13 @@ export const SubscriptionBell = (props: SubscriptionBellProps) => {
               {...(props.authors ? { authors: props.authors } : {})}
               on={subscribed || partial}
               busy={save.loading}
-              // No channel picked turns it off (#Q4452).
-              onSave={(pick) => void save.run(pick.channels.length > 0, pick)}
+              // No channel, or no event, picked turns it off (#Q4452, #Q4791).
+              onSave={(pick) =>
+                void save.run(
+                  pick.channels.length > 0 && pick.events.length > 0,
+                  pick,
+                )
+              }
               onCancel={() => setOpen(false)}
             />
           )}
