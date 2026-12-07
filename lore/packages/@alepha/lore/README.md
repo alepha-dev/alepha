@@ -8,7 +8,7 @@ The Lore client for Alepha apps: the sigil reporter, and the CLI that talks to a
 npm install @alepha/lore
 ```
 
-Everything an Alepha app needs to talk to [Lore](https://lore.alepha.app), in three
+Everything an Alepha app needs to talk to [Lore](https://alepha.dev/lore), in three
 subpaths that no host installs for the same reason.
 
 |                                    |                                                                                           |
@@ -34,15 +34,18 @@ import { AlephaSigil } from "@alepha/lore/sigil";
 alepha.with(AlephaSigil);
 ```
 
-Then set one server-side variable:
+Then set two server-side variables:
 
 ```
 SIGIL_KEY=sg_my-project_…
+SIGIL_SINK=https://lore.example.com
 ```
 
-That is the whole enrolment. The key is the only secret and the only required
-variable: it authorises the reporting _and_ names the project reported into, so
-there is nothing else for the app to be told.
+That is the whole enrolment. The key is the only secret: it authorises the
+reporting _and_ names the project reported into. The sink is the origin of the
+Lore instance that issued the key. There is no default sink: with a key and no
+sink, the app sends nothing, shows no feedback button, and says so once at
+boot. Lore sets both on the copies it deploys.
 
 ⚠️ **Where the key comes from changed in Lore; what the app does with it did
 not.** A key is minted from one deployed copy's Settings tab rather than from a
@@ -57,14 +60,13 @@ the module still captures, and aggregated errors go to the app's own logger
 instead. That is the headless case: an app that must not phone home to
 anything.
 
-### The optional four
+### The optional three
 
-|                       |                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------- |
-| `SIGIL_SINK`          | origin of the sink. Defaults to `https://lore.alepha.app`; set it to self-host. |
-| `SIGIL_CONFIG`        | JSON object of switches over what to collect. Every field optional.             |
-| `SIGIL_SALT`          | overrides the secret salting the visitor hash. Falls back to `APP_SECRET`.      |
-| `SIGIL_SALT_ROTATION` | how long one visitor hash lives: `month` (the default), `week` or `day`, UTC.   |
+|                       |                                                                               |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `SIGIL_CONFIG`        | JSON object of switches over what to collect. Every field optional.           |
+| `SIGIL_SALT`          | overrides the secret salting the visitor hash. Falls back to `APP_SECRET`.    |
+| `SIGIL_SALT_ROTATION` | how long one visitor hash lives: `month` (the default), `week` or `day`, UTC. |
 
 `SIGIL_CONFIG` turns things off, with one exception:
 
@@ -273,14 +275,17 @@ no `alepha.config.ts`, no plugin registration and no project of its own:
 ```bash
 npm i -g "@alepha/lore"
 
-lore login                          # sign this machine in
+lore login https://lore.example.com # sign in, and make it this machine's instance
+lore whoami                         # which instance, and as whom
 lore quality push -p my-project     # coverage and test totals
 lore artifacts push --tag 1.2.3     # the build itself
 ```
 
 `LORE_PROJECT` names the project, `-p` (or `--project`) overrides it for one
-invocation, and `LORE_API_KEY` carries the secret. A CI workflow names the
-project once, at the workflow level, so no step can forget it:
+invocation, `LORE_URL` names the instance, and `LORE_API_KEY` carries the
+secret. A CI workflow names the project once, at the workflow level, so no
+step can forget it, and gives `LORE_URL` and `LORE_API_KEY` to the steps that
+run `lore`:
 
 ```yaml
 env:
@@ -296,6 +301,21 @@ a `dist/` with no `manifest.json`. It is not a general-purpose CI reporter.
 
 Inside a repository that already depends on `@alepha/lore`, the package manager
 links the binary and `yarn lore ...` works with no global install.
+
+### Which instance, in which order
+
+There is no default instance. A command talks to the first of:
+
+1. `LORE_URL`.
+2. `url` in the nearest `.alepha/lore.json`, the file `lore project link`
+   writes the project into (`alepha init` writes the url too): a repository
+   that commits it works for anyone who clones it.
+3. The instance of the last `lore login <url>`, kept in
+   `~/.alepha/lore-instance.json`.
+
+With none of them, it exits with code 3 and names all three. `alepha deploy`
+reads `LORE_URL`, then `lore({ url })`, then `.alepha/lore.json`, and never the
+last login, so a deploy cannot follow whatever someone signed into last.
 
 ### Which credential, in which order
 
@@ -315,11 +335,14 @@ The key wins over a cached token on purpose: a machine holding both is a laptop
 with a key exported for a one-off, and the explicit thing somebody just typed
 should be the one that is used.
 
-### `login` and `logout`
+### `login`, `logout` and `whoami`
 
-`login` runs the OAuth 2.0 device flow (RFC 8628): it prints a code and a URL,
-you approve it in a browser, and the token is cached under
-`~/.alepha/credentials.json`.
+`login <url>` runs the OAuth 2.0 device flow (RFC 8628) against that instance:
+it prints a code and a URL, you approve it in a browser, the token is cached
+under `~/.alepha/credentials.json`, and the instance becomes the one a bare
+command talks to. `login` alone signs in again to the current one, and asks
+for a URL in a terminal when there is none. `whoami` prints the instance,
+what named it, and the account.
 
 A login renews itself. Lore's access tokens last fifteen minutes, and the
 refresh token cached beside one is traded for a fresh token whenever a command
@@ -337,7 +360,8 @@ somebody else's code hands them your account.
 Tokens are kept **per hostname**, so a self-hosted instance named by `LORE_URL`
 gets its own entry - a token minted by one is worthless to the other, and
 sending it would hand a credential to a host that was never meant to see it.
-`logout` forgets one hostname, and says so when there was nothing to forget.
+`logout [url]` forgets one hostname, and the current instance if it was that
+one, and says so when there was nothing to forget.
 
 ⚠️ The credentials **directory** is created `0700`. The file itself takes
 whatever the umask allows, so the directory is what protects it, the same way

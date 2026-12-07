@@ -140,10 +140,11 @@ curl -sSL https://alepha.dev/bay/install.sh | sudo sh
 
 ### [Lore](lore/): project memory for AI agents
 
-Planning built for AI agents first, over MCP: quests and epics for the work, folios for the decisions, sigils for what a deployed app reports, hosts for where it runs. Your agent knows why the code is the way it is. Lore is itself an Alepha app, running at [lore.alepha.app](https://lore.alepha.app).
+Planning built for AI agents first, over MCP: quests and epics for the work, folios for the decisions, sigils for what a deployed app reports, hosts for where it runs. Your agent knows why the code is the way it is. Lore is itself an Alepha app, and you run your own: one Docker image.
 
 ```bash
-npx @alepha/lore login
+docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore
+npx @alepha/lore login http://localhost:3000
 ```
 
 MIT licensed, see [LICENSE](LICENSE).

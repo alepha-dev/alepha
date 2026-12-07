@@ -4,34 +4,31 @@ This page takes you from nothing to a project with a first quest in it, your
 team invited and, if you want one, an AI agent connected. It takes a few
 minutes, and each step links to the page that covers it in depth.
 
-## 1. Get an account
+## 1. Start your Lore
 
-There are two ways to use Lore, and everything in this documentation works the
-same on both:
+Lore runs on your own machine or server. One command starts it, and the first
+account to register becomes its administrator:
 
-- **The hosted instance.** Open [lore.alepha.app](https://lore.alepha.app),
-  type your email and the code it sends you: your first code creates your
-  account. You can add a password or a passkey from your account page
-  afterwards, and sign in with either.
-- **Your own instance.** One command starts it, and the first account to
-  register becomes its administrator:
+```bash
+docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore
+```
 
-  ```bash
-  docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore
-  ```
+Open `http://localhost:3000` and register. See
+[Self-hosting](/lore/docs/start-self-hosting) before you put real work in it.
 
-  See [Self-hosting](/lore/docs/start-self-hosting) before you put real work
-  in it.
+The examples in these pages use `https://lore.example.com`: read it as your
+own Lore's address.
 
-On your own instance, read `https://lore.alepha.app` as your own address
-everywhere in these pages.
+People who register after you are **guests**: they work in the projects they
+are invited to, and cannot create a project or use the assistant. Promote the ones who work with
+you to **user** (see [Accounts and roles](/lore/docs/start-self-hosting#accounts-and-roles)).
 
 ## 2. Create a project
 
 Choose **New Project** on the home page. The wizard asks three things:
 
 1. **A name.** Lore derives the project's address from it:
-   `https://lore.alepha.app/<slug>`.
+   `https://lore.example.com/<slug>`.
 2. **What the project does.** Each switch is a capability: **Plan** (quests,
    epics, releases, feedback), **Remember** (folios) and **Ship** (apps and
    their deploys). Pick at least one. **Plan** and **Remember** are on by
@@ -92,10 +89,17 @@ that opens the project. See [Folios](/lore/docs/remember-folios).
 ## 6. Connect an agent (optional)
 
 If you work with a coding agent, give it the project. Lore is an MCP server at
-`https://lore.alepha.app/mcp`. With Claude Code, for example:
+`https://lore.example.com/mcp`. With Claude Code, for example:
 
 ```bash
-claude mcp add --transport http lore https://lore.alepha.app/mcp
+claude mcp add --transport http lore https://lore.example.com/mcp
+```
+
+From a terminal, sign in once with the `lore` command, naming your Lore:
+
+```bash
+npm i -g @alepha/lore
+lore login https://lore.example.com
 ```
 
 The first call sends you to a Lore page that asks you to approve the

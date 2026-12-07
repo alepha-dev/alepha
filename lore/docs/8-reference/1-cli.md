@@ -22,11 +22,12 @@ without the global install.
 
 ## Signing in
 
-| Where                    | How                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| A machine with a browser | `lore login`, then approve the code it prints. `lore logout` forgets the login. |
-| CI, or anything headless | Set `LORE_API_KEY` to an API key.                                               |
-| A self-hosted instance   | Set `LORE_URL` to its address, for both of the above.                           |
+| Where                    | How                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| A machine with a browser | `lore login <url>`, then approve the code it prints. `lore logout` forgets the login. |
+| CI, or anything headless | Set `LORE_URL` to the instance and `LORE_API_KEY` to an API key.                      |
+
+`lore whoami` prints the instance and the account a command would use.
 
 `LORE_API_KEY` wins over a stored login. With neither, a command fails and says
 how to fix it: it never starts a login by itself, and `lore login` refuses to
@@ -34,6 +35,18 @@ run in CI, where nobody could approve the code.
 
 See [how agents and the CLI connect](/lore/docs/agents-connecting) for where an
 API key comes from, how long a login lasts and how to revoke one.
+
+## Choosing the instance
+
+There is no default instance. Every command looks for one in this order:
+
+1. the `LORE_URL` environment variable;
+2. `url` in the nearest `.alepha/lore.json`;
+3. the last `lore login <url>`.
+
+With none, the command exits with code `3` and names all three. `alepha deploy`
+reads the first two and `lore({ url })` in `alepha.config.ts`, never the last
+login, and prints the instance it deploys to.
 
 ## Choosing the project
 
@@ -45,10 +58,11 @@ Every command that works inside a project looks for it in this order:
    directory.
 
 `.alepha/lore.json` is written by `lore project link <slug>` and
-`lore project create <name>`, and holds one field:
+`lore project create <name>`. It names the project, and the instance when
+`alepha init` wrote one or you add it:
 
 ```json
-{ "project": "acme" }
+{ "project": "acme", "url": "https://lore.example.com" }
 ```
 
 ## Conventions
@@ -97,7 +111,7 @@ Every command that works inside a project looks for it in this order:
 | Variable       | What it does                                                                                                                      |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `LORE_API_KEY` | The API key to authenticate with. Takes precedence over `lore login`.                                                             |
-| `LORE_URL`     | The instance. Defaults to `https://lore.alepha.app`.                                                                              |
+| `LORE_URL`     | The instance, e.g. `https://lore.example.com`. Wins over `.alepha/lore.json` and the last `lore login`.                           |
 | `LORE_PROJECT` | The project, when `--project` is not given.                                                                                       |
 | `LORE_APP`     | The app, for app commands, when `--app` is not given. Defaults to the name in `package.json`, slugified.                          |
 | `LORE_ENV`     | The environment, for the deploy commands, when `--env` is not given. Without either, an app with exactly one environment uses it. |

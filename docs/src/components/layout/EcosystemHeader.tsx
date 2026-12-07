@@ -162,9 +162,9 @@ const EcosystemHeader = () => {
             docsHref: "/lore/docs/start-introduction",
             docsActive: isLoreDocs,
             extra: {
-              label: "lore.alepha.app",
-              href: "https://lore.alepha.app",
-              external: true,
+              label: "Self-host",
+              href: "/lore/docs/start-self-hosting",
+              external: false,
             },
           }
         : activeProduct === "bay"

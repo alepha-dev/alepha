@@ -1617,7 +1617,7 @@ export default {
   "reports.quality.empty.description":
     "Cet onglet affiche ce qu'une exécution de tests a mesuré. Lancez ces deux commandes dans votre CI, et les chiffres apparaîtront ici au prochain envoi.",
   "reports.quality.empty.credential":
-    "L'envoi nécessite LORE_API_KEY, une clé d'API créée depuis la page des clés de votre compte.",
+    "L'envoi nécessite LORE_URL, l'adresse de ce Lore, et LORE_API_KEY, une clé d'API créée depuis la page des clés de votre compte.",
   "reports.csv": "CSV",
   "reports.delta": "$1 par rapport à avant",
   "reports.quality.lines.definition":

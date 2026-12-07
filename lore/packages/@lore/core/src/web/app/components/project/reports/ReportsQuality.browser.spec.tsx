@@ -100,6 +100,7 @@ describe("the Quality tab's two ingested-data states", () => {
       await waitFor(() =>
         expect(view.container.textContent).toContain("LORE_API_KEY"),
       );
+      expect(view.container.textContent).toContain("LORE_URL");
     });
   });
 

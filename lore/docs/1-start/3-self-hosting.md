@@ -46,7 +46,8 @@ None of this is a malfunction:
   into a public image would be shared by all of them. It is generated again
   only if you delete it, which would sign every existing session out.
 - **Registration is open, and the first account to register becomes the
-  administrator.** Everyone who registers afterwards is an ordinary member.
+  administrator.** Everyone who registers afterwards is a guest (see
+  [Accounts and roles](#accounts-and-roles)).
 - **Files, emails and analytics all live under `/data`**, because nothing
   external is configured yet.
 
@@ -256,11 +257,31 @@ backup you took before the upgrade is the way back.
 
 ### Which image goes with a given version
 
-Every release page on [lore.alepha.app](https://lore.alepha.app) has an
-**Artifacts** tab. From version 0.30.0 on, the image is listed there beside the
-packed builds, with its `docker pull` line ready to copy. Look there when you
-want the image for one specific version instead of whatever `:latest` points
-at: the tag on the page and the tag in the registry are the same.
+Every release is published as `ghcr.io/alepha-dev/lore:<version>`, the same
+version as the `@alepha/lore` package and the release's git tag. Pin that tag
+when you want one specific version instead of whatever `:latest` points at.
+
+## Accounts and roles
+
+Every account has one role on the instance:
+
+| Role      | What it may do                                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **admin** | Everything, including **Admin** and every project.                                                                                          |
+| **user**  | Create projects, and use the assistant in the projects they are a member of.                                                                |
+| **guest** | Work in the projects they are invited to, by their rank there. No project of their own, no assistant. The default for anyone who registers. |
+
+What someone may do inside a project is set by their rank in it (see
+[Members](/lore/docs/project-members)); the role only decides what they may do
+on the instance.
+
+- **Promote a guest.** Open **Admin ▸ Users**, open the account, add the
+  `user` role under **Roles** and choose **Save changes**.
+- **Disable an account.** On the same page, **Disable user** stops it from signing in,
+  and keeps everything it wrote.
+  Enable it again from the same place.
+
+`ADMIN_EMAIL` grants the admin role to that address once it is verified.
 
 ## Health
 
