@@ -138,6 +138,14 @@
   text-align: left;
 }
 
+/* `anywhere` above shrinks a code token's min-content to one character, so
+   auto layout squeezes a table's short columns until `packages` breaks as
+   `package|s`. `break-word` still wraps a token wider than the column, but
+   leaves min-content alone, so columns size to their tokens. */
+.terminal-content td code:not(.hljs) {
+  overflow-wrap: break-word;
+}
+
 .terminal-content th {
   background: var(--color-bg-panel);
   color: var(--color-text-bright);
