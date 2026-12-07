@@ -445,7 +445,7 @@ describe("HostSocketController, liveness", () => {
     await ctx.alepha.stop();
   });
 
-  it("stamps lastSeenAt on every frame and hands stats to the stats service", async ({
+  it("stamps lastSeenAt on a stats frame and hands stats to the stats service", async ({
     expect,
   }) => {
     const owner = await createOwner(ctx);
@@ -470,6 +470,44 @@ describe("HostSocketController, liveness", () => {
     const after = (await rowOf(ctx, minted.id)).lastSeenAt;
     expect(after).toBeDefined();
     expect(after! >= before!).toBe(true);
+
+    await close(client);
+  });
+
+  it("never stamps lastSeenAt on a log frame inside the stats interval, and does past it (#Q4757)", async ({
+    expect,
+  }) => {
+    const owner = await createOwner(ctx);
+    const minted = await mint(ctx, owner, "ovh-logs");
+    const client = await connect(ctx, minted.secret);
+    await hello(client);
+    const before = (await rowOf(ctx, minted.id)).lastSeenAt;
+    const log = (offset: number) => ({
+      type: "log",
+      id: "00000000-0000-4000-8000-000000000000",
+      stream: "stdout",
+      offset,
+      data: "line\n",
+    });
+
+    const dateTime = ctx.alepha.inject(DateTimeProvider);
+    await dateTime.travel(60, "seconds");
+    send(client, log(0));
+    await delay(150);
+    expect((await rowOf(ctx, minted.id)).lastSeenAt).toBe(before);
+
+    // Past one stats interval with no stats frame, the next log frame keeps
+    // the host online: `isOnline` reads twice the interval.
+    const { statsIntervalSeconds } = await rowOf(ctx, minted.id);
+    await dateTime.travel(statsIntervalSeconds, "seconds");
+    send(client, log(5));
+    const deadline = Date.now() + 2_000;
+    while ((await rowOf(ctx, minted.id)).lastSeenAt === before) {
+      if (Date.now() > deadline) throw new Error("lastSeenAt never moved");
+      await delay(20);
+    }
+    const row = await rowOf(ctx, minted.id);
+    expect(ctx.service.isOnline(row)).toBe(true);
 
     await close(client);
   });

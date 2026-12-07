@@ -10,7 +10,7 @@ import { hostServerFrameSchema } from "../schemas/hostServerFrameSchema.ts";
 import { HostCommandService } from "../services/HostCommandService.ts";
 import { HostEventService } from "../services/HostEventService.ts";
 import { HostInventoryService } from "../services/HostInventoryService.ts";
-import { HostJobService } from "../services/HostJobService.ts";
+import { type HostLogJob, HostJobService } from "../services/HostJobService.ts";
 import { HostService } from "../services/HostService.ts";
 import { HostStatsService } from "../services/HostStatsService.ts";
 import { HostTokenService } from "../services/HostTokenService.ts";
@@ -82,6 +82,20 @@ export class HostSocketController {
   protected readonly jobs = $inject(HostJobService);
   protected readonly dateTime = $inject(DateTimeProvider);
 
+  /**
+   * What this socket's Durable Object keeps between frames (#Q4757), by host
+   * id (an isolate may hold several hosts' objects): the host row, when
+   * `lastSeenAt` was last written, and the jobs its log frames named
+   * (command id to job, see `HostJobService.appendLog`). Hibernation drops
+   * it, and that is fine: the next frame reads the row again.
+   *
+   * Never a job's status: the write that keeps a frame checks that itself.
+   */
+  protected readonly kept = new Map<
+    string,
+    { host: Host; seenAt: number; jobs: Map<string, HostLogJob> }
+  >();
+
   channel = $channel({
     path: HostSocketController.PATH,
     description: "The connection a Bay host holds open to Lore",
@@ -124,6 +138,7 @@ export class HostSocketController {
     onDisconnect: async ({ connectionId, roomIds }) => {
       const hostId = roomIds[0];
       if (!hostId) return;
+      this.kept.delete(hostId);
       // ONE conditional write, never a read then a write: a close of an
       // older socket, delivered late, used to read the row before the
       // reconnect stamped it and write after, so the row read offline while
@@ -136,13 +151,24 @@ export class HostSocketController {
       );
     },
     handler: async ({ connectionId, roomId, message, reply }) => {
-      const host = await this.hostOf(roomId);
+      // A log frame, the steady traffic of a running job, reads the host
+      // row this socket already holds; every other frame reads it again, so
+      // a change to the row reaches the socket within one heartbeat (#Q4757).
+      const host =
+        message.type === "log"
+          ? (this.kept.get(roomId ?? "")?.host ?? (await this.hostOf(roomId)))
+          : await this.hostOf(roomId);
       if (!host) return;
 
       if (message.type === "hello") {
         // A hello proves this socket is the live one: a row a lost race left
         // naming another socket, or stamped offline, heals here at once.
         await this.claim(host.id, connectionId);
+        this.kept.set(host.id, {
+          host,
+          seenAt: this.dateTime.nowMillis(),
+          jobs: new Map(),
+        });
         await reply({ message: this.service.welcomeFrame(host, "welcome") });
         // The reconciliation: everything unacknowledged goes out again under
         // the same ids. This is what caps a lost-in-transit command at
@@ -153,7 +179,7 @@ export class HostSocketController {
         }
         return;
       }
-      await this.hosts.updateById(host.id, { lastSeenAt: this.now() });
+      await this.seen(host, message.type === "stats");
       if (message.type === "ack") {
         await this.commands.ack(host.id, message);
         return;
@@ -175,7 +201,7 @@ export class HostSocketController {
       if (message.type === "log") {
         // A job's output (#Q3983), kept on its job (#Q3984): scoped to this
         // host's own jobs, whatever command id the frame names.
-        await this.jobs.appendLog(host, message);
+        await this.jobs.appendLog(host, message, this.kept.get(host.id)?.jobs);
         return;
       }
       await this.stats.record(host, message);
@@ -191,6 +217,35 @@ export class HostSocketController {
       }
     },
   });
+
+  /**
+   * Stamps `lastSeenAt` (#Q4757): on a stats frame always, otherwise at most
+   * once per `statsIntervalSeconds`. `HostService.isOnline` reads the row
+   * within twice that interval, so a host that only streams logs between
+   * two heartbeats stays online, and a log frame no longer costs a write.
+   * The hello stamps it through `claim`.
+   */
+  protected async seen(host: Host, always: boolean): Promise<void> {
+    const now = this.dateTime.nowMillis();
+    const held = this.kept.get(host.id);
+    const last =
+      held?.seenAt ?? (host.lastSeenAt ? Date.parse(host.lastSeenAt) : 0);
+    if (!always && now - last < host.statsIntervalSeconds * 1000) {
+      if (held) {
+        held.host = host;
+      } else {
+        this.kept.set(host.id, { host, seenAt: last, jobs: new Map() });
+      }
+      return;
+    }
+    await this.hosts.updateById(host.id, { lastSeenAt: this.now() });
+    if (held) {
+      held.host = host;
+      held.seenAt = now;
+    } else {
+      this.kept.set(host.id, { host, seenAt: now, jobs: new Map() });
+    }
+  }
 
   /**
    * Stamps the row as held by this socket, in one write: the connection id,

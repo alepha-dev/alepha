@@ -975,7 +975,7 @@ export { HostService } from "./services/HostService.ts";
 export { HostHomeGuards } from "./services/HostHomeGuards.ts";
 export { HostAnchorHooks } from "./services/HostAnchorHooks.ts";
 export { HostJobController } from "./controllers/HostJobController.ts";
-export { HostJobService } from "./services/HostJobService.ts";
+export { HostJobService, type HostLogJob } from "./services/HostJobService.ts";
 export { HostCommandService } from "./services/HostCommandService.ts";
 export { HostCommandJobs } from "./jobs/HostCommandJobs.ts";
 export { HostJobJobs } from "./jobs/HostJobJobs.ts";

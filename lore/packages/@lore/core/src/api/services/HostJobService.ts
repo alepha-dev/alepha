@@ -1,8 +1,9 @@
-import { $hook, $inject, Alepha } from "alepha";
+import { $hook, $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
+import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, DbConflictError } from "alepha/orm";
+import { $repository, DatabaseProvider, sql } from "alepha/orm";
 import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
 
 import { hostCommands } from "../entities/hostCommands.ts";
@@ -43,6 +44,16 @@ import {
   type HostJobRequest,
   type HostJobSummary,
 } from "./HostJobs.ts";
+import { LoreDatabase } from "./LoreDatabase.ts";
+
+/**
+ * A job a host socket already resolved from a frame's command id
+ * ({@link HostJobService.appendLog}): its id, and when its stream last spoke.
+ */
+export interface HostLogJob {
+  jobId: string;
+  lastEventAt?: string;
+}
 
 /**
  * The host job queue (#Q3984): one row per run in `host_jobs`, carried to
@@ -101,6 +112,9 @@ export class HostJobService {
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
+  protected readonly crypto = $inject(CryptoProvider);
+  protected readonly database = $inject(LoreDatabase);
+  protected readonly databaseProvider = $inject(DatabaseProvider);
   protected readonly github = $inject(AgentJobGitHub);
   protected readonly agentAccounts = $inject(AgentAccountService);
 
@@ -813,15 +827,41 @@ export class HostJobService {
    * after the one that follows it. That rule threw the earlier frame away,
    * 16 KB cut out of the middle of a long line, which the transcript then
    * printed raw.
+   *
+   * `known` is the socket's map of the jobs it already resolved, command id
+   * to job (#Q4757): a steady frame then costs one write and no read. It is
+   * only ever a lookup, never a verdict on the job's status: whether the job
+   * still runs is decided by the write itself ({@link keepFrame}), because a
+   * cancel is written by another isolate and an ended job's rows are archived
+   * and deleted, so a cached "running" would let a late frame recreate them.
    */
-  public async appendLog(host: Host, frame: HostLogFrame): Promise<void> {
-    const job = await this.jobs.findOne({
-      where: { commandId: { eq: frame.id }, hostId: { eq: host.id } },
-    });
-    if (!job || HOST_JOB_TERMINAL.includes(job.status)) {
+  public async appendLog(
+    host: Host,
+    frame: HostLogFrame,
+    known?: Map<string, HostLogJob>,
+  ): Promise<void> {
+    let job = known?.get(frame.id);
+    if (!job) {
+      const row = await this.jobs.findOne({
+        where: { commandId: { eq: frame.id }, hostId: { eq: host.id } },
+      });
+      if (!row || HOST_JOB_TERMINAL.includes(row.status)) {
+        return;
+      }
+      job = { jobId: row.id, lastEventAt: row.lastEventAt ?? undefined };
+      if (known) {
+        // A socket outlives a few jobs, not thousands: the oldest goes.
+        if (known.size >= HostJobService.KNOWN_JOBS) {
+          const oldest = known.keys().next().value;
+          if (oldest !== undefined) known.delete(oldest);
+        }
+        known.set(frame.id, job);
+      }
+    }
+    if (!(await this.keepFrame(job.jobId, frame))) {
+      // Nothing written: a frame the row already holds, or a job that ended.
       return;
     }
-    await this.keepFrame(job.id, frame);
     // When the stream last spoke (#Q4718), written at most every
     // LAST_EVENT_EVERY_MS: the job page and job_get tell a silent job by it.
     const now = this.dateTime.nowMillis();
@@ -829,12 +869,22 @@ export class HostJobService {
       !job.lastEventAt ||
       now - Date.parse(job.lastEventAt) >= HostJobService.LAST_EVENT_EVERY_MS;
     if (frame.truncated || stale) {
-      await this.jobs.updateById(job.id, {
-        ...(frame.truncated ? { logTruncated: true } : {}),
-        ...(stale ? { lastEventAt: new Date(now).toISOString() } : {}),
-      });
+      const lastEventAt = new Date(now).toISOString();
+      await this.jobs.updateMany(
+        { id: { eq: job.jobId }, status: { inArray: ["queued", "running"] } },
+        {
+          ...(frame.truncated ? { logTruncated: true } : {}),
+          ...(stale ? { lastEventAt } : {}),
+        },
+      );
+      if (stale) job.lastEventAt = lastEventAt;
     }
   }
+
+  /**
+   * How many jobs one socket remembers ({@link appendLog}'s `known`).
+   */
+  public static readonly KNOWN_JOBS = 32;
 
   /**
    * A job's log, or the part of one stream past `after` bytes, for its page.
@@ -947,43 +997,42 @@ export class HostJobService {
   }
 
   /**
-   * One frame's row, keyed by its offset (unique per job and stream): kept
-   * when the offset is new, its data replaced when a replay at the same
-   * offset carries more, and nothing done when the row holds as much. A
-   * conflict is the same frame kept concurrently: read it back and retry
-   * once.
+   * One frame's row, keyed by its offset (unique per job and stream), in ONE
+   * statement (#Q4757): inserted when the offset is new, its data replaced
+   * when a replay at the same offset carries more (#Q4296), and nothing done
+   * when the row holds as much. The insert happens only while the job is
+   * still queued or running, read in the same statement: a frame that lands
+   * after a cancel or after the log was archived writes nothing.
+   *
+   * Answers whether a row was written. Lengths are compared in characters,
+   * which order a replay of the same bytes the same way bytes do.
    */
   protected async keepFrame(
     jobId: string,
     frame: HostLogFrame,
-    retry = true,
-  ): Promise<void> {
-    const length = this.bytes(frame.data);
-    if (length === 0) return;
-    const held = await this.logs.findOne({
-      where: {
-        jobId: { eq: jobId },
-        stream: { eq: frame.stream },
-        offset: { eq: frame.offset },
-      },
-    });
-    if (held) {
-      if (this.bytes(held.data) < length) {
-        await this.logs.updateById(held.id, { data: frame.data });
-      }
-      return;
-    }
-    try {
-      await this.logs.create({
-        jobId,
-        stream: frame.stream,
-        offset: frame.offset,
-        data: frame.data,
-      });
-    } catch (error) {
-      if (!retry || !(error instanceof DbConflictError)) throw error;
-      await this.keepFrame(jobId, frame, false);
-    }
+  ): Promise<boolean> {
+    if (this.bytes(frame.data) === 0) return false;
+    const pg = this.databaseProvider.dialect === "postgresql";
+    const typed = (value: unknown, type: string) =>
+      pg ? sql`CAST(${value} AS ${sql.raw(type)})` : sql`${value}`;
+    const id = this.crypto.randomUUID();
+    const now = this.database.timestamp(this.dateTime.nowISOString());
+    const rows = await this.logs.query(
+      sql`INSERT INTO host_job_logs (id, created_at, job_id, stream, "offset", data)
+          SELECT ${typed(id, "uuid")}, ${typed(now, pg ? "timestamptz" : "integer")},
+                 ${typed(jobId, "uuid")}, ${frame.stream},
+                 ${typed(frame.offset, "integer")}, ${typed(frame.data, "text")}
+          WHERE EXISTS (
+            SELECT 1 FROM host_jobs
+            WHERE host_jobs.id = ${typed(jobId, "uuid")}
+              AND host_jobs.status IN ('queued', 'running')
+          )
+          ON CONFLICT (job_id, stream, "offset") DO UPDATE SET data = excluded.data
+          WHERE length(excluded.data) > length(host_job_logs.data)
+          RETURNING id`,
+      z.object({ id: z.string() }),
+    );
+    return rows.length > 0;
   }
 
   /**
