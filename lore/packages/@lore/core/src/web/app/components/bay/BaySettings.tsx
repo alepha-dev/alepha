@@ -24,6 +24,7 @@ import type { HostLoan } from "../../../../api/schemas/ownedHostResourceSchema.t
 import { currentHostAtom } from "../../atoms/currentHostAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
 import HostSecretDialog from "../hosts/HostSecretDialog.tsx";
+import { useConfirmHostDelete } from "../hosts/useConfirmHostDelete.ts";
 import BayAlertThresholdsField from "./BayAlertThresholdsField.tsx";
 import BayMoveDialog from "./BayMoveDialog.tsx";
 import BaySettingsHome from "./BaySettingsHome.tsx";
@@ -62,6 +63,7 @@ const BaySettings = () => {
   const { tr } = useI18n<I18n, "en">();
   const toaster = useToast();
   const dialog = useDialog();
+  const confirmDelete = useConfirmHostDelete();
   const router = useRouter();
   const api = useClient<HostController>();
   const projectHostApi = useClient<ProjectHostController>();
@@ -131,20 +133,7 @@ const BaySettings = () => {
     {
       handler: async () => {
         if (!host) return;
-        const ok = await dialog.confirm({
-          title: tr("account.hosts.delete.confirmTitle", {
-            args: [host.slug],
-          }),
-          // A provisioned server outlives a delete from the page (#Q3167):
-          // Lore holds no provider key, only the CLI can terminate it.
-          description: host.providerServerId
-            ? tr("account.hosts.delete.confirmProvisioned", {
-                args: [host.providerServerId, host.provider ?? "", host.slug],
-              })
-            : tr("account.hosts.delete.confirmDescription"),
-          confirmLabel: tr("account.hosts.delete.confirm"),
-          destructive: true,
-        });
+        const ok = await confirmDelete(host);
         if (!ok) return;
         await api.deleteHost({ params: { hostId: host.id } });
         toaster.success(tr("account.hosts.toast.deleted"));
@@ -155,7 +144,7 @@ const BaySettings = () => {
         });
       },
     },
-    [api, host, dialog, router, toaster, tr],
+    [api, host, confirmDelete, router, toaster, tr],
   );
 
   const detachAction = useAction<[loan: { id: number; title: string }], void>(

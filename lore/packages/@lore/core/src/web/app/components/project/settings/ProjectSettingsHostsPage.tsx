@@ -7,9 +7,19 @@ import {
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Flag, Link2, Plus, Rocket, Server, Star, Unlink } from "lucide-react";
+import {
+  Flag,
+  Link2,
+  Plus,
+  Rocket,
+  Server,
+  Star,
+  Trash2,
+  Unlink,
+} from "lucide-react";
 import { useState } from "react";
 
+import type { HostController } from "../../../../../api/controllers/HostController.ts";
 import type {
   LentHostResource,
   ProjectHostController,
@@ -20,6 +30,7 @@ import { type I18n } from "../../../services/I18n.ts";
 import HostCapabilityBadges from "../../hosts/HostCapabilityBadges.tsx";
 import HostDrawer from "../../hosts/HostDrawer.tsx";
 import HostTypeBadge from "../../hosts/HostTypeBadge.tsx";
+import { useConfirmHostDelete } from "../../hosts/useConfirmHostDelete.ts";
 import { SubscriptionBell } from "../../shared/SubscriptionBell.tsx";
 import TokenReveal from "../../shared/TokenReveal.tsx";
 import { useRank } from "../../shared/useRank.ts";
@@ -55,6 +66,10 @@ import ProjectSettingsHostStatusCell from "./ProjectSettingsHostStatusCell.tsx";
  * owner, because both are legitimate: one gives up a capability, the other
  * withdraws a loan. Neither undeploys anything, and the confirmation says so,
  * since the intuitive reading is the opposite.
+ *
+ * A home host is deleted from its row menu too (#Q4792), for a rank with
+ * `host:delete` on it, behind the same confirmation as its console and its
+ * drawer. A lent host offers Detach only: it is deleted from its home.
  */
 const ProjectSettingsHostsPage = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -62,6 +77,8 @@ const ProjectSettingsHostsPage = () => {
   const toaster = useToast();
   const dialog = useDialog();
   const api = useClient<ProjectHostController>();
+  const hostApi = useClient<HostController>();
+  const confirmDelete = useConfirmHostDelete();
   const [project] = useStore(currentProjectAtom);
   const canLend = can("host:lend");
 
@@ -208,13 +225,28 @@ const ProjectSettingsHostsPage = () => {
     [api, project, lentRead, toaster, tr],
   );
 
+  const deleteAction = useAction<[host: OwnedHostResource], void>(
+    {
+      handler: async (_ctx, host) => {
+        if (!(await confirmDelete(host))) return;
+        await hostApi.deleteHost({ params: { hostId: host.id } });
+        // Both lists are read again rather than patched: the default Agent
+        // host is derived server-side and may move to another row.
+        await Promise.all([lentRead.refetch(), home.refetch()]);
+        toaster.success(tr("account.hosts.toast.deleted"));
+      },
+    },
+    [hostApi, confirmDelete, lentRead, home, toaster, tr],
+  );
+
   if (!project) return null;
 
   const busy =
     lendAction.loading ||
     detachAction.loading ||
     setDefaultAction.loading ||
-    defaultDeployAction.loading;
+    defaultDeployAction.loading ||
+    deleteAction.loading;
 
   const rowActions = (
     row: ProjectHostTableRow,
@@ -267,6 +299,18 @@ const ProjectSettingsHostsPage = () => {
         destructive: true,
         disabled: () => busy,
         onClick: () => void detachAction.run(loan),
+      });
+    }
+    // A home host the viewer may delete (#Q4792); a lent one is deleted
+    // from its own home project, so it keeps Detach only.
+    if (row.origin === "home" && row.owned?.can.includes("host:delete")) {
+      const owned = row.owned;
+      actions.push({
+        icon: Trash2,
+        label: tr("hosts.action.delete"),
+        destructive: true,
+        disabled: () => busy,
+        onClick: () => void deleteAction.run(owned),
       });
     }
     return actions;

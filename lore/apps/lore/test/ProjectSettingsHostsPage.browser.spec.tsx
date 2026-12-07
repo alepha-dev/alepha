@@ -84,6 +84,10 @@ class HostLinks extends LinkProvider {
    * (#Q4791).
    */
   subscriptions: Array<{ id: string; event: string }> = [];
+  /**
+   * The hosts deleted from the row menu (#Q4792), gone from every read.
+   */
+  deleted: string[] = [];
 
   override client(): any {
     return new Proxy(
@@ -144,13 +148,20 @@ class HostLinks extends LinkProvider {
                 return { ok: true };
               }
               if (action === "getProjectEventCatalog") return { items: [] };
+              if (action === "deleteHost") {
+                this.deleted.push(request.params.hostId);
+                return { ok: true };
+              }
               if (action === "listHomeHosts") {
                 return {
                   items: [
                     homed(HOME_ID, "ovh-home"),
                     homed(UNLENT_ID, "spare"),
                     ...this.extraHome,
-                  ],
+                  ].filter(
+                    (host) =>
+                      !this.deleted.includes((host as { id: string }).id),
+                  ),
                 };
               }
               return {};
@@ -538,5 +549,98 @@ describe("ProjectSettingsHostsPage", () => {
           .getAttribute("aria-pressed"),
       ).toBe("false"),
     );
+  });
+
+  it("deletes a home host from its row menu, behind the provisioned-server confirmation, and only where host:delete allows (#Q4792)", async ({
+    expect,
+  }) => {
+    cleanup();
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: HostLinks })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(DeployHostConsole);
+    alepha.inject(DeployHostRoles);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const links = alepha.inject(LinkProvider) as HostLinks;
+    const DOOMED_ID = "00000000-0000-4000-8000-0000000000d1";
+    links.extraHome = [
+      {
+        ...homed(DOOMED_ID, "doomed"),
+        can: ["host:read", "host:delete"],
+        provider: "hetzner",
+        providerServerId: "srv-42",
+      },
+    ];
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+    );
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsHostsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const rowOf = (slug: string) =>
+      [...document.querySelectorAll("tbody tr")].find((row) =>
+        row.textContent?.includes(slug),
+      ) as HTMLElement | undefined;
+    const menuOf = async (slug: string) => {
+      fireEvent.click(
+        within(rowOf(slug) as HTMLElement).getByRole("button", {
+          name: "Open row actions",
+        }),
+      );
+      return waitFor(() => {
+        const items = [...document.querySelectorAll('[role="menuitem"]')];
+        expect(items.length).toBeGreaterThan(0);
+        return items;
+      });
+    };
+    const labels = (items: Element[]) => items.map((it) => it.textContent);
+    await waitFor(() => expect(rowOf("doomed")).toBeTruthy());
+
+    // A lent host keeps Detach only: it is deleted from its home.
+    const lentMenu = await menuOf("ovh-infra");
+    expect(labels(lentMenu)).toContain("Detach");
+    expect(labels(lentMenu)).not.toContain("Delete host");
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    await waitFor(() =>
+      expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(0),
+    );
+
+    // A home host the viewer may not delete offers no Delete host.
+    const homeMenu = await menuOf("ovh-home");
+    expect(labels(homeMenu)).not.toContain("Delete host");
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    await waitFor(() =>
+      expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(0),
+    );
+
+    const doomedMenu = await menuOf("doomed");
+    fireEvent.click(
+      doomedMenu.find((it) => it.textContent === "Delete host") as Element,
+    );
+    // The console's confirmation, provisioned wording included (#Q3167).
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm.textContent).toContain("srv-42");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(links.deleted).toEqual([DOOMED_ID]));
+    await waitFor(() => expect(rowOf("doomed")).toBeUndefined());
+    expect(rowOf("ovh-home")).toBeTruthy();
   });
 });
