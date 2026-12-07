@@ -11,6 +11,7 @@ import {
   type Middleware,
   PipelineHandler,
   ReadRecorder,
+  TimeoutError,
   z,
 } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
@@ -973,8 +974,16 @@ export class ReactServerProvider {
         // `stream: false` exists so a page can choose its status code: this
         // path calls `onServerResponse` *after* the render, whereas the
         // streaming path has already flushed the head by then.
-        const { redirect, reactStream } = await this.renderPage(route, state);
+        const deadline = this.renderDeadline(route);
+        const { redirect, reactStream } = await this.underDeadline(
+          deadline,
+          () => this.renderPage(route, state),
+        ).catch((error: unknown) => {
+          deadline.clear();
+          throw error;
+        });
         if (redirect) {
+          deadline.clear();
           reply.status = 302;
           reply.headers.location = redirect;
           return;
@@ -985,7 +994,7 @@ export class ReactServerProvider {
             hydration: true,
             sink,
           }),
-        );
+        ).finally(deadline.clear);
 
         route.onServerResponse?.(serverRequest);
         // Buffered: the verdict exists before the headers leave.
@@ -1030,17 +1039,28 @@ export class ReactServerProvider {
         link: this.ssrManifestProvider.collectPreloadLinks(route),
       });
 
+      // Read now, in the request's context: it ends with the stream, below.
+      const deadline = this.renderDeadline(route);
+
       // Create optimized HTML stream with early head
       const htmlStream = this.templateProvider.createEarlyHtmlStream(
         globalHead,
         async () => {
           // === ASYNC WORK (runs while early head is being sent) ===
-          const result = await this.renderPage(route, state, {
-            preloadLinks: false,
-            streamed: true,
+          // Under the render's deadline: the loaders and React read the
+          // ambient signal, which now aborts on a disconnect OR the deadline.
+          const result = await this.underDeadline(deadline, () =>
+            this.renderPage(route, state, {
+              preloadLinks: false,
+              streamed: true,
+            }),
+          ).catch((error: unknown) => {
+            deadline.clear();
+            throw error;
           });
 
           if (result.redirect) {
+            deadline.clear();
             // Return redirect URL - template provider will inject meta refresh
             // since HTTP headers have already been sent
             return { redirect: result.redirect };
@@ -1054,6 +1074,8 @@ export class ReactServerProvider {
           earlyHead: preloadHead,
           sink,
           onError: (error) => {
+            // The stream failed: no flush will clear the render's timer.
+            deadline.clear();
             if (error instanceof Redirection) {
               this.log.debug("Streaming resulted in redirection", {
                 redirect: error.data.redirect,
@@ -1089,12 +1111,90 @@ export class ReactServerProvider {
       reply.body = htmlStream.pipeThrough(
         new TransformStream({
           flush: () => {
+            deadline.clear();
             this.log.info("Page streaming completed", { name: route.name });
             this.logVerdict(route, recorder);
           },
         }),
       );
     };
+  }
+
+  /**
+   * The deadline of one page render (#Q4762): a signal that aborts with a
+   * {@link TimeoutError} once `renderTimeout` has passed since the render
+   * started, whether or not the visitor is still there. The render runs
+   * under it composed with the request's own signal, so the loaders, their
+   * queries and React all stop at whichever comes first.
+   *
+   * A streamed body outlives its handler: the response has left long before
+   * the render ends, and nothing else bounds the work it still does. A
+   * render that never finishes (a loader that loops, a boundary that never
+   * resolves) otherwise runs until the runtime kills the isolate, taking
+   * every other request on it along (on workerd, at the CPU limit or the
+   * memory limit).
+   *
+   * `clear` stops the timer: called when the stream ends, and on its own
+   * when the request's signal aborts first. `renderTimeout: 0` turns it off.
+   */
+  protected renderDeadline(route: PageRoute): RenderDeadline {
+    const ms = this.options.renderTimeout ?? 0;
+    if (!(ms > 0)) {
+      return { clear: () => undefined };
+    }
+    const controller = new AbortController();
+    const request = this.alepha.context.signal;
+    let cleared = false;
+    const timeout = this.dateTime.createTimeout(
+      () => {
+        if (cleared) {
+          return;
+        }
+        cleared = true;
+        request.removeEventListener("abort", clear);
+        this.log.warn("Page render passed its deadline, aborted", {
+          name: route.name,
+          timeout: ms,
+        });
+        controller.abort(new TimeoutError({ timeout: ms }));
+      },
+      ms,
+      undefined,
+      { unref: true },
+    );
+    const clear = () => {
+      if (cleared) {
+        return;
+      }
+      cleared = true;
+      request.removeEventListener("abort", clear);
+      this.dateTime.clearTimeout(timeout);
+    };
+    request.addEventListener("abort", clear, { once: true });
+    return { signal: controller.signal, clear };
+  }
+
+  /**
+   * Run `fn` under `deadline`'s signal composed with the ambient one, or
+   * unchanged when the deadline is off.
+   *
+   * ⚠️ Written into the CURRENT context layer, never a nested one
+   * (`withSignal`): the render writes into the context (the page's verdicts,
+   * what the private script carries), and a nested layer would drop all of
+   * it when `fn` returns. The composed signal only narrows the request's: it
+   * still aborts on a disconnect.
+   */
+  protected underDeadline<R>(deadline: RenderDeadline, fn: () => R): R {
+    if (deadline.signal) {
+      const current = this.alepha.context.signal;
+      this.alepha.context.set(
+        "signal",
+        current === deadline.signal
+          ? current
+          : AbortSignal.any([current, deadline.signal]),
+      );
+    }
+    return fn();
   }
 
   /**
@@ -1684,6 +1784,15 @@ export class ReactServerProvider {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
+ * One page render's deadline, from {@link ReactServerProvider.renderDeadline}:
+ * no `signal` when `renderTimeout` is off.
+ */
+export interface RenderDeadline {
+  signal?: AbortSignal;
+  clear: () => void;
+}
+
+/**
  * React server provider configuration atom
  */
 export const reactServerOptions = $atom({
@@ -1694,6 +1803,13 @@ export const reactServerOptions = $atom({
       disabled: z.boolean(),
       path: z.string().describe("URL path where static files will be served."),
     }),
+    renderTimeout: z
+      .integer()
+      .min(0)
+      .optional()
+      .describe(
+        "Milliseconds a page render may run, loaders included, before it is aborted, whether or not the visitor is still there. 0 turns it off.",
+      ),
   }),
   default: {
     publicDir: "public",
@@ -1701,6 +1817,7 @@ export const reactServerOptions = $atom({
       disabled: false,
       path: "/",
     },
+    renderTimeout: 60_000,
   },
   serverOnly: true,
 });

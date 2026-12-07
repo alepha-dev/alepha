@@ -232,7 +232,7 @@ export const LoreCoreApi = $module({
     // can hold a delayed message rather than waiting for the outbox sweep.
     //
     // ⚠️ CPU is a SEPARATE budget and the queue does not raise it. That is
-    // `limits.cpu_ms` in `alepha.config.ts`, and it stays.
+    // `limits.cpu_ms` in `alepha.config.ts` (30 s, #Q4762).
     //
     // On Node (the self-hosted image, `alepha dev`, tests) this resolves to
     // `MemoryQueueProvider`, so dispatch takes an in-process hop instead of

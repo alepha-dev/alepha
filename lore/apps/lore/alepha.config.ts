@@ -101,37 +101,30 @@ export default defineConfig({
     cloudflare: {
       config: {
         /**
-         * ⚠️ **The Workers Paid default is 30 seconds of CPU, not 5 minutes**,
-         * and it is easy to discover the wrong way: a request that exceeds it
-         * fails with Error 1102 rather than a timeout that names itself.
+         * 30 seconds of CPU per invocation, the Workers Paid default, set
+         * here so that nobody raises it again without reading this (#Q4762).
          *
-         * Lore's own CPU-heavy step is the deploy runner (#1205): unpacking
-         * and hashing every asset of somebody else's site, which #E137 made
-         * native (zstd, SHA-256) but which stays real work on a site of
-         * thousands of files in one invocation.
+         * It is ONE limit for the whole Worker: every `fetch` and the queue
+         * consumer that runs Lore's `$job`s alike (deploys included, through
+         * `AlephaApiJobsQueue`, registered by `LoreCoreApi`). Cloudflare's CPU
+         * table has one configurable row and nothing grants a queue consumer
+         * more; the consumer's 15 minutes are wall time, not CPU.
          *
-         * Set deliberately rather than left at the default, which is the whole
-         * point: an ordinary request uses milliseconds, so raising this costs
-         * nothing on every other path and is the difference between a big
-         * site deploying and failing.
+         * It was 300,000 (5 minutes) for big-site deploys (#1205), before
+         * #E137 made the unpack and hashing native. Since then the heaviest
+         * invocations are alepha.dev deploys at 4 to 10 s of CPU, and an
+         * ordinary request uses milliseconds. What the 5 minutes bought in
+         * December 2026 was a `GET /` that kept rendering after its
+         * response for 58.6 s of CPU and killed its isolate with
+         * `exceededMemory`, taking every other request on it along: at 30 s
+         * a runaway dies alone, with Error 1102, before the memory limit.
          *
-         * ## ⚠️ `AlephaApiJobsQueue` does NOT make this redundant
-         *
-         * Registering it (`LoreCoreApi`, in `@lore/core`'s `api/index.ts`)
-         * moves every `$job` off the ~30s `executionCtx.waitUntil` budget
-         * and onto a queue consumer, and
-         * Cloudflare documents that consumer as 15 minutes of **wall time**.
-         * Wall time is the half that was killing the docs deploy; it is not
-         * this half. Cloudflare's CPU table has one configurable row, "CPU
-         * time per HTTP request", capped at the 300,000 ms below, and nothing
-         * grants a queue consumer more.
-         *
-         * So the queue and this line fix two different ceilings, and deleting
-         * this one because the queue landed would trade a 30-second wall-clock
-         * kill for a 30-second CPU kill on the same hashing loop, reported as
-         * Error 1102 rather than as a cancelled `waitUntil`.
+         * A deploy that one day needs more is the signal to split its work,
+         * not to raise this: read the max CPU of `queue` and `fetch`
+         * invocations (GraphQL `workersInvocationsAdaptive`, `max(cpuTime)`
+         * by `eventType`) before touching it.
          */
-        limits: { cpu_ms: 300_000 },
+        limits: { cpu_ms: 30_000 },
         /**
          * Smart Placement: Cloudflare runs the Worker near what it talks to,
          * here the D1 primary in WEUR, instead of in the colo that took the

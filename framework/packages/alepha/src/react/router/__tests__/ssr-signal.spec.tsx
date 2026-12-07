@@ -1,4 +1,4 @@
-import { $inject, AbortedError, Alepha } from "alepha";
+import { $inject, AbortedError, Alepha, TimeoutError } from "alepha";
 import {
   $page,
   AlephaReactRouter,
@@ -11,6 +11,8 @@ import {
   ServerProvider,
 } from "alepha/server";
 import { describe, it } from "vitest";
+
+import { reactServerOptions } from "../providers/ReactServerProvider.ts";
 
 /**
  * SSR under the ambient signal (#E85): the visitor's render runs under the
@@ -101,9 +103,52 @@ describe("SSR signal", () => {
     const res = await fetch(`${base}/plain`);
     await res.text();
 
+    // The render's deadline narrows the request's signal (#Q4762): the
+    // loader and React see a signal that follows it, not the same object.
     const visitor = loads.find((it) => !it.anonymous);
-    expect(visitor?.signal).toBe(TestServer.controllers[0].signal);
-    expect(TestDomServer.signals[0]).toBe(TestServer.controllers[0].signal);
+    expect(TestDomServer.signals[0]).toBe(visitor?.signal);
+    TestServer.controllers[0].abort(new AbortedError("visitor gone"));
+    expect(visitor?.signal.aborted).toBe(true);
+    expect(visitor?.signal.reason).toBe(
+      TestServer.controllers[0].signal.reason,
+    );
+  });
+
+  it("aborts a render that passes its deadline while the visitor stays (#Q4762)", async ({
+    expect,
+  }) => {
+    const seen: { reason?: unknown } = {};
+    class Stuck {
+      alepha = $inject(Alepha);
+      stuck = $page({
+        path: "/stuck",
+        // A loader that never settles on its own: only its signal ends it.
+        loader: async () => {
+          const signal = this.alepha.context.signal;
+          await new Promise((_, reject) => {
+            signal.addEventListener("abort", () => {
+              seen.reason = signal.reason;
+              reject(signal.reason);
+            });
+          });
+          return {};
+        },
+        component: () => "never",
+      });
+    }
+    const alepha = Alepha.create().with(AlephaReactRouter).with(Stuck);
+    alepha.store.set(reactServerOptions, {
+      ...reactServerOptions.options.default,
+      renderTimeout: 50,
+    });
+    await alepha.start();
+    const base = alepha.inject(ServerProvider).hostname;
+
+    const res = await fetch(`${base}/stuck`);
+    // The whole body arrives: the visitor never left, the deadline ended it.
+    await res.text();
+
+    expect(seen.reason).toBeInstanceOf(TimeoutError);
   });
 
   it("re-renders for the cache under the app signal, and completes after the visitor left", async ({
@@ -116,8 +161,10 @@ describe("SSR signal", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     const anonymous = loads.find((it) => it.anonymous);
-    expect(anonymous?.signal).toBe(alepha.context.appSignal);
+    const visitor = loads.find((it) => !it.anonymous);
+    expect(anonymous?.signal).not.toBe(visitor?.signal);
     expect(anonymous?.signal.aborted).toBe(false);
+    expect(alepha.context.appSignal.aborted).toBe(false);
     expect(TestServer.controllers[0].signal.aborted).toBe(true);
 
     // The re-render finished, so the page went into the cache.
