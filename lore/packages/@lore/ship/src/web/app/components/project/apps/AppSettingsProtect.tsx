@@ -4,28 +4,32 @@ import {
   capabilityOption,
   currentProjectAtom,
   type I18n,
-  TokenReveal,
   useRank,
 } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Eye, Lock, LockOpen, RefreshCw, Rocket } from "lucide-react";
+import { Eye, Lock, LockOpen } from "lucide-react";
 import { useState } from "react";
 
 import type { AppController } from "../../../../../api/controllers/AppController.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import AppProtectCredentialDialog, {
+  type AppProtectCredential,
+} from "./AppProtectCredentialDialog.tsx";
 
 /**
  * Protect the app (#Q4615): a username and a password that put the whole
  * copy behind HTTP basic auth, through the framework's site gate.
  *
  * A feature of its own, per copy, independent of persona sign-in. The
- * credential is two Lore-managed rows of the copy's environment, so it takes
- * effect at the next deploy; "Redeploy now" queues an ordinary deploy of the
- * build the copy runs. A generated password is shown once; it is revealed
- * again only to `app:manage`. On Cloudflare the gate covers what the worker
- * serves, and the page says which files stay public.
+ * credential is two Lore-managed rows of the copy's environment, and a change
+ * redeploys the copy on its own about a minute later (#Q4603), so the page
+ * has no deploy control of its own (#Q4795). There is no rotation button
+ * either: a new password is Remove, then Protect again. A generated password
+ * opens in a dialog, the one Show password opens for `app:manage`. On
+ * Cloudflare the gate covers what the worker serves, and the section says
+ * which files stay public.
  */
 const AppSettingsProtect = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -38,7 +42,7 @@ const AppSettingsProtect = () => {
   const [instances, setInstances] = useStore(currentInstancesAtom);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [shown, setShown] = useState<string | undefined>();
+  const [shown, setShown] = useState<AppProtectCredential | undefined>();
 
   const pair = () => ({
     projectId: project?.id as number,
@@ -54,22 +58,31 @@ const AppSettingsProtect = () => {
     );
   };
 
-  // `keep`: a new password for the username the copy already has.
-  const protect = useAction<[keep?: string], void>(
+  const protect = useAction<[], void>(
     {
-      handler: async (_ctx, keep) => {
-        const name = keep ?? username.trim();
+      handler: async () => {
+        const name = username.trim();
         const made = await appApi.protectApp({
           params: pair(),
           body: {
             ...(name ? { username: name } : {}),
-            ...(password && keep === undefined ? { password } : {}),
+            ...(password ? { password } : {}),
           },
         });
         setPassword("");
-        if (made.generated) setShown(`${made.username}:${made.password}`);
+        if (made.generated) {
+          setShown({ username: made.username, password: made.password });
+        }
         await refresh();
-        toaster.success(tr("app.settings.protect.saved"));
+        // A copy never deployed is not redeployed: its first deploy
+        // carries the gate (`AppRedeployService.runOne`).
+        toaster.success(
+          tr(
+            instance?.deployed
+              ? "app.settings.protect.saved"
+              : "app.settings.protect.savedFirstDeploy",
+          ),
+        );
       },
     },
     [username, password, project?.id, instance?.id],
@@ -80,14 +93,24 @@ const AppSettingsProtect = () => {
       handler: async () => {
         const ok = await dialog.confirm({
           title: tr("app.settings.protect.off.title"),
-          description: tr("app.settings.protect.off.description"),
+          description: tr(
+            instance?.deployed
+              ? "app.settings.protect.off.description"
+              : "app.settings.protect.off.descriptionFirstDeploy",
+          ),
           confirmLabel: tr("app.settings.protect.off.action"),
           destructive: true,
         });
         if (!ok) return;
         await appApi.unprotectApp({ params: pair() });
         await refresh();
-        toaster.success(tr("app.settings.protect.removed"));
+        toaster.success(
+          tr(
+            instance?.deployed
+              ? "app.settings.protect.removed"
+              : "app.settings.protect.removedFirstDeploy",
+          ),
+        );
       },
     },
     [project?.id, instance?.id],
@@ -98,21 +121,8 @@ const AppSettingsProtect = () => {
       handler: async () => {
         const gate = await appApi.getAppProtection({ params: pair() });
         if (gate.protected && gate.password) {
-          setShown(`${gate.username ?? ""}:${gate.password}`);
+          setShown({ username: gate.username ?? "", password: gate.password });
         }
-      },
-    },
-    [project?.id, instance?.id],
-  );
-
-  const redeploy = useAction<[], void>(
-    {
-      handler: async () => {
-        await appApi.redeployApp({
-          params: pair(),
-          body: { reason: "protection changed" },
-        });
-        toaster.success(tr("app.settings.protect.redeployed"));
       },
     },
     [project?.id, instance?.id],
@@ -123,26 +133,23 @@ const AppSettingsProtect = () => {
   }
 
   const canManage = can("app:manage");
-  const busy =
-    protect.loading || unprotect.loading || reveal.loading || redeploy.loading;
+  const busy = protect.loading || unprotect.loading || reveal.loading;
   const gate = instance.siteGate;
 
   return (
     <>
-      {shown ? (
-        <TokenReveal
-          token={shown}
-          title={tr("app.settings.protect.reveal.title")}
-          copyLabel={tr("app.settings.protect.reveal.copy")}
-          doneLabel={tr("app.settings.protect.reveal.done")}
-          copiedMessage={tr("app.settings.protect.reveal.copied")}
-          onDismiss={() => setShown(undefined)}
-        />
-      ) : null}
+      <AppProtectCredentialDialog
+        credential={shown}
+        onClose={() => setShown(undefined)}
+      />
       <SettingsSection
         id="protect"
         title={tr("app.settings.protect.title")}
-        description={tr("app.settings.protect.description")}
+        description={
+          instance.host?.type === "cloudflare"
+            ? `${tr("app.settings.protect.description")} ${tr("app.settings.protect.cloudflare")}`
+            : tr("app.settings.protect.description")
+        }
       >
         {gate ? (
           <SettingsRow
@@ -161,16 +168,6 @@ const AppSettingsProtect = () => {
               >
                 <Eye className="size-4" />
                 {tr("app.settings.protect.reveal")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outlined"
-                disabled={!canManage || busy}
-                loading={protect.loading}
-                onClick={() => void protect.run(gate.username ?? "")}
-              >
-                <RefreshCw className="size-4" />
-                {tr("app.settings.protect.regenerate")}
               </Button>
               <Button
                 size="sm"
@@ -222,25 +219,6 @@ const AppSettingsProtect = () => {
             </div>
           </SettingsRow>
         )}
-        <SettingsRow
-          label={tr("app.settings.protect.nextDeploy")}
-          description={
-            instance.host?.type === "cloudflare"
-              ? `${tr("app.settings.protect.nextDeploy.help")} ${tr("app.settings.protect.cloudflare")}`
-              : tr("app.settings.protect.nextDeploy.help")
-          }
-        >
-          <Button
-            size="sm"
-            variant="outlined"
-            disabled={!can("deploy:manage") || busy || !instance.deployed}
-            loading={redeploy.loading}
-            onClick={() => void redeploy.run()}
-          >
-            <Rocket className="size-4" />
-            {tr("app.settings.protect.redeploy")}
-          </Button>
-        </SettingsRow>
       </SettingsSection>
     </>
   );

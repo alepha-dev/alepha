@@ -371,8 +371,8 @@ export class AppController {
   /**
    * Protect the app (#Q4615): turn the copy's site gate on, or change its
    * credential. An empty password is generated; a typed one is at least 12
-   * characters. Answers the credential once. Takes effect at the next
-   * deploy (`redeployApp`).
+   * characters. Answers the credential once. The service redeploys the copy
+   * on its own about a minute later (#Q4603).
    */
   protectApp = $action({
     use: [
@@ -425,7 +425,8 @@ export class AppController {
   });
 
   /**
-   * Turn the copy's site gate off: both rows go, at the next deploy.
+   * Turn the copy's site gate off: both rows go, and the copy redeploys on
+   * its own about a minute later.
    */
   unprotectApp = $action({
     use: [
