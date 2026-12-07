@@ -148,6 +148,7 @@ import { MomentumMetric } from "./services/MomentumMetric.ts";
 import { NeedsYouMetric } from "./services/NeedsYouMetric.ts";
 import { NoteMetric } from "./services/NoteMetric.ts";
 import { ProjectArchiveGuard } from "./services/ProjectArchiveGuard.ts";
+import { ProjectAudience } from "./services/ProjectAudience.ts";
 import { ProjectChannelService } from "./services/ProjectChannelService.ts";
 import { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
 import { ProjectDashboardPresets } from "./services/ProjectDashboardPresets.ts";
@@ -422,6 +423,7 @@ export const LoreCoreApi = $module({
     MemberFeedSocketController,
     MemberFeedHandlers,
     MemberFeed,
+    ProjectAudience,
     HostCommandController,
     HostCommandPullController,
     WebSocketHostCommandTransport,
@@ -963,6 +965,7 @@ export { HostEnrolController } from "./controllers/HostEnrolController.ts";
 export { HostSocketController } from "./controllers/HostSocketController.ts";
 export { MemberFeedSocketController } from "./controllers/MemberFeedSocketController.ts";
 export { MemberFeed } from "./services/MemberFeed.ts";
+export { ProjectAudience } from "./services/ProjectAudience.ts";
 export { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
 export { ProjectHostController } from "./controllers/ProjectHostController.ts";
 export { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";

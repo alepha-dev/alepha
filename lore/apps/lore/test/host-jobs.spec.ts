@@ -6,6 +6,7 @@ import {
   HostJobService,
   HostJobController,
   type HostLogJob,
+  MemberFeed,
 } from "@lore/core/api";
 import {
   jobKeys,
@@ -23,6 +24,7 @@ import { DeployTestEntities } from "@lore/ship/testing";
 import { Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import { AlephaApiUsers } from "alepha/api/users";
+import { BackgroundTaskProvider } from "alepha/background";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -55,6 +57,23 @@ class CountingHostJobService extends HostJobService {
   }
 }
 
+/**
+ * Records every frame sent on the member feed, with who it was addressed
+ * to, instead of sending it (#Q4760).
+ */
+class RecordingMemberFeed extends MemberFeed {
+  public readonly frames: Array<{
+    userIds: string[];
+    frame: Parameters<MemberFeed["emit"]>[1];
+  }> = [];
+  public override async emit(
+    userIds: string[],
+    frame: Parameters<MemberFeed["emit"]>[1],
+  ): Promise<void> {
+    this.frames.push({ userIds: [...new Set(userIds)].sort(), frame });
+  }
+}
+
 class Repos {
   hosts = $repository(hosts);
   jobs = $repository(hostJobs);
@@ -75,6 +94,7 @@ const setup = async (env: Record<string, string> = {}) => {
   });
   alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
   alepha.with({ provide: HostJobService, use: CountingHostJobService });
+  alepha.with({ provide: MemberFeed, use: RecordingMemberFeed });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -1067,6 +1087,44 @@ describe("HostJobService", () => {
       (await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }))
         .lastEventAt,
     ).toBe(lastEventAt);
+  });
+
+  it("tells the project's host:read members each status a job goes through, ids and status only (#Q4760)", async ({
+    expect,
+  }) => {
+    const feed = w.alepha.inject(RecordingMemberFeed);
+    const background = w.alepha.inject(BackgroundTaskProvider);
+    const statuses = () =>
+      feed.frames
+        .filter((it) => it.frame.kind === "job.changed")
+        .map((it) => it.frame.data.status);
+
+    const job = await start(w);
+    await background.flush();
+    // Queued, then claimed by the host's free slot at once.
+    expect(statuses()).toEqual(["queued", "running"]);
+    const [first] = feed.frames;
+    expect(first!.frame.data).toEqual({
+      projectId: w.projectId,
+      hostId: w.host.id,
+      jobId: job.id,
+      status: "queued",
+    });
+    expect(first!.userIds).toContain(w.ownerId);
+
+    const command = await commandOf(w, job.id);
+    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await background.flush();
+    expect(statuses().at(-1)).toBe("succeeded");
+  });
+
+  it("lists one kind of a project's jobs when asked, filtered by the server (#Q4760)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    expect(
+      (await w.service.listFor(w.projectId, 10, "agent")).map((it) => it.id),
+    ).toEqual([job.id]);
   });
 
   it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {

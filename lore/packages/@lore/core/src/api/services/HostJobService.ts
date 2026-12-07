@@ -1,5 +1,6 @@
 import { $hook, $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
+import { BackgroundTaskProvider } from "alepha/background";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -23,7 +24,10 @@ import { AgentTranscript } from "../schemas/AgentTranscript.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import type { HostJobKind } from "../schemas/hostJobValues.ts";
-import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
+import {
+  HOST_JOB_CHANGED,
+  HOST_JOB_TERMINAL,
+} from "../schemas/hostJobValues.ts";
 import type { HostLogFrame } from "../schemas/hostLogFrameSchema.ts";
 import {
   isGitHubRepository,
@@ -45,6 +49,8 @@ import {
   type HostJobSummary,
 } from "./HostJobs.ts";
 import { LoreDatabase } from "./LoreDatabase.ts";
+import { MemberFeed } from "./MemberFeed.ts";
+import { ProjectAudience } from "./ProjectAudience.ts";
 
 /**
  * A job a host socket already resolved from a frame's command id
@@ -115,6 +121,9 @@ export class HostJobService {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly database = $inject(LoreDatabase);
   protected readonly databaseProvider = $inject(DatabaseProvider);
+  protected readonly feed = $inject(MemberFeed);
+  protected readonly audience = $inject(ProjectAudience);
+  protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly github = $inject(AgentJobGitHub);
   protected readonly agentAccounts = $inject(AgentAccountService);
 
@@ -209,6 +218,9 @@ export class HostJobService {
       ...(request.cause ? { cause: request.cause } : {}),
       queuedAt: this.now(),
     });
+    // The one status write outside {@link transition}: the row is born
+    // `queued`, and told as such.
+    this.announce(created, created.status);
     await this.pump(host.id);
     return this.summary(await this.getRow(created.id));
   }
@@ -285,11 +297,7 @@ export class HostJobService {
       if (next.kind === "agent" && held.has(workspace)) continue;
       // Claimed first, by one conditional write: a second pump racing this
       // one finds the row no longer queued.
-      const claimed = await this.jobs.updateMany(
-        { id: { eq: next.id }, status: { eq: "queued" } },
-        { status: "running" },
-      );
-      if (Array.isArray(claimed) ? claimed.length === 0 : !claimed) {
+      if (!(await this.transition(next, { status: "running" }, ["queued"]))) {
         continue;
       }
       const refusal = await this.refusalOf(host, next).catch((error) =>
@@ -1074,9 +1082,16 @@ export class HostJobService {
   /**
    * A project's jobs, newest first.
    */
-  public async listFor(projectId: number, limit = 100): Promise<HostJob[]> {
+  public async listFor(
+    projectId: number,
+    limit = 100,
+    kind?: HostJobKind,
+  ): Promise<HostJob[]> {
     return this.jobs.findMany({
-      where: { projectId: { eq: projectId } },
+      where: {
+        projectId: { eq: projectId },
+        ...(kind ? { kind: { eq: kind } } : {}),
+      },
       orderBy: [{ column: "queuedAt", direction: "desc" }],
       limit,
     });
@@ -1163,7 +1178,7 @@ export class HostJobService {
       if (command.status === "failed" && command.step === "busy") {
         // Not started yet, not failed (#Q4249): back to the queue, until a
         // job of this host ends. Never a retry loop.
-        await this.jobs.updateById(job.id, {
+        await this.transition(job, {
           status: "queued",
           commandId: null,
           startedAt: null,
@@ -1173,7 +1188,8 @@ export class HostJobService {
       }
       if (command.status === "running") {
         if (!job.startedAt) {
-          await this.jobs.updateById(job.id, { startedAt: this.now() });
+          // Still `running`, told again: a page shows when it started.
+          await this.transition(job, { startedAt: this.now() });
         }
         return;
       }
@@ -1223,6 +1239,74 @@ export class HostJobService {
   }
 
   /**
+   * Writes a job's row and tells who reads it (#Q4760): every write of a
+   * job's `status` (and of its `startedAt`) goes through here, so none can
+   * forget the `job.changed` frame. `from` makes it a claim: the row is
+   * written only while its status is one of those. Answers whether it was.
+   */
+  protected async transition(
+    job: Pick<HostJob, "id" | "projectId" | "hostId" | "status">,
+    values: { [K in keyof HostJob]?: HostJob[K] | null },
+    from?: HostJob["status"][],
+  ): Promise<boolean> {
+    const written = await this.jobs.updateMany(
+      { id: { eq: job.id }, ...(from ? { status: { inArray: from } } : {}) },
+      values as Parameters<typeof this.jobs.updateMany>[1],
+    );
+    if (Array.isArray(written) ? written.length === 0 : !written) {
+      return false;
+    }
+    this.announce(job, values.status ?? job.status);
+    return true;
+  }
+
+  /**
+   * The `job.changed` frame (#Q4760), on the member feed of everyone who
+   * lists the job: the members holding `host:read` in its project, and those
+   * holding it in its host's home project, whose console lists every job of
+   * the machine. Ids and the status only, nothing a `readable: false` row
+   * hides. Sent after the response, best effort: the pages also resync on
+   * every reconnection, and keep a slow safety poll.
+   */
+  protected announce(
+    job: Pick<HostJob, "id" | "projectId" | "hostId">,
+    status: HostJob["status"],
+  ): void {
+    this.background.defer(async () => {
+      try {
+        const host = await this.hosts.findOne({
+          where: { id: { eq: job.hostId } },
+        });
+        const recipients = new Set(
+          await this.audience.holders(job.projectId, "host:read"),
+        );
+        if (host && host.projectId !== job.projectId) {
+          for (const id of await this.audience.holders(
+            host.projectId,
+            "host:read",
+          )) {
+            recipients.add(id);
+          }
+        }
+        await this.feed.emit([...recipients], {
+          kind: HOST_JOB_CHANGED,
+          data: {
+            projectId: job.projectId,
+            hostId: job.hostId,
+            jobId: job.id,
+            status,
+          },
+        });
+      } catch (error) {
+        this.log.warn("A job.changed frame was not sent", {
+          jobId: job.id,
+          error,
+        });
+      }
+    });
+  }
+
+  /**
    * Ends a job: the log to the bucket, the key revoked, the event, and the
    * host's next job.
    */
@@ -1245,7 +1329,7 @@ export class HostJobService {
       : await this.startOf(job, outcome.status);
     const endedAt = this.now();
     const steps = await this.finalSteps(job, startedAt, endedAt);
-    await this.jobs.updateById(job.id, {
+    await this.transition(job, {
       status: outcome.status,
       endedAt,
       ...(startedAt ? { startedAt } : {}),

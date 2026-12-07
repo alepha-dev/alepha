@@ -29,6 +29,18 @@ export const HOST_JOB_STATUSES = [
 
 export type HostJobStatus = (typeof HOST_JOB_STATUSES)[number];
 
+/**
+ * The `kind` of a job's status frame on the member feed (#Q4760): its data
+ * is `{ projectId, hostId, jobId, status }`.
+ */
+export const HOST_JOB_CHANGED = "job.changed";
+
+/**
+ * The poll a job list keeps beside the member feed (#Q4760), for a frame
+ * lost while the socket was up: every five minutes, never in a hidden tab.
+ */
+export const HOST_JOB_SAFETY_POLL_MS = 5 * 60_000;
+
 export const HOST_JOB_TERMINAL: readonly HostJobStatus[] = [
   "succeeded",
   "failed",

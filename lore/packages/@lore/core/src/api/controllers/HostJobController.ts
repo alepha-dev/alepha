@@ -19,6 +19,7 @@ import {
   hostJobResourceSchema,
 } from "../schemas/hostJobResourceSchema.ts";
 import {
+  HOST_JOB_KINDS,
   HOST_JOB_TERMINAL,
   HOST_JOB_WAKE_UP,
 } from "../schemas/hostJobValues.ts";
@@ -78,13 +79,19 @@ export class HostJobController {
     path: "/projects/:projectId/jobs",
     schema: {
       params: z.object({ projectId: z.integer() }),
-      query: z.object({ limit: z.integer().min(1).max(500).optional() }),
+      query: z.object({
+        limit: z.integer().min(1).max(500).optional(),
+        // One kind only, filtered here rather than in the page (#Q4760):
+        // the header lists agent jobs, and read 100 of every kind for them.
+        kind: z.enum(HOST_JOB_KINDS).optional(),
+      }),
       response: z.object({ items: z.array(hostJobResourceSchema) }),
     },
     handler: async ({ params, query }) => {
       const rows = await this.service.listFor(
         params.projectId,
         query.limit ?? 100,
+        query.kind,
       );
       return { items: await this.present(rows) };
     },

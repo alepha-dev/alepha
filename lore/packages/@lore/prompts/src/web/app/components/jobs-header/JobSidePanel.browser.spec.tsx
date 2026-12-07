@@ -1,7 +1,12 @@
 import { DialogProvider } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { I18n, currentProjectAtom, sidePanelAtom } from "@lore/core/web";
+import {
+  I18n,
+  currentProjectAtom,
+  sidePanelAtom,
+  MemberFeedHub,
+} from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -142,6 +147,8 @@ describe("JobSidePanel", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactRouter)
+      // The job lists listen to the member feed (#Q4760).
+      .with(MemberFeedHub)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
     alepha.inject(Routes);

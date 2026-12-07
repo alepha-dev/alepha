@@ -1,7 +1,7 @@
 import { DialogProvider } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
-import { I18n, currentProjectAtom } from "@lore/core/web";
+import { I18n, currentProjectAtom, MemberFeedHub } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -115,7 +115,9 @@ describe("ProjectJob", () => {
       .with({ provide: LinkProvider, use: FakeLinks })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(AlephaReactRouter);
+      .with(AlephaReactRouter)
+      // The job lists listen to the member feed (#Q4760).
+      .with(MemberFeedHub);
     alepha.inject(I18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");

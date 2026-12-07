@@ -2,17 +2,20 @@ import { cn, textLinkUnderlineClassName, useDialog } from "@alepha/ui";
 import { AccountPage } from "@alepha/ui/account";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
-import type { HostMachineJob } from "@lore/core/schemas";
+import {
+  HOST_JOB_SAFETY_POLL_MS,
+  type HostMachineJob,
+} from "@lore/core/schemas";
 import { type I18n, currentHostAtom } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { CircleDot, CircleStop, FolderKanban } from "lucide-react";
-import { useState } from "react";
 
 import JobStatusBadge from "../host-jobs/JobStatusBadge.tsx";
 import { argsText, durationText } from "../host-jobs/jobText.ts";
+import { useJobChanged } from "../host-jobs/useJobChanged.ts";
 
 /**
  * A host's Jobs tab (#Q4524): every job of the machine, newest first,
@@ -32,7 +35,6 @@ const BayJobs = () => {
   const api = useClient<HostJobController>();
   const dialog = useDialog();
   const [host] = useStore(currentHostAtom);
-  const [polling, setPolling] = useState(false);
   const hostId = host?.id;
 
   const jobs = useQuery(
@@ -40,19 +42,25 @@ const BayJobs = () => {
       enabled: Boolean(hostId),
       key: ["host-machine-jobs", hostId],
       keepPreviousData: true,
-      runEvery: polling ? 3000 : undefined,
+      // A job's status is pushed (#Q4760): this only catches a frame lost
+      // while the socket was up, and never runs in a hidden tab.
+      runEvery: hostId ? HOST_JOB_SAFETY_POLL_MS : undefined,
       handler: async () => {
         if (!hostId) return undefined;
-        const page = await api.listHostJobs({
+        return api.listHostJobs({
           params: { hostId },
           query: { limit: 200 },
         });
-        setPolling(page.items.some((job) => inFlight(job)));
-        return page;
       },
     },
-    [hostId, polling],
+    [hostId],
   );
+  // A job of this machine moved, whatever its project, or the feed
+  // reconnected: read again.
+  useJobChanged((frame, hub) => {
+    if (!hostId || (frame && frame.hostId !== hostId)) return;
+    hub.refresh(["host-machine-jobs", hostId]);
+  });
 
   // Asked first, as on the job page (#Q4493): a cancel kills the agent
   // mid-run.
