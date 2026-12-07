@@ -5,6 +5,7 @@ import {
   CoreBuckets,
   HostJobService,
   HostJobController,
+  type HostLogJob,
 } from "@lore/core/api";
 import {
   jobKeys,
@@ -40,6 +41,20 @@ class ConnectedTransport extends HostCommandTransport {
   }
 }
 
+/**
+ * Counts the frames kept, each one raw statement the ORM's events do not
+ * announce (#Q4757).
+ */
+class CountingHostJobService extends HostJobService {
+  public frames = 0;
+  protected override async keepFrame(
+    ...args: Parameters<HostJobService["keepFrame"]>
+  ): Promise<boolean> {
+    this.frames += 1;
+    return super.keepFrame(...args);
+  }
+}
+
 class Repos {
   hosts = $repository(hosts);
   jobs = $repository(hostJobs);
@@ -59,6 +74,7 @@ const setup = async (env: Record<string, string> = {}) => {
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", ...env },
   });
   alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({ provide: HostJobService, use: CountingHostJobService });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -939,6 +955,118 @@ describe("HostJobService", () => {
       .inject(HostJobController)
       .present([await w.repos.jobs.getOne({ where: { id: { eq: job.id } } })]);
     expect(listed!.lastEventAt).toBe(second);
+  });
+
+  it("keeps a steady log frame in one write and no read, once the socket knows its job (#Q4757)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const frame = (offset: number, data: string) => ({
+      type: "log" as const,
+      id: command.id,
+      stream: "stdout" as const,
+      offset,
+      data,
+    });
+    const known = new Map<string, HostLogJob>();
+    await w.service.appendLog(w.host, frame(0, "one\n"), known);
+    expect(known.get(command.id)?.jobId).toBe(job.id);
+
+    // Every repository statement announces itself; the frame's own write is
+    // the one raw statement, counted by the subclass.
+    const statements: string[] = [];
+    const off = [
+      w.alepha.events.on("repository:read:before", ({ tableName }) => {
+        statements.push(`read ${tableName}`);
+      }),
+      w.alepha.events.on("repository:create:before", ({ tableName }) => {
+        statements.push(`create ${tableName}`);
+      }),
+      w.alepha.events.on("repository:update:before", ({ tableName }) => {
+        statements.push(`update ${tableName}`);
+      }),
+    ];
+    const kept = w.alepha.inject(CountingHostJobService);
+    kept.frames = 0;
+    await w.service.appendLog(w.host, frame(4, "two\n"), known);
+    for (const it of off) it();
+
+    expect(statements).toEqual([]);
+    expect(kept.frames).toBe(1);
+    expect((await w.service.readLog(job.id)).stdout).toBe("one\ntwo\n");
+  });
+
+  it("keeps offsets across a reconnect's rewind: a repeated frame changes nothing, a longer one wins, a shorter one loses (#Q4757)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const frame = (offset: number, data: string) => ({
+      type: "log" as const,
+      id: command.id,
+      stream: "stdout" as const,
+      offset,
+      data,
+    });
+    const known = new Map<string, HostLogJob>();
+    await w.service.appendLog(w.host, frame(0, "one\n"), known);
+    await w.service.appendLog(w.host, frame(4, "two\nthree\n"), known);
+    // The rewind sends the last frames again: the same, then one at the
+    // same offset carrying more, then one carrying less.
+    await w.service.appendLog(w.host, frame(4, "two\nthree\n"), known);
+    await w.service.appendLog(w.host, frame(0, "one\ntwo\n"), known);
+    await w.service.appendLog(w.host, frame(0, "o"), known);
+
+    const rows = await w.repos.logs.findMany({
+      where: { jobId: { eq: job.id } },
+      orderBy: [{ column: "offset", direction: "asc" }],
+    });
+    expect(rows.map((row) => [row.offset, row.data])).toEqual([
+      [0, "one\ntwo\n"],
+      [4, "two\nthree\n"],
+    ]);
+    expect((await w.service.readLog(job.id)).stdout).toBe("one\ntwo\nthree\n");
+  });
+
+  it("writes nothing for a frame that lands after a cancel or after the log was archived, even when the socket still knows the job (#Q4757)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const frame = (offset: number, data: string) => ({
+      type: "log" as const,
+      id: command.id,
+      stream: "stdout" as const,
+      offset,
+      data,
+    });
+    const known = new Map<string, HostLogJob>();
+    await w.service.appendLog(w.host, frame(0, "one\n"), known);
+
+    // Cancelled by another isolate: the socket's map still names the job.
+    await w.repos.jobs.updateById(job.id, { status: "cancelled" });
+    await w.service.appendLog(w.host, frame(4, "late\n"), known);
+    expect(
+      (await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } })).map(
+        (row) => row.data,
+      ),
+    ).toEqual(["one\n"]);
+
+    // Ended and archived: its rows are gone, and a late frame brings none back.
+    await w.repos.jobs.updateById(job.id, { status: "running" });
+    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.logFileId).toBeDefined();
+    const lastEventAt = ended.lastEventAt;
+    await w.service.appendLog(w.host, frame(8, "later\n"), known);
+    expect(
+      await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } }),
+    ).toHaveLength(0);
+    expect(
+      (await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }))
+        .lastEventAt,
+    ).toBe(lastEventAt);
   });
 
   it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {
