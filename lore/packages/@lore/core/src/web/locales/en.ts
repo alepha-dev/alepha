@@ -86,6 +86,7 @@ export default {
   "notifications.bell.events": "Of what",
   "notifications.bell.authors": "From whom",
   "notifications.bell.confirm": "Notify me",
+  "notifications.bell.turnOff": "Turn off",
   "notifications.event.feedback.created": "New feedback",
   "notifications.event.feedback.trusted": "Feedback trusted",
   "notifications.event.release.published": "Release published",

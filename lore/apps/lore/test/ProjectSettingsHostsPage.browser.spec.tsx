@@ -17,6 +17,7 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
+import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -24,6 +25,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 const HOME_ID = "00000000-0000-4000-8000-0000000000a1";
 const BORROWED_ID = "00000000-0000-4000-8000-0000000000b1";
 const UNLENT_ID = "00000000-0000-4000-8000-0000000000c1";
+const ME = "00000000-0000-4000-8000-0000000000e1";
 
 const lent = (id: string, slug: string, isHome: boolean) => ({
   id,
@@ -77,6 +79,11 @@ class HostLinks extends LinkProvider {
    */
   defaultDeploy?: string;
   deployCalls: string[] = [];
+  /**
+   * The viewer's subscription rows, read and written by the toolbar's bell
+   * (#Q4791).
+   */
+  subscriptions: Array<{ id: string; event: string }> = [];
 
   override client(): any {
     return new Proxy(
@@ -126,6 +133,17 @@ class HostLinks extends LinkProvider {
                 }
                 return { ok: true };
               }
+              if (action === "listSubscriptions") {
+                return { items: this.subscriptions };
+              }
+              if (action === "deleteSubscription") {
+                const { id } = request.params as unknown as { id: string };
+                this.subscriptions = this.subscriptions.filter(
+                  (it) => it.id !== id,
+                );
+                return { ok: true };
+              }
+              if (action === "getProjectEventCatalog") return { items: [] };
               if (action === "listHomeHosts") {
                 return {
                   items: [
@@ -452,5 +470,73 @@ describe("ProjectSettingsHostsPage", () => {
       `set ${BORROWED_ID}`,
       `clear ${BORROWED_ID}`,
     ]);
+  });
+
+  it("turns the hosts bell off when every event is unchecked: the button reads Turn off, and the viewer's host rows go (#Q4791)", async ({
+    expect,
+  }) => {
+    cleanup();
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: HostLinks })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(DeployHostConsole);
+    alepha.inject(DeployHostRoles);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const links = alepha.inject(LinkProvider) as HostLinks;
+    links.subscriptions = [
+      "host.credential_invalid",
+      "host.expired",
+      "host.offline",
+      "host.online",
+    ].map((event, i) => ({
+      id: `row-${i}`,
+      projectId: 7,
+      event,
+      memberId: ME,
+      channels: ["inapp"],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    }));
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+    );
+    alepha.store.set(currentUserAtom, { id: ME, roles: ["user"] } as never);
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsHostsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const bell = await screen.findByTestId("hosts-subscription-bell");
+    await waitFor(() => expect(bell.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(bell);
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByTestId("subscription-bell-confirm");
+    expect(confirm.textContent).toBe("Save");
+
+    const boxes = within(dialog).getAllByRole("checkbox");
+    expect(boxes).toHaveLength(4);
+    for (const box of boxes) fireEvent.click(box);
+    await waitFor(() => expect(confirm.textContent).toBe("Turn off"));
+    expect(confirm.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(links.subscriptions).toHaveLength(0));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByTestId("hosts-subscription-bell")
+          .getAttribute("aria-pressed"),
+      ).toBe("false"),
+    );
   });
 });
