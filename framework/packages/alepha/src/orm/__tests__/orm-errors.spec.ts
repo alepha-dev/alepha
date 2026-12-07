@@ -930,6 +930,13 @@ describe("Database Error Tests", () => {
       expect((error as DbTooManyParametersError).data.retryable).toBe(false);
     });
 
+    it("is a 500: the statement is the code's fault, not the caller's", async ({
+      expect,
+    }) => {
+      const error = await wrap("too many SQL variables");
+      expect((error as DbTooManyParametersError).status).toBe(500);
+    });
+
     it("leaves a plain column error alone", async ({ expect }) => {
       const error = await wrap('column "email" does not exist');
       expect(error).not.toBeInstanceOf(DbTooManyParametersError);
