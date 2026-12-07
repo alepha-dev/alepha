@@ -1,6 +1,7 @@
 import { Alepha } from "alepha";
 import { describe, expect, it } from "vitest";
 
+import { EmailRecipientRejectedError } from "../../core/errors/EmailError.ts";
 import {
   type CloudflareEmailBinding,
   CloudflareEmailProvider,
@@ -217,6 +218,26 @@ describe("CloudflareEmailProvider — REST fallback", () => {
         body: "<p>x</p>",
       }),
     ).rejects.toThrow(/bounced permanently \(nobody@example.com\)/);
+  });
+
+  it("an all-bounced send is a recipient refusal, the typed error a sender stops retrying on", async () => {
+    const { provider } = await setup();
+    provider.payload = {
+      success: true,
+      result: {
+        delivered: [],
+        permanent_bounces: ["nobody@example.com"],
+        queued: [],
+      },
+    };
+
+    await expect(
+      provider.send({
+        to: "nobody@example.com",
+        subject: "x",
+        body: "<p>x</p>",
+      }),
+    ).rejects.toBeInstanceOf(EmailRecipientRejectedError);
   });
 
   it("still succeeds when only some recipients bounced", async () => {

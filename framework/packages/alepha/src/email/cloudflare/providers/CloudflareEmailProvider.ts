@@ -239,7 +239,10 @@ export class CloudflareEmailProvider implements EmailProvider {
        * REST answers per recipient and carries no id, so a delivery event
        * cannot be matched to a receipt on this path. What it does carry is
        * a synchronous hard bounce: when every recipient bounced, nothing was
-       * sent, and that is a failure the caller has to see.
+       * sent, and that is a failure the caller has to see. A permanent one,
+       * as the binding's suppression refusal is: every retry bounces the same
+       * way, so it is the typed error a sender stops retrying on, logged at
+       * warn since nothing is broken on our side.
        */
       const result = await this.sendViaRest(message);
       const recipients = [
@@ -249,9 +252,9 @@ export class CloudflareEmailProvider implements EmailProvider {
       ];
       const bounced = result.permanent_bounces ?? [];
       if (bounced.length > 0 && bounced.length >= recipients.length) {
-        throw new EmailError(
-          `Cloudflare email bounced permanently (${bounced.join(", ")})`,
-        );
+        const refusal = `Cloudflare email bounced permanently (${bounced.join(", ")})`;
+        this.log.warn(refusal, { to, subject });
+        throw new EmailRecipientRejectedError(refusal);
       }
       if (bounced.length > 0) {
         this.log.warn("Some recipients bounced permanently", {
