@@ -1,11 +1,9 @@
 import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
-import { AlephaWebSocket } from "alepha/websocket";
 
 import { ChatAgentController } from "./controllers/ChatAgentController.ts";
 import { ChatMessageController } from "./controllers/ChatMessageController.ts";
 import { ChatRoomController } from "./controllers/ChatRoomController.ts";
-import { ChatSocketController } from "./controllers/ChatSocketController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
 import { ChatAgentBudgetService } from "./services/ChatAgentBudgetService.ts";
 import { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
@@ -41,7 +39,7 @@ import { ChatTyping } from "./services/ChatTyping.ts";
  */
 export const LoreChatApi = $module({
   name: "lore.chat.api",
-  imports: [LoreCoreApi, AlephaWebSocket],
+  imports: [LoreCoreApi],
   services: [
     ChatRoomService,
     ChatRoomHooks,
@@ -50,7 +48,6 @@ export const LoreChatApi = $module({
     ChatBuckets,
     ChatFileAccess,
     ChatRoomController,
-    ChatSocketController,
     ChatAudience,
     ChatLive,
     ChatMentionParser,
@@ -72,7 +69,6 @@ export const LoreChatApi = $module({
 export { ChatAgentController } from "./controllers/ChatAgentController.ts";
 export { ChatMessageController } from "./controllers/ChatMessageController.ts";
 export { ChatRoomController } from "./controllers/ChatRoomController.ts";
-export { ChatSocketController } from "./controllers/ChatSocketController.ts";
 export { type ChatAgent, chatAgents } from "./entities/chatAgents.ts";
 export { type ChatMention, chatMentions } from "./entities/chatMentions.ts";
 export { type ChatMessage, chatMessages } from "./entities/chatMessages.ts";
