@@ -68,45 +68,63 @@ export class LoreProjectLink {
 
   /**
    * The nearest `.alepha/lore.json` from `start` upwards, or undefined.
+   *
+   * `project` and `url` are each taken from the nearest file that names
+   * them: a nested link naming only its project still reaches the instance a
+   * parent's link names, and the other way round. The rest of the link
+   * (`path`, `bareQuestRefs`, `apps`) is the nearest project's file, or the
+   * instance's when no file names a project.
    */
   public async find(start: string): Promise<LoreLink | undefined> {
     let dir = this.fs.resolve(start);
+    let link: LoreLink | undefined;
+    let url: string | undefined;
     for (let depth = 0; depth < 64; depth++) {
       const path = this.fs.join(dir, LoreProjectLink.DIR, LoreProjectLink.FILE);
       if (await this.fs.exists(path)) {
+        let json: {
+          project?: unknown;
+          url?: unknown;
+          bareQuestRefs?: unknown;
+          apps?: unknown;
+        };
         try {
-          const json = await this.fs.readJsonFile<{
-            project?: unknown;
-            url?: unknown;
-            bareQuestRefs?: unknown;
-            apps?: unknown;
-          }>(path);
-          const project = typeof json.project === "string" ? json.project : "";
-          const url =
-            typeof json.url === "string" && json.url.trim()
-              ? json.url.trim().replace(/\/+$/, "")
-              : undefined;
-          // A file naming only the instance is a link too.
-          if (project || url) {
-            return {
-              project,
-              url,
-              path,
-              bareQuestRefs: json.bareQuestRefs === true,
-              apps: this.appsOf(json.apps),
-            };
-          }
+          json = await this.fs.readJsonFile(path);
         } catch {
-          return undefined;
+          break;
+        }
+        const project = typeof json.project === "string" ? json.project : "";
+        const named =
+          typeof json.url === "string" && json.url.trim()
+            ? json.url.trim().replace(/\/+$/, "")
+            : undefined;
+        if (project && !link?.project) {
+          link = {
+            project,
+            path,
+            bareQuestRefs: json.bareQuestRefs === true,
+            apps: this.appsOf(json.apps),
+          };
+        } else if (named && !link) {
+          link = {
+            project: "",
+            path,
+            bareQuestRefs: json.bareQuestRefs === true,
+            apps: this.appsOf(json.apps),
+          };
+        }
+        url ??= named;
+        if (link?.project && url) {
+          break;
         }
       }
       const parent = this.fs.resolve(dir, "..");
       if (parent === dir) {
-        return undefined;
+        break;
       }
       dir = parent;
     }
-    return undefined;
+    return link ? { ...link, url } : undefined;
   }
 
   /**

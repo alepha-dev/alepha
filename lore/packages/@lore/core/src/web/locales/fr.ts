@@ -277,6 +277,7 @@ export default {
     "Ce compte possède le maximum de $1 projets. Supprimez-en un dont vous n\u2019avez plus besoin, ou transférez-le, et cette page vous laissera passer.",
   "project.create.limit.back": "Revenir à mes projets",
   "home.start-first-project": "Lancer votre premier projet",
+  "home.create-account": "Créer un compte",
   "home.waiting.title": "En attente d'une invitation",
   "home.waiting.description":
     "Quand quelqu'un vous invite dans son projet, il s'ouvre ici.",
@@ -3946,6 +3947,14 @@ export default {
   "feedback.request.loginRequiredBody":
     "Les retours sont liés à votre compte pour permettre un suivi.",
   "feedback.request.signIn": "Se connecter",
+
+  // Admin → Users: the realm's roles (#Q4775), by name.
+  "admin.role.admin.description":
+    "Administre l'instance : toutes les permissions.",
+  "admin.role.guest.description":
+    "Chaque compte. Travaille dans les projets où il est invité ; ne crée pas de projet et n'a pas d'assistant.",
+  "admin.role.user.description":
+    "Crée des projets et utilise l'assistant dans les projets dont il est membre.",
 
   // Admin → Utilisateurs (en-tête de table + filtres)
   "admin.users.colUsername": "Identifiant",

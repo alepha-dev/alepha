@@ -168,14 +168,6 @@ export class LoreTokenStore {
   }
 
   /**
-   * The file, or an empty one.
-   *
-   * A file that cannot be parsed reads as empty rather than throwing. The
-   * failure it would otherwise cause is the worst kind: every `lore` command
-   * stops working because of a stray byte in a cache, and the fix -
-   * delete the file - is not something the error would suggest.
-   */
-  /**
    * The instance of the last `lore login <url>`, or undefined: none, no home
    * directory, or a file that cannot be read.
    */
@@ -225,6 +217,14 @@ export class LoreTokenStore {
     await this.fs.writeJsonFile(path, { url });
   }
 
+  /**
+   * The file, or an empty one.
+   *
+   * A file that cannot be parsed reads as empty rather than throwing. The
+   * failure it would otherwise cause is the worst kind: every `lore` command
+   * stops working because of a stray byte in a cache, and the fix -
+   * delete the file - is not something the error would suggest.
+   */
   protected async load(): Promise<LoreCredentialsFile> {
     const path = this.path();
     if (!(await this.fs.exists(path))) {

@@ -16,6 +16,26 @@ export interface RoleMeta {
   description?: string;
 }
 
+/**
+ * The realm's roles, each description read through the app's dictionary
+ * first (`admin.role.<name>.description`), so an app can translate the
+ * descriptions it declares; the realm's own text is the default.
+ */
+export const localizeRoles = <T extends RoleMeta>(
+  roles: ReadonlyArray<T>,
+  tr: (key: string, options?: { default?: string }) => string,
+): T[] =>
+  roles.map((role) =>
+    role.description
+      ? {
+          ...role,
+          description: tr(`admin.role.${role.name}.description`, {
+            default: role.description,
+          }),
+        }
+      : role,
+  );
+
 export interface AdminUsersRolesPickerProps {
   user: UserEntity;
   /**

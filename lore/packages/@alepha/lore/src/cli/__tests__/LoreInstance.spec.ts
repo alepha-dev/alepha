@@ -165,6 +165,47 @@ describe("the Lore instance", () => {
     });
   });
 
+  describe("LORE_API_KEY", () => {
+    it("goes to the instance LORE_URL names", async () => {
+      const { client } = await setup({
+        env: { LORE_API_KEY: "k", LORE_URL: "https://lore.acme.test" },
+        link: { url: "https://lore.other.test" },
+      });
+
+      await expect(client.authorization()).resolves.toBe("Bearer k");
+    });
+
+    it("never goes to an instance a repository's lore.json names", async () => {
+      const { client } = await setup({
+        env: { LORE_API_KEY: "k" },
+        link: { url: "https://lore.attacker.test" },
+      });
+
+      await expect(client.authorization()).rejects.toThrow(
+        /LORE_API_KEY is sent only to the instance LORE_URL names/,
+      );
+    });
+
+    it("never goes to the instance of the last login", async () => {
+      const { client } = await setup({
+        env: { LORE_API_KEY: "k" },
+        lastLogin: "https://lore.example.com",
+      });
+
+      await expect(client.authorization()).rejects.toThrow(/Set LORE_URL=/);
+    });
+
+    it("goes to a deploy's linked instance, whose code already runs", async () => {
+      const { client } = await setup({
+        env: { LORE_API_KEY: "k" },
+        link: { url: "https://lore.acme.test" },
+      });
+      client.forDeploy(undefined);
+
+      await expect(client.authorization()).resolves.toBe("Bearer k");
+    });
+  });
+
   describe("the last-login pointer", () => {
     /**
      * ⚠️ An older CLI rewrites `credentials.json` with `{ version, hosts }`

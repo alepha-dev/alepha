@@ -54,6 +54,7 @@ import {
 } from "./adminUserDetailProfileSchema.ts";
 import { AdminUserDetailSecurityTab } from "./AdminUserDetailSecurityTab.tsx";
 import { AdminUserDetailSessionsTab } from "./AdminUserDetailSessionsTab.tsx";
+import { localizeRoles } from "./AdminUsersRolesPicker.tsx";
 import { useAdminDetailTrail } from "./useAdminDetailTrail.ts";
 
 export interface AdminUserDetailProps {
@@ -186,7 +187,7 @@ export const AdminUserDetail = (props: AdminUserDetailProps) => {
     },
     [userClient, props.userRealmName],
   );
-  const availableRoles = rolesQuery.data ?? [];
+  const availableRoles = localizeRoles(rolesQuery.data ?? [], tr);
 
   const identitiesQuery = useQuery(
     {

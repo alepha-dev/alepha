@@ -228,7 +228,7 @@ jobs:
   # (#Q2778): each app's `lore({ project: "alepha", host: "cf-feunard" })`
   # deploys its copy (`ui/production`, `shop/production`), and Lore names the
   # Worker `alepha-<app>-production`. Lore holds the Cloudflare credential
-  # (the host), so a job needs `LORE_API_KEY` alone; each app's own secrets
+  # (the host), so a job needs `LORE_API_KEY` and `LORE_URL` only; each app's own secrets
   # live in its GitHub environment and are sealed into the copy.
   #
   # After `lore` when both run: they deploy with this commit's `lore` CLI,

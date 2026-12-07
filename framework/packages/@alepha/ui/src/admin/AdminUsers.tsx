@@ -39,7 +39,10 @@ import type {
 } from "../table/dataTableTypes.ts";
 import { AdminPage } from "./AdminPage.tsx";
 import { AdminUsersCreateDialog } from "./AdminUsersCreateDialog.tsx";
-import { AdminUsersRolesPicker } from "./AdminUsersRolesPicker.tsx";
+import {
+  AdminUsersRolesPicker,
+  localizeRoles,
+} from "./AdminUsersRolesPicker.tsx";
 import { AdminUsersStatusBadge } from "./AdminUsersStatusBadge.tsx";
 
 export interface AdminUsersProps {
@@ -132,7 +135,7 @@ export const AdminUsers = (props: AdminUsersProps) => {
     },
     [client, props.userRealmName],
   );
-  const availableRoles = rolesQuery.data ?? [];
+  const availableRoles = localizeRoles(rolesQuery.data ?? [], tr);
 
   /*
    * Which identity columns the app uses (#Q3571). A realm whose email

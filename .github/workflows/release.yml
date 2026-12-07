@@ -538,8 +538,8 @@ jobs:
       # onto `alepha-docs-production`, minting the sigil and sealing the
       # secrets itself. `--prebuilt`: the workerd build above carries the
       # llms.txt files `gen:llms` wrote after it, and a fresh build would
-      # drop them. Only `LORE_API_KEY`: the Cloudflare credential is the
-      # host's, held by Lore.
+      # drop them. Only `LORE_API_KEY` and `LORE_URL`: the Cloudflare
+      # credential is the host's, held by Lore.
       - name: Deploy docs
         if: inputs.dry_run != true
         working-directory: docs

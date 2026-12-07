@@ -750,6 +750,14 @@ export class DeployService {
   protected async ensureSigilSink(instance: AppInstance): Promise<void> {
     const sink = this.apps.sinkUrl();
     if (!sink) {
+      if (
+        instance.sigilId &&
+        !(await this.secrets.has(instance.id, AppService.SIGIL_SINK))
+      ) {
+        this.log.warn(
+          `${instance.app} reports to a sigil but has no SIGIL_SINK, and this Lore has no PUBLIC_URL to give it: set PUBLIC_URL, or SIGIL_SINK on the copy, or it sends nothing`,
+        );
+      }
       return;
     }
     const reports =
