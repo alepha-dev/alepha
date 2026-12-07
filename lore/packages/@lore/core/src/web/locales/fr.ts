@@ -6075,6 +6075,7 @@ export default {
   "agentAccounts.lendDialog.submit": "Prêter",
   "hosts.default": "Par défaut",
   "hosts.action.setDefault": "Définir par défaut",
+  "hosts.action.delete": "Supprimer l'hôte",
   "hosts.toast.default": "$1 est l'hôte Agent par défaut du projet",
   "hosts.defaultDeploy": "Par défaut pour les déploiements",
   "hosts.action.setDefaultDeploy": "Définir par défaut pour les déploiements",

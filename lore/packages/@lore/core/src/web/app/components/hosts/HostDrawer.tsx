@@ -25,6 +25,7 @@ import type { OwnedHostResource } from "../../../../api/schemas/ownedHostResourc
 import { HostTypeUiRegistry } from "../../registries/HostTypeUiRegistry.ts";
 import { type I18n } from "../../services/I18n.ts";
 import BayCommands from "../bay/BayCommands.tsx";
+import { useConfirmHostDelete } from "./useConfirmHostDelete.ts";
 
 export interface HostDrawerProps {
   /**
@@ -72,6 +73,7 @@ const HostDrawer = (props: HostDrawerProps) => {
   const { tr } = useI18n<I18n, "en">();
   const toaster = useToast();
   const dialog = useDialog();
+  const confirmDelete = useConfirmHostDelete();
   const router = useRouter();
   const api = useClient<HostController>();
   const projectHostApi = useClient<ProjectHostController>();
@@ -132,20 +134,7 @@ const HostDrawer = (props: HostDrawerProps) => {
     {
       handler: async () => {
         if (!host) return;
-        const ok = await dialog.confirm({
-          title: tr("account.hosts.delete.confirmTitle", {
-            args: [host.slug],
-          }),
-          // A provisioned server outlives a delete from the page (#Q3167):
-          // Lore holds no provider key, only the CLI can terminate it.
-          description: host.providerServerId
-            ? tr("account.hosts.delete.confirmProvisioned", {
-                args: [host.providerServerId, host.provider ?? "", host.slug],
-              })
-            : tr("account.hosts.delete.confirmDescription"),
-          confirmLabel: tr("account.hosts.delete.confirm"),
-          destructive: true,
-        });
+        const ok = await confirmDelete(host);
         if (!ok) return;
         await api.deleteHost({ params: { hostId: host.id } });
         props.onDeleted(host.id);
@@ -155,7 +144,15 @@ const HostDrawer = (props: HostDrawerProps) => {
         toaster.success(tr("account.hosts.toast.deleted"));
       },
     },
-    [api, host, dialog, props.onDeleted, props.onOpenChange, toaster, tr],
+    [
+      api,
+      host,
+      confirmDelete,
+      props.onDeleted,
+      props.onOpenChange,
+      toaster,
+      tr,
+    ],
   );
 
   const detachAction = useAction<
