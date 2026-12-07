@@ -1629,7 +1629,7 @@ export default {
   "reports.quality.empty.description":
     "This tab shows what a test run measured. Run these two commands in CI, and the figures appear here on the next push.",
   "reports.quality.empty.credential":
-    "The push needs LORE_API_KEY, an API key from your account's keys page.",
+    "The push needs LORE_URL set to this Lore's address and LORE_API_KEY, an API key from your account's keys page.",
   "reports.csv": "CSV",
   "reports.delta": "$1 vs previous",
   "reports.quality.lines.definition":

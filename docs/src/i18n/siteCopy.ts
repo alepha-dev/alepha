@@ -68,7 +68,7 @@ export const siteCopy = {
     title: "Run the whole software lifecycle in one app.",
     lead: "Issues and kanban boards, technical specs, releases, user feedback, production errors, and team chat in one open-source app. Works in the browser, from the CLI, and over MCP so your AI agents share the same workspace.",
     primaryCta: "Explore Lore",
-    tryCta: "Try lore.alepha.app",
+    tryCta: "Self-host Lore",
     zoomLabel: "Zoom screenshot",
     closeLabel: "Close preview",
     prevLabel: "Previous screen",
@@ -120,7 +120,7 @@ export const siteCopy = {
       "Track issues and specs, publish releases, monitor production errors, and collaborate in project chat rooms. Everything works identically in the browser, the lore CLI, and over MCP.",
     selfHostCmd:
       "docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore",
-    tryCta: "Try lore.alepha.app",
+    tryCta: "Run your own Lore",
     docsCta: "Read Lore docs",
     selfHostCta: "Self-hosting guide",
     plan: {
@@ -242,7 +242,7 @@ export const siteCopy = {
     },
     closingTitle: "Run it yourself in one command",
     closingSub:
-      "One Docker image, with no database to install and no environment variable to set, for amd64 and arm64. MIT licensed, in the same public repository as the framework and Bay. Or start right now on lore.alepha.app.",
+      "One Docker image, with no database to install and no environment variable to set, for amd64 and arm64. MIT licensed, in the same public repository as the framework and Bay.",
   },
   bayPage: {
     heroTitle: "Alepha Bay",

@@ -1,8 +1,4 @@
-import {
-  IconBook,
-  IconBrandGithub,
-  IconExternalLink,
-} from "@tabler/icons-react";
+import { IconBook, IconBrandGithub } from "@tabler/icons-react";
 
 import { useSiteCopy } from "../../i18n/useSiteCopy.ts";
 import AgentStation from "../home/AgentStation.tsx";
@@ -59,9 +55,9 @@ const LoreHome = () => {
           </div>
 
           <div className="eco-hero-actions">
-            <CtaButton href="https://lore.alepha.app" tone="lore">
+            <CtaButton href="/lore/docs/start-self-hosting" tone="lore">
               {page.tryCta}
-              <IconExternalLink data-icon="inline-end" />
+              <IconBook data-icon="inline-end" />
             </CtaButton>
 
             <CtaButton href="/lore/docs/start-introduction" tone="ghost">
@@ -135,7 +131,7 @@ const LoreHome = () => {
               <pre className="agent-term">
                 <span className="agent-term-cmd">
                   {
-                    "$ claude mcp add --transport http \\\n    lore https://lore.alepha.app/mcp"
+                    "$ claude mcp add --transport http \\\n    lore https://lore.example.com/mcp"
                   }
                 </span>
               </pre>
@@ -226,11 +222,7 @@ const LoreHome = () => {
           <p className="proof-license">{page.closingSub}</p>
 
           <div className="eco-hero-actions">
-            <CtaButton href="https://lore.alepha.app" tone="lore">
-              {page.tryCta}
-              <IconExternalLink data-icon="inline-end" />
-            </CtaButton>
-            <CtaButton href="/lore/docs/start-self-hosting" tone="ghost">
+            <CtaButton href="/lore/docs/start-self-hosting" tone="lore">
               {page.selfHostCta}
               <IconBook data-icon="inline-end" />
             </CtaButton>

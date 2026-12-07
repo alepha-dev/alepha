@@ -19,14 +19,14 @@ Pick by what you are connecting:
 Lore's MCP server lives at `/mcp` on the instance:
 
 ```text
-https://lore.alepha.app/mcp
+https://lore.example.com/mcp
 ```
 
 On your own instance, use your own address. Any client that supports remote
 MCP servers needs nothing but this URL. With Claude Code, for example:
 
 ```bash
-claude mcp add --transport http lore https://lore.alepha.app/mcp
+claude mcp add --transport http lore https://lore.example.com/mcp
 ```
 
 The first time the agent calls Lore, your browser opens on a Lore page that
@@ -63,7 +63,7 @@ The `lore` command drives a project from a terminal. It needs Node.js.
 
 ```bash
 npm i -g @alepha/lore
-lore login
+lore login https://lore.example.com
 ```
 
 `lore login` prints an address and a code. Open the address in a browser where
@@ -75,13 +75,9 @@ after 180 days at most, or when you revoke it under **Connected apps**.
 A login made this way has the same limits as an agent's connection: the
 projects you are a member of, nothing above them.
 
-For your own instance, set `LORE_URL` first, and keep it set in the shell you
-work from:
-
-```bash
-export LORE_URL=https://lore.example.com
-lore login
-```
+There is no default instance: `lore login <url>` names yours, and later
+commands use the last instance you logged in to. `LORE_URL` overrides it for
+one shell or a CI job. `lore whoami` prints the instance and the account.
 
 Then tie a working copy to its project, so you never have to name it:
 

@@ -64,14 +64,12 @@ const EcosystemBentoSection = () => {
               <Link href="/lore" className="eco-apple-pill eco-apple-pill-lore">
                 {learnMore}
               </Link>
-              <a
-                href="https://lore.alepha.app"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/lore/docs/start-self-hosting"
                 className="eco-apple-pill eco-apple-pill-ghost"
               >
-                lore.alepha.app
-              </a>
+                Self-host
+              </Link>
             </div>
           </div>
 

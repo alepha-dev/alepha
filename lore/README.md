@@ -4,8 +4,8 @@ Lore is the planning memory, telemetry sink and deploy chain for
 [Alepha](../framework/) applications: quests, epics and
 releases for the work, folios for the decisions, sigils for what a deployed app
 reports, and hosts for where it runs. It is built for AI agents first, over
-MCP, and for the people working with them. It runs at
-[lore.alepha.app](https://lore.alepha.app).
+MCP, and for the people working with them. You run your own: see
+[self-hosting](docs/1-start/3-self-hosting.md).
 
 | Path                    | What                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------- |

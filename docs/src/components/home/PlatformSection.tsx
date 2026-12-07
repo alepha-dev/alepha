@@ -125,7 +125,7 @@ const PlatformSection = () => {
                   →
                 </span>
                 <span className="deploy-result-url">
-                  https://lore.alepha.app
+                  https://lore.example.com
                 </span>
               </p>
             </div>

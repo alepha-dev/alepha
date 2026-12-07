@@ -106,13 +106,13 @@ The browser never talks to Lore. It posts to the app's own server, at
 `/api/sigil/ingest`, which forwards the batch with the key. So the key never
 reaches the browser, and there is no cross-origin request to allow.
 
-| Variable              | What it does                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `SIGIL_KEY`           | The instance's key. Without one, errors go to the app's log instead.                             |
-| `SIGIL_SINK`          | The Lore instance to report to. Defaults to `https://lore.alepha.app`; set it when self-hosting. |
-| `SIGIL_SALT`          | The salt for visitor hashes. Falls back to `APP_SECRET`.                                         |
-| `SIGIL_SALT_ROTATION` | How long a visitor hash lives: `month` (the default), `week` or `day`, in UTC.                   |
-| `SIGIL_CONFIG`        | A JSON object to turn parts off.                                                                 |
+| Variable              | What it does                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `SIGIL_KEY`           | The instance's key. Without one, errors go to the app's log instead.                                |
+| `SIGIL_SINK`          | The Lore to report to, e.g. `https://lore.example.com`. Required: without it the app sends nothing. |
+| `SIGIL_SALT`          | The salt for visitor hashes. Falls back to `APP_SECRET`.                                            |
+| `SIGIL_SALT_ROTATION` | How long a visitor hash lives: `month` (the default), `week` or `day`, in UTC.                      |
+| `SIGIL_CONFIG`        | A JSON object to turn parts off.                                                                    |
 
 `SIGIL_CONFIG` takes `analytics`, `blights`, `vitals` and `feedback` (booleans,
 all on by default), `feedbackButton` (`bottom-right`, `bottom-left` or

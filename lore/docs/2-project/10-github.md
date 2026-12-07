@@ -6,9 +6,8 @@ request's state, checks and review show beside the quest, GitHub's events can
 notify people or start a prompt, and agent jobs push and open pull requests
 with a token of their own.
 
-Lore talks to GitHub through one **GitHub App** per Lore instance. On
-lore.alepha.app it is set up already; on a Lore you host yourself, an instance
-admin creates it once (see [Setting up the GitHub App](#setting-up-the-github-app)).
+Lore talks to GitHub through one **GitHub App** per Lore instance. An
+instance admin creates it once (see [Setting up the GitHub App](#setting-up-the-github-app)).
 
 ## Connecting a project
 

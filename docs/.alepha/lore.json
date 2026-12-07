@@ -2,11 +2,6 @@
   "url": "https://lore.alepha.app",
   "project": "alepha",
   "apps": {
-    "docs": [
-      "docs",
-      "framework/docs",
-      "lore/docs",
-      "bay/docs"
-    ]
+    "docs": ["docs", "framework/docs", "lore/docs", "bay/docs"]
   }
 }
