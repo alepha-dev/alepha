@@ -33,7 +33,7 @@ func TestIssuesRealCertificateViaACME(t *testing.T) {
 	pebbleBin := lookBinary(t, "pebble")
 	challBin := lookBinary(t, "pebble-challtestsrv")
 	if pebbleBin == "" || challBin == "" {
-		t.Skip("pebble / pebble-challtestsrv not found; see README for install")
+		t.Skip("pebble / pebble-challtestsrv not found; see CONTRIBUTING.md for install")
 	}
 
 	dir := t.TempDir()

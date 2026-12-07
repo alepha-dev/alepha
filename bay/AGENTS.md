@@ -2,7 +2,9 @@
 
 Bay is a self-hosted application server in Go: one static binary that does
 reverse proxy, deploys, Docker supervision, TLS and backups. Start with
-`README.md`; installation is `INSTALL.md`; the user guide is under `docs/`.
+`README.md`; installation is `INSTALL.md`; the user guide is under `docs/`;
+the reasons behind the design are in `DESIGN.md`, and the checks and the code
+layout in `CONTRIBUTING.md`.
 
 It lived in the Alepha monorepo (`apps/bay`) until 2026-10-01 (epic #E72 of
 the Alepha project), and its history came with it.

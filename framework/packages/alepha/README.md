@@ -134,3 +134,10 @@ database, run it with `npx alepha dev`, and tell me how to deploy it.
 - [Documentation](https://alepha.dev)
 - [llms.txt](https://alepha.dev/llms.txt): the whole API, for your AI assistant
 - [Contributing](https://github.com/alepha-dev/alepha/blob/main/.github/CONTRIBUTING.md)
+
+## Alepha is three products
+
+The framework writes the app. Two optional companions live in the same repository, and an Alepha app needs neither:
+
+- [Lore](https://alepha.dev/lore) manages the project: issues, specs, releases, errors and AI agents in one app.
+- [Bay](https://alepha.dev/bay) hosts it: one binary that turns a Linux server into a deploy target.
