@@ -154,7 +154,7 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .boolean()
     .optional()
     .describe(
-      "Protect the app: `true` puts the whole copy behind HTTP basic auth (the site gate), `false` removes it. Takes effect at the next deploy. On Cloudflare the gate covers what the worker serves; bundles, images and prerendered pages stay public.",
+      "Protect the app: `true` puts the whole copy behind HTTP basic auth (the site gate), `false` removes it. Lore redeploys the copy on its own about a minute later (a copy never deployed yet gets it with its first deploy). On Cloudflare the gate covers what the worker serves; bundles, images and prerendered pages stay public.",
     ),
   siteGateUsername: z
     .string()

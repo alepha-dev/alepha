@@ -79,7 +79,8 @@ export class AppProtectionService {
       value: password,
       updatedBy: input.updatedBy,
     });
-    // The gate changes at the next deploy, owed now (#Q4603).
+    // The gate changes with a redeploy, scheduled now (#Q4603): about a
+    // minute later, or the first deploy of a copy never deployed.
     await this.redeploys.schedule(instance, "protection changed");
     return { username, password, generated: !typed };
   }

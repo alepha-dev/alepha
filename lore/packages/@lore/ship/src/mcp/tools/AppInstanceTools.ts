@@ -126,7 +126,7 @@ export class AppInstanceTools {
   app_instance_update = $tool({
     title: "Update an app instance",
     description:
-      'Rename either half, pin the address, point the copy at a host, or set who may sign in as its personas (`personaMode`), or protect the copy behind HTTP basic auth (`siteGate`, which takes effect at the next deploy; `siteGate: true` with no password generates a new one, so it also rotates it). Every field is optional and an omitted one is left alone; `url: ""` clears the pinned address and `hostId: null` clears the deploy target. ⚠️ Both names are the URL, so renaming either MOVES the page — but not the deployed key, which carries the project slug and not these names, so nothing has to be redeployed or rotated. The host must be one lent to this project. Needs `app:manage`.',
+      'Rename either half, pin the address, point the copy at a host, or set who may sign in as its personas (`personaMode`), or protect the copy behind HTTP basic auth (`siteGate`: Lore redeploys the copy on its own about a minute after the change, or with its first deploy for a copy never deployed; `siteGate: true` with no password generates a new one, so it also rotates it). Every field is optional and an omitted one is left alone; `url: ""` clears the pinned address and `hostId: null` clears the deploy target. ⚠️ Both names are the URL, so renaming either MOVES the page — but not the deployed key, which carries the project slug and not these names, so nothing has to be redeployed or rotated. The host must be one lent to this project. Needs `app:manage`.',
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: appInstanceUpdateParamsSchema,

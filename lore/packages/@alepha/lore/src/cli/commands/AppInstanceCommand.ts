@@ -282,7 +282,7 @@ export class AppInstanceCommand {
       "site-gate": z
         .enum(["on", "off"])
         .describe(
-          "Protect the app: on puts the whole copy behind HTTP basic auth, off removes it. Takes effect at the next deploy.",
+          "Protect the app: on puts the whole copy behind HTTP basic auth, off removes it. Lore redeploys the copy on its own about a minute later (a copy never deployed yet gets it with its first deploy).",
         )
         .optional(),
       "site-gate-username": z
@@ -378,7 +378,7 @@ export class AppInstanceCommand {
           credential ? { ...updated, siteGateCredential: credential } : updated,
           `Updated ${updated.app}/${updated.env}: ${changed.join(", ")}${
             credential
-              ? `. Site gate: ${credential.username}:${credential.password} (takes effect at the next deploy)`
+              ? `. Site gate: ${credential.username}:${credential.password} (Lore redeploys the copy in about a minute, or with its first deploy)`
               : ""
           }`,
         );

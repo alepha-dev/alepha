@@ -2833,7 +2833,7 @@ export default {
     "Put the whole copy behind a username and a password (HTTP basic auth), for a staging or a private demo. Lore's agents and Open as still reach it through a persona ticket, with no password.",
   "app.settings.protect.label": "Protect",
   "app.settings.protect.help":
-    "Leave the password empty and Lore generates one, shown once. A typed one is at least 12 characters.",
+    "Leave the password empty and Lore generates one, shown in a dialog. A typed one is at least 12 characters.",
   "app.settings.protect.username": "Username",
   "app.settings.protect.password": "Password",
   "app.settings.protect.passwordPlaceholder": "Generated when empty",
@@ -2842,26 +2842,29 @@ export default {
   "app.settings.protect.onAs":
     "Visitors sign in as $1. A script sends x-site-gate: <username>:<password>.",
   "app.settings.protect.reveal": "Show password",
-  "app.settings.protect.regenerate": "New password",
   "app.settings.protect.off.title": "Remove the protection?",
   "app.settings.protect.off.description":
-    "At the next deploy, anyone reaching this copy's address sees it with no password.",
+    "Lore redeploys the copy on its own about a minute later: from then on, anyone reaching its address sees it with no password.",
   "app.settings.protect.off.action": "Remove protection",
   "app.settings.protect.saved":
-    "Protection saved: it takes effect at the next deploy",
+    "Protection saved: Lore redeploys the copy on its own in about a minute",
   "app.settings.protect.removed":
-    "Protection removed: it takes effect at the next deploy",
+    "Protection removed: Lore redeploys the copy on its own in about a minute",
+  "app.settings.protect.savedFirstDeploy":
+    "Protection saved: it takes effect with the copy's first deploy",
+  "app.settings.protect.removedFirstDeploy":
+    "Protection removed: the copy's first deploy goes out without it",
+  "app.settings.protect.off.descriptionFirstDeploy":
+    "This copy has not been deployed yet: its first deploy goes out with no password.",
   "app.settings.protect.reveal.title": "Site credential",
-  "app.settings.protect.reveal.copy": "Copy",
+  "app.settings.protect.reveal.description":
+    "Visitors sign in with this username and password. A script sends x-site-gate: <username>:<password>.",
+  "app.settings.protect.reveal.copyUsername": "Copy the username",
+  "app.settings.protect.reveal.copyPassword": "Copy the password",
   "app.settings.protect.reveal.done": "Done",
   "app.settings.protect.reveal.copied": "Copied",
-  "app.settings.protect.nextDeploy": "Takes effect at the next deploy",
-  "app.settings.protect.nextDeploy.help":
-    "The credential travels with the copy's environment: a change reaches the running app when it is deployed again.",
   "app.settings.protect.cloudflare":
     "On Cloudflare the gate covers what the worker serves: the files of the build's public folder (bundles, images and prerendered pages) stay public.",
-  "app.settings.protect.redeploy": "Redeploy now",
-  "app.settings.protect.redeployed": "Redeploy queued",
   "app.settings.host.title": "Host",
   "app.settings.host.description":
     "Where this copy deploys to. Selecting one is a fact about the copy; deploying through it arrives later.",

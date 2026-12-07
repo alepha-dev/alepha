@@ -2834,7 +2834,7 @@ export default {
     "Mettre toute la copie derrière un identifiant et un mot de passe (authentification HTTP basique), pour une préproduction ou une démo privée. Les agents de Lore et « Ouvrir en tant que » y accèdent encore par un ticket de persona, sans mot de passe.",
   "app.settings.protect.label": "Protéger",
   "app.settings.protect.help":
-    "Laissez le mot de passe vide et Lore en génère un, affiché une fois. Un mot de passe saisi fait au moins 12 caractères.",
+    "Laissez le mot de passe vide et Lore en génère un, affiché dans une fenêtre. Un mot de passe saisi fait au moins 12 caractères.",
   "app.settings.protect.username": "Identifiant",
   "app.settings.protect.password": "Mot de passe",
   "app.settings.protect.passwordPlaceholder": "Généré si vide",
@@ -2843,26 +2843,29 @@ export default {
   "app.settings.protect.onAs":
     "Les visiteurs se connectent en tant que $1. Un script envoie x-site-gate: <identifiant>:<mot de passe>.",
   "app.settings.protect.reveal": "Afficher le mot de passe",
-  "app.settings.protect.regenerate": "Nouveau mot de passe",
   "app.settings.protect.off.title": "Retirer la protection ?",
   "app.settings.protect.off.description":
-    "Au prochain déploiement, quiconque atteint l'adresse de cette copie la voit sans mot de passe.",
+    "Lore redéploie la copie d'elle-même environ une minute plus tard : dès lors, quiconque atteint son adresse la voit sans mot de passe.",
   "app.settings.protect.off.action": "Retirer la protection",
   "app.settings.protect.saved":
-    "Protection enregistrée : elle prend effet au prochain déploiement",
+    "Protection enregistrée : Lore redéploie la copie d'elle-même dans une minute environ",
   "app.settings.protect.removed":
-    "Protection retirée : elle prend effet au prochain déploiement",
+    "Protection retirée : Lore redéploie la copie d'elle-même dans une minute environ",
+  "app.settings.protect.savedFirstDeploy":
+    "Protection enregistrée : elle prend effet au premier déploiement de la copie",
+  "app.settings.protect.removedFirstDeploy":
+    "Protection retirée : le premier déploiement de la copie part sans elle",
+  "app.settings.protect.off.descriptionFirstDeploy":
+    "Cette copie n'a pas encore été déployée : son premier déploiement part sans mot de passe.",
   "app.settings.protect.reveal.title": "Identifiants du site",
-  "app.settings.protect.reveal.copy": "Copier",
+  "app.settings.protect.reveal.description":
+    "Les visiteurs se connectent avec cet identifiant et ce mot de passe. Un script envoie x-site-gate: <identifiant>:<mot de passe>.",
+  "app.settings.protect.reveal.copyUsername": "Copier l'identifiant",
+  "app.settings.protect.reveal.copyPassword": "Copier le mot de passe",
   "app.settings.protect.reveal.done": "Terminé",
   "app.settings.protect.reveal.copied": "Copié",
-  "app.settings.protect.nextDeploy": "Prend effet au prochain déploiement",
-  "app.settings.protect.nextDeploy.help":
-    "Les identifiants voyagent avec l'environnement de la copie : un changement atteint l'app en marche quand elle est déployée à nouveau.",
   "app.settings.protect.cloudflare":
     "Sur Cloudflare, la protection couvre ce que sert le worker : les fichiers du dossier public du build (bundles, images et pages prérendues) restent publics.",
-  "app.settings.protect.redeploy": "Redéployer maintenant",
-  "app.settings.protect.redeployed": "Redéploiement mis en file",
   "app.settings.host.title": "Hôte",
   "app.settings.host.description":
     "Où cette copie est déployée. Le choisir est un fait à propos de la copie ; y déployer viendra plus tard.",

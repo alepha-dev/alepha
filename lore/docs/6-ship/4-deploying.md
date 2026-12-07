@@ -374,12 +374,14 @@ its production not, and it is independent of
 [persona sign-in](/lore/docs/plan-personas).
 
 - The username is the project's slug unless you type another. Leave the
-  password empty and Lore generates one, shown once with a copy button; a
-  password you type is at least 12 characters. **Show password** reveals it
-  again to whoever manages the app; **New password** replaces it.
-- It takes effect when the copy is next deployed: Lore redeploys it on its
-  own a minute after the change, with the build it already runs, and
-  **Redeploy now** does it at once.
+  password empty and Lore generates one, shown in a dialog with a copy
+  button for the username and one for the password; a password you type is
+  at least 12 characters. **Show password** opens that dialog again for
+  whoever manages the app. To change the password, **Remove protection**,
+  then protect the copy again.
+- A change deploys on its own: Lore redeploys the copy about a minute
+  later, with the build it already runs. A copy never deployed yet gets it
+  with its first deploy.
 - A browser asks for the password once, then remembers it for 30 days. A
   script sends it in a header, `x-site-gate: <username>:<password>`, beside
   its own `Authorization`.
@@ -395,7 +397,8 @@ its production not, and it is independent of
   are served by Cloudflare before the Worker runs, and stay public. The
   setting says so on a Cloudflare copy.
 
-**Remove protection** opens the copy to anyone again at its next deploy.
+**Remove protection** opens the copy to anyone again once Lore has
+redeployed it, about a minute later.
 
 A copy that already had `SITE_GATE_USERNAME` and `SITE_GATE_PASSWORD` set by
 hand shows as protected with them.
