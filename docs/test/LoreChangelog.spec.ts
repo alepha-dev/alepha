@@ -68,7 +68,10 @@ describe("LoreChangelog", () => {
 
   it("reads the published releases, newest first, and skips the open ones", async () => {
     const { calls, fetcher } = lore();
-    const entries = await boot().read({ LORE_API_KEY: "k" }, fetcher);
+    const entries = await boot().read(
+      { LORE_API_KEY: "k", LORE_URL: "https://lore.example.app" },
+      fetcher,
+    );
 
     expect(entries.map((entry) => entry.version)).toEqual(["0.37.0", "0.36.0"]);
     expect(entries[0].date).toBe("2026-11-10");
@@ -79,7 +82,10 @@ describe("LoreChangelog", () => {
 
   it("keeps Lore's grouping and gives every quest its area as a module path", async () => {
     const { fetcher } = lore();
-    const [latest] = await boot().read({ LORE_API_KEY: "k" }, fetcher);
+    const [latest] = await boot().read(
+      { LORE_API_KEY: "k", LORE_URL: "https://lore.example.app" },
+      fetcher,
+    );
 
     expect(latest.groups).toEqual([
       {
@@ -143,7 +149,10 @@ describe("LoreChangelog", () => {
    */
   it("carries no Lore reference", async () => {
     const { fetcher } = lore();
-    const entries = await boot().read({ LORE_API_KEY: "k" }, fetcher);
+    const entries = await boot().read(
+      { LORE_API_KEY: "k", LORE_URL: "https://lore.example.app" },
+      fetcher,
+    );
 
     expect(JSON.stringify(entries)).not.toMatch(
       /shortId|#Q|lore\.alepha\.(dev|app)/,
@@ -167,10 +176,18 @@ describe("LoreChangelog", () => {
   it("fails the build when Lore refuses, rather than publishing an empty page", async () => {
     await expect(
       boot().read(
-        { LORE_API_KEY: "k" },
+        { LORE_API_KEY: "k", LORE_URL: "https://lore.example.app" },
         (async () => new Response("no", { status: 401 })) satisfies LoreFetch,
       ),
     ).rejects.toThrow(/401/);
+  });
+
+  it("falls back to the sample without LORE_URL, sending the key nowhere", async () => {
+    const entries = await boot().read({ LORE_API_KEY: "k" }, (async () => {
+      throw new Error("no request may leave without LORE_URL");
+    }) satisfies LoreFetch);
+
+    expect(entries.length).toBeGreaterThan(0);
   });
 
   it("falls back to the sample without a key", async () => {

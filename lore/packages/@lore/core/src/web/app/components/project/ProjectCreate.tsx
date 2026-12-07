@@ -334,6 +334,12 @@ const ProjectCreate = () => {
       },
     }));
 
+  // A guest who lands on this URL is told what Home tells them (#Q4776):
+  // they wait for an invitation. The server refuses the create regardless.
+  if (create.state === "hidden") {
+    return <HomeWaiting />;
+  }
+
   /*
    * ⚠️ Refused HERE, not at submit (feedback #P2133). The reporter filled
    * three steps and was told "too many projects" by the response to the
@@ -347,12 +353,6 @@ const ProjectCreate = () => {
    * rather than the page: the server still refuses, at submit, which is
    * exactly where this started - a worse experience, not a broken one.
    */
-  // A guest who lands on this URL is told what Home tells them (#Q4776):
-  // they wait for an invitation. The server refuses the create regardless.
-  if (create.state === "hidden") {
-    return <HomeWaiting />;
-  }
-
   if (overview && !overview.canCreate) {
     return (
       <div className="bg-background relative isolate flex h-screen w-full flex-col items-center justify-center">

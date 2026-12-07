@@ -50,14 +50,6 @@ export class LoreChangelog {
   public static readonly RELEASE_LIMIT = 10;
 
   /**
-   * ⚠️ Still the old host (#Q3755): the docs build runs on the pull request
-   * that moves Lore to lore.alepha.app, before that host resolves. It reads
-   * `/api` only, which lore.alepha.dev keeps serving as an alias; it moves
-   * with the follow-up that drops the alias.
-   */
-  public static readonly DEFAULT_URL = "https://lore.alepha.dev";
-
-  /**
    * The published releases, newest first, or the sample when no key is set.
    */
   public async read(
@@ -65,17 +57,16 @@ export class LoreChangelog {
     fetcher: LoreFetch = fetch,
   ): Promise<ChangelogEntry[]> {
     const key = env.LORE_API_KEY;
-    if (!key) {
+    // No default instance (#Q4777): the key goes only where LORE_URL says.
+    const url = env.LORE_URL;
+    if (!key || !url) {
       this.log.warn(
-        "LORE_API_KEY is not set: the changelog page shows the sample releases",
+        "LORE_API_KEY or LORE_URL is not set: the changelog page shows the sample releases",
       );
       return this.sample();
     }
 
-    const base = (env.LORE_URL || LoreChangelog.DEFAULT_URL).replace(
-      /\/+$/,
-      "",
-    );
+    const base = url.replace(/\/+$/, "");
     const get = async <T>(path: string): Promise<T> => {
       const response = await fetcher(`${base}/api${path}`, {
         headers: { authorization: `Bearer ${key}` },

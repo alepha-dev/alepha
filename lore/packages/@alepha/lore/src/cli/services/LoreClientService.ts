@@ -258,6 +258,7 @@ export class LoreClientService {
   public async authorization(): Promise<string> {
     const key = String(this.env.LORE_API_KEY ?? "");
     if (key) {
+      this.assertKeyMayGo();
       return `Bearer ${key}`;
     }
 
@@ -275,6 +276,32 @@ export class LoreClientService {
       { exitCode: 3 },
       {
         message: `Not authenticated to ${hostname}. Run \`lore login ${hostname}\` on a machine with a browser, or set LORE_API_KEY (which is what CI does).`,
+      },
+    );
+  }
+
+  /**
+   * `LORE_API_KEY` names no host, so the `lore` binary sends it only to an
+   * instance the caller named in their own environment (`LORE_URL`), never
+   * to one a cloned repository's `.alepha/lore.json` or the last
+   * `lore login` chose: a committed `"url"` would otherwise collect the key
+   * of whoever runs `lore` in that checkout.
+   *
+   * A deploy is exempt: `alepha deploy` already runs the repository's own
+   * code, so its `lore.json` is no less trusted than its config.
+   */
+  protected assertKeyMayGo(): void {
+    if (!this.lastLoginAllowed) {
+      return;
+    }
+    const found = this.instance();
+    if (!found || found.from === "LORE_URL") {
+      return;
+    }
+    throw new CommandError(
+      { exitCode: 3 },
+      {
+        message: `LORE_API_KEY is sent only to the instance LORE_URL names, and ${found.url} comes from ${found.from}. Set LORE_URL=${found.url} to use the key there, or unset LORE_API_KEY to use your lore login.`,
       },
     );
   }

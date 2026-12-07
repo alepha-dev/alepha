@@ -270,6 +270,7 @@ export default {
     "This account owns the maximum of $1 projects. Delete one you no longer need, or hand it to somebody else, and this page will let you through.",
   "project.create.limit.back": "Back to my projects",
   "home.start-first-project": "Start your first project",
+  "home.create-account": "Create an account",
   "home.waiting.title": "Waiting for an invitation",
   "home.waiting.description":
     "When someone invites you to their project, it opens here.",
@@ -3895,6 +3896,13 @@ export default {
   "feedback.request.loginRequiredBody":
     "Feedback is tied to your account so we can follow up if needed.",
   "feedback.request.signIn": "Sign in",
+
+  // Admin → Users: the realm's roles (#Q4775), by name.
+  "admin.role.admin.description": "Administers the instance: every permission.",
+  "admin.role.guest.description":
+    "Every account. Works in the projects it is invited to; creates no project and has no assistant.",
+  "admin.role.user.description":
+    "Creates projects and uses the assistant in the projects it belongs to.",
 
   // Admin → Users (table head + filters)
   "admin.users.colUsername": "Username",

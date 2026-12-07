@@ -29,6 +29,11 @@ without the global install.
 
 `lore whoami` prints the instance and the account a command would use.
 
+`LORE_API_KEY` is sent only to the instance `LORE_URL` names: with a key set
+and the instance coming from `.alepha/lore.json` or the last login, a command
+refuses rather than hand the key to a host a repository chose. `alepha deploy`
+is the exception, since it already runs the repository's own code.
+
 `LORE_API_KEY` wins over a stored login. With neither, a command fails and says
 how to fix it: it never starts a login by itself, and `lore login` refuses to
 run in CI, where nobody could approve the code.

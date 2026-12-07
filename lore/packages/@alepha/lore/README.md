@@ -319,6 +319,11 @@ last login, so a deploy cannot follow whatever someone signed into last.
 
 ### Which credential, in which order
 
+`LORE_API_KEY` names no host, so the `lore` binary sends it only to the
+instance `LORE_URL` names. With a key set and the instance coming from a
+`.alepha/lore.json` or the last login, it refuses: a cloned repository's
+`"url"` must not collect the key of whoever runs `lore` in it.
+
 1. `LORE_API_KEY`, which is what CI has.
 2. A device-flow token cached for this hostname, which is what a laptop has
    after `lore login`. An expired one is refreshed first, when it carries a

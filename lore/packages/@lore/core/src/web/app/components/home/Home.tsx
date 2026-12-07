@@ -105,9 +105,13 @@ const Home = (props: HomeProps) => {
         // page, one of them asking whether you are already registered, only
         // reads as a mistake.
         loginPath: auth.user || !registrationAllowed ? undefined : loginPath,
-        createLabel:
-          registrationAllowed || auth.user
-            ? tr("home.start-first-project")
+        // Signed out, the button creates an account, not a project: the
+        // account it makes is a guest (#Q4775), who creates no project until
+        // an admin promotes it.
+        createLabel: auth.user
+          ? tr("home.start-first-project")
+          : registrationAllowed
+            ? tr("home.create-account")
             : tr("home.sign-in"),
         note:
           registrationAllowed || auth.user

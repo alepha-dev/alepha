@@ -266,6 +266,8 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // Admin > Users reads each realm role's description by name (#Q4775).
+        "admin.role.",
         // A quest's agent assignee (#Q4353): its CLI's name, by adapter.
         "quest.agent.cli.",
         // Agent account kinds and their dialog labels/hints (#Q4666), by kind.

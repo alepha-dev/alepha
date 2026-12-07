@@ -57,6 +57,31 @@ describe(".alepha/lore.json", () => {
     expect(await link.find("/elsewhere")).toBeUndefined();
   });
 
+  it("takes project and url each from the nearest file naming it (#Q4777)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+      project: "outer",
+      url: "https://lore.example.com",
+    });
+    await fs.writeJsonFile("/repo/app/.alepha/lore.json", { project: "inner" });
+    await fs.writeJsonFile("/repo/tool/.alepha/lore.json", {
+      url: "https://lore.acme.test",
+    });
+
+    expect(await link.find("/repo/app")).toMatchObject({
+      project: "inner",
+      url: "https://lore.example.com",
+      path: "/repo/app/.alepha/lore.json",
+    });
+    expect(await link.find("/repo/tool")).toMatchObject({
+      project: "outer",
+      url: "https://lore.acme.test",
+      path: "/repo/.alepha/lore.json",
+    });
+  });
+
   it("reads bareQuestRefs only when it is true, and a relink keeps it (#E154)", async ({
     expect,
   }) => {

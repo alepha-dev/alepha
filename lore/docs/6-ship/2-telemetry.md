@@ -91,11 +91,12 @@ is an Alepha module.
    `main.server.ts` alone, the browser sends nothing and only server errors
    arrive. An app with a single entry for both builds adds it once.
 
-3. Create the instance's sigil on its **Settings** tab, and give the key to
-   the app's server:
+3. Create the instance's sigil on its **Settings** tab, and give the key and
+   your Lore's address to the app's server:
 
    ```bash
    SIGIL_KEY=sg_<project>_<secret>
+   SIGIL_SINK=https://lore.example.com
    ```
 
 An app reports **only in production**. The browser never reports outside it;
@@ -121,8 +122,8 @@ all on by default), `feedbackButton` (`bottom-right`, `bottom-left` or
 `feedbackButtonExcludedPaths` and `reportOutsideProduction` (off by default).
 
 An app deployed by Lore needs none of this by hand. The deploy creates the
-sigil and writes `SIGIL_KEY` into the copy's environment when the build
-includes the sigil module. What the copy collects is then switched on its
+sigil and writes `SIGIL_KEY` and `SIGIL_SINK` (your Lore's `PUBLIC_URL`) into
+the copy's environment when the build includes the sigil module. What the copy collects is then switched on its
 **Settings** tab, under **Sigil features**, and applies on the next deploy.
 See [Deploying an app](/lore/docs/ship-deploying).
 
