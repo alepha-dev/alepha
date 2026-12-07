@@ -170,6 +170,15 @@ the memory ceiling alone. An image app gets only the memory ceiling from this
 table: it keeps its image's user, Docker's default capabilities and a writable
 root filesystem, and `--relax` refuses it.
 
+An app that drives a browser needs more than memory, and an operator grants
+exactly that, per instance: `bay runtimes set myapp/production <image>` (an
+image with the browser in it), `bay harden myapp/production --pids 1024` (the
+default is 256 processes and threads), and
+`bay harden myapp/production --mount /tmp/.X11-unix` (a host path at the same
+path inside, read-only unless `:rw`; never Bay's root or socket, `/etc`, `/run`,
+`/home`, `/var/spool`, the container engine, another app's directory, or a
+folder Bay already mounts). `bay status` lists each one.
+
 ## Checking the host
 
 ```bash

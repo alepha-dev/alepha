@@ -87,6 +87,78 @@ when the last attempt failed, with the reason. A once-late run does not warn;
 a stopped schedule does. It also warns while scheduled backups are held after a
 [failed restore](#disaster-recovery).
 
+## Policies
+
+**Each app has a backup policy**, resolved from four layers, lowest first:
+built-in (`serve --backup-interval`, keep 14) < global (`bay config backup`)
+< app (`bay deploy --backup-policy`, replaced by every deploy) < operator
+(`bay backup config <name/env>`, kept across deploys). A layer sets only what
+it names; the rest comes from below. The app's retention may keep more than
+the global one, never less: a deploy cannot delete the history the operator
+asked for.
+
+```json
+{
+  "enabled": true,
+  "schedule": {
+    "at": ["03:00", "15:00"],
+    "timezone": "Europe/Paris",
+    "jitter": "10m"
+  },
+  "window": "01:00-06:00",
+  "minGap": "1h",
+  "onDeploy": true,
+  "retention": {
+    "keep": 7,
+    "daily": 14,
+    "weekly": 8,
+    "monthly": 12,
+    "maxAge": "400d"
+  },
+  "verify": { "every": "7d" }
+}
+```
+
+The schedule is one shape: `every` (an interval), `at` (times of day) or
+`cron` (five fields), read in `timezone` (UTC by default) and spread by up to
+`jitter` (capped at half the shortest gap). A layer that names a shape
+replaces the whole shape below it; timezone and jitter are inherited field by
+field. `window` keeps scheduled starts inside a time range (`any` lifts one
+set below), and `minGap` skips a slot that comes too soon after the last
+backup, whatever took it. A failed scheduled backup is retried after 1m, 5m,
+then every 15m until one succeeds.
+
+A field this Bay does not enforce is refused rather than stored, so a policy
+never reads as doing more than it does. The app layer is untrusted input: it
+is checked before the upload is staged (every 5m to 31d, keep 1 to 365 per rule) and a bad one
+refuses the deploy. From an Alepha project, the app layer is the environment's
+`backup` option in `alepha.config.ts` (`bay({ host, backup: { … } })`), which
+`alepha deploy` sends as `--backup-policy`; leaving it out sends nothing, so
+the next deploy drops the earlier declaration. `--backup-interval 0` turns scheduling off by default, and
+any layer can turn it back on for one app; `enabled: false` stops the schedule
+only: `bay backup` still works, and the app is not reported stale.
+`bay status` and the inventory show the effective policy with the layer behind
+each value, and judge staleness against the app's own interval. A legacy
+`bay config s3 --keep N` is the global keep until `bay config backup --keep`
+sets one.
+
+## Retention
+
+Retention keeps the newest `keep` backups, plus the newest backup of each of
+the last N hours, days, weeks (ISO), months and years that have one, counted
+in the schedule's timezone; `maxAge` then drops anything older. The newest
+backup is always kept, and if it is under half the size of the largest of the
+last 30 days, the newest backup of normal size is kept too, so an emptied
+database never pushes the real data out. `onDeploy` takes a backup tagged
+`pre-deploy` before each deploy of an instance that already has data; those
+are kept apart (`keepPreDeploy`, 5 by default), and a failure is logged and
+reported without blocking the deploy. `bay backup <name/env> --tag before-v2`
+takes a tagged backup that neither the rules nor `maxAge` ever delete
+(`keepTagged`, on by default). `prune: "lifecycle"`
+(operator or global only) leaves deletion to the bucket's own expiry rules.
+`bay backups <name/env> --plan` shows what each rule keeps and what the next
+prune would delete, and why.
+
 ## By hand
 
 ```bash
@@ -100,6 +172,31 @@ bay restore myapp/production --key apps/myapp-production/db/20261101T030000Z.sql
 replaces is not deleted but set aside beside it, as
 `app.db.before-restore-<timestamp>` (with its WAL and SHM files), so a restore
 of the wrong snapshot can itself be undone by hand.
+
+## Restoring a point in time
+
+`bay restore <name/env>` restores the newest backup; `--key` names one (a key
+or a stamp), `--at "2026-10-30 14:00"` takes the newest at or before that time
+(read in the policy's timezone, or `--tz`; a date alone is its first moment).
+A key must belong to the instance being restored, unless `--from <name/env>`
+says to read another instance's backups - staging data into production, say;
+only the operator can, through the control socket. `--dry-run` downloads and
+verifies the backup and says which databases it would replace, create or leave
+alone, without stopping the app. A real restore first backs up the data it is
+about to replace, tagged `pre-restore` (kept like any tagged backup), so a
+restore of the wrong point can be undone from the bucket; if that backup
+fails the restore goes on, and the replaced files are still kept on disk as
+`<file>.before-restore-*`.
+
+## Testing a restore
+
+`bay backup verify <name/env>` is the restore test: it downloads a backup (the
+newest, or `--key`/`--at`), checks each file's sha256, opens it with SQLite
+and compares its table count with the manifest, without touching the app.
+`--all` tests every app and exits non-zero if one fails. The policy's
+`verify.every` (7 days by default, `off` to disable, 1h to 90d) runs it on its
+own, one app per scheduler tick; a failure is retried after 6h. The last
+result shows in the app's state (`lastVerifyAt`, `lastVerifyError`).
 
 ## Disaster recovery
 
