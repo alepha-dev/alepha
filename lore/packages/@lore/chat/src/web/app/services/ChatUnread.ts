@@ -15,8 +15,26 @@ export class ChatUnread {
 
   public refresh(projectId: number): void {
     clearTimeout(this.timer);
+    // A hidden tab never reads because of a frame (#Q4759): the read waits
+    // for the tab to be visible again.
+    if (typeof document !== "undefined" && document.hidden) {
+      this.pending = projectId;
+      if (!this.watching) {
+        this.watching = true;
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden || this.pending === undefined) return;
+          const id = this.pending;
+          this.pending = undefined;
+          this.refresh(id);
+        });
+      }
+      return;
+    }
     this.timer = setTimeout(() => void this.load(projectId), 500);
   }
+
+  protected pending?: number;
+  protected watching = false;
 
   public async load(projectId: number): Promise<void> {
     const counts = await this.fetch(projectId);

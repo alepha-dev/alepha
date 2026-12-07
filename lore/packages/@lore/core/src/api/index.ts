@@ -32,6 +32,7 @@ import { HostEnrolController } from "./controllers/HostEnrolController.ts";
 import { HostJobController } from "./controllers/HostJobController.ts";
 import { HostSocketController } from "./controllers/HostSocketController.ts";
 import { InvitationController } from "./controllers/InvitationController.ts";
+import { MemberFeedSocketController } from "./controllers/MemberFeedSocketController.ts";
 import { NotificationPreferenceController } from "./controllers/NotificationPreferenceController.ts";
 import { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
 import { ProjectAnalyticsController } from "./controllers/ProjectAnalyticsController.ts";
@@ -81,6 +82,7 @@ import { LoreOrganizationPolicyProvider } from "./providers/LoreOrganizationPoli
 import { LorePrimaryD1Provider } from "./providers/LorePrimaryD1Provider.ts";
 import { CapabilityRegistry } from "./schemas/CapabilityRegistry.ts";
 import { CoreDashboardMetrics } from "./schemas/CoreDashboardMetrics.ts";
+import { MemberFeedChannels } from "./schemas/MemberFeedChannels.ts";
 import { QualityDashboardMetrics } from "./schemas/QualityDashboardMetrics.ts";
 import { QualityNumericCatalog } from "./schemas/QualityNumericCatalog.ts";
 import { LorePermissions } from "./security/LorePermissions.ts";
@@ -139,6 +141,8 @@ import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
 import { LoreAudits } from "./services/LoreAudits.ts";
 import { LoreAuditService } from "./services/LoreAuditService.ts";
 import { McpProjectScope } from "./services/McpProjectScope.ts";
+import { MemberFeed } from "./services/MemberFeed.ts";
+import { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
 import { MentionNotifier } from "./services/MentionNotifier.ts";
 import { MomentumMetric } from "./services/MomentumMetric.ts";
 import { NeedsYouMetric } from "./services/NeedsYouMetric.ts";
@@ -413,6 +417,11 @@ export const LoreCoreApi = $module({
     AdminHostController,
     HostEnrolController,
     HostSocketController,
+    // A member's live feed (#Q4759): one socket per tab, every package.
+    MemberFeedChannels,
+    MemberFeedSocketController,
+    MemberFeedHandlers,
+    MemberFeed,
     HostCommandController,
     HostCommandPullController,
     WebSocketHostCommandTransport,
@@ -952,6 +961,9 @@ export { HostController } from "./controllers/HostController.ts";
 export type { HostResource } from "./controllers/HostController.ts";
 export { HostEnrolController } from "./controllers/HostEnrolController.ts";
 export { HostSocketController } from "./controllers/HostSocketController.ts";
+export { MemberFeedSocketController } from "./controllers/MemberFeedSocketController.ts";
+export { MemberFeed } from "./services/MemberFeed.ts";
+export { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
 export { ProjectHostController } from "./controllers/ProjectHostController.ts";
 export { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
 export { AgentAccountService } from "./services/AgentAccountService.ts";

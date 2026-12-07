@@ -1,3 +1,4 @@
+import { MemberFeedHub } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   type InfiniteQueryData,
@@ -38,6 +39,7 @@ type MessagePages = InfiniteQueryData<MessagePage, string | undefined>;
 export const useRoomMessages = (projectId: number, roomId?: string) => {
   const api = useClient<ChatMessageController>();
   const queries = useQueryClient();
+  const feed = useInject(MemberFeedHub);
   const dateTime = useInject(DateTimeProvider);
   const key = ["chat-messages", projectId, roomId];
 
@@ -131,7 +133,8 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
     hasMore: query.hasMore,
     loading: query.loading || query.loadingMore,
     loadOlder: query.loadMore,
-    resync: () => queries.invalidate(key),
+    // Through the member feed, which waits for a hidden tab (#Q4759).
+    resync: () => feed.refresh(key),
     apply,
     /**
      * A message this tab just sent, shown before its frame arrives.

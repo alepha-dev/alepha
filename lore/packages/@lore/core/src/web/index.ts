@@ -4,9 +4,11 @@ import { AlephaCrypto } from "alepha/crypto";
 import { AlephaReactAuth } from "alepha/react/auth";
 import { I18nProvider } from "alepha/react/i18n";
 import { AlephaReactUi } from "alepha/react/ui";
+import { AlephaWebSocket } from "alepha/websocket";
 import { createElement } from "react";
 
 import { CoreDashboardMetrics } from "../api/schemas/CoreDashboardMetrics.ts";
+import { MemberFeedChannels } from "../api/schemas/MemberFeedChannels.ts";
 import { QualityDashboardMetrics } from "../api/schemas/QualityDashboardMetrics.ts";
 import { QualityNumericCatalog } from "../api/schemas/QualityNumericCatalog.ts";
 import { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
@@ -14,6 +16,7 @@ import { currentProjectMemberAtom } from "./app/atoms/currentProjectMemberAtom.t
 import { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
 import AccountDeleteWarning from "./app/components/account/AccountDeleteWarning.tsx";
 import { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
+import MemberFeedConnection from "./app/components/MemberFeedConnection.tsx";
 import { CoreRouter } from "./app/CoreRouter.ts";
 import { CoreWebBoot } from "./app/CoreWebBoot.ts";
 import { HostRouter } from "./app/HostRouter.ts";
@@ -29,6 +32,7 @@ import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
 import { ShellExtensionRegistry } from "./app/registries/ShellExtensionRegistry.ts";
 import { SpotlightSourceRegistry } from "./app/registries/SpotlightSourceRegistry.ts";
 import { I18n } from "./app/services/I18n.ts";
+import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
 import { HostShell } from "./app/shell/HostShell.ts";
@@ -52,7 +56,8 @@ export const LoreCoreWeb = $module({
   // `AlephaReactAuth` explicitly: the sign-in, register and verification
   // pages need `ReactAuth`, and nothing on the page tree injects it any more
   // (the old `AppRouter` held an unused field that registered it, #E75).
-  imports: [AlephaReactUi, AlephaCrypto, AlephaReactAuth],
+  // The socket client too: the shell holds the member's live feed (#Q4759).
+  imports: [AlephaReactUi, AlephaCrypto, AlephaReactAuth, AlephaWebSocket],
   atoms: [currentProjectAtom, currentProjectMemberAtom, userProjectsAtom],
   register(alepha) {
     // Injected here rather than listed in `services`: a listed service is
@@ -69,6 +74,14 @@ export const LoreCoreWeb = $module({
     // Read by `Layout` and `HeaderActions` on every page, so it exists before
     // the container locks whether or not the app registers anything on it.
     alepha.inject(ShellExtensionRegistry);
+    // A member's live feed (#Q4759): one socket per signed-in tab, at the
+    // layout's root whatever the page, which every package listens to.
+    alepha.with(MemberFeedChannels);
+    alepha.with(MemberFeedHub);
+    alepha.inject(ShellExtensionRegistry).registerOverlay({
+      key: "member-feed",
+      component: MemberFeedConnection,
+    });
     // Filled by every module's shell at boot, read by the app's assistant.
     alepha.inject(AssistantSuggestionRegistry);
     // Read by the quest rail on every quest page (#E154), whether or not a
@@ -157,6 +170,8 @@ export { default as ProjectPageSkeleton } from "./app/components/project/Project
 export { default as ProjectAiContextPublisher } from "./app/components/project/ProjectAiContextPublisher.tsx";
 export { useProjectAiContext } from "./app/components/project/useProjectAiContext.ts";
 export { DOCK_UNREAD_KEY } from "./app/components/project/useDockUnread.ts";
+export { useMemberFeed } from "./app/components/shared/useMemberFeed.ts";
+export { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
 export { default as ProjectViewNavPublisher } from "./app/components/project/ProjectViewNavPublisher.tsx";
 export {
   CORE_NAV,

@@ -41,7 +41,7 @@ const Layout = () => {
           </div>
         </div>
         {/* What the app adds at the root (`ShellExtensionRegistry`), mounted
-            once so it outlives every page. Core names none of them. */}
+            once so it outlives every page. Core adds one, the member feed. */}
         {overlays.map((entry) => (
           <entry.component key={entry.key} />
         ))}

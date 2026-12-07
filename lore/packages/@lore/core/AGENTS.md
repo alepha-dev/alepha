@@ -730,3 +730,7 @@ changes.
 
 #Q3902 dropped the five tables the automation engine wrote. The stored
 activity channel value `"automation"` stays: past audit rows carry it.
+
+## The member feed
+
+One socket per signed-in tab (#Q4759), `/ws/feed?roomId=<own user id>`, served by `MemberFeedSocketController` and held by `MemberFeedConnection`, an overlay core mounts at the layout's root on every page. Any package pushes to it: `MemberFeed.emit(userIds, { kind, data })` on the server, naming the members allowed to see the frame (each is a Durable Object request on Workers, so only on a change); `useMemberFeed(kind, onFrame, onResync)` on the page. A frame a tab sends goes to the handler a package registered for its kind on `MemberFeedHandlers`. A frame is a hint: on every reconnection after the first, every listener's `onResync` reads again. A handler that wants fresh data calls the hub's `refresh(key)`, never `invalidate` itself: in a hidden tab the key is only marked, and invalidated once the tab is visible.

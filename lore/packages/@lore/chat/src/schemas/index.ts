@@ -6,7 +6,7 @@
  *
  * @module
  */
-export { ChatChannels } from "./ChatChannels.ts";
+export { ChatFeedKind } from "./ChatFeedKind.ts";
 export { chatCapabilityOptionsSchema } from "../api/schemas/chatCapabilityOptionsSchema.ts";
 export {
   type ChatClientFrame,

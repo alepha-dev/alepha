@@ -4,6 +4,7 @@ import {
   currentProjectAtom,
   DOCK_UNREAD_KEY,
   displayName,
+  MemberFeedHub,
   type I18n,
   mentionHandle,
   useProjectUsers,
@@ -81,6 +82,7 @@ const ChatPage = () => {
   const agentsApi = useClient<ChatAgentController>();
   const queries = useQueryClient();
   const hub = useInject(ChatFeedHub);
+  const feed = useInject(MemberFeedHub);
   const unreadBadge = useInject(ChatUnread);
   const dateTime = useInject(DateTimeProvider);
 
@@ -147,11 +149,12 @@ const ChatPage = () => {
   const refresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const refreshLists = useCallback(() => {
     clearTimeout(refresh.current);
+    // Through the member feed, which waits for a hidden tab (#Q4759).
     refresh.current = setTimeout(() => {
-      queries.invalidate(roomsKey);
-      queries.invalidate(unreadKey);
+      feed.refresh(roomsKey);
+      feed.refresh(unreadKey);
     }, 500);
-  }, [queries, projectId]);
+  }, [feed, projectId]);
   useEffect(() => () => clearTimeout(refresh.current), []);
 
   // Who is typing in the open room, each until a few seconds pass or
@@ -192,7 +195,7 @@ const ChatPage = () => {
     }
     refreshLists();
     if (frame.type === "room.changed") {
-      queries.invalidate(["chat-room-members", frame.roomId]);
+      feed.refresh(["chat-room-members", frame.roomId]);
     }
   };
   const onResync = useRef<() => void>(() => {});

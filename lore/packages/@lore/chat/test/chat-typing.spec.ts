@@ -1,3 +1,4 @@
+import { MemberFeedHandlers } from "@lore/core/api";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { ChatRoomController, ChatTyping } from "../src/api/index.ts";
@@ -54,6 +55,26 @@ describe("chat typing", () => {
     expect(sent[0]!.roomIds.sort()).toEqual(
       [kit.owner.id, kit.viewer.id].sort(),
     );
+  });
+
+  it("arrives through core's member feed as a frame of kind chat, and a malformed one relays nothing (#Q4759)", async ({
+    expect,
+  }) => {
+    const room = await general();
+    const before = frames.length;
+    const handlers = kit.alepha.inject(MemberFeedHandlers);
+
+    await handlers.handle(kit.member.id, "chat", {
+      type: "typing",
+      projectId: kit.projectId,
+      roomId: room.id,
+    });
+    await handlers.handle(kit.member.id, "chat", { type: "typing" });
+    await handlers.handle(kit.member.id, "nobody", { type: "typing" });
+
+    const sent = frames.slice(before);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.message).toMatchObject({ type: "typing", roomId: room.id });
   });
 
   it("relays nothing from a reader who may not write, nor from a stranger", async ({
