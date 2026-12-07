@@ -194,6 +194,7 @@ const AdminGitHub = () => {
             >
               <Control
                 input={form.input.public}
+                switch
                 disabled={busy}
                 label=""
                 inputProps={{

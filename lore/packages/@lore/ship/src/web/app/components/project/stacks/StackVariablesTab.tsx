@@ -212,6 +212,7 @@ const StackVariablesTab = (props: StackVariablesTabProps) => {
               <div data-testid="stack-variable-generate">
                 <Control
                   input={form.input.generate}
+                  switch
                   label={tr("stacks.variables.generate")}
                 />
               </div>

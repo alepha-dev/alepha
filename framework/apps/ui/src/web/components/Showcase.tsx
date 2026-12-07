@@ -1,6 +1,6 @@
 import { Button, Segmented, cn } from "@alepha/ui";
 import { AutoForm } from "@alepha/ui/form";
-import type { Infer, ZObject } from "alepha";
+import { type Infer, type ZObject, z } from "alepha";
 import { useAlepha } from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useRouterState } from "alepha/react/router";
@@ -308,7 +308,12 @@ export const Showcase = <T extends ZObject>(props: ShowcaseProps<T>) => {
         {props.schema && open ? (
           <div className="showcase-props border-border/60 bg-background w-80 shrink-0 overflow-auto border-l">
             <div className="p-3">
-              <AutoForm form={form} autoSave={{ delay: 150 }} layout="row" />
+              <AutoForm
+                form={form}
+                autoSave={{ delay: 150 }}
+                layout="row"
+                fields={switchKnobs(props.schema)}
+              />
             </div>
           </div>
         ) : null}
@@ -316,3 +321,15 @@ export const Showcase = <T extends ZObject>(props: ShowcaseProps<T>) => {
     </div>
   );
 };
+
+/**
+ * Every boolean knob is a toggle: it is on or off, and applies the moment it
+ * flips. `Control` draws a boolean as a Yes / No select by default, so the
+ * panel asks for the switch.
+ */
+const switchKnobs = (schema: ZObject) =>
+  Object.fromEntries(
+    Object.entries(z.schema.shape(schema))
+      .filter(([, field]) => z.schema.isBoolean(z.schema.unwrap(field)))
+      .map(([name]) => [name, { switch: true }]),
+  );

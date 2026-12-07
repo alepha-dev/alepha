@@ -558,9 +558,11 @@ test.describe("blocks", () => {
 
     await page.goto("/blocks/control/number");
     await expect(page.getByLabel("Age")).toBeVisible();
+    // A boolean is a Yes / No select by default, a switch when asked.
     await expect(
-      page.getByRole("switch", { name: "Newsletter" }),
+      page.getByRole("combobox", { name: "Newsletter" }),
     ).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Alerts" })).toBeVisible();
 
     await page.goto("/blocks/control/date");
     await expect(page.getByLabel("Birthday")).toBeVisible();

@@ -153,6 +153,15 @@ export const useDataTableFilterModel = (form: FormModel<ZObject>) => {
     ) {
       return "list";
     }
+    // `Control` draws a boolean as a Yes / No select unless it asks for a
+    // switch, so a boolean filter is a list, with its select's popup.
+    if (
+      schema &&
+      z.schema.isBoolean(schema) &&
+      !(field.control as { switch?: boolean } | undefined)?.switch
+    ) {
+      return "list";
+    }
     return "text";
   };
 

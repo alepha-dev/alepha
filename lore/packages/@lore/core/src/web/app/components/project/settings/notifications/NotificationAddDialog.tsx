@@ -197,11 +197,13 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
             <div className="flex flex-wrap gap-4">
               <Control
                 input={form.input.inapp}
+                switch
                 label={tr("notifications.channel.inapp")}
                 disabled={busy}
               />
               <Control
                 input={form.input.email}
+                switch
                 label={tr("notifications.channel.email")}
                 disabled={busy}
               />

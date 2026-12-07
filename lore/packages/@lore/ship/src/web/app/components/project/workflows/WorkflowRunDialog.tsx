@@ -133,6 +133,7 @@ const WorkflowRunDialog = (props: WorkflowRunDialogProps) => {
                   input={fields[input.name]}
                   label={input.name}
                   description={input.description}
+                  switch={input.type === "boolean"}
                 />
               )}
             </div>

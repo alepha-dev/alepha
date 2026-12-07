@@ -77,7 +77,13 @@ export interface ControlProps {
    */
   emailDomains?: readonly string[] | false;
   /**
-   * Force a `<Switch>` (boolean toggle).
+   * Draw a boolean field as a `<Switch>` (an on/off toggle) instead of the
+   * default Yes / No select.
+   *
+   * A boolean is a select by default because a select can be left empty: an
+   * `.optional()` boolean holds `undefined` until somebody answers, and its
+   * clear button puts it back there. A switch always holds `true` or
+   * `false`, so keep it for a setting that is on or off and nothing else.
    */
   switch?: boolean;
   /**
@@ -573,11 +579,69 @@ export const Control = (props: ControlProps) => {
     );
   }
 
+  // ── Boolean → switch, when asked ─────────────────────────────────
+  //
+  // Opt-in: a boolean is a Yes / No select by default (the branch below), so
+  // an optional one can stay `undefined`. Above the select branch so that a
+  // `switch` wins over the boolean default, below the date range so it never
+  // sees an array.
+  if (
+    meta.type === "boolean" &&
+    merged.switch &&
+    !merged.select &&
+    !merged.segmented &&
+    !merged.combobox &&
+    !merged.checkboxes &&
+    items == null
+  ) {
+    return wrapWithSlots(
+      merged,
+      <FormField
+        onBlur={() => props.input.form?.blur(props.input.path)}
+        id={meta.id}
+        label={merged.label ?? meta.label}
+        description={merged.description ?? meta.description}
+        error={meta.error}
+        // A switch always holds a value, on or off: a required marker on it
+        // asks for something the reader cannot fail to give. `aria-required`
+        // is left off for the same reason.
+        required={false}
+      >
+        <div className="flex h-9 items-center">
+          <Switch
+            {...merged.inputProps}
+            id={meta.id}
+            // Same omission as the numeric control had: without a name the
+            // toggle is invisible to `[name="…"]` lookups, including
+            // `AutoForm`'s scroll-to-first-error.
+            name={props.input.props.name}
+            disabled={merged.disabled}
+            checked={Boolean(value)}
+            onCheckedChange={(v) => setValue(v)}
+          />
+        </div>
+      </FormField>,
+    );
+  }
+
+  // ── Boolean → Yes / No select (the default) ──────────────────────
+  //
+  // `ControlSelect` gives a boolean with no `items` its two rows and coerces
+  // the pick back to `true` / `false`. An `.optional()` boolean is clearable
+  // unless the caller says otherwise: it starts empty, and its clear button
+  // puts it back to `undefined`. A `.default(x)` boolean is not required (no
+  // marker) but gets no clear button: it starts on its default, and emptied
+  // it would submit that default again, so "None" would be a lie.
+  const isBoolean = meta.type === "boolean";
+  const booleanClearable =
+    isBoolean && !meta.required && !declaresDefault(props.input);
+
   if (
     merged.select ||
     merged.combobox ||
     merged.segmented ||
     merged.checkboxes ||
+    isBoolean ||
     meta.isEnum ||
     (meta.isArray && !meta.isArrayOfObjects) ||
     items != null
@@ -607,7 +671,7 @@ export const Control = (props: ControlProps) => {
         createNewEntry={
           merged.createNewEntry as boolean | ((q: string) => never) | undefined
         }
-        clearable={merged.clearable}
+        clearable={merged.clearable ?? (booleanClearable ? true : undefined)}
         clearLabel={merged.clearLabel}
         countLabel={merged.countLabel}
         loaderThreshold={merged.loaderThreshold}
@@ -631,38 +695,6 @@ export const Control = (props: ControlProps) => {
         trigger={props.trigger}
         onPopupOpenChange={props.onPopupOpenChange}
       />,
-    );
-  }
-
-  // ── Boolean → switch ─────────────────────────────────────────────
-  if (meta.type === "boolean" && merged.switch !== false) {
-    return wrapWithSlots(
-      merged,
-      <FormField
-        onBlur={() => props.input.form?.blur(props.input.path)}
-        id={meta.id}
-        label={merged.label ?? meta.label}
-        description={merged.description ?? meta.description}
-        error={meta.error}
-        // A switch always holds a value, on or off: a required marker on it
-        // asks for something the reader cannot fail to give. `aria-required`
-        // is left off for the same reason.
-        required={false}
-      >
-        <div className="flex h-9 items-center">
-          <Switch
-            {...merged.inputProps}
-            id={meta.id}
-            // Same omission as the numeric control had: without a name the
-            // toggle is invisible to `[name="…"]` lookups, including
-            // `AutoForm`'s scroll-to-first-error.
-            name={props.input.props.name}
-            disabled={merged.disabled}
-            checked={Boolean(value)}
-            onCheckedChange={(v) => setValue(v)}
-          />
-        </div>
-      </FormField>,
     );
   }
 
@@ -1036,6 +1068,33 @@ export const Control = (props: ControlProps) => {
       </div>
     </FormField>,
   );
+};
+
+/**
+ * Whether the field's schema, as its form declares it, carries a `.default()`.
+ *
+ * Not readable off `input.schema`: the form peels the optional / nullable /
+ * default wrappers before it hands the field out. So the declared field is
+ * found again by walking the form's own schema along the input's path
+ * (`/a/b`, `/rows/0/c`).
+ */
+const declaresDefault = (input: BaseInputField): boolean => {
+  const root = (input.form as { options?: { schema?: unknown } } | undefined)
+    ?.options?.schema;
+  if (!root) return false;
+  let current: unknown = root;
+  for (const segment of input.path.split("/").filter(Boolean)) {
+    const base = z.schema.unwrap(current);
+    if (z.schema.isObject(base)) {
+      current = z.schema.shape(base)[segment];
+    } else if (z.schema.isArray(base)) {
+      current = z.schema.element(base);
+    } else {
+      return false;
+    }
+    if (!current) return false;
+  }
+  return z.schema.defaultValue(current) !== undefined;
 };
 
 /**

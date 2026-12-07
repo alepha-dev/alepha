@@ -45,7 +45,7 @@ describe("AutoForm autoSave", () => {
       <AutoForm
         form={form}
         autoSave={{ delay: 10 }}
-        fields={{ due: { label: "Due" }, on: { label: "On" } }}
+        fields={{ due: { label: "Due" }, on: { label: "On", switch: true } }}
       />
     );
   };
