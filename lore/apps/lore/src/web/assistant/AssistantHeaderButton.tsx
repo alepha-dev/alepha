@@ -28,9 +28,10 @@ const ACTIVITY_LABEL = {
 /**
  * The header's assistant toggle (#Q3211), registered on core's
  * `ShellExtensionRegistry`: shown once `aiAssistantStatus` says the
- * assistant answers, hidden while loading and on error. It is OFF, with a
- * tooltip saying why, on a page with no project (a turn runs inside one
- * only) and for a reader who may not chat, a guest (#Q4783).
+ * assistant answers, hidden while loading and on error, and absent from a
+ * page with no project, since a turn runs inside one only (#Q4793). Inside a
+ * project it is OFF, with a tooltip saying why, for a reader who may not
+ * chat, a guest (#Q4783).
  *
  * Closing the chat never stops Lore (#Q4563), so while it is closed the
  * button says what she is doing, as the jobs robot beside it does: a ring
@@ -47,17 +48,15 @@ const AssistantHeaderButton = () => {
   const [project] = useStore(currentProjectAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
 
-  if (!enabled) {
+  // Home, the account pages and every other off-project header draw no
+  // button at all (#Q4793): there is nothing to talk about there.
+  if (!enabled || project?.id === undefined) {
     return null;
   }
 
-  // Off, and why (#Q4783): the role first, since opening a project would not
-  // change it.
-  const off = !allowed
-    ? tr("assistant.offRole")
-    : project?.id === undefined
-      ? tr("assistant.offNoProject")
-      : undefined;
+  // Off, and why (#Q4783): a role that may not chat would not change by
+  // opening another project.
+  const off = allowed ? undefined : tr("assistant.offRole");
   if (off) {
     return (
       <Tooltip>
@@ -69,7 +68,7 @@ const AssistantHeaderButton = () => {
               aria-label={`${tr("assistant.open")} · ${off}`}
               aria-disabled="true"
               data-testid={AssistantHeaderButton.TEST_ID}
-              data-off={allowed ? "no-project" : "role"}
+              data-off="role"
               // `aria-disabled` rather than `disabled`, so the tooltip still
               // opens on hover and focus and says why; the Button's own
               // `aria-disabled:pointer-events-none` would swallow the hover.

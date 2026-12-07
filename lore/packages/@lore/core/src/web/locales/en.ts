@@ -5609,8 +5609,6 @@ export default {
   "assistant.activity.running": "Lore is answering",
   "assistant.activity.waiting": "Lore waits for your approval",
   "assistant.activity.unread": "Lore answered",
-  "assistant.offNoProject":
-    "Lore works inside a project: open one to talk to her.",
   "assistant.offRole":
     "Lore answers members with the user role: ask an administrator to promote your account.",
   "assistant.open": "Talk to Lore",

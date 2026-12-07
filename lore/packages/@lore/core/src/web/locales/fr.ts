@@ -5661,8 +5661,6 @@ export default {
   "assistant.activity.running": "Lore répond",
   "assistant.activity.waiting": "Lore attend votre accord",
   "assistant.activity.unread": "Lore a répondu",
-  "assistant.offNoProject":
-    "Lore travaille dans un projet : ouvrez-en un pour lui parler.",
   "assistant.offRole":
     "Lore répond aux membres qui ont le rôle utilisateur : demandez à un administrateur de promouvoir votre compte.",
   "assistant.open": "Parler à Lore",
