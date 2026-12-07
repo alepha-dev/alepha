@@ -786,6 +786,16 @@ describe("a deployment", () => {
 
   describe("the log", () => {
     /**
+     * Fires the run's write timer and lets the write land (#Q4766).
+     */
+    const flush = async () => {
+      await alepha
+        .inject(DateTimeProvider)
+        .travel(DeployRegistry.FLUSH_MS, "ms");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+
+    /**
      * ⚠️ A deploy that loops, or an adapter that logs per asset, writes a row
      * that grows without limit into a database with a 10 GB ceiling and no
      * sweep job for this table.
@@ -806,6 +816,7 @@ describe("a deployment", () => {
       for (let i = 0; i < DeployRegistry.MAX_LOG_LINES + 25; i++) {
         await registry.line(row.id, `line ${i}`);
       }
+      await flush();
 
       const stored = await rows.findById(row.id);
       expect(stored?.log.length).toBe(DeployRegistry.MAX_LOG_LINES);
@@ -846,6 +857,7 @@ describe("a deployment", () => {
       await registry.line(row.id, "provision d1 (my-app-staging)");
       await dateTime.travel(31_700, "ms");
       await registry.line(row.id, "deploy worker (my-app-staging)");
+      await flush();
 
       const stored = await rows.findById(row.id);
       expect(stored?.log.map((it) => it.text)).toEqual([
@@ -856,11 +868,12 @@ describe("a deployment", () => {
     });
 
     /**
-     * One D1 write per line (#Q3384): the run's log is kept in memory after
-     * `started`, so a line no longer reads the row first. Each line is still
-     * written as it happens, so a run killed mid-deploy shows how far it got.
+     * The run's log is kept in memory after `started`, so a line no longer
+     * reads the row first (#Q3384), and the lines of two seconds go out in
+     * one write (#Q4766): a run killed mid-deploy still shows how far it got,
+     * less two seconds at most.
      */
-    it("writes each line at once, without reading the row again", async ({
+    it("writes the log at most every two seconds, without reading the row again", async ({
       expect,
     }) => {
       const { project, instance } = await world();
@@ -875,17 +888,30 @@ describe("a deployment", () => {
       });
       const registry = alepha.inject(DeployRegistry);
       await registry.started(row.id);
+      let writes = 0;
+      const off = alepha.events.on(
+        "repository:update:before",
+        ({ tableName }) => {
+          if (tableName === "deployments") writes += 1;
+        },
+      );
       await registry.line(row.id, "Fetching");
+      await registry.line(row.id, "Unpacked");
+      expect(writes).toBe(0);
+      await flush();
+      off();
 
-      // Written already: a run killed here still shows its last phase.
+      // One write for both: a run killed here still shows its last phase.
+      expect(writes).toBe(1);
       expect((await rows.findById(row.id))?.log.at(-1)?.text).toMatch(
-        /Fetching$/,
+        /Unpacked$/,
       );
 
       // A write behind the run's back is not read again: the next line is
       // appended to what the run itself holds.
       await rows.updateById(row.id, { log: [] });
       await registry.line(row.id, "Unpacking");
+      await flush();
 
       expect(
         (await rows.findById(row.id))?.log.map((it) =>
@@ -894,8 +920,50 @@ describe("a deployment", () => {
       ).toEqual([
         expect.stringMatching(/^Started after/),
         "Fetching",
+        "Unpacked",
         "Unpacking",
       ]);
+    });
+
+    it("writes the log with the terminal status, in one write, before any timer fired (#Q4766)", async ({
+      expect,
+    }) => {
+      const { project, instance } = await world();
+      const rows = alepha.inject(TestRows).deployments;
+      const row = await rows.create({
+        projectId: project.id,
+        instanceId: instance.id,
+        app: "my-app",
+        tag: "latest",
+        sha256: "a".repeat(64),
+        status: "queued",
+      });
+      const registry = alepha.inject(DeployRegistry);
+      await registry.started(row.id);
+      await registry.line(row.id, "deploy worker");
+      let writes = 0;
+      const off = alepha.events.on(
+        "repository:update:before",
+        ({ tableName }) => {
+          if (tableName === "deployments") writes += 1;
+        },
+      );
+      await registry.failed(row.id, "boom");
+      off();
+
+      const stored = await rows.findById(row.id);
+      expect(stored?.status).toBe("failed");
+      expect(stored?.log.map((it) => it.text.replace(/^\+\S+ /, ""))).toEqual([
+        expect.stringMatching(/^Started after/),
+        "deploy worker",
+        "Failed: boom",
+      ]);
+      expect(writes).toBeLessThanOrEqual(1);
+
+      // Nothing is left armed: a timer firing later writes nothing over it.
+      await rows.updateById(row.id, { log: [] });
+      await flush();
+      expect((await rows.findById(row.id))?.log).toEqual([]);
     });
 
     it("forgets the run at its terminal state", async ({ expect }) => {
@@ -916,6 +984,7 @@ describe("a deployment", () => {
 
       // Read afresh after the run ended, so nothing stale is written back.
       await registry.line(row.id, "after");
+      await flush();
 
       expect((await rows.findById(row.id))?.log.map((it) => it.text)).toEqual([
         expect.stringMatching(/after$/),

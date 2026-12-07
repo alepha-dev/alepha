@@ -1,5 +1,5 @@
 import { $inject } from "alepha";
-import { DateTimeProvider } from "alepha/datetime";
+import { DateTimeProvider, type Timeout } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
@@ -12,6 +12,17 @@ import { DeployEventSources } from "./DeployEventSources.ts";
 export interface DeployLogLine {
   at: string;
   text: string;
+}
+
+/**
+ * A run's log while this process writes it: the lines, when the run
+ * started, the timer of the next write, and the write in flight.
+ */
+interface OpenDeployLog {
+  log: DeployLogLine[];
+  startedAt?: string;
+  timer?: Timeout;
+  writing: Promise<void>;
 }
 
 /**
@@ -55,11 +66,39 @@ export class DeployRegistry {
    */
   public static readonly MAX_LOG_LINES = 200;
 
+  /**
+   * How long a line may wait in memory before the log is written (#Q4766).
+   * A run killed mid-deploy loses at most this much of its log.
+   */
+  public static readonly FLUSH_MS = 2_000;
+
   protected forget(deploymentId: string | undefined): void {
     if (deploymentId) {
+      const open = this.open.get(deploymentId);
+      if (open?.timer) {
+        this.dateTime.clearTimeout(open.timer);
+        open.timer = undefined;
+      }
       this.open.delete(deploymentId);
       this.startedHere.delete(deploymentId);
     }
+  }
+
+  /**
+   * The run's log as it stands, once any write in flight has landed, and the
+   * run forgotten: what a terminal patch writes together with its status, in
+   * the same statement (#Q4766). `undefined` when this process holds no log
+   * for the run, so the patch leaves the column alone.
+   */
+  protected async settle(
+    deploymentId: string | undefined,
+  ): Promise<DeployLogLine[] | undefined> {
+    if (!deploymentId) return undefined;
+    const open = this.open.get(deploymentId);
+    this.forget(deploymentId);
+    if (!open) return undefined;
+    await open.writing;
+    return open.log;
   }
 
   /**
@@ -129,8 +168,9 @@ export class DeployRegistry {
     if (outcome.url) {
       await this.line(deploymentId, `Deployed to ${outcome.url}`);
     }
-    this.forget(deploymentId);
+    const log = await this.settle(deploymentId);
     return this.patch(deploymentId, {
+      ...(log ? { log } : {}),
       status: "succeeded",
       url: outcome.url,
       versionId: outcome.versionId,
@@ -147,8 +187,9 @@ export class DeployRegistry {
     if (reason) {
       await this.line(deploymentId, `Failed: ${reason}`);
     }
-    this.forget(deploymentId);
+    const log = await this.settle(deploymentId);
     return this.patch(deploymentId, {
+      ...(log ? { log } : {}),
       status: "failed",
       error: reason?.slice(0, 2_000),
       finishedAt: new Date(this.dateTime.nowMillis()).toISOString(),
@@ -157,27 +198,33 @@ export class DeployRegistry {
 
   public async cancelled(deploymentId?: string): Promise<void> {
     await this.line(deploymentId, "Cancelled");
-    this.forget(deploymentId);
+    const log = await this.settle(deploymentId);
     await this.patch(deploymentId, {
+      ...(log ? { log } : {}),
       status: "cancelled",
       finishedAt: new Date(this.dateTime.nowMillis()).toISOString(),
     });
   }
 
   /**
-   * One line, appended: one D1 write (#Q3384).
+   * One line, appended in memory, and the log written at most every
+   * {@link FLUSH_MS} (#Q4766), and always with the run's terminal status.
    *
    * ⚠️ **The log is kept in memory for the run, and written whole.** It used
-   * to read the row before every line, so a deploy of a dozen lines paid ~24
-   * round trips on its critical path. The first line of a run reads the row
-   * once (or {@link started} seeds it); every later line appends in memory and
-   * writes the bounded log back. Every line is still written as it happens,
-   * so a run killed mid-deploy shows how far it got.
+   * to read the row before every line (#Q3384), then to write the whole
+   * column on every line: an alepha.dev deploy wrote it a dozen times in a
+   * few seconds, and one of those writes hit `D1 query timed out`. The first
+   * line of a run reads the row once (or {@link started} seeds it); every
+   * line appends in memory, and one timer per run writes the bounded log
+   * back. A run killed mid-deploy shows how far it got, less the last two
+   * seconds at most.
    *
    * ⚠️ It needs no lock: a deploy is one job execution writing its own row,
-   * and two runs against one instance are two rows. A line some other
-   * process appended meanwhile would be overwritten, which is a gap in a log,
-   * the failure this method is already allowed to have.
+   * and two runs against one instance are two rows. The writes of one run
+   * are chained, so an older log never lands over a newer one, and a line
+   * is appended synchronously, so two lines written at once both stay. A
+   * line some other process appended meanwhile would be overwritten, which
+   * is a gap in a log, the failure this method is already allowed to have.
    */
   public async line(
     deploymentId: string | undefined,
@@ -202,7 +249,7 @@ export class DeployRegistry {
         open = this.remember(deploymentId, row.log ?? [], row.startedAt);
       }
       open.log = this.appended(open.log, this.timed(open.startedAt, text));
-      await this.rows.updateById(deploymentId, { log: open.log });
+      this.schedule(deploymentId, open);
     } catch (error) {
       this.log.warn("Could not record a deploy log line", { error });
     }
@@ -213,10 +260,7 @@ export class DeployRegistry {
    * at the run's terminal state; bounded, so a run that never reaches one
    * (its isolate killed) cannot make it grow.
    */
-  protected readonly open = new Map<
-    string,
-    { log: DeployLogLine[]; startedAt?: string }
-  >();
+  protected readonly open = new Map<string, OpenDeployLog>();
 
   protected static readonly MAX_OPEN_LOGS = 64;
 
@@ -224,14 +268,68 @@ export class DeployRegistry {
     deploymentId: string,
     log: DeployLogLine[],
     startedAt?: string,
-  ): { log: DeployLogLine[]; startedAt?: string } {
+  ): OpenDeployLog {
     if (this.open.size >= DeployRegistry.MAX_OPEN_LOGS) {
       const oldest = this.open.keys().next().value;
-      if (oldest !== undefined) this.open.delete(oldest);
+      if (oldest !== undefined) {
+        // Written before it is dropped, so no line it holds is lost.
+        const evicted = this.open.get(oldest);
+        if (evicted?.timer) void this.write(oldest, evicted);
+        this.open.delete(oldest);
+      }
     }
-    const entry = { log, startedAt };
+    const entry: OpenDeployLog = {
+      log,
+      startedAt,
+      writing: Promise.resolve(),
+    };
     this.open.set(deploymentId, entry);
     return entry;
+  }
+
+  /**
+   * Writes the run's pending lines now, rather than at its timer: for a
+   * caller whose invocation ends before the timer would fire (a job that
+   * reschedules itself), where a timer left armed never runs. Never throws.
+   */
+  public async flush(deploymentId: string | undefined): Promise<void> {
+    if (!deploymentId) return;
+    const open = this.open.get(deploymentId);
+    if (open?.timer) await this.write(deploymentId, open);
+  }
+
+  /**
+   * Arms the run's one timer, unless it is armed: the lines that arrive
+   * before it fires go out in its one write.
+   */
+  protected schedule(deploymentId: string, open: OpenDeployLog): void {
+    if (open.timer) return;
+    open.timer = this.dateTime.createTimeout(() => {
+      open.timer = undefined;
+      void this.write(deploymentId, open);
+    }, DeployRegistry.FLUSH_MS);
+  }
+
+  /**
+   * Writes the log as it stands, after any write of this run still in
+   * flight. Never throws: a lost write is a gap in a log.
+   */
+  protected write(deploymentId: string, open: OpenDeployLog): Promise<void> {
+    if (open.timer) {
+      this.dateTime.clearTimeout(open.timer);
+      open.timer = undefined;
+    }
+    const log = open.log;
+    const previous = open.writing;
+    open.writing = (async () => {
+      await previous;
+      try {
+        await this.rows.updateById(deploymentId, { log });
+      } catch (error) {
+        this.log.warn("Could not record a deploy log line", { error });
+      }
+    })();
+    return open.writing;
   }
 
   /**
