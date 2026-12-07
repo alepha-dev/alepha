@@ -13,6 +13,7 @@ import { ProjectShellRegistry } from "../../registries/ProjectShellRegistry.ts";
 import type { I18n } from "../../services/I18n.ts";
 import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
+import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
 import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
@@ -269,6 +270,7 @@ const ProjectView = () => {
                     <>
                       <ProjectActionsCreateButton />
                       <HeaderSearchButton />
+                      <HeaderRepositoryButton />
                       <ProjectInboxButton />
                     </>
                   }

@@ -217,6 +217,7 @@ export default {
   "header.actions.colorMode.dark": "Dark",
   "header.actions.colorMode.light": "Light",
   "header.actions.search": "Search",
+  "header.actions.repository": "Repository",
 
   "spotlight.title": "Search",
   "spotlight.description": "Find quests and folios in this project.",
