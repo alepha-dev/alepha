@@ -449,6 +449,13 @@ describe("prompts", () => {
         "Only a CI still red after those rounds leaves the pull request open",
       );
       expect(text).toContain("`needs-answer`");
+      // A red the base shares is the base's: its fix is a ready quest that
+      // ends by landing the held pull request (#Q4790).
+      expect(text).toContain("check whether the red is yours");
+      expect(text).toContain(
+        "file that fix as a quest that is ready to be taken",
+      );
+      expect(text).toContain("so whoever fixes");
       expect(text).not.toContain("lets an agent do so");
     }
     // A run that works quests writes the stuck pull request on them; one
