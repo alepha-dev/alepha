@@ -128,7 +128,7 @@ export const NAV: NavGroup[] = [
           {
             href: "/blocks/control/number",
             label: "Number",
-            description: "Integers, decimals, bounds and the switch.",
+            description: "Integers, decimals, bounds, Yes / No and the switch.",
           },
           {
             href: "/blocks/control/date",

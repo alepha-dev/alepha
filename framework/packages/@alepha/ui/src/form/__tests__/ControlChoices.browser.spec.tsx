@@ -40,7 +40,7 @@ describe("Control choices", () => {
         initialValues: { mine: false },
         handler: () => {},
       });
-      return <Control input={form.input.mine} label="Mine" />;
+      return <Control input={form.input.mine} label="Mine" switch />;
     };
     const ui = await mount(<Probe />);
 

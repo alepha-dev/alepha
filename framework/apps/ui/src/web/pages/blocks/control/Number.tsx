@@ -7,7 +7,8 @@ import { Showcase } from "@/web/components/Showcase.tsx";
 
 /**
  * Numbers, and the two neighbours that are numeric to a person but not to the
- * schema: a boolean switch and a slider over a bounded range.
+ * schema: a boolean (a Yes / No select, or a switch when asked) and a slider
+ * over a bounded range.
  *
  * `z.number()` and `z.integer()` are different inputs, not the same one validated
  * differently: the integer field refuses a decimal at the keyboard.
@@ -50,7 +51,13 @@ const schema = z.object({
   newsletter: z
     .boolean()
     .meta({ title: "Newsletter" })
-    .describe("A boolean is a switch, not a checkbox."),
+    .describe("A boolean is a Yes / No select: optional, it can stay empty.")
+    .optional(),
+  alerts: z
+    .boolean()
+    .default(true)
+    .meta({ title: "Alerts", $control: { switch: true } })
+    .describe("With switch, an on/off toggle that always holds a value."),
   // Same trap as `tags` on the Text page: without `createNewEntry` this is a
   // multi-select over an empty list, opening on "No results.".
   seats: z
@@ -66,7 +73,7 @@ const NumberPage = () => {
     <Showcase
       id="blocks/control/Number"
       title="Number"
-      description="Integers, decimals, bounds and the switch."
+      description="Integers, decimals, bounds, Yes / No and the switch."
       schema={KNOBS}
       initialValues={{ disabled: false, readOnly: false, descriptions: true }}
     >
@@ -91,6 +98,7 @@ const NumberPage = () => {
 
             <Group title="Numeric in spirit">
               <Control input={form.input.newsletter} {...shared} />
+              <Control input={form.input.alerts} {...shared} />
               <Control input={form.input.seats} {...shared} />
             </Group>
           </div>

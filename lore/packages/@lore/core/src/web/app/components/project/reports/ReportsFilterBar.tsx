@@ -144,6 +144,7 @@ const ReportsFilterBar = (props: ReportsFilterBarProps) => {
       <div className="flex items-center gap-1.5 text-xs">
         <Control
           input={inputs.compare!}
+          switch
           label=""
           inputProps={{ "aria-label": tr("reports.filter.compare") }}
           disabled={off("compare")}

@@ -179,18 +179,22 @@ const AppSigilFeatures = (props: AppSigilFeaturesProps) => {
           analytics: {
             label: tr("app.sigil.analytics"),
             description: tr("app.sigil.analytics.desc"),
+            switch: true,
           },
           blights: {
             label: tr("app.sigil.errors"),
             description: tr("app.sigil.errors.desc"),
+            switch: true,
           },
           vitals: {
             label: tr("app.sigil.vitals"),
             description: tr("app.sigil.vitals.desc"),
+            switch: true,
           },
           feedback: {
             label: tr("app.sigil.feedback"),
             description: tr("app.sigil.feedback.desc"),
+            switch: true,
           },
           feedbackButton: {
             label: tr("app.sigil.feedbackButton"),

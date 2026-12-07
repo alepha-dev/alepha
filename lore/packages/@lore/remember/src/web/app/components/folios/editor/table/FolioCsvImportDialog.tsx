@@ -267,6 +267,7 @@ const FolioCsvImportDialog = (
           </div>
           <Control
             input={form.input.header}
+            switch
             label={tr("folios.table.import.header")}
           />
 

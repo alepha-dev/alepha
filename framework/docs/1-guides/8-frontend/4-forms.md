@@ -294,7 +294,9 @@ All four are exported from `alepha/react/form`.
 
 ## With `@alepha/ui`
 
-Raw `<input {...props}>` is the bare layer. In an application using `@alepha/ui`, render each field with `Control` from `@alepha/ui/form`, which picks the widget from the schema (select, date, date range, number, switch, upload, ...) and shows the label, description and field error. Flags force a variant (`<Control input={form.input.status} select />`). `AutoForm` renders a whole form from the schema.
+Raw `<input {...props}>` is the bare layer. In an application using `@alepha/ui`, render each field with `Control` from `@alepha/ui/form`, which picks the widget from the schema (select, date, date range, number, upload, ...) and shows the label, description and field error. Flags force a variant (`<Control input={form.input.status} select />`). `AutoForm` renders a whole form from the schema.
+
+A boolean field is a Yes / No select: an `.optional()` one starts empty and its clear button puts it back to `undefined`, which a toggle cannot express; a `.default(x)` one starts on its default and has no clear button, since emptied it would submit the default anyway; a required one shows the required marker. Pass `switch` for an on/off toggle (`<Control input={form.input.enabled} switch />`, or `$control: { switch: true }` in the schema), which always holds `true` or `false`.
 
 ```tsx
 import { Control } from "@alepha/ui/form";
