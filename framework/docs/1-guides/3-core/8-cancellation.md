@@ -81,7 +81,11 @@ Without anyone passing a signal:
   caller's statement. `Bun.sql` drops a read still queued, SQLite lets a
   started one finish, and D1 releases its caller as Postgres does. For a
   bound the database enforces itself, set its `statement_timeout`.
-- **SSR** stops rendering a page for a visitor who left.
+- **SSR** stops rendering a page for a visitor who left, and a render that
+  runs past its deadline whether or not the visitor is still there: a
+  minute by default, loaders included, set with the `renderTimeout` of the
+  `reactServerOptions` atom (in milliseconds, `0` turns it off). A streamed
+  page's body outlives its handler, so nothing else bounds that work.
 
 An explicit `signal` still wins, and composes with the ambient one: either can
 abort the call.
