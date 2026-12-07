@@ -662,9 +662,10 @@ export class DeployRunner {
       database and a bucket at once. Treated as one task here, it would crash
       on `task.handler`.
 
-      The lines go first and in order, the handlers after, together:
-      `registry.line` is a read-modify-write of one row with no lock, so two
-      lines written at the same moment would lose one of them.
+      The lines go first and in order, the handlers after, together, so
+      the log reads in the order the steps were listed. A line is appended
+      in memory and the log written by one timer per run (#Q4766), so two
+      lines at once no longer lose one; the order is what this keeps.
     */
     const run = async (task: Task | Task[]) => {
       if (Array.isArray(task)) {

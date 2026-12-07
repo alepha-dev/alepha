@@ -319,6 +319,8 @@ export class DeployJobs {
       !(row.log ?? []).some((line) => line.text === DeployJobs.WAITING_LINE)
     ) {
       await this.registry.line(row.id, DeployJobs.WAITING_LINE);
+      // Now: this run of the job ends here, before the log's timer fires.
+      await this.registry.flush(row.id);
     }
     this.log.info("No free deploy slot; waiting for one", {
       deploymentId: row.id,
