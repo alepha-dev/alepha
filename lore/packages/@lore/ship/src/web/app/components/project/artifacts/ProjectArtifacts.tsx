@@ -116,11 +116,10 @@ const ProjectArtifacts = () => {
   const deleteArtifact = useDeleteArtifact();
   const router = useRouter();
 
-  // ⚠️ No `loading`. It existed to keep the page-level empty panel off screen
-  // while the first read was in flight; the table owns the empty state now
-  // and has its own loading pass, so reading it here would be a second
-  // opinion about the same moment.
-  const { data, error } = useQuery(
+  // `loading` goes to the table, never to a page-level branch: the table owns
+  // the empty state, and in static-data mode it cannot know a read is in
+  // flight unless told (#Q4806).
+  const { data, loading, error } = useQuery(
     {
       enabled: Boolean(project),
       key: ["project-artifacts", project?.id],
@@ -326,6 +325,7 @@ const ProjectArtifacts = () => {
             persistenceKey={`lor.artifacts.${project.id}`}
             bulkActions={bulkActions}
             data={rows}
+            loading={loading && data === undefined}
             rowKey={(row) => row.key}
             onRowClick={(row) => void router.push(buildHref(row))}
             defaultSort={{ field: "pushedAt", direction: "desc" }}

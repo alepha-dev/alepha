@@ -278,6 +278,9 @@ const AccountInbox = () => {
         <DataTable<InboxRow, typeof filterFields>
           className="min-h-0 flex-1"
           data={rows}
+          // Skeleton rows until the first batch lands, not the empty state
+          // (#Q4806).
+          loading={inbox.loading && inbox.pages.length === 0}
           defaultSort={{ field: "createdAt", direction: "desc" }}
           rowKey={(row) => row.id}
           // One paging control (#Q3969): the footer's pager. Reaching its

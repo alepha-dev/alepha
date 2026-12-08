@@ -16,6 +16,11 @@ export interface PersonaUseCasesProps {
    * The use cases this persona acts in, from the project's list.
    */
   useCases: UseCaseResource[];
+  /**
+   * The project's list is still on its way: skeleton rows, not the empty
+   * state (#Q4806).
+   */
+  loading?: boolean;
 }
 
 /**
@@ -49,6 +54,7 @@ const PersonaUseCases = (props: PersonaUseCasesProps) => {
       <DataTable<UseCaseResource>
         className="min-h-0 flex-1"
         data={props.useCases}
+        loading={props.loading}
         defaultSize={50}
         hideToolbar
         rowKey={(row) => String(row.id)}

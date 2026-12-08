@@ -425,6 +425,9 @@ const RequirementsPage = () => {
                 className="min-h-0 flex-1"
                 persistenceKey={`lore.requirements.${project.id}`}
                 data={all}
+                // Skeleton rows until the first read settles, not the empty
+                // state (#Q4806).
+                loading={list.loading && list.data === undefined}
                 pagination={false}
                 rowKey={(row) => String(row.id)}
                 filters={{

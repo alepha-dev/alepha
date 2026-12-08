@@ -241,6 +241,8 @@ const UseCasesPage = () => {
         className="min-h-0 flex-1"
         persistenceKey={`lore.use-cases.${project.id}`}
         data={rows}
+        // Skeleton rows until the first read settles, not the empty state (#Q4806).
+        loading={useCases.loading && useCases.data === undefined}
         defaultSize={50}
         rowKey={(row) => `${row.group}:${row.id}`}
         filters={{ fields }}

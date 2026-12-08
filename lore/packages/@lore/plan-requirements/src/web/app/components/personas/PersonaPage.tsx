@@ -297,7 +297,11 @@ const PersonaPage = (props: PersonaPageProps) => {
       }
     >
       {tab === "usecases" ? (
-        <PersonaUseCases personaId={persona.id} useCases={mine} />
+        <PersonaUseCases
+          personaId={persona.id}
+          useCases={mine}
+          loading={useCases.loading && useCases.data === undefined}
+        />
       ) : tab === "activity" ? (
         <LazyProjectActivityPage
           resource={{ type: "persona", id: String(persona.number) }}

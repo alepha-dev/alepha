@@ -45,7 +45,7 @@ import BayStateBadge from "./BayStateBadge.tsx";
 const BayApps = () => {
   const { tr, l } = useI18n<I18n, "en">();
   const router = useRouter();
-  const { host, data } = useBayInventory();
+  const { host, data, loading } = useBayInventory();
 
   if (!host) {
     return null;
@@ -57,6 +57,8 @@ const BayApps = () => {
       <DataTable<BayInstanceRow>
         className="min-h-0 flex-1"
         data={rows}
+        // Skeleton rows until the first read settles, not the empty state (#Q4806).
+        loading={loading && data === undefined}
         // The two empty states are different sentences: a machine that runs
         // nothing is not a filter that matched nothing.
         emptyState={{

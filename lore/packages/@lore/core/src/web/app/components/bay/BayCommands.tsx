@@ -50,7 +50,7 @@ const BayCommands = (props: BayCommandsProps) => {
   const [openHost] = useStore(currentHostAtom);
   const hostId = props.hostId ?? openHost?.id;
 
-  const { data } = useQuery(
+  const { data, loading } = useQuery(
     {
       enabled: Boolean(hostId),
       key: ["bay-commands", hostId],
@@ -103,6 +103,8 @@ const BayCommands = (props: BayCommandsProps) => {
       <DataTable<HostCommandListItem, typeof filterFields>
         className="min-h-0 flex-1"
         data={items}
+        // Skeleton rows until the first read settles, not the empty state (#Q4806).
+        loading={loading && data === undefined}
         emptyState={{
           title: tr("bay.commands.empty"),
           description: tr("bay.commands.empty.description"),
