@@ -49,7 +49,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
   const fixed = props.prompt;
   const asked = props.seedPrompt;
 
-  const { data } = useQuery(
+  const { data, loading } = useQuery(
     {
       enabled: Boolean(project),
       key: ["host-jobs", project?.id],
@@ -152,6 +152,11 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       className={props.className}
       flat
       data={jobs}
+      // Skeleton rows until the first read settles, never the empty state
+      // (#Q4806). Only while there is no answer yet: a refresh keeps the
+      // previous one, and an empty list refreshed must not turn back into a
+      // skeleton.
+      loading={loading && data === undefined}
       filters={{
         fields: filterFields,
         // The Prompts tab's "Jobs" entry: `?prompt=<name>`.

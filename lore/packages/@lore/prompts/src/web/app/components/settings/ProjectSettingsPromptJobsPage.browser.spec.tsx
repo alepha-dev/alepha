@@ -69,10 +69,22 @@ const JOBS = [
 ];
 
 class FakeLinkProvider extends LinkProvider {
+  /**
+   * What `listProjectJobs` answers, and the promise it waits on first: a spec
+   * holds the read in flight to see what the table draws meanwhile (#Q4806).
+   */
+  static jobs: HostJobResource[] = JOBS;
+  static gate: Promise<void> = Promise.resolve();
+  static calls = 0;
+
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      listProjectJobs: async () => ({ items: JOBS }),
+      listProjectJobs: async () => {
+        FakeLinkProvider.calls += 1;
+        await FakeLinkProvider.gate;
+        return { items: FakeLinkProvider.jobs };
+      },
       listPrompts: async () => ({
         items: [
           { name: "triage", title: "Triage feedback" },
@@ -107,6 +119,9 @@ describe("ProjectSettingsPromptJobsPage", () => {
   afterEach(async () => {
     cleanup();
     window.history.replaceState({}, "", "/");
+    FakeLinkProvider.jobs = JOBS;
+    FakeLinkProvider.gate = Promise.resolve();
+    FakeLinkProvider.calls = 0;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -141,6 +156,52 @@ describe("ProjectSettingsPromptJobsPage", () => {
 
   const prompts = () =>
     screen.queryAllByTestId("job-prompt").map((it) => it.textContent);
+
+  const skeletons = () =>
+    document.querySelectorAll('[data-slot="skeleton"]').length;
+
+  it("draws skeleton rows, not the empty state, until the first read settles (#Q4806)", async ({
+    expect,
+  }) => {
+    let open = () => {};
+    FakeLinkProvider.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    await show();
+    await waitFor(() => expect(skeletons()).toBeGreaterThan(0));
+    expect(screen.queryByText("No job has run here yet")).toBeNull();
+
+    open();
+    await waitFor(() => expect(prompts()).toHaveLength(3));
+    expect(skeletons()).toBe(0);
+  });
+
+  it("draws the empty state once a first read finds no job, and a refresh keeps it (#Q4806)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.jobs = [];
+    await show();
+    await waitFor(() =>
+      expect(screen.getByText("No job has run here yet")).toBeTruthy(),
+    );
+    expect(skeletons()).toBe(0);
+
+    // A refresh in flight (a job.changed frame, the safety poll) keeps the
+    // answer it has: no skeleton over it.
+    let open = () => {};
+    FakeLinkProvider.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const project = alepha?.store.get(currentProjectAtom);
+    void alepha
+      ?.inject(MemberFeedHub)
+      .refresh(["host-jobs", project?.id as number]);
+    await waitFor(() => expect(FakeLinkProvider.calls).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(skeletons()).toBe(0);
+    expect(screen.getByText("No job has run here yet")).toBeTruthy();
+    open();
+  });
 
   it("draws no form of its own above the table, and lists every job", async ({
     expect,
