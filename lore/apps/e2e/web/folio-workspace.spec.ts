@@ -1430,6 +1430,9 @@ test.describe("Folio workspace", () => {
       "href",
       new RegExp(`^/${projectSlug}/folios/\\d+$`),
     );
+    // An internal link underlines solid, as the same link in a quest does:
+    // the folio-only dotted underline is gone (#Q4807).
+    await expect(resolved).toHaveCSS("text-decoration-style", "solid");
 
     // An unresolved reference keeps the text the author typed, which is the
     // signal that it did not resolve.
