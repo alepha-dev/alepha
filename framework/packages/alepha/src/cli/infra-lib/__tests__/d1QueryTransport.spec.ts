@@ -208,8 +208,10 @@ describe("the D1 query transport", () => {
       }
       const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
       calls.push(body);
+      // `__messages` is the envelope's own, beside `result`.
+      const { __messages, ...result } = script(body, calls);
       return new Response(
-        JSON.stringify({ success: true, result: script(body, calls) }),
+        JSON.stringify({ success: true, result, messages: __messages ?? [] }),
       );
     }) as typeof globalThis.fetch;
     const api = new CloudflareProvisionClient({
@@ -239,60 +241,224 @@ describe("the D1 query transport", () => {
     expect(calls[1].current_bookmark).toBe("b0");
   });
 
-  it("reports D1's own reason when init answers a stored import in error", async ({
+  it("runs the file again under a new md5 when init answers a stored import in error", async ({
     expect,
   }) => {
-    const { api, calls, restore } = scripted(() => ({
-      status: "error",
-      error: "too many terms in compound SELECT",
-    }));
+    // #Q4804: D1 keeps a failed import under its md5, so a retry of the same
+    // SQL found it again: it could never re-run the file.
+    let uploaded = "";
+    const { api, calls, restore } = scripted((body, seen) => {
+      if (body.action === "init") {
+        return body.etag === seen[0].etag
+          ? { status: "error", error: "too many terms in compound SELECT" }
+          : { upload_url: "https://upload.example/x", filename: "f2" };
+      }
+      return body.action === "ingest"
+        ? { status: "active", at_bookmark: "b1" }
+        : { status: "complete", success: true };
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+      if (String(url).startsWith("https://upload.example/")) {
+        uploaded = new TextDecoder().decode(init.body as Uint8Array);
+      }
+      return original(url, init);
+    }) as typeof globalThis.fetch;
+    try {
+      await api.d1Import("db-uuid-1", "SELECT 1;");
+    } finally {
+      globalThis.fetch = original;
+      restore();
+    }
+    expect(calls.map((it) => it.action)).toEqual([
+      "init",
+      "init",
+      "ingest",
+      "poll",
+    ]);
+    expect(calls[1].etag).not.toBe(calls[0].etag);
+    expect(calls[2].filename).toBe("f2");
+    expect(uploaded).toMatch(/^SELECT 1;\n-- alepha-import retry 1\n$/);
+  });
+
+  it("reports D1's reason when the run again fails too, and never ingests without a filename", async ({
+    expect,
+  }) => {
+    const { api, calls, restore } = scripted((body, seen) =>
+      body.action === "init" && body.etag === seen[0].etag
+        ? { status: "error", error: "too many terms in compound SELECT" }
+        : body.action === "init"
+          ? { upload_url: "https://upload.example/x", filename: "f2" }
+          : { status: "error", error: "too many terms in compound SELECT" },
+    );
     try {
       await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
-        /D1 could not apply the migration: too many terms in compound SELECT\./,
+        "D1 could not apply the migration: too many terms in compound SELECT (an earlier attempt failed with: too many terms in compound SELECT).",
       );
     } finally {
       restore();
     }
-    expect(calls.some((it) => it.action === "ingest")).toBe(false);
+    expect(calls.filter((it) => it.action === "ingest")).toEqual([
+      expect.objectContaining({ filename: "f2" }),
+    ]);
   });
 
-  it("reads the reason of a failed poll from error and messages, not only errors", async ({
+  it("does not take a stored complete with success false as applied", async ({
     expect,
   }) => {
-    // #Q4803: the poll loop read `errors` only, so a failure D1 explained in
-    // `error` read "no reason given".
+    const { api, calls, restore } = scripted((body, seen) =>
+      body.action === "init" && body.etag === seen[0].etag
+        ? { status: "complete", success: false, error: "constraint failed" }
+        : body.action === "init"
+          ? { upload_url: "https://upload.example/x", filename: "f2" }
+          : { status: "complete", success: true },
+    );
+    try {
+      await api.d1Import("db-uuid-1", "SELECT 1;");
+    } finally {
+      restore();
+    }
+    expect(calls.map((it) => it.action)).toEqual(["init", "init", "ingest"]);
+  });
+
+  it("refuses a poll that answers complete with success false", async ({
+    expect,
+  }) => {
     const { api, restore } = scripted((body) =>
       body.action === "init"
         ? { upload_url: "https://upload.example/x", filename: "f" }
         : body.action === "ingest"
           ? { status: "active", at_bookmark: "b1" }
           : {
-              status: "error",
-              error: "no such table: quest",
-              messages: ["statement 3"],
+              status: "complete",
+              success: false,
+              result: { error: "UNIQUE constraint failed: quest.id" },
             },
     );
     try {
       await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
-        "D1 could not apply the migration: no such table: quest; statement 3.",
+        "D1 could not apply the migration: UNIQUE constraint failed: quest.id.",
       );
     } finally {
       restore();
     }
   });
 
-  it("refuses an init answer with neither an upload URL nor a bookmark rather than ingesting", async ({
-    expect,
-  }) => {
-    const { api, calls, restore } = scripted(() => ({}));
+  it("builds the reason from {message} notes", async ({ expect }) => {
+    const { api, restore } = scripted((body) =>
+      body.action === "init"
+        ? { upload_url: "https://upload.example/x", filename: "f" }
+        : {
+            status: "error",
+            errors: [{ message: 'near "SELEC": syntax error' }, "statement 2"],
+            __messages: ["Processed 1 query."],
+          },
+    );
     try {
       await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
-        /no bookmark to poll/,
+        'D1 could not apply the migration: near "SELEC": syntax error; statement 2.',
       );
     } finally {
       restore();
     }
-    expect(calls.map((it) => it.action)).toEqual(["init"]);
+  });
+
+  it("falls back to the envelope's messages when nothing else gives a reason", async ({
+    expect,
+  }) => {
+    const { api, restore } = scripted((body) =>
+      body.action === "init"
+        ? { upload_url: "https://upload.example/x", filename: "f" }
+        : {
+            status: "error",
+            __messages: [{ message: "statement 2 of 4" }, "rolled back"],
+          },
+    );
+    try {
+      await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
+        "D1 could not apply the migration: statement 2 of 4; rolled back.",
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("refuses a complete whose result says success false", async ({
+    expect,
+  }) => {
+    // Wrangler's types put the flag inside `result` on a `complete` answer.
+    const { api, restore } = scripted((body) =>
+      body.action === "init"
+        ? { upload_url: "https://upload.example/x", filename: "f" }
+        : { status: "complete", result: { success: false, error: "boom" } },
+    );
+    try {
+      await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
+        "D1 could not apply the migration: boom.",
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("retries a stored failure answered as success false with no status", async ({
+    expect,
+  }) => {
+    const { api, calls, restore } = scripted((body, seen) =>
+      body.action === "init" && body.etag === seen[0].etag
+        ? { success: false, error: "constraint failed" }
+        : body.action === "init"
+          ? { upload_url: "https://upload.example/x", filename: "f2" }
+          : { status: "complete" },
+    );
+    try {
+      await api.d1Import("db-uuid-1", "SELECT 1;");
+    } finally {
+      restore();
+    }
+    expect(calls.map((it) => it.action)).toEqual(["init", "init", "ingest"]);
+  });
+
+  it("walks the same retry chain on every deploy, so a variant that completed is never run twice", async ({
+    expect,
+  }) => {
+    // Deploy 2 ran `retry 1` to completion but its bookkeeping row did not
+    // land; deploy 3 must find that completion, not run a fresh variant.
+    const run = async (stored: Map<string, Record<string, unknown>>) => {
+      const { api, calls, restore } = scripted((body) => {
+        if (body.action === "init") {
+          return (
+            stored.get(body.etag) ?? {
+              upload_url: "https://upload.example/x",
+              filename: body.etag,
+            }
+          );
+        }
+        if (body.action === "ingest") {
+          stored.set(body.filename, { status: "complete" });
+        }
+        return { status: "complete" };
+      });
+      try {
+        await api.d1Import("db-uuid-1", "SELECT 1;");
+      } finally {
+        restore();
+      }
+      return calls;
+    };
+
+    const stored = new Map<string, Record<string, unknown>>();
+    const first = await run(stored);
+    const original = first[0].etag;
+    // Pretend the first run failed: its md5 is a stored error now.
+    stored.clear();
+    stored.set(original, { status: "error", error: "boom" });
+
+    const second = await run(stored);
+    expect(second.map((it) => it.action)).toEqual(["init", "init", "ingest"]);
+    const third = await run(stored);
+    expect(third.map((it) => it.action)).toEqual(["init", "init"]);
+    expect(third[1].etag).toBe(second[1].etag);
   });
 
   it("sends a whole multi-statement bookkeeping query as one sql string", async ({
