@@ -84,7 +84,7 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 - **One machine mark**: `source` (`commentSourceSchema`, `{ kind: "mcp" | "cli", client? }`). Absent means a person typed it.
 - **A subject's events are not comments**: a triage or history vocabulary stays in its package, and its page merges the two reads.
 - **Project merge**: `CoreProjectMerge` moves the rows by `projectId`; Plan's `WorkProjectMerge` rewrites the `[[#Q12]]` references of every body, whatever the subject.
-- **What every thread shares is core's too**: `MentionNotifier` (`@name` to a member's inbox, with its rules in its class comment), `components/shared/element/commentReferences.ts` (`#Q12` and `@member` in a body, and the stretches neither is expanded in, read by the web and by the notifier), and the `DiscussionComment` card and `DiscussionComposer` every feed draws. ⚠️ A `MentionSubject`'s `title` is never text the subject did not write itself: an error's is its kind ("Browser error"), since its `name` and `message` come from an application's runtime and would ride into an inbox and an e-mail.
+- **What every thread shares is core's too**: `MentionNotifier` (`@name` to a `mention` event for the member named, with its rules in its class comment), `components/shared/element/commentReferences.ts` (`#Q12` and `@member` in a body, and the stretches neither is expanded in, read by the web and by the notifier), and the `DiscussionComment` card and `DiscussionComposer` every feed draws. ⚠️ A `MentionSubject`'s `title` is never text the subject did not write itself: an error's is its kind ("Browser error"), since its `name` and `message` come from an application's runtime and would ride into an inbox and an e-mail.
 
 ## Hosts (#E166, folio #F1537)
 
@@ -624,6 +624,15 @@ subscription notifies or calls a webhook, with no condition, no editable
 message, no schedule and no action on Lore data. The one thing that runs on an
 event or a schedule is an agent automation (below), by the owner's decision
 on #E172.
+
+### Nothing outside a subscription (#Q4802)
+
+⚠️ **Lore never notifies anyone outside a subscription, and never emails by default.** A message (inbox or email) is sent only because an `event_subscriptions` row asks for it. Do not add a `$notification(...).push` that goes around it: add a project event, and let whoever wants it subscribe. The only pushes outside that path are:
+
+- **system messages**: the framework's auth mail (sign-in codes, password resets, address checks) and `InvitationNotifications`;
+- **two explicit requests**: `QuestReminders` (only the assignee sets a reminder on their own quest) and `PromptReplyMail` (the member a run's `member` arg names), each saying so in its class comment.
+
+A **mention** is the personal event `mention` (`MentionEvents`, a catalog entry with `personal: "member_id"`): `MentionNotifier` and `ChatMentionNotifier` emit it, one per member named, and only that member's own row delivers it. `SubscriptionService` refuses a channel or another member on it, `PromptTriggers` refuses it as a trigger, `ProjectEventDelivery` hears no listener on it and `ProjectEventReader` (`event_list`) never lists it, so a private room's mention stays in the room. Joining a project (an invitation accepted, a project created, an admin joining) writes the member's `mention` row, `inapp` only, through `MentionEvents.subscribe`; migration `mention_subscriptions` wrote it for every member before. A row the member deletes is never written again while they stay a member.
 
 ## Agent runs on events and schedules (#E172, #E174)
 

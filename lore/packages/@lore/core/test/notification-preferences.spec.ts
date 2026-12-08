@@ -83,8 +83,8 @@ const ask = (
   ctx.prefs.allows({
     contact: "member@example.com",
     channel: "email",
-    template: "lore:inbox:mention",
-    category: "mentions",
+    template: "lore:project-event:email",
+    category: "notifications",
     ...options,
   });
 
@@ -227,8 +227,9 @@ describe("Lore's notification preferences", () => {
     expect(initial.mutedCategories).toEqual([]);
     // Read from the container's own registry, not from the admin-gated
     // catalogue endpoint.
-    expect(initial.categories).toContain("mentions");
     expect(initial.categories).toContain("notifications");
+    // A mention is a project event since #Q4802: no category of its own.
+    expect(initial.categories).not.toContain("mentions");
     // `critical` templates are excluded: `security` is the password reset.
     expect(initial.categories).not.toContain("security");
 

@@ -113,10 +113,9 @@ paste a screenshot into the box. They follow the same limits as a report's.
 
 - **Writing** needs Support to be on.
 - **Deleting** a comment is for its author, or anyone who may triage.
-- **The reporter** is told when someone else comments.
 - **`@name`** in a member's comment reaches that member's
-  [notifications](/lore/docs/project-notifications). In a comment from anyone
-  else, it reaches nobody.
+  [mentions](/lore/docs/project-notifications#mentions). In a comment from
+  anyone else, it reaches nobody.
 
 ## What the reporter sees
 
@@ -128,7 +127,10 @@ project's inbox instead.
 Opening a report there shows its discussion. A report can be edited or deleted
 by its reporter only while it is pending: once triaged, it is locked.
 
-The reporter is notified when the report is accepted, rejected or answered. See
+Lore sends the reporter no message when the report is accepted, rejected or
+answered: its status and its discussion are here whenever they come back. A
+member of the project who wants to hear of a report's new comments subscribes
+to it on **Settings ▸ Notifications**. See
 [Notifications](/lore/docs/project-notifications).
 
 ## Collecting feedback from your app
@@ -238,7 +240,6 @@ as instructions.
 ## Next
 
 - [Quests](/lore/docs/plan-quests): what an accepted report turns into.
-- [Notifications](/lore/docs/project-notifications): what the reporter and
-  the team are told.
+- [Notifications](/lore/docs/project-notifications): what the team is told.
 - [Telemetry](/lore/docs/ship-telemetry): wire the sigil that mounts the
   button.

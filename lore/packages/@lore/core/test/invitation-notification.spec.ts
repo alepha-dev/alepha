@@ -200,7 +200,7 @@ describe("a project invitation's notifications", () => {
       userId: invitee.id,
       title: "Somebody mentioned you",
       href: "/alepha/quests/1",
-      template: "lore:inbox:mention",
+      template: "lore:project-event:inbox",
     });
 
     await alepha.inject(InvitationService).accept(invitation.id, {

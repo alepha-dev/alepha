@@ -32,7 +32,6 @@ import {
 
 import { feedback } from "../entities/feedback.ts";
 import { feedbackCommentResourceSchema } from "../schemas/feedbackCommentResourceSchema.ts";
-import { FeedbackNotifier } from "../services/FeedbackNotifier.ts";
 import { FeedbackRateLimiter } from "../services/FeedbackRateLimiter.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
@@ -79,7 +78,6 @@ export class FeedbackCommentController {
   bound = $inject(BoundParameters);
   audits = $inject(LoreAudits);
   mentions = $inject(MentionNotifier);
-  reporterNotifier = $inject(FeedbackNotifier);
   eventSources = $inject(WorkEventSources);
   log = $logger();
   security = $inject(ProjectSecurityService);
@@ -336,39 +334,22 @@ export class FeedbackCommentController {
       // Here rather than at the HTTP layer, because
       // `FeedbackTools.feedback_comment_add` calls this method directly, and
       // the MCP path is the one where the author is usually a member.
-      // ⚠️ The mention pass is member-only and the reporter pass is not, so
-      // they cannot be folded together. A reporter submitted through
-      // `/:projectSlug/request`, which asks for an account and not for
-      // membership, so `MentionNotifier` can never reach one who is not a
-      // member - which is most of them, and the whole gap #P2165 reported.
-      const mentioned = (await this.security.holds(
-        row.projectId,
-        user.id,
-        "feedback:read",
-      ))
-        ? await this.mentions.notify({
-            subject: await this.mentionSubject(row),
-            authorId: user.id,
-            body: body.body,
-            // `feedback_comment_add` stamps `source`; only an agent's text
-            // may ping the key's owner (#Q2348, see `MentionNotifier`).
-            agent:
-              body.source?.kind === "mcp"
-                ? { client: body.source.client }
-                : undefined,
-          })
-        : [];
-
-      // Second, and given what the first reached: a comment that both answers
-      // a report and writes its author's name is one event, so the reporter
-      // gets the mention OR the answer, never both.
-      await this.reporterNotifier.commented({
-        feedback: row,
-        authorId: user.id,
-        authorName: user.username ?? "",
-        body: body.body,
-        alreadyNotified: mentioned,
-      });
+      // A reporter outside the project is told nothing here (#Q4802): they
+      // read the answer in their account's Feedback section, and a member
+      // hears of the thread through a `feedback.commented` subscription.
+      if (await this.security.holds(row.projectId, user.id, "feedback:read")) {
+        await this.mentions.notify({
+          subject: await this.mentionSubject(row),
+          authorId: user.id,
+          body: body.body,
+          // `feedback_comment_add` stamps `source`; only an agent's text
+          // may ping the key's owner (#Q2348, see `MentionNotifier`).
+          agent:
+            body.source?.kind === "mcp"
+              ? { client: body.source.client }
+              : undefined,
+        });
+      }
 
       const [resource] = await this.withAuthors([created]);
       return resource;

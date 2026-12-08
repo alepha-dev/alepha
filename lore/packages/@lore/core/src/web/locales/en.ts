@@ -25,6 +25,8 @@ export default {
     "Choose what you are notified of in this project, and how. A manager can notify you too.",
   "notifications.add": "Notify someone",
   "notifications.form.event": "When",
+  "notifications.form.personal":
+    "You are told of this yourself: each member subscribes to their own mentions.",
   "notifications.form.target": "Notify",
   "notifications.form.filter.host": "Only for this host",
   "notifications.form.filter.app": "Only for this app",
@@ -87,6 +89,9 @@ export default {
   "notifications.bell.authors": "From whom",
   "notifications.bell.confirm": "Notify me",
   "notifications.bell.turnOff": "Turn off",
+  "notifications.event.mention": "You are mentioned",
+  "notifications.event.usecase.validation_requested":
+    "Use case validation requested",
   "notifications.event.feedback.created": "New feedback",
   "notifications.event.feedback.trusted": "Feedback trusted",
   "notifications.event.release.published": "Release published",
@@ -108,6 +113,8 @@ export default {
   "notifications.event.host.resource_high": "Host over a resource threshold",
   "notifications.event.host.resource_ok":
     "Host back under a resource threshold",
+  "notifications.resource.mentions": "Mentions",
+  "notifications.resource.usecases": "Use cases",
   "notifications.resource.quests": "Quests",
   "notifications.resource.epics": "Epics",
   "notifications.resource.releases": "Releases",
@@ -3826,15 +3833,9 @@ export default {
   "account.notifications.category.notifications": "Project notifications",
   "account.notifications.category.notifications.description":
     "What you chose to be notified of in a project, or a manager chose for you.",
-  "account.notifications.category.feedback": "Your reports",
-  "account.notifications.category.feedback.description":
-    "When a project accepts, rejects or answers a report you submitted.",
   "account.notifications.category.invitations": "Project invitations",
   "account.notifications.category.invitations.description":
     "A project invites you, in the bell only: the invitation email still arrives.",
-  "account.notifications.category.mentions": "Mentions",
-  "account.notifications.category.mentions.description":
-    "Somebody writes your name in a quest or feedback comment.",
   "account.notifications.category.tasks": "Quest reminders",
   "account.notifications.category.tasks.description":
     "Nudges about a quest you accepted and have not finished.",

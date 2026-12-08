@@ -75,7 +75,12 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
   >(
     {
       handler: async (_ctx, values) => {
-        const target = values.target ?? "";
+        // A personal event (a mention) is the reader's own: never a channel
+        // or another member (#Q4802).
+        const personal = props.catalog.find(
+          (it) => it.name === values.event,
+        )?.personal;
+        const target = personal ? "" : (values.target ?? "");
         const channelId = target.startsWith("channel:")
           ? target.slice("channel:".length)
           : undefined;
@@ -103,7 +108,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
       },
       invalidates: [props.invalidates],
     },
-    [subscriptions, props.projectId, props.onOpenChange],
+    [subscriptions, props.projectId, props.onOpenChange, props.catalog],
   );
 
   // Rebuilt each time the dialog opens: `useForm` anchors its values at
@@ -125,7 +130,8 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
   );
   const values = useFormValues(form);
   const selected = available.find((it) => it.name === values.event);
-  const toChannel = String(values.target ?? "").startsWith("channel:");
+  const toChannel =
+    !selected?.personal && String(values.target ?? "").startsWith("channel:");
   const busy = save.loading;
 
   const events: SelectOption[] = NotificationLabels.groups(
@@ -166,13 +172,22 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
             items={events}
             disabled={busy}
           />
-          <Control
-            input={form.input.target}
-            label={tr("notifications.form.target")}
-            select
-            items={props.targets}
-            disabled={busy || !props.manage}
-          />
+          {selected?.personal ? (
+            <p
+              className="text-muted-foreground text-sm"
+              data-testid="notification-personal"
+            >
+              {tr("notifications.form.personal")}
+            </p>
+          ) : (
+            <Control
+              input={form.input.target}
+              label={tr("notifications.form.target")}
+              select
+              items={props.targets}
+              disabled={busy || !props.manage}
+            />
+          )}
           {selected?.filter && (
             <Control
               input={form.input.filter}

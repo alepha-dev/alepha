@@ -1,4 +1,9 @@
-import { ProjectController, LoreInboxRecipientProvider } from "@lore/core/api";
+import {
+  LoreInboxRecipientProvider,
+  MentionEvents,
+  ProjectController,
+  ProjectEventDelivery,
+} from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import {
@@ -100,8 +105,12 @@ const settle = async (ctx: {
 }): Promise<void> => {
   const terminal = new Set(["ok", "error", "cancelled"]);
   for (let attempt = 0; attempt < 50; attempt++) {
+    // A mention is a `mention` event (#Q4802): its delivery job, then the
+    // notification it pushes.
     const rows = await ctx.probe.executions.findMany({
-      where: { jobName: { eq: ctx.sendJobName } },
+      where: {
+        jobName: { inArray: [ProjectEventDelivery.JOB, ctx.sendJobName] },
+      },
     });
     if (rows.every((row) => terminal.has(String(row.status)))) return;
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -133,6 +142,11 @@ const seed = async (ctx: Ctx) => {
 
   await createTestMemberByProjectId(ctx.alepha, projectId, mentioned.id);
   await createTestMemberByProjectId(ctx.alepha, projectId, bystander.id);
+  // What joining writes (#Q4802): each member's own mention row, in-app.
+  // The author's came with the project.
+  const mentions = ctx.alepha.inject(MentionEvents);
+  await mentions.subscribe(projectId, mentioned.id);
+  await mentions.subscribe(projectId, bystander.id);
 
   const quest = await ctx.quests.createQuest.fetch(
     {
@@ -201,8 +215,8 @@ describe("a mention in a quest comment", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       userId: mentioned.id,
-      template: "lore:inbox:mention",
-      category: "mentions",
+      template: "lore:project-event:inbox",
+      category: "notifications",
       scope: `project:${projectId}`,
       scopeLabel: "Mention probe",
     });

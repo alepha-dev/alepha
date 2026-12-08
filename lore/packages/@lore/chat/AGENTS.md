@@ -44,5 +44,5 @@ One order for the whole project (`chat_rooms.position`): a rank with `chat:manag
 
 ## Notifications and lifecycle
 
-- **Mentions** notify through core's `inboxMention` template (`ChatMentionNotifier`), after a 5-second grace in which a member reading the room marks it read and is skipped; never through `ProjectEvents`.
+- **Mentions** notify through core's personal `mention` event (`ChatMentionNotifier`, `MentionEvents`), after a 5-second grace in which a member reading the room marks it read and is skipped: only the named member's own subscription delivers it, never a channel, a listener or `event_list`, so a private room's text stays in the room (#Q4802).
 - **`ChatLifecycle`**: project deletion removes files, reactions, mentions, members, messages and rooms, re-runnable; account deletion removes the member's memberships, mentions and reactions and keeps their messages without an author. `ChatRoomMerge` moves rooms on a merge (`general (2)` on a collision).

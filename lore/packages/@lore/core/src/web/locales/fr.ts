@@ -32,6 +32,8 @@ export default {
     "Choisissez de quoi vous êtes notifié dans ce projet, et comment. Un responsable peut aussi vous notifier.",
   "notifications.add": "Notifier quelqu'un",
   "notifications.form.event": "Quand",
+  "notifications.form.personal":
+    "Vous en êtes averti vous-même : chaque membre s'abonne à ses propres mentions.",
   "notifications.form.target": "Notifier",
   "notifications.form.filter.host": "Seulement pour cet hôte",
   "notifications.form.filter.app": "Seulement pour cette application",
@@ -96,6 +98,9 @@ export default {
   "notifications.bell.authors": "De qui",
   "notifications.bell.confirm": "Me notifier",
   "notifications.bell.turnOff": "Désactiver",
+  "notifications.event.mention": "Vous êtes mentionné",
+  "notifications.event.usecase.validation_requested":
+    "Validation d'un cas d'usage demandée",
   "notifications.event.feedback.created": "Nouveau retour",
   "notifications.event.feedback.trusted": "Retour approuvé",
   "notifications.event.release.published": "Version publiée",
@@ -116,6 +121,8 @@ export default {
   "notifications.event.host.unit_recovered": "Unité surveillée rétablie",
   "notifications.event.host.resource_high": "Hôte au-dessus d'un seuil",
   "notifications.event.host.resource_ok": "Hôte revenu sous un seuil",
+  "notifications.resource.mentions": "Mentions",
+  "notifications.resource.usecases": "Cas d'usage",
   "notifications.resource.quests": "Quêtes",
   "notifications.resource.epics": "Épopées",
   "notifications.resource.releases": "Versions",
@@ -3851,15 +3858,9 @@ export default {
   "account.notifications.category.notifications": "Notifications de projet",
   "account.notifications.category.notifications.description":
     "Ce dont vous avez choisi d'être notifié dans un projet, ou qu'un responsable a choisi pour vous.",
-  "account.notifications.category.feedback": "Vos demandes",
-  "account.notifications.category.feedback.description":
-    "Quand un projet accepte, refuse ou répond à une demande que vous avez envoyée.",
   "account.notifications.category.invitations": "Invitations à un projet",
   "account.notifications.category.invitations.description":
     "Un projet vous invite, dans la cloche uniquement : l'e-mail d'invitation arrive quand même.",
-  "account.notifications.category.mentions": "Mentions",
-  "account.notifications.category.mentions.description":
-    "Quelqu'un écrit votre nom dans un commentaire de quête ou de retour.",
   "account.notifications.category.tasks": "Rappels de quête",
   "account.notifications.category.tasks.description":
     "Rappels sur une quête que vous avez acceptée et pas terminée.",

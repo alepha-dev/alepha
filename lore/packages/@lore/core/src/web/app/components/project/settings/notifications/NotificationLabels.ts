@@ -9,10 +9,12 @@ import type { ProjectEventCatalogEntry } from "../../../../../../api/schemas/pro
  */
 export class NotificationLabels {
   public static readonly RESOURCES = [
+    "mentions",
     "quests",
     "epics",
     "releases",
     "feedback",
+    "usecases",
     "errors",
     "quality",
     "apps",

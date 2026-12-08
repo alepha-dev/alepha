@@ -143,6 +143,7 @@ import { LoreAuditService } from "./services/LoreAuditService.ts";
 import { McpProjectScope } from "./services/McpProjectScope.ts";
 import { MemberFeed } from "./services/MemberFeed.ts";
 import { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
+import { MentionEvents } from "./services/MentionEvents.ts";
 import { MentionNotifier } from "./services/MentionNotifier.ts";
 import { MomentumMetric } from "./services/MomentumMetric.ts";
 import { NeedsYouMetric } from "./services/NeedsYouMetric.ts";
@@ -323,6 +324,9 @@ export const LoreCoreApi = $module({
     CommentService,
     // `@name` in a comment of any thread (#E185).
     MentionNotifier,
+    // Registers the personal `mention` event and writes a joining member's
+    // default subscription to it (#Q4802).
+    MentionEvents,
     ProjectChannelController,
     // Registers the configured channels as notification channel instances
     // (#Q3614); nothing else may inject it before an event is delivered.
@@ -707,6 +711,10 @@ export {
   MentionNotifier,
   type MentionSubject,
 } from "./services/MentionNotifier.ts";
+export {
+  MentionEvents,
+  type MentionEventInput,
+} from "./services/MentionEvents.ts";
 export { DashboardCardService } from "./services/DashboardCardService.ts";
 export { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
 export { ProjectDashboardPresets } from "./services/ProjectDashboardPresets.ts";

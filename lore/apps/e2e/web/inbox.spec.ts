@@ -101,12 +101,13 @@ test.describe("Inbox", () => {
         absence, so removing the assertion here does not remove the coverage.
       */
 
-      // The email half. `since` is not optional: the member registered
-      // moments ago and their verification mail is in the same directory, so
-      // an assertion with no floor passes on the wrong message.
+      // No email (#Q4802): joining subscribed the member to their mentions
+      // in the app only. `since` is not optional: the member's verification
+      // and invitation mails are in the same directory, so the floor is the
+      // comment itself (the helper takes a second of slack off it).
       expect(
-        await findLatestEmail(member.email, 20_000, startedAt),
-      ).toBeTruthy();
+        await findLatestEmail(member.email, 3_000, startedAt + 1_000),
+      ).toBeNull();
 
       // Open the bell, click the message, land on the quest.
       await member.page

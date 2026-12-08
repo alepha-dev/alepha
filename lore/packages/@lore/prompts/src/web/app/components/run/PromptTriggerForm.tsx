@@ -226,7 +226,10 @@ const PromptTriggerForm = (props: PromptTriggerFormProps) => {
   );
   // The catalog's events the project can emit, and any the prompt already
   // listens to beside them, named by their key, so none is dropped unseen.
-  const known = (catalog.data?.items ?? []).filter((it) => it.available);
+  // A personal event (a mention) starts no prompt (#Q4802).
+  const known = (catalog.data?.items ?? []).filter(
+    (it) => it.available && !it.personal,
+  );
   const eventItems = [
     ...known.map((it) => ({ value: it.name, label: it.label || it.name })),
     ...[...on.events, ...picked]

@@ -30,6 +30,14 @@ import { promptReplyNotificationSchema } from "../schemas/promptReplyNotificatio
  * - The chrome is in the instance's notification language (Lore keeps no
  *   language per member); the reply is the agent's words.
  * - Copy never emails: only a run's end does.
+ *
+ * **An explicit opt-in, not a subscription** (#Q4802). Lore notifies nobody
+ * outside a subscription, system messages aside; this mail is the one
+ * exception besides quest reminders, because somebody asked for it by name:
+ * a member with `prompt:manage` stored the `member` arg on a trigger, or a
+ * member filled it when running the prompt by hand. It reaches that one
+ * member and nobody else, only while they may read the project, and a prompt
+ * with no `member` arg never mails.
  */
 export class PromptReplyMail {
   /**

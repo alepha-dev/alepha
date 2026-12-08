@@ -40,6 +40,7 @@ export class ProjectEventCatalogService {
           permission: event.permission,
           ...(needs ? { needs: { ...needs } } : {}),
           ...(event.filter ? { filter: { ...event.filter } } : {}),
+          ...(event.personal ? { personal: true } : {}),
           available,
           ...(available || !needs
             ? {}

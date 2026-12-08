@@ -1,11 +1,14 @@
 # Notifications
 
-Lore tells you about things in two ways. Some messages are addressed to you
-by name: a mention, an answer to your report, an invitation. Others follow
-what happens in a project: a release published, a deploy failed, a host gone
-offline. You choose those yourself, or a manager chooses them for you, on
-**Settings ▸ Notifications**. This page covers both, the channels they travel
-on, and the messages you can turn off.
+Lore tells you about what happens in a project only because a subscription
+asks it to: yours, which you choose, or one a manager chose for you, on
+**Settings ▸ Notifications**. Nothing reaches you outside a subscription, and
+nothing is emailed to you unless a subscription says so. The only exceptions
+are the messages your account itself needs (sign-in codes, password resets,
+address checks), project invitations, a [quest reminder](#quest-reminders)
+you set yourself, and a prompt's reply, mailed to the member its run names
+in its member argument. This page covers the subscriptions, the channels they travel on,
+and the messages you can turn off.
 
 ## The bell and the inbox
 
@@ -32,51 +35,60 @@ link ending in `?account=inbox` opens it from anywhere in Lore.
 Messages are yours alone: nobody else can read them, and there is no permission
 to grant.
 
-## Messages addressed to you
+## Mentions
 
-| Message                       | Sent to                                                    | Inbox | Email |
-| ----------------------------- | ---------------------------------------------------------- | ----- | ----- |
-| A mention                     | A member named with `@name` in a quest or feedback comment | Yes   | Yes   |
-| A report accepted or rejected | The person who [filed it](/lore/docs/plan-feedback)        | Yes   | Yes   |
-| A report answered             | The person who filed it                                    | Yes   | Yes   |
-| A project invitation          | The person invited                                         | Yes   | Yes   |
+`@name` in a comment (a quest's, a feedback item's, a use case's, a
+persona's, an error's) or in a chat message tells the member named. It is a
+project event like the others, **You are mentioned**, with one difference: it
+is personal. It is only ever told to the member it names, through their own
+subscription: a manager cannot subscribe somebody else or a channel to it,
+and no prompt starts on it.
 
-A few rules explain what you will and will not receive:
+- **Joining a project subscribes you to your mentions, in the app only.**
+  Never by email: add **By email** to the row yourself if you want it.
+- **The row is yours.** It is listed on **Settings ▸ Notifications** like any
+  other: pause it, add email, or stop it. Only you can: a manager sees it
+  but cannot stop it for you. Once stopped, it stays stopped: Lore never
+  writes it again while you remain a member.
+- **Your own text never mentions you**, except a comment an agent writes as
+  you: `@name` in it reaches that member, the owner of the API key the agent
+  works as included. That is how an agent asks you for a decision.
+- **A chat mention waits a few seconds**: a member reading the room by then
+  is not told, and a muted room tells nobody.
 
-- **Your own actions send you nothing.** A report you triage yourself does not
-  notify you.
-- **One event, one message.** A comment that both answers a report and names
-  its author sends a single message.
-- **An invitation reaches the bell only when its address already has an
-  account.** The bell links to your **Invitations** page. The email alone
-  carries the one-time link. Accepting the invitation marks its message read.
-- **An agent's comment is a comment too.** `@name` in a comment an agent
-  writes reaches that member, the owner of the API key the agent works as
-  included. That is how an agent asks you for a decision.
+## Invitations
+
+A project invitation is mailed to the address invited, with its one-time
+link. It also reaches the bell when the address already has an account; the
+bell links to your **Invitations** page, and accepting the invitation marks
+its message read.
 
 ## Project events
 
-Everything else a project tells you about is a **project event**: something
-that happened, recorded once, with what it is about. You are told about an
-event only if you, or a manager, chose to be. Events you are not subscribed
+Everything a project tells you about is a **project event**: something that
+happened, recorded once, with what it is about. You are told about an event
+only if you, or a manager, chose to be; no event is subscribed to by default,
+your mentions aside. Events you are not subscribed
 to are still recorded, and an agent can read the recent ones (see
 [From an agent](#from-an-agent)).
 
-| Resource | Events                                                                                 | Needs                     |
-| -------- | -------------------------------------------------------------------------------------- | ------------------------- |
-| Quests   | Quest created, Quest accepted or assigned, Quest put on hold, Quest completed          | Plan                      |
-| Quests   | Quest reminder due                                                                     | Plan, with **Reminders**  |
-| Epics    | Epic created, Epic marked ready, Epic completed                                        | Plan, with **Epics**      |
-| Quests   | Pull request added                                                                     | Plan                      |
-| Releases | Release published                                                                      | Plan, with **Releases**   |
-| Feedback | New feedback                                                                           | Plan, with **Feedback**   |
-| Apps     | Deploy failed, Deploy succeeded                                                        | Ship, with **Deploy**     |
-| Monitors | Monitor down, Monitor recovered                                                        | Ship, with **Uptime**     |
-| Hosts    | Host token stopped working, Host past its time to live, Host offline, Host back online | Ship                      |
-| Quality  | Coverage under its threshold                                                           | Reports, with **Quality** |
-| Errors   | Open errors over their threshold                                                       | Ship                      |
-| Jobs     | Agent job succeeded, Agent job failed                                                  | none                      |
-| Prompts  | Prompt disabled, Prompt ceiling reached                                                | none                      |
+| Resource  | Events                                                                                 | Needs                       |
+| --------- | -------------------------------------------------------------------------------------- | --------------------------- |
+| Mentions  | You are mentioned                                                                      | none                        |
+| Quests    | Quest created, Quest accepted or assigned, Quest put on hold, Quest completed          | Plan                        |
+| Quests    | Quest reminder due                                                                     | Plan, with **Reminders**    |
+| Epics     | Epic created, Epic marked ready, Epic completed                                        | Plan, with **Epics**        |
+| Quests    | Pull request added                                                                     | Plan                        |
+| Releases  | Release published                                                                      | Plan, with **Releases**     |
+| Feedback  | New feedback                                                                           | Plan, with **Feedback**     |
+| Use cases | Use case validation requested                                                          | Plan, with **Requirements** |
+| Apps      | Deploy failed, Deploy succeeded                                                        | Ship, with **Deploy**       |
+| Monitors  | Monitor down, Monitor recovered                                                        | Ship, with **Uptime**       |
+| Hosts     | Host token stopped working, Host past its time to live, Host offline, Host back online | Ship                        |
+| Quality   | Coverage under its threshold                                                           | Reports, with **Quality**   |
+| Errors    | Open errors over their threshold                                                       | Ship                        |
+| Jobs      | Agent job succeeded, Agent job failed                                                  | none                        |
+| Prompts   | Prompt disabled, Prompt ceiling reached                                                | none                        |
 
 An event whose capability or option is off in the project shows as
 **Unavailable**, with the switch that turns it on. Deploy, monitor and host
@@ -254,7 +266,10 @@ With **Reminders** on (**Settings ▸ Plan ▸ Quests**), whoever holds a quest
 can ask for a daily, weekly or monthly nudge on it, from the quest's
 **Reminder** panel. Lore checks every hour, at the top of the hour, and sends
 each reminder due once, to the quest's assignee, in the app and by email
-(as their own preferences allow). A quest of an epic still in draft is not
+(as their own preferences allow). Only the assignee sets a reminder on their
+own quest, so it is the one message besides your account's own that reaches
+you with no subscription: you asked for it. It is cleared when the quest
+changes hands or is completed. A quest of an epic still in draft is not
 reminded.
 Turning **Reminders** off stops them without clearing them: they resume when
 it comes back on.
@@ -311,10 +326,8 @@ you in every project.
 
 | Kind                  | What it covers                                                                  |
 | --------------------- | ------------------------------------------------------------------------------- |
-| Project notifications | Project events you, or a manager, chose to be notified of.                      |
-| Your reports          | A project accepts, rejects or answers a report you submitted.                   |
+| Project notifications | Project events you, or a manager, chose to be notified of, your mentions too.   |
 | Project invitations   | A project invites you, in the bell only: the email stays under Quest reminders. |
-| Mentions              | Somebody writes your name in a quest or feedback comment.                       |
 | Quest reminders       | Reminders about a quest you accepted, and project invitations.                  |
 
 To stop one project's notifications rather than a kind, pause or stop the
@@ -327,7 +340,8 @@ Only you can change these: signed in, or with `lore notifications set` after
 
 An agent reaches a person through a comment that names them:
 `quest_comment_add`, `feedback_comment_add`, or the `reason` of `quest_hold`.
-Use it when you need that person, not to address the room. `inbox_list` and
+The member is told as their own mention subscription says, in the app by
+default. Use it when you need that person, not to address the room. `inbox_list` and
 `inbox_read` read and clear the inbox of the account the agent works as.
 
 For project events, `event_catalog` lists them with their fields,

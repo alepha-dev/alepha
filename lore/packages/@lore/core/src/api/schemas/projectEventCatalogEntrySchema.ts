@@ -21,6 +21,11 @@ export const projectEventCatalogEntrySchema = z.object({
   filter: z
     .object({ field: z.string(), resource: z.enum(["host", "app", "monitor"]) })
     .optional(),
+  /**
+   * Told only to the member it names, through their own subscription: a
+   * mention (#Q4802). A channel or another member cannot subscribe to it.
+   */
+  personal: z.boolean().optional(),
   available: z.boolean(),
   reason: z.string().optional(),
 });

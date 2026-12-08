@@ -336,9 +336,17 @@ export class PromptTriggers {
             Object.entries(body.argValues ?? {}).filter(([, it]) => it),
           );
     for (const key of trigger.eventKeys ?? []) {
-      if (!this.catalog.find(key)) {
+      const event = this.catalog.find(key);
+      if (!event) {
         throw new BadRequestError(
           `Unknown event "${key}": see the event catalog`,
+        );
+      }
+      // A personal event (a mention) is told to its member only, and never
+      // starts an agent (#Q4802).
+      if (event.personal) {
+        throw new BadRequestError(
+          `The event "${key}" is personal: it cannot start a prompt`,
         );
       }
     }

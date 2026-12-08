@@ -142,6 +142,7 @@ describe.skipIf(onPostgres)("Project events", () => {
       "host.resource_ok",
       "host.unit_failed",
       "host.unit_recovered",
+      "mention",
       "monitor.down",
       "monitor.up",
       "prompt.ceiling.reached",
@@ -162,6 +163,7 @@ describe.skipIf(onPostgres)("Project events", () => {
       "quest.held",
       "quest.reminder_due",
       "release.published",
+      "usecase.validation_requested",
       "workflow_run.failed",
     ]);
     for (const event of catalog) {
