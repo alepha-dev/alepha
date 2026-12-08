@@ -63,6 +63,7 @@ import { AssignedWorkRegistry } from "../services/AssignedWorkRegistry.ts";
 import { CoreBuckets } from "../services/CoreBuckets.ts";
 import { DefaultRankService } from "../services/DefaultRankService.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
+import { MentionEvents } from "../services/MentionEvents.ts";
 import { ProjectArchiveGuard } from "../services/ProjectArchiveGuard.ts";
 import { ProjectCapabilityHooks } from "../services/ProjectCapabilityHooks.ts";
 import { ProjectCountRegistry } from "../services/ProjectCountRegistry.ts";
@@ -94,6 +95,7 @@ export class ProjectController {
   organizations = $repository(organizations);
   organizationMembers = $repository(organizationMembers);
   memberService = $inject(OrganizationMemberService);
+  mentionEvents = $inject(MentionEvents);
   /**
    * Relation-aware views of the two tables above, for the reads that used to
    * fetch one and then look up the other. Same tables, same rows — `include`
@@ -427,6 +429,8 @@ export class ProjectController {
       let rows;
       try {
         await this.memberService.addOwner(organization.id, user.id);
+        // The owner's default mention row, in-app only (#Q4802).
+        await this.mentionEvents.subscribe(projectId, user.id);
         rows = await this.projectSecurity.capabilities.createMany(
           capabilityRows.map((row) => ({ projectId, ...row })),
         );

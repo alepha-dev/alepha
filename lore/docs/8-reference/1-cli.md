@@ -367,7 +367,7 @@ to `--out`, a file path or a directory, and prints where it put it. See
 | `lore feedback list`                 | Feedback, newest first: the pending inbox unless `--status` says otherwise.     | `--status`, `--limit` (1 to 50, default 50), `--offset`                           |
 | `lore feedback get <ref>`            | One item: its report, where it was made from, its files, quests and discussion. |                                                                                   |
 | `lore feedback attachment get <ref>` | Read a file of an item or of one of its comments. Text is printed.              | `--attachment <id>` (required, as `lore feedback get` lists it), `--out`          |
-| `lore feedback comment add <ref>`    | Comment on an item. The reporter is told, and can answer.                       | `--body` (required), `--as <name>` (marks it as written by an agent)              |
+| `lore feedback comment add <ref>`    | Comment on an item. The reporter reads it on their report, and can answer.      | `--body` (required), `--as <name>` (marks it as written by an agent)              |
 | `lore feedback accept <ref>`         | Accept a pending item: the request is valid.                                    |                                                                                   |
 | `lore feedback reject <ref>`         | Reject a pending item. The item stays, for the record.                          |                                                                                   |
 | `lore feedback targets`              | The projects you belong to that accept feedback: where `submit` can file.       |                                                                                   |

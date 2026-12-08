@@ -362,8 +362,9 @@ describe("use case validation", () => {
         ctx.as(member),
       )
     ).data;
-    // The owner holds usecase:validate; the member who asked is not told.
-    expect(asked.notified).toBe(1);
+    // Recorded as `usecase.validation_requested`; only a subscription to it
+    // tells anyone (#Q4802), and nobody subscribed here.
+    expect(asked.ok).toBe(true);
 
     expect(
       await ctx.statusOf(

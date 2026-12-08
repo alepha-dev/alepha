@@ -14,6 +14,7 @@ import { projects } from "../entities/projects.ts";
 import { coreRelations } from "../relations/coreRelations.ts";
 import { adminProjectResourceSchema } from "../schemas/adminProjectResourceSchema.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
+import { MentionEvents } from "../services/MentionEvents.ts";
 import { ProjectArchiveGuard } from "../services/ProjectArchiveGuard.ts";
 import { ProjectDeletionService } from "../services/ProjectDeletionService.ts";
 
@@ -61,6 +62,7 @@ export class AdminProjectController {
   protected readonly audits = $inject(LoreAudits);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
+  protected readonly mentionEvents = $inject(MentionEvents);
 
   public readonly findProjects = $action({
     method: "GET",
@@ -275,6 +277,8 @@ export class AdminProjectController {
       } else {
         await this.memberService.addOwner(organizationId, user.id);
       }
+      // A joining member's default mention row, in-app only (#Q4802).
+      await this.mentionEvents.subscribe(project.id, user.id);
       // The rank as the project names it, frozen on the row: a rank renamed
       // later does not rewrite what members read happened.
       const rankName =

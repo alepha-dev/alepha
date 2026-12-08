@@ -63,8 +63,9 @@ end-to-end spec** and **Prepare a demo**. The other tabs:
 ### Validation
 
 A use case is **Draft** until someone validates it. **Request validation**
-notifies the members who hold `usecase:validate` (the owner and Admins by
-default). They answer with **Validate** or **Request changes**, with a note.
+records **Use case validation requested**, which tells whoever subscribed to
+it on **Settings ▸ Notifications**, and nobody else. A member holding
+`usecase:validate` (the owner and Admins by default) answers with **Validate** or **Request changes**, with a note.
 A validated use case edited afterwards goes back to **Ready**.
 
 ## From the command line

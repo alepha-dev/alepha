@@ -1,4 +1,9 @@
-import { LoreInboxRecipientProvider, ProjectController } from "@lore/core/api";
+import {
+  LoreInboxRecipientProvider,
+  MentionEvents,
+  ProjectController,
+  ProjectEventDelivery,
+} from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import {
@@ -95,6 +100,8 @@ const setup = async () => {
     )
   ).data;
   await createTestMemberByProjectId(alepha, project.id, mentioned.id);
+  // What joining writes (#Q4802); the author's came with the project.
+  await alepha.inject(MentionEvents).subscribe(project.id, mentioned.id);
   const error = await probe.errors.create({
     projectId: project.id,
     fingerprint: "fp-mention",
@@ -109,7 +116,10 @@ const setup = async () => {
     const terminal = new Set(["ok", "error", "cancelled"]);
     for (let attempt = 0; attempt < 50; attempt++) {
       const rows = await probe.executions.findMany({
-        where: { jobName: { eq: sendJobName } },
+        // The `mention` event's delivery job, then what it pushes (#Q4802).
+        where: {
+          jobName: { inArray: [ProjectEventDelivery.JOB, sendJobName] },
+        },
       });
       if (rows.every((row) => terminal.has(String(row.status)))) return;
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -161,12 +171,12 @@ describe("a mention in an error comment", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       userId: w.mentioned.id,
-      template: "lore:inbox:mention",
-      category: "mentions",
+      template: "lore:project-event:inbox",
+      category: "notifications",
       scope: `project:${w.project.id}`,
       scopeLabel: "Mention probe",
       href: `/${w.project.slug}/errors/${w.error.id}`,
-      body: "Browser error",
+      body: "@nfo is this the deploy of Monday?",
     });
     expect(rows[0].title).toContain(`Error ${w.error.id}`);
     // Nothing of what the application's runtime wrote.

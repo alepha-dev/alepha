@@ -1,4 +1,9 @@
-import { ProjectController, LoreInboxRecipientProvider } from "@lore/core/api";
+import {
+  LoreInboxRecipientProvider,
+  MentionEvents,
+  ProjectController,
+  ProjectEventDelivery,
+} from "@lore/core/api";
 import { Alepha } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import {
@@ -8,7 +13,7 @@ import {
 } from "alepha/api/notifications";
 import { organizationMembers as members } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
-import { AlephaEmail } from "alepha/email";
+import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, currentUserAtom } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -58,14 +63,17 @@ const setup = async () => {
 
   const owner = await users.createUser({
     username: "owner",
+    roles: ["user"],
     email: "Owner@Example.com",
   });
   const member = await users.createUser({
     username: "teammate",
+    roles: ["user"],
     email: "teammate@example.com",
   });
   const reporter = await users.createUser({
     username: "reporter",
+    roles: ["user"],
     email: "reporter@example.com",
   });
 
@@ -84,6 +92,8 @@ const setup = async () => {
     }),
   );
   await createTestMemberByProjectId(alepha, project.id, member.id);
+  // What joining writes (#Q4802); the owner's came with the project.
+  await alepha.inject(MentionEvents).subscribe(project.id, member.id);
 
   const report = (title: string, reporterId: string) =>
     asUser(reporterId, () =>
@@ -107,8 +117,12 @@ const setup = async () => {
   const deliver = async () => {
     const terminal = new Set(["ok", "error", "cancelled"]);
     for (let attempt = 0; attempt < 50; attempt++) {
+      // A mention is a `mention` event (#Q4802): its delivery job, then
+      // the notification it pushes.
       const rows = await probe.executions.findMany({
-        where: { jobName: { eq: sendJobName } },
+        where: {
+          jobName: { inArray: [ProjectEventDelivery.JOB, sendJobName] },
+        },
       });
       if (rows.every((row) => terminal.has(String(row.status)))) return;
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -120,6 +134,8 @@ const setup = async () => {
     alepha,
     probe,
     deliver,
+    feedbackApi,
+    mail: alepha.inject(MemoryEmailProvider),
     commentApi,
     asUser,
     report,
@@ -131,20 +147,16 @@ const setup = async () => {
 };
 
 /**
- * ⚠️ Every assertion below counts MENTIONS, never the whole inbox.
- *
- * The owner answering a report also writes to its reporter since #Q2155
- * (`lore:feedback:comment`), and every case here has the owner comment on
- * an item the reporter filed - so a bare `findMany({})` counts a message
- * this file is not about and turns a passing suite red for the right
- * behaviour. Filtering by template keeps each case asking its own question.
+ * The inbox items a mention filed: the `mention` event's in-app message.
  */
 const mentionsIn = async (ctx: {
   probe: { inbox: { findMany: (q: object) => Promise<any[]> } };
 }) =>
-  await ctx.probe.inbox.findMany({
-    where: { template: { eq: "lore:inbox:mention" } },
-  });
+  (
+    await ctx.probe.inbox.findMany({
+      where: { template: { eq: "lore:project-event:inbox" } },
+    })
+  ).filter((row) => / mentioned you in /.test(row.title));
 
 describe("a mention in a feedback comment", () => {
   it("reaches the member a member named", async ({ expect }) => {
@@ -164,7 +176,7 @@ describe("a mention in a feedback comment", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       userId: ctx.member.id,
-      template: "lore:inbox:mention",
+      template: "lore:project-event:inbox",
       scope: `project:${ctx.project.id}`,
       scopeLabel: "Feedback probe",
     });
@@ -296,6 +308,46 @@ describe("a mention in a feedback comment", () => {
     await ctx.deliver();
 
     expect(await mentionsIn(ctx)).toHaveLength(0);
+
+    await ctx.alepha.stop();
+  });
+});
+
+/**
+ * #Q4802: a reporter is told nothing by Lore unless a subscription says so.
+ * Accept, reject and an answer used to push straight to their address,
+ * with no setting and no way out.
+ */
+describe("the reporter of a feedback item", () => {
+  it("receives nothing on accept, reject or comment without a subscription", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const accepted = await ctx.report("It crashes", ctx.reporter.id);
+    const rejected = await ctx.report("Add dark mode", ctx.reporter.id);
+
+    await ctx.asUser(ctx.owner.id, async () => {
+      await ctx.feedbackApi.acceptFeedback({
+        params: { projectId: ctx.project.id, feedbackId: accepted.id },
+      });
+      await ctx.feedbackApi.rejectFeedback({
+        params: { projectId: ctx.project.id, feedbackId: rejected.id },
+      });
+      await ctx.commentApi.createFeedbackComment({
+        params: { id: accepted.id },
+        body: { body: "Thanks, we reproduced it." },
+      });
+    });
+    await ctx.deliver();
+
+    expect(
+      await ctx.probe.inbox.findMany({
+        where: { userId: { eq: ctx.reporter.id } },
+      }),
+    ).toHaveLength(0);
+    expect(
+      ctx.mail.records.filter((it) => it.to === "reporter@example.com"),
+    ).toHaveLength(0);
 
     await ctx.alepha.stop();
   });

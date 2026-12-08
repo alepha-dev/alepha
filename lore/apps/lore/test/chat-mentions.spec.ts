@@ -5,6 +5,8 @@ import {
 } from "@lore/chat/api";
 import {
   LoreInboxRecipientProvider,
+  MentionEvents,
+  ProjectEventReader,
   ProjectRoster,
   projectEvents,
 } from "@lore/core/api";
@@ -42,8 +44,9 @@ class PromptNotifier extends ChatMentionNotifier {
 
 /**
  * A chat mention reaches the mentioned member who is away (#E161, #Q3931):
- * a direct inbox item, never a project event, to someone who can see the
- * room, once per message, not from a muted room.
+ * a personal `mention` event (#Q4802), told through the member's own
+ * subscription, to someone who can see the room, once per message, not
+ * from a muted room.
  */
 describe("chat mention notifications", () => {
   const boot = async () => {
@@ -78,6 +81,8 @@ describe("chat mention notifications", () => {
     const outsider = await person("outsider");
     for (const user of [member, outsider]) {
       await createTestMemberByProjectId(ctx.alepha, project.id, user.id);
+      // What joining writes (#Q4802): their own mention row, in-app.
+      await ctx.alepha.inject(MentionEvents).subscribe(project.id, user.id);
     }
     // The handle the parser resolves, from the same roster.
     const handleOf = async (userId: string) =>
@@ -138,8 +143,14 @@ describe("chat mention notifications", () => {
       href: `/${ctx.project.slug}/chat/general`,
     });
     expect(rows[0]!.title).toContain("#general");
-    // A direct item, never a project event: nothing for a channel to post.
-    expect(await ctx.alepha.inject(InboxRows).events.count()).toBe(0);
+    // A personal event: recorded as `mention`, and never listed to the
+    // project, so a channel or `event_list` has nothing to read.
+    const events = await ctx.alepha.inject(InboxRows).events.findMany({});
+    expect(events.map((it) => it.name)).toEqual(["mention"]);
+    const listed = await ctx.alepha
+      .inject(ProjectEventReader)
+      .list(ctx.project.id, ctx.owner.user as never);
+    expect(listed.items).toHaveLength(0);
   });
 
   it("notifies nobody outside a private room, nor a muted or reading member", async ({

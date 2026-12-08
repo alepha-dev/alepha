@@ -42,7 +42,12 @@ import { WorkProjectEvents } from "./WorkProjectEvents.ts";
  *   once. The quest's history gets `reminder_sent` in the same write, and
  *   `quest.reminder_due` is recorded with it, so a channel can subscribe.
  * - The assignee is told directly, in the inbox and by email as their
- *   settings say, after the batch committed.
+ *   settings say, after the batch committed. This is the one push in Plan
+ *   outside a subscription, and it is not unsolicited (#Q4802): only the
+ *   assignee sets a reminder on their own quest (`setQuestReminder` refuses
+ *   anyone else), it is cleared when the quest changes hands, is completed
+ *   or is shelved, and the assignee turns it off from the same menu. The
+ *   reminder IS the request to be told.
  * - A draft is not reminded (`draftAt IS NULL`, #E178). A reminder needs an
  *   assignee, and a draft cannot be accepted, so the conjunct is the
  *   defensive half of that rule rather than a filter anything reaches today;

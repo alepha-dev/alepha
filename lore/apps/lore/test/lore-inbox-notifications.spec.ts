@@ -1,7 +1,7 @@
 import {
-  LoreInboxNotifications,
   NotificationHtmlEscaper,
   LoreInboxRecipientProvider,
+  ProjectEventNotifications,
 } from "@lore/core/api";
 import { projects, users } from "@lore/core/schemas";
 import { Alepha } from "alepha";
@@ -10,7 +10,7 @@ import {
   NotificationInboxRecipientProvider,
 } from "alepha/api/notifications";
 import { AlephaApiUsers } from "alepha/api/users";
-import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
+import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -48,9 +48,8 @@ const setup = async () => {
   return {
     alepha,
     rows,
-    templates: alepha.inject(LoreInboxNotifications),
+    templates: alepha.inject(ProjectEventNotifications),
     recipients: alepha.inject(NotificationInboxRecipientProvider),
-    mail: alepha.inject(MemoryEmailProvider),
   };
 };
 
@@ -88,32 +87,31 @@ describe("Lore's inbox notifications", () => {
    * written into ninety days of receipts. A rename refactor must not be able
    * to change it silently.
    */
-  it("names its template explicitly", async ({ expect }) => {
+  it("names its templates explicitly", async ({ expect }) => {
     const { alepha, templates } = await setup();
 
-    expect(templates.inboxMention.name).toBe("lore:inbox:mention");
+    expect(templates.inbox.name).toBe("lore:project-event:inbox");
+    expect(templates.email.name).toBe("lore:project-event:email");
 
     await alepha.stop();
   });
 
-  it("files a mention in the inbox and mails it, with a readable scope chip", async ({
+  it("files an event in the inbox with a readable scope chip", async ({
     expect,
   }) => {
-    const { alepha, mail, rows, templates } = await setup();
+    const { alepha, rows, templates } = await setup();
 
-    await rows.users.create({
+    const user = await rows.users.create({
       username: "nfo",
       email: "Member@Example.com",
     });
 
-    await templates.inboxMention.push({
-      contact: "member@example.com",
+    await templates.inbox.push({
+      contact: `lore-user:${user.id}`,
       lang: "en",
       variables: {
-        reference: templates.questReference(402),
-        subjectTitle: "The bell renders in the project shell",
-        authorName: "Fabrice",
-        excerpt: "@nfo could you look at this one",
+        title: "Fabrice mentioned you in #Q402",
+        text: "@nfo could you look at this one",
         projectTitle: "Alepha",
         href: "/alepha/quests/402",
         url: "https://lore.alepha.app/alepha/quests/402",
@@ -125,21 +123,14 @@ describe("Lore's inbox notifications", () => {
     const [row] = await rows.inbox.findMany({});
     expect(row).toMatchObject({
       title: "Fabrice mentioned you in #Q402",
-      body: "The bell renders in the project shell",
+      body: "@nfo could you look at this one",
       href: "/alepha/quests/402",
       scope: "project:1",
       // Without this the bell's chip would read `project:1`.
       scopeLabel: "Alepha",
-      template: "lore:inbox:mention",
-      category: "mentions",
+      template: "lore:project-event:inbox",
+      category: "notifications",
     });
-
-    // The email half is a real email, not a copy of the one-line title.
-    expect(mail.last?.subject).toBe("Fabrice mentioned you in #Q402");
-    expect(mail.last?.body).toContain("could you look at this one");
-    expect(mail.last?.body).toContain(
-      "https://lore.alepha.app/alepha/quests/402",
-    );
 
     await alepha.stop();
   });
@@ -153,14 +144,12 @@ describe("Lore's inbox notifications", () => {
   }) => {
     const { alepha, rows, templates } = await setup();
 
-    await templates.inboxMention.push({
+    await templates.inbox.push({
       contact: "stranger@example.com",
       lang: "en",
       variables: {
-        reference: "#Q1",
-        subjectTitle: "t",
-        authorName: "a",
-        excerpt: "e",
+        title: "t",
+        text: "e",
         projectTitle: "Alepha",
         href: "/x",
         url: "https://example.com/x",
@@ -188,18 +177,6 @@ describe("Lore's inbox notifications", () => {
     expect(escaper.escape(`<img src=x onerror="alert('1')">&`)).toBe(
       "&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;",
     );
-
-    await alepha.stop();
-  });
-
-  it("builds references through the one implementation of the grammar", async ({
-    expect,
-  }) => {
-    const { alepha, templates } = await setup();
-
-    expect(templates.questReference(402)).toBe("#Q402");
-    // Feedback is #P. #F is a folio, which is the mistake worth pinning.
-    expect(templates.feedbackReference(120)).toBe("#P120");
 
     await alepha.stop();
   });

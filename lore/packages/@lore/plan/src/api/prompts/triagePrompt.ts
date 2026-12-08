@@ -30,7 +30,7 @@ Accept it when it names something the project should change: a defect you can lo
 
 Reject it when it is a duplicate of an item already accepted, when it asks for something outside what this project does, or when it cannot be acted on as written and the reporter has not answered a question already asked in its discussion. \`feedback_reject\`.
 
-**When you are unsure, do neither.** Ask in the item's discussion with \`feedback_comment_add\` and leave it pending. An item you cannot decide is not an item to guess at: the reporter is told when you comment, and the next round will find it again.
+**When you are unsure, do neither.** Ask in the item's discussion with \`feedback_comment_add\` and leave it pending. An item you cannot decide is not an item to guess at: the reporter reads your question on their report, and the next round will find it again.
 
 Do not reject an item merely because it is thin. A one-line report of a real crash is worth a quest; a well-written request for something this project does not do is not.
 

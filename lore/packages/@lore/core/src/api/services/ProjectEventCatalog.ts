@@ -78,10 +78,12 @@ export type ProjectEventFieldKind = "text" | "number" | "boolean" | "member";
  * The resource an event is grouped under on the Notifications page.
  */
 export type ProjectEventResource =
+  | "mentions"
   | "quests"
   | "epics"
   | "releases"
   | "feedback"
+  | "usecases"
   | "errors"
   | "quality"
   | "apps"
@@ -128,11 +130,13 @@ export interface ProjectEventDefinition {
    */
   permission: string;
   /**
-   * A `member` field naming who the event concerns personally (#Q4276): told
-   * in-app with no subscription to set up, once even when also subscribed,
-   * unless their own subscription to the event is muted.
+   * A `member` field naming the one member the event is for (#Q4802): a
+   * mention. Only that member's own subscription delivers it, so a channel
+   * or another member can never be subscribed to it; no listener hears it,
+   * and `event_list` never lists it. Nobody is ever told of an event outside
+   * a subscription: this narrows who a subscription may be, it adds no one.
    */
-  notifies?: string;
+  personal?: string;
   /**
    * The field a subscription's filter matches, and the resource its value
    * names: the app of a deployment, not the deployment.

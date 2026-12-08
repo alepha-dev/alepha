@@ -1,9 +1,9 @@
-import { $inject, Alepha } from "alepha";
+import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { outsideProtected } from "../../web/app/components/shared/element/commentReferences.ts";
 import { matchMentions } from "../../web/app/services/mentions.ts";
-import { LoreInboxNotifications } from "../notifications/LoreInboxNotifications.ts";
+import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectRoster, type ProjectRosterEntry } from "./ProjectRoster.ts";
 
 /**
@@ -34,7 +34,9 @@ export interface MentionSubject {
 }
 
 /**
- * Turns `@name` in a comment into a message in somebody's inbox.
+ * Turns `@name` in a comment into a `mention` event for each member named
+ * (#Q4802): the member is told through their own subscription to it, the
+ * in-app row they got on joining, or not at all. Nothing is pushed here.
  *
  * Its own service because every thread needs it - a quest's, a feedback
  * item's, a persona's, a use case's and an error's - and the rules below are
@@ -68,18 +70,16 @@ export interface MentionSubject {
  * - MCP ones especially - contain no mention. One `String.includes` keeps
  * that join off the hot path of every comment in the app.
  *
- * ## ⚠️ Membership is checked at match time only
+ * ## Membership is checked twice
  *
- * The push happens in the request, the send happens in a job. Somebody who
- * leaves the project in between still receives the message. Accepted: the
- * alternative is re-checking membership inside the send path, which means
- * teaching the notification job what a Lore project is.
+ * At match time (the roster), and again at delivery: the event's delivery
+ * job asks `ProjectRecipients`, so somebody who left the project in between
+ * is told nothing.
  */
 export class MentionNotifier {
-  protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly roster = $inject(ProjectRoster);
-  protected readonly templates = $inject(LoreInboxNotifications);
+  protected readonly events = $inject(MentionEvents);
 
   /**
    * Ping everybody newly named in `body`, and nobody else.
@@ -87,12 +87,8 @@ export class MentionNotifier {
    * Never throws: a comment that saved must not fail because a message could
    * not be queued.
    *
-   * Returns the user ids it wrote to, so a second sender on the same comment
-   * can stand down rather than send a second message about one event -
-   * `FeedbackNotifier` uses it for a comment that both answers a report and
-   * `@mentions` its author. Empty on the cheap gate and on failure, which is
-   * the safe direction either way: the worst case is the message this returns
-   * nothing about being sent twice, never a message not sent at all.
+   * Returns the user ids it recorded a mention for. Empty on the cheap gate
+   * and on failure.
    */
   public async notify(options: {
     subject: MentionSubject;
@@ -124,7 +120,7 @@ export class MentionNotifier {
       // it cannot be reintroduced by a later change to the matcher. An agent
       // writing as that person keeps it: see the class docstring.
       const recipients = roster.filter(
-        (it) => (options.agent || it.userId !== options.authorId) && it.email,
+        (it) => options.agent || it.userId !== options.authorId,
       );
       if (recipients.length === 0) return [];
 
@@ -137,8 +133,9 @@ export class MentionNotifier {
       );
 
       for (const recipient of added) {
-        await this.push(
+        await this.emit(
           options.subject,
+          options.authorId,
           options.agent
             ? { agent: true, name: options.agent.client ?? "" }
             : { agent: false, name: author?.label || "Someone" },
@@ -183,41 +180,33 @@ export class MentionNotifier {
   /**
    * `writer` is who the message says wrote the text: the author's name, or
    * for an agent its self-reported name, empty when it gave none. The
-   * templates word an unnamed agent in each language.
+   * event's message words an unnamed agent.
    */
-  protected async push(
+  protected async emit(
     subject: MentionSubject,
+    authorId: string,
     writer: { agent: boolean; name: string },
     recipient: ProjectRosterEntry,
     body: string,
   ): Promise<void> {
-    const baseUrl = this.alepha.env.PUBLIC_URL ?? "";
-
-    await this.templates.inboxMention.push({
-      contact: recipient.email,
-      // ⚠️ Explicit, never inferred, and from the one constant: see
-      // `LoreInboxNotifications.lang` for why, and for what changes the day
-      // an account carries a language.
-      lang: this.templates.lang,
-      variables: {
-        reference: subject.reference,
-        subjectTitle: subject.title,
-        authorName: writer.name,
-        agent: writer.agent,
-        excerpt: this.excerpt(body),
-        projectTitle: subject.projectTitle,
-        href: subject.href,
-        url: `${baseUrl}${subject.href}`,
-        // Opaque, and the framework never parses it.
-        scope: `project:${subject.projectId}`,
-      },
+    await this.events.emit({
+      projectId: subject.projectId,
+      projectTitle: subject.projectTitle,
+      memberId: recipient.userId,
+      authorId,
+      authorName: writer.name,
+      agent: writer.agent,
+      reference: subject.reference,
+      title: subject.title,
+      href: subject.href,
+      excerpt: this.excerpt(body),
     });
   }
 
   /**
-   * A short plain-text lead-in for the email body.
+   * A short plain-text lead-in for the message.
    *
-   * Truncated rather than rendered: the email escapes it, and a mail client
+   * Truncated rather than rendered: an email escapes it, and a mail client
    * is not the place to discover that a comment was four screens of
    * markdown.
    */

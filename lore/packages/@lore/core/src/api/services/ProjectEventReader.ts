@@ -26,7 +26,9 @@ export class ProjectEventReader {
     const held = await this.recipients.of(projectId, user);
     const readable = this.catalog
       .all()
-      .filter((event) => held.includes(event.permission))
+      // A personal event (a mention) is its member's, never a project's
+      // record to read (#Q4802): a private room's mention stays in it.
+      .filter((event) => !event.personal && held.includes(event.permission))
       .map((event) => event.name)
       .filter((name) => !query.name || name === query.name);
     if (!readable.length) return { items: [], hasMore: false };

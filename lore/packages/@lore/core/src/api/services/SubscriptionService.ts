@@ -76,6 +76,15 @@ export class SubscriptionService {
       throw new BadRequestError(
         "notMine: a channel has no actions of its own to skip",
       );
+    // A personal event (a mention, #Q4802) is told to the member it names,
+    // through their own row: never a channel, never somebody else's row.
+    if (
+      definition.personal &&
+      (body.channelId || (body.memberId && body.memberId !== user.id))
+    )
+      throw new BadRequestError(
+        `'${body.event}' is personal: each member subscribes to it for themselves`,
+      );
     const held = await this.recipients.of(projectId, user);
     if (body.channelId) {
       if (!held.includes("subscription:manage"))
@@ -169,6 +178,12 @@ export class SubscriptionService {
     user: UserAccountToken,
   ): Promise<void> {
     const row = await this.get(projectId, id);
+    // A personal row (a mention, #Q4802) is its member's alone: nothing
+    // writes it again, so a manager removing it would silence them for good.
+    if (row.memberId !== user.id && this.catalog.find(row.event)?.personal)
+      throw new ForbiddenError(
+        `Only the member it notifies removes their '${row.event}' notification`,
+      );
     if (row.memberId !== user.id) {
       const held = await this.recipients.of(projectId, user);
       if (!held.includes("subscription:manage"))

@@ -1,6 +1,6 @@
-import { LoreInboxNotifications, ProjectRoster } from "@lore/core/api";
+import { MentionEvents, ProjectRoster } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
-import { $hook, $inject, Alepha } from "alepha";
+import { $hook, $inject } from "alepha";
 import { NotificationInboxService } from "alepha/api/notifications";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
@@ -13,13 +13,12 @@ import { ChatRoomService } from "./ChatRoomService.ts";
 
 /**
  * A mention in a room reaches the member who is away (#E161, #Q3931): a
- * direct inbox item, and an email by their own settings, through the same
- * `inboxMention` template a quest comment uses.
+ * `mention` event (#Q4802), told through the member's own subscription to
+ * it (in-app by default, by email when they added it), never pushed here.
  *
- * Never a project event. That route sends to every subscriber of the event
- * and posts to the project's channels with no member to check, so a private
- * room's text would leave the room. A direct item is addressed to one
- * member, and a mention only ever names someone who can see the room
+ * The event is personal: only the named member's own row delivers it, never
+ * a channel, a listener or `event_list`, so a private room's text does not
+ * leave the room. A mention only ever names someone who can see the room
  * (`ChatMentionParser` resolves against the room's audience).
  *
  * - **Not to the reader in the room.** Sent after {@link GRACE_MS}: a member
@@ -35,9 +34,8 @@ export class ChatMentionNotifier {
    */
   public static readonly GRACE_MS = 5000;
 
-  protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
-  protected readonly templates = $inject(LoreInboxNotifications);
+  protected readonly events = $inject(MentionEvents);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly rooms = $inject(ChatRoomService);
   protected readonly projects = $repository(projects);
@@ -92,7 +90,6 @@ export class ChatMentionNotifier {
     const roster = await this.roster.of(room.projectId);
     const author = roster.find((it) => it.userId === authorId);
     const href = this.hrefOf(project.slug, room);
-    const baseUrl = this.alepha.env.PUBLIC_URL ?? "";
 
     for (const userId of recipients) {
       const membership = await this.rooms.membershipOf(room.id, userId);
@@ -103,23 +100,20 @@ export class ChatMentionNotifier {
       ) {
         continue;
       }
-      const recipient = roster.find((it) => it.userId === userId);
-      if (!recipient?.email) continue;
+      if (!roster.some((it) => it.userId === userId)) continue;
       try {
-        await this.templates.inboxMention.push({
-          contact: recipient.email,
-          lang: this.templates.lang,
-          variables: {
-            reference: `#${room.name}`,
-            subjectTitle: room.name,
-            authorName: author?.label || author?.name || "",
-            agent: false,
-            excerpt: this.excerpt(message.body),
-            projectTitle: project.title,
-            href,
-            url: `${baseUrl}${href}`,
-            scope: `project:${room.projectId}`,
-          },
+        await this.events.emit({
+          projectId: room.projectId,
+          projectTitle: project.title,
+          memberId: userId,
+          authorId,
+          authorName: author?.label || author?.name || "",
+          agent: false,
+          reference: `#${room.name}`,
+          title: room.name,
+          href,
+          excerpt: this.excerpt(message.body),
+          deferred: true,
         });
       } catch (error) {
         this.log.warn("A chat mention was not notified", { userId, error });

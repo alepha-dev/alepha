@@ -274,7 +274,7 @@ export class FeedbackCommand {
   public readonly commentAdd = $command({
     name: "add",
     description:
-      "Leave a comment on a feedback item. The reporter is told, and can answer",
+      "Leave a comment on a feedback item. The reporter reads it on their report, and can answer",
     args: FeedbackCommand.REF_ARG,
     flags: z.object({
       ...FeedbackCommand.PROJECT_FLAG,

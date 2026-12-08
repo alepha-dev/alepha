@@ -16,10 +16,7 @@ import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.t
 import { BatchRepository } from "./BatchRepository.ts";
 import { ChannelRoomRegistry } from "./ChannelRoomRegistry.ts";
 import { ProjectChannelService } from "./ProjectChannelService.ts";
-import {
-  ProjectEventCatalog,
-  type ProjectEventDefinition,
-} from "./ProjectEventCatalog.ts";
+import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 import { ProjectEventListeners } from "./ProjectEventListeners.ts";
 import { ProjectRecipients } from "./ProjectRecipients.ts";
 
@@ -34,7 +31,9 @@ import { ProjectRecipients } from "./ProjectRecipients.ts";
  *   `$job.push` would be a second, separate write, which is why the row is
  *   built here.
  * - **No subscriber, no job.** `prepare` reads whether the project has an
- *   unmuted subscription to the event first.
+ *   unmuted subscription to the event first. Nobody is told outside a
+ *   subscription (#Q4802): a personal event (a mention) goes to its
+ *   member's own row only.
  * - **Once per recipient, except at a crash.** `deliver` runs one memoised
  *   step per subscription and channel: a replayed job sends nothing again;
  *   a handler that dies between a send and its record sends that one again.
@@ -76,19 +75,27 @@ export class ProjectEventDelivery {
     eventId: string,
     fields: Record<string, unknown> = {},
   ): Promise<{ id: string; statements: SQLLike[] } | undefined> {
-    // A member the event concerns personally is told with no subscription
-    // (#Q4276): the delivery job runs for them.
-    const notifies = this.catalog.find(name)?.notifies;
-    const personal = notifies ? typeof fields[notifies] === "string" : false;
-    // One round trip: whether anyone is subscribed and whether an
-    // automation listens are asked together (#Q4227).
-    const [subscribed, listening] = await Promise.all([
-      this.subscriptions.findOne({
-        where: { projectId, event: name, mutedAt: { isNull: true } },
-      }),
-      this.listeners.listening(projectId, name),
-    ]);
-    if (!subscribed && !listening && !personal) return undefined;
+    // A personal event (a mention, #Q4802) is delivered to its member's own
+    // subscription only, and heard by no listener.
+    const personal = this.catalog.find(name)?.personal;
+    if (personal) {
+      const memberId = fields[personal];
+      if (typeof memberId !== "string") return undefined;
+      const own = await this.subscriptions.findOne({
+        where: { projectId, event: name, memberId, mutedAt: { isNull: true } },
+      });
+      if (!own) return undefined;
+    } else {
+      // One round trip: whether anyone is subscribed and whether an
+      // automation listens are asked together (#Q4227).
+      const [subscribed, listening] = await Promise.all([
+        this.subscriptions.findOne({
+          where: { projectId, event: name, mutedAt: { isNull: true } },
+        }),
+        this.listeners.listening(projectId, name),
+      ]);
+      if (!subscribed && !listening) return undefined;
+    }
     const registration = this.jobs
       .getRegisteredJobs()
       .get(ProjectEventDelivery.JOB);
@@ -139,6 +146,8 @@ export class ProjectEventDelivery {
     step: (name: string, fn: () => Promise<boolean>) => Promise<boolean>,
   ): Promise<number> {
     const sent = await this.tell(event, step);
+    // A personal event reaches its member and nothing else (#Q4802).
+    if (this.catalog.find(event.name)?.personal) return sent;
     for (const listener of this.listeners.all()) {
       if (!(await listener.listens(event.projectId, event.name))) continue;
       await step(`listen.${listener.name}`, async () => {
@@ -158,11 +167,18 @@ export class ProjectEventDelivery {
   ): Promise<number> {
     const definition = this.catalog.find(event.name);
     if (!definition) return 0;
+    // A personal event (#Q4802) reads its member's own row only: every
+    // member has one, so a project-wide read would cap them at 500.
+    const personalId = definition.personal
+      ? event.fields[definition.personal]
+      : undefined;
+    if (definition.personal && typeof personalId !== "string") return 0;
     const rows = await this.subscriptions.findMany({
       where: {
         projectId: event.projectId,
         event: event.name,
         mutedAt: { isNull: true },
+        ...(typeof personalId === "string" ? { memberId: personalId } : {}),
       },
       orderBy: "createdAt",
       limit: 500,
@@ -170,9 +186,6 @@ export class ProjectEventDelivery {
     const project = await this.projects.findById(event.projectId);
     if (!project) return 0;
     let sent = 0;
-    // The members told in-app here, so the one the event concerns is told
-    // once (#Q4276).
-    const told = new Set<string>();
     // Whether the event's actor is a member, read once for the rows whose
     // `notMembers` asks (#Q4055).
     let actorIsMember: boolean | undefined;
@@ -185,6 +198,7 @@ export class ProjectEventDelivery {
       return actorIsMember;
     };
     for (const row of rows) {
+      if (definition.personal && row.memberId !== personalId) continue;
       if (!this.matches(row.filter, definition.filter?.field, event)) continue;
       // Outside reporters only, on request: a member's own report is skipped
       // for every row that asks (#Q4055), a channel's included.
@@ -215,7 +229,6 @@ export class ProjectEventDelivery {
         // The inbox files by account, whatever the address's spelling.
         const contact =
           channel === "inapp" ? `lore-user:${account.id}` : account.email;
-        if (channel === "inapp") told.add(account.id);
         if (!contact) continue;
         if (
           await step(`deliver.${row.id}.${channel}`, () =>
@@ -225,52 +238,7 @@ export class ProjectEventDelivery {
           sent++;
       }
     }
-    sent += await this.tellPersonally(event, definition, told, step);
     return sent;
-  }
-
-  /**
-   * The member an event concerns personally (`notifies`, #Q4276): told
-   * in-app when no subscription told them already, unless they muted their
-   * own subscription to it, and only while they may read it.
-   */
-  protected async tellPersonally(
-    event: ProjectEvent,
-    definition: ProjectEventDefinition,
-    told: Set<string>,
-    step: (name: string, fn: () => Promise<boolean>) => Promise<boolean>,
-  ): Promise<number> {
-    const memberId = definition.notifies
-      ? event.fields[definition.notifies]
-      : undefined;
-    if (typeof memberId !== "string" || told.has(memberId)) return 0;
-    const muted = await this.subscriptions.findOne({
-      where: {
-        projectId: event.projectId,
-        event: event.name,
-        memberId,
-        mutedAt: { isNotNull: true },
-      },
-    });
-    if (muted) return 0;
-    if (
-      await this.recipients.refusal(
-        event.projectId,
-        memberId,
-        definition.permission,
-      )
-    ) {
-      return 0;
-    }
-    const account = await this.users.findById(memberId);
-    if (!account) return 0;
-    const project = await this.projects.findById(event.projectId);
-    if (!project) return 0;
-    return (await step(`deliver.personal.${memberId}`, () =>
-      this.send("inapp", `lore-user:${account.id}`, project, event),
-    ))
-      ? 1
-      : 0;
   }
 
   /**
