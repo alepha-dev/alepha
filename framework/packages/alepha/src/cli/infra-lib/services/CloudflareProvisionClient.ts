@@ -181,6 +181,18 @@ export class CloudflareProvisionClient {
   /**
    * `wrangler d1 execute --remote --file`, which is the only transport that
    * honours a table rebuild's pragma.
+   *
+   * `init` answers one of two shapes, and only the first one is ingested:
+   *
+   * - an `upload_url` and a `filename`: D1 has no file of that md5 yet, so the
+   *   bytes are uploaded and then ingested under that filename;
+   * - neither: D1 already holds a file of that md5, and the answer is the
+   *   state of its import (`active`, `complete` or `error`), polled from its
+   *   bookmark as wrangler does ("File already uploaded. Processing.").
+   *
+   * ⚠️ An `ingest` is never sent without a filename (#Q4803): D1 refuses it as
+   * "Invalid property: filename => Required", which hid the real failure of
+   * the import before it.
    */
   public async d1Import(databaseId: string, sql: string): Promise<void> {
     const bytes = new TextEncoder().encode(sql);
@@ -192,14 +204,12 @@ export class CloudflareProvisionClient {
       body: { action: "init", etag },
     });
 
-    // D1 keys an upload by md5, so a file it has already ingested is already
-    // applied and answers `complete` with no `filename`. An `ingest` after
-    // that is refused as a malformed request.
-    if (answer.status === "complete") {
-      return;
-    }
-
     if (answer.upload_url) {
+      if (!answer.filename) {
+        throw new AlephaError(
+          "D1 answered an upload URL for the migration but no filename to ingest it under.",
+        );
+      }
       const uploaded = await globalThis.fetch(answer.upload_url, {
         method: "PUT",
         body: bytes as unknown as BodyInit,
@@ -214,20 +224,36 @@ export class CloudflareProvisionClient {
           "The migration did not upload intact: D1's checksum does not match the file's.",
         );
       }
+      answer = await this.fetch<CloudflareD1Import>(path, {
+        method: "POST",
+        body: { action: "ingest", filename: answer.filename, etag },
+      });
     }
 
-    answer = await this.fetch<CloudflareD1Import>(path, {
-      method: "POST",
-      body: { action: "ingest", filename: answer.filename, etag },
-    });
+    await this.pollImport(path, answer);
+  }
 
+  /**
+   * Polls an import from `answer` to its end: `complete` returns, `error`
+   * throws with D1's reason, anything else is polled from its bookmark.
+   */
+  protected async pollImport(
+    path: string,
+    first: CloudflareD1Import,
+  ): Promise<void> {
+    let answer = first;
     for (let attempt = 0; attempt < 120; attempt++) {
       if (answer.status === "complete") {
         return;
       }
       if (answer.status === "error") {
         throw new AlephaError(
-          `D1 could not apply the migration: ${(answer.errors ?? []).join("; ") || "no reason given"}.`,
+          `D1 could not apply the migration: ${this.importReason(answer)}.`,
+        );
+      }
+      if (!answer.at_bookmark) {
+        throw new AlephaError(
+          `D1 answered the migration import with status '${answer.status ?? "none"}' and no bookmark to poll: ${this.importReason(answer)}.`,
         );
       }
       answer = await this.fetch<CloudflareD1Import>(path, {
@@ -239,6 +265,19 @@ export class CloudflareProvisionClient {
     throw new AlephaError(
       "D1 was still applying the migration after 120 polls. It rolls back on failure, so this is safe to retry.",
     );
+  }
+
+  /**
+   * Why an import failed, in D1's words. Wrangler reads `error`; `errors` and
+   * `messages` carry it on some answers, so all three are read.
+   */
+  protected importReason(answer: CloudflareD1Import): string {
+    const parts = [
+      answer.error,
+      ...(answer.errors ?? []),
+      ...(answer.messages ?? []),
+    ].filter((it): it is string => typeof it === "string" && it !== "");
+    return parts.join("; ") || "no reason given";
   }
 
   /**

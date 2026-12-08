@@ -63,7 +63,10 @@ export interface CloudflareD1Import {
   filename?: string;
   status?: string;
   at_bookmark?: string;
+  /** Why an import failed, as wrangler reads it. */
+  error?: string;
   errors?: string[];
+  messages?: string[];
 }
 
 /**

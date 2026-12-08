@@ -184,6 +184,117 @@ describe("the D1 query transport", () => {
     expect(seen).toEqual(["init"]);
   });
 
+  /**
+   * Answers each import action from `script`, and records the bodies sent.
+   * An upload to `https://upload.example/` answers the md5 it was sent.
+   */
+  const scripted = (
+    script: (body: any, calls: any[]) => Record<string, unknown>,
+  ) => {
+    const calls: any[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+      const target = String(url);
+      if (target.startsWith("https://upload.example/")) {
+        const bytes = init.body as Uint8Array;
+        const { md5 } = await import("@noble/hashes/legacy.js");
+        const hex = Array.from(md5(bytes))
+          .map((it) => it.toString(16).padStart(2, "0"))
+          .join("");
+        return new Response(null, {
+          status: 200,
+          headers: { etag: `"${hex}"` },
+        });
+      }
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
+      calls.push(body);
+      return new Response(
+        JSON.stringify({ success: true, result: script(body, calls) }),
+      );
+    }) as typeof globalThis.fetch;
+    const api = new CloudflareProvisionClient({
+      apiToken: "test-token",
+      accountId: "acct-1",
+    });
+    return { api, calls, restore: () => (globalThis.fetch = original) };
+  };
+
+  it("polls an init that answers active without an upload URL, and never ingests without a filename", async ({
+    expect,
+  }) => {
+    // #Q4803: D1 already holds a file of that md5, and its import is still
+    // running. The `ingest` that followed was sent with `filename: undefined`
+    // and refused as "Invalid property: filename => Required".
+    const { api, calls, restore } = scripted((body) =>
+      body.action === "init"
+        ? { status: "active", at_bookmark: "b0" }
+        : { status: "complete" },
+    );
+    try {
+      await api.d1Import("db-uuid-1", "SELECT 1;");
+    } finally {
+      restore();
+    }
+    expect(calls.map((it) => it.action)).toEqual(["init", "poll"]);
+    expect(calls[1].current_bookmark).toBe("b0");
+  });
+
+  it("reports D1's own reason when init answers a stored import in error", async ({
+    expect,
+  }) => {
+    const { api, calls, restore } = scripted(() => ({
+      status: "error",
+      error: "too many terms in compound SELECT",
+    }));
+    try {
+      await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
+        /D1 could not apply the migration: too many terms in compound SELECT\./,
+      );
+    } finally {
+      restore();
+    }
+    expect(calls.some((it) => it.action === "ingest")).toBe(false);
+  });
+
+  it("reads the reason of a failed poll from error and messages, not only errors", async ({
+    expect,
+  }) => {
+    // #Q4803: the poll loop read `errors` only, so a failure D1 explained in
+    // `error` read "no reason given".
+    const { api, restore } = scripted((body) =>
+      body.action === "init"
+        ? { upload_url: "https://upload.example/x", filename: "f" }
+        : body.action === "ingest"
+          ? { status: "active", at_bookmark: "b1" }
+          : {
+              status: "error",
+              error: "no such table: quest",
+              messages: ["statement 3"],
+            },
+    );
+    try {
+      await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
+        "D1 could not apply the migration: no such table: quest; statement 3.",
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("refuses an init answer with neither an upload URL nor a bookmark rather than ingesting", async ({
+    expect,
+  }) => {
+    const { api, calls, restore } = scripted(() => ({}));
+    try {
+      await expect(api.d1Import("db-uuid-1", "SELECT 1;")).rejects.toThrow(
+        /no bookmark to poll/,
+      );
+    } finally {
+      restore();
+    }
+    expect(calls.map((it) => it.action)).toEqual(["init"]);
+  });
+
   it("sends a whole multi-statement bookkeeping query as one sql string", async ({
     expect,
   }) => {
