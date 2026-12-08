@@ -337,21 +337,21 @@ export class JobKeyService {
       if (name.startsWith("epic_") && named !== epic) {
         throw new ForbiddenError(`This job key reaches epic ${epic} only`);
       }
-      // A finding the run will not take is a loose draft (#Q4689): the work
-      // prompts say so, and `ready-drafts` decides it (#Q4809). Only a
-      // draft under no epic, never a quest to take or one under another epic.
-      const looseDraft =
+      // A finding the run will not take is a loose quest (#Q4689): to do
+      // since #Q4809, tagged when it waits on a person. Only a quest under
+      // no epic that the run does not take itself, never one under another
+      // epic.
+      const looseQuest =
         name === "quest_create" &&
-        args.draft === true &&
         (args.epic_number === undefined || args.epic_number === null) &&
         args.accept !== true;
       if (
         JobKeyService.EPIC_CREATE_TOOLS.has(name) &&
         args.epic_number !== epic &&
-        !looseDraft
+        !looseQuest
       ) {
         throw new ForbiddenError(
-          `This job key files under epic ${epic} only: pass epic_number ${epic}, or file a loose draft (draft: true, no epic_number)`,
+          `This job key files under epic ${epic} only: pass epic_number ${epic}, or file a loose quest (no epic_number, no accept)`,
         );
       }
       // A quest of the epic stays in it: moving it out would take it past

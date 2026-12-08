@@ -168,9 +168,11 @@ predecessor is a draft says so: "Blocked by draft" on its page
 through `QuestDraftService.blockedBySentence`, which names the epic when the
 epic owns the draft.
 
-**The prompts and the draft (#Q4381).** `work-quest`, `work-epic` and
+**The prompts and the draft (#Q4381, #Q4809).** `work-quest`, `work-epic` and
 `work-loose-quests` file what they find in passing and will not take as a
-loose draft (`quest_create` with `draft: true`); `review-epic` says an
+loose quest to do, tagged `needs-answer` or `needs-human` when it waits on a
+person (`prompts/foundWorkRule.ts`): a draft nobody read piled up in every
+project, so a draft is only what a person marks as one; `review-epic` says an
 epic's quests are drafts until it is ready. `work-feedback`, `triage` and
 the error hand-back still file to-do quests. A run of loose quests lists
 `todo` only, and a draft plans none: `PlanPrompts.looseQuests` and

@@ -1,4 +1,5 @@
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
+import { foundWorkRule } from "./foundWorkRule.ts";
 import { landingRule } from "./landingRule.ts";
 import { reviewStepRule } from "./reviewStepRule.ts";
 import { unfinishedQuestRule } from "./unfinishedQuestRule.ts";
@@ -21,7 +22,7 @@ The epic: {{epic.url}}
 - Read the epic with \`epic_get\` (project_name "{{project}}", number {{epic.number}}) and its quests with \`quest_list\` (\`epic: {{epic.id}}\`, \`detail: "full"\`). Read the folios \`epic_get\` lists, and its \`review.log\`: together they hold the decisions already taken, and the log is binding.
 - If \`epic_get\` lists any \`review.openBlockers\` or \`review.openQuestions\`, they are the owner's: stop and report them in your reply, blockers first, numbered as the review numbered them, rather than answering one yourself or working around it.
 - The epic must be \`ready\` or \`in_progress\`. If it is still a \`draft\`, stop and say so: its plan is not finished, and marking it ready is the owner's call, not yours.
-- Your first \`quest_accept\` starts the epic, and from then on its quest set is frozen. Anything you discover that belongs to the epic is an objective on a quest in it (\`quest_update\`) or a comment (\`quest_comment_add\`), never a new quest in it. A problem or a follow-up found in passing that belongs to none of its quests, and that this run will not take, is filed as a loose draft (\`quest_create\` with \`draft: true\` and no \`epic_number\`): a review of the drafts decides whether it is ready.
+- Your first \`quest_accept\` starts the epic, and from then on its quest set is frozen. Anything you discover that belongs to the epic is an objective on a quest in it (\`quest_update\`) or a comment (\`quest_comment_add\`), never a new quest in it. A problem or a follow-up found in passing that belongs to none of its quests, and that this run will not take, is filed as a loose quest to do, with no \`epic_number\` ("Work found in passing", below).
 - Order the quests by their dependencies and by the order the epic's description gives.
 
 ## Each quest, one at a time
@@ -64,4 +65,6 @@ ${reviewStepRule}
 
 ${visualCheckRule}
 
-${unfinishedQuestRule}`;
+${unfinishedQuestRule}
+
+${foundWorkRule}`;

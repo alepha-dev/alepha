@@ -1,6 +1,7 @@
 import { PROMPT_NEEDS_HUMAN_TAG } from "@lore/core/schemas";
 
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
+import { foundWorkRule } from "./foundWorkRule.ts";
 import { landingRule } from "./landingRule.ts";
 import { reviewStepRule } from "./reviewStepRule.ts";
 import { unfinishedQuestRule } from "./unfinishedQuestRule.ts";
@@ -38,7 +39,7 @@ Before the first quest, take this run's list. It is read once and never again:
 3. Order them by priority, then by what the others depend on, and keep the first ${LOOSE_QUESTS_PER_RUN}. The rest wait for the next run.
 4. \`quest_accept\` every quest on the list now, before the first commit: an accepted quest is this run's, and another run leaves it alone.
 
-That list is the whole run. A quest filed while you work is not part of it: it waits in \`todo\` for the next run. A problem or a follow-up you find in passing is not part of it either: file it as a draft (\`quest_create\` with \`draft: true\`), and a review of the drafts decides whether it is ready. Work the list in its order, one quest at a time.
+That list is the whole run. A quest filed while you work is not part of it: it waits in \`todo\` for the next run. A problem or a follow-up you find in passing is not part of it either: file it as a quest to do ("Work found in passing", below), and it waits for the next run. Work the list in its order, one quest at a time.
 
 ## Each quest
 
@@ -73,4 +74,6 @@ ${reviewStepRule}
 
 ${visualCheckRule}
 
-${unfinishedQuestRule}`;
+${unfinishedQuestRule}
+
+${foundWorkRule}`;
