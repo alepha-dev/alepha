@@ -63,7 +63,6 @@ prompt itself asks for (working a quest needs to update quests).
 | **Work on feedback**           | a feedback item, pending or accepted | read-write | accepts the report, files the quest, does the work, tells the reporter        |
 | **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects   |
 | **Work on loose quests**       | nothing                              | read-write | up to 10 to-do quests in no epic, taken at the start, in one pull request     |
-| **Review loose drafts**        | nothing                              | read-only  | marks each draft in no epic ready, tagged when it needs you, or shelves it    |
 | **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you    |
 | **Review PR**                  | a pull request                       | read-only  | reviews the diff with `gh pr review`, and sums it up on the quest             |
 | **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability |
@@ -185,7 +184,6 @@ The built-ins come pinned to their pages, until you change where they show:
 | Work on feedback                  | Feedback view |
 | Triage feedback and errors        | Feedback list |
 | Work on loose quests              | Quest list    |
-| Review loose drafts               | Quest list    |
 | Investigate error                 | Error view    |
 | Weekly status, Review PR          | nowhere       |
 | Security check, Dependency update | nowhere       |
@@ -350,8 +348,7 @@ the command line takes, as text:
   per item. A prompt that takes nothing waits out its **Wait after the first
   event**, set on the trigger, so a burst of events starts one run that reads
   all of them: 300 seconds for **Triage feedback and errors** and **Work on
-  loose quests**, 60 for **Review loose drafts**, **Security check** and
-  **Dependency update**, 0 (at
+  loose quests**, 60 for **Security check** and **Dependency update**, 0 (at
   once) for a prompt of your own. The wait counts from the first event of the
   burst, and later events do not start it again. The events that arrive while
   a run is going start one more run when it ends. A run by hand or on a
@@ -378,7 +375,6 @@ These events let the built-ins hand work to each other:
 | ------------------------------ | --------------------------------------------------------- | -------------------- |
 | **Triage feedback and errors** | `event:feedback.created,feedback.commented,error.trusted` | `feedback`, `errors` |
 | **Work on loose quests**       | `event:quest.created`                                     | `quests`             |
-| **Review loose drafts**        | `event:quest.created`                                     |                      |
 | **Work on epic**               | `event:epic.ready`                                        |                      |
 
 - `feedback.commented` is a new comment on a feedback item.
@@ -390,9 +386,6 @@ These events let the built-ins hand work to each other:
   take: under no epic, not a draft and not tagged **`needs-human`**. Any other
   quest starts nothing and records no skip. Marking a draft ready starts no
   run either: the quest waits for the next one.
-- **Review loose drafts** hears `quest.created` only for a draft in no epic,
-  and a run with no such draft is refused, so a schedule on an empty pile
-  spends nothing.
 
 Feedback then starts a triage, the quest that triage files starts one run on
 loose quests, and nothing that run does starts another. To keep a quest you
@@ -444,9 +437,14 @@ so a run always ends.
 
 What an agent finds in passing and will not take in the same run (a bug next to
 the one it fixes, a follow-up its work revealed) is filed as a
-[draft](/lore/docs/plan-quests#drafts) in no epic, never as a quest someone
-could start at once: **Review loose drafts** decides it, or you read it and
-**Mark as ready** when it is worth doing. **Work on quest**, **Work on epic** and **Work on loose quests** all
+quest to do in no epic, after a search shows no open quest asks for it. It is
+tagged **`needs-answer`** when it waits on a decision only you can take (it
+shows under Asks, and no run works it until you answer), and **`needs-human`**
+when it needs a person's hand: a deploy, a secret, money, legal texts,
+personal data, the security model, a migration that drops data, or another
+repository. Any other is taken by the next run of **Work on loose quests**.
+None is filed as a [draft](/lore/docs/plan-quests#drafts): a draft is only
+what you mark as one. **Work on quest**, **Work on epic** and **Work on loose quests** all
 work this way. A note that belongs to the quest at hand stays a comment on it,
 and inside an epic in progress, work that belongs to the epic is an objective
 on one of its quests.
@@ -499,7 +497,8 @@ An agent never stops with a quest it accepted still open, unless it stopped
 on a question for you. A run is one-shot: nobody answers its chat, so it
 never ends on a question or on something waiting for you. A decision it needs
 is a comment on its quest, tagged `needs-answer`; a follow-up it will not take
-is a loose draft quest, which an epic's run may file too.
+is a loose quest to do, tagged when it waits on you, which an epic's run may
+file too.
 
 ## From the command line
 

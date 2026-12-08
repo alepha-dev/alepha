@@ -175,9 +175,10 @@ flowchart LR
 
 ### Drafts
 
-A draft is a quest written down and not ready to be taken: a problem noticed
-in passing, a follow-up nobody should pick up before its owner has read it, a
-quest whose spec is still being argued. It is listed like any other quest, and
+A draft is a quest written down and not ready to be taken: an idea nobody
+should pick up before you have read it again, a quest whose spec is still
+being argued. Only a person makes one: what an agent finds in passing is
+filed to do (see [From an agent](#from-an-agent)). It is listed like any other quest, and
 it is left out of what is open: the Quests page's default view, the counts in
 the sidebar and on the [dashboard](/lore/docs/project-dashboard), and the
 open figures of the [reports](/lore/docs/project-reports).
@@ -197,14 +198,6 @@ one of them is in no epic and not shelved, the bar offers **Mark as ready**. It
 skips the ones an epic holds and the shelved ones, and says how many. A quest in an epic offers
 neither: its rail says **Draft until Epic 12 is ready** instead, linked to the
 epic, because the epic's status decides for all of its quests at once.
-
-Drafts in no epic need not wait for you: the built-in prompt
-[**Review loose drafts**](/lore/docs/agents-prompts#the-built-in-prompts)
-reads each one against the code and marks it ready, tagged **`needs-answer`**
-when it waits on your decision or **`needs-human`** when it needs a person's
-hand, or shelves it when it is already done, no longer applies or repeats
-another quest. Triggered on `quest.created`, it reviews every draft an agent
-files.
 
 A draft cannot be accepted, assigned or put on hold, and each refusal says how
 to make it ready. **Accept the quest** on a draft in no epic asks **Mark this
@@ -385,10 +378,13 @@ pull request it opened with `quest_pull_request_add`, or with
 `live`, the copies running the quest's commits, as the rail shows them.
 
 `quest_list` leaves drafts out unless `status` names `draft`. Work an agent
-finds in passing and will not take in the same run is filed as a draft
-(`quest_create` with `draft: true`), for **Review loose drafts** or a
-member to mark ready;
-`quest_ready` and `quest_draft` are the page's two buttons, and an agent
+finds in passing and will not take in the same run is filed as a quest to do,
+after a search shows nobody asked for it yet. It is tagged **`needs-answer`**
+when it waits on a decision only you can take, with the question at the end of
+its description, and **`needs-human`** when it needs a person's hand: a
+deploy, a secret, money, the security model, another repository. A draft is
+only what a person marks as one; `quest_ready` and `quest_draft` are the
+page's two buttons, and an agent
 refused because a quest is a draft is told which one applies.
 
 The full list is in [MCP tools](/lore/docs/reference-mcp-tools). To hand a

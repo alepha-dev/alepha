@@ -518,7 +518,7 @@ export const questCreateParamsSchema = projectParamsSchema.extend({
   draft: z
     .boolean()
     .describe(
-      'Create the quest as a draft (`status: "draft"`): specified, not ready to be taken, until somebody marks it ready with quest_ready. Pass it for work you found and do not intend to take now, so nobody accepts it as ready; leave it off for work that can be picked up. Defaults to false: a quest is born to do. Refused with `accept: true`, and with an `epic_number` naming an epic that is not a draft, before anything is written; filed into a draft epic, the quest is a draft whatever this says.',
+      'Create the quest as a draft (`status: "draft"`): specified, not ready to be taken, until somebody marks it ready with quest_ready. Pass it when a person asks for a quest nobody should take yet; leave it off for work you found and will not take now, which is filed to do and tagged `needs-answer` or `needs-human` when it waits on a person. Defaults to false: a quest is born to do. Refused with `accept: true`, and with an `epic_number` naming an epic that is not a draft, before anything is written; filed into a draft epic, the quest is a draft whatever this says.',
     )
     .optional(),
   accept: z

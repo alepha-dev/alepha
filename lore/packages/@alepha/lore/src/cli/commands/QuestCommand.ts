@@ -458,7 +458,7 @@ export class QuestCommand {
       draft: z
         .boolean()
         .describe(
-          "File it as a draft: work found and not to be taken now, which nobody can accept until lore quest ready. Refused with --accept, and with --epic naming an epic that is not a draft.",
+          "File it as a draft: not ready to be taken, which nobody can accept until lore quest ready. Work found in passing is filed to do instead, tagged needs-answer or needs-human when it waits on a person. Refused with --accept, and with --epic naming an epic that is not a draft.",
         )
         .optional(),
       "depends-on": z

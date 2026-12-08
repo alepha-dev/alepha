@@ -221,9 +221,17 @@ describe("JobKeyService", () => {
     expect(() =>
       keys.check(epic, "quest_create", { epic_number: 3, title: "x" }),
     ).not.toThrow();
-    expect(() => keys.check(epic, "quest_create", { title: "x" })).toThrow(
-      "pass epic_number 3",
-    );
+    // A loose quest the run will not take is allowed (#Q4809); one it
+    // accepts in the same call, or one under another epic, is not.
+    expect(() =>
+      keys.check(epic, "quest_create", { title: "x" }),
+    ).not.toThrow();
+    expect(() =>
+      keys.check(epic, "quest_create", { title: "x", accept: true }),
+    ).toThrow("pass epic_number 3");
+    expect(() =>
+      keys.check(epic, "quest_create", { title: "x", epic_number: 4 }),
+    ).toThrow("pass epic_number 3");
     expect(() => keys.check(epic, "folio_create", { epic_number: 4 })).toThrow(
       "pass epic_number 3",
     );

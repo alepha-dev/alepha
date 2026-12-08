@@ -138,7 +138,6 @@ describe("prompts", () => {
       "work-feedback": ["feedback-item"],
       triage: ["feedback"],
       "work-loose-quests": ["quests"],
-      "ready-drafts": ["quests"],
       "weekly-status": [],
       "review-pr": [],
       "security-check": [],
@@ -250,7 +249,7 @@ describe("prompts", () => {
     expect(text).not.toContain("a migration or money");
   });
 
-  it("lists Plan's eleven built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
+  it("lists Plan's ten built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
     expect,
   }) => {
     const items = await list();
@@ -261,7 +260,6 @@ describe("prompts", () => {
       "work-feedback",
       "triage",
       "work-loose-quests",
-      "ready-drafts",
       "weekly-status",
       "review-pr",
       "security-check",
@@ -728,7 +726,7 @@ describe("prompts", () => {
           { user: member },
         )
       ).items.length,
-    ).toBe(12);
+    ).toBe(11);
     expect((await render("triage", {}, member)).text).toContain(
       "Triage the whole feedback inbox",
     );

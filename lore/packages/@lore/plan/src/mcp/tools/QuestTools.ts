@@ -449,7 +449,7 @@ export class QuestTools {
   quest_create = $tool({
     description:
       "Create a new quest in the project. Pass `accept: true` to also accept it (assign it to yourself) in the same call — skips a separate quest_accept round-trip. " +
-      "Pass `draft: true` for work you found and do not intend to take now: the quest is filed as a draft, left out of `quest_list`'s default, and nobody can accept it until it is marked ready (quest_ready). " +
+      "Work you found and do not intend to take now is filed as a quest to do, without `draft`: tag it `needs-answer` when it waits on a decision only the owner can take, or `needs-human` when it needs a person's hand. `draft: true` is for a quest a person marks not ready to be taken: it is left out of `quest_list`'s default, and nobody can accept it until it is marked ready (quest_ready). " +
       "⚠️ `epic_number` alone puts the quest in that epic's release. `epic_number` WITH `release_tag` keeps the tag you named: a quest may deliberately ship later than its epic, so an explicit release is never overruled.",
     title: "Create quest",
     annotations: { readOnlyHint: false, destructiveHint: false },
@@ -801,7 +801,7 @@ export class QuestTools {
    */
   quest_draft = $tool({
     description:
-      "Mark a loose to-do quest as a draft: specified, not ready to be taken. It leaves `quest_list`'s default view (`status: \"draft\"` lists it), and quest_accept refuses it until somebody marks it ready with quest_ready. Use it for a quest nobody should pick up yet, typically work you found and do not intend to take now; `quest_create`'s `draft: true` files one that way from the start. " +
+      "Mark a loose to-do quest as a draft: specified, not ready to be taken. It leaves `quest_list`'s default view (`status: \"draft\"` lists it), and quest_accept refuses it until somebody marks it ready with quest_ready. Use it for a quest nobody should pick up yet, when a person asks for it; `quest_create`'s `draft: true` files one that way from the start. Work you found and will not take is not a draft: it is filed to do, tagged when it waits on a person. " +
       "Only from 'todo': an accepted, held, shelved or completed quest is refused, and so is a quest filed under an epic, whose status decides for all its quests (epic_set_status 'draft'; the refusal names the epic). A draft stays as it is: a retry is safe.",
     title: "Mark quest draft",
     annotations: {

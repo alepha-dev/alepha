@@ -21,7 +21,7 @@ export class LoreMcpIdentity {
     "Start with project_context for the project you work on: it lists areas, open quests and the pinned folios, which hold the project's conventions.",
     "Read a quest with quest_get, discussion included, before writing back to it: someone may have answered since.",
     "Accept a quest before working on it, tick objectives as they are met, and complete it with a short note of what shipped.",
-    "Work you find in passing and do not take now is filed as a draft (quest_create with draft: true): a review of the drafts marks it ready, tags it for a person, or shelves it.",
+    "Work you find in passing and do not take now is filed as a quest to do (quest_create without draft), after a quest_list search shows nobody asked for it yet; tag it needs-answer when it waits on a decision only the owner can take (the question ends its description), or needs-human when it needs a person's hand (a deploy, a secret, money, the security model, another repository). A draft is only what a person marks as one.",
     "Write a folio when you take a decision a later session would look for.",
     "A list you will add to or change row by row is a table folio (folio_create with type table, then folio_row_add); prose stays a text folio.",
   ].join(" ");

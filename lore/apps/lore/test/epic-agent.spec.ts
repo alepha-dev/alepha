@@ -192,7 +192,7 @@ describe("an epic reviewed by an agent job", () => {
     );
   });
 
-  it("lets an epic key file a loose draft, and nothing else outside its epic (#Q4689)", async ({
+  it("lets an epic key file a loose quest it does not take, and nothing else outside its epic (#Q4689, #Q4809)", async ({
     expect,
   }) => {
     const key = { projectId: w.projectId, epicNumber: 3 } as JobKey;
@@ -200,15 +200,15 @@ describe("an epic reviewed by an agent job", () => {
       w.keys.check(key, name, args);
     // Under the epic, as before.
     expect(check("quest_create", { epic_number: 3 })).not.toThrow();
-    // A loose draft: the finding the run will not take.
+    // A loose quest the run will not take: to do since #Q4809, a draft
+    // still allowed.
+    expect(check("quest_create", {})).not.toThrow();
+    expect(check("quest_create", { tags: ["needs-human"] })).not.toThrow();
+    expect(check("quest_create", { epic_number: null })).not.toThrow();
     expect(check("quest_create", { draft: true })).not.toThrow();
-    expect(
-      check("quest_create", { draft: true, epic_number: null }),
-    ).not.toThrow();
-    // Not a loose quest to take, not one under another epic, not a draft
-    // accepted in the same call, not a loose folio.
-    expect(check("quest_create", {})).toThrow("files under epic 3 only");
-    expect(check("quest_create", { draft: false })).toThrow(
+    // Not one under another epic, not one accepted in the same call, not a
+    // loose folio.
+    expect(check("quest_create", { accept: true })).toThrow(
       "files under epic 3 only",
     );
     expect(check("quest_create", { draft: true, epic_number: 4 })).toThrow(
