@@ -1,4 +1,4 @@
-import type { ProjectEvent } from "@lore/core/api";
+import type { ProjectEvent, PromptRunContext } from "@lore/core/api";
 import { LoreMcpIdentity } from "@lore/core/mcp";
 import { createTestProject } from "@lore/core/testing";
 import { PlanPrompts } from "@lore/plan/api";
@@ -17,6 +17,13 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
+
+/**
+ * Reaches `prepareReadyDrafts`, protected on the service.
+ */
+class TestPlanPrompts extends PlanPrompts {
+  public testPrepareReadyDrafts = this.prepareReadyDrafts.bind(this);
+}
 
 /**
  * The prompts and the draft (#Q4381, epic #E178): a work prompt files what
@@ -42,6 +49,7 @@ describe("prompts and drafts", () => {
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     alepha.with(AlephaMcp);
+    alepha.with({ provide: PlanPrompts, use: TestPlanPrompts });
     bootLore(alepha, ["api", "mcp"]);
     alepha.inject(TestEntityRepositories);
     prompts = alepha.inject(PromptController);
@@ -108,13 +116,13 @@ describe("prompts and drafts", () => {
       const text = await render("work-loose-quests");
       expect(text).toContain('Call `quest_list` with status "todo"');
       expect(text).toContain(
-        "Only `todo` quests are taken: a `draft` is never on the list, nor accepted, until its owner marks it ready.",
+        "Only `todo` quests are taken: a `draft` is never on the list, nor accepted, until it is marked ready.",
       );
     });
   });
 
   describe("the work prompts", () => {
-    it("file a follow-up found in passing as a draft the owner marks ready", async ({
+    it("file a follow-up found in passing as a draft that a review decides", async ({
       expect,
     }) => {
       const quest = await createTestQuest(alepha, project, { title: "Work" });
@@ -127,15 +135,15 @@ describe("prompts and drafts", () => {
       const loose = await render("work-loose-quests");
 
       expect(workQuest).toContain(
-        "a problem or a follow-up found in passing, which this run will not take, is filed as a draft (`quest_create` with `draft: true`): the owner reads it and marks it ready.",
+        "a problem or a follow-up found in passing, which this run will not take, is filed as a draft (`quest_create` with `draft: true`): a review of the drafts decides whether it is ready.",
       );
       expect(workEpic).toContain(
-        "is filed as a loose draft (`quest_create` with `draft: true` and no `epic_number`): the owner reads it and marks it ready.",
+        "is filed as a loose draft (`quest_create` with `draft: true` and no `epic_number`): a review of the drafts decides whether it is ready.",
       );
       // The frozen quest set still holds: nothing new goes into the epic.
       expect(workEpic).toContain("never a new quest in it");
       expect(loose).toContain(
-        "A problem or a follow-up you find in passing is not part of it either: file it as a draft (`quest_create` with `draft: true`), and the owner marks it ready.",
+        "A problem or a follow-up you find in passing is not part of it either: file it as a draft (`quest_create` with `draft: true`), and a review of the drafts decides whether it is ready.",
       );
     });
 
@@ -148,6 +156,78 @@ describe("prompts and drafts", () => {
       for (const name of ["work-feedback", "triage"]) {
         expect(byName[name]!.text).not.toContain("draft: true");
       }
+    });
+  });
+
+  describe("the review of loose drafts (#Q4809)", () => {
+    const event = (shortId: number) =>
+      ({
+        projectId: project.id,
+        subjectKind: "quest",
+        subjectId: String(shortId),
+      }) as ProjectEvent;
+
+    it("hears a loose draft's creation only, and is refused with no loose draft", async ({
+      expect,
+    }) => {
+      const todo = await createTestQuest(alepha, project, { title: "To do" });
+      const epic = await createTestEpic(alepha, project, { status: "draft" });
+      const inEpic = await createTestQuest(alepha, project, {
+        title: "In a draft epic",
+        epicId: epic.id,
+        draftAt: new Date().toISOString(),
+      });
+
+      expect(await plan.looseDrafts(project.id)).toBe(false);
+      expect(await plan.looseDraftEvent(event(todo.shortId))).toBe(false);
+      expect(await plan.looseDraftEvent(event(inEpic.shortId))).toBe(false);
+      await expect(
+        (plan as TestPlanPrompts).testPrepareReadyDrafts({
+          projectId: project.id,
+        } as PromptRunContext),
+      ).rejects.toThrow("No loose draft to review");
+
+      const draft = await createTestQuest(alepha, project, {
+        title: "A loose draft",
+        draftAt: new Date().toISOString(),
+      });
+      expect(await plan.looseDrafts(project.id)).toBe(true);
+      expect(await plan.looseDraftEvent(event(draft.shortId))).toBe(true);
+      expect(
+        await (plan as TestPlanPrompts).testPrepareReadyDrafts({
+          projectId: project.id,
+        } as PromptRunContext),
+      ).toEqual({ workspace: "drafts" });
+    });
+
+    it("is a read-only built-in pinned to the quest list, whose words end every draft ready, tagged or shelved", async ({
+      expect,
+    }) => {
+      const list = await prompts.listPrompts.run(
+        { params: { projectId: project.id } },
+        { user: owner },
+      );
+      const prompt = list.items.find((it) => it.name === "ready-drafts");
+      expect(prompt).toMatchObject({
+        builtin: true,
+        source: "read",
+        pins: ["quests"],
+      });
+
+      const text = await render("ready-drafts");
+      expect(text).toContain(
+        'Call `quest_list` with status "draft" and `loose: true`',
+      );
+      for (const words of [
+        "`quest_ready`",
+        "`needs-answer`",
+        "`needs-human`",
+        "`quest_shelve`",
+        "**Draft review**",
+      ]) {
+        expect(text).toContain(words);
+      }
+      expect(text).toContain("A draft under an epic is never yours");
     });
   });
 
@@ -187,7 +267,7 @@ describe("prompts and drafts", () => {
         expect(instructions).not.toContain(words);
       }
       expect(instructions).toContain(
-        "Work you find in passing and do not take now is filed as a draft (quest_create with draft: true): its owner marks it ready.",
+        "Work you find in passing and do not take now is filed as a draft (quest_create with draft: true): a review of the drafts marks it ready, tags it for a person, or shelves it.",
       );
     });
   });

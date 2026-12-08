@@ -198,6 +198,14 @@ skips the ones an epic holds and the shelved ones, and says how many. A quest in
 neither: its rail says **Draft until Epic 12 is ready** instead, linked to the
 epic, because the epic's status decides for all of its quests at once.
 
+Drafts in no epic need not wait for you: the built-in prompt
+[**Review loose drafts**](/lore/docs/agents-prompts#the-built-in-prompts)
+reads each one against the code and marks it ready, tagged **`needs-answer`**
+when it waits on your decision or **`needs-human`** when it needs a person's
+hand, or shelves it when it is already done, no longer applies or repeats
+another quest. Triggered on `quest.created`, it reviews every draft an agent
+files.
+
 A draft cannot be accepted, assigned or put on hold, and each refusal says how
 to make it ready. **Accept the quest** on a draft in no epic asks **Mark this
 quest as ready?** first, and **Mark as ready and accept** does both. A draft
@@ -378,7 +386,8 @@ pull request it opened with `quest_pull_request_add`, or with
 
 `quest_list` leaves drafts out unless `status` names `draft`. Work an agent
 finds in passing and will not take in the same run is filed as a draft
-(`quest_create` with `draft: true`), for its owner to read and mark ready;
+(`quest_create` with `draft: true`), for **Review loose drafts** or a
+member to mark ready;
 `quest_ready` and `quest_draft` are the page's two buttons, and an agent
 refused because a quest is a draft is told which one applies.
 

@@ -19,6 +19,7 @@ import { epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
 import { dependencyUpdatePromptText } from "../prompts/dependencyUpdatePrompt.ts";
+import { readyDraftsPromptText } from "../prompts/readyDraftsPrompt.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { reviewPrPromptText } from "../prompts/reviewPrPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
@@ -155,6 +156,26 @@ export class PlanPrompts {
       text: workLooseQuestsPromptText,
       // A quest under an epic or held for a person plans no run (#Q4331).
       acceptsEvent: (event) => this.looseQuestEvent(event),
+      oneShot: true,
+    });
+    this.registry.register({
+      name: "ready-drafts",
+      title: "Review loose drafts",
+      description:
+        "Decide every loose draft: ready, ready and tagged for a person, or shelved when it no longer applies.",
+      args: [],
+      source: "read",
+      permission: "quest:update",
+      // Each run reads every loose draft: one asked for meanwhile waits.
+      concurrency: "queue",
+      // A run files its drafts in a burst: one review over all of them, a
+      // minute after the first (#Q4809).
+      settleSeconds: 60,
+      pins: ["quests"],
+      text: readyDraftsPromptText,
+      // Only a loose draft's creation plans a review (#Q4809).
+      acceptsEvent: (event) => this.looseDraftEvent(event),
+      prepare: (context) => this.prepareReadyDrafts(context),
       oneShot: true,
     });
     this.registry.register({
@@ -431,6 +452,46 @@ export class PlanPrompts {
   }
 
   /**
+   * Whether an event is one `ready-drafts` hears (#Q4809): an event about a
+   * quest only when that quest is a loose draft nobody shelved. Any other
+   * event, yes.
+   */
+  public async looseDraftEvent(event: ProjectEvent): Promise<boolean> {
+    if (event.subjectKind !== "quest" || !event.subjectId) return true;
+    const quest = await this.quests.findOne({
+      where: {
+        projectId: { eq: event.projectId },
+        shortId: { eq: Number(event.subjectId) },
+      },
+    });
+    return Boolean(
+      quest &&
+      !quest.epicId &&
+      quest.draftAt &&
+      !quest.shelvedAt &&
+      !quest.completedAt &&
+      !quest.deletedAt,
+    );
+  }
+
+  /**
+   * Whether the project holds a loose draft nobody shelved: what
+   * `ready-drafts` reviews (#Q4809).
+   */
+  public async looseDrafts(projectId: number): Promise<boolean> {
+    const draft = await this.quests.findOne({
+      where: {
+        projectId: { eq: projectId },
+        epicId: { isNull: true },
+        draftAt: { isNotNull: true },
+        completedAt: { isNull: true },
+        shelvedAt: { isNull: true },
+      },
+    });
+    return Boolean(draft && !draft.deletedAt);
+  }
+
+  /**
    * A loose quest to do, not on hold, that a job key can read and an agent
    * may work alone: what `work-loose-quests` takes. Never a draft (#Q4381):
    * the run lists `todo`, which leaves drafts out, so a draft alone must not
@@ -630,6 +691,19 @@ export class PlanPrompts {
       after: plan.run.mark,
       skipped: plan.skipped,
     };
+  }
+
+  /**
+   * `ready-drafts`: refused when the project holds no loose draft, so a
+   * schedule on an empty pile spends nothing (#Q4809).
+   */
+  protected async prepareReadyDrafts(
+    context: PromptRunContext,
+  ): Promise<PromptRunPlan> {
+    if (!(await this.looseDrafts(context.projectId))) {
+      throw new BadRequestError("No loose draft to review");
+    }
+    return { workspace: "drafts" };
   }
 
   /**
