@@ -338,7 +338,7 @@ export class JobKeyService {
         throw new ForbiddenError(`This job key reaches epic ${epic} only`);
       }
       // A finding the run will not take is a loose draft (#Q4689): the work
-      // prompts say so, and the owner reads it and marks it ready. Only a
+      // prompts say so, and `ready-drafts` decides it (#Q4809). Only a
       // draft under no epic, never a quest to take or one under another epic.
       const looseDraft =
         name === "quest_create" &&
