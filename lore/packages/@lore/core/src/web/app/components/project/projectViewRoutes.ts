@@ -49,6 +49,22 @@ export const ROUTES_APP = new Set([
  * under `projectSettings` is missing from the label table this feeds.
  */
 /**
+ * A stack environment's page and its tabs (#Q4808): a plate over route tabs,
+ * as an app's is. The layout, the bare URL's redirect, then one per tab.
+ */
+export const ROUTES_STACK = [
+  "projectStackEnvironment",
+  "stackEnvironment",
+  "stackServices",
+  "stackDeploys",
+  "stackRevisions",
+  "stackRoutes",
+  "stackVariables",
+  "stackVolumes",
+  "stackSettings",
+];
+
+/**
  * A host's console and its tabs, a page of its home project since #E126
  * (`DeployRouter.bay`). They read "Hosts" in the crumb and climb back to
  * the project's hosts list, where every host of the project is.
@@ -98,7 +114,7 @@ export const ROUTES_FULL_WIDTH = new Set([
   // Stacks (#E79): tables of services, deploys and revisions, laid out from
   // the space they are given.
   "projectStacks",
-  "projectStackEnvironment",
+  ...ROUTES_STACK,
   // A host's console (#E126): a plate over route tabs, as an app's is.
   ...ROUTES_HOST,
   // The project's landing page since #Q2104. Full width because it is a grid
@@ -241,7 +257,9 @@ export const SECTION_HREF_ROUTES: Record<
   // A monitor belongs to an app (#Q3657): its crumb climbs to Apps.
   projectMonitor: "projectApps",
   // A stack environment's crumb climbs back to the Stacks list (#E79).
-  projectStackEnvironment: "projectStacks",
+  ...Object.fromEntries(
+    ROUTES_STACK.map((route) => [route, "projectStacks" as const]),
+  ),
   // A host job's and a prompt's first crumb climb back to Settings >
   // Prompts (#Q4281, #Q4326); their whole trail is `SECTION_TRAILS` below.
   projectJob: "projectSettingsPrompts",
@@ -270,7 +288,7 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   projectUptime: "project.menu.apps",
   projectMonitor: "project.menu.apps",
   projectStacks: "stacks.title",
-  projectStackEnvironment: "stacks.title",
+  ...Object.fromEntries(ROUTES_STACK.map((route) => [route, "stacks.title"])),
   // Ship's Workflows (#Q4366): a leaf and its section, like Stacks.
   projectWorkflows: "project.menu.workflows",
   // The first crumb of their trail: see `SECTION_TRAILS` below.

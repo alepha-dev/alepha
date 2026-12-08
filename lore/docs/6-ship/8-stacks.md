@@ -92,8 +92,8 @@ first, and **Compare** shows the difference between any two.
 
 ## Deploying
 
-On an environment's page, open the **Deploys** tab and click **Deploy revision
-N**: it sends the newest revision.
+On an environment's page, click **Deploy revision N** at the top right: it
+sends the newest revision. The **Deploys** tab follows it.
 
 Lore checks everything before anything reaches the server, and refuses:
 
@@ -174,12 +174,15 @@ service `edge-api` gives `LORE_PERSONA_KEY_EDGE_API`.
 
 ## The environment page
 
-Each environment has seven tabs:
+An environment's page names it at the top, with the revision it runs, its
+host, how many of its services are running and **Deploy revision N**. Under
+it are seven tabs, each with its own address, so a tab can be linked and
+stays open on a reload:
 
 | Tab       | What it shows                                                                                |
 | --------- | -------------------------------------------------------------------------------------------- |
 | Services  | What the revision declares, beside what the server last reported, with restart, stop, start. |
-| Deploys   | Its deploys, newest first, with what each changed, and the deploy button.                    |
+| Deploys   | Its deploys, newest first, with what each changed.                                           |
 | Revisions | The stack's revisions and their differences, each with **Deploy this revision**.             |
 | Routes    | The full domains it serves.                                                                  |
 | Variables | Its variables, never their values.                                                           |

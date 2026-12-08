@@ -123,9 +123,11 @@ test.describe("the stack console", () => {
     await test.step("the environment page says nothing is deployed yet", async () => {
       await page.getByTestId("stack-environment-link-production").click();
       await expect(page.getByTestId("stack-environment-page")).toBeVisible();
+      // The bare URL lands on the Services tab, a route of its own (#Q4808).
+      await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
       await expect(
-        page.getByRole("heading", { name: "shop/production" }),
-      ).toBeVisible();
+        page.getByTestId("stack-environment-page").locator("h1"),
+      ).toHaveText("shop / production");
       await expect(
         page.getByText("Deploy the stack to see its services here."),
       ).toBeVisible();
@@ -134,8 +136,14 @@ test.describe("the stack console", () => {
     await test.step("variables: the missing one is named, then set, and never shown", async () => {
       await page
         .getByTestId("stack-tabs")
-        .getByRole("radio", { name: "Variables", exact: true })
+        .getByRole("link", { name: "Variables", exact: true })
         .click();
+      await expect(page.getByTestId("stack-variables-missing")).toContainText(
+        "DB_PASSWORD",
+      );
+      // A tab is a URL: a reload stays on it.
+      await expect(page).toHaveURL(/\/stacks\/shop\/production\/variables$/);
+      await page.reload();
       await expect(page.getByTestId("stack-variables-missing")).toContainText(
         "DB_PASSWORD",
       );
@@ -174,7 +182,7 @@ test.describe("the stack console", () => {
       await page.reload();
       await page
         .getByTestId("stack-tabs")
-        .getByRole("radio", { name: "Routes", exact: true })
+        .getByRole("link", { name: "Routes", exact: true })
         .click();
       await expect(page.getByTestId("stack-route-row")).toContainText(
         "shop.example.test",
@@ -211,7 +219,7 @@ test.describe("the stack console", () => {
       await page.reload();
       await page
         .getByTestId("stack-tabs")
-        .getByRole("radio", { name: "Revisions", exact: true })
+        .getByRole("link", { name: "Revisions", exact: true })
         .click();
       await expect(page.getByTestId("stack-revision-row")).toHaveCount(2);
       const diff = page.getByTestId("stack-revision-diff");
@@ -222,12 +230,12 @@ test.describe("the stack console", () => {
     await test.step("volumes and settings render, and the base domain saves", async () => {
       await page
         .getByTestId("stack-tabs")
-        .getByRole("radio", { name: "Volumes", exact: true })
+        .getByRole("link", { name: "Volumes", exact: true })
         .click();
       await expect(page.getByTestId("stack-volumes")).toBeVisible();
       await page
         .getByTestId("stack-tabs")
-        .getByRole("radio", { name: "Settings", exact: true })
+        .getByRole("link", { name: "Settings", exact: true })
         .click();
       await expect(page.getByTestId("stack-settings")).toBeVisible();
     });
