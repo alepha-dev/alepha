@@ -5451,6 +5451,8 @@ export default {
     "Aucun environnement : ajoutez production, staging ou n'importe quel nom.",
   "stacks.environment.name": "Environnement",
   "stacks.environment.runs": "Exécute la révision $1",
+  "stacks.environment.services": "$1 sur $2 services en marche",
+  "stacks.environment.stopped": "Arrêtée",
   "stacks.host.default": "celui de la stack",
   "stacks.host.unset": "aucun hôte",
   "stacks.revision.file": "Fichier compose ou archive",

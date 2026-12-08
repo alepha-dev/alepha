@@ -1,5 +1,6 @@
 import {
   ROUTES_APP,
+  ROUTES_STACK,
   lazyPart,
   ProjectBlockerRegistry,
   DashboardPickerRegistry,
@@ -84,7 +85,7 @@ export class DeployShell {
         order: 15,
         option: "stacks",
         activeOn: (name) =>
-          name === "projectStacks" || name === "projectStackEnvironment",
+          name === "projectStacks" || ROUTES_STACK.includes(name),
       },
       // No Workflows entry for now (#Q4566, the owner's call): the page
       // (`projectWorkflows`, #Q4366), its API, tools and command stay, and
@@ -180,6 +181,28 @@ export class DeployShell {
                 projectSlug: ctx.projectSlug,
                 app: instance.app,
                 env: instance.env,
+              }),
+            }
+          : undefined;
+      },
+    });
+
+    // A stack environment's page ends its trail with the pair (#Q4808):
+    // "Acme > Stacks > shop / production", the crumb linking to its first
+    // tab. Read from the route's own params, so it names the page before
+    // the stacks read answers.
+    this.shell.registerCrumb({
+      order: 14,
+      crumb: (ctx) => {
+        const stack = ctx.params.stack;
+        const env = ctx.params.env;
+        return ROUTES_STACK.includes(ctx.routeName) && stack && env
+          ? {
+              label: `${stack} / ${env}`,
+              href: ctx.path("stackServices", {
+                projectSlug: ctx.projectSlug,
+                stack,
+                env,
               }),
             }
           : undefined;

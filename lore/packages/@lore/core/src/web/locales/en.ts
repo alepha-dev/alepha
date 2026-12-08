@@ -5403,6 +5403,8 @@ export default {
     "No environment yet: add production, staging, or any name.",
   "stacks.environment.name": "Environment",
   "stacks.environment.runs": "Runs revision $1",
+  "stacks.environment.services": "$1 of $2 services running",
+  "stacks.environment.stopped": "Stopped",
   "stacks.host.default": "the stack's default",
   "stacks.host.unset": "no host",
   "stacks.revision.file": "Compose file or bundle",

@@ -1,15 +1,13 @@
 import {
   Badge,
-  Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
   TimeAgo,
-  useToast,
 } from "@alepha/ui";
-import { type I18n, useRank } from "@lore/core/web";
-import { useAction, useClient, useQuery } from "alepha/react";
+import type { I18n } from "@lore/core/web";
+import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect } from "react";
 
@@ -18,18 +16,15 @@ import type { StackTarget } from "./stackTarget.ts";
 
 export interface StackDeploysTabProps {
   target: StackTarget;
-  latestRevision?: number;
 }
 
 /**
  * The environment's deploy log, newest first, each with what Bay reported it
- * changed, and the button that deploys the newest revision. Polls while a
- * deploy is queued or running.
+ * changed. Polls while a deploy is queued or running. Deploy itself is the
+ * page's main verb, in its plate (`StackDeployButton`, #Q4808).
  */
 const StackDeploysTab = (props: StackDeploysTabProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const { can } = useRank();
-  const toaster = useToast();
   const api = useClient<StackDeployController>();
   const key = [
     "stack-deployments",
@@ -44,18 +39,6 @@ const StackDeploysTab = (props: StackDeploysTabProps) => {
         await api.listStackDeployments({ params: props.target }),
     },
     [props.target.environmentId],
-  );
-
-  const deploy = useAction<[], boolean>(
-    {
-      handler: async () => {
-        await api.deployStackEnvironment({ params: props.target, body: {} });
-        toaster.success(tr("stacks.deploys.queued"));
-        return true;
-      },
-      invalidates: [key, ["stacks", props.target.projectId]],
-    },
-    [api, toaster, tr, props.target],
   );
 
   const items = data?.items ?? [];
@@ -73,21 +56,10 @@ const StackDeploysTab = (props: StackDeploysTabProps) => {
 
   return (
     <Card data-testid="stack-deploys">
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader>
         <CardTitle className="text-base">
           {tr("stacks.deploys.title")}
         </CardTitle>
-        {can("deploy:manage") && props.latestRevision ? (
-          <Button
-            loading={deploy.loading}
-            onClick={() => void deploy.run()}
-            data-testid="stack-deploy"
-          >
-            {tr("stacks.deploys.deploy", {
-              args: [String(props.latestRevision)],
-            })}
-          </Button>
-        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col divide-y text-sm">
         {items.length === 0 ? (

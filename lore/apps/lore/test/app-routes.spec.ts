@@ -69,6 +69,16 @@ const NAV_ROUTE_NAMES = [
   "appExplore",
   "projectArtifact",
   "appSettings",
+  // A stack environment's tab bar and its crumb — stackTabs.ts,
+  // DeployShell.ts, and the bare URL's redirect in DeployRouter.ts (#Q4808)
+  "projectStackEnvironment",
+  "stackServices",
+  "stackDeploys",
+  "stackRevisions",
+  "stackRoutes",
+  "stackVariables",
+  "stackVolumes",
+  "stackSettings",
   // Settings sections and tabs — projectSettingsSections.ts, read by the
   // sidebar group and the tab bar. The heir of the nav array that broke.
   "projectSettingsCapabilities",
@@ -295,6 +305,7 @@ describe("the route table", () => {
       monitorId: "b0a1c2d3-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
       hostSlug: "ovh-1",
       repoSlug: "api",
+      stack: "shop",
     };
 
     for (const name of NAV_ROUTE_NAMES) {

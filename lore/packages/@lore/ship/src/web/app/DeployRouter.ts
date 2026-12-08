@@ -312,18 +312,38 @@ export class DeployRouter {
   });
 
   /**
-   * One stack environment: its services, deploys, revisions, routes,
-   * variables, volumes and settings. Two segments, like an app instance.
+   * One stack environment, on the shell an app's page uses (#Q4808): a plate
+   * naming it over a tab bar whose tabs are the child routes below, so a tab
+   * can be linked and survives a reload. Two segments, like an app instance.
+   *
+   * ⚠️ `:stack` and `:env`: one param name per tree position, the trap
+   * `projectApp` documents; `:env` sits where an app's does.
    */
   projectStackEnvironment = $pageProject({
     loading: ProjectPageSkeleton,
     name: "projectStackEnvironment",
     path: "/stacks/:stack/:env",
+    children: () => [
+      this.stackEnvironment,
+      this.stackServices,
+      this.stackDeploys,
+      this.stackRevisions,
+      this.stackRoutes,
+      this.stackVariables,
+      this.stackVolumes,
+      this.stackSettings,
+    ],
     schema: { params: z.object({ stack: z.string(), env: z.string() }) },
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Stacks`,
-    }),
-    lazy: () => import("./components/project/stacks/StackEnvironmentPage.tsx"),
+    head: (props, previous) => {
+      const at = props as { stackName?: string; envName?: string } | undefined;
+      const name =
+        at?.stackName && at.envName ? `${at.stackName} / ${at.envName}` : "";
+      return {
+        title: `${previous?.title ?? ""} › Stacks${name ? ` › ${name}` : ""}`,
+      };
+    },
+    lazy: () =>
+      import("./components/project/stacks/StackEnvironmentLayout.tsx"),
     loader: async ({ params }) => {
       if (!hasCapability(this.alepha.store.get(currentProjectAtom), "ship")) {
         throw new NotFoundError("Apps are not enabled for this project");
@@ -331,6 +351,42 @@ export class DeployRouter {
       return { stackName: params.stack, envName: params.env };
     },
   });
+
+  /**
+   * The bare `/stacks/:stack/:env`: a redirect to its Services tab, so a
+   * link written before the tabs were routes still opens the page.
+   */
+  stackEnvironment = $page({
+    name: "stackEnvironment",
+    path: "/",
+    component: RedirectPage,
+    // The pair comes from the parent's loader, which hands its result down
+    // to its children's: the router's `params` here are this route's own.
+    loader: async (context): Promise<void> => {
+      const project = this.alepha.store.get(currentProjectAtom);
+      const at = context as { stackName?: string; envName?: string };
+      if (!project || !at.stackName || !at.envName) {
+        throw new NotFoundError("Stack environment not found");
+      }
+      throw new Redirection({
+        redirect: this.router.path("stackServices", {
+          params: {
+            projectSlug: project.slug,
+            stack: at.stackName,
+            env: at.envName,
+          },
+        }),
+      });
+    },
+  });
+
+  stackServices = this.stackTab("stackServices", "/services", "Services");
+  stackDeploys = this.stackTab("stackDeploys", "/deploys", "Deploys");
+  stackRevisions = this.stackTab("stackRevisions", "/revisions", "Revisions");
+  stackRoutes = this.stackTab("stackRoutes", "/routes", "Routes");
+  stackVariables = this.stackTab("stackVariables", "/variables", "Variables");
+  stackVolumes = this.stackTab("stackVolumes", "/volumes", "Volumes");
+  stackSettings = this.stackTab("stackSettings", "/settings", "Settings");
 
   projectApps = $pageProject({
     name: "projectApps",
@@ -755,6 +811,22 @@ export class DeployRouter {
     }),
     lazy: () => import("./components/project/apps/AppSettings.tsx"),
   });
+
+  /**
+   * One tab of a stack environment (#Q4808): a child route of
+   * `projectStackEnvironment` whose body is `StackEnvironmentTab`, which
+   * reads the route's name to draw the right one.
+   */
+  protected stackTab(name: string, path: string, title: string) {
+    return $page({
+      name,
+      path,
+      head: (_props, previous) => ({
+        title: `${previous?.title ?? ""} › ${title}`,
+      }),
+      lazy: () => import("./components/project/stacks/StackEnvironmentTab.tsx"),
+    });
+  }
 
   /**
    * The gate the two analytics tabs share.
