@@ -39,6 +39,8 @@ export type BlogBlock =
   | { type: "h3"; text: string }
   | { type: "list"; items: string[] }
   | { type: "quote"; text: string; by: string }
+  /** An aside set apart from the text, under a label: "Note" when it names none. */
+  | { type: "note"; label?: string; text: string }
   | { type: "stats"; items: Array<{ value: string; label: string }> }
   | { type: "code"; file: string; code: string }
   | {
@@ -99,7 +101,9 @@ export type BlogBlock =
   /** The agent loop as a pipe puzzle the reader closes by turning pipes. */
   | { type: "loop"; caption: string }
   /** A release's questline map, panned and zoomed in place. */
-  | { type: "questmap"; caption: string };
+  | { type: "questmap"; caption: string }
+  /** A rocket on its pad and a red button that launches it. */
+  | { type: "launch" };
 
 export type BlogKind = "release" | "article";
 
@@ -138,7 +142,7 @@ export interface BlogArticle {
   blocks: BlogBlock[];
 }
 
-export const BLOG_SLUGS = ["agent-loop", "first"] as const;
+export const BLOG_SLUGS = ["v1", "agent-loop", "first"] as const;
 
 export type BlogSlug = (typeof BLOG_SLUGS)[number];
 
@@ -430,7 +434,142 @@ const agentLoop: BlogArticle = {
   ],
 };
 
-const ARTICLES: BlogArticle[] = [agentLoop, first];
+const v1: BlogArticle = {
+  slug: "v1",
+  kind: "release",
+  isSample: false,
+  date: "2026-12-07",
+  readTime: "5 min",
+  tag: "Release",
+  title: "1.0",
+  seoTitle: "Alepha 1.0: launch day",
+  subtitle: "Launch day",
+  excerpt:
+    "Alepha 1.0 is out, after two years and 10,000 commits: what the freeze means, what Alepha stands on, and what comes next.",
+  author: NICOLAS,
+  blocks: [
+    { type: "launch" },
+    { type: "h2", text: "1.0.0!!!" },
+    {
+      type: "p",
+      text: "In practice, it means that from now on **the framework will have no breaking changes** (or few). Either way, everything will be documented properly. For a long time I truly meant to go for zero breaking changes, but I came to realize that with AIs, you can break small things and the migration goes easily. That's no reason to break everything, though: the goal now is to freeze the whole framework.",
+    },
+    {
+      type: "p",
+      text: "It's also **a feature freeze for Lore**. Today it's a big baby, and I'd like to take the time to finish and polish some features.",
+    },
+    {
+      type: "note",
+      text: "To me, a really important part of Lore is [Deploy](/lore/docs/ship-deploying): a tool to manage Cloudflare apps properly. Today it isn't put forward at all, and that's a shame.",
+    },
+    { type: "h2", text: "Where things stand" },
+    {
+      type: "p",
+      text: "A short list of what's behind Alepha. Who, what, why. Alepha is a HUGE rewrite of many TypeScript libraries, but there is still solid ground under it, and **it builds on a few ecosystems I think highly of**.",
+    },
+    { type: "h3", text: "Cloudflare" },
+    {
+      type: "p",
+      text: "This one is the good news along the way. I discovered [Cloudflare Workers](/docs/guides-deployment-cloudflare) a little after creating the Alepha framework, and I really liked the pseudo serverless concept: very strict constraints, and at the end an app that is truly fast and cheap. It became the priority: **Alepha should not only build to a Docker image, it also had to run on Cloudflare**.",
+    },
+    {
+      type: "p",
+      text: "Today there is **one universal interface** for [the database](/docs/guides-persistence-repository), [the cache](/docs/guides-persistence-caching), [queues and crons](/docs/guides-features-background-jobs), [file storage](/docs/guides-persistence-storage), [websockets](/docs/guides-realtime-websocket), [AI](/docs/guides-ai-assistant), and more! [Lore](/lore) is built on it: the app has 500 web services and 100 pages, and it runs perfectly in one poor Worker and perfectly in a Docker container. It's beautiful.",
+    },
+    {
+      type: "note",
+      label: "Technical moment",
+      text: "When you build an Alepha app, we boot it without starting it, and collect the list of its primitives, crons, and so on. So if you compile for Cloudflare, we pick up your app's crons and generate a `wrangler.jsonc` tailored to the app. The same principle would work for Vercel, if Vercel support comes back one day (it existed at the very beginning!).",
+    },
+    {
+      type: "p",
+      text: "Anyway, I'll probably write a post on Alepha and Cloudflare, because I'm a big fan of the result and I've spent **hundreds of hours optimizing Alepha so it fits easy peasy in a Worker**.",
+    },
+    { type: "h3", text: "The libraries behind Alepha" },
+    {
+      type: "p",
+      text: "React, Drizzle, Vite: **these are the big pillars**. Since the beginning! There are also about ten npm packages behind them, mostly for security, websockets, or drivers.",
+    },
+    {
+      type: "p",
+      text: "Drizzle was the foundation of [AlephaORM](/docs/packages-alepha-orm-core). I wanted to offer an experience like TypeORM, but based on Drizzle, with [SQLite and Postgres](/docs/guides-persistence-sqlite-or-postgres) supported today. For my projects, **one codebase for two providers** matters. I get the idea that it's \"better\" to go all-in on one database, but it's silly to lock yourself in a bubble when 95% of the code is shared. Lore is a good example: it's SQLite first, because it was born to run on D1 (so zero transactions T_T), but Postgres compatibility is OK.",
+    },
+    {
+      type: "p",
+      text: "[React](/docs/guides-frontend-react), I was born with it. I never understood why they won't bundle the types in the package, I never understood why they killed class components, I never understood the ROI of RSC, but that's OK! I like JSX/TSX, and it's clearly one of the most popular front-end libraries. **Alepha doesn't support RSC, and it isn't planned for now.**",
+    },
+    {
+      type: "p",
+      text: "Vite is the third big library in Alepha. It isn't runtime, it's mostly for building, and it works well. I started with a plugin architecture: you add the \"alepha vite plugin\" and off you go, `vite build`! But in the end it wasn't viable: today it's `alepha build` that **runs Vite for you** (twice, even). It's also a good way to prepare for a future where Vite is replaced by Bun.",
+    },
+    { type: "h3", text: "Bun" },
+    {
+      type: "p",
+      text: "I love Bun. But I almost never use it. By default the Alepha ecosystem is based on Node.js, and Bun is an option. **I'm too scared to go all-in on Bun.** And yet it would feel so good. The Bun ecosystem could handle:",
+    },
+    {
+      type: "list",
+      items: [
+        "the build: no more Vite!",
+        "lint and format: no more oxc!",
+        "Postgres, Redis, websockets: no more libraries! Alepha would be very, very light.",
+      ],
+    },
+    {
+      type: "p",
+      text: "But today, **it's better to be compatible with Node AND Bun**. Even if some niche features, like `alepha compile` or `@alepha/desktop`, are Bun only.",
+    },
+    {
+      type: "note",
+      text: "I tried to add Deno along the way, but it was dropped.",
+    },
+    { type: "h2", text: "What's next?" },
+    { type: "p", text: "Same as before v1: I don't know!" },
+    {
+      type: "p",
+      text: "Today, Alepha doesn't exist outside my universe. It runs in production, on plenty of apps, one of them pretty big. Friends play with it, some for a while now, and everyone is happy. But overall, **it stays in a very French bubble**. I think that if you, reading these lines, don't know the author personally, then Alepha has stepped up. And if on top of that you don't speak French, well, that's the miracle. \\o/",
+    },
+    { type: "h3", text: "The master boilerplate" },
+    {
+      type: "p",
+      text: "Alepha's goal is still to be a kind of boilerplate framework. With the `vendor()` concept, the idea is that **the framework is committed in your repository**: you can edit its code if things really go south, and robots don't need to know the framework, because the framework is your code. Behind that, there will be regular updates of React and friends, and features that follow the times (a bit more AI?).",
+    },
+    {
+      type: "p",
+      text: "I also know that some modules, like `alepha/mcp`, move a lot, because the spec moves a lot. As I write these lines, **there is still no clean way to upload a file** without going through base64 in a JSON.",
+    },
+    { type: "h3", text: "More apps like Lore" },
+    {
+      type: "p",
+      text: "I plan to build an IdP app, a kind of minimalist Keycloak that runs on Cloudflare. Honestly, [all the modules](/docs/guides-security-authentication) are ready; it's just the pretension of making a mini Keycloak that bothers me, and it will take time to make it serious and credible. But it's a real need: **I want an app for SSO that runs on Cloudflare**.",
+    },
+    {
+      type: "p",
+      text: "Before that, there is work on `@alepha/commerce`: the aim is to produce an e-commerce site that is complete, rich and professional. I don't know where it's going yet, but it's on the Alepha roadmap and people are waiting for the famous \"Alepha Shop\", so **it's one of the priorities**.",
+    },
+    {
+      type: "p",
+      text: "A lot of work went into `@alepha/capacitor`, and it isn't finished. Basically it's just a way to put your site (as an SPA) in an Android or iOS app, nothing sexy. But **Alepha brings a huge ecosystem with it**, like [OTA](/docs/packages-alepha-capacitor-ota) to update your code live in production, and soon the whole suite to [track errors and performance](/lore/docs/ship-telemetry) in Lore!",
+    },
+    { type: "h2", text: "Thank you, thank you" },
+    {
+      type: "p",
+      text: "To all the friends who played with Alepha, yesterday, today and tomorrow! Adoption came mostly through Lore, which wasn't planned, but never mind: **it's a joy to make things and see they can help others**.",
+    },
+    {
+      type: "p",
+      text: "Alepha is now max level, but a new game mode begins.",
+    },
+    {
+      type: "star",
+      text: "If you like the project, a star on GitHub helps a lot.",
+      label: "Star on GitHub",
+      href: "https://github.com/alepha-dev/alepha",
+    },
+  ],
+};
+
+const ARTICLES: BlogArticle[] = [v1, agentLoop, first];
 
 /** Every post, newest first. */
 export const getBlogArticles = (): BlogArticle[] => ARTICLES;
