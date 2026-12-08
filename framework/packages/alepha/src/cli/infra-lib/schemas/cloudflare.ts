@@ -59,15 +59,22 @@ export type CloudflareD1QueryResult = Infer<typeof d1QueryResultSchema>;
  * to widen. What the caller reads is checked where it reads it.
  */
 export interface CloudflareD1Import {
+  /** `false` on an import that failed, whatever `status` says (so may `result.success`). */
+  success?: boolean;
   upload_url?: string;
   filename?: string;
   status?: string;
   at_bookmark?: string;
   /** Why an import failed, as wrangler reads it. */
   error?: string;
-  errors?: string[];
-  messages?: string[];
+  errors?: CloudflareD1ImportNote[];
+  /** The answer's own, and the API envelope's, which `fetch` drops elsewhere. */
+  messages?: CloudflareD1ImportNote[];
+  result?: { success?: boolean; error?: string; [key: string]: unknown };
 }
+
+/** A note of an import answer: D1 sends plain strings or `{ message }`. */
+export type CloudflareD1ImportNote = string | { message?: string };
 
 /**
  * One step of D1's export flow (`output_format: "polling"`).

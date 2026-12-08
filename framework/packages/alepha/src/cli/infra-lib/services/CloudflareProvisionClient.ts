@@ -5,6 +5,7 @@ import type {
   CloudflareD1,
   CloudflareD1Export,
   CloudflareD1Import,
+  CloudflareD1ImportNote,
   CloudflareD1QueryResult,
   CloudflareHyperdrive,
   CloudflareKV,
@@ -57,6 +58,13 @@ import { PostgresUrlReader } from "./PostgresUrlReader.ts";
  */
 export class CloudflareProvisionClient {
   protected static readonly BASE = "https://api.cloudflare.com/client/v4";
+
+  /**
+   * How many variants of a migration {@link d1Import} tries past the SQL
+   * itself: one per failed deploy of it, which is a migration to fix long
+   * before the chain runs out.
+   */
+  protected static readonly IMPORT_RETRIES = 20;
 
   protected readonly apiToken: string;
   protected readonly accountId: string;
@@ -193,16 +201,65 @@ export class CloudflareProvisionClient {
    * ⚠️ An `ingest` is never sent without a filename (#Q4803): D1 refuses it as
    * "Invalid property: filename => Required", which hid the real failure of
    * the import before it.
+   *
+   * ## A retry re-runs a failed import (#Q4804)
+   *
+   * D1 keeps a failed import under its md5 too, so a retry of the same SQL
+   * found it again and could only report the old failure: no retry could
+   * ever run the file. So the file is tried as a chain of variants: the SQL
+   * itself, then the SQL with a trailing `-- alepha-import retry <n>`
+   * comment, each a new md5. Each is asked in turn: a stored failure moves on
+   * to the next, a stored completion is applied (never run twice), and the
+   * first one D1 does not hold is uploaded and run. The suffixes are fixed
+   * rather than random, so a later deploy walks the same chain: a variant
+   * that completed while its `d1_migrations` row did not land (the row is a
+   * separate query in `D1MigrationsService`) is found again rather than run
+   * a second time.
    */
   public async d1Import(databaseId: string, sql: string): Promise<void> {
+    const path = `/accounts/${this.accountId}/d1/database/${databaseId}/import`;
+    const base = sql.endsWith("\n") ? sql : `${sql}\n`;
+    const earlier: string[] = [];
+
+    for (
+      let retry = 0;
+      retry <= CloudflareProvisionClient.IMPORT_RETRIES;
+      retry++
+    ) {
+      const variant =
+        retry === 0 ? sql : `${base}-- alepha-import retry ${retry}\n`;
+      const stored = await this.importOnce(path, variant, earlier);
+      if (!stored) {
+        return;
+      }
+      earlier.push(this.importReason(stored));
+    }
+
+    throw new AlephaError(
+      `D1 holds ${earlier.length} failed imports of this migration and no attempt left: ${earlier.at(-1)}.`,
+    );
+  }
+
+  /**
+   * One `init`, then the upload, `ingest` and polls it calls for. Answers
+   * `undefined` once the import is applied, and the stored answer when `init`
+   * found an import of the same md5 that had already failed, for the caller
+   * to try the next variant. A failure of this run throws, naming the
+   * `earlier` attempts' reasons too.
+   */
+  protected async importOnce(
+    path: string,
+    sql: string,
+    earlier: string[] = [],
+  ): Promise<CloudflareD1Import | undefined> {
     const bytes = new TextEncoder().encode(sql);
     const etag = this.hex(md5(bytes));
-    const path = `/accounts/${this.accountId}/d1/database/${databaseId}/import`;
 
-    let answer = await this.fetch<CloudflareD1Import>(path, {
-      method: "POST",
-      body: { action: "init", etag },
-    });
+    let answer = await this.importStep(path, { action: "init", etag });
+
+    if (!answer.upload_url && this.importFailed(answer)) {
+      return answer;
+    }
 
     if (answer.upload_url) {
       if (!answer.filename) {
@@ -224,13 +281,46 @@ export class CloudflareProvisionClient {
           "The migration did not upload intact: D1's checksum does not match the file's.",
         );
       }
-      answer = await this.fetch<CloudflareD1Import>(path, {
-        method: "POST",
-        body: { action: "ingest", filename: answer.filename, etag },
+      answer = await this.importStep(path, {
+        action: "ingest",
+        filename: answer.filename,
+        etag,
       });
     }
 
-    await this.pollImport(path, answer);
+    await this.pollImport(path, answer, earlier);
+    return undefined;
+  }
+
+  /**
+   * One call of the import flow, keeping the envelope's `messages`, where D1
+   * may put the reason of a failure.
+   */
+  protected async importStep(
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<CloudflareD1Import> {
+    const { result, messages } = await this.fetchEnvelope<
+      CloudflareD1Import | undefined
+    >(path, { method: "POST", body });
+    const answer = { ...result };
+    if (messages.length > 0) {
+      answer.messages = [...(answer.messages ?? []), ...messages];
+    }
+    return answer;
+  }
+
+  /**
+   * Whether an answer says the import failed: `error`, or `success: false`
+   * on the answer or on its `result`, whatever the status says. Wrangler
+   * throws on `success: false` before it reads the status.
+   */
+  protected importFailed(answer: CloudflareD1Import): boolean {
+    return (
+      answer.status === "error" ||
+      answer.success === false ||
+      answer.result?.success === false
+    );
   }
 
   /**
@@ -240,25 +330,30 @@ export class CloudflareProvisionClient {
   protected async pollImport(
     path: string,
     first: CloudflareD1Import,
+    earlier: string[] = [],
   ): Promise<void> {
     let answer = first;
     for (let attempt = 0; attempt < 120; attempt++) {
+      if (this.importFailed(answer)) {
+        const before =
+          earlier.length > 0
+            ? ` (an earlier attempt failed with: ${earlier.join("; ")})`
+            : "";
+        throw new AlephaError(
+          `D1 could not apply the migration: ${this.importReason(answer)}${before}.`,
+        );
+      }
       if (answer.status === "complete") {
         return;
-      }
-      if (answer.status === "error") {
-        throw new AlephaError(
-          `D1 could not apply the migration: ${this.importReason(answer)}.`,
-        );
       }
       if (!answer.at_bookmark) {
         throw new AlephaError(
           `D1 answered the migration import with status '${answer.status ?? "none"}' and no bookmark to poll: ${this.importReason(answer)}.`,
         );
       }
-      answer = await this.fetch<CloudflareD1Import>(path, {
-        method: "POST",
-        body: { action: "poll", current_bookmark: answer.at_bookmark },
+      answer = await this.importStep(path, {
+        action: "poll",
+        current_bookmark: answer.at_bookmark,
       });
     }
 
@@ -269,14 +364,24 @@ export class CloudflareProvisionClient {
 
   /**
    * Why an import failed, in D1's words. Wrangler reads `error`; `errors` and
-   * `messages` carry it on some answers, so all three are read.
+   * `result.error` carry it on some answers, as strings or as `{ message }`.
+   * `messages` (the answer's and the envelope's) are read only when none of
+   * those say anything: on a poll they are progress lines.
    */
   protected importReason(answer: CloudflareD1Import): string {
-    const parts = [
+    const text = (notes: Array<CloudflareD1ImportNote | undefined>) => [
+      ...new Set(
+        notes
+          .map((it) => (typeof it === "string" ? it : it?.message))
+          .filter((it): it is string => typeof it === "string" && it !== ""),
+      ),
+    ];
+    const reasons = text([
       answer.error,
+      answer.result?.error,
       ...(answer.errors ?? []),
-      ...(answer.messages ?? []),
-    ].filter((it): it is string => typeof it === "string" && it !== "");
+    ]);
+    const parts = reasons.length > 0 ? reasons : text(answer.messages ?? []);
     return parts.join("; ") || "no reason given";
   }
 
@@ -873,6 +978,21 @@ export class CloudflareProvisionClient {
       missing?: "undefined";
     } = {},
   ): Promise<T> {
+    return (await this.fetchEnvelope<T>(path, options)).result;
+  }
+
+  /**
+   * {@link fetch}, with the envelope's `messages` beside the result.
+   */
+  protected async fetchEnvelope<T>(
+    path: string,
+    options: {
+      method?: string;
+      body?: unknown;
+      query?: Record<string, string>;
+      missing?: "undefined";
+    } = {},
+  ): Promise<{ result: T; messages: CloudflareD1ImportNote[] }> {
     const { method = "GET", body, query } = options;
     const url = query
       ? `${this.baseURL}${path}?${new URLSearchParams(query).toString()}`
@@ -898,7 +1018,7 @@ export class CloudflareProvisionClient {
 
     if (options.missing === "undefined" && response.status === 404) {
       await response.body?.cancel();
-      return undefined as T;
+      return { result: undefined as T, messages: [] };
     }
 
     // A 5xx from Cloudflare or a proxy in front of it answers HTML or nothing,
@@ -909,6 +1029,7 @@ export class CloudflareProvisionClient {
       success: boolean;
       result: T;
       errors: Array<{ message: string }>;
+      messages?: CloudflareD1ImportNote[];
     };
     try {
       json = JSON.parse(text);
@@ -924,7 +1045,7 @@ export class CloudflareProvisionClient {
       );
     }
 
-    return json.result;
+    return { result: json.result, messages: json.messages ?? [] };
   }
 
   protected hex(bytes: Uint8Array): string {
