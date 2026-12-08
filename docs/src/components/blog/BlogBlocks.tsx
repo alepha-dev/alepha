@@ -8,6 +8,7 @@ import {
   IconBug,
   IconChecklist,
   IconGitPullRequest,
+  IconInfoCircle,
   IconListTree,
   IconMessageCircle,
   IconPencil,
@@ -38,38 +39,82 @@ import {
   type BlogTerminalLine,
   blogHeadingId,
 } from "./blogData.ts";
+import { BlogLaunch } from "./BlogLaunch.tsx";
 import { BlogLoopGame } from "./BlogLoopGame.tsx";
 import { BlogQuestMap } from "./BlogQuestMap.tsx";
 import { BlogSproutFigure } from "./BlogSprout.tsx";
 import { BlogChart } from "./BlogVisuals.tsx";
 
+type Doc = (typeof docs)[number];
+
+/** The docs page a site path leads to, when it leads to one. */
+const docAt = (href: string | undefined): Doc | undefined =>
+  href ? docs.find((it) => docsHref(it) === href) : undefined;
+
 /**
- * A `code` span. One that names a primitive with a reference page (`$action`)
- * links to that page as the framework page's `$client` badge does, and
- * hovering it shows the page's own one-line summary.
+ * What a `code` span names, when it is not a primitive: the docs page that
+ * explains the package, the command or the file.
+ */
+const CODE_DOCS: Record<string, string> = {
+  "alepha build": "/docs/cli-commands-build",
+  "alepha compile": "/docs/cli-commands-compile",
+  "wrangler.jsonc": "/docs/guides-deployment-cloudflare",
+  "vendor()": "/docs/cli-plugins-vendor",
+  "alepha/mcp": "/docs/guides-ai-mcp",
+  "@alepha/commerce": "/docs/guides-features-commerce",
+  "@alepha/capacitor": "/docs/guides-deployment-capacitor",
+  "@alepha/desktop": "/docs/guides-deployment-desktop",
+};
+
+/**
+ * A link into the docs: hovering it shows the page's name and its own
+ * one-line summary. A `code` one is drawn as the framework page's `$client`
+ * badge, a text one as any other link of the post.
+ */
+const DocRef = (props: { doc: Doc; code?: boolean; children: ReactNode }) => {
+  const trigger = (
+    <HoverCardTrigger
+      delay={150}
+      render={
+        <Link
+          href={docsHref(props.doc)}
+          className={props.code ? "doc-link" : "hero-lead-link"}
+        />
+      }
+    >
+      {props.children}
+    </HoverCardTrigger>
+  );
+  return (
+    <HoverCard>
+      {props.code ? <span className="seam-badge">{trigger}</span> : trigger}
+      <HoverCardContent
+        side="top"
+        className={`eco-blog-ref-card${props.doc.slug.startsWith("reference-") ? "" : " is-page"}`}
+      >
+        <strong>{props.doc.name}</strong>
+        <span>{props.doc.description}</span>
+      </HoverCardContent>
+    </HoverCard>
+  );
+};
+
+/**
+ * A `code` span. One that names a primitive with a reference page (`$action`),
+ * or anything else the docs explain ({@link CODE_DOCS}), links to that page
+ * and shows its summary on hover.
  */
 const InlineCode = (props: { code: string }) => {
   const doc = /^\$[A-Za-z]+$/.test(props.code)
     ? docs.find((it) => it.slug === `reference-primitives-${props.code}`)
-    : undefined;
+    : docAt(CODE_DOCS[props.code]);
   if (!doc) {
     return <code className="eco-blog-inline-code">{props.code}</code>;
   }
   return (
-    <HoverCard>
-      <span className="seam-badge">
-        <HoverCardTrigger
-          delay={150}
-          render={<Link href={docsHref(doc)} className="doc-link" />}
-        >
-          {props.code}
-        </HoverCardTrigger>
-      </span>
-      <HoverCardContent side="top" className="eco-blog-ref-card">
-        <strong>{doc.name}</strong>
-        <span>{doc.description}</span>
-      </HoverCardContent>
-    </HoverCard>
+    <DocRef doc={doc} code>
+      {props.code}
+    </DocRef>
   );
 };
 
@@ -151,7 +196,8 @@ const plain = (text: string, key: string): ReactNode[] =>
     );
 
 /**
- * Renders a text block's `code` spans (backticks), `[label](href)` links,
+ * Renders a text block's `code` spans (backticks), `[label](href)` links (one
+ * into the docs shows the page's summary on hover),
  * `**bold**` phrases, `{!}` quest marks and `{error}`-style word icons.
  */
 const Inline = (props: { text: string }) => {
@@ -167,8 +213,13 @@ const Inline = (props: { text: string }) => {
       if (start > at)
         parts.push(...plain(part.slice(at, start), `${index}-${at}`));
       const [, label, href] = match;
+      const doc = docAt(href);
       parts.push(
-        href.startsWith("/") ? (
+        doc ? (
+          <DocRef key={`${index}-${start}`} doc={doc}>
+            {label}
+          </DocRef>
+        ) : href.startsWith("/") ? (
           <Link
             key={`${index}-${start}`}
             href={href}
@@ -909,6 +960,20 @@ export const BlogBlockView = (props: { block: BlogBlock }) => {
           ))}
         </ul>
       );
+    case "note":
+      return (
+        <aside className="eco-blog-note">
+          <IconInfoCircle size={18} stroke={1.75} aria-hidden="true" />
+          <div>
+            <strong className="eco-blog-note-label">
+              {block.label ?? "Note"}
+            </strong>
+            <p>
+              <Inline text={block.text} />
+            </p>
+          </div>
+        </aside>
+      );
     case "quote":
       return (
         <blockquote className="eco-blog-quote">
@@ -1000,6 +1065,8 @@ export const BlogBlockView = (props: { block: BlogBlock }) => {
       return <BlogLoopGame caption={block.caption} />;
     case "questmap":
       return <BlogQuestMap caption={block.caption} />;
+    case "launch":
+      return <BlogLaunch />;
     case "star":
       return (
         <aside className="eco-blog-star">

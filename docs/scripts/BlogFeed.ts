@@ -66,6 +66,8 @@ ${items.join("\n")}
         return `<ul>${block.items.map((item) => `<li>${BlogFeed.inline(item, site)}</li>`).join("")}</ul>`;
       case "quote":
         return `<blockquote><p>${BlogFeed.inline(block.text, site)}</p><p>${BlogFeed.escape(block.by)}</p></blockquote>`;
+      case "note":
+        return `<blockquote><p><strong>${BlogFeed.escape(block.label ?? "Note")}:</strong> ${BlogFeed.inline(block.text, site)}</p></blockquote>`;
       case "image":
         return `<p><img src="${site}${block.src}" alt="${BlogFeed.escape(block.alt)}"/></p>`;
       default:

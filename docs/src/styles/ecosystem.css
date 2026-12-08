@@ -3027,6 +3027,12 @@
   color: var(--color-text-muted);
 }
 
+/* A guide's name is a title, not an identifier. */
+.eco-blog-ref-card.is-page strong {
+  font-family: inherit;
+  font-size: 14px;
+}
+
 /* Blocks other than text, spaced like the docs' own figures. */
 /* A heading jumped to lands under both sticky bars (site header 54px, post bar 48px), with room to breathe. */
 .eco-article-body h2,
@@ -3386,6 +3392,39 @@
   font-style: normal;
   font-size: 13.5px;
   color: var(--color-text-muted);
+}
+
+/* A note set apart from the text */
+.eco-blog-note {
+  margin: 12px 0;
+  padding: 14px 18px 16px 16px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-info) 38%, transparent);
+  background: color-mix(in srgb, var(--color-info) 8%, transparent);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+}
+
+.eco-blog-note > svg {
+  margin-top: 3px;
+  color: var(--color-info);
+}
+
+.eco-blog-note-label {
+  display: block;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-info);
+}
+
+.eco-article-body .eco-blog-note p,
+.eco-blog-note p {
+  margin: 2px 0 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--color-text);
 }
 
 /* The author beside the date */
@@ -4573,5 +4612,333 @@ ol.eco-blog-pipe,
   .docs-tree-icon[data-kind] {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+}
+
+/* Launch: a rocket on its pad at night, and a red button */
+.eco-launch {
+  position: relative;
+}
+
+.eco-launch-scene {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: #020203;
+  overflow: hidden;
+  /* Not a scroll container: focusing the button must never scroll the scene. */
+  overflow: clip;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.eco-launch-scene img {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Everything the camera looks at: it moves as one when the camera tilts. */
+.eco-launch-world {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+/* The sky goes far above the frame: 1300 units over a frame of 540. */
+.eco-launch-sky,
+.eco-launch-stars {
+  position: absolute;
+  left: 0;
+  top: -240.741%;
+  width: 100%;
+  height: 340.741%;
+}
+
+.eco-launch-sky {
+  background:
+    radial-gradient(
+      ellipse 46% 9% at 62% 34%,
+      rgb(150 120 210 / 9%),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 50% 11% at 24% 22%,
+      rgb(80 120 210 / 10%),
+      transparent 70%
+    ),
+    linear-gradient(
+      to bottom,
+      #070b1c 0%,
+      #060a17 40%,
+      #030409 60%,
+      #020203 72%
+    );
+  overflow: hidden;
+}
+
+/* The band of light across the sky the camera ends on. */
+.eco-launch-sky::after {
+  content: "";
+  position: absolute;
+  left: -20%;
+  top: 20.5%;
+  width: 140%;
+  height: 16%;
+  transform: rotate(-19deg);
+  background:
+    radial-gradient(
+      ellipse 50% 22% at 50% 50%,
+      rgb(190 200 255 / 13%),
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 50% 50%,
+      rgb(120 130 220 / 9%),
+      transparent 100%
+    );
+  filter: blur(8px);
+}
+
+/* The pad's picture is 4:3 on a 16:9 frame: its top third is haze, above
+   the frame, and it melts into the sky. */
+.eco-launch-pad {
+  position: absolute;
+  left: 0;
+  top: -33.3333%;
+  width: 100%;
+  height: 133.3333%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24%);
+}
+
+.eco-launch-pad.is-lit {
+  opacity: 0;
+}
+
+.eco-launch-star {
+  animation: eco-launch-star 3.2s ease-in-out infinite;
+}
+
+@keyframes eco-launch-star {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+.eco-launch-beacon {
+  position: absolute;
+  width: 2.2%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(255 90 60 / 95%) 0,
+    rgb(255 40 30 / 45%) 28%,
+    transparent 68%
+  );
+  animation: eco-launch-beacon 2.4s ease-in-out infinite;
+}
+
+@keyframes eco-launch-beacon {
+  0%,
+  55%,
+  100% {
+    opacity: 0;
+  }
+  70%,
+  85% {
+    opacity: 1;
+  }
+}
+
+.eco-launch-rocket {
+  position: absolute;
+  will-change: transform;
+}
+
+.eco-launch-rocket img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.eco-launch-rocket img.is-lit {
+  opacity: 0;
+}
+
+.eco-launch.is-gone .eco-launch-rocket {
+  display: none;
+}
+
+.eco-launch-flame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.eco-launch-twinkle {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: scale(0);
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgb(255 255 255 / 90%));
+}
+
+/* What the rocket says as it goes: it follows the rocket. */
+.eco-launch-wee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transform-origin: left center;
+  white-space: nowrap;
+  font-style: italic;
+  font-weight: var(--font-bold);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow: 0 0 8px rgb(255 255 255 / 45%);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* The button: a console on the ground, in front of the pad, so it leaves
+   the frame with it. Its picture is taller than the button itself, so its
+   base goes under the frame. */
+.eco-launch-button {
+  position: absolute;
+  right: 2.2%;
+  bottom: 0;
+  width: max(17.5%, 86px);
+  aspect-ratio: 386 / 326;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.eco-launch-button::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: -10%;
+  height: 72%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(255 44 30 / 55%),
+    transparent 68%
+  );
+  filter: blur(6px);
+  animation: eco-launch-hint 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes eco-launch-hint {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.eco-launch-button img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: auto;
+}
+
+.eco-launch-button img.is-down,
+.eco-launch-button:active img:not(.is-down),
+.eco-launch:not(.is-idle) .eco-launch-button img:not(.is-down) {
+  opacity: 0;
+}
+
+.eco-launch-button:active img.is-down,
+.eco-launch:not(.is-idle) .eco-launch-button img.is-down {
+  opacity: 1;
+}
+
+.eco-launch.is-idle .eco-launch-button:hover img {
+  filter: brightness(1.14);
+}
+
+.eco-launch:not(.is-idle) .eco-launch-button {
+  cursor: default;
+}
+
+.eco-launch:not(.is-idle) .eco-launch-button::before {
+  animation: none;
+  opacity: 0;
+}
+
+.eco-launch-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+/* The smoke rolls out of the scene: its canvas reaches past every side, and
+   fades out at its own edges so that no puff is cut by them. The margins are
+   the ones `BlogLaunch` draws with. */
+.eco-launch-smoke {
+  position: absolute;
+  left: -220px;
+  top: -80px;
+  width: calc(100% + 440px);
+  height: calc(100% + 280px);
+  pointer-events: none;
+  z-index: 2;
+  -webkit-mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 120px,
+      #000 calc(100% - 120px),
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      transparent,
+      #000 60px,
+      #000 calc(100% - 130px),
+      transparent
+    );
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 120px,
+      #000 calc(100% - 120px),
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      transparent,
+      #000 60px,
+      #000 calc(100% - 130px),
+      transparent
+    );
+  mask-composite: intersect;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-launch-star,
+  .eco-launch-beacon,
+  .eco-launch-button::before {
+    animation: none;
   }
 }
