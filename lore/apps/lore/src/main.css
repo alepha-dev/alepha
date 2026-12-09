@@ -360,8 +360,9 @@ body::before {
   --muted: oklch(0.915 0.028 135);
   --muted-foreground: oklch(0.5 0.06 140);
   --accent-foreground: oklch(0.26 0.05 145);
-  --destructive: oklch(0.5 0.2 25);
-  --destructive-foreground: oklch(0.98 0.012 135);
+  --danger: oklch(0.5 0.2 25);
+  --danger-text: oklch(0.5 0.2 25);
+  --danger-foreground: oklch(0.98 0.012 135);
   --border: oklch(0.81 0.05 135);
   --input: oklch(0.81 0.05 135);
   --ring: oklch(0.45 0.13 145);
@@ -391,11 +392,15 @@ body::before {
   --muted-foreground: oklch(0.7 0.06 130);
   --accent: oklch(0.32 0.06 145);
   --accent-foreground: oklch(0.9 0.04 130);
-  /* The framework's stock dark destructive, the one Tangor uses, in Forest,
+  /* shadcn's stock dark destructive, the one Tangor uses, in Forest,
    * Lavandula and Winter alike (#Q4498). The oklch(0.6 0.22 25) they shared
-   * was 3.8:1 to 4.1:1 as error text on a card. */
-  --destructive: oklch(0.704 0.191 22.2);
-  --destructive-foreground: oklch(0.16 0.03 150);
+   * was 3.8:1 to 4.1:1 as error text on a card. Every theme sets `--danger`
+   * and `--danger-text` alike: the kit's red is `--danger` since #Q2562, and
+   * `-text` is not derived from it, so a theme that retints one sets both
+   * (#Q4812). The colour-blind palette (`:root.cvd`) still wins over both. */
+  --danger: oklch(0.704 0.191 22.2);
+  --danger-text: oklch(0.704 0.191 22.2);
+  --danger-foreground: oklch(0.16 0.03 150);
   --border: oklch(0.32 0.06 145);
   --input: oklch(0.27 0.05 148);
   --ring: oklch(0.65 0.16 140);
@@ -443,8 +448,9 @@ body::before {
   --muted: oklch(0.91 0.035 295);
   --muted-foreground: oklch(0.5 0.07 290);
   --accent-foreground: oklch(0.23 0.05 290);
-  --destructive: oklch(0.55 0.2 25);
-  --destructive-foreground: oklch(0.97 0.02 295);
+  --danger: oklch(0.55 0.2 25);
+  --danger-text: oklch(0.55 0.2 25);
+  --danger-foreground: oklch(0.97 0.02 295);
   --border: oklch(0.82 0.05 290);
   --input: oklch(0.82 0.05 290);
   --ring: oklch(0.5 0.21 290);
@@ -474,8 +480,9 @@ body::before {
   --muted-foreground: oklch(0.7 0.05 290);
   --accent: oklch(0.31 0.08 290);
   --accent-foreground: oklch(0.92 0.03 290);
-  --destructive: oklch(0.704 0.191 22.2);
-  --destructive-foreground: oklch(0.14 0.035 290);
+  --danger: oklch(0.704 0.191 22.2);
+  --danger-text: oklch(0.704 0.191 22.2);
+  --danger-foreground: oklch(0.14 0.035 290);
   --border: oklch(0.31 0.08 290);
   --input: oklch(0.25 0.06 288);
   --ring: oklch(0.68 0.22 290);
@@ -527,8 +534,9 @@ body::before {
   --muted: oklch(0.92 0.02 235);
   --muted-foreground: oklch(0.5 0.04 245);
   --accent-foreground: oklch(0.23 0.04 250);
-  --destructive: oklch(0.55 0.2 25);
-  --destructive-foreground: oklch(0.97 0.012 235);
+  --danger: oklch(0.55 0.2 25);
+  --danger-text: oklch(0.55 0.2 25);
+  --danger-foreground: oklch(0.97 0.012 235);
   --border: oklch(0.82 0.035 235);
   --input: oklch(0.82 0.035 235);
   --ring: oklch(0.49 0.15 235);
@@ -558,8 +566,9 @@ body::before {
   --muted-foreground: oklch(0.72 0.04 235);
   --accent: oklch(0.32 0.05 240);
   --accent-foreground: oklch(0.92 0.025 235);
-  --destructive: oklch(0.704 0.191 22.2);
-  --destructive-foreground: oklch(0.16 0.03 245);
+  --danger: oklch(0.704 0.191 22.2);
+  --danger-text: oklch(0.704 0.191 22.2);
+  --danger-foreground: oklch(0.16 0.03 245);
   --border: oklch(0.32 0.05 240);
   --input: oklch(0.27 0.045 245);
   --ring: oklch(0.7 0.15 230);
@@ -609,12 +618,12 @@ body::before {
  * so the ivory stays ivory instead of drifting to a cool grey next to the
  * orange.
  *
- * `--destructive` is the one token pushed AWAY from the source palette on
- * purpose. A warm-red destructive at hue 31 sat seven degrees from a
+ * `--danger` is the one token pushed AWAY from the source palette on
+ * purpose. A warm-red danger at hue 31 sat seven degrees from a
  * terracotta primary at hue 38, and in dark mode Delete and the primary
  * action rendered as the same swatch: #E0705C beside #DF7C5C. Both are now
  * real reds (hue 27 light, 22 dark) at roughly three times the oklab
- * separation. The dark value is the framework's own stock destructive,
+ * separation. The dark value is shadcn's stock dark destructive,
  * which is where an independent search for "red enough to separate, light
  * enough to stay legible as error text on a card" lands anyway.
  * ──────────────────────────────────────────────────────────────────────── */
@@ -653,8 +662,9 @@ body::before {
   --muted: oklch(0.939 0.012 95);
   --muted-foreground: oklch(0.51 0.012 95);
   --accent-foreground: oklch(0.19 0.002 107);
-  --destructive: oklch(0.505 0.19 27);
-  --destructive-foreground: oklch(0.99 0.004 95);
+  --danger: oklch(0.505 0.19 27);
+  --danger-text: oklch(0.505 0.19 27);
+  --danger-foreground: oklch(0.99 0.004 95);
   --border: oklch(0.875 0.015 95);
   --input: oklch(0.875 0.015 95);
   --ring: oklch(0.566 0.138 38.2);
@@ -692,8 +702,9 @@ body::before {
   --muted-foreground: oklch(0.76 0.014 97.5);
   --accent: oklch(0.386 0.008 97.5);
   --accent-foreground: oklch(0.982 0.005 95);
-  --destructive: oklch(0.704 0.191 22.2);
-  --destructive-foreground: oklch(0.24 0.004 106);
+  --danger: oklch(0.704 0.191 22.2);
+  --danger-text: oklch(0.704 0.191 22.2);
+  --danger-foreground: oklch(0.24 0.004 106);
   --border: oklch(0.362 0.007 106);
   --input: oklch(0.347 0.005 106);
   --ring: oklch(0.69 0.131 38.8);
@@ -768,8 +779,9 @@ body::before {
   --muted-foreground: oklch(0.495 0.022 251);
   --accent-foreground: oklch(0.254 0.011 254);
   /* bgColor-danger-emphasis #cf222e */
-  --destructive: oklch(0.552 0.205 25);
-  --destructive-foreground: oklch(1 0 0);
+  --danger: oklch(0.552 0.205 25);
+  --danger-text: oklch(0.552 0.205 25);
+  --danger-foreground: oklch(1 0 0);
   /* borderColor-default #d1d9e0 */
   --border: oklch(0.881 0.013 244);
   --input: oklch(0.881 0.013 244);
@@ -813,8 +825,9 @@ body::before {
   --accent: oklch(0.311 0.022 259);
   --accent-foreground: oklch(0.97 0.01 248);
   /* fgColor-danger #f85149 */
-  --destructive: oklch(0.665 0.205 27);
-  --destructive-foreground: oklch(0.176 0.014 258);
+  --danger: oklch(0.665 0.205 27);
+  --danger-text: oklch(0.665 0.205 27);
+  --danger-foreground: oklch(0.176 0.014 258);
   /* borderColor-default #3d444d */
   --border: oklch(0.384 0.018 255);
   --input: oklch(0.384 0.018 255);
