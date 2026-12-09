@@ -81,6 +81,7 @@ export type QuestEventAction =
   | "updated"
   | "assigned"
   | "unassigned"
+  | "stopped"
   | "job_ended"
   | "completed"
   | "objective_completed"
@@ -131,9 +132,11 @@ export const buildQuestDiscussionEntries = (
       key: `history-${index}`,
       at: event.at,
       by: event.by,
-      // An `unassigned` the hand back wrote names its job (#Q4350).
+      // An `unassigned` or `stopped` the hand back wrote names its job
+      // (#Q4350, #E196).
       action:
-        event.action === "unassigned" && event.jobId
+        (event.action === "unassigned" || event.action === "stopped") &&
+        event.jobId
           ? "job_ended"
           : (event.action as QuestEventAction),
       subject:

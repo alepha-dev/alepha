@@ -131,7 +131,7 @@ describe("Lore MCP: quest_unassign", () => {
     ]);
   });
 
-  it("refuses a quest nobody has accepted", async () => {
+  it("refuses a quest nobody is assigned to", async () => {
     const { questTools, project, call } = await setup();
 
     const fresh = await call(questTools.quest_create, {
@@ -144,6 +144,6 @@ describe("Lore MCP: quest_unassign", () => {
 
     await expect(
       call(questTools.quest_unassign, { id: fresh.id }),
-    ).rejects.toThrow(/expected "in_progress"/i);
+    ).rejects.toThrow(/nobody is assigned to it/i);
   });
 });

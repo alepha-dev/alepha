@@ -1124,6 +1124,7 @@ export default {
   "quest.event.createdFromFeedbackRef": "a créé la quête depuis $1",
   "quest.event.assigned": "a pris la quête",
   "quest.event.unassigned": "s'est désassigné de la quête",
+  "quest.event.stopped": "a arrêté la quête, toujours assignée",
   "quest.event.jobEnded":
     "a remis la quête à faire : son job d'agent est terminé",
   "quest.event.completed": "a terminé la quête",

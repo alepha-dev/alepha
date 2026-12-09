@@ -121,7 +121,7 @@ describe("assignQuest", () => {
   };
 
   describe("handing work over", () => {
-    it("assigns the quest to another member", async () => {
+    it("assigns the quest to another member, and it stays todo (#E196)", async () => {
       const { owner, projectId, quest } = await setupProject();
       const other = await addMember(projectId);
 
@@ -131,8 +131,9 @@ describe("assignQuest", () => {
       );
 
       expect(res.data.acceptedBy).toBe(other.id);
-      expect(res.data.acceptedAt).toBeTruthy();
-      expect(res.data.metadata.status).toBe("in_progress");
+      expect(res.data.acceptedAt).toBeFalsy();
+      expect(res.data.kanbanColumn).toBeFalsy();
+      expect(res.data.metadata.status).toBe("todo");
     });
 
     it("records who received it, so the history is not just 'assigned'", async () => {
@@ -284,6 +285,293 @@ describe("assignQuest", () => {
       });
       expect(stored.reminderInterval).toBeFalsy();
       expect(stored.reminderNextAt).toBeFalsy();
+    });
+  });
+
+  /**
+   * #E196: the assignee is a fact of its own, apart from the start.
+   * Assigning sets who owns the quest; accepting starts it and is the one
+   * gated step.
+   */
+  describe("assigned is not started (#E196)", () => {
+    const createQuest = async (
+      user: { id: string; roles: string[] },
+      projectId: number,
+      title: string,
+      dependsOn?: number,
+    ) =>
+      (
+        await ctx.quests.createQuest.fetch(
+          {
+            body: {
+              title,
+              description: "<p>x</p>",
+              area: "core",
+              priority: "medium",
+              projectId,
+              objectives: [],
+              ...(dependsOn != null ? { dependsOn } : {}),
+            },
+          },
+          { user },
+        )
+      ).data;
+
+    const stored = (id: number) =>
+      ctx.repos.quests.getOne({ where: { id: { eq: id } } });
+
+    it("accepting an unassigned todo quest starts it and assigns the caller", async () => {
+      const { owner, quest } = await setupProject();
+
+      const res = await ctx.quests.acceptQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+
+      expect(res.data.acceptedBy).toBe(owner.id);
+      expect(res.data.acceptedAt).toBeTruthy();
+      expect(res.data.metadata.status).toBe("in_progress");
+    });
+
+    it("assigns a quest whose predecessor is open, and accept waits for the predecessor", async () => {
+      const { owner, projectId, quest: first } = await setupProject();
+      const other = await addMember(projectId);
+      const second = await createQuest(owner, projectId, "After", first.id);
+
+      const res = await ctx.quests.assignQuest.fetch(
+        { params: { id: second.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+      expect(res.data.metadata.status).toBe("todo");
+      expect(res.data.acceptedBy).toBe(other.id);
+      expect(res.data.acceptedAt).toBeFalsy();
+      expect(res.data.kanbanColumn).toBeFalsy();
+
+      await expect(
+        ctx.quests.acceptQuest.fetch(
+          { params: { id: second.id } },
+          { user: other },
+        ),
+      ).rejects.toThrow(/blocked|predecessor|#Q/i);
+
+      await ctx.quests.acceptQuest.fetch(
+        { params: { id: first.id } },
+        { user: owner },
+      );
+      await ctx.quests.completeQuest.fetch(
+        { params: { id: first.id }, body: {} },
+        { user: owner },
+      );
+      const started = await ctx.quests.acceptQuest.fetch(
+        { params: { id: second.id } },
+        { user: other },
+      );
+      expect(started.data.metadata.status).toBe("in_progress");
+      expect(started.data.acceptedBy).toBe(other.id);
+    });
+
+    it("writes an assigned row that started nothing", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      const entry = (await stored(quest.id)).history.at(-1);
+      expect(entry?.action).toBe("assigned");
+      expect(entry?.targetUserId).toBe(other.id);
+      expect(entry?.started).toBe(false);
+    });
+
+    it("refuses to accept a quest assigned to somebody else, naming them and the takeover", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      const call = ctx.quests.acceptQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+      await expect(call).rejects.toThrow(/assigned to/i);
+      await expect(call).rejects.toThrow(/assign it to yourself/i);
+      expect((await stored(quest.id)).acceptedAt).toBeFalsy();
+
+      // The takeover: assign to yourself, then accept.
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: owner.id } },
+        { user: owner },
+      );
+      const res = await ctx.quests.acceptQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+      expect(res.data.acceptedBy).toBe(owner.id);
+      expect(res.data.metadata.status).toBe("in_progress");
+    });
+
+    it("starts a quest assigned to the caller when they accept it, keeping their reminder", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+      await ctx.repos.quests.updateById(quest.id, {
+        reminderInterval: "daily",
+        reminderNextAt: ctx.dt.nowISOString(),
+      });
+
+      const res = await ctx.quests.acceptQuest.fetch(
+        { params: { id: quest.id } },
+        { user: other },
+      );
+
+      expect(res.data.acceptedBy).toBe(other.id);
+      expect(res.data.metadata.status).toBe("in_progress");
+      expect(res.data.reminderInterval).toBe("daily");
+    });
+
+    it("reassigns an in-progress quest and keeps its start", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      const accepted = await ctx.quests.acceptQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+
+      const res = await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      expect(res.data.metadata.status).toBe("in_progress");
+      expect(res.data.acceptedAt).toBe(accepted.data.acceptedAt);
+      expect((await stored(quest.id)).history.at(-1)?.started).toBeUndefined();
+    });
+
+    it("unshelves a shelved quest to todo, assigned and not started", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await ctx.quests.shelveQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+
+      const res = await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      expect(res.data.metadata.status).toBe("todo");
+      expect(res.data.acceptedBy).toBe(other.id);
+      expect(res.data.shelvedAt).toBeFalsy();
+    });
+
+    it("shelving an assigned todo quest clears its assignee", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      const res = await ctx.quests.shelveQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+
+      expect(res.data.metadata.status).toBe("shelved");
+      expect(res.data.acceptedBy).toBeFalsy();
+    });
+
+    it("unassigning an assigned todo quest frees it", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      const res = await ctx.quests.unassignQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+
+      expect(res.data.metadata.status).toBe("todo");
+      expect(res.data.acceptedBy).toBeFalsy();
+      expect((await stored(quest.id)).history.at(-1)?.action).toBe(
+        "unassigned",
+      );
+    });
+
+    it("unassigning with keepAssignee clears only the start, keeping the assignee and reminder", async () => {
+      const { owner, quest } = await setupProject();
+      await ctx.quests.acceptQuest.fetch(
+        { params: { id: quest.id } },
+        { user: owner },
+      );
+      await ctx.repos.quests.updateById(quest.id, {
+        reminderInterval: "daily",
+        reminderNextAt: ctx.dt.nowISOString(),
+        timerSessions: [{ startedAt: ctx.dt.nowISOString() }],
+      });
+
+      const res = await ctx.quests.unassignQuest.fetch(
+        { params: { id: quest.id }, query: { keepAssignee: true } },
+        { user: owner },
+      );
+
+      expect(res.data.metadata.status).toBe("todo");
+      expect(res.data.acceptedBy).toBe(owner.id);
+      expect(res.data.acceptedAt).toBeFalsy();
+      expect(res.data.kanbanColumn).toBeFalsy();
+      expect(res.data.reminderInterval).toBe("daily");
+      const row = await stored(quest.id);
+      expect(row.timerSessions.at(-1)?.stoppedAt).toBeTruthy();
+      expect(row.history.at(-1)?.action).toBe("stopped");
+    });
+
+    it("refuses keepAssignee on a quest nobody started", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      await expect(
+        ctx.quests.unassignQuest.fetch(
+          { params: { id: quest.id }, query: { keepAssignee: true } },
+          { user: owner },
+        ),
+      ).rejects.toThrow(/not started/i);
+    });
+
+    it("the assignee filter returns an assigned todo quest, by id and as me", async () => {
+      const { owner, projectId, quest } = await setupProject();
+      const other = await addMember(projectId);
+      await createQuest(owner, projectId, "Nobody's");
+      await ctx.quests.assignQuest.fetch(
+        { params: { id: quest.id }, body: { userId: other.id } },
+        { user: owner },
+      );
+
+      const byId = await ctx.quests.getQuests.fetch(
+        { params: { projectId }, query: { assignee: other.id } },
+        { user: owner },
+      );
+      expect(byId.data.content.map((q) => q.id)).toEqual([quest.id]);
+
+      const mine = await ctx.quests.getQuests.fetch(
+        { params: { projectId }, query: { assignee: "me" } },
+        { user: other },
+      );
+      expect(mine.data.content.map((q) => q.id)).toEqual([quest.id]);
     });
   });
 });

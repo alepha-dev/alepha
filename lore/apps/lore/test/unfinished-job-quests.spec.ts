@@ -127,4 +127,58 @@ describe("an agent job that ends unfinished", () => {
     await end(failed.id, "failed");
     expect((await commentsOn(second.id))[0]?.body).toContain(", failed");
   });
+
+  it("hands back a quest that was assigned to it before it started as stopped, still assigned; one it took itself as unassigned (#E196)", async ({
+    expect,
+  }) => {
+    const job = await start();
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const base = w.alepha.inject(DateTimeProvider).nowMillis();
+    const assignedAt = new Date(base - 60_000).toISOString();
+    const startedAt = new Date(base).toISOString();
+    const planned = await createTestQuest(w.alepha, project, {
+      acceptedAt: startedAt,
+      acceptedBy: w.owner.id,
+      agentJobId: job.id,
+      reminderInterval: "daily",
+      reminderNextAt: startedAt,
+      history: [
+        {
+          at: assignedAt,
+          by: w.owner.id,
+          action: "assigned",
+          targetUserId: w.owner.id,
+          started: false,
+        },
+        { at: startedAt, by: w.owner.id, action: "assigned" },
+      ],
+    });
+    const taken = await createTestQuest(w.alepha, project, {
+      acceptedAt: startedAt,
+      acceptedBy: w.owner.id,
+      agentJobId: job.id,
+      history: [{ at: startedAt, by: w.owner.id, action: "assigned" }],
+    });
+
+    await end(job.id, "done");
+
+    const kept = await w.repos.quests.getById(planned.id);
+    expect(kept.acceptedAt).toBeUndefined();
+    expect(kept.acceptedBy).toBe(w.owner.id);
+    expect(kept.reminderInterval).toBe("daily");
+    expect(kept.history.at(-1)).toMatchObject({
+      action: "stopped",
+      jobId: job.id,
+    });
+
+    const freed = await w.repos.quests.getById(taken.id);
+    expect(freed.acceptedAt).toBeUndefined();
+    expect(freed.acceptedBy).toBeUndefined();
+    expect(freed.history.at(-1)).toMatchObject({
+      action: "unassigned",
+      jobId: job.id,
+    });
+  });
 });

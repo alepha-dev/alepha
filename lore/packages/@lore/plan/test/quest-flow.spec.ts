@@ -81,6 +81,23 @@ describe("QuestFlowHistory", () => {
     expect(history.stateAt(quest, t0 + 3 * day)).toBe("todo");
   });
 
+  it("reads an assign that started nothing as to do, and a stop as the end of the start (#E196)", ({
+    expect,
+  }) => {
+    const quest = {
+      ...base,
+      history: [
+        { at: at(1), action: "assigned" as const, started: false },
+        { at: at(2), action: "assigned" as const },
+        { at: at(3), action: "stopped" as const },
+      ],
+    };
+
+    expect(history.stateAt(quest, t0 + 1.5 * day)).toBe("todo");
+    expect(history.stateAt(quest, t0 + 2.5 * day)).toBe("inProgress");
+    expect(history.stateAt(quest, t0 + 3.5 * day)).toBe("todo");
+  });
+
   /**
    * The draft state (#Q4377): below every other state, above to do.
    */

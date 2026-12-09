@@ -86,7 +86,10 @@ export class QuestShelvingService {
       quest.heldUntil = undefined;
       quest.history.push({ at, by: user.id, action: "unheld" });
     }
-    if (quest.acceptedAt) {
+    // Shelving clears the assignee whatever the start (#E196): a quest out
+    // of scope has no owner, and an assigned `todo` quest has `acceptedBy`
+    // without `acceptedAt`, so the test is on the assignee.
+    if (quest.acceptedBy || quest.acceptedAt) {
       quest.acceptedAt = undefined;
       quest.acceptedBy = undefined;
       quest.agentJobId = undefined;

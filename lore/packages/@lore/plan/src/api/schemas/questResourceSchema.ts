@@ -13,6 +13,10 @@ import { questLiveCopySchema } from "./questLiveCopySchema.ts";
  * `on_hold` is derived like the rest, which is the whole reason it can be a
  * status at all: nothing stores "held from where", because `acceptedAt`
  * stays set underneath a hold and reappears the moment it is lifted.
+ *
+ * `acceptedBy` is the assignee whatever the status (#E196): a `todo` or
+ * `draft` quest may carry one that has not started it. Only `acceptedAt`
+ * makes a quest `in_progress`.
  */
 export const questStatusSchema = z.enum([
   "draft",

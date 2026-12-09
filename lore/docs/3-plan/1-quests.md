@@ -137,6 +137,7 @@ flowchart LR
   draft -->|mark as ready| todo
   todo -->|mark as draft| draft
   draft -->|shelve| shelved
+  todo -->|assign| todo
   todo -->|accept| in_progress
   in_progress -->|complete| completed
   in_progress -->|unassign| todo
@@ -150,8 +151,14 @@ flowchart LR
   on_hold -->|until date passes| todo
 ```
 
-- **Accept** assigns the quest to you and moves it to In progress. It is
-  refused while the quest it depends on is not completed. Accepting a shelved
+- **Assign** gives the quest an owner without starting it: a To do quest
+  stays To do, assigned, a draft stays a draft, and a shelved quest comes
+  back to To do. It is allowed whatever the quest depends on, and it never
+  starts the quest's epic. Assigning an In progress quest hands it over.
+- **Accept** starts the quest: it moves to In progress, assigned to you if
+  nobody owned it. It is refused while the quest it depends on is not
+  completed, and on a quest assigned to somebody else: to take that one
+  over, assign it to yourself first, then accept it. Accepting a shelved
   quest takes it off the shelf.
 - **Complete** asks for a short summary of what was done, which you may skip.
   Every objective has to be ticked, or skipped with a reason: the dialog asks
@@ -165,14 +172,15 @@ flowchart LR
   with quick picks for one day, one, two and three weeks and one month
   (**1D**, **1W**, **2W**, **3W**, **1M**): the date shows beside On hold, and
   within the hour after it the hold lifts on its own and the quest goes back to
-  **To do**, unassigned whatever it was before, with a line in the Discussion.
-  Nobody is notified.
-- **Shelve** works on any quest not completed. An accepted quest is unassigned
-  in the same step, its timer stopped and its reminders cleared, and a hold is
+  **To do** whatever it was before, still assigned to the same person with
+  the same reminder, with a line in the Discussion. Nobody is notified.
+- **Shelve** works on any quest not completed. An assigned quest, started or
+  not, is unassigned in the same step, its timer stopped and its reminders cleared, and a hold is
   lifted; the history shows each move. Prefer it to deleting when the idea is
   worth keeping.
-- **Unassign** sends the quest back to the backlog and stops its reminders.
-  Nothing written on it is lost.
+- **Unassign** sends the quest back to the backlog, nobody's, and stops its
+  reminders; it works on an assigned To do quest too. Nothing written on it
+  is lost.
 
 ### Drafts
 
@@ -200,8 +208,8 @@ skips the ones an epic holds and the shelved ones, and says how many. A quest in
 neither: its rail says **Draft until Epic 12 is ready** instead, linked to the
 epic, because the epic's status decides for all of its quests at once.
 
-A draft cannot be accepted, assigned or put on hold, and each refusal says how
-to make it ready. **Accept the quest** on a draft in no epic asks **Mark this
+A draft cannot be accepted or put on hold, and each refusal says how to make
+it ready. It can be assigned, and stays a draft. **Accept the quest** on a draft in no epic asks **Mark this
 quest as ready?** first, and **Mark as ready and accept** does both. A draft
 can be edited, commented on, shelved and deleted; a shelved draft is still a
 draft when it is unshelved. A quest that depends on a draft says **Blocked by

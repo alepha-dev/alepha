@@ -171,6 +171,27 @@ describe("an epic owns the draft of its quests", () => {
     expect(await drift()).toEqual([]);
   });
 
+  it("drafts an assigned quest nobody started, which keeps its assignee (#E196)", async ({
+    expect,
+  }) => {
+    const epic = await newEpic();
+    const planned = await newQuest({ epic_number: epic.number });
+    await setStatus(epic.id, "ready");
+    const owner = (await row(planned)).createdBy;
+    await ctx.as(() =>
+      ctx.quests.assignQuest({
+        params: { id: planned.id },
+        body: { userId: owner },
+      }),
+    );
+
+    await setStatus(epic.id, "draft");
+    const after = await row(planned);
+    expect(after.draftAt).toBeDefined();
+    expect(after.acceptedBy).toBe(owner);
+    expect(after.acceptedAt).toBeUndefined();
+  });
+
   it("drafts the shelved and held quests of an epic marked draft, and they come back drafts", async ({
     expect,
   }) => {

@@ -136,10 +136,10 @@ export class EpicWorkflowService {
    *
    * Called first thing by every action that opens or advances work: accept,
    * assign, complete, unshelve and unhold. Accept and complete are the
-   * obvious two; the other three each open work by another door
-   * (`assignQuest` skips `acceptQuest`, unshelving turns a resolved quest
-   * back into an open one, unholding turns a blocked one back into a
-   * workable one), and gating the obvious two alone leaves three ways in.
+   * obvious two; the other three each touch work by another door
+   * (assigning names an owner, unshelving turns a resolved quest back into
+   * an open one, unholding turns a blocked one back into a workable one),
+   * and none of them may reopen a completed or shelved epic.
    *
    * Shelve, hold and unassign are deliberately NOT gated: they move a quest
    * toward resolution or away from work, and shelving is the only exit for a
@@ -152,8 +152,12 @@ export class EpicWorkflowService {
    * asymmetric for no reason. They start nothing. What neither may do is
    * re-open work inside a `completed` epic.
    *
+   * Assign is the third plan-only verb (#E196): it names who owns a quest
+   * and starts nothing, so a draft or ready epic allows it with no start
+   * gate. Only accept starts a quest.
+   *
    * ⚠️ A `ready` epic is where the START is decided, so this is also where
-   * `dependsOn` is checked: accepting, assigning or completing a quest of a
+   * `dependsOn` is checked: accepting or completing a quest of a
    * ready epic is what moves it to `in_progress`, and that move is refused
    * while the predecessor is not `completed`. The caller performs the move
    * with {@link startIfReady} once its own write has succeeded, so a refusal
@@ -171,7 +175,11 @@ export class EpicWorkflowService {
     const epic = await this.epicFor(quest, known);
     if (!epic || epic.status === "in_progress") return;
 
-    const reopensPlan = verb === "unshelve" || verb === "unhold";
+    // Plan-only verbs: they edit an open plan and start nothing. Assign joins
+    // unshelve and unhold since #E196: it sets who owns the quest, never its
+    // start, so it is allowed in a draft or ready epic with no start gate.
+    const reopensPlan =
+      verb === "unshelve" || verb === "unhold" || verb === "assign";
 
     if (epic.status === "draft") {
       if (reopensPlan) return;

@@ -230,7 +230,7 @@ describe("a loose draft quest", () => {
   });
 
   describe("what a draft refuses", () => {
-    it("refuses accept, assign and hold, saying how to make it ready", async ({
+    it("refuses accept and hold, saying how to make it ready", async ({
       expect,
     }) => {
       const project = await createTestProject(ctx.alepha);
@@ -243,12 +243,6 @@ describe("a loose draft quest", () => {
         ctx.controller.acceptQuest({ params: { id: quest.id } }, { user }),
       ).rejects.toThrow(sentence("accept"));
       await expect(
-        ctx.controller.assignQuest(
-          { params: { id: quest.id }, body: { userId: user.id } },
-          { user },
-        ),
-      ).rejects.toThrow(sentence("assign"));
-      await expect(
         ctx.controller.holdQuest(
           { params: { id: quest.id }, body: { reason: "waiting" } },
           { user },
@@ -258,6 +252,28 @@ describe("a loose draft quest", () => {
       const after = await row(quest);
       expect(after.acceptedAt).toBeUndefined();
       expect(after.heldAt).toBeUndefined();
+    });
+
+    it("may be assigned, and stays a draft that accept still refuses (#E196)", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(ctx.alepha);
+      const quest = await create(project, { draft: true });
+      const user = ownerToken(project);
+
+      const assigned = await ctx.controller.assignQuest(
+        { params: { id: quest.id }, body: { userId: user.id } },
+        { user },
+      );
+      expect(assigned.metadata.status).toBe("draft");
+      expect(assigned.acceptedBy).toBe(user.id);
+      expect(assigned.acceptedAt).toBeUndefined();
+
+      await expect(
+        ctx.controller.acceptQuest({ params: { id: quest.id } }, { user }),
+      ).rejects.toThrow(
+        `Cannot accept quest #Q${quest.shortId}: it is a draft, not ready to be taken. Mark it ready first`,
+      );
     });
 
     it("refuses to accept a shelved draft, which reads shelved", async ({

@@ -6,8 +6,11 @@ import { quests } from "../entities/quests.ts";
 
 /**
  * A member who leaves a project, or is removed from it, hands back the quests
- * they had accepted and not completed: they return to the backlog rather than
- * stay assigned to somebody who can no longer work them.
+ * assigned to them and not completed, started or not: they return to the
+ * backlog unassigned rather than stay with somebody who can no longer work
+ * them. It keys on the assignee (`acceptedBy`), so since #E196 it also frees
+ * the planned `todo` quests they were assigned, and their reminders go with
+ * them.
  *
  * Work's own subscriber to the organization event (#E75, #Q2623): core's
  * `OrganizationHooks` audits the departure and reads no quest.
@@ -33,6 +36,9 @@ export class QuestMemberRemoval {
           acceptedBy: null,
           agentJobId: null,
           agentName: null,
+          kanbanColumn: null,
+          reminderInterval: null,
+          reminderNextAt: null,
         },
       );
     },

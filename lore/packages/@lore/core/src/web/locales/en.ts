@@ -1131,6 +1131,7 @@ export default {
   "quest.event.createdFromFeedbackRef": "created the quest from $1",
   "quest.event.assigned": "took the quest",
   "quest.event.unassigned": "unassigned the quest",
+  "quest.event.stopped": "stopped the quest, still assigned",
   "quest.event.jobEnded": "handed the quest back to To do: its agent job ended",
   "quest.event.completed": "completed the quest",
   "quest.event.objectiveCompleted": 'completed the objective "$1"',

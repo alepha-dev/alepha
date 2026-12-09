@@ -15,7 +15,10 @@ export type QuestFlowRow = Pick<
   "createdAt" | "acceptedAt" | "completedAt" | "heldAt" | "shelvedAt"
 > &
   Partial<Pick<Quest, "draftAt" | "readyAt">> & {
-    history?: Pick<Quest["history"][number], "at" | "action" | "column">[];
+    history?: Pick<
+      Quest["history"][number],
+      "at" | "action" | "column" | "started"
+    >[];
   };
 
 /**
@@ -79,7 +82,18 @@ export class QuestFlowHistory {
     if (this.within(quest, "held", "unheld", quest.heldAt, at)) {
       return "onHold";
     }
-    if (this.within(quest, "assigned", "unassigned", quest.acceptedAt, at)) {
+    // An `assigned` row that started nothing (`started: false`, an assign
+    // of a quest not in progress, #E196) opens no interval; `stopped` (a
+    // start cleared, the assignee kept) closes one, as `unassigned` does.
+    if (
+      this.within(
+        quest,
+        "assigned",
+        ["unassigned", "stopped"],
+        quest.acceptedAt,
+        at,
+      )
+    ) {
       return "inProgress";
     }
     if (
@@ -124,16 +138,21 @@ export class QuestFlowHistory {
   protected within(
     quest: QuestFlowRow,
     open: string,
-    close: string,
+    close: string | string[],
     current: string | undefined,
     at: number,
   ): boolean {
     if (current && this.dt.of(current).valueOf() <= at) {
       return true;
     }
+    const closes = Array.isArray(close) ? close : [close];
     let inside = false;
     const events = (quest.history ?? [])
-      .filter((it) => it.action === open || it.action === close)
+      .filter(
+        (it) =>
+          (it.action === open && it.started !== false) ||
+          closes.includes(it.action),
+      )
       .map((it) => ({ action: it.action, at: this.dt.of(it.at).valueOf() }))
       .sort((a, b) => a.at - b.at);
     for (const event of events) {

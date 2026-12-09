@@ -126,32 +126,69 @@ export class UnfinishedJobQuests {
   }
 
   /**
-   * A quest its ended job held, back to To do (#Q4350): unassigned, its
-   * timer stopped, with an `unassigned` history line naming the job. Its
-   * comments, commits and pull request stay.
+   * A quest its ended job held, back to To do (#Q4350): its start cleared,
+   * its timer stopped, with a history line naming the job. Its comments,
+   * commits and pull request stay.
+   *
+   * The assignee follows the rule a run's own hand-back follows (#E196):
+   * when the quest was assigned to the job's account before the job
+   * accepted it, it keeps its assignee and their reminder (a `stopped`
+   * line, as `unassignQuest` with `keepAssignee` writes); when the job took
+   * an unassigned quest, it is unassigned (an `unassigned` line).
    */
   protected async handBack(quest: Quest, job: HostJobSummary): Promise<void> {
     const at = this.dateTime.nowISOString();
     const by = job.startedBy ?? quest.acceptedBy;
+    const keep = this.assignedBeforeStart(quest);
     const timerSessions = (quest.timerSessions ?? []).map((session) =>
       session.stoppedAt ? session : { ...session, stoppedAt: at },
     );
     await this.quests.updateById(quest.id, {
       acceptedAt: null,
-      acceptedBy: null,
+      ...(keep
+        ? {}
+        : { acceptedBy: null, reminderInterval: null, reminderNextAt: null }),
       agentJobId: null,
       agentName: null,
       kanbanColumn: null,
-      reminderInterval: null,
-      reminderNextAt: null,
       timerSessions,
       history: by
         ? [
             ...quest.history,
-            { at, by, action: "unassigned" as const, jobId: job.id },
+            {
+              at,
+              by,
+              action: keep ? ("stopped" as const) : ("unassigned" as const),
+              jobId: job.id,
+            },
           ]
         : quest.history,
     } as never);
+  }
+
+  /**
+   * Whether the quest was assigned to its assignee before they started it:
+   * the last assignment move before `acceptedAt` (an `assigned` or
+   * `unassigned` row) is an `assigned` row naming the assignee as its
+   * target. An accept writes its own `assigned` row, with no target, at
+   * `acceptedAt`, so only rows strictly before it count.
+   */
+  public assignedBeforeStart(
+    quest: Pick<Quest, "acceptedAt" | "acceptedBy" | "history">,
+  ): boolean {
+    if (!quest.acceptedAt || !quest.acceptedBy) return false;
+    const start = Date.parse(quest.acceptedAt);
+    const moves = (quest.history ?? [])
+      .filter(
+        (it) =>
+          (it.action === "assigned" || it.action === "unassigned") &&
+          Date.parse(it.at) < start,
+      )
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const last = moves[moves.length - 1];
+    return (
+      last?.action === "assigned" && last.targetUserId === quest.acceptedBy
+    );
   }
 
   /**
