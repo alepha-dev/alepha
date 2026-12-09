@@ -692,6 +692,55 @@ describe("alepha/api/ai seams", () => {
     expect(api.created).toHaveLength(1);
   });
 
+  it("resolves a body's persona through overrides(), on the turn and on its resume", async ({
+    expect,
+  }) => {
+    const asked: Array<string | undefined> = [];
+    class PersonaAiController extends AiController {
+      protected override async overrides(body: { persona?: string }) {
+        asked.push(body.persona);
+        return body.persona === "jarvis"
+          ? { model: "jarvis-model", instructions: "You are Jarvis." }
+          : {};
+      }
+    }
+    const { chat, resume, read, ai } = await boot("sqlite", (alepha) =>
+      alepha.with({ provide: AiController, use: PersonaAiController }),
+    );
+    ai.script([
+      {
+        type: "tool_call",
+        id: "c1",
+        name: "create",
+        input: { body: { amount: 120 } },
+      },
+    ]);
+
+    const first = await read(
+      await chat("u1", { message: "bill 120", persona: "jarvis" }),
+    );
+    expect(ai.requests[0]).toMatchObject({
+      model: "jarvis-model",
+      system: "You help with invoices.\n\nYou are Jarvis.",
+    });
+
+    ai.script([{ type: "text", text: "Created invoice 3." }]);
+    await read(
+      await resume("u1", first[0].conversationId!, {
+        callId: "c1",
+        decision: "approve",
+        persona: "jarvis",
+      }),
+    );
+    expect(ai.requests[1]).toMatchObject({ model: "jarvis-model" });
+
+    // No persona: the bare assistant.
+    ai.script([{ type: "text", text: "hi" }]);
+    await read(await chat("u2", { message: "hi" }));
+    expect(ai.requests[2]!.system).toBe("You help with invoices.");
+    expect(asked).toEqual(["jarvis", "jarvis", undefined]);
+  });
+
   it("lets an app narrow who may talk to the assistant through guard()", async ({
     expect,
   }) => {

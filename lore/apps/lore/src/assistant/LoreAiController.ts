@@ -1,15 +1,26 @@
+import { ChatAgentService } from "@lore/chat/api";
 import {
   LorePermissions,
   McpProjectScope,
   ProjectSecurityService,
 } from "@lore/core/api";
 import { $inject, type ProvidingMiddleware } from "alepha";
-import { AiController, type AiEndpoint } from "alepha/api/ai";
-import { $secure, type SecureMiddleware } from "alepha/security";
-import { BadRequestError, NotFoundError } from "alepha/server";
+import type { AiPageContext } from "alepha/ai";
+import {
+  AiController,
+  type AiEndpoint,
+  type AiTurnOverrides,
+} from "alepha/api/ai";
+import {
+  $secure,
+  type SecureMiddleware,
+  type UserAccountToken,
+} from "alepha/security";
+import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
 
 import { LoreAiContext } from "./LoreAiContext.ts";
 import { LoreAiSwitch } from "./LoreAiSwitch.ts";
+import { LoreChatResponder } from "./LoreChatResponder.ts";
 
 /**
  * The framework's assistant endpoints behind Lore's switch (#Q3207).
@@ -45,6 +56,50 @@ export class LoreAiController extends AiController {
         return true;
       },
     });
+  }
+
+  protected readonly agents = $inject(ChatAgentService);
+  protected readonly responder = $inject(LoreChatResponder);
+  protected readonly pages = $inject(LoreAiContext);
+  protected readonly members = $inject(ProjectSecurityService);
+
+  /**
+   * A turn of the panel with a project's chat agent picked (#Q4827): the
+   * body's `persona` is the agent's id, and the turn runs as that agent,
+   * with its playbook, model, tools and memory, as a mention in a room
+   * does (`LoreChatResponder.overrides`). Under the same rules as a
+   * mention: Chat on in the project (else a 400) and `chat:write` for the
+   * caller (else a 403); an agent deleted or of another project is a 404,
+   * and the panel
+   * falls back to Lore. The turn stays the caller's, on their own budget.
+   */
+  protected override async overrides(
+    body: { persona?: string; context?: AiPageContext },
+    user: UserAccountToken,
+  ): Promise<AiTurnOverrides> {
+    if (!body.persona) return {};
+    const projectId = this.pages.projectIdOf(body.context);
+    if (projectId === undefined) {
+      throw new BadRequestError(
+        "The assistant works inside a project: open one and ask again",
+      );
+    }
+    await this.members.assertCapability(projectId, "chat", {
+      action: "talk to a chat agent",
+    });
+    if (!(await this.members.holds(projectId, user.id, "chat:write"))) {
+      throw new ForbiddenError(
+        "Talking to a chat agent needs the chat:write permission here",
+      );
+    }
+    const agent = await this.agents.persona(projectId, body.persona);
+    return this.responder.overrides(
+      agent,
+      user,
+      body.context ?? { data: { projectId } },
+      projectId,
+      "panel",
+    );
   }
 
   protected override chatGate(): ProvidingMiddleware<any> {

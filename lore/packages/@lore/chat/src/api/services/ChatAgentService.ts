@@ -14,7 +14,10 @@ import type {
 } from "../schemas/chatAgentResourceSchema.ts";
 import { ChatAgentMemory } from "./ChatAgentMemory.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
-import { ChatResponderRegistry } from "./ChatResponderRegistry.ts";
+import {
+  type ChatAgentPersona,
+  ChatResponderRegistry,
+} from "./ChatResponderRegistry.ts";
 
 /**
  * A project's chat agents (#E170, #Q4196): create, read, edit and delete,
@@ -233,6 +236,32 @@ export class ChatAgentService {
       createdAt: agent.createdAt,
       ...(agent.deletedAt ? { deletedAt: agent.deletedAt } : {}),
       ...(full ? { prePrompt: agent.prePrompt } : {}),
+    };
+  }
+
+  /**
+   * What a run of one live agent is (#Q4827): its name, playbook, model,
+   * tools and memory, for a turn started outside a room, the assistant's
+   * panel. A 404 for an agent deleted or of another project.
+   */
+  public async persona(
+    projectId: number,
+    agentId: string,
+  ): Promise<ChatAgentPersona> {
+    return ChatAgentService.personaOf(await this.live(projectId, agentId));
+  }
+
+  /**
+   * An agent's row as a run reads it.
+   */
+  public static personaOf(agent: ChatAgent): ChatAgentPersona {
+    return {
+      id: agent.id,
+      name: agent.name,
+      instructions: agent.prePrompt,
+      ...(agent.model ? { model: agent.model } : {}),
+      ...(agent.tools?.length ? { tools: agent.tools } : {}),
+      ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
     };
   }
 

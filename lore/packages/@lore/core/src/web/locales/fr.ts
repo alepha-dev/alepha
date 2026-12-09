@@ -5676,6 +5676,8 @@ export default {
   "assistant.open": "Parler à Lore",
   "assistant.title": "Lore",
   "assistant.placeholder": "Demandez à Lore",
+  "assistant.placeholderAgent": "Demandez à $1",
+  "assistant.agent.pick": "Choisir qui répond",
   "assistant.suggest.open": "Qu'est-ce qui reste ouvert dans ce projet ?",
   "assistant.suggest.epic": "Que manque-t-il encore à l'epic en cours ?",
   "assistant.suggest.file": "Créer une quête pour ...",
