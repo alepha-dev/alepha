@@ -316,20 +316,23 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
             the status one (#Q4726); it stays once trusted, with who
             trusted it in its tooltip. */}
         <FeedbackTrustMarker feedback={feedback} testId="feedback-untrusted" />
-        {feedback.untrusted &&
-          !feedback.trustedAt &&
-          feedback.status === "pending" &&
-          can("feedback:triage") && (
-            // Trust this item, or its reporter from the menu (#Q4725).
-            <FeedbackTrustButton
-              feedback={feedback}
-              disabled={busy}
-              trustingItem={trustAction.loading}
-              trustingReporter={trustReporterAction.loading}
-              onTrustItem={() => void trustAction.run()}
-              onTrustReporter={() => void trustReporterAction.run()}
-            />
-          )}
+        {feedback.untrusted && can("feedback:triage") && (
+          // Trust this item, or its reporter from the menu (#Q4725). The
+          // reporter on any item, whatever its state, until they are
+          // trusted (#Q4786).
+          <FeedbackTrustButton
+            feedback={feedback}
+            trustItem={!feedback.trustedAt && feedback.status === "pending"}
+            trustReporter={
+              !!feedback.reporterUserId && feedback.reporterTrusted !== true
+            }
+            disabled={busy}
+            trustingItem={trustAction.loading}
+            trustingReporter={trustReporterAction.loading}
+            onTrustItem={() => void trustAction.run()}
+            onTrustReporter={() => void trustReporterAction.run()}
+          />
+        )}
         <FeedbackAgentJobLink feedback={feedback} />
       </div>
 

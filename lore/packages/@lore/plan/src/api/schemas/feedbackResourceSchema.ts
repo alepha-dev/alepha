@@ -75,6 +75,14 @@ export const feedbackResourceSchema = feedback.schema.extend({
       name: z.string().optional(),
     })
     .optional(),
+  /**
+   * Whether the project trusts this item's reporter (#Q4725), so the detail
+   * offers "Trust <reporter>" only while it does not (#Q4786). Answered on
+   * an untrusted item with a reporter by the members' reads (the inbox
+   * list, `getFeedback`, `getFeedbackByShortId`): absent on the reporter's
+   * own list.
+   */
+  reporterTrusted: z.boolean().optional(),
 });
 
 export type FeedbackResource = Infer<typeof feedbackResourceSchema>;

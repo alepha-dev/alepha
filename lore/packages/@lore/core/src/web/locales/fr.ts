@@ -3764,7 +3764,7 @@ export default {
   "feedback.trust.reporter.done": "$1 a votre confiance dans ce projet",
   "feedback.trustedReporters.title": "Personnes de confiance",
   "feedback.trustedReporters.description":
-    "Des personnes extérieures à l'équipe dont les retours arrivent avec la confiance du projet : un agent les lit sans qu'un membre fasse confiance à chacun. Faites confiance à une personne depuis le menu ... à côté de Faire confiance, sur l'un de ses retours.",
+    "Des personnes extérieures à l'équipe dont les retours arrivent avec la confiance du projet : un agent les lit sans qu'un membre fasse confiance à chacun. Faites confiance à une personne depuis l'un de ses retours. Une confiance disparaît quand le membre qui l'a donnée quitte le projet ou ne peut plus trier les retours.",
   "feedback.trustedReporters.empty": "Aucune personne de confiance.",
   "feedback.trustedReporters.loading": "Chargement...",
   "feedback.trustedReporters.forbidden":
