@@ -47,6 +47,15 @@ const ReportsTeam = (props: ReportsTeamProps) => {
 
   const columns = [
     ["wip", (m) => m.wip],
+    // Assigned, not started (#E196), and how long the oldest has waited.
+    ["assigned", (m) => m.assigned],
+    [
+      "waiting",
+      (m) =>
+        m.assignedWaitDays == null
+          ? "-"
+          : tr("reports.team.waitDays", { args: [String(m.assignedWaitDays)] }),
+    ],
     ["held", (m) => m.held],
     ["overdue", (m) => m.overdue],
     ["created", (m) => m.questsCreated],
@@ -71,6 +80,11 @@ const ReportsTeam = (props: ReportsTeamProps) => {
             label: tr("reports.team.kpi.wip"),
             definition: tr("reports.team.kpi.wip.definition"),
             value: total((member) => member.wip),
+          },
+          {
+            label: tr("reports.team.kpi.assigned"),
+            definition: tr("reports.team.kpi.assigned.definition"),
+            value: total((member) => member.assigned),
           },
           {
             label: tr("reports.team.kpi.held"),

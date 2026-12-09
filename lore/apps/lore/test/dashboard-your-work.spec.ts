@@ -117,6 +117,27 @@ describe("dashboard your work", () => {
       expect(forBen.rows?.map((row) => row.title)).toEqual(["Ben's quest"]);
     });
 
+    it("lists the reader's assigned quests after the started ones, as up next (#Q4824)", async ({
+      expect,
+    }) => {
+      await createTestQuest(alepha, project, {
+        title: "Planned",
+        acceptedBy: ana.id,
+      });
+      await createTestQuest(alepha, project, {
+        title: "Started",
+        acceptedBy: ana.id,
+        acceptedAt: dateTime.nowISOString(),
+      });
+
+      const card = await resolve("yourQuests", viewer, ana);
+
+      expect(card.rows?.map((row) => [row.title, row.badge])).toEqual([
+        ["Started", undefined],
+        ["Planned", "upNext"],
+      ]);
+    });
+
     it("stores a viewer card with no user id in it", async ({ expect }) => {
       const board = alepha.inject(ProjectDashboardController);
       await board.addProjectDashboardCard.fetch(

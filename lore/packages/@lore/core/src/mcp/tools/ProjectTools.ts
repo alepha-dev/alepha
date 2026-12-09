@@ -373,6 +373,7 @@ export class ProjectTools {
           title: quest.title,
           area: quest.area,
           priority: quest.priority,
+          ...(quest.started == null ? {} : { started: quest.started }),
         })),
         members: members.map((member) => ({
           id: member.id,

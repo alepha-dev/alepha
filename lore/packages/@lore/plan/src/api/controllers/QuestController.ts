@@ -3013,7 +3013,8 @@ export class QuestController {
   });
 
   /**
-   * Configure (or clear) the periodic reminder for an accepted quest.
+   * Configure (or clear) the periodic reminder for an assigned quest,
+   * started or not (#E196): the assignee of a todo quest may set one too.
    * Only the assignee can set their own reminder — it's a per-user
    * nudge, not a project-wide notification. `interval: null` clears
    * any existing reminder; passing a preset schedules the next send
@@ -3039,7 +3040,7 @@ export class QuestController {
     handler: async ({ params, body, user }) => {
       const { quest, project } = this.getQuestForTransition(
         "set a reminder on",
-        ["in_progress"],
+        ["todo", "in_progress"],
       );
 
       if (quest.acceptedBy !== user.id) {

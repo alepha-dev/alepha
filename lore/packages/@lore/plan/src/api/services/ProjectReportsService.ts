@@ -449,6 +449,30 @@ export class ProjectReportsService {
             },
           },
         },
+        // Of those, the ones nobody holds and the ones planned for somebody
+        // (#E196): assigned is not started, and it is not unassigned either.
+        unassignedQuests: {
+          count: {
+            column: "id",
+            where: {
+              acceptedBy: { isNull: true },
+              acceptedAt: { isNull: true },
+              completedAt: { isNull: true },
+              heldAt: { isNull: true },
+            },
+          },
+        },
+        assignedNotStartedQuests: {
+          count: {
+            column: "id",
+            where: {
+              acceptedBy: { isNotNull: true },
+              acceptedAt: { isNull: true },
+              completedAt: { isNull: true },
+              heldAt: { isNull: true },
+            },
+          },
+        },
         blockedQuests: {
           count: {
             column: "id",
@@ -469,6 +493,9 @@ export class ProjectReportsService {
     return {
       staleQuests: Number(attentionAgg?.staleQuests.count) || 0,
       notStartedQuests: Number(attentionAgg?.notStartedQuests.count) || 0,
+      unassignedQuests: Number(attentionAgg?.unassignedQuests.count) || 0,
+      assignedNotStartedQuests:
+        Number(attentionAgg?.assignedNotStartedQuests.count) || 0,
       blockedQuests: Number(attentionAgg?.blockedQuests.count) || 0,
     };
   }

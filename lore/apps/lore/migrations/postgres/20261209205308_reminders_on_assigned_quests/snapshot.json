@@ -1,0 +1,40 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2066a54d-f7bb-4655-a8ca-cf02641bd1d2",
+  "prevIds": ["32befa67-6fa0-42b4-a68a-e94c40ffd6e1"],
+  "footprints": [
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "quests",
+        "quests_reminders_due_idx"
+      ],
+      "writes": [
+        "s|idx|public.quests_reminders_due_idx",
+        "n|idx|public.quests_reminders_due_idx",
+        "e|idx|public.quests_reminders_due_idx",
+        "n|rel|public.quests_reminders_due_idx"
+      ],
+      "reads": [
+        "n|tbl|public.quests",
+        "n|sch|public",
+        "n|col|public.quests.reminder_next_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "eb26bbd2907892f5"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"quests_reminders_due_idx\"]",
+      "set": {
+        "where": "(((\"deleted_at\" is null)) and ((\"completed_at\" is null)) and ((\"shelved_at\" is null)) and ((\"accepted_by\" is not null)) and ((\"reminder_interval\" is not null)))"
+      }
+    }
+  ]
+}

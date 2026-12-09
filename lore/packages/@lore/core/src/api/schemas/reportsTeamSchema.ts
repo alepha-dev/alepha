@@ -11,9 +11,20 @@ export const reportsTeamSchema = z.object({
       name: z.string(),
       picture: z.string().optional(),
       /**
-       * Open quests they took, not on hold. As it stands, whatever the period.
+       * Open quests they started, not on hold. As it stands, whatever the
+       * period.
        */
       wip: z.integer(),
+      /**
+       * Open quests assigned to them that they have not started (#E196):
+       * planned work, apart from `wip`.
+       */
+      assigned: z.integer(),
+      /**
+       * Days the oldest of those has waited since it was assigned. Absent
+       * when none waits, or none says when it was assigned.
+       */
+      assignedWaitDays: z.integer().optional(),
       held: z.integer(),
       /**
        * Their open quests past `dueAt`, held ones included.

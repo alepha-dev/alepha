@@ -1,0 +1,2 @@
+DROP INDEX `quests_reminders_due_idx`;--> statement-breakpoint
+CREATE INDEX `quests_reminders_due_idx` ON `quests` (`reminder_next_at`) WHERE ((("quests"."deleted_at" is null)) and (("quests"."completed_at" is null)) and (("quests"."shelved_at" is null)) and (("quests"."accepted_by" is not null)) and (("quests"."reminder_interval" is not null)));

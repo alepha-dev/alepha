@@ -148,15 +148,15 @@ The **Add card** panel lists them in these groups.
 
 **Quests**
 
-| Card                 | What it shows                                      |
-| -------------------- | -------------------------------------------------- |
-| **Active quests**    | Open quests in the project: to do plus in progress |
-| **On hold**          | How many of those are parked, waiting on something |
-| **Tag completion**   | Completed over total for one quest tag             |
-| **Your quests**      | What the reader has accepted and not finished      |
-| **Reminders due**    | The reader's reminders in the next seven days      |
-| **Due soon**         | Open quests due in the next seven days             |
-| **Recently shipped** | The last completions, with their message           |
+| Card                 | What it shows                                                            |
+| -------------------- | ------------------------------------------------------------------------ |
+| **Active quests**    | Open quests in the project: to do plus in progress                       |
+| **On hold**          | How many of those are parked, waiting on something                       |
+| **Tag completion**   | Completed over total for one quest tag                                   |
+| **Your quests**      | What the reader is working on, then what is assigned to them and up next |
+| **Reminders due**    | The reader's reminders in the next seven days                            |
+| **Due soon**         | Open quests due in the next seven days                                   |
+| **Recently shipped** | The last completions, with their message                                 |
 
 **Flow**
 

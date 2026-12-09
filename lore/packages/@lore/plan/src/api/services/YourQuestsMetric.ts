@@ -17,7 +17,9 @@ import { type Quest, quests } from "../entities/quests.ts";
  * The reader's own open quests (#Q2655), on a board every member shares.
  *
  * Scoped to the `viewer`: whoever reads the board, resolved on the request,
- * never stored. A held quest says so; a quest past its due date too.
+ * never stored. A held quest says so; a quest past its due date too. One
+ * assigned to the reader and not started yet reads "up next", after the ones
+ * in progress (#E196).
  */
 export class YourQuestsMetric implements DashboardMetricResolver {
   protected readonly dashboard = $inject(DashboardMetricRegistry);
@@ -58,11 +60,16 @@ export class YourQuestsMetric implements DashboardMetricResolver {
         continue;
       }
       where.acceptedBy = { eq: entry.scope.viewerId };
-      const mine = await this.quests.findMany({
+      const found = await this.quests.findMany({
         where,
         orderBy: [{ column: "updatedAt", direction: "desc" }],
         limit: 8,
       });
+      // Started first, then up next; each keeps its recency order.
+      const mine = [
+        ...found.filter((quest) => quest.acceptedAt),
+        ...found.filter((quest) => !quest.acceptedAt),
+      ];
       const now = this.dateTime.nowISOString();
       out.set(entry.card.id, {
         ...(mine.length === 0 ? { empty: "noQuests" as const } : {}),
@@ -73,7 +80,9 @@ export class YourQuestsMetric implements DashboardMetricResolver {
             ? { badge: "held", state: "warn" as const }
             : quest.dueAt && quest.dueAt < now
               ? { badge: "overdue", state: "bad" as const }
-              : { state: "accent" as const }),
+              : !quest.acceptedAt
+                ? { badge: "upNext", state: "neutral" as const }
+                : { state: "accent" as const }),
         })),
         detail: {},
         link: this.catalog.get(this.metric).link(entry.card.scope, {

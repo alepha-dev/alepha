@@ -139,6 +139,27 @@ describe("dashboard needs you", () => {
     expect(value.value).toBe(4);
   });
 
+  it("flags a high-priority quest nobody holds, never one assigned and not started (#Q4824)", async ({
+    expect,
+  }) => {
+    const { project, user } = await projectOf();
+    await createTestQuest(alepha, project, {
+      title: "orphan",
+      priority: "high",
+    });
+    await createTestQuest(alepha, project, {
+      title: "planned",
+      priority: "high",
+      acceptedBy: user.id,
+    });
+
+    const value = await resolve(project, user);
+
+    expect(value.rows?.map((row) => [row.title, row.badge])).toEqual([
+      ["orphan", "unassigned"],
+    ]);
+  });
+
   it("titles an error named only Error by its message", async ({ expect }) => {
     const { project, user } = await projectOf();
     await projectError(project, "Error");

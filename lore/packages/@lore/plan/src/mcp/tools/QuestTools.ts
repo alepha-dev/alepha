@@ -24,6 +24,7 @@ import { ReleaseController } from "../../api/controllers/ReleaseController.ts";
 import { QUEST_EPIC_NONE } from "../../api/schemas/questEpicFilter.ts";
 import type { QuestStatus } from "../../api/schemas/questResourceSchema.ts";
 import { PlanLiveQuests } from "../../api/services/PlanLiveQuests.ts";
+import { QuestAssignedAt } from "../../api/services/QuestAssignedAt.ts";
 import { QuestDraftService } from "../../api/services/QuestDraftService.ts";
 import { QuestResourceMapper } from "../../api/services/QuestResourceMapper.ts";
 import {
@@ -100,6 +101,11 @@ export class QuestTools {
   protected readonly members = $inject(ProjectMemberResolver);
   protected readonly commentController = $inject(QuestCommentController);
   protected readonly questMapper = $inject(QuestResourceMapper);
+  /**
+   * When a quest nobody started was handed to its assignee (#Q4822): the
+   * triage and status prompts read it as how long the quest has waited.
+   */
+  protected readonly assignedAt = $inject(QuestAssignedAt);
   protected readonly attachmentContent = $inject(AttachmentContentService);
   protected readonly attachmentPush = $inject(AttachmentPushCommand);
   protected readonly diagrams = $inject(DiagramCheckService);
@@ -255,28 +261,6 @@ export class QuestTools {
     draftAt?: string;
   }): QuestStatus {
     return this.questMapper.questStatus(quest);
-  }
-
-  /**
-   * When a quest nobody started was handed to its assignee (#Q4822): the
-   * last `assigned` row naming them. Absent once it is started, and on a
-   * quest nobody owns; the triage and status prompts read it as how long
-   * the quest has waited.
-   */
-  protected assignedAt(quest: {
-    acceptedBy?: string;
-    acceptedAt?: string;
-    history?: Array<{ at: string; action: string; targetUserId?: string }>;
-  }): string | undefined {
-    if (!quest.acceptedBy || quest.acceptedAt) return undefined;
-    const rows = quest.history ?? [];
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const row = rows[i];
-      if (row.action === "assigned" && row.targetUserId === quest.acceptedBy) {
-        return row.at;
-      }
-    }
-    return undefined;
   }
 
   /**
@@ -468,7 +452,7 @@ export class QuestTools {
           commentCount: commentStats.get(quest.id)?.count ?? 0,
           lastCommentAt: commentStats.get(quest.id)?.lastAt,
           assignee: handleOf(quest.acceptedBy),
-          assignedAt: this.assignedAt(quest),
+          assignedAt: this.assignedAt.of(quest),
           acceptedAt: quest.acceptedAt,
           agentJobId: quest.agentJobId,
           agentName: quest.agentName,
@@ -976,7 +960,7 @@ export class QuestTools {
    */
   quest_reminder_set = $tool({
     description:
-      "Set or clear the reminder on a quest you hold: `daily`, `weekly` or `monthly` reminds its assignee in the app and by email at the top of the hour it falls due, `off` clears it. Only the assignee may set one, on an accepted quest, in a project with Plan's Reminders option on; clearing is always allowed.",
+      "Set or clear the reminder on a quest you hold: `daily`, `weekly` or `monthly` reminds its assignee in the app and by email at the top of the hour it falls due, `off` clears it. Only the assignee may set one, on a quest assigned to them, started or not, in a project with Plan's Reminders option on; clearing is always allowed.",
     title: "Set quest reminder",
     annotations: {
       readOnlyHint: false,
@@ -1227,7 +1211,7 @@ export class QuestTools {
         createdAt: quest.createdAt,
         updatedAt: quest.updatedAt,
         assignee: handleOf(quest.acceptedBy),
-        assignedAt: this.assignedAt(quest),
+        assignedAt: this.assignedAt.of(quest),
         acceptedAt: quest.acceptedAt,
         agentJobId: quest.agentJobId,
         agentName: quest.agentName,

@@ -105,7 +105,13 @@ describe("QuestViewSettings", () => {
     return Object.assign(view, { links });
   };
 
-  it("renders nothing on a quest nobody has accepted", async ({ expect }) => {
+  const ADA = "00000000-0000-4000-8000-0000000000a1";
+  const started = {
+    acceptedBy: ADA,
+    acceptedAt: "2026-09-01T00:00:00.000Z",
+  } as const;
+
+  it("renders nothing on a quest nobody holds", async ({ expect }) => {
     const view = await mount({});
 
     expect(view.container.innerHTML).toBe("");
@@ -113,15 +119,30 @@ describe("QuestViewSettings", () => {
 
   it("renders nothing on a completed quest", async ({ expect }) => {
     const view = await mount({
-      acceptedAt: "2026-09-01T00:00:00.000Z",
+      ...started,
       completedAt: "2026-09-02T00:00:00.000Z",
+      metadata: { status: "completed" } as never,
     });
 
     expect(view.container.innerHTML).toBe("");
   });
 
+  it("offers the presets on an assigned todo quest, not started (#E196)", async ({
+    expect,
+  }) => {
+    const view = await mount({
+      acceptedBy: ADA,
+      metadata: { status: "todo" } as never,
+    });
+
+    expect(view.getByText("Reminder")).toBeTruthy();
+  });
+
   it("offers the presets once the quest is accepted", async ({ expect }) => {
-    const view = await mount({ acceptedAt: "2026-09-01T00:00:00.000Z" });
+    const view = await mount({
+      ...started,
+      metadata: { status: "in_progress" } as never,
+    });
 
     expect(view.getByText("Reminder")).toBeTruthy();
     expect(view.getByText("Weekly")).toBeTruthy();
@@ -130,7 +151,10 @@ describe("QuestViewSettings", () => {
   it("sets a reminder without creating an automation (#Q3893)", async ({
     expect,
   }) => {
-    const view = await mount({ acceptedAt: "2026-09-01T00:00:00.000Z" });
+    const view = await mount({
+      ...started,
+      metadata: { status: "in_progress" } as never,
+    });
 
     fireEvent.click(view.getByText("Weekly"));
 

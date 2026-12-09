@@ -164,6 +164,13 @@ describe("Quest reminders", () => {
       );
     });
 
+    it("reminds the assignee of a todo quest they have not started (#Q4824)", async ({
+      expect,
+    }) => {
+      await due({ acceptedAt: undefined });
+      expect(await reminders().run(time.nowISOString())).toBe(1);
+    });
+
     it("does not remind a draft, whatever else its row carries", async ({
       expect,
     }) => {

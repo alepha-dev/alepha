@@ -5,8 +5,9 @@ import { $repository } from "alepha/orm";
 import { quests } from "../entities/quests.ts";
 
 /**
- * Work's answer to "what has this viewer got open here": the quests they
- * accepted and have not completed, registered on core's
+ * Work's answer to "what has this viewer got open here": the quests assigned
+ * to them and not completed, started or not (#E196, `started` tells them
+ * apart), registered on core's
  * `AssignedWorkRegistry` (#E75, #Q2623).
  */
 export class WorkAssignedWork {
@@ -21,7 +22,7 @@ export class WorkAssignedWork {
           completedAt: { isNull: true },
           acceptedBy: { eq: userId },
         },
-        columns: ["id", "shortId", "title", "area", "priority"],
+        columns: ["id", "shortId", "title", "area", "priority", "acceptedAt"],
       });
       return mine.map((quest) => ({
         id: quest.id,
@@ -29,6 +30,7 @@ export class WorkAssignedWork {
         title: quest.title,
         area: quest.area,
         priority: quest.priority,
+        started: !!quest.acceptedAt,
       }));
     });
   }

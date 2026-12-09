@@ -267,7 +267,7 @@ can ask for a daily, weekly or monthly nudge on it, from the quest's
 **Reminder** panel. Lore checks every hour, at the top of the hour, and sends
 each reminder due once, to the quest's assignee, in the app and by email
 (as their own preferences allow). Only the assignee sets a reminder on their
-own quest, so it is the one message besides your account's own that reaches
+own quest, started or still To do, so it is the one message besides your account's own that reaches
 you with no subscription: you asked for it. It is cleared when the quest
 changes hands or is completed. A quest of an epic still in draft is not
 reminded.

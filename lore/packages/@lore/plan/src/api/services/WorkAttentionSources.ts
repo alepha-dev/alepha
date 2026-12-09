@@ -74,6 +74,11 @@ export class WorkAttentionSources {
         projectId: { eq: project.id },
         shelvedAt: { isNull: true },
         completedAt: { isNull: true },
+        // Nobody's (#E196): an assigned todo quest is planned, not waiting
+        // for somebody to take it.
+        acceptedBy: { isNull: true },
+        // Not started either: one whose assignee's account was deleted
+        // keeps its start and is not up for taking.
         acceptedAt: { isNull: true },
         // A draft is not waiting for anybody to take it, and the Reports
         // `unassigned` count beside these names leaves it out too.
@@ -133,7 +138,7 @@ export class WorkAttentionSources {
       total:
         overdueOrHeld +
         attention.staleQuests +
-        Math.min(unassigned.length, attention.notStartedQuests),
+        Math.min(unassigned.length, attention.unassignedQuests),
       link: { route: "projectQuests", params: { projectSlug: slug } },
     };
   }
