@@ -1,18 +1,35 @@
-import { I18n } from "@lore/core/web";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { ToolTrace } from "@lore/chat/web";
+import { projectFixture } from "@lore/core/testing";
+import {
+  AssistantSuggestionRegistry,
+  currentProjectAtom,
+  I18n,
+} from "@lore/core/web";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
-import { afterEach, describe, it } from "vitest";
+import { currentUserAtom } from "alepha/security";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
 
 import {
   readAssistantAgent,
   rememberAssistantAgent,
 } from "../src/web/assistant/assistantAgentChoice.ts";
 import AssistantAgentPicker from "../src/web/assistant/AssistantAgentPicker.tsx";
+import { assistantOpenAtom } from "../src/web/assistant/assistantOpenAtom.ts";
+import AssistantPanel from "../src/web/assistant/AssistantPanel.tsx";
 import type { AssistantAgent } from "../src/web/assistant/useAssistantAgents.ts";
 
 const MIMI = { id: crypto.randomUUID(), name: "Mimi" } as AssistantAgent;
@@ -87,5 +104,105 @@ describe("the remembered pick", () => {
     rememberAssistantAgent(1, undefined);
     expect(readAssistantAgent(1)).toBeUndefined();
     expect(readAssistantAgent(2)).toBe(JARVIS.id);
+  });
+});
+
+/**
+ * The assistant answers, and the project has one agent, Mimi.
+ */
+class PanelLinks extends LinkProvider {
+  override client(): any {
+    return new Proxy(
+      {},
+      {
+        get: (_target, action: string) =>
+          Object.assign(
+            async () => {
+              if (action === "aiAssistantStatus") {
+                return { enabled: true, allowed: true };
+              }
+              if (action === "listChatAgents") {
+                return { enabled: true, items: [MIMI] };
+              }
+              if (action === "listConversations") return [];
+              return {};
+            },
+            { can: () => true },
+          ),
+      },
+    );
+  }
+}
+
+describe("AssistantPanel", () => {
+  let alepha: Alepha | undefined;
+
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+    globalThis.localStorage.clear();
+  });
+
+  it("keeps the dragged card where it was when another agent answers, its picture in the header only (#Q4844)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: PanelLinks })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n)
+      .with(I18n)
+      // What the panel injects, before the container locks.
+      .with(ToolTrace)
+      .with(AssistantSuggestionRegistry);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentUserAtom, {
+      id: crypto.randomUUID(),
+      roles: ["user"],
+    } as never);
+    alepha.store.set(currentProjectAtom, projectFixture({ id: 7 }));
+    alepha.store.set(assistantOpenAtom, true);
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <AssistantPanel />
+      </AlephaContext.Provider>,
+    );
+
+    const card = await screen.findByTestId("ai-chat-float");
+    expect(screen.getByTestId("assistant-listening")).toBeTruthy();
+    // jsdom lays nothing out: the card's box is given.
+    card.getBoundingClientRect = () =>
+      ({ left: 500, top: 300, width: 400, height: 400 }) as DOMRect;
+    const header = screen.getByTestId("ai-chat-header");
+    fireEvent.pointerDown(header, { button: 0, clientX: 600, clientY: 320 });
+    fireEvent.pointerMove(header, { buttons: 1, clientX: 500, clientY: 270 });
+    fireEvent.pointerUp(header, { clientX: 500, clientY: 270 });
+    expect(card.style.transform).toBe("translate(-100px, -50px)");
+
+    fireEvent.click(await screen.findByTestId("assistant-agent-picker"));
+    fireEvent.click(await screen.findByTestId("assistant-agent-option"));
+
+    // Mimi answers now, in the same card, still where it was put.
+    await waitFor(() =>
+      expect(screen.queryByTestId("assistant-listening")).toBeNull(),
+    );
+    expect(screen.getByTestId("ai-chat-float")).toBe(card);
+    expect(card.style.transform).toBe("translate(-100px, -50px)");
+    expect(screen.getByTestId("ai-chat-header").textContent).toContain("Mimi");
+    // Her picture is the header's; nothing stands above the conversation.
+    expect(screen.queryByTestId("assistant-agent-hero")).toBeNull();
+    expect(screen.getByTestId("ai-chat-empty").children).toHaveLength(0);
+
+    // A double click on the header still brings it back to its corner.
+    fireEvent.doubleClick(screen.getByTestId("ai-chat-header"));
+    expect(card.style.transform).toBe("");
   });
 });

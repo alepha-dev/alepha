@@ -48,7 +48,8 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  * agents, which a turn then runs as (its playbook, model and memory, the
  * server's `LoreAiController.overrides`), with its name and picture in the
  * header and no suggested prompts. The pick is remembered per project in
- * this browser, and a new pick is a new conversation.
+ * this browser, and a new pick is a new conversation in the same card. An
+ * agent's picture shows in the header only, never above the conversation.
  */
 const AssistantPanel = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -97,8 +98,8 @@ const AssistantPanel = () => {
 
   return (
     <AiChat
-      // A new agent is a new conversation.
-      key={agent?.id ?? "lore"}
+      // A new agent is a new conversation, in the same card (#Q4844): no
+      // remount, so it stays where it was dragged, and full screen.
       mode="floating"
       assistant="lore"
       persona={agent?.id}
@@ -143,19 +144,11 @@ const AssistantPanel = () => {
           </span>
         )
       }
+      // Lore listens above an empty conversation; an agent's picture is in
+      // the header only (#Q4844), and nothing stands in for it.
       emptyHero={
         agent ? (
-          <div
-            aria-hidden
-            className="flex justify-center pb-2"
-            data-testid="assistant-agent-hero"
-          >
-            <ChatAgentAvatar
-              name={agent.name}
-              avatarId={agent.avatarId}
-              className="size-20 rounded-[18px]"
-            />
-          </div>
+          false
         ) : (
           <div
             aria-hidden
