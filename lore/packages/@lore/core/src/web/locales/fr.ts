@@ -3455,12 +3455,20 @@ export default {
     "Vous pouvez consulter cet hôte : ce qui y tourne, les commandes envoyées, son CPU et sa mémoire.",
   "bay.settings.readOnly.how":
     "Le modifier demande host:update dans $1, le déplacer ou le supprimer host:delete. Le propriétaire du projet les accorde par un rang.",
+  "bay.rename.action": "Renommer",
+  "bay.rename.title": "Renommer $1",
+  "bay.rename.slug": "Slug",
+  "bay.rename.label": "Nom affiché",
+  "bay.rename.keeps":
+    "La machine, son secret, ses prêts et ses déploiements restent tels quels, et la machine apprend son nouveau slug d'elle-même. Les prompts épinglés à l'ancien slug le suivent ; un lien ou un script qui nomme l'ancien ne trouve plus l'hôte.",
+  "bay.rename.submit": "Renommer",
+  "bay.rename.toast": "$1 s'appelle désormais $2",
   "bay.move.action": "Déplacer vers un autre projet",
   "bay.move.title": "Déplacer $1 vers un autre projet",
   "bay.move.project": "Projet",
   "bay.move.none": "Aucun autre projet où vous pouvez créer un hôte.",
   "bay.move.taken":
-    "Ce projet a déjà un hôte nommé $1, et un slug ne change jamais.",
+    "Ce projet a déjà un hôte nommé $1 : renommez d'abord cet hôte, dans ses Paramètres.",
   "bay.move.keeps":
     "Son slug, sa machine, son secret et ses commandes restent tels quels.",
   "bay.move.loans": "Toujours prêté à : $1",

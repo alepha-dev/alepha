@@ -27,6 +27,7 @@ import HostSecretDialog from "../hosts/HostSecretDialog.tsx";
 import { useConfirmHostDelete } from "../hosts/useConfirmHostDelete.ts";
 import BayAlertThresholdsField from "./BayAlertThresholdsField.tsx";
 import BayMoveDialog from "./BayMoveDialog.tsx";
+import BayRenameDialog from "./BayRenameDialog.tsx";
 import BaySettingsHome from "./BaySettingsHome.tsx";
 import BaySettingsReadOnly from "./BaySettingsReadOnly.tsx";
 import BayWatchUnitsField from "./BayWatchUnitsField.tsx";
@@ -70,6 +71,7 @@ const BaySettings = () => {
   const [host, setHost] = useStore(currentHostAtom);
   const [freshSecret, setFreshSecret] = useState<string | undefined>();
   const [moving, setMoving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
 
   // One `useAction` per write, the way `HostDrawer` sends the same four
   // (#E59, #Q2329). A refusal is not caught here: the root
@@ -207,6 +209,7 @@ const BaySettings = () => {
         host={host}
         busy={busy}
         {...(canDelete ? { onMove: () => setMoving(true) } : {})}
+        {...(canUpdate ? { onRename: () => setRenaming(true) } : {})}
       />
       {readOnly && (
         <BaySettingsReadOnly
@@ -444,6 +447,25 @@ const BaySettings = () => {
         </Card>
       )}
 
+      {renaming && (
+        <BayRenameDialog
+          open={renaming}
+          onOpenChange={setRenaming}
+          host={host}
+          onRenamed={(renamed) => {
+            setHost({ ...renamed, projects: host.projects });
+            // The console's URL names the slug: it follows the rename.
+            if (renamed.slug !== host.slug && host.project?.slug) {
+              void router.push("baySettings", {
+                params: {
+                  projectSlug: host.project.slug,
+                  hostSlug: renamed.slug,
+                },
+              });
+            }
+          }}
+        />
+      )}
       <BayMoveDialog
         open={moving}
         onOpenChange={setMoving}

@@ -821,7 +821,7 @@ export class HostCommand {
   public readonly update = $command({
     name: "update",
     description:
-      "Change a host of the project: whether it accepts deploys, its label, its expiry and its stats",
+      "Change a host of the project: its slug, whether it accepts deploys, its label, its expiry and its stats",
     args: z.text({
       title: "host",
       description:
@@ -834,6 +834,12 @@ export class HostCommand {
         .describe(
           "Let Lore deploy to it; --no-allow-deploys turns deploys off again",
         )
+        .optional(),
+      slug: z
+        .text({
+          description:
+            "Rename the host: a new slug, free among the project's hosts; the machine and the prompts pinned to the old one follow",
+        })
         .optional(),
       label: z
         .text({ description: "A label shown beside the slug; empty clears it" })
@@ -928,6 +934,7 @@ export class HostCommand {
           ...(flags["agent-host"] === undefined
             ? {}
             : { agentHost: flags["agent-host"] }),
+          ...(flags.slug === undefined ? {} : { slug: flags.slug }),
           ...(flags.label === undefined ? {} : { label: flags.label }),
           ...(flags.ttl === undefined
             ? {}
@@ -936,7 +943,7 @@ export class HostCommand {
         };
         if (Object.keys(body).length === 0) {
           throw new UsageError(
-            "Nothing to change: pass --allow-deploys, --no-allow-deploys, --allow-jobs, --agent-host, --label, --ttl, --stats-history, --no-stats-history, --stats-interval, --watch-units, --alert-disk or --alert-memory.",
+            "Nothing to change: pass --slug, --allow-deploys, --no-allow-deploys, --allow-jobs, --agent-host, --label, --ttl, --stats-history, --no-stats-history, --stats-interval, --watch-units, --alert-disk or --alert-memory.",
           );
         }
         const { project, projectId } = await this.projects.named(

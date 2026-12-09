@@ -170,13 +170,13 @@ it goes where the instance or the stack says. See
 
 Five permissions decide it, all read in the host's home project:
 
-| Permission    | Lets a member                                                                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host:read`   | See the project's hosts and open their consoles: what runs on a server, the commands sent to it, its CPU and memory.                                      |
-| `host:update` | Change one: allow deploys, the stats switches, the label and expiry, rotate its secret or replace its token, send it commands, and ask for and read logs. |
-| `host:create` | Add a host to the project, by hand or by buying a server.                                                                                                 |
-| `host:delete` | Delete a host of the project, or move it to another project.                                                                                              |
-| `host:lend`   | Lend a host to another project, and take a loan back.                                                                                                     |
+| Permission    | Lets a member                                                                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host:read`   | See the project's hosts and open their consoles: what runs on a server, the commands sent to it, its CPU and memory.                                                 |
+| `host:update` | Change one: rename it, allow deploys, the stats switches, the label and expiry, rotate its secret or replace its token, send it commands, and ask for and read logs. |
+| `host:create` | Add a host to the project, by hand or by buying a server.                                                                                                            |
+| `host:delete` | Delete a host of the project, or move it to another project.                                                                                                         |
+| `host:lend`   | Lend a host to another project, and take a loan back.                                                                                                                |
 
 By default the project's owner can do everything and a plain member can look:
 `host:read` is in the Member rank, the other four are not. A rank is how more
@@ -253,6 +253,20 @@ already has a host keeps it.
 Detaching the default host for deploys unsets it: lending the host again later
 does not make it the default again.
 
+## Renaming a host
+
+A host's slug is its name in URLs, in `lore host` commands and in what
+`bay connector show` prints. **Settings ▸ Rename** changes it, and its
+display name, for a member whose rank grants `host:update` in its home
+project; `lore host update <slug> --slug <new>` does the same. The new slug
+must be free among the home project's hosts.
+
+Nothing else moves: the machine signs in with its secret, not its name, and
+learns the new one at once (or when it next connects). Prompts pinned to the
+old slug follow it, in every project the host is lent to as well, and so do
+their runs still waiting. Past deploys keep the name they ran under. A link,
+a bookmark or a script naming the old slug stops finding the host.
+
 ## Moving a host to another project
 
 A host changes home from its console: **Settings ▸ Move to another
@@ -265,8 +279,8 @@ loans that remain. The new home gets no loan from the move: its list shows
 **Not lent to this project** until somebody uses **Lend to this project** on
 the host's row.
 
-A move is refused when the new home already has a host of that name, since
-a name never changes. A server bought with `lore host provision` stays in
+A move is refused when the new home already has a host of that name: rename
+the host first. A server bought with `lore host provision` stays in
 the cloud account that bought it.
 
 ## Deleting a host
@@ -331,8 +345,8 @@ it is offline.
 
 The **Settings** tab holds, for whoever the rank allows:
 
-- the host's home project and who added it, with **Move to another
-  project**;
+- the host's home project and who added it, with **Rename** and **Move to
+  another project**;
 - **Allow deploys**;
 - **Keep a history of CPU and memory** and **Stats interval**, for the
   server's stats;
@@ -433,7 +447,7 @@ webhook channel. See [Notifications](/lore/docs/project-notifications).
 
 The admin area's **Hosts** page lists every host of the instance, with its
 home project, who created it, and the projects it is lent to. An admin can
-delete one, and move one to another home: **Assign to project** offers the
+rename one, delete one, and move one to another home: **Assign to project** offers the
 projects it is lent to first. Assigning touches no loan, and the admin still
 reads no credential. Every host has a home project.
 
@@ -447,6 +461,7 @@ lore host wait my-vps --timeout 120       # exit 0 once online, 1 on timeout
 lore host list                            # home or borrowed, and their state
 lore host get my-vps                      # one host, and what it runs
 lore host update my-vps --allow-deploys   # or --no-allow-deploys, --label
+lore host update my-vps --slug ovh-gra    # rename it
 lore host update my-vps --stats-history   # keep CPU and memory, --stats-interval 5m
 lore host upgrade my-vps                  # upgrade its Bay, and wait for it
 lore host rotate my-vps                   # a new secret, shown once
@@ -487,7 +502,7 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#hosts).
 
 ## From an agent
 
-No MCP tool creates, moves, assigns or deletes a host, on purpose: those
+No MCP tool creates, renames, moves, assigns or deletes a host, on purpose: those
 stay a person's acts. An agent deploys an app it names by app and environment,
 and the app already knows its host, so no deploy tool takes a machine.
 `app_instance_update` can point an app at a host lent to the project

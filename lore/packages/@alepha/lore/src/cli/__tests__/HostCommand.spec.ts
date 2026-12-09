@@ -375,6 +375,17 @@ describe("lore host", () => {
       expect(printed.join("\n")).toContain("Updated vps-ovh: deploys off");
     });
 
+    it("renames the host with --slug (#Q4677)", async ({ expect }) => {
+      const { run, calls } = create();
+      await run("update", "vps-ovh --slug ovh-gra");
+      expect(calls).toEqual([
+        {
+          name: "update",
+          request: { params: { hostId: "e1" }, body: { slug: "ovh-gra" } },
+        },
+      ]);
+    });
+
     it("refuses an update with nothing to change", async ({ expect }) => {
       const { run, calls } = create();
       await expect(run("update", "vps-ovh")).rejects.toThrow(

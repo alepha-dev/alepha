@@ -369,3 +369,4 @@ export { CredentialSealService } from "@lore/core/api";
 
 export { RunErrorService } from "./services/RunErrorService.ts";
 export { ErrorThreshold } from "./services/ErrorThreshold.ts";
+export { DeployHostUsage } from "./services/DeployHostUsage.ts";

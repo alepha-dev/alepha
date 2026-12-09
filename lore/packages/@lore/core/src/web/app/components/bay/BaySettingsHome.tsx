@@ -1,6 +1,6 @@
 import { Button, Card, CardContent } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { ArrowRightLeft } from "lucide-react";
+import { ArrowRightLeft, PenLine } from "lucide-react";
 
 import type { HostResource } from "../../../../api/schemas/hostResourceSchema.ts";
 import type { I18n } from "../../services/I18n.ts";
@@ -12,13 +12,18 @@ export interface BaySettingsHomeProps {
    * takes `host:delete` here.
    */
   onMove?: () => void;
+  /**
+   * Offered only to a reader whose rank grants `host:update` here (#Q4677).
+   */
+  onRename?: () => void;
   busy: boolean;
 }
 
 /**
  * Whose host this is (#E126): its home project, whose members manage it,
- * and who added it. A provisioned server lives in that person's cloud
- * account, which is why they are named here.
+ * and who added it; and, for its managers, Rename (#Q4677) and Move. A
+ * provisioned server lives in that person's cloud account, which is why
+ * they are named here.
  */
 const BaySettingsHome = (props: BaySettingsHomeProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -46,18 +51,32 @@ const BaySettingsHome = (props: BaySettingsHomeProps) => {
             </span>
           )}
         </div>
-        {props.onMove && (
-          <Button
-            variant="outlined"
-            size="sm"
-            disabled={props.busy}
-            onClick={props.onMove}
-            data-testid="bay-settings-move"
-          >
-            <ArrowRightLeft className="size-4" />
-            {tr("bay.move.action")}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {props.onRename && (
+            <Button
+              variant="outlined"
+              size="sm"
+              disabled={props.busy}
+              onClick={props.onRename}
+              data-testid="bay-settings-rename"
+            >
+              <PenLine className="size-4" />
+              {tr("bay.rename.action")}
+            </Button>
+          )}
+          {props.onMove && (
+            <Button
+              variant="outlined"
+              size="sm"
+              disabled={props.busy}
+              onClick={props.onMove}
+              data-testid="bay-settings-move"
+            >
+              <ArrowRightLeft className="size-4" />
+              {tr("bay.move.action")}
+            </Button>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

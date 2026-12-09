@@ -558,22 +558,19 @@ describe("HostController, the slug", () => {
     );
   });
 
-  it("holds the slug still and renames through the label", async ({
-    expect,
-  }) => {
+  it("renames the slug and the label together (#Q4677)", async ({ expect }) => {
     const user = await createUser(ctx);
     const minted = await createHost(ctx, user, "ovh-1");
 
     const updated = await ctx.controller.updateHost(
       {
         params: { hostId: minted.id },
-        // `slug` is not in the body schema and is stripped, never applied.
-        body: { label: "The Paris box", slug: "renamed" } as any,
+        body: { label: "The Paris box", slug: "Renamed" },
       },
       { user },
     );
 
-    expect(updated.slug).toBe("ovh-1");
+    expect(updated.slug).toBe("renamed");
     expect(updated.label).toBe("The Paris box");
   });
 });
