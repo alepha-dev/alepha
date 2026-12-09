@@ -9,7 +9,11 @@ import type {
   UserController,
 } from "alepha/api/users";
 import { useClient } from "alepha/react";
-import { useAuth } from "alepha/react/auth";
+import {
+  type MfaChallenge,
+  MfaRequiredError,
+  useAuth,
+} from "alepha/react/auth";
 import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -34,8 +38,12 @@ import {
   InputOTPSlot,
 } from "../otp/InputOTP.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
+import { AuthMfaStep } from "./AuthMfaStep.tsx";
+import { AuthRealmHeader } from "./AuthRealmHeader.tsx";
 import { AuthRegisterCentered } from "./AuthRegisterCentered.tsx";
+import { AuthRegisterCodePhase } from "./AuthRegisterCodePhase.tsx";
 import { AuthRegisterFormPhase } from "./AuthRegisterFormPhase.tsx";
+import { AuthRegisterPasskeyOffer } from "./AuthRegisterPasskeyOffer.tsx";
 import { AuthRegisterRealmLogo } from "./AuthRegisterRealmLogo.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
 import type { TurnstileWidgetHandle } from "./TurnstileWidget.tsx";
@@ -93,6 +101,11 @@ export interface AuthRegisterProps {
   /**
    * The application's opaque proof that this address may register into a
    * closed realm. Passed through to the register request untouched.
+   *
+   * The email code carries no token: on a realm whose `signIn` lists both
+   * `code` and `password`, setting it keeps the password form, and on a realm
+   * with the code alone the realm's `isPreAuthorized` must recognise the
+   * invited address instead (`method: "code"`).
    */
   preAuthToken?: string;
   /**
@@ -122,6 +135,44 @@ export const AuthRegister = (props: AuthRegisterProps) => {
     typeof router.query.error === "string" ? router.query.error : undefined;
 
   const [state, setState] = useState<State>({ phase: "form" });
+  // A step the session waits on after the account exists: a second factor,
+  // or the realm's confirmation of a new device.
+  const [challenge, setChallenge] = useState<MfaChallenge>();
+
+  /**
+   * The account exists and the session is set: the passkey offer, which
+   * passes straight on when there is nothing to offer.
+   */
+  const signedUp = (password?: string) => {
+    setChallenge(undefined);
+    setState({ phase: "passkey", password });
+  };
+
+  // `force: true` so parent-layout loaders re-run against the freshly
+  // authenticated user: see the note in AuthLogin.tsx.
+  const leave = () => router.push(redirect, { force: true });
+
+  /**
+   * Sign the new account in with the password it was created with. A
+   * pending step (a second factor, a new device to confirm) is shown here.
+   */
+  const signInCreated = async (identifier: string, password: string) => {
+    if (!credentialsProvider) return true;
+    try {
+      await auth.login(credentialsProvider.name, {
+        username: identifier,
+        password,
+        realm: props.realmConfig.realmName,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof MfaRequiredError) {
+        setChallenge(err.data);
+        return false;
+      }
+      throw err;
+    }
+  };
   const [emailCode, setEmailCode] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -140,6 +191,14 @@ export const AuthRegister = (props: AuthRegisterProps) => {
   // recognise however the form got rendered.
   const allowed =
     props.preAuthorized === true || settings.registrationAllowed !== false;
+  // The email code makes accounts: the register page is the code flow, and
+  // asks no password even where `signIn` lists one too. An invitation that
+  // carries a `preAuthToken` is the exception: the code flow has nowhere to
+  // put the token, so it keeps the password form where the realm offers one.
+  const signIn = settings.signIn ?? ["password"];
+  const codeRealm =
+    signIn.includes("code") &&
+    !(props.preAuthToken && signIn.includes("password"));
 
   const schema = useMemo(() => {
     // Optionality is decided as each field is built, because that is the only
@@ -229,16 +288,11 @@ export const AuthRegister = (props: AuthRegisterProps) => {
         await userCtrl.createUserFromIntent({
           body: { intentId: intent.intentId },
         });
-        if (identifier && credentialsProvider) {
-          await auth.login(credentialsProvider.name, {
-            username: identifier,
-            password: data.password,
-            realm: props.realmConfig.realmName,
-          });
+        setState({ phase: "form", password: data.password });
+        if (identifier && !(await signInCreated(identifier, data.password))) {
+          return;
         }
-        // `force: true` so parent-layout loaders re-run against the freshly
-        // authenticated user: see the note in AuthLogin.tsx.
-        await router.push(redirect, { force: true });
+        signedUp(data.password);
       } catch (err) {
         // Turnstile tokens are single-use: force a fresh challenge so the
         // user can retry after a server-side failure.
@@ -288,16 +342,17 @@ export const AuthRegister = (props: AuthRegisterProps) => {
             : undefined,
         },
       });
-      if (state.credentials && credentialsProvider) {
-        await auth.login(credentialsProvider.name, {
-          username: state.credentials.identifier,
-          password: state.credentials.password,
-          realm: props.realmConfig.realmName,
-        });
+      if (
+        state.credentials &&
+        !(await signInCreated(
+          state.credentials.identifier,
+          state.credentials.password,
+        ))
+      ) {
+        setState((it) => ({ ...it, password: it.credentials?.password }));
+        return;
       }
-      // `force: true` so parent-layout loaders re-run against the freshly
-      // authenticated user: see the note in AuthLogin.tsx.
-      await router.push(redirect, { force: true });
+      signedUp(state.credentials?.password);
     } catch (err) {
       setVerifyError(
         err instanceof Error
@@ -357,6 +412,10 @@ export const AuthRegister = (props: AuthRegisterProps) => {
           realmName={props.realmConfig.realmName}
         />
       )}
+      <AuthRealmHeader
+        settings={settings}
+        realmName={props.realmConfig.realmName}
+      />
       <AuthCardFrame>
         <Card className="w-full">
           <CardContent
@@ -369,10 +428,32 @@ export const AuthRegister = (props: AuthRegisterProps) => {
           >
             <div ref={contentRef}>
               <div
-                key={state.phase}
+                key={challenge ? "challenge" : state.phase}
                 className="animate-in fade-in flex flex-col gap-4 px-6 duration-300"
               >
-                {isVerifying ? (
+                {challenge ? (
+                  <AuthMfaStep
+                    challenge={challenge}
+                    onVerified={() => signedUp(state.password)}
+                    onCancel={() => setChallenge(undefined)}
+                  />
+                ) : state.phase === "passkey" ? (
+                  <AuthRegisterPasskeyOffer
+                    realmConfig={props.realmConfig}
+                    password={state.password}
+                    onDone={leave}
+                  />
+                ) : codeRealm && allowed ? (
+                  <AuthRegisterCodePhase
+                    realmConfig={props.realmConfig}
+                    error={queryError}
+                    message={props.message}
+                    lockedEmail={props.lockedEmail}
+                    loginHref={`${props.loginPath ?? "/auth/login"}${realmQuery}`}
+                    onSignedIn={() => signedUp()}
+                    onChallenge={setChallenge}
+                  />
+                ) : isVerifying ? (
                   <>
                     <h2 className="text-center text-lg font-semibold">
                       {tr("auth.register.verifyTitle", {
@@ -494,25 +575,33 @@ export const AuthRegister = (props: AuthRegisterProps) => {
           </CardContent>
         </Card>
       </AuthCardFrame>
-      {!isVerifying && props.cancelPath !== false && (
-        <Button
-          variant="minimal"
-          nativeButton={false}
-          render={<a href={props.cancelPath ?? "/"} />}
-        >
-          {tr("auth.register.cancel", { default: "Cancel" })}
-        </Button>
-      )}
+      {!isVerifying &&
+        !challenge &&
+        state.phase !== "passkey" &&
+        props.cancelPath !== false && (
+          <Button
+            variant="minimal"
+            nativeButton={false}
+            render={<a href={props.cancelPath ?? "/"} />}
+          >
+            {tr("auth.register.cancel", { default: "Cancel" })}
+          </Button>
+        )}
     </AuthRegisterCentered>
   );
 };
 
-type Phase = "form" | "verification";
+type Phase = "form" | "verification" | "passkey";
 
 interface State {
   phase: Phase;
   intent?: RegistrationIntentResponse;
   credentials?: { identifier: string; password: string };
+  /**
+   * The password the account was created with, for the proof the passkey
+   * offer needs.
+   */
+  password?: string;
 }
 
 /**

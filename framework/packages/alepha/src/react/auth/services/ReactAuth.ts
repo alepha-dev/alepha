@@ -375,6 +375,34 @@ export class ReactAuth {
   }
 
   /**
+   * Finish a sign-up by email code on a realm that asks for more than the
+   * email: {@link loginCode} rejected with a `ProfileRequiredError` naming
+   * the fields, and this sends them (or nothing, to skip optional names).
+   * The account is created and the session set as {@link loginCode} sets
+   * it. Rejects with a 409 for a taken username, a 400 for one the realm
+   * refuses, and a 401 once the proof of the code has expired.
+   */
+  public async completeCodeSignUp(
+    profile: { username?: string; firstName?: string; lastName?: string },
+    options: { realm?: string; hostname?: string } = {},
+  ): Promise<Tokens> {
+    const { data } = await this.httpClient.fetch(
+      this.authUrl(
+        `${alephaServerAuthRoutes.codeComplete}${this.realmQuery(options.realm)}`,
+        options.hostname,
+      ),
+      {
+        method: "POST",
+        ...(await this.transport.request({ authenticated: false })),
+        body: JSON.stringify(profile),
+        schema: { response: tokenResponseSchema },
+      },
+    );
+    await this.signedIn(data);
+    return data;
+  }
+
+  /**
    * `?realm=<name>` for a named realm, nothing otherwise.
    */
   protected realmQuery(realm?: string): string {

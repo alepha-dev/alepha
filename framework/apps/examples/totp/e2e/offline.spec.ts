@@ -21,6 +21,8 @@ test("reopens a guarded page offline, its signed-in user kept", async ({
     .getByRole("textbox", { name: "Password", exact: true })
     .fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
+  // The new account is offered a passkey before it leaves the page.
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(page).not.toHaveURL(/\/auth\/register/);
 
   await page.goto("/auth/login");

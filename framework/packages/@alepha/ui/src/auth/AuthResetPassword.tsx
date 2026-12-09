@@ -25,6 +25,7 @@ import { Control } from "../form/Control.tsx";
 import { iconFor } from "../form/iconHint.tsx";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "../otp/InputOTP.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
+import { AuthRealmHeader } from "./AuthRealmHeader.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
 import {
   TurnstileWidget,
@@ -264,6 +265,10 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
               className="bg-muted size-16 rounded-xl border object-cover shadow-sm"
             />
           ) : null)}
+        <AuthRealmHeader
+          settings={settings}
+          realmName={props.realmConfig.realmName}
+        />
         <AuthCardFrame>
           <Card className="w-full">
             <CardContent className="flex flex-col gap-4">

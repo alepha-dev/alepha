@@ -1,4 +1,9 @@
-export { type MfaChallenge, MfaRequiredError } from "alepha/server/auth";
+export {
+  type MfaChallenge,
+  MfaRequiredError,
+  type ProfileRequired,
+  ProfileRequiredError,
+} from "alepha/server/auth";
 
 export * from "./hooks/useAuth.ts";
 export * from "./services/PasskeyClient.ts";

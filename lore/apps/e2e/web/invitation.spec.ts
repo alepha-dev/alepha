@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { expect, test } from "./_fixtures.ts";
 import {
   createProjectViaWizard,
+  extractCode,
   extractInviteUrl,
   findLatestEmail,
   newUserContext,
@@ -165,24 +166,33 @@ test.describe("Invitation flow (in-app inbox)", () => {
         await expect(emailField).toBeDisabled();
         await expect(g.getByText(projectTitle).first()).toBeVisible();
 
-        const passwordField = g.getByRole("textbox", {
-          name: "Password",
-          exact: true,
-        });
+        // The register page is the email code (#E199): the invited address
+        // asks for one, and its pending invitation lets the code make an
+        // account on a closed realm. Retried for hydration.
+        const otp = g.locator("input[data-input-otp]");
+        const codeAfter = Date.now();
         await expect(async () => {
-          await passwordField.fill("GoodPassw0rd");
-          await expect(passwordField).toHaveValue("GoodPassw0rd");
-        }).toPass({ timeout: 15_000 });
+          if (!(await otp.isVisible())) {
+            await g.getByRole("button", { name: /send me a code/i }).click();
+          }
+          await expect(otp).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 30_000 });
+        const codePath = await findLatestEmail(guestEmail, 15_000, codeAfter);
+        expect(codePath).not.toBeNull();
+        const code = extractCode(fs.readFileSync(codePath!, "utf-8"));
+        expect(code).toHaveLength(6);
+        await otp.fill(code!);
 
-        const submit = g.getByRole("button", { name: /create account/i });
-        await expect(submit).toBeEnabled({ timeout: 30_000 });
-        await submit.click();
-
-        // In a closed realm the invitation token pre-authorizes this exact
-        // address, so registration skips the verification-code screen.
-        await expect(
-          g.getByRole("button", { name: /complete registration/i }),
-        ).toHaveCount(0);
+        // The passkey offer, when the browser can make one.
+        const later = g.getByRole("button", { name: /^not now$/i });
+        if (
+          await later.waitFor({ timeout: 15_000 }).then(
+            () => true,
+            () => false,
+          )
+        ) {
+          await later.click();
+        }
 
         // The flow lands on the invitations inbox rather than joining silently.
         // Joining a project is worth a click, and this is the one destination

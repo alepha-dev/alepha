@@ -33,9 +33,7 @@ import { AuthRegister } from "../AuthRegister.tsx";
 class SignUpReactAuth extends ReactAuth {
   public static sent: string[] = [];
   public static profiles: unknown[] = [];
-  public static profile?: ConstructorParameters<
-    typeof ProfileRequiredError
-  >[0];
+  public static profile?: ConstructorParameters<typeof ProfileRequiredError>[0];
   public static taken = false;
 
   public override async startSignIn(identifier: string): Promise<any> {
@@ -318,5 +316,20 @@ describe("AuthRegister - a realm with the email code", () => {
     await waitFor(() =>
       expect(SignUpReactAuth.sent).toEqual(["invited@example.test"]),
     );
+  });
+
+  it("keeps the password form for an invitation carrying a token, where the realm takes a password", async () => {
+    await mount(
+      <AuthRegister
+        realmConfig={realmConfig(["code", "password"], {
+          registrationAllowed: false,
+        })}
+        preAuthorized
+        preAuthToken="invite-token"
+        lockedEmail="invited@example.test"
+      />,
+    );
+    expect(screen.getByLabelText(/^Password/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send me a code" })).toBeNull();
   });
 });

@@ -38,6 +38,7 @@ import { AuthLoginPasswordStep } from "./AuthLoginPasswordStep.tsx";
 import { AuthLoginSlots } from "./AuthLoginSlots.ts";
 import { AuthMfaStep } from "./AuthMfaStep.tsx";
 import { AuthPasskeyAutofill } from "./AuthPasskeyAutofill.tsx";
+import { AuthRealmHeader } from "./AuthRealmHeader.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
 import {
   TurnstileWidget,
@@ -619,24 +620,10 @@ export const AuthLogin = (props: AuthLoginProps) => {
             className="bg-muted size-16 rounded-xl border object-cover shadow-sm"
           />
         ) : null)}
+      <AuthRealmHeader settings={settings} realmName={realm} />
       <AuthCardFrame>
         <Card className="w-full">
           <CardContent className="flex flex-col gap-4">
-            {(settings.displayName || settings.description) && (
-              <div className="flex flex-col items-center gap-1">
-                {settings.displayName && (
-                  <h2 className="text-center text-lg font-semibold">
-                    {settings.displayName}
-                  </h2>
-                )}
-                {settings.description && (
-                  <p className="text-muted-foreground text-center text-sm">
-                    {settings.description}
-                  </p>
-                )}
-              </div>
-            )}
-
             {(error || formError || passkeyError || switchError) && (
               <Alert variant="destructive">
                 <AlertCircle className="size-4" />

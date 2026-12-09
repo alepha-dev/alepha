@@ -17,7 +17,6 @@ import { Control } from "../form/Control.tsx";
 import { iconFor } from "../form/iconHint.tsx";
 import { AuthLink } from "./AuthLink.tsx";
 import { AuthRegisterPasswordRules } from "./AuthRegisterPasswordRules.tsx";
-import { AuthRegisterRealmHeader } from "./AuthRegisterRealmHeader.tsx";
 import {
   TurnstileWidget,
   type TurnstileWidgetHandle,
@@ -61,10 +60,6 @@ export const AuthRegisterFormPhase = (props: AuthRegisterFormPhaseProps) => {
   } = props;
   return (
     <>
-      <AuthRegisterRealmHeader
-        settings={settings}
-        realmName={props.realmName}
-      />
       {!allowed ? (
         <>
           <Alert>
@@ -72,7 +67,7 @@ export const AuthRegisterFormPhase = (props: AuthRegisterFormPhaseProps) => {
             <AlertDescription>
               {tr("auth.register.disabled", {
                 default:
-                  "Registration is not available. Please contact your administrator.",
+                  "Registration is closed. Please contact your administrator.",
               })}
             </AlertDescription>
           </Alert>
