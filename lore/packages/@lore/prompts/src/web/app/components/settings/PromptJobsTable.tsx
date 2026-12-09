@@ -156,7 +156,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       // (#Q4806). Only while there is no answer yet: a refresh keeps the
       // previous one, and an empty list refreshed must not turn back into a
       // skeleton.
-      loading={loading && data === undefined}
+      query={{ data, loading }}
       filters={{
         fields: filterFields,
         // The Prompts tab's "Jobs" entry: `?prompt=<name>`.

@@ -39,7 +39,7 @@ const AdminGitHubDeliveries = () => {
       <DataTable<GitHubDeliveryResource>
         className="min-h-0 flex-1"
         data={deliveries.data?.items ?? []}
-        loading={deliveries.data === undefined}
+        query={deliveries}
         pagination={false}
         rowKey={(item) => item.id}
         emptyState={{

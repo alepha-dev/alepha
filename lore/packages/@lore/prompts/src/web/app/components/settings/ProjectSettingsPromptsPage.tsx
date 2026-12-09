@@ -504,7 +504,7 @@ const ProjectSettingsPromptsPage = () => {
         className="min-h-0 flex-1"
         flat
         data={prompts}
-        loading={list.data === undefined}
+        query={list}
         rowKey={(row) => row.name}
         defaultSize={100}
         // The project-wide pause left the toolbar for the rows' own

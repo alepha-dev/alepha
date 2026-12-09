@@ -283,7 +283,7 @@ const ProjectSettingsAgentAccountsPage = () => {
         className="min-h-0 flex-1"
         flat
         data={list.data?.items ?? []}
-        loading={list.data === undefined}
+        query={list}
         rowKey={(account) => account.id}
         defaultSize={100}
         actions={[

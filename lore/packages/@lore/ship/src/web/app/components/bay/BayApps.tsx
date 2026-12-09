@@ -58,7 +58,7 @@ const BayApps = () => {
         className="min-h-0 flex-1"
         data={rows}
         // Skeleton rows until the first read settles, not the empty state (#Q4806).
-        loading={loading && data === undefined}
+        query={{ data, loading }}
         // The two empty states are different sentences: a machine that runs
         // nothing is not a filter that matched nothing.
         emptyState={{

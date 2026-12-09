@@ -949,6 +949,7 @@ export type DataTableSource<
       data?: never;
       filter?: never;
       loading?: never;
+      query?: never;
     }
   | {
       /**
@@ -984,8 +985,29 @@ export type DataTableSource<
        * ```tsx
        * <DataTable data={rows ?? []} loading={rows === undefined} ... />
        * ```
+       *
+       * Rows read with `useQuery` pass the query instead: see `query`.
        */
       loading?: boolean;
+      /**
+       * Static-data mode only: the `useQuery` the rows come from, read for
+       * its state. The table is loading while the query has no answer yet
+       * (`query.loading && query.data === undefined`), so it draws its
+       * skeleton rather than its empty state on the first read, and keeps
+       * its rows through a refresh. `data` stays the rows, which are often
+       * derived from `query.data` (filtered, mapped), never `query.data`
+       * itself.
+       *
+       * ```tsx
+       * const jobs = useQuery({ handler: () => api.listJobs() }, [api]);
+       * <DataTable data={jobs.data?.items ?? []} query={jobs} ... />
+       * ```
+       *
+       * The trap it closes: a static table only knows a read is in flight
+       * when told, and a caller who forgot `loading` flashed "nothing yet"
+       * on every first load.
+       */
+      query?: { loading: boolean; data?: unknown };
       fetch?: never;
     };
 
