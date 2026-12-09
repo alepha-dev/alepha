@@ -24,7 +24,7 @@ export class AgentHostTools {
   agent_hosts = $tool({
     title: "List Agent hosts",
     description:
-      "The project's Agent hosts, its own and those lent to it: each one's status (available when an agent CLI answers, and why not otherwise), whether it is the project's default, the agent CLIs it reports, and every tool its jobs user has (agent CLIs, docker, node, bun, git, gh, playwright-cli, cf, lore) with a version or the error of its version command. A job signs its agent in with the project's agent account (agent_account_list), never the host's. Readable by members whose rank grants host:read.",
+      "The project's Agent hosts, its own and those lent to it: each one's status (available when an agent CLI answers, and why not otherwise), whether it is the project's default, the agent CLIs it reports, and every tool its jobs user has (agent CLIs, docker, node, bun, git, gh, playwright-cli, cf, lore) with version, host sign-in state, optional quota and live model list. Jobs sign in with a project agent account (agent_account_list) or an explicit host sign-in (agent). Readable by members whose rank grants host:read.",
     annotations: { readOnlyHint: true },
     schema: { params: agentHostsParamsSchema, result: agentHostsResultSchema },
     handler: async ({ params }) => {
@@ -42,7 +42,7 @@ export class AgentHostTools {
   agent_run = $tool({
     title: "Run an agent on the Agent host",
     description:
-      "Hand free text to an agent CLI (Claude Code, Copilot CLI) on the project's Agent host, with no saved prompt: answers the job's id and page. The job is an agent job like prompt_run's: follow it with job_get (and log), job_poke, job_cancel, and continue one that failed, timed out or was cancelled with continue. The agent reads the project's repository at ref (the default branch when absent) and never writes to it. Needs prompt:manage, host:update and host:read, since free text skips the review a saved prompt gets. An agent job cannot run one.",
+      "Hand free text to an agent CLI (Claude Code, Copilot CLI, Antigravity) on the project's Agent host, with no saved prompt: answers the job's id and page. The job is an agent job like prompt_run's: follow it with job_get (and log), job_poke, job_cancel, and continue one that failed, timed out or was cancelled with continue. The agent reads the project's repository at ref (the default branch when absent) and never writes to it. Needs prompt:manage, host:update and host:read, since free text skips the review a saved prompt gets. An agent job cannot run one.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: agentRunParamsSchema, result: agentRunResultSchema },
     handler: async ({ params }) => {
@@ -56,6 +56,7 @@ export class AgentHostTools {
           text: params.text,
           ...(params.host ? { host: params.host } : {}),
           ...(params.agentAccount ? { agentAccount: params.agentAccount } : {}),
+          ...(params.agent ? { agent: params.agent } : {}),
           ...(params.model ? { model: params.model } : {}),
           ...(params.ref ? { ref: params.ref } : {}),
           ...(params.timeout ? { timeout: params.timeout } : {}),

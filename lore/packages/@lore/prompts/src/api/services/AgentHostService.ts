@@ -1,8 +1,11 @@
 import { HostJobs } from "@lore/core/api";
 import {
   agentHostStatusOf,
+  agentSpecOf,
   type Host,
   type HostJobTool,
+  type HostJobToolModel,
+  type HostJobToolQuota,
   hostProjects,
   hosts,
 } from "@lore/core/schemas";
@@ -48,21 +51,55 @@ export class AgentHostService {
       list: async (projectId) =>
         (await this.listWithLoans(projectId)).map(({ host, addedAt }) => {
           const { status } = agentHostStatusOf(host);
+          const tools = host.jobsTools;
+          const hostAgents = tools
+            ? tools
+                .filter(
+                  (tool) =>
+                    tool.kind === "agent" &&
+                    tool.found &&
+                    !tool.error &&
+                    tool.signedIn === true &&
+                    agentSpecOf(tool.name) !== undefined,
+                )
+                .map((tool) => tool.name)
+            : undefined;
+          const signedOutAgents = tools
+            ? tools
+                .filter(
+                  (tool) =>
+                    tool.kind === "agent" &&
+                    tool.found &&
+                    !tool.error &&
+                    tool.signedIn === false &&
+                    agentSpecOf(tool.name) !== undefined,
+                )
+                .map((tool) => tool.name)
+            : undefined;
+          const hostAgentQuotas: Record<string, HostJobToolQuota[]> = {};
+          const hostAgentModels: Record<string, HostJobToolModel[]> = {};
+          for (const tool of tools ?? []) {
+            if (tool.kind !== "agent" || !tool.found || tool.error) continue;
+            if (tool.quota?.length) hostAgentQuotas[tool.name] = tool.quota;
+            if (tool.models?.length) hostAgentModels[tool.name] = tool.models;
+          }
           return {
             id: host.id,
             slug: host.slug,
             addedAt,
             ...(status ? { status } : {}),
             ...(host.offlineSince ? { offline: true } : {}),
-            ...(host.jobsTools
-              ? { agents: AgentHostService.agentsOf(host.jobsTools) }
-              : {}),
+            ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
+            ...(hostAgents ? { hostAgents } : {}),
+            ...(signedOutAgents ? { signedOutAgents } : {}),
+            ...(Object.keys(hostAgentQuotas).length ? { hostAgentQuotas } : {}),
+            ...(Object.keys(hostAgentModels).length ? { hostAgentModels } : {}),
             ...(host.jobsSources ? { sources: true } : {}),
             ...(host.jobsUser ? { jobsUser: host.jobsUser } : {}),
             ...(host.jobsGitHubTokens ? { githubTokens: true } : {}),
             ...(host.jobsAgentAccounts ? { agentAccounts: true } : {}),
             ...(host.jobsGitRemotes ? { gitRemotes: true } : {}),
-            ...(host.jobsTools?.some(
+            ...(tools?.some(
               (tool) => tool.name === "gh" && tool.signedIn === false,
             )
               ? { ghSignedOut: true }

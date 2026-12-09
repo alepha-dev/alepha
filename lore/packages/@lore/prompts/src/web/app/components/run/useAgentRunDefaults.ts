@@ -49,6 +49,7 @@ export const useAgentRunDefaults = (
   const usable = accounts.data?.items?.filter((it) => !it.revokedAt);
   return {
     accounts: usable,
+    hosts: hosts.data?.items,
     defaultAccount: usable?.find((it) => it.isDefault)?.name,
     defaultHost: hosts.data?.items?.find((it) => it.default)?.slug,
     loading: accounts.loading || hosts.loading,

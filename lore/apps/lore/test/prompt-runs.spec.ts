@@ -1,10 +1,13 @@
 import {
+  AgentJobs,
   HostCommandService,
   ProjectAgentAccountController,
+  ProjectHostController,
 } from "@lore/core/api";
 import { createTestMember } from "@lore/core/testing";
+import { createTestHost } from "@lore/core/testing/hosts";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
-import { PromptController } from "@lore/prompts/api";
+import { PromptController, PromptTriggers } from "@lore/prompts/api";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -406,5 +409,327 @@ describe("prompt runs", () => {
       result: "## The week\n\nShipped two quests.",
       resultTruncated: true,
     });
+  });
+
+  it("supports explicit host-login runs, enforces mutual exclusivity, pair precedence, live host models, zero-account fallback, and queued/triggered propagation (#Q4879)", async ({
+    expect,
+  }) => {
+    await w.stop();
+    w = await automationWorld({
+      APP_SECRET: "a-strong-unique-secret-for-host-login-prompt-runs",
+    });
+    prompts = w.alepha.inject(PromptController);
+    const accounts = w.alepha.inject(ProjectAgentAccountController);
+    // Host has both antigravity (signed in, live models) and claude (signed in).
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsAgentAccounts: true,
+      jobsUser: "bay-agent",
+      jobsTools: [
+        {
+          name: "antigravity",
+          kind: "agent",
+          found: true,
+          version: "1.5.27",
+          signedIn: true,
+          models: [
+            { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+            { id: "gemini-4-custom-live", label: "Gemini 4 Custom" },
+          ],
+        },
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2.1.332",
+          signedIn: true,
+          account: "dev@example.com",
+        },
+      ],
+    });
+
+    // Zero-account project genuinely having no accounts falls back to the
+    // host's first signed-in host agent, including via AgentJobs.start
+    // (used by JobPullRequestLander and other core callers).
+    const zeroAcctRun = await job((await run("weekly-status")).jobId);
+    expect(zeroAcctRun.input.agent).toBe("antigravity");
+    expect(zeroAcctRun.input.hostLogin).toBe(true);
+    expect(zeroAcctRun.input.agentAccount).toBeUndefined();
+    await w.repos.jobs.updateById(zeroAcctRun.id, { status: "succeeded" });
+
+    const startedDirect = await w.alepha.inject(AgentJobs).start({
+      projectId: w.projectId,
+      startedBy: w.owner.id,
+      subjectType: "pull_request",
+      subjectId: "1",
+      prompt: "Land PR #1.",
+      source: { mode: "none" },
+      record: {
+        prompt: "land-pr",
+        args: [],
+        cause: { kind: "hand" },
+      },
+    });
+    const directJob = await job(startedDirect.id);
+    expect(directJob.input.agent).toBe("antigravity");
+    expect(directJob.input.hostLogin).toBe(true);
+    expect(directJob.input.agentAccount).toBeUndefined();
+    await w.repos.jobs.updateById(directJob.id, { status: "succeeded" });
+
+    const createdAccount = await accounts.createAgentAccount.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "team-claude",
+          kind: "subscription",
+          secret: "sk-ant-oat01-0123456789abcdef0123456789abcdef",
+        },
+      },
+      { user: w.owner },
+    );
+    await accounts.setDefaultAgentAccount.run(
+      {
+        params: { projectId: w.projectId, account: createdAccount.name },
+      },
+      { user: w.owner },
+    );
+    // Add a second host without antigravity to test effective assertWhere on host change.
+    const linuxHost = await w.repos.hosts.create({
+      ownerUserId: w.owner.id,
+      projectId: w.projectId,
+      slug: "linux-only",
+      label: "Linux",
+      type: "bay",
+      secretHash: "x",
+      secretPrefix: "est_x",
+      jobsAllowed: true,
+      agentHost: true,
+      jobsAgentAccounts: true,
+      jobsUser: "bay",
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2.1.7",
+          signedIn: false,
+        },
+      ],
+    });
+
+    // Passing both agent and agentAccount is refused on update and run.
+    await expect(
+      prompts.updatePrompt.run(
+        {
+          params: { projectId: w.projectId, name: "weekly-status" },
+          body: { agent: "antigravity", agentAccount: "team-claude" },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow("not both");
+    await expect(
+      run("weekly-status", {
+        agent: "antigravity",
+        agentAccount: "team-claude",
+      }),
+    ).rejects.toThrow("not both");
+
+    // Save agentAccount on prompt, then override with explicit body.agent (pair precedence).
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "weekly-status" },
+        body: { agentAccount: "team-claude" },
+      },
+      { user: w.owner },
+    );
+    const agyRun = await job(
+      (
+        await run("weekly-status", {
+          agent: "antigravity",
+          model: "gemini-4-custom-live",
+        })
+      ).jobId,
+    );
+    expect(agyRun.input.agent).toBe("antigravity");
+    expect(agyRun.input.hostLogin).toBe(true);
+    expect(agyRun.input.agentAccount).toBeUndefined();
+    expect(agyRun.input.model).toBe("gemini-4-custom-live");
+    await w.repos.jobs.updateById(agyRun.id, { status: "succeeded" });
+
+    // Updating prompt to agent clears agentAccount; moving host to linux-only is caught.
+    const savedAgy = await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "weekly-status" },
+        body: { agent: "antigravity" },
+      },
+      { user: w.owner },
+    );
+    expect(savedAgy.agent).toBe("antigravity");
+    expect(savedAgy.agentAccount).toBeUndefined();
+    await expect(
+      prompts.updatePrompt.run(
+        {
+          params: { projectId: w.projectId, name: "weekly-status" },
+          body: { host: linuxHost.slug },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow("reports no antigravity agent");
+
+    // body.agentAccount overrides prompt.agent (pair precedence).
+    const acctRun = await job(
+      (await run("weekly-status", { agentAccount: "team-claude" })).jobId,
+    );
+    expect(acctRun.input.agent).toBe("claude");
+    expect(acctRun.input.agentAccount?.name).toBe("team-claude");
+    expect(acctRun.input.hostLogin).toBeUndefined();
+    await w.repos.jobs.updateById(acctRun.id, { status: "succeeded" });
+
+    // Explicit Claude (host) works on a dual agent too.
+    const claudeHostRun = await job(
+      (await run("weekly-status", { agent: "claude" })).jobId,
+    );
+    expect(claudeHostRun.input.agent).toBe("claude");
+    expect(claudeHostRun.input.hostLogin).toBe(true);
+    expect(claudeHostRun.input.agentAccount).toBeUndefined();
+    await w.repos.jobs.updateById(claudeHostRun.id, { status: "succeeded" });
+
+    // Queued custom prompt propagates agent through prompt_queue and startQueued.
+    await prompts.createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "queued-check",
+          text: "Check status.",
+          concurrency: "queue",
+        },
+      },
+      { user: w.owner },
+    );
+    const first = await run("queued-check", { agent: "claude" });
+    const second = await run("queued-check", { agent: "antigravity" });
+    expect(second.queuedBehind).toBe(first.jobId);
+    await w.repos.jobs.updateById(first.jobId!, { status: "succeeded" });
+    await w.alepha
+      .inject(PromptTriggers)
+      .startQueued(w.projectId, "queued-check", "[]");
+    const allQueuedJobs = await w.repos.jobs.findMany({
+      where: { prompt: { eq: "queued-check" } },
+    });
+    expect(allQueuedJobs.some((j) => j.input.agent === "antigravity")).toBe(
+      true,
+    );
+    for (const j of allQueuedJobs) {
+      await w.repos.jobs.updateById(j.id, { status: "succeeded" });
+    }
+
+    // Scheduled trigger propagates saved prompt.agent (hostLogin) through PromptTriggers.tick.
+    await prompts.createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "scheduled-agy",
+          text: "Run scheduled check.",
+          agent: "antigravity",
+        },
+      },
+      { user: w.owner },
+    );
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "scheduled-agy" },
+        body: { on: "daily@7" },
+      },
+      { user: w.owner },
+    );
+    const scheduledRow = await prompts.getPrompt.run(
+      { params: { projectId: w.projectId, name: "scheduled-agy" } },
+      { user: w.owner },
+    );
+    expect(
+      await w.alepha.inject(PromptTriggers).tick(scheduledRow.nextRunAt!),
+    ).toBe(1);
+    const [triggeredJob] = await w.repos.jobs.findMany({
+      where: { prompt: { eq: "scheduled-agy" } },
+    });
+    expect(triggeredJob?.input.agent).toBe("antigravity");
+    expect(triggeredJob?.input.hostLogin).toBe(true);
+    expect(triggeredJob?.input.agentAccount).toBeUndefined();
+    if (triggeredJob) {
+      await w.repos.jobs.updateById(triggeredJob.id, { status: "succeeded" });
+    }
+
+    // Antigravity works on a lent host (Decision 6: host-signed-in agents travel with the host).
+    const lentHost = await createTestHost(w.alepha, w.owner, {
+      slug: "lent-mac",
+    });
+    await w.repos.hosts.updateById(lentHost.id, {
+      jobsAllowed: true,
+      agentHost: true,
+      jobsAgentAccounts: true,
+      jobsUser: "bay-agent",
+      jobsTools: [
+        {
+          name: "antigravity",
+          kind: "agent",
+          found: true,
+          version: "1.5.27",
+          signedIn: true,
+        },
+      ],
+    });
+    await w.alepha
+      .inject(ProjectHostController)
+      .attachHost(
+        { params: { projectId: w.projectId }, body: { hostId: lentHost.id } },
+        { user: w.owner },
+      );
+    const lentRun = await job(
+      (
+        await run("weekly-status", {
+          host: "lent-mac",
+          agent: "antigravity",
+        })
+      ).jobId,
+    );
+    expect(lentRun.hostId).toBe(lentHost.id);
+    expect(lentRun.input.agent).toBe("antigravity");
+    expect(lentRun.input.hostLogin).toBe(true);
+    expect(lentRun.input.agentAccount).toBeUndefined();
+    await w.repos.jobs.updateById(lentRun.id, { status: "succeeded" });
+
+    // Revoking the project's account refuses named runs AND never silently
+    // falls back to `<Agent> (host)` on unnamed runs (Decision 12).
+    await accounts.revokeAgentAccount.run(
+      { params: { projectId: w.projectId, account: createdAccount.name } },
+      { user: w.owner },
+    );
+    await expect(
+      run("weekly-status", { agentAccount: createdAccount.name }),
+    ).rejects.toThrow("revoked");
+
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "weekly-status" },
+        body: { agent: null },
+      },
+      { user: w.owner },
+    );
+    const revokedDefaultJob = await job((await run("weekly-status")).jobId);
+    expect(revokedDefaultJob.input.hostLogin).toBeUndefined();
+    expect(revokedDefaultJob.input.agentAccount).toBeUndefined();
+    expect(revokedDefaultJob.status).toBe("failed");
+    expect(revokedDefaultJob.reason).toContain("No agent account selected");
+
+    // Deleting the default account also leaves defaultAgentAccountId set, so
+    // an unnamed run still fails on dispatch instead of silently falling back.
+    await accounts.deleteAgentAccount.run(
+      { params: { projectId: w.projectId, account: createdAccount.name } },
+      { user: w.owner },
+    );
+    const deletedDefaultJob = await job((await run("weekly-status")).jobId);
+    expect(deletedDefaultJob.input.hostLogin).toBeUndefined();
+    expect(deletedDefaultJob.input.agentAccount).toBeUndefined();
+    expect(deletedDefaultJob.status).toBe("failed");
+    expect(deletedDefaultJob.reason).toContain("No agent account selected");
   });
 });

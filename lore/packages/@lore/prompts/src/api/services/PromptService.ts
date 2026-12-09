@@ -244,7 +244,7 @@ export class PromptService {
         this.assertPlaceholders(body.text ?? row!.text ?? "", args);
       }
     }
-    await this.assertWhere(projectId, body);
+    await this.assertWhere(projectId, body, row);
     const patch: Record<string, unknown> = {
       ...this.wherePatch(body),
       ...(body.source === undefined ? {} : { source: body.source }),
@@ -632,28 +632,77 @@ export class PromptService {
   }
 
   /**
-   * A host or agent account the project does not have is refused, as a run
-   * would.
+   * A host, agent account, or host-login agent the project does not have is
+   * refused, as a run would (#Q4879: validates the effective triple combining
+   * `body` with any existing saved row, and enforces mutual exclusivity).
    */
   protected async assertWhere(
     projectId: number,
-    body: { host?: string | null; agentAccount?: string | null },
+    body: {
+      host?: string | null;
+      agentAccount?: string | null;
+      agent?: string | null;
+    },
+    existing?: Pick<Prompt, "host" | "agentAccount" | "agent">,
   ): Promise<void> {
-    if (body.host || body.agentAccount) {
+    if (body.agent && body.agentAccount) {
+      throw new BadRequestError(
+        "Choose either an agent account or a host agent, not both",
+      );
+    }
+    if (
+      body.host === undefined &&
+      body.agentAccount === undefined &&
+      body.agent === undefined
+    ) {
+      return;
+    }
+    const host =
+      body.host !== undefined ? body.host || undefined : existing?.host;
+    let agentAccount: string | undefined;
+    let agent: string | undefined;
+    if (body.agent) {
+      agent = body.agent;
+    } else if (body.agentAccount) {
+      agentAccount = body.agentAccount;
+    } else {
+      agent =
+        body.agent === null || body.agent === "" ? undefined : existing?.agent;
+      agentAccount =
+        body.agentAccount === null || body.agentAccount === ""
+          ? undefined
+          : existing?.agentAccount;
+    }
+    if (host || agentAccount || agent) {
       await this.agents.resolve(projectId, {
-        ...(body.host ? { host: body.host } : {}),
-        ...(body.agentAccount ? { agentAccount: body.agentAccount } : {}),
+        ...(host ? { host } : {}),
+        ...(agentAccount ? { agentAccount } : {}),
+        ...(agent ? { agent } : {}),
       });
     }
   }
 
   /**
-   * `ref`, `host`, `agentAccount` and `model` as given: `null` clears one.
+   * `ref`, `host`, `agentAccount`, `agent` and `model` as given: `null` (or
+   * empty string for `agent`/`agentAccount`) clears one. Setting `agent`
+   * clears `agentAccount`, and setting `agentAccount` clears `agent` (#Q4879).
    */
   protected wherePatch(body: PromptWrite): Record<string, unknown> {
     const patch: Record<string, unknown> = {};
-    for (const key of ["ref", "host", "agentAccount", "model"] as const) {
+    for (const key of ["ref", "host", "model"] as const) {
       if (body[key] !== undefined) patch[key] = body[key] ?? null;
+    }
+    if (body.agentAccount !== undefined) {
+      patch.agentAccount = body.agentAccount || null;
+      if (body.agentAccount && body.agent === undefined) {
+        patch.agent = null;
+      }
+    }
+    if (body.agent !== undefined) {
+      patch.agent = body.agent || null;
+      if (body.agent && body.agentAccount === undefined) {
+        patch.agentAccount = null;
+      }
     }
     return patch;
   }
@@ -673,6 +722,7 @@ export class PromptService {
       ...(row?.ref ? { ref: row.ref } : {}),
       ...(row?.host ? { host: row.host } : {}),
       ...(row?.agentAccount ? { agentAccount: row.agentAccount } : {}),
+      ...(row?.agent ? { agent: row.agent } : {}),
       ...(row?.model ? { model: row.model } : {}),
       enabled: row?.enabled ?? true,
       permission: builtin?.permission ?? "host:update",

@@ -1,13 +1,20 @@
 import { CardContent, Switch } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import type { PromptResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
+import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
+import { AgentQuotaBar, type I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRef } from "react";
 
+import {
+  accountPickValue,
+  hostPickValue,
+  modelsForHostAgent,
+  parseAccountPick,
+  signedInHostToolsOf,
+} from "./run/agentRunOptions.ts";
 import PromptTriggerForm from "./run/PromptTriggerForm.tsx";
 import { useAgentRunDefaults } from "./run/useAgentRunDefaults.ts";
 
@@ -32,6 +39,16 @@ export interface ProjectPromptSettingsProps {
    * took it: a refused one puts the select back.
    */
   onSource: (source: PromptResource["source"]) => Promise<boolean>;
+  /**
+   * Saves where the prompt runs (`host`, `agentAccount`, `agent`, `model`),
+   * returning whether the server took the change (#Q4879).
+   */
+  onWhere?: (patch: {
+    host?: string | null;
+    agentAccount?: string | null;
+    agent?: string | null;
+    model?: string | null;
+  }) => Promise<boolean>;
 }
 
 /**
@@ -124,6 +141,207 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
     [prompt.name, pinsKey],
   );
 
+  // Host, Account (merging project accounts + `<Agent> (host)`), and Model
+  // save-on-change selects (#Q4879, Review #259 Decision 1).
+  const initialHost = prompt.host ?? "";
+  const takenHost = useRef(initialHost);
+  const seenHost = useRef(initialHost);
+  if (seenHost.current !== initialHost) {
+    seenHost.current = initialHost;
+    takenHost.current = initialHost;
+  }
+  const hostForm = useForm(
+    {
+      schema: z.object({ host: z.text({ maxLength: 64 }).optional() }),
+      initialValues: { host: initialHost },
+      keepDirty: false,
+      handler: async () => {},
+      onChange: (_key, value) => {
+        const next = (value as string | undefined) || "";
+        if (next === takenHost.current || !props.onWhere) return;
+        void props.onWhere({ host: next || null }).then((saved) => {
+          if (saved) takenHost.current = next;
+          else hostForm.input.host.set(takenHost.current);
+        });
+      },
+    },
+    [prompt.name, initialHost],
+  );
+
+  const effectiveHostSlug = prompt.host ?? defaults.defaultHost;
+  const effectiveHostItem = defaults.hosts?.find(
+    (it) => it.slug === effectiveHostSlug,
+  );
+  const signedInHostTools = signedInHostToolsOf(effectiveHostItem);
+
+  const hostItems = [
+    ...(defaults.hosts ?? []).map((host) => ({
+      value: host.slug,
+      label: host.slug,
+    })),
+    ...(prompt.host && !defaults.hosts?.some((h) => h.slug === prompt.host)
+      ? [{ value: prompt.host, label: prompt.host }]
+      : []),
+  ];
+
+  const zeroAccounts =
+    defaults.accounts !== undefined && defaults.accounts.length === 0;
+  const effectiveAgent =
+    prompt.agent ??
+    (prompt.agentAccount
+      ? defaults.accounts?.find((a) => a.name === prompt.agentAccount)?.agent
+      : defaults.defaultAccount
+        ? defaults.accounts?.find((a) => a.name === defaults.defaultAccount)
+            ?.agent
+        : zeroAccounts
+          ? signedInHostTools[0]?.name
+          : undefined);
+
+  const initialAccount = prompt.agentAccount
+    ? accountPickValue(prompt.agentAccount)
+    : prompt.agent
+      ? hostPickValue(prompt.agent)
+      : "";
+  const takenAccount = useRef(initialAccount);
+  const seenAccount = useRef(initialAccount);
+  if (seenAccount.current !== initialAccount) {
+    seenAccount.current = initialAccount;
+    takenAccount.current = initialAccount;
+  }
+  const accountForm = useForm(
+    {
+      schema: z.object({ account: z.text({ maxLength: 80 }).optional() }),
+      initialValues: { account: initialAccount },
+      keepDirty: false,
+      handler: async () => {},
+      onChange: (_key, value) => {
+        const next = (value as string | undefined) || "";
+        if (next === takenAccount.current || !props.onWhere) return;
+        const parsed = parseAccountPick(next);
+        const nextAgent = !next
+          ? defaults.defaultAccount
+            ? defaults.accounts?.find((a) => a.name === defaults.defaultAccount)
+                ?.agent
+            : zeroAccounts
+              ? signedInHostTools[0]?.name
+              : undefined
+          : (parsed.agent ??
+            defaults.accounts?.find((a) => a.name === parsed.agentAccount)
+              ?.agent);
+        const nextModels = modelsForHostAgent(
+          nextAgent,
+          effectiveHostItem,
+          false,
+        );
+        const clearModel =
+          Boolean(prompt.model) &&
+          Boolean(nextAgent) &&
+          nextAgent !== effectiveAgent &&
+          !nextModels.some((it) => it.value === prompt.model);
+        const patch = {
+          ...(!next
+            ? { agentAccount: null, agent: null }
+            : parsed.agent
+              ? { agent: parsed.agent }
+              : { agentAccount: parsed.agentAccount ?? null }),
+          ...(clearModel ? { model: null } : {}),
+        };
+        void props.onWhere(patch).then((saved) => {
+          if (saved) takenAccount.current = next;
+          else accountForm.input.account.set(takenAccount.current);
+        });
+      },
+    },
+    [prompt.name, initialAccount],
+  );
+
+  const accountItems = [
+    ...(defaults.accounts ?? []).map((account) => ({
+      value: accountPickValue(account.name),
+      label: account.name,
+    })),
+    ...signedInHostTools.map((tool) => ({
+      value: hostPickValue(tool.name),
+      label: tr("agents.hostOption", {
+        args: [agentSpecOf(tool.name)?.name ?? tool.name],
+      }),
+    })),
+    ...(prompt.agentAccount &&
+    !defaults.accounts?.some((a) => a.name === prompt.agentAccount)
+      ? [
+          {
+            value: accountPickValue(prompt.agentAccount),
+            label: prompt.agentAccount,
+          },
+        ]
+      : []),
+    ...(prompt.agent && !signedInHostTools.some((t) => t.name === prompt.agent)
+      ? [
+          {
+            value: hostPickValue(prompt.agent),
+            label: tr("agents.hostOption", {
+              args: [agentSpecOf(prompt.agent)?.name ?? prompt.agent],
+            }),
+          },
+        ]
+      : []),
+  ];
+  const accountClearLabel = defaults.defaultAccount
+    ? projectDefault(defaults.defaultAccount, true)
+    : zeroAccounts && signedInHostTools[0]
+      ? projectDefault(
+          tr("agents.hostOption", {
+            args: [
+              agentSpecOf(signedInHostTools[0].name)?.name ??
+                signedInHostTools[0].name,
+            ],
+          }),
+          true,
+        )
+      : projectDefault(undefined, defaults.accounts !== undefined);
+
+  const activeHostTool = prompt.agent
+    ? signedInHostTools.find((t) => t.name === prompt.agent)
+    : !prompt.agentAccount && zeroAccounts
+      ? signedInHostTools[0]
+      : undefined;
+
+  const initialModel = prompt.model ?? "";
+  const takenModel = useRef(initialModel);
+  const seenModel = useRef(initialModel);
+  if (seenModel.current !== initialModel) {
+    seenModel.current = initialModel;
+    takenModel.current = initialModel;
+  }
+  const modelForm = useForm(
+    {
+      schema: z.object({ model: z.text({ maxLength: 96 }).optional() }),
+      initialValues: { model: initialModel },
+      keepDirty: false,
+      handler: async () => {},
+      onChange: (_key, value) => {
+        const next = (value as string | undefined) || "";
+        if (next === takenModel.current || !props.onWhere) return;
+        void props.onWhere({ model: next || null }).then((saved) => {
+          if (saved) takenModel.current = next;
+          else modelForm.input.model.set(takenModel.current);
+        });
+      },
+    },
+    [prompt.name, initialModel],
+  );
+  const baseModels = modelsForHostAgent(
+    effectiveAgent,
+    effectiveHostItem,
+    false,
+  );
+  const modelItems = [
+    ...baseModels,
+    ...(prompt.model && !baseModels.some((it) => it.value === prompt.model)
+      ? [{ value: prompt.model, label: prompt.model }]
+      : []),
+  ];
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-4"
@@ -176,19 +394,62 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
           />
         </SettingsRow>
         <SettingsRow label={tr("prompts.run.host")}>
-          <span className="text-sm" data-testid="prompt-settings-host">
-            {prompt.host ??
-              projectDefault(defaults.defaultHost, !defaults.loading)}
-          </span>
+          <Control
+            select
+            clearable
+            input={hostForm.input.host}
+            label=""
+            disabled={props.busy}
+            triggerClassName="w-full sm:w-64"
+            clearLabel={projectDefault(defaults.defaultHost, !defaults.loading)}
+            items={hostItems}
+            inputProps={{
+              "aria-label": tr("prompts.run.host"),
+              "data-testid": "prompt-settings-host",
+            }}
+          />
         </SettingsRow>
         <SettingsRow label={tr("prompts.run.account")}>
-          <span className="text-sm" data-testid="prompt-settings-account">
-            {prompt.agentAccount ??
-              projectDefault(
-                defaults.defaultAccount,
-                defaults.accounts !== undefined,
-              )}
-          </span>
+          <div className="flex w-full flex-col gap-1.5 sm:w-64">
+            <Control
+              select
+              clearable
+              input={accountForm.input.account}
+              label=""
+              disabled={props.busy}
+              triggerClassName="w-full"
+              clearLabel={accountClearLabel}
+              items={accountItems}
+              inputProps={{
+                "aria-label": tr("prompts.run.account"),
+                "data-testid": "prompt-settings-account",
+              }}
+            />
+            {activeHostTool?.quota?.length ? (
+              <div
+                className="flex items-center gap-2 text-xs"
+                data-testid="prompt-settings-quota"
+              >
+                <AgentQuotaBar quota={activeHostTool.quota} />
+              </div>
+            ) : null}
+          </div>
+        </SettingsRow>
+        <SettingsRow label={tr("prompts.run.model")}>
+          <Control
+            select
+            clearable
+            input={modelForm.input.model}
+            label=""
+            disabled={props.busy}
+            triggerClassName="w-full sm:w-64"
+            clearLabel={tr("prompts.run.model.default")}
+            items={modelItems}
+            inputProps={{
+              "aria-label": tr("prompts.run.model"),
+              "data-testid": "prompt-settings-model",
+            }}
+          />
         </SettingsRow>
       </SettingsSection>
       <SettingsSection

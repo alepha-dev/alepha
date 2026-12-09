@@ -1,7 +1,8 @@
 import type { DetailAsideRow } from "@alepha/ui/shell";
-import type {
-  AgentTranscriptTotals,
-  HostJobResource,
+import {
+  agentSpecOf,
+  type AgentTranscriptTotals,
+  type HostJobResource,
 } from "@lore/core/schemas";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -70,8 +71,17 @@ export const useJobFacts = (
           job.input.model ?? job.model ?? options.sessionModel,
         ),
       ),
-      // The agent account it signed in with (#Q4636).
-      ...row(tr("jobs.field.agentAccount"), job.input.agentAccount?.name),
+      // The agent account it signed in with (#Q4636), or `<Agent> (host)`
+      // when it ran on a host sign-in (#Q4879).
+      ...row(
+        tr("jobs.field.agentAccount"),
+        job.input.agentAccount?.name ??
+          (!job.input.agentAccount && job.input.agent
+            ? tr("agents.hostOption", {
+                args: [agentSpecOf(job.input.agent)?.name ?? job.input.agent],
+              })
+            : undefined),
+      ),
     ],
     code: [
       // What it read, and with which GitHub credential (#Q4365).

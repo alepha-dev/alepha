@@ -71,6 +71,40 @@ describe("lore agent run", () => {
           },
         }),
       },
+      hostsApi: {
+        listProjectAgentHosts: async () => ({
+          items: [
+            {
+              id: "h",
+              slug: "mac-mini",
+              status: "available",
+              default: true,
+              agents: ["antigravity", "claude"],
+              tools: [
+                {
+                  name: "antigravity",
+                  kind: "agent",
+                  found: true,
+                  version: "1.5.27",
+                  signedIn: true,
+                  quota: [
+                    { label: "5h", usedPercent: 45 },
+                    { label: "weekly", usedPercent: 12 },
+                  ],
+                },
+                {
+                  name: "claude",
+                  kind: "agent",
+                  found: true,
+                  version: "2.1.332",
+                  signedIn: true,
+                  account: "dev@example.com",
+                },
+              ],
+            },
+          ],
+        }),
+      },
       prompts: {
         follow: async (jobId: string) => {
           followed.push(jobId);
@@ -80,7 +114,10 @@ describe("lore agent run", () => {
     const run = async (argv: string | string[]) => {
       await alepha.inject(CliProvider).run(command.run as never, { argv });
     };
-    return { run, printed, calls, input, fs, followed };
+    const hosts = async (argv: string | string[]) => {
+      await alepha.inject(CliProvider).run(command.hosts as never, { argv });
+    };
+    return { run, hosts, printed, calls, input, fs, followed };
   };
 
   it("sends the argument with its flags, and prints the job's host, agent, model, workspace and page", async ({
@@ -136,5 +173,35 @@ describe("lore agent run", () => {
       run("words --file /work/brief.md --project hello"),
     ).rejects.toThrow("not both");
     expect(calls).toEqual([]);
+  });
+
+  it("passes --agent for host-login runs and prints host sign-in and quota in lore agent hosts (#Q4879)", async ({
+    expect,
+  }) => {
+    const { run, hosts, printed, calls } = create();
+    await run([
+      "Check status",
+      "--project",
+      "hello",
+      "--agent",
+      "antigravity",
+      "--model",
+      "gemini-4-neon-high",
+    ]);
+    expect(calls[0]).toMatchObject({
+      params: { projectId: 7 },
+      body: {
+        text: "Check status",
+        agent: "antigravity",
+        model: "gemini-4-neon-high",
+      },
+    });
+    printed.length = 0;
+    await hosts(["--project", "hello"]);
+    const out = printed.join("\n");
+    expect(out).toContain(
+      "antigravity 1.5.27 signed in quota: 5h 45%, weekly 12%",
+    );
+    expect(out).toContain("claude 2.1.332 signed in as dev@example.com");
   });
 });

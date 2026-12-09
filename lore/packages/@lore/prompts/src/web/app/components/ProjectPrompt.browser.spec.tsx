@@ -68,12 +68,32 @@ class FakeLinks extends LinkProvider {
       }),
       listPromptHosts: () => ({ hosts: world.hosts }),
       listPromptArgOptions: () => ({ items: [] }),
-      // The project's defaults (#Q4637).
+      // The project's defaults (#Q4637, #Q4879).
       listProjectAgentHosts: () => ({
-        items: [{ slug: "laptop", default: true, agents: [], tools: [] }],
+        items: [
+          {
+            slug: "laptop",
+            default: true,
+            agents: ["antigravity", "claude"],
+            tools: [
+              {
+                name: "antigravity",
+                kind: "agent",
+                found: true,
+                version: "1.5.27",
+                signedIn: true,
+                quota: [{ label: "5h", usedPercent: 30 }],
+                models: [
+                  { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+                ],
+              },
+            ],
+          },
+          { slug: "desktop", default: false, agents: ["claude"], tools: [] },
+        ],
       }),
       listAgentAccounts: () => ({
-        items: [{ name: "team", isDefault: true }],
+        items: [{ name: "team", agent: "claude", isDefault: true }],
       }),
       getProjectEventCatalog: () => ({
         items: [
@@ -533,5 +553,96 @@ describe("ProjectPrompt", () => {
       await within(page).findByText("No prompt named missing in this project"),
     ).toBeTruthy();
     expect(screen.queryByTestId("prompt-page-text")).toBeNull();
+  });
+
+  it("saves host, host-login account (with quota bar) and live model on change on the Settings tab (#Q4879)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ builtin: true, on: "manual" })];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const settings = await screen.findByTestId("prompt-page-settings");
+
+    // Pick Antigravity (host) from the editable Account select.
+    const accountSelect = within(settings).getByTestId(
+      "prompt-settings-account",
+    );
+    fireEvent.click(accountSelect);
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Antigravity (host)" }),
+    );
+    await waitFor(() =>
+      expect(world.updates).toContainEqual({
+        name: "nightly",
+        body: { agent: "antigravity" },
+      }),
+    );
+
+    // Pick desktop from Host select.
+    const hostSelect = within(settings).getByTestId("prompt-settings-host");
+    fireEvent.click(hostSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "desktop" }));
+    await waitFor(() =>
+      expect(world.updates).toContainEqual({
+        name: "nightly",
+        body: { host: "desktop" },
+      }),
+    );
+
+    // When prompt already stores agent: "antigravity", quota bar and live host model appear.
+    cleanup();
+    await alepha?.stop();
+    world.updates = [];
+    world.items = [
+      prompt({ builtin: true, on: "manual", agent: "antigravity" }),
+    ];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const agySettings = await screen.findByTestId("prompt-page-settings");
+    expect(
+      (await within(agySettings).findByTestId("prompt-settings-quota"))
+        .textContent,
+    ).toContain("30%");
+    const modelSelect = within(agySettings).getByTestId(
+      "prompt-settings-model",
+    );
+    fireEvent.click(modelSelect);
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Gemini 4 Neon (High)" }),
+    );
+    await waitFor(() =>
+      expect(world.updates).toContainEqual({
+        name: "nightly",
+        body: { model: "gemini-4-neon-high" },
+      }),
+    );
+
+    // Switching Account to another agent clears an incompatible saved model.
+    cleanup();
+    await alepha?.stop();
+    world.updates = [];
+    world.items = [
+      prompt({
+        builtin: true,
+        on: "manual",
+        agentAccount: "team",
+        model: "claude-sonnet-4-6",
+      }),
+    ];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const switchSettings = await screen.findByTestId("prompt-page-settings");
+    fireEvent.click(
+      within(switchSettings).getByTestId("prompt-settings-account"),
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Antigravity (host)" }),
+    );
+    await waitFor(() =>
+      expect(world.updates).toContainEqual({
+        name: "nightly",
+        body: { agent: "antigravity", model: null },
+      }),
+    );
   });
 });

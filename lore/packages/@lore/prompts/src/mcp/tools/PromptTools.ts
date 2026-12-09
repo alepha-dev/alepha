@@ -161,6 +161,7 @@ export class PromptTools {
         ...(params.agentAccount === undefined
           ? {}
           : { agentAccount: params.agentAccount || null }),
+        ...(params.agent === undefined ? {} : { agent: params.agent || null }),
         ...(params.model === undefined ? {} : { model: params.model || null }),
         ...(params.enabled === undefined ? {} : { enabled: params.enabled }),
         ...(params.on ? { on: params.on } : {}),
@@ -246,6 +247,7 @@ export class PromptTools {
             : {}),
           ...(params.host ? { host: params.host } : {}),
           ...(params.agentAccount ? { agentAccount: params.agentAccount } : {}),
+          ...(params.agent ? { agent: params.agent } : {}),
           ...(params.model ? { model: params.model } : {}),
           ...(params.fix ? { fix: true } : {}),
           ...(params.trust ? { trust: true } : {}),

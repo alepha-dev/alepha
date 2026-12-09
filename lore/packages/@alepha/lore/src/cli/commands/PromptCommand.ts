@@ -345,6 +345,14 @@ export class PromptCommand {
                 .join(" "),
             ],
             ["Source", `${it.source}${it.ref ? ` @ ${it.ref}` : ""}`],
+            ...(it.host ? [["Host", it.host] as [string, string]] : []),
+            ...(it.agentAccount
+              ? [["Agent account", it.agentAccount] as [string, string]]
+              : []),
+            ...(it.agent
+              ? [["Agent", `${it.agent} (host)`] as [string, string]]
+              : []),
+            ...(it.model ? [["Model", it.model] as [string, string]] : []),
             ["Trigger", it.on],
             ["Pinned", it.pins.join(", ")],
             ["Enabled", it.enabled ? "yes" : "no"],
@@ -412,7 +420,13 @@ export class PromptCommand {
       "agent-account": z
         .text({
           description:
-            "The agent account its runs use, by name; empty clears it (the project's default)",
+            "The agent account its runs use, by name; empty clears it (the project's default). Mutually exclusive with --agent.",
+        })
+        .optional(),
+      agent: z
+        .text({
+          description:
+            "Explicit host-login agent id (e.g. antigravity, claude); empty clears it. Mutually exclusive with --agent-account.",
         })
         .optional(),
       model: z
@@ -453,6 +467,9 @@ export class PromptCommand {
             ...(flags["agent-account"] === undefined
               ? {}
               : { agentAccount: flags["agent-account"] || null }),
+            ...(flags.agent === undefined
+              ? {}
+              : { agent: flags.agent || null }),
             ...(flags.model === undefined
               ? {}
               : { model: flags.model || null }),
@@ -571,7 +588,13 @@ export class PromptCommand {
       "agent-account": z
         .text({
           description:
-            "The agent account, by name; absent, the prompt's or the project's default",
+            "The agent account, by name; absent, the prompt's or the project's default. Mutually exclusive with --agent.",
+        })
+        .optional(),
+      agent: z
+        .text({
+          description:
+            "Explicit host-login agent id (e.g. antigravity, claude). Mutually exclusive with --agent-account.",
         })
         .optional(),
       model: z
@@ -619,6 +642,7 @@ export class PromptCommand {
             ...(flags["agent-account"]
               ? { agentAccount: flags["agent-account"] }
               : {}),
+            ...(flags.agent ? { agent: flags.agent } : {}),
             ...(flags.model ? { model: flags.model } : {}),
             ...(flags.fix ? { fix: true } : {}),
             ...(flags.trust ? { trust: true } : {}),

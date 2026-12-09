@@ -110,6 +110,10 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
         enabled?: boolean;
         pins?: string[];
         source?: PromptResource["source"];
+        host?: string | null;
+        agentAccount?: string | null;
+        agent?: string | null;
+        model?: string | null;
       },
     ],
     void
@@ -243,6 +247,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             onTriggerSaved={refresh}
             onSwitch={(enabled) => void update.run({ enabled })}
             onSource={async (source) => (await update.run({ source })).ok}
+            onWhere={async (where) => (await update.run(where)).ok}
           />
         )}
         {prompt && tab === "text" && (

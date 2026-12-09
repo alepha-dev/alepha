@@ -8,18 +8,25 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { AGENT_MODELS, type PromptResource } from "@lore/core/schemas";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
+import { AgentQuotaBar, currentProjectAtom, type I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import type { PromptHostAgent } from "../../../../api/schemas/promptHostAgentSchema.ts";
+import {
+  accountPickValue,
+  hostPickValue,
+  modelsForHostAgent,
+  parseAccountPick,
+  signedInHostToolsOf,
+} from "./agentRunOptions.ts";
 import PromptArgSelect from "./PromptArgSelect.tsx";
 import { useAgentRunDefaults } from "./useAgentRunDefaults.ts";
 
@@ -50,6 +57,7 @@ export interface PromptRunDialogProps {
     args: Record<string, string>;
     host?: string;
     agentAccount?: string;
+    agent?: string;
     model?: string;
     fix?: boolean;
     trust?: boolean;
@@ -86,14 +94,9 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
     props.projectId,
     props.open && props.mode === "run",
   );
-  // Only once the list is read: unreadable, the server takes the default.
-  const noAccount =
-    props.mode === "run" && defaults.accounts !== undefined
-      ? defaults.accounts.length === 0
-      : false;
   const shape: Record<string, z.ZType> = {
     host: z.text({ maxLength: 64 }).optional(),
-    agentAccount: z.text({ maxLength: 64 }).optional(),
+    agentAccount: z.text({ maxLength: 80 }).optional(),
     model: z.text({ maxLength: 120 }).optional(),
     fix: z.boolean().optional(),
     trust: z.boolean().optional(),
@@ -117,11 +120,15 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
           if (typeof value === "string" && value) args[arg.name] = value;
         }
         // `<agent>|<model>`, one of the chosen host's (#Q4504): the account
-        // decides the agent (#Q4636), so only the model is sent.
+        // or host agent decides the agent, so only the model id is sent.
         const [, model] =
           props.mode === "run" && typeof values.model === "string"
             ? values.model.split("|")
             : [];
+        const pickedAccount =
+          props.mode === "run" && typeof values.agentAccount === "string"
+            ? parseAccountPick(values.agentAccount)
+            : {};
         props.onSubmit({
           args,
           ...(props.mode === "run" &&
@@ -129,11 +136,10 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
           values.host
             ? { host: values.host }
             : {}),
-          ...(props.mode === "run" &&
-          typeof values.agentAccount === "string" &&
-          values.agentAccount
-            ? { agentAccount: values.agentAccount }
+          ...(pickedAccount.agentAccount
+            ? { agentAccount: pickedAccount.agentAccount }
             : {}),
+          ...(pickedAccount.agent ? { agent: pickedAccount.agent } : {}),
           ...(model ? { model } : {}),
           ...(values.fix ? { fix: true } : {}),
           ...(values.trust ? { trust: true } : {}),
@@ -145,16 +151,70 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   const input = form.input as Record<string, never>;
   const values = useFormValues(form) as Record<string, unknown>;
 
-  // The host and the account open on what the prompt stores, else on the
-  // project's defaults, once they are read; a field already picked stays.
+  const chosenHost =
+    typeof values.host === "string" && values.host
+      ? values.host
+      : props.hosts?.[0];
+  const chosenHostItem = defaults.hosts?.find((it) => it.slug === chosenHost);
+  const signedInHostTools = signedInHostToolsOf(chosenHostItem);
+  const accountItems = [
+    ...(defaults.accounts ?? []).map((account) => ({
+      value: accountPickValue(account.name),
+      label: account.name,
+    })),
+    ...signedInHostTools.map((tool) => ({
+      value: hostPickValue(tool.name),
+      label: tr("agents.hostOption", {
+        args: [agentSpecOf(tool.name)?.name ?? tool.name],
+      }),
+    })),
+  ];
+  const zeroAccounts =
+    defaults.accounts !== undefined && defaults.accounts.length === 0;
+  // Only once the list is read: unreadable, the server takes the default.
+  // A project with zero agent accounts can still run whenever the chosen host
+  // offers any signed-in `<Agent> (host)` (#Q4879).
+  const noAccount =
+    props.mode === "run" &&
+    zeroAccounts &&
+    !defaults.loading &&
+    signedInHostTools.length === 0;
+
+  // The host and the account/agent open on what the prompt stores, else on
+  // the project's defaults (falling back to the host's signed-in agent only
+  // when the project genuinely has zero accounts), once read; a field already
+  // picked stays.
   const startHost =
     [props.prompt.host, defaults.defaultHost].find(
       (host) => host && props.hosts?.includes(host),
     ) ?? props.hosts?.[0];
-  const startAccount =
-    [props.prompt.agentAccount, defaults.defaultAccount].find(
-      (name) => name && defaults.accounts?.some((it) => it.name === name),
-    ) ?? defaults.accounts?.[0]?.name;
+  const startAccount = (() => {
+    if (
+      props.prompt.agentAccount &&
+      defaults.accounts?.some((it) => it.name === props.prompt.agentAccount)
+    ) {
+      return accountPickValue(props.prompt.agentAccount);
+    }
+    if (
+      props.prompt.agent &&
+      signedInHostTools.some((it) => it.name === props.prompt.agent)
+    ) {
+      return hostPickValue(props.prompt.agent);
+    }
+    if (
+      defaults.defaultAccount &&
+      defaults.accounts?.some((it) => it.name === defaults.defaultAccount)
+    ) {
+      return accountPickValue(defaults.defaultAccount);
+    }
+    if (defaults.accounts?.[0]) {
+      return accountPickValue(defaults.accounts[0].name);
+    }
+    if (zeroAccounts && signedInHostTools[0]) {
+      return hostPickValue(signedInHostTools[0].name);
+    }
+    return undefined;
+  })();
   // `keepDirty` keeps a field the reader picked meanwhile.
   useEffect(() => {
     if (props.mode !== "run") return;
@@ -167,30 +227,68 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
       { keepDirty: true },
     );
   }, [form, startHost, startAccount]);
-  // The models of the agent the project's default account runs on the
-  // chosen host (#Q4504, #Q4636).
-  const chosenHost =
-    typeof values.host === "string" && values.host
-      ? values.host
-      : props.hosts?.[0];
-  const models = (props.agents ?? [])
-    .filter((it) => it.host === chosenHost)
-    .flatMap((it) =>
-      (AGENT_MODELS[it.agent] ?? []).map((choice) => ({
-        value: `${it.agent}|${choice.model}`,
-        label: choice.alias,
-      })),
-    );
-  // The select follows the host: a model the new host does not offer goes.
+
+  // Switching hosts drops a host-login pick that the new host does not offer,
+  // and restores the zero-account default when switching back to a host that
+  // offers a signed-in agent.
+  const currentAccountValue =
+    typeof values.agentAccount === "string" ? values.agentAccount : "";
+  const accountOptionsKey = accountItems.map((it) => it.value).join(",");
+  const prevHost = useRef(chosenHost);
+  useEffect(() => {
+    const hostChanged = prevHost.current !== chosenHost;
+    prevHost.current = chosenHost;
+    if (props.mode !== "run" || defaults.loading) return;
+    if (
+      (hostChanged && !currentAccountValue && startAccount) ||
+      (currentAccountValue &&
+        !accountItems.some((it) => it.value === currentAccountValue))
+    ) {
+      (
+        form.input as Record<string, { set: (next: string) => void }>
+      ).agentAccount?.set(startAccount ?? "");
+    }
+  }, [
+    chosenHost,
+    currentAccountValue,
+    accountOptionsKey,
+    startAccount,
+    defaults.loading,
+  ]);
+
+  const activePick = parseAccountPick(currentAccountValue || startAccount);
+  const selectedHostTool = activePick.agent
+    ? signedInHostTools.find((it) => it.name === activePick.agent)
+    : undefined;
+  const selectedAgent =
+    activePick.agent ??
+    (activePick.agentAccount
+      ? defaults.accounts?.find((it) => it.name === activePick.agentAccount)
+          ?.agent
+      : undefined) ??
+    (props.agents ?? []).find((it) => it.host === chosenHost)?.agent;
+
+  // Live host `tool.models` for the selected agent (only when the chosen host
+  // runs that agent), falling back to static `AGENT_MODELS` (#Q4504, #Q4879).
+  const chosenHostAgents =
+    chosenHostItem?.agents ??
+    (props.agents ?? [])
+      .filter((it) => it.host === chosenHost)
+      .map((it) => it.agent);
+  const models =
+    selectedAgent && chosenHostAgents.includes(selectedAgent)
+      ? modelsForHostAgent(selectedAgent, chosenHostItem, true)
+      : [];
+  const modelValuesKey = models.map((it) => it.value).join(",");
+  // The select follows the host and selected agent: a model no longer offered goes.
   const picked = typeof values.model === "string" ? values.model : "";
   useEffect(() => {
     if (picked && !models.some((it) => it.value === picked)) {
-      form.setInitialValues(
-        { ...form.currentValues, model: "" },
-        { keepDirty: true },
-      );
+      (
+        form.input as Record<string, { set: (next: string) => void }>
+      ).model?.set("");
     }
-  }, [chosenHost, picked]);
+  }, [chosenHost, selectedAgent, picked, modelValuesKey]);
   // The options of every missing arg, read once the dialog opens.
   const options = useQuery(
     {
@@ -270,18 +368,31 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
               disabled={props.busy}
             />
           )}
-          {props.mode === "run" && (defaults.accounts?.length ?? 0) > 0 && (
-            <Control
-              input={input.agentAccount}
-              label={tr("prompts.run.account")}
-              select
-              items={(defaults.accounts ?? []).map((account) => ({
-                value: account.name,
-                label: account.name,
-              }))}
-              disabled={props.busy}
-              inputProps={{ "data-testid": "prompt-run-account" }}
-            />
+          {props.mode === "run" && accountItems.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <Control
+                input={input.agentAccount}
+                label={tr("prompts.run.account")}
+                select
+                clearable={defaults.accounts === undefined}
+                clearLabel={
+                  defaults.accounts === undefined
+                    ? tr("prompts.settings.projectDefaultUnread")
+                    : undefined
+                }
+                items={accountItems}
+                disabled={props.busy}
+                inputProps={{ "data-testid": "prompt-run-account" }}
+              />
+              {selectedHostTool?.quota?.length ? (
+                <div
+                  className="flex items-center gap-2 text-xs"
+                  data-testid="prompt-run-quota"
+                >
+                  <AgentQuotaBar quota={selectedHostTool.quota} />
+                </div>
+              ) : null}
+            </div>
           )}
           {noAccount && (
             <p

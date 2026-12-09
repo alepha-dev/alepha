@@ -47,7 +47,12 @@ const world = {
    * a rank without `agent_account:read`.
    */
   accounts: ONE_ACCOUNT as ReturnType<typeof account>[] | undefined,
-  agentHosts: [] as { slug: string; default: boolean }[],
+  agentHosts: [] as Array<{
+    slug: string;
+    default: boolean;
+    agents?: string[];
+    tools?: unknown[];
+  }>,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -93,6 +98,7 @@ describe("PromptRunDialog", () => {
     args: Record<string, string>;
     host?: string;
     agentAccount?: string;
+    agent?: string;
     model?: string;
   }[] = [];
 
@@ -361,6 +367,153 @@ describe("PromptRunDialog", () => {
     ).toBeNull();
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).not.toHaveProperty("agentAccount");
+  });
+
+  it("merges signed-in host agents with compact quota and live host models, resets on host switch, and allows zero-account projects (#Q4879)", async ({
+    expect,
+  }) => {
+    world.accounts = [account("team", { isDefault: true })];
+    world.agentHosts = [
+      {
+        slug: "mac-local",
+        default: true,
+        agents: ["antigravity", "claude"],
+        tools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: true,
+            quota: [{ label: "5h", usedPercent: 40 }],
+            models: [
+              { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+              {
+                id: "gemini-pro-orchestrator-neon",
+                label: "Orchestrator (Neon)",
+              },
+            ],
+          },
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2.1.332",
+            signedIn: true,
+            account: "dev@example.com",
+          },
+        ],
+      },
+      {
+        slug: "linux-box",
+        default: false,
+        agents: ["claude"],
+        tools: [
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2.1.7",
+            signedIn: false,
+          },
+        ],
+      },
+    ];
+    await show("run", false, { hosts: ["mac-local", "linux-box"] });
+
+    // Pick Antigravity (host) alongside project accounts.
+    const accountPicker = await screen.findByRole("combobox", {
+      name: /Agent account/,
+    });
+    fireEvent.click(accountPicker);
+    expect(
+      await screen.findByRole("option", { name: "Claude (host)" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Antigravity (host)" }),
+    );
+
+    // Compact quota bar renders for Antigravity (host).
+    expect(await screen.findByTestId("prompt-run-quota")).toBeTruthy();
+    expect(screen.getByTestId("prompt-run-quota").textContent).toContain("40%");
+
+    // Live host models appear in the Model select.
+    const modelPicker = await screen.findByRole("combobox", { name: /Model/ });
+    fireEvent.click(modelPicker);
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Gemini 4 Neon (High)" }),
+    );
+
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({
+      host: "mac-local",
+      agent: "antigravity",
+      model: "gemini-4-neon-high",
+    });
+    expect(submitted[0]).not.toHaveProperty("agentAccount");
+
+    // Switching to linux-box (no antigravity) resets account and clears stale model.
+    const hostPicker = screen.getByRole("combobox", { name: /Agent host/ });
+    fireEvent.click(hostPicker);
+    fireEvent.click(await screen.findByRole("option", { name: "linux-box" }));
+    await waitFor(() =>
+      expect(accountPicker.textContent).not.toContain("Antigravity"),
+    );
+    expect(screen.queryByTestId("prompt-run-quota")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    // Zero-account project can still Run when the host has a signed-in host agent,
+    // and switching away to a host with no host agents and back restores it.
+    world.accounts = [];
+    submitted.length = 0;
+    await show("run", false, { hosts: ["mac-local", "linux-box"] });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /Agent account/ }).textContent,
+      ).toContain("Antigravity (host)"),
+    );
+    expect(screen.queryByTestId("prompt-run-no-account")).toBeNull();
+
+    const zeroHostPicker = screen.getByRole("combobox", { name: /Agent host/ });
+    fireEvent.click(zeroHostPicker);
+    fireEvent.click(await screen.findByRole("option", { name: "linux-box" }));
+    expect(await screen.findByTestId("prompt-run-no-account")).toBeTruthy();
+
+    fireEvent.click(zeroHostPicker);
+    fireEvent.click(await screen.findByRole("option", { name: "mac-local" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /Agent account/ }).textContent,
+      ).toContain("Antigravity (host)"),
+    );
+    const submit = screen.getByTestId("prompt-run-submit");
+    expect(submit.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(submit);
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({
+      host: "mac-local",
+      agent: "antigravity",
+    });
+    expect(submitted[0]).not.toHaveProperty("agentAccount");
+    cleanup();
+    await alepha?.stop();
+
+    // When the reader cannot list project accounts (accounts === undefined),
+    // do not silently pre-select a signed-in host agent on submit.
+    world.accounts = undefined;
+    submitted.length = 0;
+    await show("run", false, { hosts: ["mac-local"] });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /Agent host/ }).textContent,
+      ).toContain("mac-local"),
+    );
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).not.toHaveProperty("agent");
     expect(submitted[0]).not.toHaveProperty("agentAccount");
   });
 });

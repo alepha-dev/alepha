@@ -14,6 +14,7 @@ export const agentRunBodySchema = z.object({
   text: z.string().trim().min(1).max(131_072),
   host: agentRunSchema.shape.host,
   agentAccount: agentRunSchema.shape.agentAccount,
+  agent: agentRunSchema.shape.agent,
   model: agentRunSchema.shape.model,
   /**
    * The code the agent reads, at a branch, a tag, a commit or
