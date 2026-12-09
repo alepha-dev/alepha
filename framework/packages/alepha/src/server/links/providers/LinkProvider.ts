@@ -842,6 +842,9 @@ export class LinkProvider {
       this.isBatchable(config, options)
     ) {
       this.batchCollector ??= this.alepha.inject(BatchCollector);
+      // The route and options a direct call hands `client:request:before`:
+      // the batch runs that hook for the call, so what it adds is sent.
+      const { action, forwarded } = await this.prepareRemote(link, options);
       return this.batchCollector
         .add({
           action: name,
@@ -849,6 +852,8 @@ export class LinkProvider {
           query: config.query,
           body: config.body,
           signal: options.request?.signal ?? undefined,
+          route: action,
+          options: forwarded,
           directCall: () =>
             this.followRemote(link, config, options).then((r) => r.data),
         })
