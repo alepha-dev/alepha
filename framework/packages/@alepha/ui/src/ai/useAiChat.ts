@@ -30,7 +30,8 @@ import { AiFormRegistry } from "./AiFormRegistry.ts";
  *   result, on its own: `navigate` (by page name, through the typed router),
  *   `fillForm` (only a form offered with `useAiContext({ form })`, never
  *   submitted), and any `clientTools` the app passes.
- * - `open(id)` loads a stored conversation; `open()` starts a new one.
+ * - `open(id)` loads a stored conversation; `open()` starts a new one, and
+ *   `start(message)` starts one with a first message.
  * - A new `persona` is a new conversation: the running turn is cancelled and
  *   the conversation starts empty, with no remount, so what holds the chat
  *   (a dragged card, full screen) stays as it was.
@@ -294,7 +295,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
 
   const open = useAction<[id?: string]>(
     {
-      handler: async (_ctx, id) => {
+      handler: async ({ signal }, id) => {
         setError(undefined);
         setStreaming("");
         setPending(undefined);
@@ -304,7 +305,13 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
           setItems([]);
           return;
         }
-        const detail = await api.getConversation({ params: { id } });
+        const detail = await api.getConversation(
+          { params: { id } },
+          { request: { signal } },
+        );
+        // Cancelled while it loaded (another persona, a new conversation):
+        // the conversation it read is no longer the one shown.
+        if (signal.aborted) return;
         setItems(
           detail.messages.map((message: AiMessageResource) => ({
             id: message.id,
@@ -338,15 +345,29 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
     setStreaming("");
   };
 
+  /**
+   * Forget the conversation at once: what runs is cancelled, and the next
+   * turn starts a new one.
+   */
+  const reset = () => {
+    send.cancel();
+    answer.cancel();
+    open.cancel();
+    setActivity(undefined);
+    setError(undefined);
+    setStreaming("");
+    setPending(undefined);
+    idRef.current = undefined;
+    setConversationId(undefined);
+    setItems([]);
+  };
+
   // Another persona answers: a new conversation, the old turn dropped.
   const persona = useRef(options.persona);
   useEffect(() => {
     if (persona.current === options.persona) return;
     persona.current = options.persona;
-    send.cancel();
-    answer.cancel();
-    setActivity(undefined);
-    void open.run();
+    reset();
   }, [options.persona]);
 
   return {
@@ -362,6 +383,10 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
     approve: () => answer.run("approve"),
     deny: () => answer.run("deny"),
     open: (id) => open.run(id),
+    start: (message) => {
+      reset();
+      return send.run(message);
+    },
     stop,
   };
 };
@@ -465,6 +490,11 @@ export interface UseAiChat {
   approve: () => Promise<RunResult<void>>;
   deny: () => Promise<RunResult<void>>;
   open: (id?: string) => Promise<RunResult<void>>;
+  /**
+   * Start a new conversation with `message`, whatever runs: the running turn
+   * is cancelled, and the conversation it was in left as stored.
+   */
+  start: (message: string) => Promise<RunResult<void>>;
   /**
    * End the running turn and keep what already streamed.
    */

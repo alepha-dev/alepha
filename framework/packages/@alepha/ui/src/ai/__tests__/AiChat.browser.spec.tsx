@@ -1179,6 +1179,64 @@ describe("AiChat", () => {
     expect(view.getByTestId("ai-chat-fullscreen")).toBeTruthy();
   });
 
+  it("sends an app's request once, in a new conversation, and says it was sent (#Q4845)", async () => {
+    const sent: string[] = [];
+    const Requested = (props: Partial<AiChatProps>) => {
+      const [request, setRequest] = useState<
+        { id: string; message: string } | undefined
+      >();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => setRequest({ id: "r1", message: "apply it" })}
+          >
+            Ask from the page
+          </button>
+          <AiChat
+            {...props}
+            mode="floating"
+            open
+            onOpenChange={() => {}}
+            request={request}
+            onRequestSent={(it) => sent.push(it.id)}
+          />
+        </>
+      );
+    };
+    const { links, view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "Hello there." },
+          { type: "end", reason: "stop" },
+        ]);
+        l.streams.push([{ type: "end", reason: "stop" }]);
+      },
+      {},
+      Requested,
+    );
+    await say("hi");
+    await view.findByText("Hello there.");
+
+    fireEvent.click(view.getByRole("button", { name: "Ask from the page" }));
+    await waitFor(() => expect(links.bodies("chat")).toHaveLength(2));
+    expect(links.bodies("chat")[1]).toMatchObject({
+      conversationId: undefined,
+      message: "apply it",
+    });
+    expect(sent).toEqual(["r1"]);
+    // The new conversation holds the request alone.
+    await waitFor(() => expect(view.queryByText("Hello there.")).toBeNull());
+    expect(
+      view.getAllByTestId("ai-chat-user").map((it) => it.textContent),
+    ).toEqual(["apply it"]);
+
+    // The same request again sends nothing.
+    fireEvent.click(view.getByRole("button", { name: "Ask from the page" }));
+    expect(links.bodies("chat")).toHaveLength(2);
+  });
+
   it("does not drag on a press in a menu the header opened, portalled out of it (#Q4827)", async () => {
     const { view } = await mount(
       () => {},

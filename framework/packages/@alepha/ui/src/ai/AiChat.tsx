@@ -39,6 +39,18 @@ export type AiChatMode = "auto" | "dock" | "drawer" | "floating";
  */
 export type AiChatActivity = "idle" | "running" | "waiting" | "unread";
 
+/**
+ * A message an app sends for the user (`AiChatProps.request`): a page's own
+ * button that asks the assistant something.
+ */
+export interface AiChatRequest {
+  /**
+   * Sent once per id: a new id sends again.
+   */
+  id: string;
+  message: string;
+}
+
 export interface AiChatProps extends UseAiChatOptions, AiChatViewProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -63,6 +75,16 @@ export interface AiChatProps extends UseAiChatOptions, AiChatViewProps {
    * is closed.
    */
   onActivityChange?: (activity: AiChatActivity) => void;
+  /**
+   * A message to send for the user, once per id, in a new conversation: the
+   * running turn, if any, is stopped first. The app opens the panel itself.
+   */
+  request?: AiChatRequest;
+  /**
+   * Told once a `request` was sent, so the app forgets it: a chat mounted
+   * again with the same request would send it again.
+   */
+  onRequestSent?: (request: AiChatRequest) => void;
 }
 
 const DOCK_QUERY = "(min-width: 1024px)";
@@ -186,6 +208,16 @@ export const AiChat = (props: AiChatProps) => {
   }, [activity]);
   // Gone, the conversation goes with it: nothing is left to show.
   useEffect(() => () => onActivityChange.current?.("idle"), []);
+
+  // A message the app sends for the user, in a new conversation.
+  const sentRequest = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const request = props.request;
+    if (!request || sentRequest.current === request.id) return;
+    sentRequest.current = request.id;
+    props.onRequestSent?.(request);
+    void chat.start(request.message);
+  }, [props.request?.id]);
 
   // The floating card moves by its header (#Q4562); full screen and the
   // dock stay where they are.

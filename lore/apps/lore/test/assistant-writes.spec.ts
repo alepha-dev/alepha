@@ -100,6 +100,9 @@ describe("the assistant's write tools", () => {
       "prompt_run",
       // #Q4547: a folio's update.
       "folio_update",
+      // #Q4845: what applying a review answer writes.
+      "epic_update",
+      "epic_review_create",
     ]);
     const waiting = toolset.writes
       .map((entry) => toolset.nameOf(entry))

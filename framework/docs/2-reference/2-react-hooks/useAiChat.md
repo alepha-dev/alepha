@@ -20,7 +20,8 @@ The state and actions of an assistant conversation, without any UI: what
   result, on its own: `navigate` (by page name, through the typed router),
   `fillForm` (only a form offered with `useAiContext({ form })`, never
   submitted), and any `clientTools` the app passes.
-- `open(id)` loads a stored conversation; `open()` starts a new one.
+- `open(id)` loads a stored conversation; `open()` starts a new one, and
+  `start(message)` starts one with a first message.
 - A new `persona` is a new conversation: the running turn is cancelled and
   the conversation starts empty, with no remount, so what holds the chat
   (a dragged card, full screen) stays as it was.

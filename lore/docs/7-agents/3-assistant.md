@@ -67,7 +67,9 @@ among many tools:
   Lore's search. "What is still open in the API area?", "What does this epic
   still lack?", "Summarise folio #F12."
 - **Write** the things you do most: file a quest, comment on one, update,
-  accept, shelve, complete or delete it, create an epic, publish a release,
+  accept, shelve, complete or delete it, create an epic, update an epic's
+  description and file a review of the changes made to its plan (what
+  applying an answer on an epic's Review tab does), publish a release,
   accept or reject a feedback, write, update or delete a folio ("refresh
   the summary of this folio"), add or change a card on a project dashboard,
   and run one of the project's [prompts](/lore/docs/agents-prompts) on its

@@ -1,13 +1,14 @@
 import { AiChat, type AiChatSuggestion } from "@alepha/ui/ai";
 import { ChatAgentAvatar, useChatToolSummary } from "@lore/chat/web";
 import {
+  assistantAskAtom,
   AssistantSuggestionRegistry,
   currentProjectAtom,
   type I18n,
   LoreLogoAnimated,
   sidePanelAtom,
 } from "@lore/core/web";
-import { useInject, useStore } from "alepha/react";
+import { useAlepha, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouterState } from "alepha/react/router";
 import { useEffect } from "react";
@@ -48,7 +49,9 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  * agents, which a turn then runs as (its playbook, model and memory, the
  * server's `LoreAiController.overrides`), with its name and picture in the
  * header and no suggested prompts. The pick is remembered per project in
- * this browser, and a new pick is a new conversation in the same card. An
+ * this browser, and a new pick is a new conversation in the same card.
+ * A page may ask Lore something through `assistantAskAtom` (#Q4845): the
+ * panel opens, Lore answers, in a new conversation. An
  * agent's picture shows in the header only, never above the conversation.
  */
 const AssistantPanel = () => {
@@ -66,6 +69,27 @@ const AssistantPanel = () => {
   const routerState = useRouterState();
   const [side] = useStore(sidePanelAtom);
   const { agents, selected: agent, select } = useAssistantAgents();
+
+  // A page asks through core's atom (#Q4845): it reads here whether the
+  // assistant answers this reader, and leaves a request Lore answers, in a
+  // new conversation in the panel, opened for it.
+  const alepha = useAlepha();
+  const [ask] = useStore(assistantAskAtom);
+  const available = enabled && project?.id !== undefined;
+  useEffect(() => {
+    const current = alepha.store.get(assistantAskAtom);
+    if (current.available !== available) {
+      alepha.store.set(assistantAskAtom, { ...current, available });
+    }
+  }, [available]);
+  const request = ask.request;
+  useEffect(() => {
+    if (!request || !available) return;
+    // Lore answers, pinned even while the agents still load: a remembered
+    // agent showing up later would change the persona and cut the turn.
+    select(undefined);
+    setOpen(true);
+  }, [request?.id, available]);
 
   // One panel on the right at a time (#Q4515): a job watched from the
   // header's jobs list takes it, and the assistant gives it up.
@@ -111,7 +135,26 @@ const AssistantPanel = () => {
           `[data-testid="${AssistantHeaderButton.TEST_ID}"]`,
         )
       }
-      onActivityChange={setActivity}
+      onActivityChange={(activity) => {
+        setActivity(activity);
+        // A page offers no request while a turn runs or waits (#Q4845).
+        const busy = activity === "running" || activity === "waiting";
+        const current = alepha.store.get(assistantAskAtom);
+        if ((current.busy ?? false) !== busy) {
+          alepha.store.set(assistantAskAtom, { ...current, busy });
+        }
+      }}
+      // Sent once Lore answers: a request never goes to an agent.
+      request={agent ? undefined : request}
+      onRequestSent={(sent) => {
+        const current = alepha.store.get(assistantAskAtom);
+        if (current.request?.id === sent.id) {
+          alepha.store.set(assistantAskAtom, {
+            available: current.available,
+            ...(current.busy !== undefined ? { busy: current.busy } : {}),
+          });
+        }
+      }}
       title={agent?.name ?? tr("assistant.title")}
       headerActions={
         agents.length > 0 ? (
