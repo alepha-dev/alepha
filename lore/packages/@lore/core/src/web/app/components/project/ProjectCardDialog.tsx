@@ -1,16 +1,7 @@
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@alepha/ui";
+import { Badge, Dialog, DialogContent, DialogTitle } from "@alepha/ui";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Link, useRouter } from "alepha/react/router";
-import { Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
@@ -18,7 +9,6 @@ import { repositoryWebUrl } from "../../../../api/schemas/repositoryForge.ts";
 import { capabilityRegistry } from "../../services/capabilityRegistry.ts";
 import type { I18n } from "../../services/I18n.ts";
 import { hasCapability } from "../../services/projectCapabilities.ts";
-import { canInProject } from "../../services/projectRank.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 
 export interface ProjectCardDialogProps {
@@ -32,9 +22,9 @@ export interface ProjectCardDialogProps {
 
 /**
  * The project's card (#Q4834), opened from the title at the top of the
- * sidebar: its icon large, its title and slug, and the facts it carries
- * (repository, members, creation date, capabilities on), an absent one left
- * out. Read-only; a member who may edit the project gets a link to Settings.
+ * sidebar: its icon large, its title, and the facts it carries (repository,
+ * members, creation date, capabilities on), an absent one left out.
+ * Read-only, with no link out: Settings is in the sidebar (#Q4847).
  *
  * The title here only exists while the dialog is open, so the sidebar's
  * `project-title` stays the one copy of it on the page otherwise.
@@ -42,9 +32,7 @@ export interface ProjectCardDialogProps {
 export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
   const { tr } = useI18n<I18n, "en">();
   const dt = useInject(DateTimeProvider);
-  const router = useRouter();
   const { project } = props;
-  const canEdit = canInProject(project, "project:update");
   // Its web page, as the header's Git button links it: an http(s) URL with
   // any credential stripped, or GitHub's ssh form; anything else, no row.
   const repository = repositoryWebUrl(project.repositoryUrl);
@@ -66,16 +54,11 @@ export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
             seed={project.slug}
             className="ring-background size-24 rounded-3xl shadow-lg ring-4"
           />
-          <div className="flex flex-col gap-0.5">
-            <DialogTitle className="text-xl font-semibold">
-              {project.title}
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground font-mono text-xs">
-              /{project.slug}
-            </DialogDescription>
-          </div>
+          <DialogTitle className="text-xl font-semibold">
+            {project.title}
+          </DialogTitle>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 px-6 pb-2 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 px-6 pb-6 text-sm">
           {repository ? (
             <Fact label={tr("project.card.repository")}>
               <a
@@ -116,29 +99,6 @@ export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
             </Fact>
           ) : null}
         </dl>
-        {canEdit ? (
-          <div className="flex justify-end border-t px-6 py-3">
-            <Button
-              variant="minimal"
-              size="sm"
-              nativeButton={false}
-              render={
-                <Link
-                  href={router.path("projectSettingsBanner", {
-                    params: { projectSlug: project.slug },
-                  })}
-                />
-              }
-              onClick={() => props.onOpenChange(false)}
-              data-testid="project-card-settings"
-            >
-              <Settings2 className="size-4" />
-              {tr("project.menu.settings")}
-            </Button>
-          </div>
-        ) : (
-          <div className="pb-4" />
-        )}
       </DialogContent>
     </Dialog>
   );
