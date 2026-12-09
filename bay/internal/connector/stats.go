@@ -108,6 +108,9 @@ func (c *Client) pushInventory(ctx context.Context) {
 	inv.Host.BayVersion = c.Version
 	inv.Host.UpgradeMode = c.UpgradeMode
 	inv.Host.Mode = c.Mode
+	if c.FrontDoor != nil {
+		inv.Host.FrontDoor = c.FrontDoor(ctx)
+	}
 	if err := c.Send(inv); err != nil {
 		c.Log.Debug("inventory not sent", "err", err)
 	}

@@ -250,6 +250,7 @@ func (s *server) connectorLoop(ctx context.Context) {
 		Version: version,
 		// What the handoff worked out at boot (handoff.go).
 		UpgradeMode: s.upgradeMode,
+		FrontDoor:   s.frontDoorState,
 	}
 	// A Bay serving TLS reports its certificates' expiry (#Q4441).
 	if s.tls != nil {

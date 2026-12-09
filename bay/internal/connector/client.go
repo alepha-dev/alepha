@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -283,6 +284,14 @@ type serverFrame struct {
 	StatsIntervalSeconds int      `json:"statsIntervalSeconds,omitempty"`
 	Features             []string `json:"features,omitempty"`
 	WatchUnits           []string `json:"watchUnits,omitempty"`
+	// FrontDoor is the host's front door (frontdoor.go); absent reads as
+	// `none`.
+	FrontDoor *FrontDoor `json:"frontDoor,omitempty"`
+
+	// frontdoor-token: the tunnel token, with the tunnel it belongs to. Read
+	// once, written to the token file, and never kept on the frame or logged.
+	TunnelID string `json:"tunnelId,omitempty"`
+	Token    string `json:"token,omitempty"`
 
 	// command
 	ID          string          `json:"id,omitempty"`
@@ -411,6 +420,9 @@ type Client struct {
 	// Certificates reads the TLS certificates of the domains the inventory's
 	// apps serve (#Q4441); nil for a Bay that serves no TLS.
 	Certificates CertificateReader
+	// FrontDoor reports the front door on the inventory's host block
+	// (frontdoor.go); nil reports nothing.
+	FrontDoor FrontDoorReader
 	// UnitPollInterval is how often the watched units are read;
 	// DefaultUnitPollInterval when zero.
 	UnitPollInterval time.Duration
@@ -725,6 +737,7 @@ func (c *Client) dispatch(ctx context.Context, frame serverFrame) {
 			StatsIntervalSeconds: frame.StatsIntervalSeconds,
 			Features:             frame.Features,
 			WatchUnits:           frame.WatchUnits,
+			FrontDoor:            frame.FrontDoor,
 			ReceivedAt:           c.Now(),
 		}
 		c.SetWatchedUnits(frame.WatchUnits)
@@ -762,6 +775,8 @@ func (c *Client) dispatch(ctx context.Context, frame serverFrame) {
 			return
 		}
 		go c.Handler.Command(ctx, cmd, c.sendAck)
+	case FrontDoorTokenFrame:
+		go c.frontDoorToken(ctx, frame.ID, frame.TunnelID, frame.Token)
 	case "query":
 		// "Tell me what you are running, now." Deliberately NOT a command:
 		// it carries no id, gets no ack, never touches Outcomes, and above
@@ -777,6 +792,47 @@ func (c *Client) dispatch(ctx context.Context, frame serverFrame) {
 	default:
 		c.Log.Debug("ignoring an unknown frame from lore", "type", frame.Type)
 	}
+}
+
+/*
+frontDoorToken hands a tunnel token to the handler and answers Lore.
+
+On its own goroutine like a command: writing the token file and restarting
+replicas must never block the read loop. The reason of a failure is the
+handler's error, which never quotes the token (the handler's contract); the
+token itself goes nowhere but the handler.
+*/
+func (c *Client) frontDoorToken(ctx context.Context, id, tunnelID, token string) {
+	ack := FrontDoorAck{Type: FrontDoorAckFrame, ID: id, TunnelID: tunnelID, Status: "done"}
+	handler, ok := c.Handler.(FrontDoorTokenHandler)
+	var err error
+	switch {
+	case !ok:
+		err = ErrNoFrontDoor
+	case tunnelID == "" || token == "":
+		err = errors.New("the token frame names no tunnel or carries no token")
+	default:
+		err = handler.FrontDoorToken(ctx, tunnelID, token)
+	}
+	if err != nil {
+		ack.Status = "failed"
+		ack.Reason = cut(redactToken(err.Error(), token), MaxAckReason)
+		c.Log.Warn("front-door token refused", "tunnel", tunnelID, "err", ack.Reason)
+	} else {
+		c.Log.Info("front-door token stored", "tunnel", tunnelID)
+		c.KickInventory()
+	}
+	if err := c.Send(ack); err != nil {
+		c.Log.Debug("front-door ack not sent", "err", err)
+	}
+}
+
+// redactToken removes a token from a message, should a handler ever quote it.
+func redactToken(msg, token string) string {
+	if token == "" {
+		return msg
+	}
+	return strings.ReplaceAll(msg, token, "[token]")
 }
 
 // sendAck is Send narrowed to what an executor may say.

@@ -57,6 +57,24 @@ func TestWireServerFramesDecode(t *testing.T) {
 		!reflect.DeepEqual(config.WatchUnits, []string{"acme-api.service", "caddy.service"}) {
 		t.Fatalf("config decoded wrong: %+v", config)
 	}
+	// The front door rides config and welcome with no secret (#Q4856); an
+	// older Lore's welcome has none, which reads as `none`.
+	if !config.FrontDoor.Cloudflare() || config.FrontDoor.TunnelID != "c1744f8b-faa1-48a4-9e5c-02ac921467fa" ||
+		config.FrontDoor.PublicListeners != PublicListenersOpen || config.Token != "" {
+		t.Fatalf("config front door decoded wrong: %+v", config.FrontDoor)
+	}
+	if welcome.FrontDoor.Cloudflare() {
+		t.Fatal("a welcome without a front door must read as none")
+	}
+
+	// The token comes in its own frame, with the tunnel it belongs to.
+	token, err := decodeFrame(fixture(t, "frontdoor-token.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token.Type != FrontDoorTokenFrame || token.ID == "" || token.TunnelID == "" || token.Token == "" {
+		t.Fatalf("frontdoor-token decoded wrong: %+v", token)
+	}
 
 	restart, err := decodeFrame(fixture(t, "command-restart.json"))
 	if err != nil {
@@ -216,6 +234,8 @@ func TestWireClientFramesEncode(t *testing.T) {
 		{"log.json", NewLogFrame("5a7c9e1b-3d2f-4a6b-8c1e-9f0a2b3c4d5e", "stdout", 0, "{\"type\":\"system\",\"subtype\":\"init\"}\n")},
 		{"stats.json", Stats{Type: "stats", CPUPercent: 34.5, MemoryPercent: 61, DiskPercent: ptr(25.4), Load1: ptr(0.52), At: "2026-09-05T12:00:00Z"}},
 		{"inventory.json", sampleInventoryFrame()},
+		{"frontdoor-ack.json", FrontDoorAck{Type: FrontDoorAckFrame, ID: "2d4f6a8c-1b3e-4d5f-8a7b-9c0d1e2f3a4b",
+			TunnelID: "c1744f8b-faa1-48a4-9e5c-02ac921467fa", Status: "done"}},
 		{"event.json", Event{
 			Type: "event", ID: "evt-01JB6Q3V9W2X5Y7Z8A1B2C3D4E", Kind: "backup.failed",
 			At: "2026-11-01T03:00:12Z", App: "lore", Env: "production",
@@ -269,6 +289,11 @@ func sampleInventoryFrame() Inventory {
 			},
 			BayVersion:  "0.31.0",
 			UpgradeMode: "handoff",
+			FrontDoor: &FrontDoorState{
+				Supported: true, Mode: FrontDoorCloudflare, TunnelID: "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+				Token: true, Replicas: 2, ReplicasReady: 1, Connections: 4,
+				LastError: "replica 2: not ready", PublicListeners: PublicListenersOpen,
+			},
 		},
 		Apps: []InventoryApp{
 			{

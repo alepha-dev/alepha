@@ -1,5 +1,7 @@
 import { type Infer, z } from "alepha";
 
+import { hostWelcomeFrontDoorSchema } from "./hostFrontDoorSchemas.ts";
+
 /**
  * The wire format version this Lore speaks, stamped on every `welcome` so a
  * connector built against a later one can refuse rather than misread.
@@ -49,6 +51,12 @@ export const hostWelcomeFrameSchema = z.object({
    * an older Bay ignores it.
    */
   watchUnits: z.array(z.string().max(200)).max(20).optional(),
+  /**
+   * The host's front door (#E200): its mode, tunnel id and public listeners,
+   * never its token. Bay reads it from its cache at boot to open the
+   * listeners it needs. Absent reads as `none`, and an older Bay ignores it.
+   */
+  frontDoor: hostWelcomeFrontDoorSchema.optional(),
 });
 
 export type HostWelcomeFrame = Infer<typeof hostWelcomeFrameSchema>;

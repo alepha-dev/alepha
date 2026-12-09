@@ -1,5 +1,6 @@
 import { type Infer, z } from "alepha";
 
+import { hostInventoryFrontDoorSchema } from "./hostFrontDoorSchemas.ts";
 import { hostInventoryCertificateSchema } from "./hostInventoryCertificateSchema.ts";
 import { hostInventoryUnitSchema } from "./hostInventoryUnitSchema.ts";
 
@@ -53,6 +54,12 @@ export const hostInventoryMachineSchema = z.object({
    * that serves. Bounded, not an enum, for the reason `upgradeMode` gives.
    */
   mode: z.string().max(20).optional(),
+  /**
+   * Whether this Bay can run a front door and what its `cloudflared`
+   * replicas are doing (#Q4856). Absent from an older Bay and from `bay
+   * agent`, which Lore reads as not supported.
+   */
+  frontDoor: hostInventoryFrontDoorSchema.optional(),
 });
 
 export type HostInventoryMachine = Infer<typeof hostInventoryMachineSchema>;

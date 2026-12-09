@@ -198,6 +198,18 @@ export class HostSocketController {
         }
         return;
       }
+      if (message.type === "frontdoor-ack") {
+        // Bay's answer to a tunnel token (#Q4856): stored, or refused with
+        // a reason that never quotes the token.
+        if (message.status === "failed") {
+          this.log.warn("A host refused its tunnel token", {
+            hostId: host.id,
+            tunnelId: message.tunnelId,
+            reason: message.reason,
+          });
+        }
+        return;
+      }
       if (message.type === "log") {
         // A job's output (#Q3983), kept on its job (#Q3984): scoped to this
         // host's own jobs, whatever command id the frame names.
