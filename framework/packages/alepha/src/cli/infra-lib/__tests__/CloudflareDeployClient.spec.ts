@@ -1937,4 +1937,70 @@ describe("the Cloudflare deploy client", () => {
       expect(await client.putScript(plan() as never)).toBeUndefined();
     });
   });
+
+  describe("a failed call names its request (#Q4743)", () => {
+    /**
+     * The real SDK client over a `fetch` that answers every request with
+     * `answer`, as Cloudflare's edge does to a refused token: a plain-text
+     * `Unauthorized` the SDK would report as a bare `401 Unauthorized`.
+     */
+    const refusing = async (
+      run: (client: CloudflareDeployClient) => Promise<unknown>,
+    ) => {
+      const original = globalThis.fetch;
+      globalThis.fetch = (async (_url: string) =>
+        new Response("Unauthorized", {
+          status: 401,
+        })) as typeof globalThis.fetch;
+      try {
+        return await run(
+          new CloudflareDeployClient({
+            apiToken: "secret-api-token",
+            accountId: "acc",
+          }),
+        ).then(
+          () => undefined,
+          (error: unknown) => error as Error & { status?: number },
+        );
+      } finally {
+        globalThis.fetch = original;
+      }
+    };
+
+    it("says the method, the path and that the API token was sent, never its value", async ({
+      expect,
+    }) => {
+      const error = await refusing((client) =>
+        client.putSchedules({
+          scriptName: "my-app-staging",
+          crons: ["0 * * * *"],
+        } as never),
+      );
+
+      expect(error?.message).toMatch(
+        /^Cloudflare answered 401 Unauthorized to (GET|PUT) \/accounts\/acc\/workers\/scripts\/my-app-staging\/schedules, sent with the API token$/,
+      );
+      expect(error?.message).not.toContain("secret-api-token");
+      // Still the SDK's error, so the 401 is still read as one.
+      expect(error?.status).toBe(401);
+    });
+
+    it("names the upload session's token on an asset batch", async ({
+      expect,
+    }) => {
+      const error = await refusing(async (client) => {
+        const api = (client as unknown as { client: CloudflareDeployApi })
+          .client;
+        return api.workers.assets.upload.create(
+          { account_id: "acc", base64: true, body: {} },
+          { headers: { authorization: "Bearer session-jwt" }, maxRetries: 0 },
+        );
+      });
+
+      expect(error?.message).toBe(
+        "Cloudflare answered 401 Unauthorized to POST /accounts/acc/workers/assets/upload, sent with the asset upload session's token",
+      );
+      expect(error?.message).not.toContain("session-jwt");
+    });
+  });
 });
