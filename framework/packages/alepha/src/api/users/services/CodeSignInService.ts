@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+
 import { $inject, Alepha } from "alepha";
 import {
   VerificationParameters,
@@ -43,6 +45,28 @@ export class CodeSignInService {
    * factor's and the email verification's.
    */
   public readonly purpose = "sign-in";
+
+  /**
+   * The verification purpose of the code sent to one client: the cooldown,
+   * the daily cap and the wrong guesses of `VerificationService` are counted
+   * per address and client, so a stranger asking codes for someone else's
+   * address spends their own budget, never the owner's. A call with no
+   * client (an attempt started before clients existed) keeps the bare
+   * purpose.
+   */
+  public purposeFor(client: string | undefined): string {
+    return SessionService.codeSignInPurpose(client);
+  }
+
+  /**
+   * How many codes one address may be sent in a day, every client counted:
+   * the per-client cap no longer bounds the mail an address receives, this
+   * does. A multiple of the per-client `limitPerDay`: a client is the
+   * browser's attempt cookie, started from the address it first asked from
+   * (`ServerAuthProvider.codeClient`), so one network that drops its cookies
+   * still counts as one client, and reaching this takes several.
+   */
+  public readonly addressCeilingFactor = 5;
 
   /**
    * Sends from one address, every send counted: the mail goes out in the
@@ -153,12 +177,13 @@ export class CodeSignInService {
     const entry = {
       type: "code" as const,
       target: email,
-      purpose: this.purpose,
+      purpose: this.purposeFor(context.client),
     };
     let verification: Awaited<
       ReturnType<VerificationService["createVerification"]>
     >;
     try {
+      await this.assertAddressCeiling(email);
       verification = await this.verificationService.createVerification(entry);
     } catch (error) {
       // On cooldown, or past the daily cap (both a `BadRequestError`): the
@@ -190,15 +215,50 @@ export class CodeSignInService {
         variables: { email, appName },
         inline: true,
       });
+    } else {
+      // A disabled account gets nothing: a code would not sign it in, and
+      // "no account here" would be false. It waits as long as a send would,
+      // so its answer time does not tell it apart.
+      await this.randomDelay();
     }
-    // A disabled account gets nothing: a code would not sign it in, and
-    // "no account here" would be false.
 
     return {
       sentTo: this.mfaService.maskEmail(email),
       codeExpiration: verification.codeExpiration,
       cooldown: verification.verificationCooldown,
     };
+  }
+
+  /**
+   * Refuse a send once this address had {@link addressCeilingFactor} times
+   * the daily cap today, whichever clients asked: the same
+   * `BadRequestError` as the per-client cap, answered like it.
+   */
+  protected async assertAddressCeiling(email: string): Promise<void> {
+    const ceiling =
+      this.verificationParameters.get("code").limitPerDay *
+      this.addressCeilingFactor;
+    const sent = await this.verificationService.countToday({
+      type: "code",
+      target: email,
+      purposePrefix: this.purpose,
+    });
+    if (sent >= ceiling) {
+      this.log.warn("Sign-in codes ceiling reached for an address", {
+        ceiling,
+      });
+      throw new BadRequestError(
+        `Maximum number of sign-in codes per day reached (${ceiling})`,
+      );
+    }
+  }
+
+  /**
+   * Random delay (50-200 ms), as the password login waits: the branch that
+   * sends nothing must not answer faster than the ones that send a mail.
+   */
+  protected randomDelay(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, randomInt(50, 201)));
   }
 
   /**

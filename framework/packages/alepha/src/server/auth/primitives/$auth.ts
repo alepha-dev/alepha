@@ -725,6 +725,15 @@ export interface CodeSignInContext {
    * no captcha is asked.
    */
   resend?: boolean;
+  /**
+   * The client that asked: an opaque id the attempt cookie carries, from the
+   * network address of its first send, kept across the resends and the
+   * sends of one browser for one address. The
+   * cooldown, the daily cap and the wrong-guess budget of a code are
+   * counted per address and client, so a stranger's sends and guesses never
+   * spend the owner's own.
+   */
+  client?: string;
 }
 
 /**
@@ -771,7 +780,7 @@ export interface WithCodeSignInFn {
   verifyCodeSignIn?: (
     email: string,
     code: string,
-    context: { url: URL },
+    context: { url: URL; client?: string },
   ) => Async<UserAccount>;
 }
 
