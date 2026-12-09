@@ -39,12 +39,12 @@ describe("LoreClientService", () => {
 
   describe("where Lore is", () => {
     /**
-     * No default instance (#Q4777): `LoreInstance.spec.ts` covers the rest
-     * of the order.
+     * Lore's public instance when nothing names one (#E197):
+     * `LoreInstance.spec.ts` covers the rest of the order.
      */
-    it("has no default instance", () => {
-      expect(() => create({ LORE_API_KEY: "k" }).scope().hostname).toThrow(
-        /No Lore instance/,
+    it("defaults to Lore's public instance", () => {
+      expect(create({ LORE_API_KEY: "k" }).scope().hostname).toBe(
+        "https://lore.alepha.app",
       );
     });
 

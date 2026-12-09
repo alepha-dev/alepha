@@ -1,7 +1,7 @@
 /**
  * Which Lore instance a caller talks to, when nothing else may be read
  * (#Q4777): the first non-empty candidate, without its trailing slash, else
- * {@link LoreNoInstanceError}. There is no default instance.
+ * {@link DEFAULT_LORE_URL}.
  *
  * Pure on purpose: `LoreApiClient` runs in a Worker and the Playwright
  * reporter and persona sign-in run inside a test runner, so none of them may
@@ -22,8 +22,14 @@ export const resolveLoreUrl = (
       return url;
     }
   }
-  throw new LoreNoInstanceError();
+  return DEFAULT_LORE_URL;
 };
+
+/**
+ * The instance a caller talks to when nothing names one: Lore's public
+ * instance (epic #E197, reversing #E195's "no default instance").
+ */
+export const DEFAULT_LORE_URL = "https://lore.alepha.app";
 
 /**
  * A candidate origin, trimmed and without its trailing slash; `undefined`
@@ -43,17 +49,3 @@ export const normalizeLoreUrl = (
     : `https://${value}`;
   return withScheme.replace(/\/+$/, "");
 };
-
-/**
- * Nothing names a Lore instance. The message names every way to name one.
- */
-// alepha-allow no-error-class: imported by the Playwright reporter, which loads no Alepha; never thrown to a browser.
-export class LoreNoInstanceError extends Error {
-  public static readonly MESSAGE =
-    "No Lore instance: run `lore login <url>`, set LORE_URL, or add url to .alepha/lore.json.";
-
-  constructor() {
-    super(LoreNoInstanceError.MESSAGE);
-    this.name = "LoreNoInstanceError";
-  }
-}

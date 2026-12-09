@@ -10,9 +10,9 @@ import { LoreDeviceLogin } from "../services/LoreDeviceLogin.ts";
  * device flow (RFC 8628), so a laptop can talk to Lore without pasting a
  * token into a shell.
  *
- * There is no default instance (#Q4777): `lore login <url>` names one and
- * makes it current, for every later command that `LORE_URL` and
- * `.alepha/lore.json` leave unnamed. `whoami` says which one a command run
+ * `lore login <url>` names an instance and makes it current (#Q4777), for
+ * every later command that `LORE_URL` and `.alepha/lore.json` leave
+ * unnamed; with none, `https://lore.alepha.app`. `whoami` says which one a command run
  * here would reach, why, and as whom.
  *
  * The flow itself is {@link LoreDeviceLogin}, shared with the platform
@@ -54,19 +54,11 @@ export class LoginCommand {
       .text({
         title: "url",
         description:
-          "The instance, e.g. https://lore.example.com. Without it, the one LORE_URL, .alepha/lore.json or the last login names.",
+          "The instance, e.g. https://lore.example.com. Without it, the one LORE_URL, .alepha/lore.json or the last login names, else https://lore.alepha.app.",
       })
       .optional(),
-    handler: async ({ args, ask }) => {
-      let url = args;
-      // Nothing names an instance and someone is at the keyboard: ask for
-      // one rather than fail (#Q4777).
-      if (!url && !this.client.instance() && process.stdin?.isTTY) {
-        url = await ask.prompt(
-          "Lore instance URL (e.g. https://lore.example.com):",
-        );
-      }
-      await this.device.login({ url });
+    handler: async ({ args }) => {
+      await this.device.login({ url: args });
     },
   });
 
@@ -95,7 +87,7 @@ export class LoginCommand {
     handler: async ({ print }) => {
       const found = this.client.instance();
       const url = this.client.hostname();
-      print(`Instance: ${url} (from ${found?.from})`);
+      print(`Instance: ${url} (from ${found.from})`);
 
       let authorization: string;
       try {

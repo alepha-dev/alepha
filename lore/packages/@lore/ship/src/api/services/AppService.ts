@@ -262,8 +262,8 @@ export class AppService {
 
   /**
    * The variable an app reports with, and the sink it reports to. Both are
-   * required: the reporting package has no default sink (#Q4778), so a copy
-   * with a key and no sink sends nothing.
+   * written (#Q4778): the reporting package's default sink is Lore's public
+   * instance, and a copy reports to the Lore that deployed it.
    */
   public static readonly SIGIL_KEY = "SIGIL_KEY";
   public static readonly SIGIL_SINK = "SIGIL_SINK";
@@ -333,7 +333,7 @@ export class AppService {
       ...(input.createdBy ? { updatedBy: input.createdBy } : {}),
     });
 
-    // Always: the reporting package has no default sink (#Q4778).
+    // Always: the copy reports to this Lore, not the default sink (#Q4778).
     const sink = this.sinkUrl();
     if (sink) {
       await this.secrets.set({

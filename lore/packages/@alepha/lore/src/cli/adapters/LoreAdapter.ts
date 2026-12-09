@@ -192,11 +192,11 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
     const { projectId, instance } = await this.target(ctx);
     const label = `${ctx.project}/${ctx.env}`;
     const destination = await this.deployer.destinationOf(projectId, instance);
-    // The instance, always: with no default one, the log is where a deploy
-    // that went to the wrong Lore shows (#Q4777).
+    // The instance, always: the log is where a deploy that went to the
+    // wrong Lore shows (#Q4777).
     const lore = this.client.instance();
     this.log.info(
-      `Deploying ${label} through Lore at ${lore?.url} (${lore?.from})${destination ? `, to ${destination}` : ""}`,
+      `Deploying ${label} through Lore at ${lore.url} (${lore.from})${destination ? `, to ${destination}` : ""}`,
     );
 
     await run({

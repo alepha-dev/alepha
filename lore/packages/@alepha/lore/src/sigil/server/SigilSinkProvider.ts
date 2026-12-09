@@ -24,7 +24,7 @@ import { sigilFingerprintSource } from "../shared/sigilFingerprint.ts";
 import { sigilKeyProject } from "../shared/sigilKey.ts";
 import type { SigilNetwork } from "../shared/sigilNetwork.ts";
 import { SIGIL_INGEST_PATH } from "../shared/sigilPaths.ts";
-import { sigilEnv } from "../sigilEnv.ts";
+import { SIGIL_DEFAULT_SINK, sigilEnv } from "../sigilEnv.ts";
 
 /**
  * One error, and how many times it happened since the last flush.
@@ -141,19 +141,10 @@ export class SigilSinkProvider {
     handler: () => {
       if (this.alepha.isBrowser()) return;
 
-      // Two variables decide this: the key and the sink. A key with no sink
-      // is the one half-configured state left, and the one worth a warning:
-      // there is no default sink any more (#Q4778), so an app that relied on
-      // it goes quiet, and this line is the only place that says why.
+      // One variable decides this: the key. Everything else has a default, so
+      // there is no half-configured state left to warn about - an app either
+      // was given a credential or was not.
       if (!this.hasSink()) {
-        if (this.env.SIGIL_KEY) {
-          this.log.warn(
-            "SIGIL_KEY is set but SIGIL_SINK is not - sending nothing, and no " +
-              "feedback button. Set SIGIL_SINK to the Lore instance that " +
-              "issued the key.",
-          );
-          return;
-        }
         this.log.info(
           "Sigil not configured - capturing locally, sending nothing.",
         );
@@ -173,11 +164,19 @@ export class SigilSinkProvider {
         return;
       }
 
-      // Named on boot: an operator who cannot see which origin their app
-      // reports to cannot notice that it is the wrong one.
+      // The sink carries a default, and a default nobody can see is how an app
+      // ends up reporting somewhere its operator never chose. Naming the
+      // resolved origin AND where it came from is the whole mitigation: a
+      // self-hoster who forgot the variable reads one line instead of debugging
+      // why their own Lore stayed empty while the public instance answered 401
+      // to a key it has never heard of.
       const project = this.project();
       this.log.info(
-        `Sigil sink: ${this.sinkOrigin()}, project ${project ?? "unnamed"}`,
+        `Sigil sink: ${this.sinkOrigin()} (${
+          this.env.SIGIL_SINK === SIGIL_DEFAULT_SINK
+            ? "default - set SIGIL_SINK to self-host"
+            : "from SIGIL_SINK"
+        }), project ${project ?? "unnamed"}`,
       );
 
       // Worth a warning rather than silence, because everything else keeps
@@ -289,14 +288,14 @@ export class SigilSinkProvider {
   /**
    * Whether anything may leave this machine.
    *
-   * The key and the sink: the project rides in the key, and there is no
-   * default sink (#Q4778). This once required a config as well, which made a variable that
+   * The key alone, now that the sink has a default and the project rides in the
+   * key. This used to require a config as well, which made a variable that
    * carries nothing but switches load-bearing for whether reporting happened at
    * all - an app with a perfectly good credential stayed silent because its
    * JSON was missing.
    */
   public hasSink(): boolean {
-    return !!this.env.SIGIL_KEY && !!this.sinkOrigin();
+    return !!this.env.SIGIL_KEY;
   }
 
   /**
@@ -338,11 +337,7 @@ export class SigilSinkProvider {
    * other than a missing `https://`.
    */
   public sinkOrigin(): string {
-    const raw = String(this.env.SIGIL_SINK ?? "").trim();
-    if (!raw) {
-      // No default sink (#Q4778): empty, and {@link hasSink} is false.
-      return "";
-    }
+    const raw = (this.env.SIGIL_SINK || SIGIL_DEFAULT_SINK).trim();
     const origin = /^https?:\/\//.test(raw) ? raw : `https://${raw}`;
     return origin.replace(/\/+$/, "");
   }

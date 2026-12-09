@@ -3,9 +3,9 @@ import { $inject, Alepha } from "alepha";
 /**
  * How Lore's own messages tell someone to reach it from a shell (#Q4784).
  *
- * The `lore` CLI has no default instance (#Q4777), so a bare "run `lore
- * login`" fails on a fresh shell with exit code 3. Every hint names this
- * instance instead, from `PUBLIC_URL`, as the rest of Lore builds its links.
+ * A bare "run `lore login`" signs a fresh shell in to the CLI's default
+ * instance, which may not be this one. Every hint names this instance
+ * instead, from `PUBLIC_URL`, as the rest of Lore builds its links.
  *
  * The form is `LORE_URL=<url> lore login`: every CLI version reads
  * `LORE_URL`, while `lore login <url>` needs one that takes the argument.
