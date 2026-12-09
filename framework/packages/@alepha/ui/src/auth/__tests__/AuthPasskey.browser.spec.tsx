@@ -121,10 +121,10 @@ describe("AuthLogin and AuthMfaStep - passkeys", () => {
     return { view, client };
   };
 
-  it("offers the passkey link and appends webauthn to the identifier's hint", async () => {
+  it("offers the passkey button and appends webauthn to the identifier's hint", async () => {
     await mount(<AuthLogin realmConfig={realmConfig("optional")} />);
 
-    expect(screen.getByText("Use a passkey")).toBeTruthy();
+    expect(screen.getByText("Sign in with a passkey")).toBeTruthy();
     expect(identifierHint()).toBe("email webauthn");
     // axe: the login form with its passkey button (#Q3338).
     await expectAccessible();
@@ -147,7 +147,7 @@ describe("AuthLogin and AuthMfaStep - passkeys", () => {
     await waitFor(() => expect(client.pending).toHaveLength(1));
     client.cancelNext = true;
 
-    fireEvent.click(screen.getByText("Use a passkey"));
+    fireEvent.click(screen.getByText("Sign in with a passkey"));
 
     await waitFor(() => expect(client.calls.get).toBe(1));
     expect(client.calls.aborted).toBe(1);
@@ -173,14 +173,14 @@ describe("AuthLogin and AuthMfaStep - passkeys", () => {
   it("offers nothing when the realm has passkeys off", async () => {
     await mount(<AuthLogin realmConfig={realmConfig("disabled")} />);
 
-    expect(screen.queryByText("Use a passkey")).toBeNull();
+    expect(screen.queryByText("Sign in with a passkey")).toBeNull();
     expect(identifierHint()).toBe("email");
   });
 
   it("offers nothing when the browser cannot use passkeys", async () => {
     await mount(<AuthLogin realmConfig={realmConfig("optional")} />, false);
 
-    expect(screen.queryByText("Use a passkey")).toBeNull();
+    expect(screen.queryByText("Sign in with a passkey")).toBeNull();
   });
 
   it("offers a passkey beside the code field when the challenge allows it", async () => {

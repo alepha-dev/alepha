@@ -150,7 +150,7 @@ test("signs in with the passkey link, no username typed", async () => {
   // The autofill request is refused while held back; the button runs its own.
   await expect(page.getByRole("alert")).toBeVisible();
   optionsAllowed = true;
-  await page.getByRole("button", { name: "Use a passkey" }).click();
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page).not.toHaveURL(/\/auth\/login/);
 });
 
@@ -230,7 +230,7 @@ test("removes the passkey with the current password, and its sign-in is refused"
 
   await signOut();
   await page.goto("/auth/login");
-  await page.getByRole("button", { name: "Use a passkey" }).click();
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(
     page.getByText("That passkey could not sign you in."),
   ).toBeVisible();

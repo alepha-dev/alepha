@@ -13,6 +13,8 @@ import {
   type CodeSignInResponse,
   codeSignInResponseSchema,
   mfaResendResponseSchema,
+  type SignInStartResponse,
+  signInStartResponseSchema,
   type TokenResponse,
   type Tokens,
   tokenResponseSchema,
@@ -267,6 +269,36 @@ export class ReactAuth {
     );
 
     await this.signedIn(data);
+    return data;
+  }
+
+  /**
+   * The first step of the email-first sign-in page: the identifier typed
+   * (an email, or a username or phone number where the realm's login takes
+   * them), answered with what comes next. When it is the code, the server
+   * sent it by this same call and holds the attempt in an `httpOnly`
+   * cookie, as {@link sendSignInCode} does. The captcha token is checked
+   * only when a code is sent.
+   */
+  public async startSignIn(
+    identifier: string,
+    options: { captchaToken?: string; realm?: string; hostname?: string } = {},
+  ): Promise<SignInStartResponse> {
+    const { data } = await this.httpClient.fetch(
+      this.authUrl(
+        `${alephaServerAuthRoutes.start}${this.realmQuery(options.realm)}`,
+        options.hostname,
+      ),
+      {
+        method: "POST",
+        ...(await this.transport.request({ authenticated: false })),
+        body: JSON.stringify({
+          identifier,
+          captchaToken: options.captchaToken,
+        }),
+        schema: { response: signInStartResponseSchema },
+      },
+    );
     return data;
   }
 

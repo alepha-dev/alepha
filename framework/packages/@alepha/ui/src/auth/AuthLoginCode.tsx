@@ -12,7 +12,7 @@ import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { HttpError } from "alepha/server";
 import { AlertCircle, Mail } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { Button } from "../core/Button.tsx";
@@ -46,6 +46,20 @@ export interface AuthLoginCodeProps {
    * second-factor step.
    */
   onChallenge: (challenge: MfaChallenge) => void;
+  /**
+   * A code already sent (by `/_auth/start`): the step opens on its boxes,
+   * with this masked address and cooldown, and sends nothing itself.
+   */
+  started?: { sentTo: string; cooldown: number };
+  /**
+   * "Use another email" leads here instead of this step's own email field:
+   * the email-first page's identifier step.
+   */
+  onBack?: () => void;
+  /**
+   * Under the code: the other methods the account may use.
+   */
+  children?: ReactNode;
 }
 
 /**
@@ -62,8 +76,10 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   const auth = useAuth();
   const { tr } = useI18n();
 
-  const [sentTo, setSentTo] = useState<string>();
-  const [cooldown, setCooldown] = useState(0);
+  const [sentTo, setSentTo] = useState<string | undefined>(
+    props.started?.sentTo,
+  );
+  const [cooldown, setCooldown] = useState(props.started?.cooldown ?? 0);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [verifying, setVerifying] = useState(false);
@@ -266,6 +282,10 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
           size="sm"
           disabled={verifying}
           onClick={() => {
+            if (props.onBack) {
+              props.onBack();
+              return;
+            }
             setSentTo(undefined);
             setCode("");
             setError(undefined);
@@ -275,6 +295,7 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
           {tr("auth.login.codeOtherEmail", { default: "Use another email" })}
         </Button>
       </div>
+      {props.children}
     </div>
   );
 };

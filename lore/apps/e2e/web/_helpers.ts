@@ -381,29 +381,22 @@ export const submitSignInForm = async (
     .first();
   const secret = page.getByRole("textbox", { name: /password/i }).first();
 
-  // The page opens on the realm's first sign-in method, an email code on an
-  // instance that can send mail (#Q4685): switch to the password form. A
-  // click before hydration does nothing, so it is retried until the field
-  // shows.
-  const usePassword = page.getByRole("button", { name: /use a password/i });
+  // The page is email first (#E199): the address, Continue, then the step
+  // the account has, the password for every account this suite makes. Under
+  // `toPass` because the page is server-rendered and React hydrates after
+  // first paint: a value typed into the pre-hydration DOM is discarded, and
+  // a click before hydration does nothing.
   await expect(async () => {
-    if (await usePassword.isVisible()) {
-      await usePassword.click();
+    if (!(await secret.isVisible())) {
+      await identifier.fill(email);
+      await expect(identifier).toHaveValue(email);
+      await page.getByRole("button", { name: /^continue$/i }).click();
     }
-    await expect(secret).toBeVisible({ timeout: 1_000 });
+    await expect(secret).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
 
-  // Re-filled under `toPass` for the same reason `registerAndVerify` does it:
-  // the page is server-rendered and React hydrates after first paint, so a
-  // value typed into the pre-hydration DOM is discarded when the form model
-  // takes over. The submit then fails with "'password' is required" - which,
-  // from a function that returns a boolean, is indistinguishable from a wrong
-  // password, and made this report "no such account" for an account that
-  // exists.
   await expect(async () => {
-    await identifier.fill(email);
     await secret.fill(password);
-    await expect(identifier).toHaveValue(email);
     await expect(secret).toHaveValue(password);
   }).toPass({ timeout: 15_000 });
 

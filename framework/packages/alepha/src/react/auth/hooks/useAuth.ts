@@ -73,6 +73,15 @@ export const useAuth = <T extends object = any>() => {
         } = {},
       ) => alepha.inject(ReactAuth).loginPasskey(options),
       /**
+       * The first step of the email-first page: what comes next for this
+       * identifier (`password`, `code`, already sent, or `unknown`), and the
+       * methods the person may switch to.
+       */
+      startSignIn: (
+        identifier: string,
+        options: { captchaToken?: string; realm?: string } = {},
+      ) => alepha.inject(ReactAuth).startSignIn(identifier, options),
+      /**
        * Start a sign-in by email code: a code is mailed to `email`, and the
        * answer says how long it lives and when another may be asked for.
        */
