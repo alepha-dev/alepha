@@ -403,7 +403,9 @@ export class PlanPrompts {
    * about a quest only when that quest is one it would take, the rule of
    * {@link looseQuests}: under no epic, still to do (not a draft, nor
    * accepted, held, shelved or completed: `quest_create` with `accept` is
-   * accepted by the time its event is delivered), not tagged `needs-human`,
+   * accepted by the time its event is delivered), assigned to nobody (a
+   * quest assigned to somebody is theirs, and the run leaves it alone,
+   * #E196), not tagged `needs-human`,
    * and not outside text nobody confirmed. Any other event, yes. A draft
    * plans no run (#Q4381): the run lists `todo` and would find nothing.
    * ⚠️ Marking it ready emits no event (#E178 adds none), so a ready quest
@@ -422,6 +424,7 @@ export class PlanPrompts {
       !quest.epicId &&
       !quest.draftAt &&
       !quest.acceptedAt &&
+      !quest.acceptedBy &&
       !quest.completedAt &&
       !quest.shelvedAt &&
       !quest.heldAt &&
@@ -431,7 +434,7 @@ export class PlanPrompts {
   }
 
   /**
-   * A loose quest to do, not on hold, that a job key can read and an agent
+   * A loose quest to do, assigned to nobody, not on hold, that a job key can read and an agent
    * may work alone: what `work-loose-quests` takes. Never a draft (#Q4381):
    * the run lists `todo`, which leaves drafts out, so a draft alone must not
    * start a run that would find nothing.
@@ -443,6 +446,7 @@ export class PlanPrompts {
         epicId: { isNull: true },
         draftAt: { isNull: true },
         acceptedAt: { isNull: true },
+        acceptedBy: { isNull: true },
         completedAt: { isNull: true },
         shelvedAt: { isNull: true },
         heldAt: { isNull: true },
@@ -457,7 +461,8 @@ export class PlanPrompts {
   }
 
   /**
-   * An epic ready or in progress that holds a quest to do.
+   * An epic ready or in progress that holds a quest to do, assigned to
+   * nobody: the run leaves a person's quests to them (#E196).
    */
   public async workableEpics(projectId: number): Promise<boolean> {
     const open = await this.epics.findMany({
@@ -473,6 +478,7 @@ export class PlanPrompts {
         projectId: { eq: projectId },
         epicId: { inArray: open.map((epic) => epic.id) },
         acceptedAt: { isNull: true },
+        acceptedBy: { isNull: true },
         completedAt: { isNull: true },
         shelvedAt: { isNull: true },
       },

@@ -24,6 +24,8 @@ For each pending item:
 
 ## What to accept, and what to reject
 
+Before filing, \`quest_list\` the open quests: a report an open quest already covers joins it with a \`quest_comment_add\` naming the report, rather than a second quest. A \`todo\` quest with an \`assignee\` is assigned, not started: planned work with an owner, not abandoned work, so leave its assignee alone.
+
 Accept it when it names something the project should change: a defect you can locate in the code, or a request that fits what this project is for. \`feedback_accept\`, then \`quest_create\` with \`feedback_shortId\` set to its number, a title, a description of what will change, an area from \`project_context\`, and objectives. One quest per accepted item, linked back to it.
 
 **Tag a quest \`needs-human\` only when a person must decide before anyone builds it**: you cannot tell what it asks, it touches security or money, or its migration would drop or rebuild a table that already holds data. A prompt triggered on a new quest never works one carrying that tag, so every tag is work that waits for a person: when in doubt, leave it off and write the doubt in the description, where the agent that builds it will read it. These are not reasons to tag: a new table or column, a new API surface, or a report about a screen: reproduce it as step 2 says, and when you could not, say so in the description, since the agent that builds it reproduces it first. It is not \`${QUEST_NEEDS_ANSWER_TAG}\`, which says a question to the owner is open.
@@ -48,4 +50,4 @@ For each open error, look at four things before deciding: the message, the stack
 
 ## When nothing is left
 
-Reply with what you did: how many reports you accepted, how many you rejected, how many you left pending with a question, the errors you forwarded and resolved, and the quests you created. Name the reports and errors you were unsure about, so the person who sent you here can look at those rather than at all of them.`;
+Reply with what you did: how many reports you accepted, how many you rejected, how many you left pending with a question, the errors you forwarded and resolved, and the quests you created. A report that joined a quest assigned and not started says so: "assigned to <handle>, waiting since <date>" (its \`assignedAt\`). Name the reports and errors you were unsure about, so the person who sent you here can look at those rather than at all of them.`;

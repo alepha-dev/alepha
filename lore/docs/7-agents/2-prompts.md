@@ -120,6 +120,16 @@ why in a comment, tags the quest **`needs-answer`** and hands it back, so it
 reads **To do** again. Answer in the quest's Discussion: the next run reads
 the thread of every `needs-answer` quest, and works the ones you answered.
 
+A quest assigned to somebody is theirs to start. No built-in prompt takes,
+accepts or works a quest assigned to another member: **Work on loose quests**
+and **Work on epic** leave it to its owner and name it in their reply,
+**Work on quest** stops and says whose it is, and Lore refuses the accept
+anyway. A run acts as the member who started it, so a quest assigned to you
+is one a run you start may take. A quest that was assigned to you before the
+run started it goes back to **To do** still yours when the run stops on a
+question. **Triage** and **Weekly status** report an assigned quest nobody
+started as planned work, with how long it has waited.
+
 A built-in's content cannot be edited. Lore improves it over time, and a
 project that keeps its own copy would stop following. To change the content,
 duplicate the prompt and edit the copy.

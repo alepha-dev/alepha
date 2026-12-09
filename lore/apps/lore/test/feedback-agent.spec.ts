@@ -203,6 +203,12 @@ describe("feedback triaged by an agent job", () => {
     expect(job.input.prompt).toContain("Triage the whole feedback inbox of");
     expect(job.input.prompt).not.toContain("{{project}}");
     expect(job.input.prompt).toContain("## Trust");
+    // An assigned todo quest is planned work with an owner (#Q4822).
+    expect(job.input.prompt).toContain("assigned, not started: planned work");
+    // The job runs as whoever started it, and leaves others' quests.
+    expect(job.input.prompt).toContain(
+      "You act as the member who started this job",
+    );
     // The untrusted item is counted, never read.
     expect(job.input.prompt).toContain(
       "1 other pending feedback item(s) were written outside the team",

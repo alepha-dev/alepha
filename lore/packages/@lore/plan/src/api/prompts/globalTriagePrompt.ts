@@ -77,7 +77,7 @@ ${input.trust}
 ## First pass: read everything, change nothing
 
 - **Feedback.** \`feedback_get\` each item above, and \`feedback_attachment_get\` its screenshots: a short title often means its screenshot carries the detail.${errorSteps}
-- **What is already planned.** \`project_context\` for the areas, and \`quest_list\` for the open quests: a report an open quest already covers is not a new quest.
+- **What is already planned.** \`project_context\` for the areas, and \`quest_list\` for the open quests: a report an open quest already covers is not a new quest. A \`todo\` quest with an \`assignee\` is assigned, not started: planned work with an owner, never abandoned work. Leave its assignee alone.
 - **The code**, where a report or a stack names a screen, a route or a file: read enough to say where the fix lives.
 - **The screen**, where a report describes what a page shows or does and the code does not show it: look at it. You may build and run the app to understand a report: when \`playwright-cli\` is on the host (\`command -v playwright-cli\`), start the app as the repository's agent instructions say, on a port of its own that no other run uses, open the page at the viewport the item's \`context\` names, then stop the app. Open only the app you started. Without it, say in the quest that the report was not reproduced.
 
@@ -98,5 +98,5 @@ ${input.procedure}
 
 ## When you are done
 
-Reply with one line per group: the quest it became (created, or the open one it joined), the items and errors in it. Then the items left pending with a question, the items rejected${input.errors ? ", the errors resolved as noise and the errors left open" : ""}. Last, how many were left out for want of a member's trust: ${input.waiting} feedback item(s)${input.errors ? ", and the error groups `error_list` counted in `awaitingTrust`" : ""}.`;
+Reply with one line per group: the quest it became (created, or the open one it joined), the items and errors in it. Then the items left pending with a question, the items rejected${input.errors ? ", the errors resolved as noise and the errors left open" : ""}. If a quest a group joined is assigned and not started, say so on its line: "assigned to <handle>, waiting since <date>" (its \`assignedAt\`). Last, how many were left out for want of a member's trust: ${input.waiting} feedback item(s)${input.errors ? ", and the error groups `error_list` counted in `awaitingTrust`" : ""}.`;
 };

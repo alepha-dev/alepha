@@ -113,6 +113,33 @@ describe("prompts and drafts", () => {
     });
   });
 
+  describe("a quest assigned to somebody (#E196)", () => {
+    it("plans no run of loose quests, nor of an epic, and its event is not heard", async ({
+      expect,
+    }) => {
+      const event = (shortId: number) =>
+        ({
+          projectId: project.id,
+          subjectKind: "quest",
+          subjectId: String(shortId),
+        }) as ProjectEvent;
+      const planned = await createTestQuest(alepha, project, {
+        title: "Planned",
+        acceptedBy: owner.id,
+      });
+      const epic = await createTestEpic(alepha, project, { status: "ready" });
+      await createTestQuest(alepha, project, {
+        title: "Epic, planned",
+        epicId: epic.id,
+        acceptedBy: owner.id,
+      });
+
+      expect(await plan.looseQuests(project.id)).toBe(false);
+      expect(await plan.looseQuestEvent(event(planned.shortId))).toBe(false);
+      expect(await plan.workableEpics(project.id)).toBe(false);
+    });
+  });
+
   describe("the work prompts", () => {
     it("file a follow-up found in passing as a quest to do, tagged when it waits on a person (#Q4809)", async ({
       expect,

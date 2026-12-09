@@ -27,7 +27,7 @@ The epic: {{epic.url}}
 
 ## Each quest, one at a time
 
-An epic is worked whole: every quest of the epic is worked, whatever its tags.
+An epic is worked whole: every quest of the epic is worked, whatever its tags, except a quest assigned to somebody else. Each row of \`quest_list\` carries its \`assignee\`: a quest with none, or assigned to the account this run acts as, is yours; a quest assigned to anybody else is theirs to start, so leave it to them and name it in your reply with its assignee. Never \`quest_assign\` it to yourself: Lore refuses \`quest_accept\` on it anyway. The epic completes when that person completes it, and the quests that depend on it wait, as the epic's order already says.
 
 1. \`quest_accept\` it. Its objectives and its discussion are the contract.
 2. Do the work. Tick each objective with \`quest_objective_set\` as it is met, not at the end.
@@ -57,6 +57,7 @@ When a quest cannot be done as written, say so in a comment on it and move on to
 The outcome folio is the record; your reply is what the person who started this run reads. End it with:
 
 - **What shipped**, in a few lines: the quests completed, the pull request, and whether it has merged.
+- **Left to their owners**, one line: the quests of the epic you left because they are assigned to somebody else, each with its assignee. Omit the line when there were none.
 - **Every quest you could not do as written**, numbered, one block each: what it asked, what stopped you, and the two or three ways forward with the one you would take. A pointer to the comment you left on that quest is not this. The decision is the owner's, and they are reading here.
 
 If nothing was blocked, say so in one line rather than padding the list.

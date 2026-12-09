@@ -34,8 +34,9 @@ The quests: {{projectUrl}}/quests
 
 Before the first quest, take this run's list. It is read once and never again:
 
-1. Call \`quest_list\` with status "todo" (page through it with \`limit\` and \`offset\` until you have every row) and keep the quests that carry no \`epic\` and no \`${PROMPT_NEEDS_HUMAN_TAG}\` tag: an agent does not build those alone. A quest under an epic is not part of this run: an epic is worked through its own prompt. Only \`todo\` quests are taken: a \`draft\` is never on the list, nor accepted, until it is marked ready.
-2. A quest tagged \`${QUEST_NEEDS_ANSWER_TAG}\` is never skipped on its tag alone: \`quest_get\` it, and if its question was answered in the discussion since, remove the tag and keep it, to work with that answer. If not, leave it out and name it in your reply. Read the quests in \`in_progress\` tagged \`${QUEST_NEEDS_ANSWER_TAG}\` the same way (\`quest_list\` with status "in_progress" and that tag, loose ones only): an earlier run may have left one accepted on its question, and once answered it is a candidate too.
+1. Call \`quest_list\` with status "todo" and \`loose: true\` (page through it with \`limit\` and \`offset\` until you have every row) and keep the quests that carry no \`${PROMPT_NEEDS_HUMAN_TAG}\` tag: an agent does not build those alone. A quest under an epic is not part of this run: an epic is worked through its own prompt. Only \`todo\` quests are taken: a \`draft\` is never on the list, nor accepted, until it is marked ready.
+   A \`todo\` quest may already have an owner: its row's \`assignee\`. Keep only the quests with no \`assignee\`, and those assigned to the account this run acts as (\`quest_list\` with \`assignee: "me"\` lists them). A quest assigned to somebody else is theirs to start: leave it out, never \`quest_assign\` it to yourself, and name it in your reply with its assignee, on one line, so the owner sees what waits on whom. Lore refuses \`quest_accept\` on it anyway.
+2. A quest tagged \`${QUEST_NEEDS_ANSWER_TAG}\` is never skipped on its tag alone: \`quest_get\` it, and if its question was answered in the discussion since, remove the tag and keep it, to work with that answer. If not, leave it out and name it in your reply. Read the quests in \`in_progress\` tagged \`${QUEST_NEEDS_ANSWER_TAG}\` the same way (\`quest_list\` with status "in_progress" and that tag, loose ones only, and by the same assignee rule): an earlier run may have left one accepted on its question, and once answered it is a candidate too.
 3. Order them by priority, then by what the others depend on, and keep the first ${LOOSE_QUESTS_PER_RUN}. The rest wait for the next run.
 4. \`quest_accept\` every quest on the list now, before the first commit: an accepted quest is this run's, and another run leaves it alone.
 
@@ -66,6 +67,7 @@ Never stop with a quest you accepted still in progress: complete it, or leave it
 ## Then report in your reply
 
 - **What shipped**, in a few lines: the quests completed, the pull request, and whether it has merged.
+- **Left to their owners**, one line: the quests you left because they are assigned to somebody else, each with its assignee. Omit the line when there were none.
 - **Every quest you could not do as written**, numbered, one block each: what it asked, what stopped you, and the two or three ways forward with the one you would take. The decision is the owner's, and they are reading here.
 
 If nothing was blocked, say so in one line rather than padding the list.
