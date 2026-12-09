@@ -124,6 +124,7 @@ describe("deploying an artifact from inside the Worker", () => {
   ) => {
     const calls: string[] = [];
     const sent: string[] = [];
+    const rows: string[] = [];
     const containers: Alepha[] = [];
     let uploaded: {
       scriptName?: string;
@@ -154,9 +155,14 @@ describe("deploying an artifact from inside the Worker", () => {
         return { queue_id: "q", queue_name: name };
       },
       resolveD1Id: async () => "db-uuid",
-      d1Query: async () => [{ results: [] }],
+      // The rows an import writes are read back, as D1 would hold them: a
+      // migration is recorded inside its own import (#Q4805).
+      d1Query: async () => [{ results: rows.map((name) => ({ name })) }],
       d1Import: async (_id: string, sql: string) => {
         calls.push(`migrate:${sql.trim().slice(0, 20)}`);
+        for (const match of sql.matchAll(/VALUES \('([^']+)'\)/g)) {
+          rows.push(match[1] as string);
+        }
       },
     };
 

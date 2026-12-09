@@ -132,6 +132,12 @@ class FakeD1Transport {
    */
   public readonly imported: string[] = [];
 
+  /**
+   * The imports D1 holds as `complete`, by content (its md5, in D1): one
+   * sent again is answered done and not run, as D1 does (#Q4805).
+   */
+  public readonly stored = new Set<string>();
+
   protected readonly appliedNames: string[];
 
   constructor(appliedNames: string[] = []) {
@@ -144,6 +150,9 @@ class FakeD1Transport {
 
   async d1Import(_databaseId: string, sql: string) {
     this.imported.push(sql);
+    if (this.stored.has(sql)) return;
+    this.stored.add(sql);
+    this.record(sql);
   }
 
   async d1Query(_databaseId: string, sql: string) {
@@ -153,7 +162,19 @@ class FakeD1Transport {
         { results: this.appliedNames.map((name) => ({ name })) },
       ] as CloudflareD1QueryResult[];
     }
+    this.record(sql);
     return [] as CloudflareD1QueryResult[];
+  }
+
+  /**
+   * The rows a statement writes, the way the database would keep them.
+   */
+  protected record(sql: string) {
+    for (const match of sql.matchAll(
+      /INSERT INTO d1_migrations \(name\) VALUES \('([^']+)'\)/g,
+    )) {
+      this.appliedNames.push(match[1] as string);
+    }
   }
 }
 
@@ -179,7 +200,7 @@ describe("d1MigrationsApply", () => {
 
     const call = () => service.apply(api, "mydb", ".", ROOT);
 
-    return { sql: api.imported, bookkeeping: api.sql, call };
+    return { sql: api.imported, bookkeeping: api.sql, call, api };
   };
 
   it("reads the bookkeeping in ONE query when nothing is pending (#Q3386)", async ({
@@ -250,10 +271,10 @@ describe("d1MigrationsApply", () => {
     expect(rebuild).toContain("DROP TABLE `parent`;");
   });
 
-  it("records each applied migration in wrangler's own table", async ({
+  it("records each applied migration in wrangler's own table, inside its own import", async ({
     expect,
   }) => {
-    const { bookkeeping, call } = capture(["0001_init.sql"]);
+    const { sql, bookkeeping, call } = capture(["0001_init.sql"]);
     await call();
 
     expect(
@@ -261,13 +282,115 @@ describe("d1MigrationsApply", () => {
         it.includes("CREATE TABLE IF NOT EXISTS d1_migrations"),
       ),
     ).toBe(true);
+    // The row travels with the file (#Q4805): applied and recorded are one
+    // fact, and it lands after the file's last statement.
+    expect(sql).toHaveLength(1);
+    expect(sql[0]).toMatch(
+      /DROP TABLE `parent`;\nINSERT INTO d1_migrations \(name\) VALUES \('0001_init\.sql'\);\n$/,
+    );
     expect(
-      bookkeeping.some(
-        (it) =>
-          it.includes("INSERT INTO d1_migrations") &&
-          it.includes("0001_init.sql"),
-      ),
-    ).toBe(true);
+      bookkeeping.some((it) => it.includes("INSERT INTO d1_migrations")),
+    ).toBe(false);
+  });
+
+  /**
+   * D1 answers a file it already holds as `complete` (#Q4805). Two cases took
+   * that for applied while the database did not hold it.
+   */
+  describe("an import D1 already holds", () => {
+    it("runs two files of identical content, each its own import", async ({
+      expect,
+    }) => {
+      class SameFs extends FakeFs {
+        override async readTextFile() {
+          return "CREATE TABLE `t` (`id` integer);\n";
+        }
+      }
+      const alepha = Alepha.create();
+      const service = alepha.inject(D1MigrationsService);
+      const api = new FakeD1Transport(["0000_base.sql"]);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        fs: new SameFs(
+          new Set([
+            `${ROOT}/0000_base.sql`,
+            `${ROOT}/0001_a.sql`,
+            `${ROOT}/0002_b.sql`,
+          ]),
+        ),
+      });
+
+      expect(await service.apply(api, "mydb", ".", ROOT)).toBe(2);
+      expect(api.imported).toHaveLength(2);
+      expect(api.imported[0]).not.toBe(api.imported[1]);
+    });
+
+    it("runs a migration again after a restore to before it, rather than record it unapplied", async ({
+      expect,
+    }) => {
+      const { api, call } = capture(
+        ["0001_init.sql", "0002_rebuild.sql"],
+        ["0001_init.sql"],
+      );
+      // 0002 was imported once, then the database was restored to before
+      // it: D1 still holds its import as complete.
+      const first = new FakeD1Transport(["0001_init.sql"]);
+      const service = Alepha.create().inject(D1MigrationsService);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        fs: new FakeFs(
+          new Set([`${ROOT}/0001_init.sql`, `${ROOT}/0002_rebuild.sql`]),
+        ),
+      });
+      await service.apply(first, "mydb", ".", ROOT);
+      for (const held of first.stored) api.stored.add(held);
+
+      await call();
+
+      // The stored answer applied nothing; the salted one ran the file.
+      expect(api.imported).toHaveLength(2);
+      expect(api.imported[1]).toMatch(/-- alepha-import rerun [0-9a-f-]+\n$/);
+      expect(appliedFiles(api.imported)).toEqual([
+        "dist/migrations/0002_rebuild.sql",
+        "dist/migrations/0002_rebuild.sql",
+      ]);
+    });
+
+    it("refuses to report applied what the database still does not record", async ({
+      expect,
+    }) => {
+      class SilentD1 extends FakeD1Transport {
+        override async d1Import(_databaseId: string, sql: string) {
+          this.imported.push(sql);
+        }
+      }
+      const service = Alepha.create().inject(D1MigrationsService);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        fs: new FakeFs(new Set([`${ROOT}/0001_init.sql`])),
+      });
+
+      await expect(
+        service.apply(new SilentD1(), "mydb", ".", ROOT),
+      ).rejects.toThrow(/does not record 0001_init\.sql/);
+    });
+
+    it("checks the rows of a first deploy's single import the same way", async ({
+      expect,
+    }) => {
+      const { api, call } = capture(["0001_init.sql", "0002_rebuild.sql"]);
+      const fresh = new FakeD1Transport();
+      const service = Alepha.create().inject(D1MigrationsService);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        fs: new FakeFs(
+          new Set([`${ROOT}/0001_init.sql`, `${ROOT}/0002_rebuild.sql`]),
+        ),
+      });
+      await service.apply(fresh, "mydb", ".", ROOT);
+      // Restored to empty: the batch's import is still held complete.
+      for (const held of fresh.stored) api.stored.add(held);
+
+      expect(await call()).toBe(2);
+      expect(api.imported).toHaveLength(2);
+      expect(api.imported[1]).toContain("-- alepha-import rerun");
+    });
   });
 
   it("applies migrations in sorted order regardless of directory order", async ({
@@ -401,19 +524,16 @@ describe("d1MigrationsApply", () => {
         "dist/migrations/20260729013337_baseline/migration.sql",
       ]);
 
-      expect(
-        bookkeeping.some(
-          (it) =>
-            it.includes("INSERT INTO d1_migrations") &&
-            it.includes("VALUES ('20260729013337_baseline')"),
-        ),
-      ).toBe(true);
+      // The row travels in the file's import (#Q4805).
+      expect(sql[0]).toContain(
+        "INSERT INTO d1_migrations (name) VALUES ('20260729013337_baseline')",
+      );
       // The bookkeeping name must be the folder, never the literal
       // filename  -  `baseline` must record the exact same string for the two
       // methods to ever agree on "already applied".
-      expect(bookkeeping.some((it) => it.includes("'migration.sql'"))).toBe(
-        false,
-      );
+      expect(
+        [...sql, ...bookkeeping].some((it) => it.includes("'migration.sql'")),
+      ).toBe(false);
     });
 
     it("applies pre-v1 and v1 migrations together, in chronological order", async ({
