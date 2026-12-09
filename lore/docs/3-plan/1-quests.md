@@ -95,8 +95,10 @@ size, due date, area, epic, release, commits, pull requests and tags.
 ![A quest's page, with its objectives, its discussion and its side rail](/screenshots/lore/quest-light.png)
 
 The button at the top is the next step: **Accept the quest**, then **Complete
-quest**. The rail holds the rest: the **Assigned** row hands the quest to
-another member, and its last rows are **Duplicate**, **Mark as ready** or
+quest**. On a To do quest assigned to you it reads **Start the quest**; on one
+assigned to somebody else it is **Assign to me**, which makes the quest yours,
+still To do, to start. The rail holds the rest: the **Assigned** row hands the
+quest to another member, or to you, without starting it, and its last rows are **Duplicate**, **Mark as ready** or
 **Mark as draft**, **Put on hold**, **Shelve** and **Unassign**. **Edit** opens the same form as creation. When a quest depends
 on another, or others depend on it, the page shows what it is blocked by and
 what it unlocks.
@@ -290,9 +292,16 @@ one door is To do:
   draft has to be marked ready before it is taken, and an epic's to-do quest
   goes back to draft only with its epic.
 
-Above the board, a search and the **My cards**, **Overdue** and **Due this
-week** filters narrow the cards, and the lanes control groups them **By area**
-or **By epic**. **Add a card** in a column creates a quest from its title
+Above the board, a search and the area, tag, due date and **Assigned**
+filters narrow the cards. **Assigned** offers You, Nobody, An agent and each
+member, as the quest list does: on a person, the board shows their To do, In
+progress and Completed. The lanes control groups the cards **By area**, **By
+epic** or **By assignee**, with an **Unassigned** lane last. A To do card with
+an assignee shows their avatar, and dragging it to In progress starts it only
+for its assignee: anybody else is refused, with the reason.
+
+The **Quest Log** beside the project lists the quests assigned to you. Those
+you have not started wait under **Up next**, below the ones in progress. **Add a card** in a column creates a quest from its title
 alone, in the area the board is filtered on or else the project's first area;
 in the Draft column, the quest is a draft.
 

@@ -547,7 +547,9 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
         ]),
       );
       expect(
-        await screen.findByText("1 could not be updated. 2 assigned to ana."),
+        await screen.findByText(
+          "1 could not be updated. 2 assigned to ana, not started.",
+        ),
       ).toBeTruthy();
     });
 
@@ -769,7 +771,7 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       ).toBeTruthy();
     });
 
-    it("offers Assign only while no selected quest is a draft", async () => {
+    it("offers Assign on a selection with a draft in it, which stays a draft (#E196)", async () => {
       const draft = {
         ...questOf(2, "Sketch"),
         draftAt: "2026-09-02T10:00:00.000Z",
@@ -779,9 +781,8 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       const assign = () => screen.queryByRole("button", { name: /^Assign/ });
 
       selectRow(1);
-      await waitFor(() => expect(assign()).not.toBeNull());
       selectRow(2);
-      await waitFor(() => expect(assign()).toBeNull());
+      await waitFor(() => expect(assign()).not.toBeNull());
     });
   });
 

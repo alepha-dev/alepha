@@ -8,7 +8,12 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import type { ProjectResource } from "@lore/core/schemas";
-import { type I18n, ToolbarSpinner, useProjectUsers } from "@lore/core/web";
+import {
+  displayName,
+  type I18n,
+  ToolbarSpinner,
+  useProjectUsers,
+} from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
@@ -18,6 +23,7 @@ import {
   useQuery,
   useStore,
 } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useFieldValue, useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -30,6 +36,7 @@ import {
   Rows3,
   Search,
   Tag,
+  UserRound,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -44,6 +51,10 @@ import { kanbanCardStyleAtom } from "../../atoms/kanbanCardStyleAtom.ts";
 import { kanbanFiltersAtom } from "../../atoms/kanbanFiltersAtom.ts";
 import { kanbanReloadAtom } from "../../atoms/kanbanReloadAtom.ts";
 import { AREA_DOT_CLASS, AreaDotColor } from "../shared/areaColor.ts";
+import {
+  assigneeFilterItems,
+  matchesAssignee,
+} from "../shared/assigneeFilterItems.tsx";
 import { useQuestMutations } from "../shared/useQuestMutations.ts";
 import { KanbanAging } from "./kanbanAging.ts";
 import KanbanCard from "./KanbanCard.tsx";
@@ -103,12 +114,16 @@ const KanbanBoard = (props: KanbanBoardProps) => {
       // The due select, a toggle button until it became a `Control` like the
       // rest of the bar.
       due: z.enum(["overdue", "week"]).optional(),
+      // Whose quests (#Q4823): `me`, `none`, `agent` or a member's id, the
+      // quest list's choices.
+      assignee: z.text().optional(),
     }),
     initialValues: {
       areas: (seeded.areas ?? []) as string[],
       tags: (seeded.tags ?? []) as string[],
       search: seeded.search ?? "",
       due: seeded.due,
+      assignee: seeded.assignee,
     },
     handler: async () => {},
   });
@@ -122,6 +137,8 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   const search = (searchValue as string | undefined) ?? "";
   const [dueValue] = useFieldValue(filterForm.input.due);
   const dueFilter = (dueValue as "overdue" | "week" | undefined) || undefined;
+  const [assigneeValue] = useFieldValue(filterForm.input.assignee);
+  const assigneeFilter = (assigneeValue as string | undefined) || undefined;
 
   /**
    * One writer for the whole bar, so the stored shape can never hold half
@@ -134,6 +151,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
       tags: tagFilter,
       search,
       due: dueFilter,
+      assignee: assigneeFilter,
       ...patch,
     });
   };
@@ -147,12 +165,13 @@ const KanbanBoard = (props: KanbanBoardProps) => {
       JSON.stringify(storedFilters.areas) === JSON.stringify(areaFilter) &&
       JSON.stringify(storedFilters.tags) === JSON.stringify(tagFilter) &&
       (storedFilters.search ?? "") === search &&
-      storedFilters.due === dueFilter
+      storedFilters.due === dueFilter &&
+      storedFilters.assignee === assigneeFilter
     ) {
       return;
     }
     patchFilters({});
-  }, [areaFilter, tagFilter, search, dueFilter, project.id]);
+  }, [areaFilter, tagFilter, search, dueFilter, assigneeFilter, project.id]);
   // Board-local, not persisted: collapsing is a "get this out of my way for
   // a minute" gesture, and a column still folded away three days later
   // reads as a card that vanished.
@@ -171,7 +190,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   // written to its cookie by the effect below.
   const viewForm = useForm({
     schema: z.object({
-      lanes: z.enum(["none", "area", "epic"]),
+      lanes: z.enum(["none", "area", "epic", "assignee"]),
       style: z.enum(["clean", "compact"]),
     }),
     initialValues: { lanes: "none" as LaneMode, style: cardStyle.style },
@@ -209,6 +228,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   const toaster = useToast();
   const dt = useInject(DateTimeProvider);
   const dndId = useId();
+  const me = useAuth().user?.id;
 
   /**
    * Managing columns from the board (#1511).
@@ -309,8 +329,13 @@ const KanbanBoard = (props: KanbanBoardProps) => {
           : due.diff(now, "day") <= 7;
       });
     }
+    if (assigneeFilter) {
+      // On a person, their Todo, In progress and Completed (#Q4823): a
+      // completed quest keeps its assignee.
+      out = out.filter((quest) => matchesAssignee(quest, assigneeFilter, me));
+    }
     return out;
-  }, [quests, areaFilter, tagFilter, search, dueFilter]);
+  }, [quests, areaFilter, tagFilter, search, dueFilter, assigneeFilter, me]);
 
   const subColumns = project.kanbanColumns ?? ["In Progress"];
   /**
@@ -391,9 +416,27 @@ const KanbanBoard = (props: KanbanBoardProps) => {
         : filteredQuests,
     [filteredQuests, laneMode, doneEpicIds],
   );
+  // One fetch for the whole board rather than one per card, always
+  // (#Q4823): the Assigned filter and the assignee lanes list every member,
+  // whoever holds a card.
+  const members = useProjectUsers();
+  const memberNames = useMemo(
+    () =>
+      new Map(
+        members.map((member) => [
+          member.id,
+          String(displayName(member, member.id)),
+        ]),
+      ),
+    [members],
+  );
   const lanes = useMemo(
-    () => swimlanes.build(laneQuests, laneMode, epicTitles),
-    [laneQuests, laneMode, epicTitles],
+    () =>
+      swimlanes.build(laneQuests, laneMode, epicTitles, {
+        names: memberNames,
+        unassigned: tr("kanban.lanes.unassigned"),
+      }),
+    [laneQuests, laneMode, epicTitles, memberNames, tr],
   );
 
   /**
@@ -423,10 +466,6 @@ const KanbanBoard = (props: KanbanBoardProps) => {
     [currentAreas],
   );
 
-  // One fetch for the whole board rather than one per card. Enabled only
-  // when something is actually assigned: an untouched backlog is every
-  // card unassigned, and the avatars would cost a request for nothing.
-  const members = useProjectUsers(quests.some((q) => !!q.acceptedBy));
   const membersById = useMemo(
     () => new Map(members.map((m) => [m.id, m])),
     [members],
@@ -717,6 +756,27 @@ const KanbanBoard = (props: KanbanBoardProps) => {
               }}
             />
           </div>
+          {/* Whose work (#Q4823): the quest list's Assigned filter, in the
+              same words. On a person it shows their Todo, In progress and
+              Completed. */}
+          <div className="w-40">
+            <Control
+              input={filterForm.input.assignee}
+              label=""
+              select
+              size="sm"
+              clearable
+              icon={UserRound}
+              clearLabel={tr("kanban.filter.anyAssignee")}
+              placeholder={tr("kanban.filter.anyAssignee")}
+              triggerClassName="w-full"
+              items={assigneeFilterItems(members, me, tr)}
+              inputProps={{
+                "aria-label": tr("board.filter.assignee"),
+                "data-testid": "kanban-filter-assignee",
+              }}
+            />
+          </div>
           {/* Lanes: a flat board stops being readable past a hundred cards,
               and lanes put the shape of the work back without changing what
               a column means. */}
@@ -732,6 +792,10 @@ const KanbanBoard = (props: KanbanBoardProps) => {
                 { value: "none", label: tr("kanban.lanes.off") },
                 { value: "area", label: tr("kanban.lanes.byArea") },
                 { value: "epic", label: tr("kanban.lanes.byEpic") },
+                {
+                  value: "assignee",
+                  label: tr("kanban.lanes.byAssignee"),
+                },
               ]}
               inputProps={{
                 "aria-label": tr("kanban.lanes.label"),

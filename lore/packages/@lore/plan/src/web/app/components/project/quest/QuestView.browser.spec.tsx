@@ -20,6 +20,7 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
+import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { setupJsdomMocks } from "alepha/testing/react";
@@ -94,6 +95,11 @@ class FakeLinkProvider extends LinkProvider {
           draftAt: "2026-08-26T10:00:00.000Z",
         };
       },
+      assignQuest: async (req: { body: { userId: string } }) => {
+        this.calls.push(`assign:${req.body.userId}`);
+        // Starts nothing (#E196): still todo, now the caller's.
+        return { ...this.status("todo"), acceptedBy: req.body.userId };
+      },
       acceptQuest: async () => {
         this.calls.push("accept");
         return {
@@ -126,6 +132,9 @@ class FakeLinkProvider extends LinkProvider {
       projectId: 1,
       title: "Ship it",
       acceptedAt: "2026-08-26T10:00:00.000Z",
+      // Nobody's unless a spec says so: a generated id would read as a
+      // quest assigned to somebody else (#E196).
+      acceptedBy: undefined,
       completedAt: undefined,
       shelvedAt: undefined,
       heldAt: undefined,
@@ -531,6 +540,72 @@ describe("QuestView", () => {
    * marks it ready first, once confirmed. A draft of an epic offers neither
    * verb and links to the epic, whose status is what decides (#E178).
    */
+  describe("assigned, not started (#Q4823)", () => {
+    const ME = "00000000-0000-4000-8000-0000000000f1";
+    const ADA = "00000000-0000-4000-8000-0000000000a1";
+
+    const mount = async (holder: string) => {
+      alepha = Alepha.create()
+        .with(AlephaLogger)
+        .with(AlephaDateTime)
+        .with(AlephaFake)
+        .with({ provide: LinkProvider, use: FakeLinkProvider })
+        .with(AlephaReact)
+        .with(AlephaReactRouter)
+        .with(AlephaReactI18n);
+      alepha.inject(Routes);
+      alepha.inject(I18n);
+      alepha.inject(WorkShell);
+      alepha.inject(ResourceRailRegistry);
+      alepha.inject(PinnedPromptsSlot);
+      await alepha.start();
+      await alepha.inject(I18nProvider).setLang("en");
+      alepha.store.set(currentProjectAtom, projectFixture());
+      alepha.store.set(currentUserAtom, { id: ME, roles: ["user"] });
+      const fake = alepha.inject(FakeLinkProvider);
+      fake.users = [
+        { id: ADA, username: "ada" },
+        { id: ME, username: "me" },
+      ];
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <QuestView quest={{ ...fake.status("todo"), acceptedBy: holder }} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      return fake;
+    };
+
+    it("reads Start on a todo quest assigned to you, and starts it", async () => {
+      const fake = await mount(ME);
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Start the quest" }),
+      );
+
+      await screen.findByRole("button", { name: "Complete quest" });
+      expect(fake.calls).toEqual(["accept"]);
+    });
+
+    it("offers Assign to me instead of Accept on another's quest, which stays todo and becomes yours", async () => {
+      const fake = await mount(ADA);
+
+      expect(screen.queryByRole("button", { name: "Accept the quest" })).toBe(
+        null,
+      );
+      const takeOver = await screen.findByTestId("quest-assign-to-me");
+      await waitFor(() =>
+        expect(takeOver.getAttribute("title")).toContain("ada"),
+      );
+      fireEvent.click(takeOver);
+
+      await screen.findByRole("button", { name: "Start the quest" });
+      expect(fake.calls).toEqual([`assign:${ME}`]);
+    });
+  });
+
   describe("draft", () => {
     const mount = async (quest: (fake: FakeLinkProvider) => QuestResource) => {
       alepha = Alepha.create()
@@ -587,7 +662,7 @@ describe("QuestView", () => {
       expect(screen.queryByRole("button", { name: "Put on hold" })).toBe(null);
     });
 
-    it("disables the Assigned picker on a draft, which cannot be assigned", async () => {
+    it("leaves the Assigned picker open on a draft, which may be assigned and stays a draft (#E196)", async () => {
       await mount((fake) => {
         fake.users = [
           { id: "00000000-0000-4000-8000-0000000000a1", username: "ada" },
@@ -596,16 +671,8 @@ describe("QuestView", () => {
       });
 
       const picker = await screen.findByTestId("quest-assignee-picker");
-      expect((picker as HTMLButtonElement).disabled).toBe(true);
-
-      // Marked ready, the same member list makes it pickable: the draft was
-      // what held it.
-      fireEvent.click(screen.getByRole("button", { name: "Mark as ready" }));
       await waitFor(() =>
-        expect(
-          (screen.getByTestId("quest-assignee-picker") as HTMLButtonElement)
-            .disabled,
-        ).toBe(false),
+        expect((picker as HTMLButtonElement).disabled).toBe(false),
       );
     });
 

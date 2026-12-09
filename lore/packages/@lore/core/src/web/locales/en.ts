@@ -667,6 +667,7 @@ export default {
 
   "board.table.status": "Status",
   "board.table.assigned": "Assigned",
+  "board.table.started": "Started",
   "board.table.title": "Quest",
   "board.table.tags": "Tags",
   "board.table.release": "Release",
@@ -747,7 +748,7 @@ export default {
   "board.bulk.shelve": "Shelve",
   "board.bulk.unshelve": "Unshelve",
   "board.bulk.assign": "Assign",
-  "board.bulk.assigned": "$1 assigned to $2.",
+  "board.bulk.assigned": "$1 assigned to $2, not started.",
   "board.bulk.epic": "Epic",
   "board.bulk.epic.title": "Create an epic for $1 quests",
   "board.bulk.epic.description":
@@ -1130,6 +1131,7 @@ export default {
   "quest.event.createdFromFeedback": "created the quest from feedback",
   "quest.event.createdFromFeedbackRef": "created the quest from $1",
   "quest.event.assigned": "took the quest",
+  "quest.event.assignedTo": "assigned the quest to $1",
   "quest.event.unassigned": "unassigned the quest",
   "quest.event.stopped": "stopped the quest, still assigned",
   "quest.event.jobEnded": "handed the quest back to To do: its agent job ended",
@@ -1344,6 +1346,9 @@ export default {
   "attachments.tab.code": "Code",
 
   "quest.view.actions.accept": "Accept the quest",
+  "quest.view.actions.start": "Start the quest",
+  "quest.view.actions.assignToMe": "Assign to me",
+  "quest.view.assignedTo": "Assigned to $1, who starts it",
 
   "organizations.invitations.invite": "Invite",
   "organizations.invitations.inviteTitle": "Invite a user",
@@ -2300,6 +2305,8 @@ export default {
   "kanban.lanes.off": "No lanes",
   "kanban.lanes.byArea": "Lanes by area",
   "kanban.lanes.byEpic": "Lanes by epic",
+  "kanban.lanes.byAssignee": "Lanes by assignee",
+  "kanban.lanes.unassigned": "Unassigned",
   "kanban.cards.clean": "Clean",
   "kanban.cards.compact": "Compact",
   "kanban.cards.style": "Card style",
@@ -2307,6 +2314,7 @@ export default {
   "kanban.filter.overdue": "Overdue",
   "kanban.filter.dueWeek": "Due this week",
   "kanban.filter.anyDue": "Any due date",
+  "kanban.filter.anyAssignee": "Anyone",
   "kanban.filter.due": "Due date",
   "kanban.lanes.label": "Lanes",
   "kanban.composer.add": "Add a card",
@@ -2390,6 +2398,7 @@ export default {
 
   // The quest log, restored for testing.
   "quest-log.quests": "My quests",
+  "quest-log.up-next": "Up next",
   "quest-log.search": "Find by name, area...",
   "quest-log.empty": "No quests yet",
   "quest-log.empty-description":

@@ -11,6 +11,7 @@ import { afterEach, describe, it } from "vitest";
 import QuestDiscussionEvent from "./QuestDiscussionEvent.tsx";
 
 const ALICE = "11111111-1111-4111-8111-111111111111";
+const BOB = "22222222-2222-4222-8222-222222222222";
 
 /**
  * Marking a quest draft or ready writes `drafted` / `readied` to its history
@@ -25,7 +26,10 @@ describe("QuestDiscussionEvent", () => {
     alepha = undefined;
   });
 
-  const mount = async (action: "drafted" | "readied", lang = "en") => {
+  const mount = async (
+    action: "drafted" | "readied" | "assigned_to",
+    lang = "en",
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -46,8 +50,12 @@ describe("QuestDiscussionEvent", () => {
               at: "2026-08-01T11:00:00.000Z",
               by: ALICE,
               action,
+              target: action === "assigned_to" ? BOB : undefined,
             }}
-            users={[{ id: ALICE, username: "alice" } as never]}
+            users={[
+              { id: ALICE, username: "alice" } as never,
+              { id: BOB, username: "bob" } as never,
+            ]}
           />
         </ul>
       </AlephaContext.Provider>,
@@ -64,6 +72,14 @@ describe("QuestDiscussionEvent", () => {
     await mount("readied");
 
     expect(await screen.findByText("marked the quest ready")).toBeTruthy();
+  });
+
+  it("names who an assign that started nothing went to (#Q4823)", async ({
+    expect,
+  }) => {
+    await mount("assigned_to");
+
+    expect(await screen.findByText("assigned the quest to bob")).toBeTruthy();
   });
 
   it("says both in French", async ({ expect }) => {

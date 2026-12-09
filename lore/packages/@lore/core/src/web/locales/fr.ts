@@ -957,6 +957,7 @@ export default {
 
   "board.table.status": "Statut",
   "board.table.assigned": "Assigné à",
+  "board.table.started": "Démarrée",
   "board.table.title": "Quête",
   "board.table.tags": "Étiquettes",
   "board.table.release": "Version",
@@ -1038,7 +1039,7 @@ export default {
   "board.bulk.shelve": "Mettre de côté",
   "board.bulk.unshelve": "Reprendre",
   "board.bulk.assign": "Assigner",
-  "board.bulk.assigned": "$1 assignées à $2.",
+  "board.bulk.assigned": "$1 assignées à $2, pas encore commencées.",
   "board.bulk.epic": "Epic",
   "board.bulk.epic.title": "Créer une epic pour $1 quêtes",
   "board.bulk.epic.description":
@@ -1123,6 +1124,7 @@ export default {
   "quest.event.createdFromFeedback": "a créé la quête depuis un retour",
   "quest.event.createdFromFeedbackRef": "a créé la quête depuis $1",
   "quest.event.assigned": "a pris la quête",
+  "quest.event.assignedTo": "a assigné la quête à $1",
   "quest.event.unassigned": "s'est désassigné de la quête",
   "quest.event.stopped": "a arrêté la quête, toujours assignée",
   "quest.event.jobEnded":
@@ -1335,6 +1337,9 @@ export default {
   "attachments.tab.code": "Code",
 
   "quest.view.actions.accept": "Accepter la quête",
+  "quest.view.actions.start": "Démarrer la quête",
+  "quest.view.actions.assignToMe": "M'assigner",
+  "quest.view.assignedTo": "Assignée à $1, qui la démarre",
 
   "organizations.invitations.invite": "Inviter",
   "organizations.invitations.inviteTitle": "Inviter un utilisateur",
@@ -2294,6 +2299,8 @@ export default {
   "kanban.lanes.off": "Sans couloirs",
   "kanban.lanes.byArea": "Couloirs par domaine",
   "kanban.lanes.byEpic": "Couloirs par épopée",
+  "kanban.lanes.byAssignee": "Couloirs par personne",
+  "kanban.lanes.unassigned": "Non assignées",
   "kanban.cards.clean": "Aérée",
   "kanban.cards.compact": "Compacte",
   "kanban.cards.style": "Style des cartes",
@@ -2301,6 +2308,7 @@ export default {
   "kanban.filter.overdue": "En retard",
   "kanban.filter.dueWeek": "Échéance cette semaine",
   "kanban.filter.anyDue": "Toute échéance",
+  "kanban.filter.anyAssignee": "Tout le monde",
   "kanban.filter.due": "Échéance",
   "kanban.lanes.label": "Couloirs",
   "kanban.composer.add": "Ajouter une carte",
@@ -2387,6 +2395,7 @@ export default {
 
   // The quest log, restored for testing.
   "quest-log.quests": "Mes quêtes",
+  "quest-log.up-next": "À venir",
   "quest-log.search": "Chercher par nom, domaine ou difficulté...",
   "quest-log.empty": "Aucune quête en attente",
   "quest-log.empty-description":

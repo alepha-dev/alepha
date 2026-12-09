@@ -14,6 +14,7 @@ import { ChevronDown, UserMinus } from "lucide-react";
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import QuestAssignee from "../../shared/QuestAssignee.tsx";
+import { useQuestMutations } from "../../shared/useQuestMutations.ts";
 
 export interface QuestAssigneePickerProps {
   quest: QuestResource;
@@ -50,6 +51,7 @@ const QuestAssigneePicker = (props: QuestAssigneePickerProps) => {
   const { quest } = props;
   const { tr } = useI18n<I18n, "en">();
   const questApi = useClient<QuestController>();
+  const questMutations = useQuestMutations();
   // Unconditionally, unlike the read-only row this replaces: the picker has
   // to list everyone, not just resolve the current holder.
   const users = useProjectUsers(true, { assignable: true });
@@ -67,15 +69,12 @@ const QuestAssigneePicker = (props: QuestAssigneePickerProps) => {
     {
       handler: async (_ctx, userId) => {
         if (userId === quest.acceptedBy) return;
-        props.onUpdate(
-          await questApi.assignQuest({
-            params: { id: quest.id },
-            body: { userId },
-          }),
-        );
+        // Through the mutations, so the Quest Log follows (#Q4823): yours
+        // now joins it under Up next, handed away leaves it.
+        props.onUpdate(await questMutations.assign(quest.id, userId));
       },
     },
-    [questApi, quest.id, quest.acceptedBy, props.onUpdate],
+    [questMutations, quest.id, quest.acceptedBy, props.onUpdate],
   );
   const pending = assignAction.loading;
 
@@ -109,16 +108,13 @@ const QuestAssigneePicker = (props: QuestAssigneePickerProps) => {
           `px-1`, and `align-top` drops the baseline gap an inline-flex box
           leaves under itself: together they took the row from 34px to the
           rail's 28 (#Q2424). */}
-          {/* Not on a draft (#E178): assigning accepts on someone's behalf,
-              and the server refuses a quest carrying `draftAt` as it
-              refuses Accept. The rail's Mark as ready, or the epic's, comes
-              first. */}
+          {/* A draft too (#E196): assigning starts nothing, so a draft
+              stays a draft, assigned, and its assignee starts it once it is
+              ready. Picking yourself only assigns too: Start is the
+              header's verb. */}
           <DropdownMenuTrigger
             disabled={
-              pending ||
-              candidates.length === 0 ||
-              !questApi.assignQuest.can() ||
-              !!quest.draftAt
+              pending || candidates.length === 0 || !questApi.assignQuest.can()
             }
             data-testid="quest-assignee-picker"
             className="hover:bg-hover -mx-1 -my-0.5 inline-flex items-center gap-1.5 rounded px-1 py-0.5 align-top disabled:opacity-60"

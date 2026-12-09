@@ -24,6 +24,7 @@ import {
   Sunrise,
   CircleCheck,
   UserMinus,
+  UserPlus,
 } from "lucide-react";
 
 import type { QuestDiscussionEntry } from "./questDiscussionEntries.ts";
@@ -81,7 +82,18 @@ const QuestDiscussionEvent = (props: QuestDiscussionEventProps) => {
           <span className="min-w-0 truncate">
             <span className="font-medium">{actor}</span>{" "}
             <span className="text-muted-foreground">
-              {predicate(tr, entry, reference)}
+              {entry.action === "assigned_to"
+                ? tr("quest.event.assignedTo", {
+                    args: [
+                      String(
+                        displayName(
+                          props.users.find((u) => u.id === entry.target),
+                          entry.target ?? "",
+                        ),
+                      ),
+                    ],
+                  })
+                : predicate(tr, entry, reference)}
             </span>
           </span>
           <span className="text-muted-foreground ml-auto shrink-0 text-xs">
@@ -272,6 +284,7 @@ const changeLine = (
 const ICONS: Record<string, LucideIcon> = {
   created: Sunrise,
   assigned: Signature,
+  assigned_to: UserPlus,
   unassigned: UserMinus,
   stopped: PauseCircle,
   job_ended: UserMinus,

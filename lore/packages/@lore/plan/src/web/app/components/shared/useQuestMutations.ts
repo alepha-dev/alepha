@@ -6,6 +6,7 @@ import {
   settleBulk,
 } from "@lore/core/web";
 import { useAlepha, useClient } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 
 import type { QuestController } from "../../../../api/controllers/QuestController.ts";
@@ -27,9 +28,10 @@ import { currentQuestCountAtom } from "../../atoms/currentQuestCountAtom.ts";
  *
  * ## Which atom each transition moves, and why
  *
- * `currentAssignedQuestsAtom` is "not completed, and accepted by me"
- * (`ProjectController.getProjectBySlug`). So accept adds, unassign and
- * complete remove - and **shelve does not touch it**: the server's own
+ * `currentAssignedQuestsAtom` is "not completed, and assigned to me", started
+ * or not (`ProjectController.getProjectBySlug`, #E196). So accept, and an
+ * assign to me, add; unassign, complete, and an assign of my quest to
+ * somebody else remove - and **shelve does not touch it**: the server's own
  * query does not filter `shelvedAt`, so a shelved quest you hold is still
  * yours. Removing it here would make the atom disagree with the list the
  * next navigation fetches.
@@ -62,6 +64,7 @@ import { currentQuestCountAtom } from "../../atoms/currentQuestCountAtom.ts";
 export const useQuestMutations = (): QuestMutations => {
   const alepha = useAlepha();
   const questApi = useClient<QuestController>();
+  const me = useAuth().user?.id;
   const toaster = useToast();
   const { tr } = useI18n<I18n, "en">();
 
@@ -99,6 +102,15 @@ export const useQuestMutations = (): QuestMutations => {
     // request (the sub-column move) and a caller may re-run this path.
     if (current.some((q) => q.id === quest.id)) return;
     alepha.store.set(currentAssignedQuestsAtom, [...current, quest]);
+  };
+
+  /**
+   * After an assign (#Q4823): the quest is in the list when it is now mine,
+   * and out of it when it went to somebody else.
+   */
+  const trackAssign = (quest: QuestResource): void => {
+    if (me && quest.acceptedBy === me) addToAssigned(quest);
+    else dropFromAssigned(quest.id);
   };
 
   const refreshCount = async (): Promise<void> => {
@@ -140,6 +152,15 @@ export const useQuestMutations = (): QuestMutations => {
     accept: async (id) => {
       const quest = await questApi.acceptQuest({ params: { id } });
       addToAssigned(quest);
+      return quest;
+    },
+    assign: async (id, userId) => {
+      // Starts nothing (#E196): a todo quest stays todo, assigned.
+      const quest = await questApi.assignQuest({
+        params: { id },
+        body: { userId },
+      });
+      trackAssign(quest);
       return quest;
     },
     unassign: async (id) => {
@@ -244,7 +265,12 @@ export const useQuestMutations = (): QuestMutations => {
       // One `assignQuest` per id (#Q3714): a refusal (a rank that cannot
       // work quests, an epic not yet workable) is that row's alone.
       return settle(ids, (id) =>
-        questApi.assignQuest({ params: { id }, body: { userId } }),
+        questApi
+          .assignQuest({ params: { id }, body: { userId } })
+          .then((quest) => {
+            trackAssign(quest);
+            return quest;
+          }),
       );
     },
     attachToRelease: async (ids, releaseId) => {
@@ -284,6 +310,11 @@ export interface QuestMutations {
     update: boolean;
   };
   accept: (id: number) => Promise<QuestResource>;
+  /**
+   * Hand a quest to a member, yourself included, without starting it
+   * (#E196).
+   */
+  assign: (id: number, userId: string) => Promise<QuestResource>;
   unassign: (id: number) => Promise<QuestResource>;
   complete: (id: number, body: CompleteQuestBody) => Promise<QuestResource>;
   shelve: (id: number) => Promise<QuestResource>;
