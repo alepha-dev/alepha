@@ -1,4 +1,5 @@
-import { $hook } from "alepha";
+import { $hook, $inject } from "alepha";
+import { CronProvider } from "alepha/scheduler";
 
 /**
  * Counts the SEQUENTIAL database round trips a call makes, which is what an
@@ -30,6 +31,11 @@ import { $hook } from "alepha";
  * `alepha.with(TripCounter)`, `reset()` right before the measured call, then
  * read `trips`. It slows every statement of the container by `delayMs`, so
  * only the specs that measure trips register it.
+ *
+ * It stops every cron of the container as it starts, and again on `reset()`:
+ * a tick landing in the measured call (`hosts.notify-offline`, every minute: its claim on
+ * `job_executions` and its `hosts` read, #Q4767) counts its statements as the
+ * call's.
  */
 export class TripCounter {
   /**
@@ -63,8 +69,21 @@ export class TripCounter {
   }
 
   public reset(): void {
+    this.stopCrons();
     this.starts = [];
     this.seen = new WeakSet();
+  }
+
+  protected readonly crons = $inject(CronProvider);
+
+  protected readonly onStart = $hook({
+    on: "start",
+    priority: "last",
+    handler: () => this.stopCrons(),
+  });
+
+  protected stopCrons(): void {
+    for (const cron of this.crons.getCronJobs()) this.crons.abort(cron);
   }
 
   protected readonly onRead = $hook({

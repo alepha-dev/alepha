@@ -4,6 +4,7 @@ import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -447,6 +448,12 @@ describe("getProjectError round trips", () => {
   }) => {
     const w = await setup({ trips: true });
     const trips = w.alepha.inject(TripCounter);
+    // No cron ticks in the container (#Q4767): `hosts.notify-offline`, every minute,
+    // landing in a measured read added its `job_executions` claim and its
+    // `hosts` read to the read's trips on CI.
+    const crons = w.alepha.inject(CronProvider).getCronJobs();
+    expect(crons.map((cron) => cron.name)).toContain("hosts.notify-offline");
+    expect(crons.filter((cron) => cron.running)).toEqual([]);
     await report(w, w.web, "shared failure", { requestId: "req-9" });
     const row = await group(w, "shared failure");
 
