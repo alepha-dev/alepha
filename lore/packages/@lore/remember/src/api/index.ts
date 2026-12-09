@@ -111,4 +111,8 @@ export {
   type FolioTableTarget,
   FolioTableService,
 } from "./services/FolioTableService.ts";
+export {
+  FolioBundleWriter,
+  type FolioExportInput,
+} from "./services/FolioBundleWriter.ts";
 export { PinnedFolioFolder } from "./services/PinnedFolioFolder.ts";

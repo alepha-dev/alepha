@@ -749,6 +749,15 @@ export {
   FileAccessRegistry,
   type FileAccessRule,
 } from "./services/FileAccessRegistry.ts";
+export {
+  ExportBundle,
+  type ExportFile,
+  type ExportPart,
+} from "./services/ExportBundle.ts";
+export {
+  ExportFrontmatter,
+  type ExportFrontmatterValue,
+} from "./services/ExportFrontmatter.ts";
 export { LoreAuditService } from "./services/LoreAuditService.ts";
 export { LoreAudits } from "./services/LoreAudits.ts";
 export { ProjectCountRegistry } from "./services/ProjectCountRegistry.ts";
