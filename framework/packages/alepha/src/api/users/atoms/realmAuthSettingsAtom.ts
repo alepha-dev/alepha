@@ -242,9 +242,9 @@ export const realmAuthSettingsAtom = $atom({
         "Each sign-in method may be listed once",
       )
       .describe(
-        "The ways a person signs in, in the order the sign-in page offers " +
-          "them: the first is the form it opens on, the others are links " +
-          "under it. 'code' sends a one-time code by email, and a person's " +
+        "The ways a person signs in, in any order: the sign-in page asks " +
+          "for the address first and shows the method that account has. " +
+          "'code' sends a one-time code by email, and a person's " +
           "first code creates their account (needs `features.notifications` " +
           "and an email). 'password' is the password form. 'passkey' lets a " +
           "user add a passkey from their account page, sign in with it and " +

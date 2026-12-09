@@ -361,7 +361,10 @@ validates it or logs it. Returning `{ emailVerified: true }` says the
 pre-authorization was itself delivered to that mailbox, so no verification
 code is sent or asked for and the account still lands verified. Say that only
 when it is true. On the OAuth path the hint is ignored, because there the
-provider is the authority.
+provider is the authority. The email code carries no token either: it asks
+with `method: "code"` and the verified address, so recognise the invited
+address there. `AuthRegister` given a `preAuthToken` keeps the password form
+on a realm that lists both `"code"` and `"password"`.
 
 Leave `isPreAuthorized` unset and a closed realm behaves exactly as it did
 before this existed.
@@ -433,10 +436,15 @@ boot** rather than letting every registration fail later.
 
 **Client side.** `GET /api/realms/config` returns `captchaSiteKey` when the
 realm requires a captcha. Send the solved token as `captchaToken` in the
-request body. `@alepha/ui/auth` ships `TurnstileWidget` (`siteKey`, `onToken`,
-and a `ref` whose `reset()` asks for a fresh challenge, since tokens are
-single-use), and its registration and password reset screens render it on
-their own whenever the realm config carries a site key.
+request body. `@alepha/ui/auth` ships `TurnstileWidget` (`siteKey`, an optional
+`onToken`, and a `ref` whose `token()` resolves the current token or the next
+one, and whose `reset()` asks for a fresh challenge, since tokens are
+single-use). Its sign-in, registration and password reset screens render it on
+their own whenever the realm config carries a site key. The widget is
+invisible by default (`appearance="interaction-only"`): it takes no room and
+shows only while Cloudflare asks the visitor to click it, and a submit awaits
+`token()` instead of a disabled button. Pass `appearance="always"` to keep it
+on screen.
 
 **Testing.** Under test, `alepha/captcha` binds `MemoryCaptchaProvider`, which
 accepts every token and records each attempt:
@@ -547,9 +555,9 @@ at all.
 
 ### Sign-in Methods
 
-`signIn` lists the ways a person signs in, in the order the sign-in page offers
-them: the first is the form it opens on, the others are links under it. Any
-combination of three works:
+`signIn` lists the ways a person signs in. It is a set: the order it is written
+in changes nothing, since the sign-in page asks for the address first and then
+shows what that account has. Any combination of three works:
 
 - `"code"`: the person types their email and gets a one-time code by mail. Their
   first code creates their account, so signing up and signing in are one screen.
@@ -570,6 +578,22 @@ class App {
 The default is `["password"]`. OAuth providers (`identities`) are not in the
 list: they keep their buttons.
 
+What `AuthLogin` shows for each combination:
+
+| `signIn`                          | The page                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `["password"]`                    | One screen: the identifier, the password, **Forgot password?**                                           |
+| `["password", "passkey"]`         | The same screen, with a passkey button and passkey autofill on the identifier                            |
+| `["code"]`                        | The email, **Continue**, then the code                                                                   |
+| `["code", "passkey"]`             | The email (passkey autofill), **Continue** and a passkey button, then the code                           |
+| `["code", "password"]`            | The email, **Continue**, then the password for an account that has one, the code for any other address   |
+| `["code", "password", "passkey"]` | Both of the above: the password or the code after **Continue**, and the passkey button on the first step |
+| `["passkey"]`                     | Refused at boot, unless an OAuth provider can create the account: nothing else could make the first one  |
+
+The OAuth buttons sit on the first step, or on the one screen. On the password
+step, **Use another method** leads to the account's other ways in, and reads
+**Email me a code** when the code is the only one.
+
 Without `"password"`, no password is asked, set, changed or reset anywhere: the
 password login answers as for a wrong password, a reset sends nothing, and the
 password registration is closed, whatever `resetPasswordAllowed` and
@@ -577,10 +601,10 @@ password registration is closed, whatever `resetPasswordAllowed` and
 
 **What `"code"` needs.** The code is sent by mail, so the realm refuses to boot
 with `"code"` and `features.notifications` off, or with `email: "none"`. With
-registration open, it also refuses `username`, `phoneNumber` or
-`firstNameLastName` set to `"required"`, which a code sign-up cannot fill
-(`username: "email"` derives one and is fine). With `features.parameters`, the
-same checks refuse a save of the stored settings with a 400.
+registration open, it also refuses `phoneNumber: "required"`, which a code
+sign-up cannot fill. A required `username` or names are asked after the code,
+on a profile step (see below). With `features.parameters`, the same checks
+refuse a save of the stored settings with a 400.
 
 **The flow.** `POST /_auth/code` takes `{ email, captchaToken? }` and always
 answers 200 `{ sentTo, codeExpiration, cooldown }`, whether or not the address
@@ -618,24 +642,85 @@ sends the code again within a started attempt, with no captcha.
   token already issued, which lives out its short lifetime.
 - A TOTP the account has enrolled is asked after the code, as after a password.
   An email-code second factor never is: it would ask the same mailbox twice.
+- **The profile step.** On a realm that requires a username or names, or
+  offers optional names, the code for a new address proves the email and
+  answers **401** `PROFILE_REQUIRED` (`ProfileRequiredError`, with the email
+  and the fields to ask) instead of a session. No account exists yet.
+  `POST /_auth/code/complete` takes `{ username?, firstName?, lastName? }`,
+  creates the account and opens the session; an empty body skips the optional
+  fields. A taken username answers 409 and the step can be tried again. The
+  proof lasts ten minutes, after which the route answers 401 and the person
+  starts again with a new code.
 
-**The screen.** `AuthLogin` from `@alepha/ui/auth` follows `signIn`: it opens
-on the first method's form and links the others under it. The code method is
-an email field (with the captcha widget when the realm asks for one), then the
-six-digit code, a resend counted down from `cooldown`, and a way back to
-another address. A realm that lists `"code"` does not link the separate
-registration page: the code is the sign-up. A page of your own calls the same
-routes through `useAuth()`:
+**The screen.** `AuthLogin` from `@alepha/ui/auth` follows the table above.
+On a realm with `"code"`, **Continue** posts the address to `/_auth/start`,
+which answers what the account has: `next` is `"password"`, `"code"` (the code
+already sent, so the code step does not send a second one) or `"unknown"` for
+a username with no account (or, on a realm without `"password"`, one with no
+email for a code to reach), and `others` lists the account's other methods. On
+a realm without `"code"` it answers `"password"` for any identifier without
+looking it up, so it tells nobody more than the password grant would.
+The code step is the six-digit code, a resend counted down from `cooldown`,
+and a way back to another address; the profile step follows it when the realm
+asks for more. A realm that lists `"code"` does not link the separate
+registration page: the code is the sign-up. `AuthRegister` on such a realm is
+the same email-first flow under **Create your account**, asks no password, and
+ends on an **Add a passkey / Not now** screen when the realm offers passkeys
+and the browser can make one. A page of your own calls the same routes
+through `useAuth()`:
 
 ```typescript
-const { sendSignInCode, resendSignInCode, loginCode } = useAuth();
+const { startSignIn, sendSignInCode, loginCode, completeCodeSignUp } =
+  useAuth();
 
+const started = await startSignIn(email, { captchaToken }); // next, others
 const { sentTo, cooldown } = await sendSignInCode(email, { captchaToken });
-await loginCode(code); // rejects with MfaRequiredError when a TOTP is owed
+// Rejects with MfaRequiredError when a TOTP is owed, and with
+// ProfileRequiredError when the realm asks for more before the account.
+await loginCode(code);
+await completeCodeSignUp({ username: "ada" });
 ```
 
-The attempt lives in the `codeSignIn` cookie, so the three calls need a
+The attempt lives in the `codeSignIn` cookie, so these calls need a
 transport that keeps cookies.
+
+### Device Trust
+
+`deviceTrust` (off by default) confirms a right password on a browser the
+account has not used yet with a code sent to its email, before the session
+opens. The confirmed browser is trusted for `deviceTrustDays` (90 by default).
+
+```typescript check
+import { $realm } from "alepha/api/users";
+
+class App {
+  realm = $realm({
+    features: { notifications: true },
+    settings: { signIn: ["code", "password"], deviceTrust: true },
+  });
+}
+```
+
+- The password grant raises the second-factor challenge
+  (`MfaRequiredError`, methods `emailCode`, with `deviceTrust: true` in its
+  data), and `AuthMfaStep` reads **Confirm it's you**. Clearing it writes the
+  account into a signed httpOnly `deviceTrust` cookie, one entry per account
+  and realm with its own expiry, ten at most.
+- Only a password is asked: a passkey, a code or an OAuth sign-in is never
+  confirmed again, and an account with its own second factor gets that factor
+  instead.
+- An account with no email is let through, with a warning in the log.
+- Like `"code"`, it needs `features.notifications` and an `email` other than
+  `"none"`, or the realm refuses to boot (and a save of the stored settings
+  answers 400).
+
+### A Realm Without an Email Provider
+
+Without mail, `signIn` cannot hold `"code"` and `deviceTrust` stays off, so
+the sign-in page is the one screen of the table above. `resetPasswordAllowed`
+and `verifyEmailRequired` belong off too: both finish by sending a code. A
+person who forgets their password is given a new one by an administrator
+(`setUserPassword`, **Set password** on the admin user page).
 
 ### Passkeys
 
