@@ -983,6 +983,50 @@ func (d *Docker) EnsureNetwork(name, project string) error {
 	return nil
 }
 
+/*
+EnsureBridgeNetwork creates a bridge network with a fixed Linux bridge name,
+subnet and gateway when it does not exist yet: the front door's (epic #E200),
+whose bridge nftables matches by name and whose gateway Bay listens on.
+
+IPv6 off, and no inter-container traffic on the bridge: the replicas have
+nothing to say to each other. An existing network of that name is kept as it
+is: Bay made it, and recreating it would cut the replicas' connections.
+*/
+func (d *Docker) EnsureBridgeNetwork(name, bridge, subnet, gateway string) error {
+	err := d.api.do("GET", "/networks/"+name, nil, nil, nil, dockerCallTimeout)
+	if err == nil {
+		return nil
+	}
+	if !isStatus(err, 404) {
+		return fmt.Errorf("inspect network %s: %w", name, err)
+	}
+	body := map[string]any{
+		"Name":       name,
+		"Driver":     "bridge",
+		"EnableIPv6": false,
+		"IPAM": map[string]any{
+			"Config": []map[string]string{{"Subnet": subnet, "Gateway": gateway}},
+		},
+		"Options": map[string]string{
+			"com.docker.network.bridge.name":       bridge,
+			"com.docker.network.bridge.enable_icc": "false",
+		},
+		"Labels": map[string]string{"dev.alepha.bay.network": name},
+	}
+	if err := d.api.do("POST", "/networks/create", nil, body, nil, dockerCallTimeout); err != nil && !isStatus(err, 409) {
+		return fmt.Errorf("create network %s: %w", name, err)
+	}
+	return nil
+}
+
+// RemoveNetwork removes a network, and is a no-op when it is gone already.
+func (d *Docker) RemoveNetwork(name string) error {
+	if err := d.api.do("DELETE", "/networks/"+name, nil, nil, nil, dockerCallTimeout); err != nil && !isStatus(err, 404) {
+		return fmt.Errorf("remove network %s: %w", name, err)
+	}
+	return nil
+}
+
 // ProjectVolume is one named volume of a Compose project.
 type ProjectVolume struct {
 	Name string
