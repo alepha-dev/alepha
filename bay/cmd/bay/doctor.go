@@ -123,7 +123,7 @@ func jobChecks(root string) []check {
 		path.Detail += " (the fixed list: bay config jobs --path \"$PATH\" records yours)"
 	}
 	tools := r.tools(context.Background(), u)
-	checks := append([]check{path}, toolChecks(tools, u.Username)...)
+	checks := append([]check{path}, toolChecksFor(tools, u.Username, r.switchUser)...)
 	for _, t := range tools {
 		if t.Name == "copilot" && t.Found {
 			checks = append(checks, copilotMCPCheck(copilotHostMCPServers(r.copilotHome(u.HomeDir))))
@@ -143,29 +143,70 @@ func jobChecks(root string) []check {
 	return checks
 }
 
-// toolChecks turns the jobs user's tools into doctor lines.
+// toolChecks turns the jobs user's tools into doctor lines (as root/switchUser).
 func toolChecks(tools []connector.InventoryTool, username string) []check {
+	return toolChecksFor(tools, username, true)
+}
+
+// toolChecksFor turns the jobs user's tools into doctor lines, respecting
+// whether Bay switches to a dedicated jobs user (`switchUser`).
+func toolChecksFor(tools []connector.InventoryTool, username string, switchUser bool) []check {
 	var checks []check
 	agents := 0
+	signedOutHostOnly := ""
 	for _, t := range tools {
 		c := check{Name: t.Name, OK: t.Found && t.Error == ""}
 		switch {
 		case c.OK:
 			c.Detail = t.Version
+			adapter, isAdapter := agentAdapters[t.Name]
+			hostOnly := isAdapter && adapter.hostAuthOnly()
 			if t.Kind == "agent" {
-				agents++
 				c.Detail += " (agent CLI)"
+				if hostOnly && t.SignedIn != nil && !*t.SignedIn {
+					if signedOutHostOnly == "" {
+						signedOutHostOnly = t.Name
+					}
+				} else {
+					agents++
+				}
 			}
-			// Its sign-in (#Q4256): lore must not be signed in, the others
-			// should be.
+			// Its sign-in (#Q4256, #Q4877): lore must not be signed in;
+			// host-only agents need a host sign-in; dual agents report a local
+			// login when present and otherwise note project agent accounts.
 			switch {
 			case t.Name == "lore" && t.SignedIn != nil && *t.SignedIn:
 				c.OK, c.Warn = false, true
 				c.Detail += ", " + loreSignedInWarning(t.Account, username)
 			case t.Name == "lore":
 				c.Detail += ", not signed in, as it should be"
+			case t.Kind == "agent" && hostOnly:
+				switch {
+				case t.SignedIn != nil && *t.SignedIn:
+					if t.Account != "" {
+						c.Detail += ", signed in as " + t.Account
+					} else {
+						c.Detail += ", signed in"
+					}
+					if q := formatQuotaSummary(t.Quota); q != "" {
+						c.Detail += " (" + q + ")"
+					}
+				case t.SignedIn != nil:
+					c.OK, c.Warn = false, true
+					c.Detail += ", signed out: " + signInCommandFor(t.Name, username, switchUser)
+				default:
+					c.Detail += ", sign-in unknown"
+				}
 			case t.Kind == "agent":
-				c.Detail += ", signs in with the job's agent account"
+				if t.SignedIn != nil && *t.SignedIn {
+					who := "signed in"
+					if t.Account != "" {
+						who += " as " + t.Account
+					}
+					c.Detail += ", " + who + " (project agent accounts override when selected)"
+				} else {
+					c.Detail += ", signs in with the job's agent account"
+				}
 			case t.Name == "docker" || t.Name == "node" || t.Name == "bun":
 				// No sign-in: a project's checks may need them.
 			case t.Name == "playwright-cli":
@@ -178,9 +219,9 @@ func toolChecks(tools []connector.InventoryTool, username string) []check {
 				c.Detail += ", signed in"
 			case t.SignedIn != nil:
 				c.OK, c.Warn = false, true
-				fix := signInCommand(t.Name, username)
+				fix := signInCommandFor(t.Name, username, switchUser)
 				// The sign-ins `bay jobs setup` walks through (#Q4526).
-				if t.Kind == "agent" || t.Name == "gh" {
+				if t.Name == "gh" {
 					fix = "sudo bay jobs setup, or " + fix
 				}
 				c.Detail += ", signed out: " + fix
@@ -201,10 +242,36 @@ func toolChecks(tools []connector.InventoryTool, username string) []check {
 		checks = append(checks, c)
 	}
 	if agents == 0 {
-		checks = append(checks, check{Name: "agent jobs", Warn: true,
-			Detail: fmt.Sprintf("no supported agent CLI (%s) answers for %s: this host cannot run agent jobs (sudo bay jobs setup says how to install one)", strings.Join(adapterNames(), ", "), username)})
+		if signedOutHostOnly != "" {
+			checks = append(checks, check{Name: "agent jobs", Warn: true,
+				Detail: fmt.Sprintf("%s is installed for %s but signed out: %s", signedOutHostOnly, username, signInCommandFor(signedOutHostOnly, username, switchUser))})
+		} else {
+			setupCmd := "sudo bay jobs setup"
+			if !switchUser {
+				setupCmd = "bay jobs setup"
+			}
+			checks = append(checks, check{Name: "agent jobs", Warn: true,
+				Detail: fmt.Sprintf("no supported agent CLI (%s) answers for %s: this host cannot run agent jobs (%s says how to install one)", strings.Join(adapterNames(), ", "), username, setupCmd)})
+		}
 	}
 	return checks
+}
+
+// formatQuotaSummary formats the first group's quota buckets into a compact
+// one-line doctor summary (e.g. "5h: 36% used, weekly: 9% used").
+func formatQuotaSummary(quota []connector.ToolQuota) string {
+	if len(quota) == 0 {
+		return ""
+	}
+	firstGroup := quota[0].Group
+	var parts []string
+	for _, q := range quota {
+		if firstGroup != "" && q.Group != firstGroup {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s: %d%% used", q.Label, q.UsedPercent))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // copilotMCPCheck names the servers the jobs user's Copilot loads beside

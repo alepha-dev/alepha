@@ -399,7 +399,7 @@ printf '{"type":"result","is_error":false,"result":"done with %s"}\n' "$CLAUDE_C
 	t.Run("an agent this bay has no adapter for is refused with the ones it has", func(t *testing.T) {
 		w := newJobWorld(t)
 		last := w.run("job-codex", w.agentSpec(map[string]any{"agent": "codex"})).last()
-		if last.Status != "failed" || last.Step != "validating" || !strings.Contains(last.Reason, "this bay runs claude") {
+		if last.Status != "failed" || last.Step != "validating" || !strings.Contains(last.Reason, "this bay runs antigravity, claude, copilot") {
 			t.Fatalf("ack = %+v", last)
 		}
 	})
@@ -713,8 +713,14 @@ func TestJobRunRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		inv, _ := w.acts.Inventory(context.Background())
-		if c := inv.Jobs.Tools[0]; c.Name != "claude" || c.Version != "3.0.0" {
-			t.Fatalf("claude = %+v", c)
+		var claude connector.InventoryTool
+		for _, tool := range inv.Jobs.Tools {
+			if tool.Name == "claude" {
+				claude = tool
+			}
+		}
+		if claude.Name != "claude" || claude.Version != "3.0.0" {
+			t.Fatalf("claude = %+v", claude)
 		}
 	})
 
@@ -1041,11 +1047,14 @@ func TestJobsInventory(t *testing.T) {
 		byName[tool.Name] = tool
 		names = append(names, tool.Name)
 	}
-	if strings.Join(names, ",") != "claude,copilot,docker,node,bun,git,gh,playwright-cli,cf,lore" {
+	if strings.Join(names, ",") != "antigravity,claude,copilot,docker,node,bun,git,gh,playwright-cli,cf,lore" {
 		t.Fatalf("tools = %v", names)
 	}
-	// Copilot reads messages over ACP (#Q4647), as Claude Code does on its
-	// stdin.
+	// Antigravity and Copilot read messages over ACP (#Q4647, #Q4877), as
+	// Claude Code does on its stdin.
+	if a := byName["antigravity"]; a.Kind != "agent" || !a.Messages || a.Found {
+		t.Fatalf("antigravity = %+v", a)
+	}
 	if c := byName["copilot"]; c.Kind != "agent" || !c.Messages || c.SignedIn != nil {
 		t.Fatalf("copilot = %+v", c)
 	}
@@ -1053,7 +1062,7 @@ func TestJobsInventory(t *testing.T) {
 		t.Fatalf("claude = %+v", c)
 	}
 	if c := byName["claude"]; c.SignedIn != nil {
-		t.Fatalf("claude's sign-in was read: %+v", c)
+		t.Fatalf("claude's sign-in without JSON status = %+v", c)
 	}
 	if g := byName["git"]; g.Kind != "tool" || g.Version != "2.43.0" {
 		t.Fatalf("git = %+v", g)

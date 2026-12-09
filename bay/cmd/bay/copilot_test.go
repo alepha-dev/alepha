@@ -524,13 +524,13 @@ func TestCopilotRefusals(t *testing.T) {
 
 // The result reader on Copilot's own recorded streams (#Q4645).
 func TestCopilotResult(t *testing.T) {
-	read := func(t *testing.T, file string) *copilotResult {
+	read := func(t *testing.T, file string) *acpResult {
 		t.Helper()
 		raw, err := os.ReadFile(filepath.Join("testdata", "copilot-acp", file))
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := &copilotResult{}
+		r := &acpResult{}
 		s := newResultScanner(r)
 		s.Write(raw)
 		return r
@@ -553,7 +553,7 @@ func TestCopilotResult(t *testing.T) {
 		}
 	})
 	t.Run("a poked turn's cancel notice is not part of the reply, with or without a tool call", func(t *testing.T) {
-		r := &copilotResult{}
+		r := &acpResult{}
 		for _, line := range []string{
 			`{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Working"}}}}`,
 			`{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Info: Operation cancelled by user"}}}}`,
@@ -568,14 +568,14 @@ func TestCopilotResult(t *testing.T) {
 		}
 	})
 	t.Run("a turn that runs out of quota after a model call is an error too", func(t *testing.T) {
-		r := &copilotResult{}
+		r := &acpResult{}
 		r.Line([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Error: Execution failed: CAPIError: 402 quota exceeded"}}}}`))
 		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":10,"outputTokens":2}}}`))
 		if reply, isError, _ := r.Final(); !isError || !strings.HasPrefix(reply, "quota_exceeded: Execution failed") {
 			t.Fatalf("final = %q %v", reply, isError)
 		}
 		// A reply that merely quotes an error is still a reply.
-		r = &copilotResult{}
+		r = &acpResult{}
 		r.Line([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Error: handling was wrong in parse.go, fixed."}}}}`))
 		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":10,"outputTokens":2}}}`))
 		if _, isError, _ := r.Final(); isError {
@@ -583,7 +583,7 @@ func TestCopilotResult(t *testing.T) {
 		}
 	})
 	t.Run("a JSON-RPC error on a prompt is one too, its quota named", func(t *testing.T) {
-		r := &copilotResult{}
+		r := &acpResult{}
 		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"You have exceeded your monthly quota"}}`))
 		if reply, isError, ok := r.Final(); !ok || !isError || reply != "quota_exceeded: You have exceeded your monthly quota" {
 			t.Fatalf("final = %q %v %v", reply, isError, ok)

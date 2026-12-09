@@ -778,7 +778,11 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	var merger *lineMerger
 	if spec.Kind == jobKindAgent && adapter.ACP {
 		merger = &lineMerger{w: stripper}
-		acp = newACPClient(merger, dir, run.Prompt, run.MCPURL, spec.Key)
+		acpModel := ""
+		if adapter.ACPModel {
+			acpModel = run.Model
+		}
+		acp = newACPClient(merger, dir, run.Prompt, run.MCPURL, spec.Key, acpModel)
 		keep := ""
 		if run.SessionID != "" {
 			keep = acpSessions(r.root, spec.Project, run.SessionID)
@@ -788,14 +792,13 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 				(&acpSession{file: keep}).touch(time.Now())
 			}
 		}
-		if adapter.Name == "copilot" {
-			// Sessions unused for a month go, with their conversation
-			// (#Q4818); this job's own is kept whatever its age. The
-			// conversations no session names go too, for a dedicated jobs
-			// user only (#Q4831).
-			if n := pruneACPSessions(r.root, r.copilotHome(u.HomeDir), acpSessionRetention, time.Now(), keep, r.switchUser); n > 0 {
-				log.Note(fmt.Sprintf("pruned %d Copilot session(s) unused for %d days", n, int(acpSessionRetention.Hours()/24)))
-			}
+		// Sessions unused for a month go (with any matching Copilot
+		// session-state dir under copilotHome, so an Antigravity prune never
+		// orphans a Copilot session under !switchUser, #Q4818, #Q4877); this
+		// job's own is kept whatever its age.
+		copilotHome := r.copilotHome(u.HomeDir)
+		if n := pruneACPSessions(r.root, copilotHome, acpSessionRetention, time.Now(), keep, r.switchUser); n > 0 {
+			log.Note(fmt.Sprintf("pruned %d ACP session(s) unused for %d days", n, int(acpSessionRetention.Hours()/24)))
 		}
 		if run.SessionID != "" {
 			acp.session = &acpSession{file: keep, resume: run.Resume}
@@ -816,10 +819,12 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		if input != nil {
 			input.openACP(acp)
 		}
-		if names := copilotHostMCPServers(r.copilotHome(u.HomeDir)); len(names) > 0 {
-			// The host's own servers load beside Lore's: no flag keeps them
-			// out (#Q4645), so the log names them.
-			log.Note("the jobs user's Copilot MCP servers load beside Lore's: " + strings.Join(names, ", "))
+		if adapter.Name == "copilot" {
+			if names := copilotHostMCPServers(r.copilotHome(u.HomeDir)); len(names) > 0 {
+				// The host's own servers load beside Lore's: no flag keeps them
+				// out (#Q4645), so the log names them.
+				log.Note("the jobs user's Copilot MCP servers load beside Lore's: " + strings.Join(names, ", "))
+			}
 		}
 	}
 	// A run that takes messages (#Q4456) has its prompt on stdin, which
@@ -1052,9 +1057,12 @@ func (r *processRunner) tools(ctx context.Context, u *user.User) []connector.Inv
 			tool.Error = cut(err.Error(), 500)
 		} else {
 			tool.Version = v
-			// Its sign-in, from its own status command (#Q4256).
-			tool.SignedIn, tool.Account = r.signInOf(ctx, u, name)
-			tool.Account = cut(tool.Account, 200)
+			// Its sign-in, quota, and live models from its own status command (#Q4256, #Q4877).
+			probe := r.probeTool(ctx, u, name)
+			tool.SignedIn = probe.SignedIn
+			tool.Account = cut(probe.Account, 200)
+			tool.Quota = probe.Quota
+			tool.Models = probe.Models
 		}
 		out = append(out, tool)
 	}

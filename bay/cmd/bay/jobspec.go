@@ -97,6 +97,9 @@ func (a *jobAgentAccount) validate(adapter agentAdapter) error {
 	if a == nil {
 		return nil
 	}
+	if adapter.hostAuthOnly() {
+		return fmt.Errorf("%s takes no agent account: it signs in on the host", adapter.Name)
+	}
 	if !slices.Contains(adapter.AccountEnv, a.Env) {
 		return fmt.Errorf("the agent account's variable %q is not one %s reads (%s)", a.Env, adapter.Name, strings.Join(adapter.AccountEnv, ", "))
 	}

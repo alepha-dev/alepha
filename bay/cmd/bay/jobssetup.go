@@ -92,14 +92,14 @@ func cmdJobsSetup(args []string) error {
 			return err
 		}
 		tools := r.tools(context.Background(), u)
-		if missing := setupMissing(tools, u.Username); len(missing) > 0 {
+		if missing := setupMissingFor(tools, u.Username, false); len(missing) > 0 {
 			fmt.Printf("missing for %s (setup installs nothing, run these and then setup again):\n", u.Username)
 			for _, line := range missing {
 				fmt.Printf("  %s\n", line)
 			}
 			fmt.Println()
 		}
-		printChecks(os.Stdout, toolChecks(tools, u.Username))
+		printChecks(os.Stdout, toolChecksFor(tools, u.Username, false))
 		if blocking := setupBlocking(tools); len(blocking) > 0 {
 			return fmt.Errorf("not ready for agent jobs yet: %s; run `bay jobs setup` again once done", strings.Join(blocking, ", "))
 		}
@@ -224,6 +224,10 @@ func (s *jobsSetup) jobsUser(name string) (*user.User, error) {
 // setupMissing lists the install line of each tool the user lacks: git and
 // the agent CLI, which jobs need, and gh, which they may use.
 func setupMissing(tools []connector.InventoryTool, username string) []string {
+	return setupMissingFor(tools, username, true)
+}
+
+func setupMissingFor(tools []connector.InventoryTool, username string, switchUser bool) []string {
 	var lines []string
 	agents := 0
 	for _, t := range tools {
@@ -243,9 +247,16 @@ func setupMissing(tools []connector.InventoryTool, username string) []string {
 		}
 	}
 	if agents == 0 {
+		prefix := ""
+		suffix := ""
+		if switchUser {
+			prefix = "sudo -iu " + username + " bash -c '"
+			suffix = "'"
+		}
 		lines = append(lines,
-			"claude: sudo -iu "+username+" bash -c 'curl -fsSL https://claude.ai/install.sh | bash' (no sign-in: jobs use the project's agent account)",
-			"or copilot (Node 22+): sudo -iu "+username+" bash -c 'npm install --prefix ~/.npm-global -g @github/copilot' (no sign-in: jobs use the project's agent account)")
+			"claude: "+prefix+"curl -fsSL https://claude.ai/install.sh | bash"+suffix+" (no sign-in: jobs use the project's agent account)",
+			"or copilot (Node 22+): "+prefix+"npm install --prefix ~/.npm-global -g @github/copilot"+suffix+" (no sign-in: jobs use the project's agent account)",
+			"or antigravity (agy): "+prefix+"curl -fsSL https://antigravity.google/cli/install.sh | bash"+suffix+" (then sign in on the host with "+signInCommandFor("antigravity", username, switchUser)+")")
 	}
 	return lines
 }
@@ -281,20 +292,32 @@ func setupBinary(name string) string {
 }
 
 // setupBlocking names what keeps the host from running agent jobs: git or
-// the agent CLI missing. gh is optional (#Q4639).
+// the agent CLI missing (or a host-only agent signed out when no other agent
+// CLI is ready). gh is optional (#Q4639, #Q4877).
 func setupBlocking(tools []connector.InventoryTool) []string {
 	var out []string
 	agents := 0
+	var signedOutHostAgents []string
 	for _, t := range tools {
 		switch {
 		case t.Kind == "agent" && t.Found && t.Error == "":
+			if a, ok := agentAdapters[t.Name]; ok && a.hostAuthOnly() && t.SignedIn != nil && !*t.SignedIn {
+				signedOutHostAgents = append(signedOutHostAgents, t.Name)
+				continue
+			}
 			agents++
 		case t.Name == "git" && !t.Found:
 			out = append(out, "git missing")
 		}
 	}
 	if agents == 0 {
-		out = append(out, "no agent CLI ready")
+		if len(signedOutHostAgents) > 0 {
+			for _, name := range signedOutHostAgents {
+				out = append(out, name+" signed out")
+			}
+		} else {
+			out = append(out, "no agent CLI ready")
+		}
 	}
 	return out
 }

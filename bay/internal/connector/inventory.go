@@ -103,6 +103,24 @@ type InventoryTool struct {
 	// Messages is true on an agent this bay can send a message while it
 	// runs (#Q4456): Lore offers Poke on its jobs only.
 	Messages bool `json:"messages,omitempty"`
+	// Quota holds optional usage quota buckets reported by the CLI (#Q4877).
+	Quota []ToolQuota `json:"quota,omitempty"`
+	// Models holds optional live model choices reported by the CLI (#Q4877).
+	Models []ToolModel `json:"models,omitempty"`
+}
+
+// ToolQuota is one usage quota bucket reported by an agent CLI (#Q4877).
+type ToolQuota struct {
+	Label       string `json:"label"`
+	Group       string `json:"group,omitempty"`
+	UsedPercent int    `json:"usedPercent"`
+	ResetsAt    string `json:"resetsAt,omitempty"`
+}
+
+// ToolModel is one model choice reported live by an agent CLI (#Q4877).
+type ToolModel struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
 }
 
 // InventoryStack is one stack environment as the machine sees it.

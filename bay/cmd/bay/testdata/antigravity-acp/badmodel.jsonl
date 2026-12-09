@@ -1,0 +1,6 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"bay","version":"dev"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true}},"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.27"}}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/home/bay-agent/bay-jobs/acme/triage","mcpServers":[]}}
+{"jsonrpc":"2.0","id":2,"result":{"sessionId":"b3aa374e-b386-49c8-9602-1f9f8f0b3813","models":{"availableModels":[{"modelId":"gemini-4-neon-high","name":"Gemini 4 Neon (High)"}],"currentModelId":"gemini-4-neon-high"}}}
+{"jsonrpc":"2.0","id":3,"method":"session/set_model","params":{"sessionId":"b3aa374e-b386-49c8-9602-1f9f8f0b3813","modelId":"no-such-model"}}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Unknown model ID: no-such-model"}}
