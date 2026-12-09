@@ -352,6 +352,13 @@ export const hosts = $entity({
      */
     publicListeners: db.default(z.enum(HOST_PUBLIC_LISTENERS), "open"),
     /**
+     * The domains the front door adopted (#Q4873): their DNS is the
+     * tunnel's, Cloudflare terminates their TLS, and Bay holds no
+     * certificate for them (#Q4874). Kept with the DNS records Lore owns,
+     * on the row so every welcome can say them.
+     */
+    frontDoorDomains: z.array(z.string().max(253)).max(200).optional(),
+    /**
      * The last thing that went wrong with the front door, in Cloudflare's or
      * the machine's words: a refused token, a failed API call. Cleared by the
      * next success. Never a secret.

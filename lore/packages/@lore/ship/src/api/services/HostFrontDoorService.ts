@@ -13,7 +13,11 @@ import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError } from "alepha/server";
 
+import { appInstances } from "../entities/appInstances.ts";
 import { frontDoorDnsRecords } from "../entities/frontDoorDnsRecords.ts";
+import { stackEnvironmentRoutes } from "../entities/stackEnvironmentRoutes.ts";
+import { stackEnvironments } from "../entities/stackEnvironments.ts";
+import { stacks } from "../entities/stacks.ts";
 import {
   CloudflareApiError,
   CloudflareTunnelApi,
@@ -47,6 +51,10 @@ export class HostFrontDoorService {
   protected readonly hosts = $repository(hosts);
   protected readonly grants = $repository(hostProjects);
   protected readonly records = $repository(frontDoorDnsRecords);
+  protected readonly instances = $repository(appInstances);
+  protected readonly stackRows = $repository(stacks);
+  protected readonly environments = $repository(stackEnvironments);
+  protected readonly routes = $repository(stackEnvironmentRoutes);
   protected readonly api = $inject(CloudflareTunnelApi);
   protected readonly seal = $inject(CredentialSealService);
   protected readonly transport = $inject(HostCommandTransport);
@@ -156,9 +164,130 @@ export class HostFrontDoorService {
       tunnelTokenAckAt: null,
       tunnelStaleConnectors: null,
       publicListeners: "open",
+      frontDoorDomains: null,
       frontDoorError: null,
     });
     return this.hosts.getById(host.id);
+  }
+
+  /**
+   * Opens or closes the host's public ports (#Q4874). Closed, the machine
+   * serves HTTP through its tunnel only: no certificate, nothing on 80 or
+   * 443, no test hostname, no raw TCP port. Closing is refused until the
+   * machine acknowledged its tunnel token, since a host whose tunnel never
+   * ran would serve nothing at all.
+   */
+  async setPublicListeners(
+    host: Host,
+    state: "open" | "closed",
+  ): Promise<Host> {
+    if (host.frontDoor !== "cloudflare") {
+      throw new ConflictError(
+        "Only a host behind a front door can close its public ports",
+      );
+    }
+    if (state === "closed" && !host.tunnelTokenAckAt) {
+      throw new ConflictError(
+        "The machine has not confirmed its tunnel yet: closing its public ports now would leave it serving nothing. Wait until it is online and running the tunnel, then try again.",
+      );
+    }
+    if (host.publicListeners === state) {
+      return host;
+    }
+    await this.hosts.updateById(host.id, { publicListeners: state });
+    const updated = await this.hosts.getById(host.id);
+    await this.transport.push(
+      updated,
+      this.service.welcomeFrame(updated, "config"),
+    );
+    return updated;
+  }
+
+  /**
+   * The domains Lore intends the host to serve (#Q4860): each app copy's
+   * `domains` on this host, and each route of a stack environment that
+   * deploys here (its own host, else its stack's). Lore's desired state,
+   * never the machine's inventory: a Bay that reports a partial inventory
+   * (a reinstall, a lost state file) must not shrink what the tunnel
+   * serves. Test names under `sslip.io` are left out: they go when the
+   * public ports close.
+   */
+  async desiredDomains(host: Host): Promise<string[]> {
+    const [copies, own, defaults] = await Promise.all([
+      this.instances.findMany({ where: { hostId: { eq: host.id } } }),
+      this.environments.findMany({ where: { hostId: { eq: host.id } } }),
+      this.stackRows.findMany({ where: { hostId: { eq: host.id } } }),
+    ]);
+    const inherited = defaults.length
+      ? await this.environments.findMany({
+          where: { stackId: { inArray: defaults.map((stack) => stack.id) } },
+        })
+      : [];
+    const environmentIds = [
+      ...own,
+      ...inherited.filter((environment) => !environment.hostId),
+    ].map((environment) => environment.id);
+    const routed = environmentIds.length
+      ? await this.routes.findMany({
+          where: { environmentId: { inArray: environmentIds } },
+        })
+      : [];
+    return [
+      ...new Set(
+        [
+          ...copies.flatMap((copy) => copy.domains ?? []),
+          ...routed.map((route) => route.domain),
+        ]
+          .map((domain) => domain.toLowerCase())
+          .filter((domain) => !domain.endsWith(".sslip.io")),
+      ),
+    ].sort();
+  }
+
+  /**
+   * Where the host's domains stand behind its front door (#Q4874): the
+   * domains Lore intends it to serve, which of them are adopted, the ones
+   * the machine serves that Lore does not hold ("served by Bay, unknown to
+   * Lore", which the tunnel never carries), and whether Lore proposes
+   * closing the public ports: once every intended domain is adopted and
+   * the machine serves nothing Lore does not know, nothing needs 80 or 443.
+   */
+  async status(host: Host): Promise<{
+    served: string[];
+    adopted: string[];
+    unadopted: string[];
+    unknown: string[];
+    closeProposed: boolean;
+  }> {
+    const [served, inventory] = await Promise.all([
+      this.desiredDomains(host),
+      this.inventories.findFor(host.id),
+    ]);
+    const adopted = (host.frontDoorDomains ?? []).map((d) => d.toLowerCase());
+    const unadopted = served.filter((domain) => !adopted.includes(domain));
+    const unknown = [
+      ...new Set(
+        (inventory?.apps ?? [])
+          .flatMap((app) => app.domains ?? [])
+          .map((domain) => domain.toLowerCase())
+          .filter(
+            (domain) =>
+              !domain.endsWith(".sslip.io") && !served.includes(domain),
+          ),
+      ),
+    ].sort();
+    return {
+      served,
+      adopted,
+      unadopted,
+      unknown,
+      closeProposed:
+        host.frontDoor === "cloudflare" &&
+        host.publicListeners === "open" &&
+        !!host.tunnelTokenAckAt &&
+        unadopted.length === 0 &&
+        unknown.length === 0,
+    };
   }
 
   /**

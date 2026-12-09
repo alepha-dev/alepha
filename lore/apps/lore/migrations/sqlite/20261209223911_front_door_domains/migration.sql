@@ -1,0 +1,1 @@
+ALTER TABLE `hosts` ADD `front_door_domains` text;

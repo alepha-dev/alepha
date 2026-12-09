@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 /*
@@ -50,6 +51,23 @@ type FrontDoor struct {
 	// PublicListeners is `open` (the default) or `closed`: once closed, the
 	// host serves HTTP through its tunnel only (#Q4874).
 	PublicListeners string `json:"publicListeners,omitempty"`
+	// Domains lists the domains the front door adopted (#Q4873): their DNS is
+	// the tunnel's, Cloudflare terminates their TLS, and Bay holds no
+	// certificate for them from then on (#Q4874).
+	Domains []string `json:"domains,omitempty"`
+}
+
+// Adopted reports whether domain is one the front door adopted.
+func (f *FrontDoor) Adopted(domain string) bool {
+	if !f.Cloudflare() {
+		return false
+	}
+	for _, d := range f.Domains {
+		if strings.EqualFold(d, domain) {
+			return true
+		}
+	}
+	return false
 }
 
 // Cloudflare reports whether the host's front door is a Cloudflare Tunnel.

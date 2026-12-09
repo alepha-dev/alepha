@@ -758,6 +758,15 @@ func (s *server) stackTCP(name, env string, lore map[string]stack.XLore, hostPor
 		if x.App != "" {
 			return nil, fmt.Errorf("service %s: x-lore.tcp is for services Compose runs; an app service is reached over HTTP", service)
 		}
+		// Bay is the authority on what it opens (#Q4874): a tunnel carries
+		// HTTP only, and a host behind its front door opens no public port.
+		if s.publicClosed() {
+			flag := "x-lore.tcp"
+			if x.TLS {
+				flag = "x-lore.tls"
+			}
+			return nil, fmt.Errorf("service %s: %s opens public port %d, and this host's front door has closed its public ports: it serves HTTP through its Cloudflare Tunnel only", service, flag, x.TCP)
+		}
 		for _, st := range s.store.Stacks() {
 			for _, e := range st.Envs {
 				if st.Name == name && e.Env == env {
