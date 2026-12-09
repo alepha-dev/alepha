@@ -128,7 +128,7 @@ const BayJobs = () => {
         className="min-h-0 flex-1"
         data={items}
         // Skeleton rows until the first read settles, not the empty state (#Q4806).
-        loading={jobs.loading && jobs.data === undefined}
+        query={jobs}
         filters={{ fields: filterFields }}
         // Exact, where the built-in matching takes a string as a substring.
         filter={(job, values) =>

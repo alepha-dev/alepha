@@ -427,7 +427,7 @@ const RequirementsPage = () => {
                 data={all}
                 // Skeleton rows until the first read settles, not the empty
                 // state (#Q4806).
-                loading={list.loading && list.data === undefined}
+                query={list}
                 pagination={false}
                 rowKey={(row) => String(row.id)}
                 filters={{

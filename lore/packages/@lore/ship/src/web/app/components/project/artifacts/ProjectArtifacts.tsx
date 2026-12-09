@@ -325,7 +325,7 @@ const ProjectArtifacts = () => {
             persistenceKey={`lor.artifacts.${project.id}`}
             bulkActions={bulkActions}
             data={rows}
-            loading={loading && data === undefined}
+            query={{ data, loading }}
             rowKey={(row) => row.key}
             onRowClick={(row) => void router.push(buildHref(row))}
             defaultSort={{ field: "pushedAt", direction: "desc" }}

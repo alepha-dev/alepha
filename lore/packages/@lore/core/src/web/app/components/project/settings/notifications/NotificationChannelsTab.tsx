@@ -201,7 +201,7 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
         flat
         persistenceKey={`lore.notification-channels.${project.id}`}
         data={items ?? []}
-        loading={items === undefined}
+        query={channels}
         pagination={false}
         rowKey={(channel) => channel.id}
         filters={{ fields }}

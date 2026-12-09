@@ -104,7 +104,7 @@ const BayCommands = (props: BayCommandsProps) => {
         className="min-h-0 flex-1"
         data={items}
         // Skeleton rows until the first read settles, not the empty state (#Q4806).
-        loading={loading && data === undefined}
+        query={{ data, loading }}
         emptyState={{
           title: tr("bay.commands.empty"),
           description: tr("bay.commands.empty.description"),
