@@ -1,11 +1,13 @@
 import { Badge, Button, useDialog } from "@alepha/ui";
 import {
   currentProjectAtom,
+  displayName,
   type I18n,
   CollapsibleBlock,
   formatReference,
   preloadMarkdownEditor,
   PinnedPromptsButton,
+  useProjectUsers,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
@@ -17,6 +19,7 @@ import {
   useQueryClient,
   useStore,
 } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
@@ -28,6 +31,7 @@ import {
   PlayCircle,
   Signature,
   CircleCheck,
+  UserPlus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -510,6 +514,32 @@ const QuestView = (props: QuestViewProps) => {
     ],
   );
 
+  // Assigned is not started (#E196): a todo quest assigned to somebody else
+  // is theirs to start, and the server refuses Accept on it. The takeover is
+  // assign it to yourself, then Start.
+  const me = useAuth().user?.id;
+  const assignedElsewhere =
+    !!quest.acceptedBy && quest.acceptedBy !== me && !quest.acceptedAt;
+  const assignedToMe = !!quest.acceptedBy && quest.acceptedBy === me;
+  const members = useProjectUsers(assignedElsewhere);
+  const holderName = assignedElsewhere
+    ? String(
+        displayName(
+          members.find((member) => member.id === quest.acceptedBy),
+          quest.acceptedBy,
+        ),
+      )
+    : undefined;
+  const takeOverAction = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!me) return;
+        applyLifecycle(await questMutations.assign(quest.id, me));
+      },
+    },
+    [questMutations, quest.id, me, props.onQuestChange],
+  );
+
   const completeAction = useAction<
     [
       message: string | undefined,
@@ -564,6 +594,7 @@ const QuestView = (props: QuestViewProps) => {
     readyAction.loading ||
     draftAction.loading ||
     acceptAction.loading ||
+    takeOverAction.loading ||
     completing;
 
   const unassignQuest = {
@@ -936,6 +967,26 @@ const QuestView = (props: QuestViewProps) => {
                       {tr("quest.view.actions.complete")}
                     </span>
                   </Button>
+                ) : assignedElsewhere ? (
+                  // Not Accept, which the server refuses on another's
+                  // quest: the takeover, which leaves it todo and yours to
+                  // Start (#E196). The title names who holds it now.
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    data-testid="quest-assign-to-me"
+                    disabled={busy || !questApi.assignQuest.can() || !me}
+                    loading={takeOverAction.loading}
+                    title={tr("quest.view.assignedTo", {
+                      args: [holderName ?? ""],
+                    })}
+                    onClick={() => void takeOverAction.run()}
+                  >
+                    <UserPlus className="size-4" />
+                    <span className="hidden sm:inline">
+                      {tr("quest.view.actions.assignToMe")}
+                    </span>
+                  </Button>
                 ) : (
                   // The default Button, so the page's main action is the
                   // theme's primary. It was a fixed blue-600 under a border
@@ -954,7 +1005,10 @@ const QuestView = (props: QuestViewProps) => {
                   >
                     <Signature className="size-4" />
                     <span className="hidden sm:inline">
-                      {tr("quest.view.actions.accept")}
+                      {/* Yours already: the verb is to start it (#E196). */}
+                      {assignedToMe
+                        ? tr("quest.view.actions.start")
+                        : tr("quest.view.actions.accept")}
                     </span>
                   </Button>
                 )}

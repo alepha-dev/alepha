@@ -5,13 +5,14 @@ import { KanbanLanes, UNGROUPED } from "./kanbanLanes.ts";
 
 const quest = (
   id: number,
-  options: { area?: string; epicId?: number } = {},
+  options: { area?: string; epicId?: number; acceptedBy?: string } = {},
 ): QuestResource =>
   ({
     id,
     shortId: id,
     area: options.area ?? "core",
     epicId: options.epicId,
+    acceptedBy: options.acceptedBy,
   }) as unknown as QuestResource;
 
 describe("KanbanLanes", () => {
@@ -101,6 +102,36 @@ describe("KanbanLanes", () => {
           .map((q) => q.id)
           .sort((a, b) => a - b),
       ).toEqual([1, 2, 3, 4]);
+    });
+  });
+
+  describe("by assignee (#Q4823)", () => {
+    it("makes one lane per assignee, named, with Unassigned last", () => {
+      const out = lanes.build(
+        [
+          quest(1),
+          quest(2, { acceptedBy: "u-ada" }),
+          quest(3, { acceptedBy: "u-bob" }),
+          quest(4, { acceptedBy: "u-ada" }),
+        ],
+        "assignee",
+        undefined,
+        {
+          names: new Map([
+            ["u-ada", "Ada"],
+            ["u-bob", "Bob"],
+          ]),
+          unassigned: "Unassigned",
+        },
+      );
+      expect(out.map((l) => l.label)).toEqual(["Ada", "Bob", "Unassigned"]);
+      expect(out[0].quests.map((q) => q.id)).toEqual([2, 4]);
+      expect(out[2].quests.map((q) => q.id)).toEqual([1]);
+    });
+
+    it("titles a holder it cannot name by their id rather than dropping the card", () => {
+      const out = lanes.build([quest(1, { acceptedBy: "u-gone" })], "assignee");
+      expect(out.map((l) => l.label)).toEqual(["u-gone"]);
     });
   });
 });

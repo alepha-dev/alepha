@@ -31,6 +31,7 @@ import { useKanbanMove } from "./useKanbanMove.ts";
  */
 class FakeLinkProvider extends LinkProvider {
   calls: string[] = [];
+  refuseAccept = "This quest is on hold (spec)";
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
@@ -41,7 +42,7 @@ class FakeLinkProvider extends LinkProvider {
       },
       acceptQuest: async () => {
         this.calls.push("acceptQuest");
-        throw new Error("This quest is on hold (spec)");
+        throw new Error(this.refuseAccept);
       },
       readyQuest: async (req: { params: { id: number } }) => {
         this.calls.push(`readyQuest:${req.params.id}`);
@@ -209,6 +210,29 @@ describe("useKanbanMove", () => {
     expect(fake.calls).toEqual(["acceptQuest"]);
     expect(view.result.current.quests).toEqual([d, a]);
   });
+  it("puts back a quest assigned to somebody else dragged onto In progress, with the server's reason (#Q4823)", async () => {
+    const d = quest(4, "todo");
+    const { view, fake } = await mount([d]);
+    // The board sends the accept and lets the server's rule refuse it:
+    // the refusal is its sentence, naming the assignee.
+    fake.refuseAccept = "Cannot accept quest #Q4: it is assigned to Ada (@ada)";
+
+    await act(async () => {
+      await view.result.current.move.run(
+        drop(d, {
+          type: "column",
+          kind: "in_progress",
+          subColumn: "In Progress",
+        }),
+      );
+    });
+
+    await expectOneToast(
+      "Cannot accept quest #Q4: it is assigned to Ada (@ada)",
+    );
+    expect(view.result.current.quests).toEqual([d]);
+  });
+
   /**
    * #Q4376: the Draft column's one door is To do.
    */

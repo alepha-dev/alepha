@@ -1763,8 +1763,9 @@ export class QuestController {
    * Readable by any project member.
    */
   /**
-   * The viewer's own open quests in one project: accepted by them, not
-   * completed. What the sidebar's "my quests" list and the orientation tools'
+   * The viewer's own open quests in one project: assigned to them, started
+   * or not (#E196), not completed. The Quest Log shows the ones not started
+   * under Up next. What the sidebar's "my quests" list and the orientation tools'
    * `activeQuests` show.
    *
    * It rode on `ProjectController.getProjectById` / `getProjectBySlug` until

@@ -53,6 +53,11 @@ const QuestLog = (props: QuestLogProps) => {
     );
   }, [quests, searchValue]);
 
+  // Assigned is not started (#E196): the quests you hold and have not
+  // started wait under Up next, below the ones you are working.
+  const started = filteredQuests.filter((quest) => !!quest.acceptedAt);
+  const upNext = filteredQuests.filter((quest) => !quest.acceptedAt);
+
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchValue(event.currentTarget.value);
   };
@@ -157,7 +162,18 @@ const QuestLog = (props: QuestLogProps) => {
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-3">
-        <QuestList quests={filteredQuests} collapseSignal={collapseSignal} />
+        {(started.length > 0 || upNext.length === 0) && (
+          <QuestList quests={started} collapseSignal={collapseSignal} />
+        )}
+        {upNext.length > 0 && (
+          <div data-testid="quest-log-up-next" className="flex flex-col">
+            <div className="text-muted-foreground flex items-center gap-2 px-2 pt-3 pb-1 text-[11px] font-medium tracking-wide uppercase">
+              {tr("quest-log.up-next")}
+              <span className="tabular-nums">{upNext.length}</span>
+            </div>
+            <QuestList quests={upNext} collapseSignal={collapseSignal} />
+          </div>
+        )}
       </div>
     </div>
   );

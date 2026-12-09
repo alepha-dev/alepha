@@ -59,6 +59,10 @@ export type QuestDiscussionEntry =
        */
       waivers?: Array<{ title: string; reason: string }>;
       /**
+       * The member an `assigned_to` gave the quest to (#E196).
+       */
+      target?: string;
+      /**
        * What an `updated` event actually changed, one entry per field.
        *
        * Folded onto the one event rather than expanded into a row each, for
@@ -80,6 +84,7 @@ export type QuestEventAction =
   | "created"
   | "updated"
   | "assigned"
+  | "assigned_to"
   | "unassigned"
   | "stopped"
   | "job_ended"
@@ -104,6 +109,16 @@ export type QuestEventAction =
  *
  * Oldest first: a conversation reads downwards.
  */
+/**
+ * Whether a history row reads "X assigned the quest to Y": an assign that
+ * started nothing, or one that handed the quest to somebody other than its
+ * actor. A self-accept, its target unset, reads as the actor taking it.
+ */
+const assignedTo = (event: QuestResource["history"][number]): boolean =>
+  event.action === "assigned" &&
+  (event.started === false ||
+    (!!event.targetUserId && event.targetUserId !== event.by));
+
 export const buildQuestDiscussionEntries = (
   quest: QuestResource,
   comments: QuestCommentResource[],
@@ -133,12 +148,17 @@ export const buildQuestDiscussionEntries = (
       at: event.at,
       by: event.by,
       // An `unassigned` or `stopped` the hand back wrote names its job
-      // (#Q4350, #E196).
+      // (#Q4350, #E196). An assign that started nothing, or that handed a
+      // started quest to somebody else, names who it went to, rather than
+      // reading as the actor taking the quest (#Q4823).
       action:
         (event.action === "unassigned" || event.action === "stopped") &&
         event.jobId
           ? "job_ended"
-          : (event.action as QuestEventAction),
+          : assignedTo(event)
+            ? "assigned_to"
+            : (event.action as QuestEventAction),
+      target: assignedTo(event) ? event.targetUserId : undefined,
       subject:
         event.objectiveId != null
           ? quest.objectives.find((o) => o.id === event.objectiveId)?.title

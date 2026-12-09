@@ -6,6 +6,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import type { ReactNode } from "react";
@@ -65,7 +66,20 @@ class FakeLinkProvider extends LinkProvider {
       action.can = () => true;
       return action;
     };
+    const assign = async (config: {
+      params: { id: number };
+      body: { userId: string };
+    }): Promise<QuestResource> => {
+      this.calls.push(`assign:${config.params.id}`);
+      return {
+        ...this.quest(config.params.id),
+        acceptedBy: config.body.userId,
+        acceptedAt: undefined,
+      };
+    };
+    assign.can = () => true;
     const named: Record<string, unknown> = {
+      assignQuest: assign,
       acceptQuest: record("accept"),
       unassignQuest: record("abandon"),
       completeQuest: record("complete"),
@@ -99,6 +113,8 @@ class FakeLinkProvider extends LinkProvider {
  * is easy to get subtly wrong: shelve deliberately leaves the assigned list
  * alone, and accept deliberately leaves the count alone.
  */
+const ME = "00000000-0000-4000-8000-0000000000f1";
+
 describe("useQuestMutations", () => {
   const mount = async (assignedIds: number[] = []) => {
     const alepha = Alepha.create()
@@ -120,6 +136,7 @@ describe("useQuestMutations", () => {
 
     const fake = alepha.inject(FakeLinkProvider);
     alepha.store.set(currentProjectAtom, projectFixture());
+    alepha.store.set(currentUserAtom, { id: ME, roles: ["user"] });
     alepha.store.set(
       currentAssignedQuestsAtom,
       assignedIds.map((id) => fake.quest(id)),
@@ -150,6 +167,20 @@ describe("useQuestMutations", () => {
     // An accepted quest is still open, so the number did not move - and a
     // request that cannot change anything is not worth making.
     expect(ctx.count()).toBe(99);
+    expect(ctx.fake.counted).toBe(0);
+  });
+
+  it("adds to the Quest Log an assign to me, and drops one handed to somebody else (#Q4823)", async ({
+    expect,
+  }) => {
+    const ctx = await mount([6]);
+
+    await ctx.result.current.assign(5, ME);
+    expect(ctx.assigned()).toEqual([6, 5]);
+
+    await ctx.result.current.assign(6, "00000000-0000-4000-8000-0000000000a1");
+    expect(ctx.assigned()).toEqual([5]);
+    // Assigning starts nothing, so the open count did not move.
     expect(ctx.fake.counted).toBe(0);
   });
 

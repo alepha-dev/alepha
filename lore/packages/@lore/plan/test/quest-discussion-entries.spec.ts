@@ -168,4 +168,43 @@ describe("buildQuestDiscussionEntries", () => {
       { kind: "event", action: "readied", by: BOB },
     ]);
   });
+
+  it("reads an assign to somebody else as assigned to them, started or not, and a self-accept as taking it (#E196)", ({
+    expect,
+  }) => {
+    const entries = buildQuestDiscussionEntries(
+      quest({
+        history: [
+          {
+            at: "2026-08-01T11:00:00.000Z",
+            by: ALICE,
+            action: "assigned",
+            targetUserId: BOB,
+            started: false,
+          },
+          { at: "2026-08-01T12:00:00.000Z", by: BOB, action: "assigned" },
+          {
+            at: "2026-08-01T13:00:00.000Z",
+            by: ALICE,
+            action: "assigned",
+            targetUserId: ALICE,
+          },
+          {
+            at: "2026-08-01T14:00:00.000Z",
+            by: ALICE,
+            action: "assigned",
+            targetUserId: BOB,
+          },
+        ],
+      } as Partial<QuestResource>),
+      [],
+    );
+
+    expect(entries.slice(1)).toMatchObject([
+      { action: "assigned_to", by: ALICE, target: BOB },
+      { action: "assigned", by: BOB, target: undefined },
+      { action: "assigned", by: ALICE, target: undefined },
+      { action: "assigned_to", by: ALICE, target: BOB },
+    ]);
+  });
 });

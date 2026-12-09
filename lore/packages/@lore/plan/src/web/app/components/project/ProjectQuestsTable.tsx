@@ -103,6 +103,7 @@ import {
 import { currentAreasAtom } from "../../atoms/currentAreasAtom.ts";
 import { currentEpicsAtom } from "../../atoms/currentEpicsAtom.ts";
 import { currentReleasesAtom } from "../../atoms/currentReleasesAtom.ts";
+import { assigneeFilterItems } from "../shared/assigneeFilterItems.tsx";
 import QuestAssignee from "../shared/QuestAssignee.tsx";
 import { useQuestMutations } from "../shared/useQuestMutations.ts";
 import { questPromptItem } from "./prompts/questPromptItem.ts";
@@ -724,22 +725,8 @@ const ProjectQuestsTable = () => {
       schema: z.string(),
       label: tr("board.filter.assignee"),
       icon: UserRound,
-      items: [
-        { value: "me", label: tr("board.filter.assignee.me") },
-        { value: "none", label: tr("board.filter.assignee.none") },
-        // The quests an agent job is working now (#Q4350, #Q4353).
-        { value: "agent", label: tr("board.filter.assignee.agent") },
-        // Then every other member, by name, with their avatar: "You" is
-        // already the reader.
-        ...users
-          .filter((user) => user.id !== auth.user?.id)
-          .map((user) => ({
-            value: user.id,
-            label: String(displayName(user, user.id)),
-            icon: <UserAvatar public user={user} className="size-5" alt="" />,
-          }))
-          .sort((a, b) => a.label.localeCompare(b.label)),
-      ],
+      // Shared with the board's Assigned filter (#Q4823).
+      items: assigneeFilterItems(users, auth.user?.id, tr),
     },
     priority: {
       schema: z.array(prioritySchema),
@@ -907,10 +894,10 @@ const ProjectQuestsTable = () => {
     bulkActions.push({
       icon: UserPlus,
       label: tr("board.bulk.assign"),
-      // Not on a selection holding a draft either (#E178): the server
-      // refuses to assign one, as the row menu's Accept is hidden on it.
+      // Drafts included (#E196): assigning starts nothing, so a draft
+      // stays a draft, assigned.
       visible: (selected) =>
-        !busy && selected.every((quest) => !quest.acceptedBy && !quest.draftAt),
+        !busy && selected.every((quest) => !quest.acceptedBy),
       items: () =>
         users
           .filter((user) => user.assignable !== false)
@@ -1036,7 +1023,7 @@ const ProjectQuestsTable = () => {
                 fallback={renderAvatar(quest.acceptedBy)}
                 detail={
                   quest.acceptedAt
-                    ? `${tr("board.table.assigned")} ${dateFormatter.of(quest.acceptedAt).fromNow()}`
+                    ? `${tr("board.table.started")} ${dateFormatter.of(quest.acceptedAt).fromNow()}`
                     : undefined
                 }
               />
@@ -1584,8 +1571,13 @@ const ProjectQuestsTable = () => {
               ]
             : []),
           // Not on a draft (#E178), which the server refuses to accept: the
-          // quest's page marks a loose one ready first, and says so.
-          ...(!quest.acceptedAt && !quest.draftAt && questApi.acceptQuest.can()
+          // quest's page marks a loose one ready first, and says so. Nor on a
+          // quest assigned to somebody else, theirs to start (#E196): its
+          // page offers the takeover, Assign to me.
+          ...(!quest.acceptedAt &&
+          !quest.draftAt &&
+          (!quest.acceptedBy || quest.acceptedBy === auth.user?.id) &&
+          questApi.acceptQuest.can()
             ? [
                 {
                   icon: Signature,
