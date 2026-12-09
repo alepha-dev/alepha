@@ -191,7 +191,7 @@ export class ArtifactCommand {
         .text({
           aliases: ["i"],
           description:
-            "The pullable reference, e.g. ghcr.io/alepha-dev/lore:0.30.0. ghcr.io is read anonymously; any other registry once the project holds its credential (`lore registry add`).",
+            "The pullable reference, e.g. ghcr.io/alepha-dev/lore:0.30.0. A public ghcr.io image is read anonymously; a private one, on ghcr.io or any other registry, once the project holds its credential for that host (`lore registry add`).",
         })
         .optional(),
       digest: z

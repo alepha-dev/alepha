@@ -238,5 +238,64 @@ describe("registry credentials", () => {
         { host: "harbor.corp.test", username: "ci", password: "token" },
       ]);
     });
+
+    /**
+     * `ghcr.io` is the host of the anonymous allowlist, so it is the one a
+     * regression would quietly send back to the anonymous token exchange,
+     * which a private package refuses (#Q4825).
+     */
+    it("records a private ghcr.io image with the project's credential, and refuses it without one", async ({
+      expect,
+    }) => {
+      const basic = `Basic ${btoa("ci:ghp-read-packages")}`;
+      registry.on("/v2/", {
+        status: 401,
+        headers: {
+          "www-authenticate": `Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:user/image:pull"`,
+        },
+      });
+      registry.healthy({ repository: "acme/hub", tag: "1.0.0" });
+      const original = registry.fetch.bind(registry);
+      registry.fetch = async (url, init) => {
+        if (url.startsWith("https://ghcr.io/token")) {
+          registry.calls.push({ url, headers: init.headers });
+          return init.headers.authorization === basic
+            ? new Response(JSON.stringify({ token: "ghcr-scoped" }), {
+                status: 200,
+              })
+            : new Response("", { status: 401 });
+        }
+        return await original(url, init);
+      };
+      const reference = "ghcr.io/acme/hub:1.0.0";
+
+      const w = await stackWorld(alepha);
+      await setCredential(w, "ghcr.io", "ghp-read-packages");
+      const pushed = (
+        await alepha.inject(ArtifactController).pushImage.fetch(
+          {
+            params: { projectId: w.project.id },
+            body: { app: "hub", tag: "1.0.0", reference },
+          },
+          { user: w.user },
+        )
+      ).data;
+      expect(pushed.artifact.reference).toBe(reference);
+      const manifest = registry.calls.find((c) =>
+        c.url.includes("/acme/hub/manifests/1.0.0"),
+      );
+      expect(manifest?.headers.authorization).toBe("Bearer ghcr-scoped");
+
+      const other = await stackWorld(alepha);
+      await expect(
+        alepha.inject(ArtifactController).pushImage.fetch(
+          {
+            params: { projectId: other.project.id },
+            body: { app: "hub", tag: "1.0.0", reference },
+          },
+          { user: other.user },
+        ),
+      ).rejects.toThrow("may be private");
+    });
   });
 });

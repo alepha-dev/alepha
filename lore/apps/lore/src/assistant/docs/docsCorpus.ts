@@ -1906,7 +1906,7 @@ export const docsCorpus: DocsSection[] = [
     section: "Container images",
     url: "https://alepha.dev/lore/docs/ship-artifacts#container-images",
     capability: "ship",
-    text: "When CI also pushes a container image to a registry, record it under the same\ntag:\n\n```bash\nlore artifacts push-image --tag 1.2.3 --image ghcr.io/acme/web:1.2.3\n```\n\nNothing is uploaded: Lore checks the image at the registry and keeps its\nreference. The **Artifacts** page lists it with the format `image`, and the\nbuild's page offers its `docker pull` command to copy. The **Deploy** tab\nships packed builds, not images. An image on `ghcr.io` is read anonymously.\nAny other registry needs the project's credential first: see\n[Container registries](/lore/docs/reference-cli#container-registries).",
+    text: "When CI also pushes a container image to a registry, record it under the same\ntag:\n\n```bash\nlore artifacts push-image --tag 1.2.3 --image ghcr.io/acme/web:1.2.3\n```\n\nNothing is uploaded: Lore checks the image at the registry and keeps its\nreference. The **Artifacts** page lists it with the format `image`, and the\nbuild's page offers its `docker pull` command to copy. The **Deploy** tab\nships packed builds, not images. A public image on `ghcr.io` is read\nanonymously. A private one, on `ghcr.io` or any other registry, needs the\nproject's credential for that host first: see\n[Container registries](/lore/docs/reference-cli#container-registries).",
   },
   {
     guide: "Artifacts",
