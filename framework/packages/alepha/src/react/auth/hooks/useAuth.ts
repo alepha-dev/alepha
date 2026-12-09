@@ -102,6 +102,16 @@ export const useAuth = <T extends object = any>() => {
         await alepha.inject(ReactAuth).loginCode(code, options);
       },
       /**
+       * Finish a sign-up by email code with the profile the realm asked
+       * for (`ProfileRequiredError`), or nothing to skip optional names.
+       */
+      completeCodeSignUp: async (
+        profile: { username?: string; firstName?: string; lastName?: string },
+        options: { realm?: string } = {},
+      ) => {
+        await alepha.inject(ReactAuth).completeCodeSignUp(profile, options);
+      },
+      /**
        * Send an out-of-band code again. Does nothing useful for a factor whose
        * code is generated on the user's own device.
        */

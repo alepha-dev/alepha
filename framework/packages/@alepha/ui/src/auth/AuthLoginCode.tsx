@@ -6,6 +6,8 @@ import { z } from "alepha";
 import {
   type MfaChallenge,
   MfaRequiredError,
+  type ProfileRequired,
+  ProfileRequiredError,
   useAuth,
 } from "alepha/react/auth";
 import { useForm, useFormState } from "alepha/react/form";
@@ -18,6 +20,7 @@ import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { Button } from "../core/Button.tsx";
 import { Control } from "../form/Control.tsx";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "../otp/InputOTP.tsx";
+import { AuthCodeProfileStep } from "./AuthCodeProfileStep.tsx";
 import {
   TurnstileWidget,
   type TurnstileWidgetHandle,
@@ -37,6 +40,19 @@ export interface AuthLoginCodeProps {
    * Focus the email field on mount.
    */
   focusEmail?: boolean;
+  /**
+   * Pre-fill the email field and stop it being edited: an invited address.
+   */
+  lockedEmail?: string;
+  /**
+   * The send button's label. Defaults to "Send me a code".
+   */
+  sendLabel?: string;
+  /**
+   * Told when the profile step (the realm's other fields, after the code)
+   * opens or closes: the page around it may drop its own heading.
+   */
+  onProfileStep?: (shown: boolean) => void;
   /**
    * Called once the code has been accepted and the session exists.
    */
@@ -84,6 +100,9 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   const [error, setError] = useState<string>();
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
+  // The code proved an address with no account, on a realm that asks for
+  // more before creating one: the profile step.
+  const [profile, setProfile] = useState<ProfileRequired>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
 
   // One tick a second while a resend has to wait.
@@ -116,12 +135,15 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
         }),
       }),
     }),
+    initialValues: props.lockedEmail ? { email: props.lockedEmail } : undefined,
     // Shown in this step's own alert.
     onError: () => {},
     handler: async (data) => {
       setError(undefined);
       try {
-        const sent = await auth.sendSignInCode(data.email.trim(), {
+        // The locked address wins: a disabled field is presentation only.
+        const email = props.lockedEmail ?? data.email.trim();
+        const sent = await auth.sendSignInCode(email, {
           // The widget's token, or the next one once Turnstile is done.
           captchaToken: props.captchaSiteKey
             ? await captchaRef.current?.token()
@@ -151,6 +173,11 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
       setCode("");
       if (err instanceof MfaRequiredError) {
         props.onChallenge(err.data);
+        return;
+      }
+      if (err instanceof ProfileRequiredError) {
+        setProfile(err.data);
+        props.onProfileStep?.(true);
         return;
       }
       if (err instanceof HttpError && err.status === 401) {
@@ -191,6 +218,29 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
     </Alert>
   ) : null;
 
+  const restart = () => {
+    setProfile(undefined);
+    props.onProfileStep?.(false);
+    if (props.onBack) {
+      props.onBack();
+      return;
+    }
+    setSentTo(undefined);
+    setCode("");
+    setError(undefined);
+  };
+
+  if (profile) {
+    return (
+      <AuthCodeProfileStep
+        profile={profile}
+        realm={props.realm}
+        onDone={props.onSignedIn}
+        onRestart={restart}
+      />
+    );
+  }
+
   if (!sentTo) {
     return (
       <form {...emailForm.props} className="flex flex-col gap-4">
@@ -200,6 +250,7 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
           input={emailForm.input.email}
           icon={Mail}
           autoComplete="email"
+          disabled={!!props.lockedEmail}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
           autoFocus={props.focusEmail}
         />
@@ -211,7 +262,8 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
           />
         )}
         <Button type="submit" loading={emailState.loading}>
-          {tr("auth.login.codeSend", { default: "Send me a code" })}
+          {props.sendLabel ??
+            tr("auth.login.codeSend", { default: "Send me a code" })}
         </Button>
       </form>
     );

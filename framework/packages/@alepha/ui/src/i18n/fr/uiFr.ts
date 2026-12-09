@@ -318,11 +318,18 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "auth.mfa.title": "Vérification en deux étapes",
   "auth.mfa.totpHint":
     "Saisissez le code affiché par votre application d'authentification.",
+  "auth.profile.completeTitle": "Complétez votre profil",
+  "auth.profile.expired":
+    "Cette étape a expiré. Recommencez avec un nouveau code.",
+  "auth.profile.nameTitle": "Comment devons-nous vous appeler ?",
+  "auth.profile.restart": "Recommencer",
+  "auth.profile.skip": "Passer",
+  "auth.profile.usernameRequired": "Choisissez un identifiant",
   "auth.register.backToSignIn": "Retour à la connexion",
   "auth.register.cancel": "Annuler",
   "auth.register.continueWith": "Continuer avec $1",
   "auth.register.disabled":
-    "Les inscriptions ne sont pas ouvertes. Contactez votre administrateur.",
+    "Les inscriptions sont fermées. Contactez votre administrateur.",
   "auth.register.email": "Adresse e-mail",
   "auth.register.email.locked":
     "C'est l'adresse à laquelle vous avez été invité.",
@@ -345,6 +352,12 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "auth.register.phoneCode": "Code reçu par SMS",
   "auth.register.signIn": "Se connecter",
   "auth.register.submit": "Créer mon compte",
+  "auth.register.passkeyAdd": "Ajouter une clé d'accès",
+  "auth.register.passkeyHint":
+    "Connectez-vous la prochaine fois avec votre empreinte, votre visage ou le code de votre appareil.",
+  "auth.register.passkeyLater": "Plus tard",
+  "auth.register.passkeyTitle": "Ajouter une clé d'accès",
+  "auth.register.title": "Créez votre compte",
   "auth.register.username": "Identifiant",
   "auth.register.verifyBack": "Retour à l'inscription",
   "auth.register.verifyFailed": "Vérification échouée",

@@ -171,10 +171,20 @@ export const AuthCodeProfileStep = (props: AuthCodeProfileStepProps) => {
           <AlertDescription>{error || skipError}</AlertDescription>
         </Alert>
       )}
-      <div className="bg-background flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm">
+      {/* The verified address, as the sign-in page's password step shows
+          its identifier: Change starts again from the email. */}
+      <div className="bg-background flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-sm">
         <span className="min-w-0 flex-1 truncate" data-testid="auth-identifier">
           {props.profile.email}
         </span>
+        <Button
+          type="button"
+          variant="minimal"
+          size="sm"
+          onClick={props.onRestart}
+        >
+          {tr("auth.login.change", { default: "Change" })}
+        </Button>
       </div>
       {askUsername && form.input.username && (
         <Control
@@ -191,6 +201,7 @@ export const AuthCodeProfileStep = (props: AuthCodeProfileStepProps) => {
           <Control
             label={tr("auth.register.firstName", { default: "First name" })}
             input={form.input.firstName}
+            icon={null}
             autoComplete="given-name"
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the step opens on the field the person came to fill
             autoFocus={!askUsername}
@@ -198,6 +209,7 @@ export const AuthCodeProfileStep = (props: AuthCodeProfileStepProps) => {
           <Control
             label={tr("auth.register.lastName", { default: "Last name" })}
             input={form.input.lastName}
+            icon={null}
             autoComplete="family-name"
           />
         </div>

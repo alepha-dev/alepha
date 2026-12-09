@@ -54,22 +54,23 @@ export const AuthRegisterPasskeyOffer = (
   };
 
   useEffect(() => {
-    if (!offered || !passkey.supported) {
-      void leave();
-      return;
-    }
     let cancelled = false;
-    (async () => {
+    void (async () => {
+      // Nothing to offer: on to the page, with no screen of its own.
+      if (!offered || !passkey.supported) {
+        await props.onDone();
+        return;
+      }
       try {
         const loaded = (await api.getMyPasskeys()) as MyPasskeyList;
         if (cancelled) return;
         if (loaded.items.length > 0) {
-          await leave();
+          await props.onDone();
           return;
         }
         setList(loaded);
       } catch {
-        if (!cancelled) await leave();
+        if (!cancelled) await props.onDone();
       }
     })();
     return () => {

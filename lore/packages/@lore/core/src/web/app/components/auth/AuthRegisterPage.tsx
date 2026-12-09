@@ -132,7 +132,14 @@ const AuthRegisterPage = (props: AuthRegisterPageProps) => {
         // `isPreAuthorized`, so rendering the form is presentation only.
         preAuthorized={invited}
         lockedEmail={invited ? invitation?.email : undefined}
-        preAuthToken={invited ? props.invitationToken : undefined}
+        // The email code needs no token: the invitation is found by its
+        // address there. Passing one on a code realm would keep the password
+        // form, so it goes only where there is no code (a Lore without mail).
+        preAuthToken={
+          invited && !props.realmConfig.settings.signIn?.includes("code")
+            ? props.invitationToken
+            : undefined
+        }
         redirect={invitedRedirect}
       />
     </>

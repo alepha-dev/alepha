@@ -11,7 +11,6 @@ import { type ReactNode, useState } from "react";
 import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { AuthLink } from "./AuthLink.tsx";
 import { AuthLoginCode } from "./AuthLoginCode.tsx";
-import { AuthRegisterRealmHeader } from "./AuthRegisterRealmHeader.tsx";
 
 export interface AuthRegisterCodePhaseProps {
   realmConfig: RealmConfig;
@@ -48,10 +47,6 @@ export const AuthRegisterCodePhase = (props: AuthRegisterCodePhaseProps) => {
   const [profile, setProfile] = useState(false);
   return (
     <>
-      <AuthRegisterRealmHeader
-        settings={props.realmConfig.settings}
-        realmName={props.realmConfig.realmName}
-      />
       {!profile && (
         <h2 className="text-center text-lg font-semibold">
           {tr("auth.register.title", { default: "Create your account" })}

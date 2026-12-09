@@ -10,6 +10,7 @@ import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { deviceLabel } from "../auth/deviceLabel.ts";
 import { ACCOUNT_PASSKEYS_KEY, usePasskey } from "../auth/usePasskey.ts";
 import { Button } from "../core/Button.tsx";
 import { useDialog } from "../core/useDialog.tsx";
@@ -184,32 +185,4 @@ export const AccountPasskeys = (props: AccountPasskeysProps) => {
       />
     </SettingsSection>
   );
-};
-
-/**
- * A default name for a new passkey, from the user agent: "Chrome on macOS".
- */
-const deviceLabel = (): string => {
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Firefox\//.test(ua)
-      ? "Firefox"
-      : /Chrome\//.test(ua)
-        ? "Chrome"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "Browser";
-  const os = /iPhone|iPad/.test(ua)
-    ? "iOS"
-    : /Android/.test(ua)
-      ? "Android"
-      : /Mac OS X/.test(ua)
-        ? "macOS"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Linux/.test(ua)
-            ? "Linux"
-            : "";
-  return os ? `${browser} on ${os}` : browser;
 };
