@@ -109,6 +109,7 @@ export abstract class AiProvider {
           id: event.id,
           name: event.name,
           input: event.input,
+          ...(event.truncated ? { truncated: true } : {}),
         });
       } else if (event.type === "usage") {
         completion.usage = {
@@ -279,12 +280,24 @@ export interface AiToolMessage {
 }
 
 /**
+ * What a call the output limit cut returns to the model, as a tool error.
+ */
+export const AI_CALL_TRUNCATED =
+  "Not run: this call was cut at the output limit before its input was complete. Make the same change in smaller calls (shorter text in each, or one item per call).";
+
+/**
  * A tool call the model asked for.
  */
 export interface AiToolCall {
   id: string;
   name: string;
   input: Record<string, unknown>;
+  /**
+   * The model's output limit cut the call before its input was whole: the
+   * input is `{}`, and the call must not run. `$ai` answers it with
+   * {@link AI_CALL_TRUNCATED} so the model can try again in smaller calls.
+   */
+  truncated?: true;
 }
 
 /**
@@ -321,6 +334,8 @@ export type AiEvent =
       id: string;
       name: string;
       input: Record<string, unknown>;
+      /** See {@link AiToolCall.truncated}. */
+      truncated?: true;
     }
   | {
       type: "usage";

@@ -282,6 +282,50 @@ describe("AnthropicAiProvider", () => {
     ]);
   });
 
+  it("flags a tool call max_tokens cut, with or without its block's stop", async ({
+    expect,
+  }) => {
+    const { ai, recorded } = await setup();
+    const cut = (stopped: boolean) =>
+      sse(
+        { type: "message_start", message: { usage: { input_tokens: 50 } } },
+        {
+          type: "content_block_start",
+          index: 0,
+          content_block: {
+            type: "tool_use",
+            id: "toolu_1",
+            name: "listInvoices",
+            input: {},
+          },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "input_json_delta", partial_json: '{"query":{"sta' },
+        },
+        ...(stopped ? [{ type: "content_block_stop", index: 0 }] : []),
+        {
+          type: "message_delta",
+          delta: { stop_reason: "max_tokens" },
+          usage: { output_tokens: 1024 },
+        },
+        { type: "message_stop" },
+      );
+
+    for (const stopped of [true, false]) {
+      recorded.replies.push(cut(stopped));
+      const reply = await ai.complete({
+        messages: [{ role: "user", content: "open invoices?" }],
+        tools,
+      });
+      expect(reply.toolCalls).toEqual([
+        { id: "toolu_1", name: "listInvoices", input: {}, truncated: true },
+      ]);
+      expect(reply.reason).toBe("length");
+    }
+  });
+
   it("round-trips tool results in a second turn, thinking first", async ({
     expect,
   }) => {
