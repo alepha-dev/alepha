@@ -20,6 +20,7 @@ import {
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
+import ChatComposerHighlight from "./ChatComposerHighlight.tsx";
 
 /**
  * Who the `@` popup offers: a member who can see the room, or an agent.
@@ -69,6 +70,12 @@ export interface ChatComposerProps {
    * often to tell the room.
    */
   onTyping?: () => void;
+  /**
+   * The handles a sent message draws as a pill (every member, and the
+   * agents), so the composer marks the same ones as they are typed
+   * (#Q4867). Defaults to the popup's candidates.
+   */
+  mentionHandles?: string[];
 }
 
 /**
@@ -98,6 +105,20 @@ const ChatComposer = (props: ChatComposerProps) => {
   const [pending, setPending] = useState<ChatPendingFile[]>([]);
   const [uploading, setUploading] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+
+  /**
+   * Keeps the mention highlight under the text (#Q4867): the same scroll,
+   * and the same width once the textarea shows a scrollbar.
+   */
+  const syncBackdrop = () => {
+    const box = input.current;
+    const under = backdrop.current;
+    if (!box || !under) return;
+    under.scrollTop = box.scrollTop;
+    under.style.marginRight = `${box.offsetWidth - box.clientWidth}px`;
+  };
+  useLayoutEffect(syncBackdrop, [value]);
 
   /**
    * Picked, pasted or dropped: each file is uploaded now, sent with the
@@ -316,51 +337,62 @@ const ChatComposer = (props: ChatComposerProps) => {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Textarea
-            ref={input}
-            data-testid="chat-composer"
-            role="combobox"
-            aria-label={tr("chat.composer.label")}
-            aria-autocomplete="list"
-            aria-expanded={open}
-            aria-controls={open ? listId : undefined}
-            aria-activedescendant={open ? optionId(active) : undefined}
-            placeholder={tr("chat.composer.placeholder", {
-              args: [props.room.name],
-            })}
-            value={value}
-            rows={1}
-            onChange={(event) => {
-              setValue(event.target.value);
-              track(event.target.value, event.target.selectionStart);
-              if (event.target.value.trim()) props.onTyping?.();
-            }}
-            onSelect={(event) =>
-              track(
-                event.currentTarget.value,
-                event.currentTarget.selectionStart,
-              )
-            }
-            onBlur={() => setMention(undefined)}
-            // Dropped on the text, as pasted: the files join the next message.
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes("Files"))
+          <div className="relative flex min-w-0 flex-1">
+            <ChatComposerHighlight
+              value={value}
+              handles={
+                props.mentionHandles ?? props.candidates.map((it) => it.handle)
+              }
+              backdrop={backdrop}
+              className="px-1 py-[11px] leading-[22px]"
+            />
+            <Textarea
+              ref={input}
+              data-testid="chat-composer"
+              role="combobox"
+              aria-label={tr("chat.composer.label")}
+              aria-autocomplete="list"
+              aria-expanded={open}
+              aria-controls={open ? listId : undefined}
+              aria-activedescendant={open ? optionId(active) : undefined}
+              placeholder={tr("chat.composer.placeholder", {
+                args: [props.room.name],
+              })}
+              value={value}
+              rows={1}
+              onChange={(event) => {
+                setValue(event.target.value);
+                track(event.target.value, event.target.selectionStart);
+                if (event.target.value.trim()) props.onTyping?.();
+              }}
+              onSelect={(event) =>
+                track(
+                  event.currentTarget.value,
+                  event.currentTarget.selectionStart,
+                )
+              }
+              onBlur={() => setMention(undefined)}
+              // Dropped on the text, as pasted: the files join the next message.
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes("Files"))
+                  event.preventDefault();
+              }}
+              onDrop={(event) => {
+                if (event.dataTransfer.files.length === 0) return;
                 event.preventDefault();
-            }}
-            onDrop={(event) => {
-              if (event.dataTransfer.files.length === 0) return;
-              event.preventDefault();
-              void attach([...event.dataTransfer.files]);
-            }}
-            onPaste={(event) => {
-              const files = [...event.clipboardData.files];
-              if (files.length === 0) return;
-              event.preventDefault();
-              void attach(files);
-            }}
-            onKeyDown={onKeyDown}
-            className="max-h-48 min-h-11 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-[11px] leading-[22px] shadow-none focus-visible:ring-0 dark:bg-transparent"
-          />
+                void attach([...event.dataTransfer.files]);
+              }}
+              onPaste={(event) => {
+                const files = [...event.clipboardData.files];
+                if (files.length === 0) return;
+                event.preventDefault();
+                void attach(files);
+              }}
+              onKeyDown={onKeyDown}
+              onScroll={syncBackdrop}
+              className="relative max-h-48 min-h-11 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-[11px] leading-[22px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+            />
+          </div>
           <Button
             type="submit"
             size="icon-sm"
