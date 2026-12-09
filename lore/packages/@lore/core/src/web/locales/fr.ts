@@ -6016,7 +6016,7 @@ export default {
   "prompts.pinned.settings": "Gérer les invites",
   "prompts.spotlight.copy": "Copier l'invite : $1",
   "prompts.spotlight.run": "Lancer l'invite : $1",
-  "project.settings.nav.agentAccounts": "Comptes d'agent",
+  "project.settings.nav.agentAccounts": "Comptes",
   "agentAccounts.table.name": "Nom",
   "agentAccounts.table.kind": "Type",
   "agentAccounts.table.secret": "Secret",
@@ -6033,7 +6033,7 @@ export default {
   "agentAccounts.lentTo": "prêté à $1",
   "agentAccounts.neverUsed": "jamais utilisé",
   "agentAccounts.add": "Ajouter un compte",
-  "agentAccounts.empty": "Aucun compte d'agent pour l'instant",
+  "agentAccounts.empty": "Aucun compte pour l'instant",
   "agentAccounts.notAllowed":
     "Votre rang ne permet pas d'ajouter un compte d'agent.",
   "agentAccounts.notReadable":
