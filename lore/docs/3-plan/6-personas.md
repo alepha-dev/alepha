@@ -130,7 +130,8 @@ it deploys it, at most 5,000 characters of them: past that, the deploy is
 refused, saying how many personas fit, rather than leaving some out. Editing
 a persona bound to a public demo redeploys the copy a minute later, so its
 picker follows; a persona whose role the copy does not run blocks that
-redeploy, and the persona's card in Lore says why.
+redeploy, and the persona's card in Lore says why, as does the copy's
+**Protect the app** setting, with a **Try again** button.
 
 ### On a local build
 

@@ -14,8 +14,9 @@ import { AppSecretService } from "./AppSecretService.ts";
  * The mode is a column of the copy, read by Lore (tickets, the copy page);
  * `LORE_PERSONA_KEY` and `LORE_PERSONA_MODE` are what the app reads, written
  * as Lore-managed rows of the copy's secret set, so the Cloudflare deploy and
- * a Bay machine's pull carry them with no per-host code. Both take effect at
- * the next deploy, which records the mode it shipped with.
+ * a Bay machine's pull carry them with no per-host code. Both go live when
+ * the copy redeploys, on its own about a minute later (#Q4603), and that
+ * deployment records the mode it shipped with.
  *
  * - `off` deletes both rows; turning a mode on again mints a fresh key, so a
  *   key that was ever exposed dies with the mode.

@@ -2823,8 +2823,8 @@ export default {
   "app.settings.personas.description":
     "Qui peut se connecter sous les personas de cette copie, sans mot de passe : les agents de Lore, « Ouvrir en tant que » et la fixture Playwright par un ticket à courte durée, ou tout le monde depuis une carte de la page de connexion.",
   "app.settings.personas.label": "Accès",
-  "app.settings.personas.nextDeploy":
-    "Prend effet au prochain déploiement : la clé et le mode voyagent avec l'environnement de la copie.",
+  "app.settings.personas.redeploys":
+    "Lore redéploie la copie d'elle-même une minute environ après un changement : la clé et le mode voyagent avec l'environnement de la copie. Une copie jamais déployée les reçoit à son premier déploiement.",
   "app.settings.personas.mode.off": "Désactivé",
   "app.settings.personas.mode.agents": "Agents seulement",
   "app.settings.personas.mode.public": "Démo publique",
@@ -2871,6 +2871,13 @@ export default {
   "app.settings.protect.reveal.copyPassword": "Copier le mot de passe",
   "app.settings.protect.reveal.done": "Terminé",
   "app.settings.protect.reveal.copied": "Copié",
+  "app.settings.redeployBlocked.title":
+    "Lore n'a pas pu redéployer cette copie",
+  "app.settings.redeployBlocked.description":
+    "Un changement de son environnement (protection, connexion en persona ou personas) n'est pas encore en ligne. Corrigez ce qui est indiqué ci-dessous, ou réessayez.",
+  "app.settings.redeployBlocked.retry": "Réessayer",
+  "app.settings.redeployBlocked.queued":
+    "Redéploiement en file : le changement passe en ligne avec lui",
   "app.settings.protect.cloudflare":
     "Sur Cloudflare, la protection couvre ce que sert le worker : les fichiers du dossier public du build (bundles, images et pages prérendues) restent publics.",
   "app.settings.host.title": "Hôte",

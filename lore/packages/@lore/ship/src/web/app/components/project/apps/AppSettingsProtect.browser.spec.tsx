@@ -51,7 +51,10 @@ describe("AppSettingsProtect", () => {
     await Promise.all(containers.splice(0).map((it) => it.stop()));
   });
 
-  const mount = async (instance: AppInstanceResource) => {
+  const mount = async (
+    instance: AppInstanceResource,
+    more: Record<string, (...args: any[]) => unknown> = {},
+  ) => {
     const calls: string[] = [];
     // Each action the section calls answers what the server would.
     const answers: Record<string, (...args: any[]) => unknown> = {
@@ -66,6 +69,7 @@ describe("AppSettingsProtect", () => {
         generated: true,
       }),
       getApp: () => ({ ...instance, siteGate: { username: "acme" } }),
+      ...more,
     };
     class FakeLinkProvider extends LinkProvider {
       override client(): any {
@@ -133,6 +137,44 @@ describe("AppSettingsProtect", () => {
     expect(screen.queryByRole("button", { name: /new password/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /redeploy/i })).toBeNull();
     expect(view.container.textContent).not.toMatch(/next deploy/i);
+    expect(screen.queryByTestId("app-settings-redeploy-blocked")).toBeNull();
+  });
+
+  it("says a blocked scheduled redeploy with its reason, and Try again queues one and clears it (#Q4796)", async ({
+    expect,
+  }) => {
+    const blocked = anInstance({
+      siteGate: { username: "acme" },
+      redeployReason: "protection changed",
+      redeployError: "The persona snapshot is over its 64 KiB cap.",
+    } as never);
+    const redeploys: unknown[] = [];
+    const { calls } = await mount(blocked, {
+      redeployApp: (input: unknown) => {
+        redeploys.push(input);
+        return { deploymentId: "00000000-0000-4000-8000-0000000000dd" };
+      },
+      getApp: () => ({ ...blocked, redeployError: undefined }),
+    });
+
+    const alert = await screen.findByTestId("app-settings-redeploy-blocked");
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toContain("Lore could not redeploy this copy");
+    expect(alert.textContent).toContain(
+      "The persona snapshot is over its 64 KiB cap.",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("app-settings-redeploy-blocked")).toBeNull(),
+    );
+    expect(redeploys).toEqual([
+      {
+        params: { projectId: projectFixture().id, app: "acme", env: "staging" },
+        body: { reason: "protection changed" },
+      },
+    ]);
+    expect(calls).toContain("getApp");
   });
 
   it("opens the credential in a dialog on Show password", async ({

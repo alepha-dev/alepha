@@ -120,7 +120,7 @@ const AppSettingsPersonas = () => {
     >
       <SettingsRow
         label={tr("app.settings.personas.label")}
-        description={tr("app.settings.personas.nextDeploy")}
+        description={tr("app.settings.personas.redeploys")}
       >
         <Control
           select

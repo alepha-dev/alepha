@@ -8,7 +8,7 @@ import {
 } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Eye, Lock, LockOpen } from "lucide-react";
+import { Eye, Lock, LockOpen, RotateCw } from "lucide-react";
 import { useState } from "react";
 
 import type { AppController } from "../../../../../api/controllers/AppController.ts";
@@ -30,6 +30,11 @@ import AppProtectCredentialDialog, {
  * opens in a dialog, the one Show password opens for `app:manage`. On
  * Cloudflare the gate covers what the worker serves, and the section says
  * which files stay public.
+ *
+ * A redeploy Lore owed and could not queue (a snapshot over its cap, a
+ * persona whose role the copy does not run) is said here too, with its
+ * reason and a Try again (#Q4796): the toast above promised the redeploy,
+ * and the persona page was the only other place that told it was blocked.
  */
 const AppSettingsProtect = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -116,6 +121,20 @@ const AppSettingsProtect = () => {
     [project?.id, instance?.id],
   );
 
+  const retry = useAction<[], void>(
+    {
+      handler: async () => {
+        await appApi.redeployApp({
+          params: pair(),
+          body: { reason: instance?.redeployReason || "environment changed" },
+        });
+        await refresh();
+        toaster.success(tr("app.settings.redeployBlocked.queued"));
+      },
+    },
+    [project?.id, instance?.id, instance?.redeployReason],
+  );
+
   const reveal = useAction<[], void>(
     {
       handler: async () => {
@@ -133,7 +152,8 @@ const AppSettingsProtect = () => {
   }
 
   const canManage = can("app:manage");
-  const busy = protect.loading || unprotect.loading || reveal.loading;
+  const busy =
+    protect.loading || unprotect.loading || reveal.loading || retry.loading;
   const gate = instance.siteGate;
 
   return (
@@ -219,6 +239,36 @@ const AppSettingsProtect = () => {
             </div>
           </SettingsRow>
         )}
+        {instance.redeployError ? (
+          <div className="px-4 pb-3">
+            <div
+              role="alert"
+              data-testid="app-settings-redeploy-blocked"
+              className="border-warning/40 bg-warning/10 flex flex-col gap-2 rounded-md border px-3 py-2 text-sm sm:flex-row sm:items-start sm:justify-between"
+            >
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {tr("app.settings.redeployBlocked.title")}
+                </p>
+                <p className="text-muted-foreground">
+                  {tr("app.settings.redeployBlocked.description")}
+                </p>
+                <p className="mt-1 break-words">{instance.redeployError}</p>
+              </div>
+              <Button
+                size="sm"
+                variant="outlined"
+                className="shrink-0"
+                disabled={!can("deploy:manage") || busy}
+                loading={retry.loading}
+                onClick={() => void retry.run()}
+              >
+                <RotateCw className="size-4" />
+                {tr("app.settings.redeployBlocked.retry")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </SettingsSection>
     </>
   );

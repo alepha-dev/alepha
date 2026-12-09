@@ -314,5 +314,36 @@ describe("Protect the app", () => {
       expect(row?.artifactId).toBe(artifact.id);
       expect(row?.log[0]?.text).toBe("protection changed");
     });
+
+    it("clears a blocked owed redeploy once it queues one, as Settings' Try again (#Q4796)", async () => {
+      const w = await world();
+      const { rows, artifact } = await onBay(w);
+      await rows.deployments.create({
+        projectId: w.project.id,
+        instanceId: w.instance.id,
+        artifactId: artifact.id,
+        app: "shop",
+        tag: "1.0.0",
+        sha256: "a".repeat(64),
+        status: "succeeded",
+      });
+      await rows.instances.updateById(w.instance.id, {
+        redeployReason: "personas updated",
+        redeployError: "The persona snapshot is over its cap.",
+      } as never);
+      const shown = (
+        await api().getApp.fetch({ params: w.pair }, { user: w.user })
+      ).data;
+      expect(shown.redeployError).toBe("The persona snapshot is over its cap.");
+      expect(shown.redeployReason).toBe("personas updated");
+      await api().redeployApp.fetch(
+        { params: w.pair, body: { reason: "personas updated" } },
+        { user: w.user },
+      );
+      const after = await rows.instances.findById(w.instance.id);
+      expect(after?.redeployError ?? null).toBeNull();
+      expect(after?.redeployReason ?? null).toBeNull();
+      expect(after?.redeployDueAt ?? null).toBeNull();
+    });
   });
 });
