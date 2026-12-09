@@ -1,6 +1,7 @@
 import { projects } from "@lore/core/schemas";
-import { $hook } from "alepha";
-import { $repository } from "alepha/orm";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $repository, SqlExpressionProvider, sql } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
 
@@ -12,16 +13,25 @@ import { quests } from "../entities/quests.ts";
  * the planned `todo` quests they were assigned, and their reminders go with
  * them.
  *
+ * Each quest freed gets an `unassigned` history line (#Q4871), by whoever
+ * removed the member, or the member when they left: the discussion and the
+ * flow reports say why it became nobody's, and a later hand-back reading
+ * the assignment moves (`UnfinishedJobQuests.assignedBeforeStart`) no
+ * longer takes the old `assigned` line for the current one. Appended in
+ * SQL, in the one write, so a line added meanwhile survives.
+ *
  * Work's own subscriber to the organization event (#E75, #Q2623): core's
  * `OrganizationHooks` audits the departure and reads no quest.
  */
 export class QuestMemberRemoval {
   protected readonly projects = $repository(projects);
   protected readonly quests = $repository(quests);
+  protected readonly sqlx = $inject(SqlExpressionProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   protected readonly onMemberRemoved = $hook({
     on: "organization:member:removed",
-    handler: async ({ organizationId, userId }) => {
+    handler: async ({ organizationId, userId, actor }) => {
       const project = await this.projects.getOne({
         where: { organizationId: { eq: organizationId } },
       });
@@ -39,7 +49,12 @@ export class QuestMemberRemoval {
           kanbanColumn: null,
           reminderInterval: null,
           reminderNextAt: null,
-        },
+          history: this.sqlx.jsonArrayAppend(sql`history`, {
+            at: this.dateTime.nowISOString(),
+            by: actor.id,
+            action: "unassigned",
+          }),
+        } as never,
       );
     },
   });
