@@ -50,6 +50,20 @@ var Images = []Image{
 }
 
 /*
+Cloudflared is the image of the front door's tunnel replicas (epic #E200),
+pinned by digest like the runtimes: 2026.12.0, amd64 and arm64.
+
+Its tag is `latest` so that `bay runtimes update` moves it to Cloudflare's
+newest release, recorded in the state file like a runtime's lock, and rolls
+the replicas onto it one at a time. A Bay release refreshes the digest.
+*/
+var Cloudflared = Image{
+	Runtime: "cloudflared",
+	Tag:     "cloudflare/cloudflared:latest",
+	Digest:  "sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254",
+}
+
+/*
 DefaultMajor is what a manifest that names no major runs on.
 
 Only builds older than the runtime major in the manifest hit it, and they get a

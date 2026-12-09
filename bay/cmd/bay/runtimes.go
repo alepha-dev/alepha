@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,6 +142,31 @@ func (s *server) updateRuntimes() (runtimesUpdate, error) {
 			return result, err
 		}
 		result.Moved = append(result.Moved, img.Tag+": "+digestOf(current)+" -> "+digestOf(resolved[img.Tag]))
+	}
+
+	// The front door's cloudflared (#Q4858), only while replicas run: the
+	// lock moves, and the reconcile recreates them one at a time.
+	if s.replicas != nil && s.replicas.Active() {
+		img := runtimes.Cloudflared
+		ref, err := docker.ResolveDigest(img.Tag)
+		if err != nil {
+			return result, err
+		}
+		current := locks[img.Tag]
+		if current == "" {
+			current = img.Ref()
+		}
+		if ref != current {
+			if err := s.store.SetRuntimeLock(img.Tag, ref); err != nil {
+				return result, err
+			}
+			result.Moved = append(result.Moved, img.Tag+": "+digestOf(current)+" -> "+digestOf(ref))
+			if err := s.replicas.Reconcile(context.Background()); err != nil {
+				result.Failed = append(result.Failed, "front door: "+err.Error())
+			} else {
+				result.Restarted = append(result.Restarted, "front door")
+			}
+		}
 	}
 
 	if _, onDocker := s.runner.(*runner.Docker); !onDocker {

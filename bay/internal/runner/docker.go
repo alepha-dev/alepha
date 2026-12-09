@@ -81,6 +81,15 @@ type Container struct {
 	// DropCapabilities removes every Linux capability. An archive app needs
 	// none; an image app may (nginx starts as root and drops itself).
 	DropCapabilities bool
+	// Cmd replaces the image's command (its arguments, after the image's
+	// entrypoint). Empty keeps the image's own, or Runtime and Entry for an
+	// archive app.
+	Cmd []string
+	// DNS pins the resolvers the container uses. Empty keeps Docker's.
+	DNS []string
+	// IPv4Address fixes the container's address on Network. Empty lets
+	// Docker pick one.
+	IPv4Address string
 	// StopGrace is how long the app gets between SIGTERM and SIGKILL. Zero
 	// means defaultStopGrace, never Docker's own 10 seconds: an Alepha app
 	// waits up to 10 seconds for in-flight requests before its pools close and
@@ -402,6 +411,9 @@ func createBody(spec Spec, c Container) map[string]any {
 	if c.NanoCPUs > 0 {
 		host["NanoCpus"] = c.NanoCPUs
 	}
+	if len(c.DNS) > 0 {
+		host["Dns"] = c.DNS
+	}
 
 	body := map[string]any{
 		"Image":       c.Image,
@@ -415,14 +427,21 @@ func createBody(spec Spec, c Container) map[string]any {
 	}
 	if c.Network != "" {
 		host["NetworkMode"] = c.Network
+		endpoint := map[string]any{"Aliases": c.Aliases}
+		if c.IPv4Address != "" {
+			endpoint["IPAMConfig"] = map[string]string{"IPv4Address": c.IPv4Address}
+		}
 		body["NetworkingConfig"] = map[string]any{
-			"EndpointsConfig": map[string]any{c.Network: map[string]any{"Aliases": c.Aliases}},
+			"EndpointsConfig": map[string]any{c.Network: endpoint},
 		}
 	}
 	// An image app runs its image's own command in its own working directory;
 	// an archive app names both, its runtime and entry inside the release.
 	if spec.Runtime != "" {
 		body["Cmd"] = []string{spec.Runtime, spec.Entry}
+	}
+	if len(c.Cmd) > 0 {
+		body["Cmd"] = c.Cmd
 	}
 	if c.WorkDir != "" {
 		body["WorkingDir"] = c.WorkDir

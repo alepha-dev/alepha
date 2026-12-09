@@ -16,6 +16,10 @@ services:
     # under Docker Desktop that is the VM's namespace, which is where the ports
     # are published.
     network_mode: host
+    # The front door's confinement spec applies an nftables table in that
+    # namespace, which takes NET_ADMIN; nothing else here needs it.
+    cap_add:
+      - NET_ADMIN
     environment:
       # No daemon is a failure here, never a skip: see requireDocker.
       BAY_REQUIRE_DOCKER: "1"

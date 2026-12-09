@@ -204,8 +204,31 @@ func (a *actions) Welcome(w connector.Welcome) {
 	a.welcomeMu.Lock()
 	a.welcome = w
 	a.welcomeMu.Unlock()
-	// A front door that changes the listener set reloads Bay (#E200).
+	// A front door that changes the listener set reloads Bay (#E200); the
+	// replicas follow it in place (#Q4858).
 	a.s.frontDoorChanged(w.FrontDoor)
+	if a.s.replicas != nil {
+		a.s.replicas.Apply(w.FrontDoor)
+	}
+}
+
+/*
+FrontDoorToken takes the tunnel token Lore sends after a welcome (#Q4858):
+written to the replicas' token file, then the replicas reconciled to it. A Bay
+that cannot run a front door refuses it, and the token goes nowhere.
+*/
+func (a *actions) FrontDoorToken(ctx context.Context, tunnelID, token string) error {
+	if a.s.replicas == nil {
+		return connector.ErrNoFrontDoor
+	}
+	probe := a.s.frontDoorProbe
+	if probe.goos == "" {
+		probe = defaultFrontDoorProbe()
+	}
+	if ok, why := probe.check(); !ok {
+		return fmt.Errorf("%w: %s", connector.ErrNoFrontDoor, why)
+	}
+	return a.s.replicas.Token(ctx, tunnelID, token)
 }
 
 func (a *actions) latestWelcome() connector.Welcome {
