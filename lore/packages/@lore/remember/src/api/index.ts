@@ -38,6 +38,7 @@ import { KnowledgeReportsSummary } from "./services/KnowledgeReportsSummary.ts";
 import { PinnedFolioMetric } from "./services/PinnedFolioMetric.ts";
 import { ProjectKnowledgeReportService } from "./services/ProjectKnowledgeReportService.ts";
 import { RecentFoliosMetric } from "./services/RecentFoliosMetric.ts";
+import { RememberExportSource } from "./services/RememberExportSource.ts";
 import { RememberPrompts } from "./services/RememberPrompts.ts";
 
 export const LoreRememberApi = $module({
@@ -63,6 +64,8 @@ export const LoreRememberApi = $module({
     // Table folios (#E144): the cell codec and the service over their rows.
     FolioCellCodec,
     FolioTableService,
+    // Folios in a project export (#E198).
+    RememberExportSource,
     FolioResourceKind,
     DirectoryResourceKind,
     KnowledgeFileAccess,
@@ -114,5 +117,6 @@ export {
 export {
   FolioBundleWriter,
   type FolioExportInput,
+  type FolioExportTable,
 } from "./services/FolioBundleWriter.ts";
 export { PinnedFolioFolder } from "./services/PinnedFolioFolder.ts";

@@ -110,4 +110,32 @@ export class ExportBundle {
       data: () => new TextEncoder().encode(render()) as Uint8Array<ArrayBuffer>,
     };
   }
+
+  /**
+   * A text file of the bundle whose content is read when the archive reaches
+   * it: `render` may read the database (a page of rows, through
+   * `ExportPages`).
+   */
+  public lazyText(path: string, render: () => Promise<string>): ExportFile {
+    return {
+      path,
+      data: () => {
+        let done = false;
+        return new ReadableStream<Uint8Array<ArrayBuffer>>({
+          pull: async (controller) => {
+            if (done) {
+              controller.close();
+              return;
+            }
+            done = true;
+            controller.enqueue(
+              new TextEncoder().encode(
+                await render(),
+              ) as Uint8Array<ArrayBuffer>,
+            );
+          },
+        });
+      },
+    };
+  }
 }

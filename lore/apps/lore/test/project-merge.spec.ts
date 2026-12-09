@@ -82,6 +82,10 @@ const NOT_MOVED: Record<string, string> = {
   // project it started from for ten minutes: moved, a callback meant for the
   // source would connect the target.
   github_states: "the source's pending GitHub round trips, used within minutes",
+  // A project export (#E198) is its requester's file for a day, built from
+  // the source as it stood: moved, the target's members would read a
+  // bundle of the source by its id.
+  project_exports: "the source's exports, its requesters' for a day",
   // One repository per project, one project per repository (#Q4362): the
   // merged project keeps the target's connection, as it keeps its settings,
   // and the source's repository is free to connect again.

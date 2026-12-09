@@ -41,6 +41,7 @@ import { ProjectChannelController } from "./controllers/ProjectChannelController
 import { ProjectController } from "./controllers/ProjectController.ts";
 import { ProjectDashboardController } from "./controllers/ProjectDashboardController.ts";
 import { ProjectEventController } from "./controllers/ProjectEventController.ts";
+import { ProjectExportController } from "./controllers/ProjectExportController.ts";
 import { ProjectGitHubController } from "./controllers/ProjectGitHubController.ts";
 import { ProjectHostController } from "./controllers/ProjectHostController.ts";
 import { ProjectMergeController } from "./controllers/ProjectMergeController.ts";
@@ -69,6 +70,7 @@ import { HourlyJobs } from "./jobs/HourlyJobs.ts";
 import { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 import { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 import { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
+import { ProjectExportJobs } from "./jobs/ProjectExportJobs.ts";
 import { QualityJobs } from "./jobs/QualityJobs.ts";
 import { InvitationNotifications } from "./notifications/InvitationNotifications.ts";
 import { LoreInboxNotifications } from "./notifications/LoreInboxNotifications.ts";
@@ -110,6 +112,7 @@ import { DashboardMetricRegistry } from "./services/DashboardMetricRegistry.ts";
 import { DashboardScopeService } from "./services/DashboardScopeService.ts";
 import { DashboardSlotRegistry } from "./services/DashboardSlotRegistry.ts";
 import { DeliveryChangeRegistry } from "./services/DeliveryChangeRegistry.ts";
+import { ExportSourceRegistry } from "./services/ExportSourceRegistry.ts";
 import { GitHubAppService } from "./services/GitHubAppService.ts";
 import { GitHubDeliveryService } from "./services/GitHubDeliveryService.ts";
 import { GitHubStateService } from "./services/GitHubStateService.ts";
@@ -352,6 +355,11 @@ export const LoreCoreApi = $module({
     // The hourly job and its registry of checks (#Q3893).
     HourlyChecks,
     HourlyJobs,
+    // Project exports (#E198): the kinds' registry, the job that builds a
+    // bundle and prunes expired rows, and the routes.
+    ExportSourceRegistry,
+    ProjectExportJobs,
+    ProjectExportController,
     // The catalog as a project sees it, and the filter pickers (#Q3892).
     ProjectEventCatalogService,
     ProjectEventFilters,
@@ -754,6 +762,15 @@ export {
   type ExportFile,
   type ExportPart,
 } from "./services/ExportBundle.ts";
+export {
+  type ExportPerson,
+  type ExportReadRequest,
+  type ExportSource,
+  ExportSourceRegistry,
+} from "./services/ExportSourceRegistry.ts";
+export { ProjectExportService } from "./services/ProjectExportService.ts";
+export { ProjectExportController } from "./controllers/ProjectExportController.ts";
+export { ExportPages } from "./services/ExportPages.ts";
 export {
   ExportFrontmatter,
   type ExportFrontmatterValue,

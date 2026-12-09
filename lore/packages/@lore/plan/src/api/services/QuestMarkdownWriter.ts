@@ -62,6 +62,18 @@ export class QuestMarkdownWriter {
     return this.bundle.text(this.path(quest.shortId), () => this.write(quest));
   }
 
+  /**
+   * The quest's file, its fields read only when the archive reaches it.
+   */
+  public lazyFile(
+    shortId: number,
+    load: () => Promise<QuestExportInput>,
+  ): ExportFile {
+    return this.bundle.lazyText(this.path(shortId), async () =>
+      this.write(await load()),
+    );
+  }
+
   public write(quest: QuestExportInput): string {
     const out = [
       this.frontmatter.write({

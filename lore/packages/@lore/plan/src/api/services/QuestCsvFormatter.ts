@@ -70,30 +70,39 @@ export class QuestCsvFormatter {
   protected readonly formulaPrefix = /^['=+\-@\t\r]/;
 
   public format(rows: ExportRow[]): string {
-    const lines: string[] = [
-      // The header is written verbatim: the names are fixed identifiers, none
-      // of them can open a formula, and `canParse` matches on them exactly.
-      this.QUEST_CSV_HEADER.map((c) => this.escape(c)).join(","),
-    ];
+    return `${this.header()}${this.rows(rows)}`;
+  }
+
+  /**
+   * The header line, newline included. Written verbatim: the names are
+   * fixed identifiers, none of them can open a formula, and `canParse`
+   * matches on them exactly.
+   */
+  public header(): string {
+    return `${this.QUEST_CSV_HEADER.map((c) => this.escape(c)).join(",")}\n`;
+  }
+
+  /**
+   * `rows` as CSV lines, each ending in a newline, with no header: a large
+   * export writes them page by page after one `header()`.
+   */
+  public rows(rows: ExportRow[]): string {
+    let out = "";
     for (const row of rows) {
-      lines.push(
-        this.QUEST_CSV_HEADER.map((col) => {
-          const v = row[col];
-          if (col === "objectives")
-            return this.escape(this.neutralize(JSON.stringify(v)));
-          // A structured cell has to be JSON; `String(v)` would write
-          // `[object Object]` into the export.
-          return this.escape(
-            this.neutralize(
-              typeof v === "object" && v !== null
-                ? JSON.stringify(v)
-                : String(v),
-            ),
-          );
-        }).join(","),
-      );
+      out += `${this.QUEST_CSV_HEADER.map((col) => {
+        const v = row[col];
+        if (col === "objectives")
+          return this.escape(this.neutralize(JSON.stringify(v)));
+        // A structured cell has to be JSON; `String(v)` would write
+        // `[object Object]` into the export.
+        return this.escape(
+          this.neutralize(
+            typeof v === "object" && v !== null ? JSON.stringify(v) : String(v),
+          ),
+        );
+      }).join(",")}\n`;
     }
-    return `${lines.join("\n")}\n`;
+    return out;
   }
 
   /**
