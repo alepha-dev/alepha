@@ -45,7 +45,12 @@ export class LoreAiAssistant {
     // wait on their card (#Q4611).
     confirm: (tool) => this.toolset.needsConfirmation(tool),
     summarize: (call) => this.toolset.summarize(call),
-    maxTokens: 1024,
+    // The bound of ONE model call's output, which holds the input of the
+    // tool calls it writes: a whole epic description, or a review with an
+    // item per edit, runs past 1024 tokens, and a call cut there never ran
+    // (#Q4886). Output is paid as generated, so a short answer costs no
+    // more under a higher bound.
+    maxTokens: 8192,
     // Every model call resends ~80 KB of tool definitions and system
     // prompt with the whole run, so a run's cost grows with its calls
     // (#Q4213: eight calls spent 200k tokens). A run wraps up with an answer

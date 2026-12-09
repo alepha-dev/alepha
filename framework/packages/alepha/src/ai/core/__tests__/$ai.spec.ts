@@ -5,6 +5,7 @@ import { describe, it } from "vitest";
 
 import {
   $ai,
+  AI_CALL_TRUNCATED,
   AI_TURN_SPENT,
   AI_TURN_WRAP_UP,
   type AiChatRequest,
@@ -554,6 +555,80 @@ describe("$ai", () => {
       callId: "c1",
       isError: true,
       content: AI_TURN_SPENT,
+    });
+  });
+
+  it("answers a call the output limit cut without running it, and goes on to the answer", async ({
+    expect,
+  }) => {
+    const { support, ai, api } = await setup();
+    ai.script([
+      { type: "tool_call", id: "c1", name: "list", input: {} },
+      {
+        type: "tool_call",
+        id: "c2",
+        name: "create",
+        input: {},
+        truncated: true,
+      },
+      { type: "end", reason: "length" },
+    ]);
+    ai.script([{ type: "text", text: "Done in smaller steps." }]);
+
+    const result = await support.run({ messages: ask("bill"), user: member });
+
+    expect(result.reason).toBe("stop");
+    expect(result.text).toBe("Done in smaller steps.");
+    expect(api.created).toEqual([]);
+    expect(result.messages[0]).toMatchObject({
+      role: "assistant",
+      toolCalls: [
+        { id: "c1", name: "list" },
+        { id: "c2", name: "create", truncated: true },
+      ],
+    });
+    const results = result.messages.filter((m) => m.role === "tool");
+    expect(results).toHaveLength(2);
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        callId: "c2",
+        isError: true,
+        content: AI_CALL_TRUNCATED,
+      }),
+    );
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        callId: "c1",
+        content: expect.stringContaining('"open"'),
+      }),
+    );
+    expect(ai.requests).toHaveLength(2);
+  });
+
+  it("goes on after a reply whose only call the output limit cut", async ({
+    expect,
+  }) => {
+    const { support, ai } = await setup();
+    ai.script([
+      {
+        type: "tool_call",
+        id: "c1",
+        name: "create",
+        input: {},
+        truncated: true,
+      },
+      { type: "end", reason: "length" },
+    ]);
+    ai.script([{ type: "text", text: "Retried." }]);
+
+    const result = await support.run({ messages: ask("bill"), user: member });
+
+    expect(result.reason).toBe("stop");
+    expect(result.text).toBe("Retried.");
+    expect(ai.requests[1].messages.at(-1)).toMatchObject({
+      role: "tool",
+      callId: "c1",
+      content: AI_CALL_TRUNCATED,
     });
   });
 

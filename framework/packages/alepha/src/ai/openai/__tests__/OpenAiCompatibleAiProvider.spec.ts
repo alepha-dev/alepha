@@ -266,6 +266,42 @@ describe("OpenAiCompatibleAiProvider", () => {
     expect(reply.reason).toBe("tool");
   });
 
+  it("flags a call whose arguments the length limit cut, and still throws on other bad JSON", async ({
+    expect,
+  }) => {
+    const { ai, recorded } = await setup();
+    const call = (finish: string) =>
+      chunks(
+        delta({
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_a",
+              type: "function",
+              function: { name: "listInvoices", arguments: '{"query":{"st' },
+            },
+          ],
+        }),
+        delta({}, finish),
+        "[DONE]",
+      );
+
+    recorded.replies.push(call("length"));
+    const reply = await ai.complete({
+      messages: [{ role: "user", content: "x" }],
+      tools,
+    });
+    expect(reply.toolCalls).toEqual([
+      { id: "call_a", name: "listInvoices", input: {}, truncated: true },
+    ]);
+    expect(reply.reason).toBe("length");
+
+    recorded.replies.push(call("tool_calls"));
+    await expect(
+      ai.complete({ messages: [{ role: "user", content: "x" }], tools }),
+    ).rejects.toThrow(SyntaxError);
+  });
+
   it("round-trips tool results as tool messages", async ({ expect }) => {
     const { recorded } = await setup();
     const messages: AiMessage[] = [

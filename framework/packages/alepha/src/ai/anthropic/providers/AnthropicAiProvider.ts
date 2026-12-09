@@ -212,12 +212,8 @@ export class AnthropicAiProvider extends AiProvider {
       } else if (type === "content_block_stop") {
         const block = blocks.get(data.index);
         if (block?.type === "tool_use") {
-          yield {
-            type: "tool_call",
-            id: block.id ?? "",
-            name: block.name ?? "",
-            input: block.json ? JSON.parse(block.json) : {},
-          };
+          block.done = true;
+          yield this.toolCall(block);
         } else if (block?.type === "thinking") {
           thinking.push({
             type: "thinking",
@@ -243,6 +239,13 @@ export class AnthropicAiProvider extends AiProvider {
       }
     }
 
+    // A tool_use block the output limit cut may never get its stop event.
+    for (const block of blocks.values()) {
+      if (block.type === "tool_use" && !block.done) {
+        yield { ...this.toolCall(block), input: {}, truncated: true };
+      }
+    }
+
     if (thinking.length) {
       yield { type: "vendor", provider: this.name, data: { thinking } };
     }
@@ -254,6 +257,28 @@ export class AnthropicAiProvider extends AiProvider {
       ...(cacheWriteInputTokens ? { cacheWriteInputTokens } : {}),
     };
     yield { type: "end", reason };
+  }
+
+  /**
+   * A finished tool_use block as a `tool_call` event: one whose input does
+   * not parse was cut by the output limit, and says so.
+   */
+  protected toolCall(
+    block: StreamBlock,
+  ): Extract<AiEvent, { type: "tool_call" }> {
+    const call = {
+      type: "tool_call" as const,
+      id: block.id ?? "",
+      name: block.name ?? "",
+    };
+    if (!block.json) {
+      return { ...call, input: {} };
+    }
+    try {
+      return { ...call, input: JSON.parse(block.json) };
+    } catch {
+      return { ...call, input: {}, truncated: true };
+    }
   }
 
   protected toEndReason(stop: string | undefined): AiEndReason {
@@ -346,4 +371,6 @@ interface StreamBlock {
   thinking: string;
   signature: string;
   data?: unknown;
+  /** Its `content_block_stop` came. */
+  done?: boolean;
 }

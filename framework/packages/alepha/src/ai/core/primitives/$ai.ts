@@ -19,6 +19,7 @@ import {
   type AiEndReason,
   type AiMessage,
   AiProvider,
+  AI_CALL_TRUNCATED,
   type AiToolCall,
   type AiToolDefinition,
   type AiToolMessage,
@@ -567,7 +568,12 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
           assistant.content += event.text;
           yield { type: "text", text: event.text };
         } else if (event.type === "tool_call") {
-          calls.push({ id: event.id, name: event.name, input: event.input });
+          calls.push({
+            id: event.id,
+            name: event.name,
+            input: event.input,
+            ...(event.truncated ? { truncated: true } : {}),
+          });
         } else if (event.type === "usage") {
           usage = {
             inputTokens: event.inputTokens,
@@ -605,10 +611,24 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
         return;
       }
 
+      // A call the output limit cut never runs: its answer tells the model
+      // to make the change in smaller calls, and the turn goes on. Ending
+      // the turn instead left an empty answer, and asking again wrote the
+      // same call into the same limit (#Q4886). A new list:
+      // `assistant.toolCalls` keeps the cut calls, whose answers find them.
+      const runnable = calls.filter((call) => !call.truncated);
+      for (const call of calls) {
+        if (call.truncated) {
+          const refused = this.toolError(call, AI_CALL_TRUNCATED);
+          messages.push(refused);
+          yield { type: "message", message: refused };
+        }
+      }
+
       if (final) {
         // The model was told to answer and called a tool anyway: every call
         // gets an answer (an open call would read as a pause), none runs.
-        for (const call of calls) {
+        for (const call of runnable) {
           const refused = this.toolError(call, AI_TURN_SPENT);
           messages.push(refused);
           yield { type: "message", message: refused };
@@ -633,10 +653,13 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
         step === maxSteps - 2 ||
         (limit !== undefined &&
           spent + AiUsageWeight.next(usage ?? {}) * 2 > limit);
+      if (!runnable.length) {
+        continue;
+      }
 
       const outcome = yield* this.runCalls(
         messages,
-        calls,
+        runnable,
         input.user,
         offered,
         signal,

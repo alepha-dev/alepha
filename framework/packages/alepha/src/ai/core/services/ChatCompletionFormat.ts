@@ -223,11 +223,12 @@ export class ChatCompletionFormat {
     for (const [index, call] of [...calls.entries()].sort(
       (a, b) => a[0] - b[0],
     )) {
+      const input = this.callInput(call.args, finish);
       yield {
         type: "tool_call",
         id: call.id || `call_${index}`,
         name: call.name,
-        input: call.args ? JSON.parse(call.args) : {},
+        ...(input ? { input } : { input: {}, truncated: true as const }),
       };
     }
     if (usage) {
@@ -309,6 +310,28 @@ export class ChatCompletionFormat {
       out.push({ name, input: input as Record<string, unknown> });
     }
     return out;
+  }
+
+  /**
+   * A streamed call's input, or `undefined` when the output limit cut its
+   * arguments short (`finish` is `length` and they do not parse). Arguments
+   * that do not parse for another reason still throw.
+   */
+  protected callInput(
+    args: string,
+    finish: string | undefined,
+  ): Record<string, unknown> | undefined {
+    if (!args) {
+      return {};
+    }
+    try {
+      return JSON.parse(args);
+    } catch (error) {
+      if (finish === "length") {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   protected hasText(content: unknown): boolean {
