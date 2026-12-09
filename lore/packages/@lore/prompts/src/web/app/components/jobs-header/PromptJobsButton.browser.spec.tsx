@@ -78,19 +78,29 @@ const STEPS: NonNullable<HostJobResource["steps"]> = {
 const world = {
   jobs: (): HostJobResource[] => [],
   tail: "",
+  // What the button asked the jobs list, and whether it read the whole
+  // prompt list (#Q4817).
+  asked: [] as unknown[],
+  wholePrompts: 0,
 };
 
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      listProjectJobs: async () => ({ items: world.jobs() }),
-      listPrompts: async () => ({
+      listProjectJobs: async (args: { query?: unknown }) => {
+        world.asked.push(args.query);
+        return { items: world.jobs() };
+      },
+      listPrompts: async () => {
+        world.wholePrompts += 1;
+        return { items: [], pages: [] };
+      },
+      listPromptTitles: async () => ({
         items: [
           { name: "triage", title: "Triage feedback" },
           { name: "work-quest", title: "Work on quest" },
         ],
-        pages: [],
       }),
       getJobLog: async () => ({
         stdout: world.tail,
@@ -129,6 +139,8 @@ describe("PromptJobsButton", () => {
     alepha = undefined;
     world.jobs = () => [];
     world.tail = "";
+    world.asked = [];
+    world.wholePrompts = 0;
   });
 
   const show = async (
@@ -324,6 +336,29 @@ describe("PromptJobsButton", () => {
       (await screen.findByTestId("jobs-header-announcement")).textContent,
     ).toBe("Triage feedback · done");
     expect(alepha!.store.get(jobsStartedHereAtom)).toEqual([]);
+  });
+
+  it("asks the server for the agent jobs in flight or ended in the last 15 minutes, brief, and titles them without the whole prompt list (#Q4817)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [
+      job(1, { status: "running", prompt: "triage", startedAt: ago(30) }),
+    ];
+    await show();
+    await waitFor(() => expect(world.asked.length).toBeGreaterThan(0));
+    expect(world.asked[0]).toEqual({
+      limit: 50,
+      kind: "agent",
+      endedSince: new Date(clock.now - 15 * 60_000).toISOString(),
+      brief: true,
+    });
+    fireEvent.click(screen.getByTestId("jobs-header-button"));
+    await waitFor(() =>
+      expect(screen.getByTestId("jobs-header-popover").textContent).toContain(
+        "Triage feedback",
+      ),
+    );
+    expect(world.wholePrompts).toBe(0);
   });
 
   it("is absent with Prompts off", async ({ expect }) => {

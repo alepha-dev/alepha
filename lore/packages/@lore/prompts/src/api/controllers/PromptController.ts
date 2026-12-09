@@ -81,6 +81,39 @@ export class PromptController {
   });
 
   /**
+   * The project's prompts by name and title only (#Q4817): what the
+   * header's jobs button reads to title a job, on every page of a project.
+   * The whole list carries each prompt's text, about 100 KB.
+   */
+  listPromptTitles = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        capability: "prompts",
+        requires: "project:read",
+      }),
+    ],
+    method: "GET",
+    path: "/projects/:projectId/prompt-titles",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.object({
+        items: z.array(
+          z.object({
+            name: z.text({ maxLength: 64 }),
+            title: z.text({ maxLength: 120 }),
+          }),
+        ),
+      }),
+    },
+    handler: async ({ params }) => ({
+      items: (await this.service.list(params.projectId)).map(
+        ({ name, title }) => ({ name, title }),
+      ),
+    }),
+  });
+
+  /**
    * Pauses every prompt's trigger in the project, or resumes them
    * (#Q4277). A run by hand is never paused.
    */

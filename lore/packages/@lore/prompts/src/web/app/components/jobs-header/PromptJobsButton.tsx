@@ -83,11 +83,15 @@ const PromptJobsButton = () => {
       // while the socket was up, and never runs in a hidden tab.
       runEvery: shown ? HOST_JOB_SAFETY_POLL_MS : undefined,
       handler: async () => {
+        // Agent jobs in flight or ended in the last 15 minutes, filtered by
+        // the server, brief (#Q4817): the last 50 whole were about 260 KB
+        // of prompt text and replies on every page's first load.
+        const endedSince = new Date(
+          dateTime.nowMillis() - PromptJobsButton.RECENT_MS,
+        ).toISOString();
         const page = await api.listProjectJobs({
           params: { projectId: project?.id as number },
-          // Agent jobs only, filtered by the server: what the list shows
-          // is in flight or ended in the last few minutes.
-          query: { limit: 50, kind: "agent" },
+          query: { limit: 50, kind: "agent", endedSince, brief: true },
         });
         return page.items;
       },
@@ -100,12 +104,16 @@ const PromptJobsButton = () => {
     if (!shown || (frame && frame.projectId !== project?.id)) return;
     hub.refresh(["host-jobs-header", project?.id]);
   });
+  // The titles only (#Q4817), under the prompt list's key, so whatever
+  // refreshes the list (a write, a run) refreshes them too.
   const titles = useQuery(
     {
       enabled: shown,
-      key: ["project-prompts", project?.id],
+      key: ["project-prompts", project?.id, "titles"],
       handler: () =>
-        prompts.listPrompts({ params: { projectId: project?.id as number } }),
+        prompts.listPromptTitles({
+          params: { projectId: project?.id as number },
+        }),
       onError: () => {},
     },
     [prompts, project?.id, shown],

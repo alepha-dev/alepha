@@ -75,6 +75,19 @@ describe("prompts", () => {
       { user },
     );
 
+  it("answers every prompt's name and title, nothing else, for the header's jobs button (#Q4817)", async ({
+    expect,
+  }) => {
+    const whole = await list();
+    const titles = await controller.listPromptTitles.run(
+      { params: { projectId: project.id } },
+      { user: owner },
+    );
+    expect(titles.items).toEqual(
+      whole.map(({ name, title }) => ({ name, title })),
+    );
+  });
+
   it("pins a prompt to the registered pages only: a built-in's row created, an unknown page refused (#Q4284)", async ({
     expect,
   }) => {

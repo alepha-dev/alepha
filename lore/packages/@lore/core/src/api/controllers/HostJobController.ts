@@ -84,6 +84,12 @@ export class HostJobController {
         // One kind only, filtered here rather than in the page (#Q4760):
         // the header lists agent jobs, and read 100 of every kind for them.
         kind: z.enum(HOST_JOB_KINDS).optional(),
+        // The jobs in flight, and those ended since this time (#Q4817):
+        // the header's list, instead of the last 50 it filtered itself.
+        endedSince: z.datetime().optional(),
+        // Without the prompt text and the agent's reply (#Q4817), each up
+        // to 128 KB: what a list shows reads neither.
+        brief: z.boolean().optional(),
       }),
       response: z.object({ items: z.array(hostJobResourceSchema) }),
     },
@@ -92,8 +98,16 @@ export class HostJobController {
         params.projectId,
         query.limit ?? 100,
         query.kind,
+        query.endedSince,
       );
-      return { items: await this.present(rows) };
+      const items = await this.present(rows);
+      if (!query.brief) return { items };
+      return {
+        items: items.map(({ result: _result, input, ...job }) => {
+          const { prompt: _prompt, ...rest } = input;
+          return { ...job, input: rest };
+        }),
+      };
     },
   });
 
