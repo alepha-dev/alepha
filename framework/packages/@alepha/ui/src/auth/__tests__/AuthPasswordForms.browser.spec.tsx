@@ -238,15 +238,56 @@ describe("Auth forms - passwords", () => {
       ]);
     });
 
-    it("shows the code step's captcha only once a resend is asked for, and resends once it is solved", async () => {
-      // A Turnstile that solves itself: each widget yields its own token.
-      let rendered = 0;
+    it("keeps the captcha out of sight, and each send waits for a fresh token", async () => {
+      // A Turnstile that solves itself, a moment after each render or
+      // reset: every token is new.
+      let issued = 0;
+      const widgets: any[] = [];
+      const solve = (options: any) =>
+        setTimeout(() => {
+          issued += 1;
+          options.callback(`token-${issued}`);
+        }, 10);
       (window as any).turnstile = {
         render: (_el: HTMLElement, options: any) => {
-          rendered += 1;
-          const token = `token-${rendered}`;
-          setTimeout(() => options.callback(token), 0);
-          return `widget-${rendered}`;
+          widgets.push(options);
+          solve(options);
+          return `widget-${widgets.length}`;
+        },
+        reset: (id: string) => solve(widgets[Number(id.split("-")[1]) - 1]),
+        remove: () => {},
+      };
+      try {
+        const { links } = await mount(
+          <AuthResetPassword realmConfig={realmConfig(6, "site-key")} />,
+        );
+        expect(screen.getByTestId("captcha").dataset.shown).toBe("false");
+        type(/^Email/, "ada@example.com");
+        const send = screen.getByRole("button", {
+          name: "Send verification code",
+        });
+        // Not held back: the send waits for the token itself.
+        expect(send.hasAttribute("disabled")).toBe(false);
+        fireEvent.click(send);
+        await screen.findByText("Enter the 6-digit code");
+        expect(screen.getByTestId("captcha").dataset.shown).toBe("false");
+
+        fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+        await waitFor(() => expect(links.intents).toHaveLength(2));
+        expect(links.intents[0]).toMatch(/^token-/);
+        expect(links.intents[1]).toMatch(/^token-/);
+        expect(links.intents[1]).not.toBe(links.intents[0]);
+      } finally {
+        delete (window as any).turnstile;
+      }
+    });
+
+    it("sends without a token once the captcha has errored, never waiting for one", async () => {
+      // A Turnstile that fails as soon as it renders, and on every reset.
+      (window as any).turnstile = {
+        render: (_el: HTMLElement, options: any) => {
+          setTimeout(() => options["error-callback"](), 10);
+          return "widget-1";
         },
         reset: () => {},
         remove: () => {},
@@ -256,21 +297,12 @@ describe("Auth forms - passwords", () => {
           <AuthResetPassword realmConfig={realmConfig(6, "site-key")} />,
         );
         type(/^Email/, "ada@example.com");
-        const send = screen.getByRole("button", {
-          name: "Send verification code",
-        });
-        await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
-        fireEvent.click(send);
-        await screen.findByText("Enter the 6-digit code");
-
-        expect(screen.queryAllByTestId("captcha")).toHaveLength(0);
-
-        fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
-        await waitFor(() => expect(links.intents).toHaveLength(2));
-        expect(links.intents).toEqual(["token-1", "token-2"]);
-        await waitFor(() =>
-          expect(screen.queryAllByTestId("captcha")).toHaveLength(0),
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        fireEvent.click(
+          screen.getByRole("button", { name: "Send verification code" }),
         );
+        await waitFor(() => expect(links.intents).toHaveLength(1));
+        expect(links.intents[0]).toBeUndefined();
       } finally {
         delete (window as any).turnstile;
       }

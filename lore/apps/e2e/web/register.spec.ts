@@ -50,8 +50,12 @@ test.describe("Register", () => {
       .getByRole("textbox", { name: "Password", exact: true })
       .fill(password);
 
-    // Captcha container is rendered iff the realm exposes a site key.
-    await expect(page.getByTestId("captcha")).toBeVisible({ timeout: 5_000 });
+    // Captcha container is rendered iff the realm exposes a site key, out of
+    // sight: the test site key (`1x...AA`) passes without a challenge.
+    await expect(page.getByTestId("captcha")).toHaveAttribute(
+      "data-shown",
+      "false",
+    );
     // Test site key (`1x...AA`) auto-passes, so Turnstile fires its callback
     // and the gated submit button becomes enabled.
     const submit = page.getByRole("button", { name: /create account/i });
@@ -99,7 +103,10 @@ test.describe("Register", () => {
       .getByRole("textbox", { name: "Password", exact: true })
       .fill(password);
 
-    await expect(page.getByTestId("captcha")).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId("captcha")).toHaveAttribute(
+      "data-shown",
+      "false",
+    );
     const submit = page.getByRole("button", { name: /create account/i });
     await expect(submit).toBeEnabled({ timeout: 30_000 });
     await submit.click();

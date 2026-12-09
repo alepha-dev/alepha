@@ -1,6 +1,12 @@
 import { AlephaError } from "alepha";
 import { TrustedTypes } from "alepha/react";
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 
 /**
  * Cloudflare Turnstile global, injected by the api.js script.
@@ -16,6 +22,9 @@ declare global {
           "error-callback"?: () => void;
           "expired-callback"?: () => void;
           theme?: "light" | "dark" | "auto";
+          appearance?: TurnstileAppearance;
+          "before-interactive-callback"?: () => void;
+          "after-interactive-callback"?: () => void;
         },
       ) => string;
       reset: (widgetId: string) => void;
@@ -23,6 +32,13 @@ declare global {
     };
   }
 }
+
+/**
+ * When the Turnstile widget is on screen: `always`, `execute` (once a
+ * challenge runs), or `interaction-only` (only when Cloudflare needs the
+ * visitor to click).
+ */
+export type TurnstileAppearance = "always" | "execute" | "interaction-only";
 
 /**
  * Cloudflare Turnstile loader, idempotent across remounts.
@@ -69,6 +85,13 @@ export interface TurnstileWidgetHandle {
    * the new challenge.
    */
   reset: () => void;
+  /**
+   * The current token, or the next one once the challenge is solved: a
+   * submit awaits it rather than failing while Turnstile is still at work.
+   * Resolves `undefined` when the widget errors out, so the server refuses
+   * the send with its own message.
+   */
+  token: () => Promise<string | undefined>;
 }
 
 export interface TurnstileWidgetProps {
@@ -86,7 +109,12 @@ export interface TurnstileWidgetProps {
    * the token expires, errors out, or the widget is reset. Read the latest
    * value from state at submit time; tokens are single-use.
    */
-  onToken: (token: string | undefined) => void;
+  onToken?: (token: string | undefined) => void;
+  /**
+   * When the widget is on screen. Defaults to `interaction-only`: nothing
+   * shows, and no room is taken, unless Cloudflare challenges the visitor.
+   */
+  appearance?: TurnstileAppearance;
   className?: string;
 }
 
@@ -98,15 +126,19 @@ export interface TurnstileWidgetProps {
  * `CaptchaProvider.verify()` from `alepha/captcha`.
  *
  * ```tsx
- * const [token, setToken] = useState<string | undefined>();
  * const widget = useRef<TurnstileWidgetHandle>(null);
- * {siteKey && <TurnstileWidget ref={widget} siteKey={siteKey} onToken={setToken} />}
- * // on submit failure: widget.current?.reset();
+ * {siteKey && <TurnstileWidget ref={widget} siteKey={siteKey} />}
+ * // on submit: const captchaToken = await widget.current?.token();
+ * // after the send: widget.current?.reset();
  * ```
  */
 export const TurnstileWidget = (props: TurnstileWidgetProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | undefined>(undefined);
+  const appearance = props.appearance ?? "interaction-only";
+  // Shown from the first frame only when asked to be; otherwise only while
+  // Cloudflare asks the visitor something.
+  const [interactive, setInteractive] = useState(false);
   // The render effect must not re-run when the parent passes a fresh
   // `onToken` arrow each render: route the latest callback through a ref.
   const onTokenRef = useRef(props.onToken);
@@ -114,37 +146,70 @@ export const TurnstileWidget = (props: TurnstileWidgetProps) => {
     onTokenRef.current = props.onToken;
   }, [props.onToken]);
 
+  // The latest token, and the submits waiting for the next one.
+  const tokenRef = useRef<string | undefined>(undefined);
+  const waitersRef = useRef<Array<(token: string | undefined) => void>>([]);
+  // Set once the script failed to load or the widget errored out: no token is
+  // coming, so a later submit must not wait for one.
+  const failedRef = useRef(false);
+  const settle = (token: string | undefined, final: boolean) => {
+    tokenRef.current = token;
+    if (token !== undefined) failedRef.current = false;
+    onTokenRef.current?.(token);
+    if (token !== undefined || final) {
+      const waiters = waitersRef.current;
+      waitersRef.current = [];
+      for (const resolve of waiters) resolve(token);
+    }
+  };
+  const fail = () => {
+    failedRef.current = true;
+    settle(undefined, true);
+  };
+
   useImperativeHandle(props.ref, () => ({
     reset: () => {
       const id = widgetIdRef.current;
       if (id && window.turnstile) {
         try {
           window.turnstile.reset(id);
+          // A widget runs its challenge again: a token may come after all.
+          failedRef.current = false;
         } catch {}
       }
-      onTokenRef.current(undefined);
+      settle(undefined, false);
     },
+    token: () =>
+      tokenRef.current !== undefined || failedRef.current
+        ? Promise.resolve(tokenRef.current)
+        : new Promise<string | undefined>((resolve) => {
+            waitersRef.current.push(resolve);
+          }),
   }));
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    onTokenRef.current(undefined);
+    failedRef.current = false;
+    settle(undefined, false);
     let disposed = false;
     loadTurnstile()
       .then(() => {
         if (disposed || !window.turnstile || !el) return;
         widgetIdRef.current = window.turnstile.render(el, {
           sitekey: props.siteKey,
+          appearance,
           theme: document.documentElement.classList.contains("dark")
             ? "dark"
             : "light",
-          callback: (token) => onTokenRef.current(token),
-          "expired-callback": () => onTokenRef.current(undefined),
-          "error-callback": () => onTokenRef.current(undefined),
+          callback: (token) => settle(token, true),
+          "expired-callback": () => settle(undefined, false),
+          "error-callback": fail,
+          "before-interactive-callback": () => setInteractive(true),
+          "after-interactive-callback": () => setInteractive(false),
         });
       })
-      .catch(() => onTokenRef.current(undefined));
+      .catch(fail);
     return () => {
       disposed = true;
       const id = widgetIdRef.current;
@@ -154,10 +219,30 @@ export const TurnstileWidget = (props: TurnstileWidgetProps) => {
         } catch {}
       }
       widgetIdRef.current = undefined;
+      // A submit still waiting gets no token: the server says why.
+      settle(undefined, true);
     };
-  }, [props.siteKey]);
+  }, [props.siteKey, appearance]);
 
+  const shown = appearance !== "interaction-only" || interactive;
   return (
-    <div ref={containerRef} data-testid="captcha" className={props.className} />
+    <div
+      ref={containerRef}
+      data-testid="captcha"
+      data-shown={shown}
+      className={props.className}
+      // Hidden, it stays in the page for Turnstile to run in, out of the
+      // layout's flow: no gap, no reserved height.
+      style={
+        shown
+          ? undefined
+          : {
+              position: "absolute",
+              width: 0,
+              height: 0,
+              overflow: "hidden",
+            }
+      }
+    />
   );
 };

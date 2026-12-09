@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import type { RealmConfig } from "alepha/api/users";
 import { AlephaContext } from "alepha/react";
@@ -15,7 +21,7 @@ import type { SignInStartResponse } from "alepha/server/auth";
 import { AlephaServerLinks } from "alepha/server/links";
 import { expectAccessible, setupJsdomMocks } from "alepha/testing/react";
 import { MemoryPasskeyClient } from "alepha/testing/webauthn";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { DialogProvider } from "../../core/useDialog.tsx";
 import { AuthLogin } from "../AuthLogin.tsx";
@@ -29,6 +35,8 @@ import { AuthLogin } from "../AuthLogin.tsx";
  */
 class CodeReactAuth extends ReactAuth {
   public static started: string[] = [];
+  /** The captcha token each start and each send carried. */
+  public static tokens: Array<string | undefined> = [];
   public static answer: SignInStartResponse = {
     next: "password",
     others: [],
@@ -38,13 +46,21 @@ class CodeReactAuth extends ReactAuth {
   public static passwords: string[] = [];
   public static totp = false;
 
-  public override async startSignIn(identifier: string) {
+  public override async startSignIn(
+    identifier: string,
+    options: { captchaToken?: string } = {},
+  ) {
     CodeReactAuth.started.push(identifier);
+    CodeReactAuth.tokens.push(options.captchaToken);
     return CodeReactAuth.answer;
   }
 
-  public override async sendSignInCode(email: string) {
+  public override async sendSignInCode(
+    email: string,
+    options: { captchaToken?: string } = {},
+  ) {
     CodeReactAuth.sent.push(email);
+    CodeReactAuth.tokens.push(options.captchaToken);
     return { sentTo: "a***@example.test", codeExpiration: 300, cooldown: 90 };
   }
 
@@ -87,6 +103,7 @@ describe("AuthLogin - email first", () => {
     await alepha?.stop();
     alepha = undefined;
     CodeReactAuth.started = [];
+    CodeReactAuth.tokens = [];
     CodeReactAuth.answer = { next: "password", others: [] };
     CodeReactAuth.sent = [];
     CodeReactAuth.codes = [];
@@ -265,11 +282,69 @@ describe("AuthLogin - email first", () => {
     await screen.findByText("Two-step verification");
   });
 
-  it("waits for the captcha before Continue, when the realm asks for one", async () => {
-    await mount(realmConfig(["code"], { captchaSiteKey: "site-key" }));
+  describe("the captcha, when the realm asks for one", () => {
+    // A Turnstile the spec drives: each render is kept, its callbacks
+    // called by hand.
+    let widgets: any[] = [];
+    beforeEach(() => {
+      widgets = [];
+      (window as any).turnstile = {
+        render: (_el: HTMLElement, options: any) => {
+          widgets.push(options);
+          return `widget-${widgets.length}`;
+        },
+        reset: () => {},
+        remove: () => {},
+      };
+    });
+    afterEach(() => {
+      delete (window as any).turnstile;
+    });
+    const captcha = () => screen.getByTestId("captcha");
 
-    const send = screen.getByText("Continue").closest("button")!;
-    await waitFor(() => expect(send.disabled).toBe(true));
+    it("stays out of sight and takes no room unless Turnstile asks something", async () => {
+      await mount(realmConfig(["code"], { captchaSiteKey: "site-key" }));
+      await waitFor(() => expect(widgets).toHaveLength(1));
+      expect(widgets[0].appearance).toBe("interaction-only");
+      expect(captcha().dataset.shown).toBe("false");
+      expect(captcha().style.position).toBe("absolute");
+      expect(captcha().style.height).toBe("0px");
+
+      await act(async () => widgets[0]["before-interactive-callback"]());
+      expect(captcha().dataset.shown).toBe("true");
+      expect(captcha().style.position).toBe("");
+      await act(async () => widgets[0]["after-interactive-callback"]());
+      expect(captcha().dataset.shown).toBe("false");
+    });
+
+    it("Continue waits for the token, and the switch to a code sends a fresh one", async () => {
+      CodeReactAuth.answer = { next: "password", others: ["code"] };
+      await mount(
+        realmConfig(["code", "password"], { captchaSiteKey: "site-key" }),
+      );
+      await waitFor(() => expect(widgets).toHaveLength(1));
+
+      const send = screen.getByText("Continue").closest("button")!;
+      expect(send.disabled).toBe(false);
+      await identify();
+      // Turnstile is still at work: nothing is posted yet.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(CodeReactAuth.started).toEqual([]);
+
+      await act(async () => widgets[0].callback("token-1"));
+      await waitFor(() => expect(passwordField()).toBeTruthy());
+      expect(CodeReactAuth.tokens).toEqual(["token-1"]);
+
+      // The same widget, kept across the two steps, was reset: the switch
+      // waits for its next token.
+      fireEvent.click(await screen.findByText("Email me a code instead"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(CodeReactAuth.sent).toEqual([]);
+      await act(async () => widgets[0].callback("token-2"));
+      await waitFor(() => expect(codeField()).toBeTruthy());
+      expect(widgets).toHaveLength(1);
+      expect(CodeReactAuth.tokens).toEqual(["token-1", "token-2"]);
+    });
   });
 
   describe("a realm without the email code: the one-screen form", () => {
