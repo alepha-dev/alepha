@@ -70,58 +70,69 @@ const setup = async () => {
   return { alepha, questTools, project, call };
 };
 
-describe("quest_list on a full page of 100 quests (#Q4634)", () => {
-  it("answers 100 rows with their comment stats under D1's 100 bound parameters", async () => {
-    const { alepha, questTools, project, call } = await setup();
-    try {
-      const ids: number[] = [];
-      for (let i = 1; i <= 101; i++) {
-        const quest = await call(questTools.quest_create, {
+/**
+ * The Postgres lane runs this file against Postgres, where the SQLite
+ * stand-in for D1 refuses the lane's DATABASE_URL (#Q4829).
+ */
+const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
+
+describe.skipIf(onPostgres)(
+  "quest_list on a full page of 100 quests (#Q4634)",
+  () => {
+    it("answers 100 rows with their comment stats under D1's 100 bound parameters", async () => {
+      const { alepha, questTools, project, call } = await setup();
+      try {
+        const ids: number[] = [];
+        for (let i = 1; i <= 101; i++) {
+          const quest = await call(questTools.quest_create, {
+            project: project.id,
+            title: `Quest ${i}`,
+            description: "x",
+            area: "core",
+            priority: "medium",
+          });
+          ids.push(quest.id);
+        }
+        // One comment on the first quest and two on the last of the page, so
+        // both chunks of the stats read carry a row.
+        await call(questTools.quest_comment_add, { id: ids[0], body: "one" });
+        await call(questTools.quest_comment_add, { id: ids[100], body: "a" });
+        await call(questTools.quest_comment_add, { id: ids[100], body: "b" });
+
+        const page = await call(questTools.quest_list, {
           project: project.id,
-          title: `Quest ${i}`,
-          description: "x",
-          area: "core",
-          priority: "medium",
+          limit: 100,
         });
-        ids.push(quest.id);
+
+        expect(page.quests).toHaveLength(100);
+        expect(page.total).toBe(101);
+        expect(page.hasMore).toBe(true);
+        const byId = new Map<number, any>(
+          page.quests.map((q: any) => [q.id, q]),
+        );
+        // Newest-updated first: the last quest commented heads the page.
+        expect(byId.get(ids[100])?.commentCount).toBe(2);
+        expect(byId.get(ids[100])?.lastCommentAt).toBeTruthy();
+        const total = (rows: any[]) =>
+          rows.reduce((sum, q) => sum + q.commentCount, 0);
+        const last = await call(questTools.quest_list, {
+          project: project.id,
+          limit: 100,
+          offset: 100,
+        });
+        expect(total(page.quests) + total(last.quests)).toBe(3);
+
+        // The full detail reads the same page under the same ceiling.
+        const full = await call(questTools.quest_list, {
+          project: project.id,
+          limit: 100,
+          offset: 1,
+          detail: "full",
+        });
+        expect(full.quests).toHaveLength(100);
+      } finally {
+        await alepha.stop();
       }
-      // One comment on the first quest and two on the last of the page, so
-      // both chunks of the stats read carry a row.
-      await call(questTools.quest_comment_add, { id: ids[0], body: "one" });
-      await call(questTools.quest_comment_add, { id: ids[100], body: "a" });
-      await call(questTools.quest_comment_add, { id: ids[100], body: "b" });
-
-      const page = await call(questTools.quest_list, {
-        project: project.id,
-        limit: 100,
-      });
-
-      expect(page.quests).toHaveLength(100);
-      expect(page.total).toBe(101);
-      expect(page.hasMore).toBe(true);
-      const byId = new Map<number, any>(page.quests.map((q: any) => [q.id, q]));
-      // Newest-updated first: the last quest commented heads the page.
-      expect(byId.get(ids[100])?.commentCount).toBe(2);
-      expect(byId.get(ids[100])?.lastCommentAt).toBeTruthy();
-      const total = (rows: any[]) =>
-        rows.reduce((sum, q) => sum + q.commentCount, 0);
-      const last = await call(questTools.quest_list, {
-        project: project.id,
-        limit: 100,
-        offset: 100,
-      });
-      expect(total(page.quests) + total(last.quests)).toBe(3);
-
-      // The full detail reads the same page under the same ceiling.
-      const full = await call(questTools.quest_list, {
-        project: project.id,
-        limit: 100,
-        offset: 1,
-        detail: "full",
-      });
-      expect(full.quests).toHaveLength(100);
-    } finally {
-      await alepha.stop();
-    }
-  }, 60_000);
-});
+    }, 60_000);
+  },
+);
