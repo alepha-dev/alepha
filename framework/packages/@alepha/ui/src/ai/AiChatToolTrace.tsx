@@ -53,9 +53,9 @@ export interface AiChatToolStep {
   result?: string;
   /**
    * What a call that succeeded wrote, such as "INV-12": the server's line
-   * for it (`$ai`'s `summarize`). Shown after the step's label under the
-   * folded line, folded or not ("Created an invoice INV-12"), so a write
-   * that asked no confirmation still says what it wrote.
+   * for it (`$ai`'s `summarize`). Once the trace is open, the step reads
+   * as its label then this ("Created an invoice INV-12") in place of its
+   * tool name; folded, the trace is its one line.
    */
   summary?: string;
 }
@@ -69,8 +69,9 @@ export type AiChatToolSummary = (
 
 /**
  * A run of tool calls as one line that opens on every step: "Used 4 tools",
- * or the app's own summary. While a call runs, the line names that call
- * only, with a spinner. The AI chat and Lore's chat rooms both draw their
+ * or the app's own summary. Folded, nothing shows under that line; open,
+ * each step shows once. While a call runs, the line names that call only,
+ * with a spinner. The AI chat and Lore's chat rooms both draw their
  * tool calls with it.
  */
 export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
@@ -98,9 +99,6 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
           : tr("ai.chat.toolDone", { default: "Ran $1", args: [step.name] }));
 
   const running = props.tools.findLast((step) => step.state === "running");
-  const done = props.tools.filter(
-    (step) => step.state === "done" && step.summary,
-  );
   const failed = props.tools.some((step) => step.state === "failed");
   const line = running
     ? labelOf(running)
@@ -138,35 +136,6 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
           aria-hidden="true"
         />
       </button>
-      {done.length > 0 && (
-        <div
-          data-testid="ai-chat-tool-done"
-          className="text-muted-foreground mt-0.5 flex flex-col gap-0.5 text-xs"
-        >
-          {done.map((step, index) => (
-            <div
-              key={`${step.name}-${index}`}
-              data-testid="ai-chat-tool-done-line"
-              className="flex items-center gap-1.5"
-            >
-              <Check
-                className="text-success-text size-3.5 shrink-0"
-                aria-hidden="true"
-              />
-              <span className="shrink-0">{labelOf(step)}</span>
-              {/* The app's renderer draws a reply's size: the line keeps
-                  its own. */}
-              <div className="min-w-0 leading-normal [&_*]:text-xs! [&_p]:m-0">
-                {props.renderContent ? (
-                  props.renderContent(step.summary!)
-                ) : (
-                  <MarkdownView content={step.summary!} />
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
       {open && (
         <ol
           id={listId}
@@ -196,6 +165,22 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
               )}
               {step.input !== undefined || step.result !== undefined ? (
                 <AiChatToolStepDetails step={step} label={labelOf(step)} />
+              ) : step.state === "done" && step.summary ? (
+                <div
+                  data-testid="ai-chat-tool-done-line"
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  <span className="shrink-0">{labelOf(step)}</span>
+                  {/* The app's renderer draws a reply's size: the line keeps
+                      its own. */}
+                  <div className="min-w-0 leading-normal [&_*]:text-xs! [&_p]:m-0">
+                    {props.renderContent ? (
+                      props.renderContent(step.summary)
+                    ) : (
+                      <MarkdownView content={step.summary} />
+                    )}
+                  </div>
+                </div>
               ) : (
                 <>
                   <span>{labelOf(step)}</span>

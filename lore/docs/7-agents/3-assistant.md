@@ -90,7 +90,7 @@ accepting, shelving or completing a quest, creating or updating an epic,
 writing or updating a folio, adding or changing a dashboard card, accepting
 or rejecting a feedback, and on Anthropic every other write that destroys
 nothing, run as soon as the assistant calls them, since you asked for them
-in your own words. Under the line that traces its tools, a line per
+in your own words. Open the line that traces its tools and each
 write says what it did and links it: "Filed a quest #Q12". Each of these can
 be undone from its page, and a folio's history keeps the text an update
 replaced.

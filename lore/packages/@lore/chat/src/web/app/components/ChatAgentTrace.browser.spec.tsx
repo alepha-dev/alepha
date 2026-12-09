@@ -1,5 +1,5 @@
 import { I18n } from "@lore/core/web";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -66,7 +66,7 @@ describe("ChatAgentTrace", () => {
     expect(text).toContain("Read the project, changed 1 quest");
   });
 
-  it("links what each write wrote under the summary, folded (#Q4611)", async ({
+  it("folds to the summary alone, and opens on each write once, linked (#Q4869)", async ({
     expect,
   }) => {
     await mount(
@@ -78,6 +78,17 @@ describe("ChatAgentTrace", () => {
       (summary) => <a href="/acme/quests/12">{summary}</a>,
     );
 
+    // Folded: the summary line, and nothing under it.
+    expect(screen.queryAllByTestId("ai-chat-tool-done-line")).toHaveLength(0);
+    expect(screen.queryByRole("link")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("ai-chat-tool-trace-line"));
+    const steps = screen.getAllByTestId("ai-chat-tool");
+    expect(steps.map((step) => step.textContent)).toEqual([
+      "quest_getquest_get",
+      "quest_create#Q12",
+      "folio_updatefolio_update",
+    ]);
     const lines = screen.getAllByTestId("ai-chat-tool-done-line");
     expect(lines.map((line) => line.textContent)).toEqual(["quest_create#Q12"]);
     expect(lines[0]!.querySelector("a")?.getAttribute("href")).toBe(

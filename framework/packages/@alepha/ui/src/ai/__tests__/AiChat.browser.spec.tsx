@@ -715,7 +715,7 @@ describe("AiChat", () => {
     expect(reply.textContent).toBe("SEE [[#Q12]].");
   });
 
-  it("says what a call that ran wrote under its trace, folded or not, through renderContent", async () => {
+  it("folds a run to its one line, and opens on each step once, a write as what it wrote through renderContent", async () => {
     const { view, say } = await mount(
       (l) => {
         l.streams.push([
@@ -745,13 +745,22 @@ describe("AiChat", () => {
     );
     await say("file it");
     await view.findByText("Filed.");
+    // Folded: the trace is its one line, nothing under it.
+    expect(view.queryByTestId("ai-chat-tool-trace-steps")).toBeNull();
+    expect(view.queryAllByTestId("ai-chat-tool-done-line")).toHaveLength(0);
+
+    fireEvent.click(view.getByTestId("ai-chat-tool-trace-line"));
+    const steps = view.getAllByTestId("ai-chat-tool");
+    expect(steps).toHaveLength(2);
+    // The write that said what it wrote shows that, in place of its name.
     const lines = view.getAllByTestId("ai-chat-tool-done-line");
-    // Only the call that said what it wrote has a line.
     expect(lines).toHaveLength(1);
     expect(lines[0]!.textContent).toBe("Filed a note#N4");
     expect(lines[0]!.querySelector("a")?.getAttribute("href")).toBe("/notes/4");
-    // Folded: the steps are hidden, the done line is not.
-    expect(view.queryByTestId("ai-chat-tool-trace-steps")).toBeNull();
+    expect(steps[0]!.textContent).toBe("Filed a note#N4");
+    expect(steps[0]!.querySelector("code")).toBeNull();
+    // A read keeps its label and its tool name.
+    expect(steps[1]!.querySelector("code")?.textContent).toBe("findNotes");
   });
 
   it("starts from a suggestion, names tool steps through toolLabel, and sends on Enter", async () => {

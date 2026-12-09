@@ -75,7 +75,7 @@ answer:
 - The line under its name traces what it is doing: the tools it runs, then
   what it ran.
 - A **write** you asked for (filing a quest, a comment, a folio) is done at
-  once, and a line under the trace links what it wrote. A delete, a release's
+  once, and opening the trace shows what it wrote, linked. A delete, a release's
   publish, a feedback, a prompt's run and a deploy wait for a card instead: everyone
   sees the card; only you, who asked, can approve or decline it (see
   [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
