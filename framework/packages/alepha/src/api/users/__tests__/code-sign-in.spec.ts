@@ -301,7 +301,15 @@ describe("alepha/api/users - sign in by email code", () => {
     const known = await h.user();
     const browser = h.browser();
     const dateTime = h.alepha.inject(DateTimeProvider);
-    dateTime.pause();
+    // The cap counts the requests since local midnight, and the walk below
+    // spans about 15 minutes: started after 23:44 it crossed midnight, the
+    // count reset and an 11th mail went out. Within an hour of midnight,
+    // start it just after midnight instead, so the walk stays in one day.
+    const start = dateTime.pause();
+    const minutesLeft = start.endOf("day").diff(start, "minutes");
+    if (minutesLeft < 60) {
+      await dateTime.travel([minutesLeft + 1, "minutes"]);
+    }
     for (let i = 0; i < 10; i++) {
       await browser.call("POST", "/_auth/code/resend").then(async (it) => {
         if (it.status === 400) {
