@@ -10,6 +10,7 @@ export const alephaServerAuthRoutes = {
   mfaResend: "/_auth/mfa/resend",
   passkeyOptions: "/_auth/passkey/options",
   passkeyVerify: "/_auth/passkey/verify",
+  start: "/_auth/start",
   code: "/_auth/code",
   codeVerify: "/_auth/code/verify",
   codeResend: "/_auth/code/resend",

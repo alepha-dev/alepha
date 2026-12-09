@@ -6,6 +6,7 @@ export * from "./schemas/codeSignInResponseSchema.ts";
 export * from "./schemas/mfaChallengeSchema.ts";
 export * from "./schemas/mfaResendResponseSchema.ts";
 export * from "./schemas/secondFactorMethodSchema.ts";
+export * from "./schemas/signInStartResponseSchema.ts";
 export * from "./schemas/tokenResponseSchema.ts";
 export * from "./schemas/tokensSchema.ts";
 export * from "./schemas/userinfoResponseSchema.ts";

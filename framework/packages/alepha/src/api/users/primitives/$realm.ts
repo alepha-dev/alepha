@@ -434,6 +434,9 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
   realm.startCodeSignIn = (email, context) =>
     codeSignInService.start(email, realm.name, context);
 
+  realm.startSignIn = (identifier, context) =>
+    codeSignInService.startSignIn(identifier, realm.name, context);
+
   realm.verifyCodeSignIn = async (email, code, context) =>
     toAccount(
       await sessionService.loginWithCode(
@@ -540,6 +543,7 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
             ...codeOnlySettingsOf(realmRegistration.settings),
           } as RealmAuthSettings,
           realmRegistration.features,
+          realmRegistration.oauth,
         ),
     });
     realmRegistration.settingsParameter = settingsParam;

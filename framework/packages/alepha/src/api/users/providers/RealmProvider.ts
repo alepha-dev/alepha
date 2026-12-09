@@ -56,6 +56,11 @@ export interface Realm {
    * (`identities.credentials`).
    */
   credentials: boolean;
+  /**
+   * Whether the realm registered an OAuth provider (`identities.google`,
+   * `github`, ...), which can create an account on its first sign-in.
+   */
+  oauth?: boolean;
 }
 
 /**
@@ -237,6 +242,9 @@ export class RealmProvider {
     const credentials = !!(realmOptions.identities ?? { credentials: true })
       .credentials;
     this.assertPasswordHasProvider(realmName, credentials, realmOptions);
+    const oauth = Object.entries(realmOptions.identities ?? {}).some(
+      ([key, on]) => key !== "credentials" && !!on,
+    );
 
     const realm: Realm = {
       name: realmName,
@@ -247,6 +255,7 @@ export class RealmProvider {
         users: realmOptions.entities?.users ?? this.defaultUsers,
       },
       credentials,
+      oauth,
       // Merged by hand, two levels deep: the realm's settings over the atom's
       // defaults, then `passwordPolicy` and `loginRateLimit`, the only nested
       // objects (and `passkeyRelyingParty`, which has no defaults to keep and is
@@ -298,7 +307,7 @@ export class RealmProvider {
       isPreAuthorized: realmOptions.isPreAuthorized,
       bootstrapFirstUser: realmOptions.bootstrapFirstUser,
     };
-    this.assertSignInSettings(realmName, realm.settings, features);
+    this.assertSignInSettings(realmName, realm.settings, features, oauth);
     this.realms.set(realmName, realm);
     return this.getRealm(realmName);
   }
@@ -353,12 +362,25 @@ export class RealmProvider {
    *   `"required"` (`username`, `phoneNumber`, `firstNameLastName`):
    *   refused rather than creating half-complete accounts. `username:
    *   "email"` derives one, and is fine.
+   *
+   * And `["passkey"]` alone is refused unless an OAuth provider can create
+   * the account (`oauth`): nothing else could make the first one, and the
+   * email-first page has no step to start from.
    */
   public assertSignInSettings(
     realmName: string,
     settings: RealmAuthSettings,
     features: RealmFeatures,
+    oauth = false,
   ): void {
+    const methods = this.signInMethods(settings);
+    if (methods.length === 1 && methods[0] === "passkey" && !oauth) {
+      throw new AlephaError(
+        `Realm "${realmName}" lists only "passkey" in settings.signIn, and no OAuth provider could create an account: ` +
+          `nobody could sign in for the first time. Add "code" or "password", or an OAuth identity.`,
+      );
+    }
+
     if (!this.offersSignIn(settings, "code")) {
       return;
     }
