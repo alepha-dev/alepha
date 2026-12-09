@@ -98,7 +98,9 @@ An app built with Alepha signs its personas in with no password through
 ### On a deployed copy
 
 A deployed copy signs its personas in once it allows it. Each copy has a **Persona sign-in** setting, on its
-**Settings** tab (see [App instances](/lore/docs/ship-instances)):
+**Settings** tab (see [App instances](/lore/docs/ship-instances)). The setting
+shows only while the project's **Requirements** option is on; a copy left on
+another setting when it was turned off keeps it, to set it back to **Off**:
 
 | Access          | Who signs in as a persona                                                        |
 | --------------- | -------------------------------------------------------------------------------- |
