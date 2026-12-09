@@ -69,10 +69,14 @@ const waitForServer = async (
 /**
  * Boots one `node dist` on its own port and in-memory database, and resolves
  * once it answers. `stop` kills it and removes its data directory.
+ *
+ * `env` overrides the suite's environment, `EMAIL_ENABLED: "false"` for an
+ * instance with no mail.
  */
 export const startLore = async (
   port: number,
   dataDir: string,
+  env: Record<string, string> = {},
 ): Promise<{ url: string; stop: () => void }> => {
   const url = `http://localhost:${port}`;
   const child = spawn("node", ["dist"], {
@@ -92,6 +96,7 @@ export const startLore = async (
       ADMIN_EMAIL,
       LOG_LEVEL: "warn",
       LOG_FORMAT: "json",
+      ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

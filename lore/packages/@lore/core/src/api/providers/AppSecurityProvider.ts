@@ -133,6 +133,12 @@ export class AppSecurityProvider {
       signIn: this.emailEnabled
         ? ["code", "password", "passkey"]
         : ["password", "passkey"],
+      // A right password on a browser the account has not used yet is
+      // confirmed by an email code, once per device for 90 days (#Q4854).
+      // It needs mail like the code does, and is frozen into the settings
+      // row the same way: an instance that gains a transport turns it on
+      // from Admin > Parameters.
+      deviceTrust: this.emailEnabled,
       captchaRequired: !!this.env.TURNSTILE_SITE_KEY,
       // Open by default, on lore.alepha.app and in the self-hosted image
       // alike. The image bakes no `REGISTRATION_ALLOWED` at all: the

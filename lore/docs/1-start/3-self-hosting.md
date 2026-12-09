@@ -88,12 +88,12 @@ every one of these settings is saved, and from that moment the saved value
 wins over the environment.
 
 That covers `REGISTRATION_ALLOWED`, `ADMIN_EMAIL`, `TURNSTILE_SITE_KEY` and the
-three settings derived from the email configuration (`verifyEmailRequired`,
-`resetPasswordAllowed` and `signIn`).
+four settings derived from the email configuration (`verifyEmailRequired`,
+`resetPasswordAllowed`, `signIn` and `deviceTrust`).
 
 **Adding one of them to a running instance does nothing.** Adding a mail server
 a week after setup means setting `EMAIL_HOST` _and_ turning email verification,
-password reset and the email code (`"code"` in `signIn`) on in
+password reset, the email code (`"code"` in `signIn`) and `deviceTrust` on in
 **Admin ▸ Parameters**. Otherwise it looks as if the
 container ignores its environment.
 
@@ -130,21 +130,38 @@ docker exec <container> ls /data/emails
 
 ### Signing in
 
-With mail, the sign-in page opens on an email code: a person types their
-address and the code it receives, and their first code creates their account,
-so signing in and signing up are one screen (the separate sign-up page is no
-longer linked from it). "Use a password" and "Use a passkey" are links under
-it, for an account that has added one from its account page. When
-`TURNSTILE_SITE_KEY` is set, the captcha guards the step that sends the code.
-An address that has no account, on an instance whose registration is closed,
-gets a mail saying so instead of a code, unless it was invited.
+The sign-in page asks for an email address first, then shows what that
+account uses. With mail:
 
-Without mail, the page opens on the password, with a passkey beside it.
+- **An account with a password** gets the password, with **Forgot password?**
+  under it.
+- **Any other address** gets a code by mail. Its first code creates the
+  account, so signing in and signing up are one screen. An address with no
+  account, on an instance whose registration is closed, gets a mail saying so
+  instead of a code, unless it was invited.
+- **A new browser** asks for a code even after the right password, once every
+  90 days per browser. This is the `deviceTrust` setting; turning it off in
+  **Admin ▸ Parameters** makes a password enough everywhere.
 
-The order lives in the `signIn` setting (`["code", "password", "passkey"]` with
-mail, `["password", "passkey"]` without), which **Admin ▸ Parameters** edits
-like the settings above. Add `"code"` there only once mail can leave the
-instance: the page would otherwise promise a code that never arrives.
+A passkey works on every account that has added one, and the sign-in providers
+below show under the address. When `TURNSTILE_SITE_KEY` is set, the captcha
+guards every step that sends a code, and shows only when Cloudflare wants a
+person to click it.
+
+**Without mail**, the page is one screen: the address, the password, the
+passkey and the providers. An instance without mail gives up three things,
+because all three finish by sending a code:
+
+- signing in or signing up by code;
+- **Forgot password?**, which is not shown. An administrator sets a new
+  password from **Admin ▸ Users**, on the account's page;
+- the code that confirms a new browser.
+
+These are the `signIn` and `deviceTrust` settings (`["code", "password",
+"passkey"]` and on with mail, `["password", "passkey"]` and off without), which
+**Admin ▸ Parameters** edits like the settings above. Add `"code"` or turn
+`deviceTrust` on only once mail can leave the instance: the page would
+otherwise promise a code that never arrives.
 
 ### Sign-in providers
 
