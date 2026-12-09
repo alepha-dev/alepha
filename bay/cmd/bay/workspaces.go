@@ -225,7 +225,10 @@ const jobsWorkspacesUsage = "usage: bay jobs setup [--user NAME] | bay jobs work
 // cmdJobs is `bay jobs setup` (jobssetup.go), `bay jobs workspaces` and
 // `bay jobs workspace rm`.
 func cmdJobs(args []string) error {
-	root, _ := resolveRoot(args, defaultRoot)
+	root, _, err := resolveReachableRoot(args, defaultRoot)
+	if err != nil {
+		return err
+	}
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--root" || args[i] == "--control-socket" {

@@ -61,7 +61,10 @@ type jobsSetup struct {
 
 // cmdJobsSetup is `bay jobs setup`.
 func cmdJobsSetup(args []string) error {
-	root, _ := resolveRoot(args, jobsDefaultRoot())
+	root, _, err := resolveReachableRoot(args, jobsDefaultRoot())
+	if err != nil {
+		return err
+	}
 	name := ""
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
