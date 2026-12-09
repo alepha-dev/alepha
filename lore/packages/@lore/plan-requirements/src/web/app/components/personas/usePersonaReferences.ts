@@ -25,7 +25,7 @@ export const usePersonaReferences = (
   const personaApi = useClient<PersonaController>();
   const { projectId } = element;
 
-  const { data: personas } = useQuery<ElementReference[]>(
+  const { data: personas, loading } = useQuery<ElementReference[]>(
     {
       key: ["elementLinks:personas", projectId],
       enabled: projectId > 0,
@@ -45,6 +45,7 @@ export const usePersonaReferences = (
   return useMemo(
     () => ({
       refs: personas ?? [],
+      pending: loading,
       suggestions: (personas ?? []).map((p) => {
         const token = formatReference("persona", p.number);
         return {
@@ -56,6 +57,6 @@ export const usePersonaReferences = (
         };
       }),
     }),
-    [personas],
+    [personas, loading],
   );
 };

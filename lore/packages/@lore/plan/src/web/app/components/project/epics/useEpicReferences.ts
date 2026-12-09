@@ -22,7 +22,7 @@ export const useEpicReferences = (
   const epicApi = useClient<EpicController>();
   const { projectId } = element;
 
-  const { data: epics } = useQuery<ElementReference[]>(
+  const { data: epics, loading } = useQuery<ElementReference[]>(
     {
       key: ["elementLinks:epics", projectId],
       enabled: projectId > 0,
@@ -41,6 +41,7 @@ export const useEpicReferences = (
   return useMemo(
     () => ({
       refs: epics ?? [],
+      pending: loading,
       suggestions: (epics ?? []).map((e) => {
         const token = formatReference("epic", e.number);
         return {
@@ -52,6 +53,6 @@ export const useEpicReferences = (
         };
       }),
     }),
-    [epics],
+    [epics, loading],
   );
 };

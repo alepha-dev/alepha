@@ -26,6 +26,10 @@ import {
  * `[[...]]` text is preserved as the label so the author still sees what
  * they typed.
  *
+ * A reference whose kind is still loading reads as `#Q12`, muted, until
+ * its rows land: a `#lore-pending:<kind>` link, never the broken marker,
+ * since nothing is known to be wrong yet.
+ *
  * `label` says what a resolved reference reads as: its item's title (the
  * default, every element body), or the reference itself, `#Q12` (an
  * assistant reply, #Q4687, where a run of titles inline made a reply too
@@ -134,7 +138,7 @@ const rewriteSegment = (
       out += `[${escapeMarkdownLabel(body.trim())}](${target.href})`;
     } else {
       out += `[${escapeMarkdownLabel(target.label)}](${target.href})`;
-      if (target.kind !== "broken") {
+      if (target.kind !== "broken" && target.kind !== "pending") {
         from += repeatedTitleLength(withAssets.slice(from), target.label);
       }
     }

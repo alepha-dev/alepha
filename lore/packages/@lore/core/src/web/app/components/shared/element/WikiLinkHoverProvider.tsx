@@ -21,6 +21,7 @@ import WikiLinkPreviewState from "./WikiLinkPreviewState.tsx";
 import {
   type AttachmentRef,
   BROKEN_HREF_PREFIX,
+  PENDING_HREF_PREFIX,
   type BrokenWikiLinkReason,
 } from "./wikiLinkResolver.ts";
 
@@ -112,6 +113,8 @@ const parseHref = (
   references: ElementReferenceRegistry,
 ): HoverTarget | null => {
   if (!href) return null;
+  // Still loading: nothing to preview until it resolves.
+  if (href.startsWith(PENDING_HREF_PREFIX)) return null;
   if (href.startsWith(BROKEN_HREF_PREFIX)) {
     return {
       kind: "broken",
@@ -360,7 +363,11 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
     // react-markdown stripped, and `<a href="">` navigates to the current
     // URL - a full reload of the workspace. Kept as the belt to that
     // braces, for any other href markdown reduces to nothing.
-    if (href === "" || href?.startsWith(BROKEN_HREF_PREFIX)) {
+    if (
+      href === "" ||
+      href?.startsWith(BROKEN_HREF_PREFIX) ||
+      href?.startsWith(PENDING_HREF_PREFIX)
+    ) {
       e.preventDefault();
     }
   }, []);
@@ -373,7 +380,7 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
     <div
       ref={wrapperRef}
       data-wiki-hover=""
-      className={`[&_a[href^='#lore-broken:']]:text-danger-text [&_a[href^='#lore-broken:']]:decoration-danger-text/40 relative [&_a[href^='#lore-broken:']]:cursor-help [&_a[href^='#lore-broken:']]:decoration-wavy ${props.className ?? ""}`}
+      className={`[&_a[href^='#lore-broken:']]:text-danger-text [&_a[href^='#lore-broken:']]:decoration-danger-text/40 [&_a[href^='#lore-pending:']]:text-muted-foreground relative [&_a[href^='#lore-broken:']]:cursor-help [&_a[href^='#lore-broken:']]:decoration-wavy [&_a[href^='#lore-pending:']]:cursor-progress [&_a[href^='#lore-pending:']]:no-underline ${props.className ?? ""}`}
       onTouchStart={(e) => {
         lastTouch.current = e.timeStamp;
       }}

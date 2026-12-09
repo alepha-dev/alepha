@@ -116,6 +116,11 @@ export interface ElementReferenceKind extends ElementReferenceLinks {
 
 export interface ElementReferenceSet {
   refs: ElementReference[];
+  /**
+   * True while a read that could still add to `refs` is in flight. A
+   * reference `refs` does not hold then renders as loading, not broken.
+   */
+  pending?: boolean;
   suggestions?: WikiLinkSuggestion[];
   attachments?: AttachmentRef[];
 }

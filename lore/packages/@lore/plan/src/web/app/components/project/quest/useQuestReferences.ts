@@ -34,7 +34,7 @@ export const useQuestReferences = (
     [content],
   );
 
-  const { data: quests } = useQuery<QuestRow[]>(
+  const { data: quests, loading: recentLoading } = useQuery<QuestRow[]>(
     {
       key: ["elementLinks:quests", projectId],
       enabled: projectId > 0,
@@ -65,7 +65,7 @@ export const useQuestReferences = (
   // Every quest the body names, wherever it would fall in the list above.
   // Kept across a key change so a link does not flash broken while the
   // author adds a reference beside it.
-  const { data: namedQuests } = useQuery<QuestRow[]>(
+  const { data: namedQuests, loading: namedLoading } = useQuery<QuestRow[]>(
     {
       key: ["elementLinks:quest-refs", projectId, namedQuestIds],
       enabled: namedQuestIds !== "" && projectId > 0,
@@ -87,6 +87,7 @@ export const useQuestReferences = (
         number: q.shortId,
         title: q.title,
       })),
+      pending: recentLoading || namedLoading,
       suggestions: (quests ?? []).map((q) => {
         const token = formatReference("quest", q.shortId);
         return {
@@ -98,7 +99,7 @@ export const useQuestReferences = (
         };
       }),
     }),
-    [quests, namedQuests],
+    [quests, namedQuests, recentLoading, namedLoading],
   );
 };
 

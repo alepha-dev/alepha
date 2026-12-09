@@ -311,6 +311,7 @@ export { useLoreEditorControl } from "./app/components/shared/element/useLoreEdi
 export {
   type AttachmentRef,
   BROKEN_HREF_PREFIX,
+  PENDING_HREF_PREFIX,
   type ElementReference,
   type WikiLinkResolver,
   createWikiLinkResolver,

@@ -25,7 +25,7 @@ export const useRequirementReferences = (
   const requirementApi = useClient<RequirementController>();
   const { projectId } = element;
 
-  const { data: requirements } = useQuery<ElementReference[]>(
+  const { data: requirements, loading } = useQuery<ElementReference[]>(
     {
       key: ["elementLinks:requirements", projectId],
       enabled: projectId > 0,
@@ -45,6 +45,7 @@ export const useRequirementReferences = (
   return useMemo(
     () => ({
       refs: requirements ?? [],
+      pending: loading,
       suggestions: (requirements ?? []).map((p) => {
         const token = formatReference("requirement", p.number);
         return {
@@ -56,6 +57,6 @@ export const useRequirementReferences = (
         };
       }),
     }),
-    [requirements],
+    [requirements, loading],
   );
 };

@@ -25,7 +25,7 @@ export const useFeedbackReferences = (
   const { projectId } = element;
   const named = /\[\[\s*#p\d+\s*\]\]/i.test(content);
 
-  const { data: feedbackRefs } = useQuery<ElementReference[]>(
+  const { data: feedbackRefs, loading } = useQuery<ElementReference[]>(
     {
       key: ["elementLinks:feedback", projectId],
       enabled: named && projectId > 0,
@@ -43,5 +43,8 @@ export const useFeedbackReferences = (
     [feedbackApi, projectId, named],
   );
 
-  return useMemo(() => ({ refs: feedbackRefs ?? [] }), [feedbackRefs]);
+  return useMemo(
+    () => ({ refs: feedbackRefs ?? [], pending: loading }),
+    [feedbackRefs, loading],
+  );
 };

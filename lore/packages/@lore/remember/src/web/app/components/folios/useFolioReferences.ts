@@ -61,7 +61,9 @@ export const useFolioReferences = (
 
   // Fetched, not atom-read, only outside the folio workspace. `enabled`
   // does the gating so the hook order never changes between renders.
-  const { data: fetchedFolios } = useQuery<FolioTreeEntry[]>(
+  const { data: fetchedFolios, loading: treeLoading } = useQuery<
+    FolioTreeEntry[]
+  >(
     {
       key: ["elementLinks:folios", projectId],
       enabled: !inFolioWorkspace && projectId > 0,
@@ -114,7 +116,9 @@ export const useFolioReferences = (
     return namedFolioIds.filter((id) => !held.has(id)).join(",");
   }, [namedFolioIds, inFolioWorkspace, atomFolios]);
 
-  const { data: namedFolios } = useQuery<ElementReference[]>(
+  const { data: namedFolios, loading: namedLoading } = useQuery<
+    ElementReference[]
+  >(
     {
       key: ["elementLinks:folio-refs", projectId, missingFolioIds],
       enabled: missingFolioIds !== "" && projectId > 0,
@@ -138,6 +142,7 @@ export const useFolioReferences = (
         ...folios.map((f) => ({ number: f.shortId, title: f.title })),
         ...(namedFolios ?? []),
       ],
+      pending: treeLoading || namedLoading,
       // Attachments are not offered: a file is embedded as
       // `![name](assets/<name>)` from the Attachments tab or by dropping it
       // into the editor, never through a wiki-link.
@@ -164,6 +169,8 @@ export const useFolioReferences = (
     [
       folios,
       namedFolios,
+      treeLoading,
+      namedLoading,
       inFolioWorkspace,
       atomAttachments,
       fetchedAttachments,
