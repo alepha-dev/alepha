@@ -116,7 +116,11 @@ See [Stacks](/bay/docs/guides-stacks).
 These edit a file beside `state.json` directly, so they run as root. The root
 is `--root DIR`, else `BAY_ROOT`, else `./bay-data` when it holds a
 `state.json`, else the installer's `/opt/bay/data` when it does; the socket is
-found as above. `set` and `clear` tell the running `bay serve` to re-read the
+found as above. When one of those two exists but your user cannot read it, the
+command stops and says so rather than writing somewhere else: run it with
+`sudo`, or name the root with `--root`. `bay config jobs` and `bay jobs` stop
+the same way, unless your user already has a Bay of its own (`bay agent`'s
+root), which they then use. `set` and `clear` tell the running `bay serve` to re-read the
 file through the socket, and `show` asks it for the connection state.
 
 | Command                              | Does                                                |

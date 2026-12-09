@@ -210,7 +210,10 @@ same question the server asks is what keeps the two from drifting apart.
 func connectorRoot(args []string) (string, error) {
 	// Flag, env, ./bay-data, then the installer's /opt/bay/data (#Q3156),
 	// so the command Lore prints works as printed on an installed host.
-	root, source := resolveRoot(args, defaultRoot)
+	root, source, err := resolveReachableRoot(args, defaultRoot)
+	if err != nil {
+		return "", err
+	}
 	// Reported as an absolute path: "./bay-data" tells an operator nothing about
 	// which directory it landed in, and the whole failure was about being
 	// somewhere unexpected.

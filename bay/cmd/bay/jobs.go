@@ -163,7 +163,10 @@ func jobsDefaultRoot() string {
 // running as root only), their PATH and their limits. Read on every job, so
 // it needs no restart.
 func cmdConfigJobs(args []string) error {
-	root, _ := resolveRoot(args, jobsDefaultRoot())
+	root, _, err := resolveReachableRoot(args, jobsDefaultRoot())
+	if err != nil {
+		return err
+	}
 	cfg, err := loadJobsConfig(root)
 	if err != nil {
 		return err
