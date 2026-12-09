@@ -457,7 +457,9 @@ export const useKanbanMove = (input: KanbanMoveInput) => {
               });
             }
           } else if (fromStatus === "in_progress" && toKind === "todo") {
-            await questMutations.unassign(quest.id);
+            // "Not started", not "not mine" (#Q4872): the assignee stays,
+            // and the assignee picker or the row menu frees the quest.
+            await questMutations.stop(quest.id);
           } else if (fromStatus === "in_progress" && toKind === "in_progress") {
             if (!toSubColumn) return;
             await questApi.setQuestKanbanColumn({

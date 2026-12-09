@@ -31,7 +31,7 @@ import { currentQuestCountAtom } from "../../atoms/currentQuestCountAtom.ts";
  * `currentAssignedQuestsAtom` is "not completed, and assigned to me", started
  * or not (`ProjectController.getProjectBySlug`, #E196). So accept, and an
  * assign to me, add; unassign, complete, and an assign of my quest to
- * somebody else remove - and **shelve does not touch it**: the server's own
+ * somebody else remove; stop keeps it, refreshed - and **shelve does not touch it**: the server's own
  * query does not filter `shelvedAt`, so a shelved quest you hold is still
  * yours. Removing it here would make the atom disagree with the list the
  * next navigation fetches.
@@ -169,6 +169,21 @@ export const useQuestMutations = (): QuestMutations => {
       // `unassigned` history event, and has never deleted anything.
       const quest = await questApi.unassignQuest({ params: { id } });
       dropFromAssigned(id);
+      return quest;
+    },
+    stop: async (id) => {
+      // Back to todo, still theirs (#Q4872): the start goes, the assignee
+      // and their reminder stay, so the quest stays in my list as up next.
+      const quest = await questApi.unassignQuest({
+        params: { id },
+        query: { keepAssignee: true },
+      });
+      alepha.store.set(
+        currentAssignedQuestsAtom,
+        (alepha.store.get(currentAssignedQuestsAtom) ?? []).map((q) =>
+          q.id === id ? quest : q,
+        ),
+      );
       return quest;
     },
     complete: async (id, body) => {
@@ -316,6 +331,12 @@ export interface QuestMutations {
    */
   assign: (id: number, userId: string) => Promise<QuestResource>;
   unassign: (id: number) => Promise<QuestResource>;
+  /**
+   * Stop a started quest: back to `todo`, its assignee and their reminder
+   * kept (`unassignQuest` with `keepAssignee`, #E196). The board's drag from
+   * In progress to To do (#Q4872).
+   */
+  stop: (id: number) => Promise<QuestResource>;
   complete: (id: number, body: CompleteQuestBody) => Promise<QuestResource>;
   shelve: (id: number) => Promise<QuestResource>;
   unshelve: (id: number) => Promise<QuestResource>;

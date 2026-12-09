@@ -59,6 +59,15 @@ class FakeLinkProvider extends LinkProvider {
         this.calls.push(`setEpicStatus:${req.params.id}:${req.body.status}`);
         return { id: req.params.id, status: req.body.status };
       },
+      unassignQuest: async (req: {
+        params: { id: number };
+        query?: { keepAssignee?: boolean };
+      }) => {
+        this.calls.push(
+          `unassignQuest:${req.params.id}:${JSON.stringify(req.query ?? {})}`,
+        );
+        return { id: req.params.id, metadata: { status: "todo" } };
+      },
       countOpenQuests: async () => ({ count: 0 }),
     });
   }
@@ -231,6 +240,22 @@ describe("useKanbanMove", () => {
       "Cannot accept quest #Q4: it is assigned to Ada (@ada)",
     );
     expect(view.result.current.quests).toEqual([d]);
+  });
+
+  it("stops a card dragged from In progress back to To do, keeping its assignee (#Q4872)", async () => {
+    const a = quest(1, "in_progress", "In Progress");
+    const { view, fake, reloads } = await mount([a]);
+
+    await act(async () => {
+      await view.result.current.move.run(
+        drop(a, { type: "column", kind: "todo" }),
+      );
+    });
+
+    // "Not started", not "not mine": the unassign keeps the assignee.
+    expect(fake.calls).toEqual(['unassignQuest:1:{"keepAssignee":true}']);
+    expect(view.result.current.quests[0]?.metadata.status).toBe("todo");
+    expect(reloads()).toBe(1);
   });
 
   /**
