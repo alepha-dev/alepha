@@ -193,6 +193,9 @@ type fixtureOptions struct {
 	inventoryFloor time.Duration
 	version        string
 	upgradeMode    string
+	// frontDoorToken, when set, makes the executor take tunnel tokens
+	// (FrontDoorTokenHandler) through it.
+	frontDoorToken func(tunnelID, token string) error
 	// pingInterval and pongWait arm a keepalive for the test that is about
 	// it. Zero keeps the production 30 s and 10 s, which no test here outlives.
 	//
@@ -246,6 +249,9 @@ func newClientFixture(t *testing.T, opts fixtureOptions) *clientFixture {
 	handler.inventory = opts.inventory
 	if !opts.noExecutor {
 		client.Handler = handler
+		if opts.frontDoorToken != nil {
+			client.Handler = &tokenTakingHandler{recordingHandler: handler, take: opts.frontDoorToken}
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

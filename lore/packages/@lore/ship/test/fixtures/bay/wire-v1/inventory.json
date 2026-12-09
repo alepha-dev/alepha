@@ -35,7 +35,18 @@
       }
     ],
     "bayVersion": "0.31.0",
-    "upgradeMode": "handoff"
+    "upgradeMode": "handoff",
+    "frontDoor": {
+      "supported": true,
+      "mode": "cloudflare",
+      "tunnelId": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+      "token": true,
+      "replicas": 2,
+      "replicasReady": 1,
+      "connections": 4,
+      "lastError": "replica 2: not ready",
+      "publicListeners": "open"
+    }
   },
   "apps": [
     {

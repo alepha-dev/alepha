@@ -506,6 +506,13 @@ func checkFlags(args []string, boolFlags, valueFlags map[string]bool) error {
 // ---------------------------------------------------------------------------
 
 type server struct {
+	// frontDoor is the host's front door as Bay booted with it, from the
+	// cached welcome (#E200): it decides the listener set, and a change
+	// reloads Bay through the handoff rather than switching in place.
+	frontDoor *connector.FrontDoor
+	// frontDoorProbe decides whether this Bay can run a front door; the zero
+	// value probes the machine.
+	frontDoorProbe frontDoorProbe
 	// controlSocket is where the control API listens, so a granted app can be
 	// given write access to exactly that directory and nothing more.
 	controlSocket string

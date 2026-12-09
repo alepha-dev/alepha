@@ -88,8 +88,12 @@ type Welcome struct {
 	Features []string `json:"features,omitempty"`
 	// WatchUnits are the systemd units Lore asks this machine to report
 	// (units.go). Absent from an older Lore, which watches none.
-	WatchUnits []string  `json:"watchUnits,omitempty"`
-	ReceivedAt time.Time `json:"receivedAt"`
+	WatchUnits []string `json:"watchUnits,omitempty"`
+	// FrontDoor is the host's front door (frontdoor.go): its mode and tunnel
+	// id, never its token. Read at boot by `bay serve` to open the listener
+	// set it needs before Lore answers (#Q4857). Absent reads as `none`.
+	FrontDoor  *FrontDoor `json:"frontDoor,omitempty"`
+	ReceivedAt time.Time  `json:"receivedAt"`
 }
 
 // Store reads and writes the two files.

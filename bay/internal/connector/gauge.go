@@ -56,6 +56,9 @@ type Host struct {
 	// Mode is `monitor` for a Bay that only reports (`bay agent`, #Q4002),
 	// absent for one that serves: Lore offers no action on a monitor.
 	Mode string `json:"mode,omitempty"`
+	// FrontDoor is what this Bay can do about a front door and what its
+	// replicas are doing (frontdoor.go), stamped by the client.
+	FrontDoor *FrontDoorState `json:"frontDoor,omitempty"`
 }
 
 // ModeMonitor is the host mode of a Bay that only reports.

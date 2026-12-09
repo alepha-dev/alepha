@@ -498,6 +498,20 @@ export {
 } from "../api/schemas/hostWelcomeFrameSchema.ts";
 export type { HostWelcomeFrame } from "../api/schemas/hostWelcomeFrameSchema.ts";
 export {
+  HOST_FRONT_DOORS,
+  HOST_PUBLIC_LISTENERS,
+  type HostFrontDoorAckFrame,
+  type HostFrontDoorMode,
+  type HostFrontDoorTokenFrame,
+  type HostInventoryFrontDoor,
+  type HostPublicListeners,
+  type HostWelcomeFrontDoor,
+  hostFrontDoorAckFrameSchema,
+  hostFrontDoorTokenFrameSchema,
+  hostInventoryFrontDoorSchema,
+  hostWelcomeFrontDoorSchema,
+} from "../api/schemas/hostFrontDoorSchemas.ts";
+export {
   BACKUP_STATE_RISK,
   type HostInventoryBackup,
 } from "../api/schemas/hostInventoryBackupSchema.ts";

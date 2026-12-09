@@ -1,9 +1,20 @@
 {
   "type": "config",
   "protocol": 1,
-  "estate": { "id": "6f1c2f9a-2b5e-4c1d-9a3e-8d7b6c5a4f30", "slug": "ovh-1" },
+  "estate": {
+    "id": "6f1c2f9a-2b5e-4c1d-9a3e-8d7b6c5a4f30",
+    "slug": "ovh-1"
+  },
   "deployAllowed": true,
   "jobsAllowed": true,
   "statsIntervalSeconds": 300,
-  "watchUnits": ["acme-api.service", "caddy.service"]
+  "watchUnits": [
+    "acme-api.service",
+    "caddy.service"
+  ],
+  "frontDoor": {
+    "mode": "cloudflare",
+    "tunnelId": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+    "publicListeners": "open"
+  }
 }

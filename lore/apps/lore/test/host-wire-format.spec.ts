@@ -42,6 +42,7 @@ const SERVER_FRAMES = [
   "command-job-workspace-remove.json",
   "command-jobs-limits.json",
   "query.json",
+  "frontdoor-token.json",
 ];
 
 const CLIENT_FRAMES = [
@@ -56,6 +57,7 @@ const CLIENT_FRAMES = [
   "stats.json",
   "inventory.json",
   "event.json",
+  "frontdoor-ack.json",
 ];
 
 /**
@@ -154,6 +156,17 @@ describe("Host wire format v1, shared with Bay", () => {
     expect(() =>
       hostClientFrameSchema.parse({ ...frame, host: { load1: -0.1 } }),
     ).toThrow();
+  });
+
+  it("never lets a token ride the front door on welcome or config", () => {
+    const config = load("config.json") as Record<string, unknown>;
+    const parsed = hostServerFrameSchema.parse({
+      ...config,
+      frontDoor: { mode: "cloudflare", tunnelId: "t", token: "secret" },
+    }) as { frontDoor?: Record<string, unknown> };
+    // Bay caches this frame on disk and prints it: the token has its own
+    // frame, and a key named so here is stripped before it is sent.
+    expect(parsed.frontDoor).toEqual({ mode: "cloudflare", tunnelId: "t" });
   });
 
   it("refuses an ack past the limits Bay cuts to", () => {
