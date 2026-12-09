@@ -12,7 +12,7 @@ import {
   useQueryClient,
 } from "alepha/react";
 import { useRouter } from "alepha/react/router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { aiContextAtom } from "./aiContextAtom.ts";
 import { AiFormRegistry } from "./AiFormRegistry.ts";
@@ -31,6 +31,9 @@ import { AiFormRegistry } from "./AiFormRegistry.ts";
  *   `fillForm` (only a form offered with `useAiContext({ form })`, never
  *   submitted), and any `clientTools` the app passes.
  * - `open(id)` loads a stored conversation; `open()` starts a new one.
+ * - A new `persona` is a new conversation: the running turn is cancelled and
+ *   the conversation starts empty, with no remount, so what holds the chat
+ *   (a dragged card, full screen) stays as it was.
  *
  * Every action resolves a `RunResult` and never rejects, as `useAction` does.
  */
@@ -137,6 +140,9 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
         let text = "";
         let clientCall: AiPendingCallResource | undefined;
         for await (const event of stream) {
+          // Cancelled (stopped, or the persona changed): what was already
+          // read belongs to a turn nobody shows any more.
+          if (signal.aborted) return;
           if (event.type === "conversation" && event.conversationId) {
             idRef.current = event.conversationId;
             setConversationId(event.conversationId);
@@ -332,6 +338,17 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
     setStreaming("");
   };
 
+  // Another persona answers: a new conversation, the old turn dropped.
+  const persona = useRef(options.persona);
+  useEffect(() => {
+    if (persona.current === options.persona) return;
+    persona.current = options.persona;
+    send.cancel();
+    answer.cancel();
+    setActivity(undefined);
+    void open.run();
+  }, [options.persona]);
+
   return {
     conversationId,
     items,
@@ -362,8 +379,8 @@ export interface UseAiChatOptions {
   /**
    * A persona of the assistant the app defines (an agent, by id), sent with
    * every turn and resume as `persona`: the server's `AiController.overrides`
-   * resolves it. A new persona is a new conversation: remount the chat
-   * (`key`) when it changes.
+   * resolves it. A new persona is a new conversation, started in place: the
+   * running turn is cancelled and the conversation starts empty.
    */
   persona?: string;
   /**

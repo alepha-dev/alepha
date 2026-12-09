@@ -386,7 +386,12 @@ const InvoicePage = (props: InvoicePageProps) => {
   inside it), and double click it to put the card back in its corner.
 - The panel speaks with your app's voice: `title` names it, `icon` replaces the sparkle beside the
   title and on the pill, `emptyHero` replaces the sparkle and the two sentences a new conversation
-  opens on (the `suggestions` stay under it), and `placeholder` is the composer's prompt.
+  opens on (the `suggestions` stay under it; `false` shows nothing there), and `placeholder` is the
+  composer's prompt.
+- `persona` names who answers, for an app whose assistant has several (an agent, by id): every turn
+  carries it. A new `persona` starts a new conversation in the same panel, the running turn
+  cancelled: no `key` to remount, so a floating card stays where it was dragged, and full screen
+  stays full screen.
 - The composer takes the focus when the panel opens or comes back from the pill, so the reader
   types at once. Not on a touch screen, where it would open the keyboard; `focusOnOpen={false}`
   turns it off everywhere.

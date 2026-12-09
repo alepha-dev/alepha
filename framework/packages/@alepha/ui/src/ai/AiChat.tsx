@@ -97,6 +97,9 @@ const useWideScreen = () =>
  * again, and the pill does too. `minimizable={false}` drops both, for an
  * app whose button says what the closed chat is doing (`onActivityChange`).
  *
+ * A new `persona` starts a new conversation in the same panel: no `key` is
+ * needed, and a floating card stays where it was dragged.
+ *
  * Needs `AlephaApiAi` on the server and a `$ai` declared by the app. A dock
  * needs an `AiChatDockSlot` in the layout to make room for it (`AppShell`'s
  * `aside`); without one it floats over the page's right edge.
@@ -141,6 +144,15 @@ export const AiChat = (props: AiChatProps) => {
       setClosing(floating && !maximized && !minimized);
       setMaximized(false);
     }
+  }
+
+  // Another persona is a new conversation (`useAiChat` starts it): a fresh
+  // panel too, its composer and history closed, in the same card, which
+  // keeps where it was dragged and whether it was full screen.
+  const [persona, setPersona] = useState(props.persona);
+  if (persona !== props.persona) {
+    setPersona(props.persona);
+    setPanelKey((key) => key + 1);
   }
 
   // What the conversation is doing, for the app's own button. A turn that
@@ -217,6 +229,7 @@ export const AiChat = (props: AiChatProps) => {
           className="flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 motion-reduce:data-open:animate-none sm:max-w-[calc(100vw-2rem)]"
         >
           <AiChatPanel
+            key={panelKey}
             {...props}
             chat={chat}
             onClose={close}
@@ -288,6 +301,7 @@ export const AiChat = (props: AiChatProps) => {
         className="flex h-full w-full flex-col gap-0 p-0 sm:h-[calc(100dvh-1.5rem)] sm:max-w-md sm:[--drawer-inset:0.75rem] sm:after:hidden sm:data-[swipe-direction=right]:rounded-2xl sm:data-[swipe-direction=right]:border sm:data-[swipe-direction=right]:shadow-2xl"
       >
         <AiChatPanel
+          key={panelKey}
           {...props}
           chat={chat}
           onClose={close}

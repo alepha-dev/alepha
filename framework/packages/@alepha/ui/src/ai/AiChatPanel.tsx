@@ -59,6 +59,7 @@ export interface AiChatViewProps {
   /**
    * What a new conversation opens on, above the suggestions, in place of the
    * default sparkle and "What do you want to do?". The suggestions stay.
+   * `false` shows nothing there.
    */
   emptyHero?: ReactNode;
   /**

@@ -131,6 +131,22 @@ const FloatLayout = (props: Partial<AiChatProps>) => {
   );
 };
 
+/**
+ * The floating card with a picker of who answers, as an app's header offers
+ * (#Q4844): a new persona is a new conversation, in the same card.
+ */
+const PersonaFloatLayout = (props: Partial<AiChatProps>) => {
+  const [persona, setPersona] = useState<string | undefined>(undefined);
+  return (
+    <>
+      <button type="button" onClick={() => setPersona("agent-2")}>
+        Switch persona
+      </button>
+      <FloatLayout {...props} persona={persona} />
+    </>
+  );
+};
+
 describe("AiChat", () => {
   let alepha: Alepha | undefined;
 
@@ -1101,6 +1117,66 @@ describe("AiChat", () => {
     expect(restored.style.transform).toBe("translate(-492px, -292px)");
     fireEvent.doubleClick(view.getByTestId("ai-chat-header"));
     expect(view.getByTestId("ai-chat-float").style.transform).toBe("");
+  });
+
+  it("starts a new conversation for a new persona in the same card, which keeps where it was dragged and full screen (#Q4844)", async () => {
+    const { links, view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "Hello there." },
+          { type: "end", reason: "stop" },
+        ]);
+        l.streams.push([{ type: "end", reason: "stop" }]);
+      },
+      {},
+      PersonaFloatLayout,
+    );
+    await say("hi");
+    await view.findByText("Hello there.");
+
+    const card = view.getByTestId("ai-chat-float");
+    card.getBoundingClientRect = () =>
+      ({ left: 500, top: 300, width: 400, height: 400 }) as DOMRect;
+    const header = view.getByTestId("ai-chat-header");
+    fireEvent.pointerDown(header, { button: 0, clientX: 600, clientY: 320 });
+    fireEvent.pointerMove(header, { buttons: 1, clientX: 500, clientY: 270 });
+    fireEvent.pointerUp(header, { clientX: 500, clientY: 270 });
+
+    fireEvent.click(view.getByRole("button", { name: "Switch persona" }));
+    await waitFor(() => expect(view.queryByText("Hello there.")).toBeNull());
+    // The same card, where it was put.
+    expect(view.getByTestId("ai-chat-float")).toBe(card);
+    expect(card.style.transform).toBe("translate(-100px, -50px)");
+
+    // The next turn opens a new conversation, as the new persona.
+    await say("and you?");
+    await waitFor(() => expect(links.bodies("chat")).toHaveLength(2));
+    expect(links.bodies("chat")[1]).toMatchObject({
+      conversationId: undefined,
+      message: "and you?",
+      persona: "agent-2",
+    });
+
+    // A resize still brings it back to its corner.
+    fireEvent(window, new Event("resize"));
+    await waitFor(() =>
+      expect(view.getByTestId("ai-chat-float").style.transform).toBe(""),
+    );
+  });
+
+  it("stays full screen when the persona changes there (#Q4844)", async () => {
+    const { view } = await mount(() => {}, {}, PersonaFloatLayout);
+    await view.findByTestId("ai-chat-float");
+    fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+    await view.findByTestId("ai-chat-fullscreen");
+
+    // The modal dialog hides the page from the accessibility tree; an app's
+    // picker sits in the header, inside it.
+    fireEvent.click(
+      view.getByRole("button", { name: "Switch persona", hidden: true }),
+    );
+    expect(view.getByTestId("ai-chat-fullscreen")).toBeTruthy();
   });
 
   it("does not drag on a press in a menu the header opened, portalled out of it (#Q4827)", async () => {
