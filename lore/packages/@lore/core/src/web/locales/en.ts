@@ -4021,6 +4021,8 @@ export default {
   "requirements.trace.gap.epics": "Epics without a use case",
   "requirements.trace.gap.prompts": "Prompts for $1",
   "requirements.trace.gap.technical": "Mark $1 as technical",
+  "requirements.trace.gap.showAll": "Show all ($1)",
+  "requirements.trace.gap.showLess": "Show less",
   "requirements.trace.export.csv": "CSV",
   "requirements.trace.export.testBook": "Test book",
   "requirements.trace.testBook.title": "$1: test book",

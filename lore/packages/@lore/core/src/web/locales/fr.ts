@@ -4045,6 +4045,8 @@ export default {
   "requirements.trace.gap.epics": "Épopées sans cas d’usage",
   "requirements.trace.gap.prompts": "Invites pour $1",
   "requirements.trace.gap.technical": "Marquer $1 comme technique",
+  "requirements.trace.gap.showAll": "Tout afficher ($1)",
+  "requirements.trace.gap.showLess": "Afficher moins",
   "requirements.trace.export.csv": "CSV",
   "requirements.trace.export.testBook": "Cahier de recette",
   "requirements.trace.testBook.title": "$1 : cahier de recette",

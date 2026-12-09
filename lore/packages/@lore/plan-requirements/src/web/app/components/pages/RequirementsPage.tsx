@@ -571,8 +571,11 @@ const RequirementsPage = () => {
         </div>
       </PlateLayout>
       {matrix ? (
+        // Its cards never shrink (#Q4833): a Card clips its overflow, so in
+        // this bounded column a long one was cut off instead of the pane
+        // scrolling.
         <aside
-          className="chrome flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l p-3"
+          className="chrome flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l p-3 *:shrink-0"
           data-testid="traceability-pane"
         >
           {current ? (
