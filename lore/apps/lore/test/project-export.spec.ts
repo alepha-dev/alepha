@@ -297,6 +297,27 @@ describe("project export", () => {
     ).rejects.toThrow(/csv/);
   });
 
+  it("exports an assigned quest nobody started as todo, with its assignee (#E196)", async ({
+    expect,
+  }) => {
+    await createTestQuest(alepha, project, {
+      shortId: 3,
+      title: "Planned for the owner",
+      acceptedBy: owner,
+    });
+
+    const { bytes } = await exportAs(owner, { format: "csv" });
+    const row = new TextDecoder()
+      .decode(bytes)
+      .split("\n")
+      .find((it) => it.includes("Planned for the owner"));
+    // shortId, title, status, ..., createdBy, acceptedBy, completedBy,
+    // createdAt, acceptedAt: todo, the assignee named, no start.
+    expect(row).toMatch(
+      /^"3","Planned for the owner","todo",.*"owner@example\.com","owner@example\.com","","[^"]+","",/,
+    );
+  });
+
   it("writes a CSV of several pages under one header", async ({ expect }) => {
     for (let n = 100; n < 195; n++) {
       await createTestQuest(alepha, project, {

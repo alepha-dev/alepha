@@ -109,7 +109,7 @@ describe("Quest hold until a date", () => {
     expect((await rows.quests.getById(id)).heldAt).toBeUndefined();
   });
 
-  it("lifts a dated hold once its day has come, back to To do and unassigned, with one line in the discussion", async ({
+  it("lifts a dated hold once its day has come, back to To do, still its assignee's with their reminder, with one line in the discussion", async ({
     expect,
   }) => {
     const id = await quest("Parked");
@@ -124,6 +124,10 @@ describe("Quest hold until a date", () => {
       },
       { user },
     );
+    await rows.quests.updateById(id, {
+      reminderInterval: "weekly",
+      reminderNextAt: time.now().add(1, "day").toISOString(),
+    });
 
     // Not yet: the day has not come.
     expect(await lifts().run(time.now().add(6, "day").toISOString())).toEqual(
@@ -142,11 +146,13 @@ describe("Quest hold until a date", () => {
     expect(row.heldAt).toBeUndefined();
     expect(row.heldBy).toBeUndefined();
     expect(row.heldUntil).toBeUndefined();
+    // The start goes; the assignee and their reminder stay (#E196).
     expect(row.acceptedAt).toBeUndefined();
-    expect(row.acceptedBy).toBeUndefined();
+    expect(row.acceptedBy).toBe(user.id);
+    expect(row.reminderInterval).toBe("weekly");
     expect(row.history.map((entry) => entry.action).slice(-2)).toEqual([
       "unheld",
-      "unassigned",
+      "stopped",
     ]);
 
     const resource = await quests.getQuestById.fetch(

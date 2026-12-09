@@ -103,8 +103,8 @@ prose: "Depends on epic #14 landing first" in a description cannot be
 rendered or checked.
 
 ⚠️ **It is a GATE since epic #31 (2026-09-04), like `quests.dependsOn`.**
-It gates the START: the first quest of a `ready` epic is not accepted or
-assigned while the predecessor is not `completed`
+It gates the START: the first quest of a `ready` epic is not accepted
+while the predecessor is not `completed`
 (`EpicWorkflowService.assertQuestWorkable`). Marking the dependent epic ready
 is allowed, so a chain can be specified at once; that moved from Begin to the
 start with #Q2223. It shipped advisory on 2026-09-01,
@@ -123,13 +123,14 @@ numbers (`dependsOn_number`, `0` clears), the HTTP API in ids, the same split
 **An epic's status is the permission (epic #31), and only two of its five
 statuses are set by hand (#Q2223).** `draft | ready | in_progress |
 completed | shelved` (`shelved` since #E78, below): `setEpicStatus` moves between `draft` and `ready`, both ways,
-and takes no other value; the first quest of a ready epic accepted or
-assigned moves it to `in_progress` (`EpicWorkflowService.startIfReady`, which
+and takes no other value; the first quest of a ready epic accepted
+moves it to `in_progress` (`EpicWorkflowService.startIfReady`, which
 also attaches the default release), and the request that completes or
 shelves its last open quest moves it to `completed`
 (`completeIfResolved`), which is terminal. Every rule lives on
-`EpicWorkflowService`, once: a quest is accepted, assigned or completed only
-while its epic is `ready` or `in_progress`; it enters, leaves or is deleted
+`EpicWorkflowService`, once: a quest is accepted or completed only
+while its epic is `ready` or `in_progress`, and assigned in any status but
+`shelved` and `completed` (a plan-only verb, like unshelve and unhold); it enters, leaves or is deleted
 only while the epic is `draft` or `ready` (no carve-out for completed
 quests, by decision); a ready epic whose quests are all shelved stays ready.
 Shelve and unassign are never refused by status, and unshelve is refused
@@ -280,6 +281,31 @@ the Active quests card's `statuses` in `project_dashboard_cards` and
 rows. `quests.history` keeps its action names (`assigned`, `held`), which are
 events, not statuses. Labels go through `QUEST_STATUS_LABEL_KEYS`
 (`questChips.ts`), never a key built from the status string.
+
+## Assigned is not started (#E196)
+
+**A quest's assignee and its start are two facts.** `acceptedBy` is the
+assignee whatever the status (the name is kept, no migration); `acceptedAt`
+is the start, and alone makes a quest `in_progress`. So a `todo` or draft
+quest may carry an assignee who has not started it.
+
+- **`assignQuest` sets the assignee only**: a `todo` quest stays `todo` (no
+  `acceptedAt`, no `kanbanColumn`), a draft stays a draft, a shelved quest
+  comes back to `todo`, an `in_progress` one is reassigned with its start
+  kept. Whatever `dependsOn` says, and it never starts the epic. Its
+  history row carries `started: false` when it started nothing, which the
+  flow reports read (`QuestFlowHistory`).
+- **`acceptQuest` starts** and is the one gated step (`dependsOn`, the epic
+  phase, drafts). On an unassigned quest it assigns the caller; on a quest
+  assigned to somebody else it refuses, naming them: the takeover is an
+  assign to yourself, then accept. A job's key acts as the account that
+  started the job, so this refusal keeps runs off a person's quest.
+- **What clears the assignee**: `unassignQuest` (an assigned `todo` or draft
+  quest included; with `keepAssignee` it clears only the start, a
+  `stopped` history row), shelving (whatever the start), member removal.
+  A dated hold lifting and a job's hand-back of a quest assigned to it
+  before it started clear only the start (`stopped`); an epic sent back to
+  draft drafts its not-started quests and keeps their assignees.
 
 ## Drag & Drop
 

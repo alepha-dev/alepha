@@ -177,7 +177,9 @@ export class QuestDraftService {
    * statement (#Q4373). "Its to-do quests" are those with no `acceptedAt`
    * and no `completedAt`, shelved and held ones included (#E178 review,
    * item 3): they still read `shelved` or `on_hold`, and read `draft` again
-   * once they come back. Answers the ids written.
+   * once they come back. An assigned quest nobody started is one of them,
+   * and keeps its assignee (#E196): a draft may carry one. Answers the ids
+   * written.
    */
   async draftEpic(epicId: number): Promise<Array<number | string>> {
     return await this.quests.updateMany(

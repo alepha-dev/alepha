@@ -260,8 +260,12 @@ describe("the epic phase gate on quest transitions", () => {
     });
   });
 
+  /**
+   * Assign is a plan-only verb since #E196: it names an owner and starts
+   * nothing, so a draft or ready epic allows it and stays as it is.
+   */
   describe("assign", () => {
-    it("refuses inside a draft epic before it looks at the assignee", async ({
+    it("is allowed inside a draft epic, and the epic and quest stay drafts", async ({
       expect,
     }) => {
       const project = await createTestProject(ctx.alepha);
@@ -270,24 +274,53 @@ describe("the epic phase gate on quest transitions", () => {
       });
       const quest = await createTestQuest(ctx.alepha, project, {
         epicId: epic.id,
+        draftAt: STAMP,
       });
 
-      // A non-member assignee would be refused on its own; the epic reason
-      // comes first, so this is the message that reaches the caller.
+      const res = await ctx.controller.assignQuest(
+        { params: { id: quest.id }, body: { userId: project.createdBy } },
+        { user: ownerToken(project) },
+      );
+
+      expect(res.metadata.status).toBe("draft");
+      expect(res.acceptedBy).toBe(project.createdBy);
+      expect(await statusOf(epic)).toBe("draft");
       await expect(
-        ctx.controller.assignQuest(
-          { params: { id: quest.id }, body: { userId: crypto.randomUUID() } },
+        ctx.controller.acceptQuest(
+          { params: { id: quest.id } },
           { user: ownerToken(project) },
         ),
-      ).rejects.toThrow(
-        `Cannot assign quest #Q${quest.shortId}: Epic #E${epic.number} is a draft, and not ready for development yet.`,
-      );
+      ).rejects.toThrow(/is a draft/);
     });
 
-    it("starts a ready epic, like accepting does", async ({ expect }) => {
+    it("never starts a ready epic", async ({ expect }) => {
       const project = await createTestProject(ctx.alepha);
       const epic = await createTestEpic(ctx.alepha, project, {
         status: "ready",
+      });
+      const quest = await createTestQuest(ctx.alepha, project, {
+        epicId: epic.id,
+      });
+
+      const res = await ctx.controller.assignQuest(
+        { params: { id: quest.id }, body: { userId: project.createdBy } },
+        { user: ownerToken(project) },
+      );
+
+      expect(res.metadata.status).toBe("todo");
+      expect(await statusOf(epic)).toBe("ready");
+    });
+
+    it("is allowed in a ready epic whose predecessor epic is open, which stays ready", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(ctx.alepha);
+      const before = await createTestEpic(ctx.alepha, project, {
+        status: "in_progress",
+      });
+      const epic = await createTestEpic(ctx.alepha, project, {
+        status: "ready",
+        dependsOn: before.id,
       });
       const quest = await createTestQuest(ctx.alepha, project, {
         epicId: epic.id,
@@ -298,7 +331,30 @@ describe("the epic phase gate on quest transitions", () => {
         { user: ownerToken(project) },
       );
 
-      expect(await statusOf(epic)).toBe("in_progress");
+      expect(await statusOf(epic)).toBe("ready");
+      await expect(
+        ctx.controller.acceptQuest(
+          { params: { id: quest.id } },
+          { user: ownerToken(project) },
+        ),
+      ).rejects.toThrow(/depends on Epic/);
+    });
+
+    it("refuses inside a completed epic", async ({ expect }) => {
+      const project = await createTestProject(ctx.alepha);
+      const epic = await createTestEpic(ctx.alepha, project, {
+        status: "completed",
+      });
+      const quest = await createTestQuest(ctx.alepha, project, {
+        epicId: epic.id,
+      });
+
+      await expect(
+        ctx.controller.assignQuest(
+          { params: { id: quest.id }, body: { userId: project.createdBy } },
+          { user: ownerToken(project) },
+        ),
+      ).rejects.toThrow(/is completed/);
     });
   });
 

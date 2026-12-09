@@ -251,6 +251,12 @@ describe("ProjectController removeMember", () => {
 
     const inFlight = await create("Half done");
     const shipped = await create("All done");
+    const planned = await create("Up next");
+    // Assigned and not started (#E196): freed with the rest.
+    await quests.assignQuest.fetch(
+      { params: { id: planned.id }, body: { userId: member.id } },
+      { user: owner },
+    );
 
     for (const quest of [inFlight, shipped]) {
       await quests.acceptQuest.fetch(
@@ -276,6 +282,7 @@ describe("ProjectController removeMember", () => {
 
     // Back to the pool, so somebody else can pick it up.
     expect((await read(inFlight.id)).acceptedBy).toBeUndefined();
+    expect((await read(planned.id)).acceptedBy).toBeUndefined();
     // `acceptedBy` on a finished quest is a record of who did it, not a
     // claim on it.
     expect((await read(shipped.id)).acceptedBy).toBe(member.id);

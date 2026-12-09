@@ -159,7 +159,7 @@ describe("QuestController — transition preconditions", () => {
     await expect(call).rejects.not.toThrow(/was not found/i);
   });
 
-  it("refuses to unassign a quest nobody accepted, saying so", async ({
+  it("refuses to unassign a quest nobody is assigned to, saying so", async ({
     expect,
   }) => {
     const user = await createUser(ctx);
@@ -171,7 +171,7 @@ describe("QuestController — transition preconditions", () => {
       { user },
     );
 
-    await expect(call).rejects.toThrow(/todo/i);
+    await expect(call).rejects.toThrow(/nobody is assigned to it/i);
     await expect(call).rejects.not.toThrow(/was not found/i);
   });
 

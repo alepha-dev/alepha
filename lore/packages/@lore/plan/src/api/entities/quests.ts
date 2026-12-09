@@ -266,6 +266,14 @@ export const quests = $entity({
     createdBy: db.ref(z.uuid(), () => users.cols.id, {
       onDelete: "cascade",
     }),
+    /**
+     * The quest's assignee, whoever owns it, whatever its status (#E196).
+     * Named `acceptedBy` for history (no rename, no migration): until #E196
+     * it was only written together with `acceptedAt`, the start. Now
+     * `assignQuest` sets it alone, so a `todo` or draft quest may carry an
+     * assignee who has not started it; `acceptedAt` alone says it started.
+     * Every row from before #E196 pairs the two, so keeps its meaning.
+     */
     acceptedBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
@@ -333,6 +341,13 @@ export const quests = $entity({
              */
             "reopened",
             "moved",
+            /**
+             * The start was cleared and the assignee kept (#E196): an
+             * unassign with `keepAssignee`, a dated hold lifting, a job
+             * handing back a quest that was assigned to it before it
+             * started. The quest is `todo` again, still its assignee's.
+             */
+            "stopped",
           ]),
           /**
            * For `objective_completed` entries — the id of the toggled
@@ -356,6 +371,14 @@ export const quests = $entity({
            * "Renaming a REQUIRED key inside a JSON column").
            */
           targetUserId: z.uuid().optional(),
+          /**
+           * For `assigned` entries: `false` when the assign started nothing,
+           * the quest staying `todo` (or a draft) with an owner (#E196).
+           * Absent on every row that started the quest, which is every
+           * `assigned` row written before #E196, so the flow reports read
+           * "absent" as a start. Optional, like every key here.
+           */
+          started: z.boolean().optional(),
           /**
            * For `moved` entries — the kanban sub-column the quest entered.
            *

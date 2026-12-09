@@ -14,6 +14,7 @@ import { formatReference } from "@lore/core/web";
 import { $inject, AlephaError, createPagination, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";
+import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository, db, pageQuerySchema } from "alepha/orm";
@@ -199,6 +200,10 @@ export class QuestController {
    * because a published release has to refuse it.
    */
   epics = $repository(epics);
+  /**
+   * Read only to name a quest's assignee in `acceptQuest`'s refusal.
+   */
+  protected readonly users = $repository(users);
   releases = $repository(releases);
   /**
    * Where a finished quest goes when nobody said where (#E48). Read-only from
@@ -2180,7 +2185,18 @@ export class QuestController {
   });
 
   /**
-   * Hand an accepted quest back to the backlog as "todo".
+   * Hand a quest back to the backlog as "todo".
+   *
+   * A started quest loses its start and its assignee; an assigned quest
+   * nobody started (a `todo` or draft one, #E196) loses its assignee, so a
+   * planned quest goes back to the pool without a shelve or a reassign.
+   *
+   * `keepAssignee: true` clears only the start (`acceptedAt`, the board
+   * column, the job stamp, the running timer) and keeps the assignee and
+   * their reminder: "stop, back to `todo`, still mine". It is how a run
+   * hands back a quest that was assigned to it before it started, and it is
+   * refused on a quest that is not started. Gated by `quest:update`, as the
+   * plain unassign: no separate right to reassign exists (#E196 review).
    *
    * Deliberately NOT behind the epic phase gate (epic #31), for the reason
    * `shelveQuest` is not: unassigning is the step before shelving, and both
@@ -2194,9 +2210,19 @@ export class QuestController {
       params: z.object({
         id: z.integer(),
       }),
+      // A query, not a body: every existing caller posts no body, and a
+      // body schema makes the server parse one.
+      query: z.object({
+        /**
+         * Clear the start only and keep the assignee (#E196): the quest
+         * goes back to `todo`, still theirs. Refused on a quest nobody
+         * started.
+         */
+        keepAssignee: z.boolean().optional(),
+      }),
       response: questResourceSchema,
     },
-    handler: async ({ params, user }) => {
+    handler: async ({ params, query, user }) => {
       // `on_hold` is allowed. A held quest keeps its assignee, so handing it
       // back is a real thing to want, and unassigning does not touch
       // `heldAt`: the quest stays blocked and becomes unassigned, which is
@@ -2206,17 +2232,41 @@ export class QuestController {
       const { quest } = this.getQuestForTransition("unassign", [
         "in_progress",
         "on_hold",
+        "todo",
+        "draft",
       ]);
+      const ref = formatReference("quest", quest.shortId);
 
-      // A held quest reads as "on_hold" whether or not it was ever accepted,
-      // so the status alone cannot stand in for the assignment the way it
-      // does for every other verb here. Without this, unassigning a held
-      // `todo` quest would clear four fields that are already empty and
+      // The status alone cannot stand in for the assignment: a held quest
+      // reads "on_hold" whether or not anybody owns it, and a `todo` quest
+      // may or may not carry an assignee (#E196). Without this, unassigning
+      // a quest nobody owns would clear fields that are already empty and
       // write an "unassigned" event that never happened.
-      if (!quest.acceptedAt) {
+      if (!quest.acceptedBy && !quest.acceptedAt) {
         throw new BadRequestError(
-          `Cannot unassign quest ${formatReference("quest", quest.shortId)}: nobody has accepted it.`,
+          `Cannot unassign quest ${ref}: nobody is assigned to it.`,
         );
+      }
+
+      const at = this.dt.nowISOString();
+      if (query.keepAssignee) {
+        if (!quest.acceptedAt) {
+          throw new BadRequestError(
+            `Cannot stop quest ${ref}: it is not started. Unassign it without keepAssignee to free it.`,
+          );
+        }
+        // The start goes, the assignee and their reminder stay.
+        quest.acceptedAt = undefined;
+        quest.agentJobId = undefined;
+        quest.agentName = undefined;
+        quest.kanbanColumn = undefined;
+        const running = quest.timerSessions?.[quest.timerSessions.length - 1];
+        if (running && !running.stoppedAt) running.stoppedAt = at;
+        quest.history.push({ at, by: user.id, action: "stopped" });
+
+        await this.quests.save(quest);
+        await this.logQuest("unassign", quest, user, { keepAssignee: true });
+        return this.mapQuestToResource(quest);
       }
 
       quest.acceptedAt = undefined;
@@ -2229,11 +2279,7 @@ export class QuestController {
       // unassigned so the sweep doesn't keep emailing an absent owner.
       quest.reminderInterval = undefined;
       quest.reminderNextAt = undefined;
-      quest.history.push({
-        at: this.dt.nowISOString(),
-        by: user.id,
-        action: "unassigned",
-      });
+      quest.history.push({ at, by: user.id, action: "unassigned" });
 
       await this.quests.save(quest);
       await this.logQuest("unassign", quest, user);
@@ -2644,6 +2690,16 @@ export class QuestController {
         "draft",
       ]);
 
+      // A quest assigned to somebody else is theirs to start (#E196, review
+      // item 1). Taking it over is explicit: assign it to yourself, then
+      // accept. A job's key acts as the account that started the job, so
+      // this is also what keeps a run off a person's quest.
+      if (quest.acceptedBy && quest.acceptedBy !== user.id) {
+        throw new BadRequestError(
+          await this.assignedElsewhereSentence(quest, quest.acceptedBy),
+        );
+      }
+
       // Epic phase gate (epic #31), BEFORE the questline gate: a quest can
       // be accepted only while its epic is ready or in progress, and a ready
       // epic's predecessor must be completed, since this accept is what
@@ -2751,18 +2807,25 @@ export class QuestController {
   }
 
   /**
-   * Hand a quest to another member.
+   * Hand a quest to a member, the caller included: set its assignee only.
    *
-   * `acceptQuest` is self-assignment and always will be — it is the "I am
-   * picking this up" gesture. This is the other half a board needs: work
-   * moving between people. Membership-gated on BOTH sides, the caller
-   * through `getQuestForTransition` and the target through
-   * `isMemberById`, so a quest cannot be parked on somebody who cannot
-   * see the project.
+   * Assigning and starting are two facts since #E196. Assigning names who
+   * owns the quest; `acceptQuest` starts it, and is the one gated step
+   * (`dependsOn`, the epic phase, drafts). So, here:
    *
-   * Accepted from `todo`, `shelved` and `in_progress`: assigning is how a
-   * shelved idea comes back with an owner, and reassigning an already
-   * accepted quest is the whole point.
+   * - a `todo` quest stays `todo`, assigned: no `acceptedAt`, no
+   *   `kanbanColumn` (a sub-column belongs to In progress only);
+   * - a draft stays a draft, assigned (review item 2);
+   * - a shelved quest comes back to `todo`, assigned, not started;
+   * - an `in_progress` quest is reassigned: its start is kept and its
+   *   running timer stopped;
+   * - whatever `dependsOn` says, and it never starts the quest's epic:
+   *   `assign` is a plan-only verb of `assertQuestWorkable`, refused only
+   *   in a shelved or completed epic.
+   *
+   * Membership-gated on BOTH sides, the caller through `ownsQuestForWork`
+   * and the target through the rank check, so a quest cannot be parked on
+   * somebody who cannot work it.
    */
   assignQuest = $action({
     method: "POST",
@@ -2785,17 +2848,9 @@ export class QuestController {
         "draft",
       ]);
 
-      // Assigning makes a quest accepted without going through
-      // `acceptQuest`, so it answers to the same epic phase gate, and it
-      // starts a ready epic the same way. A draft is refused after it, as
-      // `acceptQuest` refuses one.
-      const assignEpic = await this.epicWorkflow.epicOf(quest);
-      await this.epicWorkflow.assertQuestWorkable(
-        quest,
-        "assign",
-        assignEpic ?? null,
-      );
-      this.drafts.assertNotDraft(quest, assignEpic, "assign");
+      // Refused only in a shelved or completed epic: assigning starts
+      // nothing, so a draft or ready epic allows it (#E196).
+      await this.epicWorkflow.assertQuestWorkable(quest, "assign");
 
       // The assignee must be able to work the quest: membership alone is
       // not enough, since anyone can join an open project as a viewer
@@ -2813,18 +2868,21 @@ export class QuestController {
       }
 
       const previous = quest.acceptedBy;
-      if (previous === body.userId) {
+      if (previous === body.userId && !quest.shelvedAt) {
         // Already theirs. Returning the quest unchanged rather than
         // writing a second `assigned` row keeps the history readable.
         return this.mapQuestToResource(quest);
       }
 
+      const at = this.dt.nowISOString();
+      const started = !!quest.acceptedAt;
+
       // A running timer belongs to whoever was working, and a session
-      // carries no user of its own — leaving it open would bill the new
+      // carries no user of its own: leaving it open would bill the new
       // assignee for the old one's time, in one unsplittable span.
       const running = quest.timerSessions?.[quest.timerSessions.length - 1];
       if (running && !running.stoppedAt) {
-        running.stoppedAt = this.dt.nowISOString();
+        running.stoppedAt = at;
       }
 
       // Reminders are a per-user nudge (`setQuestReminder` is gated on
@@ -2835,43 +2893,64 @@ export class QuestController {
       quest.reminderNextAt = undefined;
 
       quest.acceptedBy = body.userId;
-      quest.acceptedAt = quest.acceptedAt ?? this.dt.nowISOString();
-      // Handed to someone: the job that held it, if any, no longer does,
-      // unless a job's key is the one assigning (#Q4350).
-      const stamp = await this.jobStamp.callerAgent();
-      quest.agentJobId = stamp.jobId;
-      quest.agentName = stamp.agent;
-      // As on accept (#Q4433): only a job's key sets it.
-      if (stamp.jobId) quest.workedByJobId = stamp.jobId;
-      // Coming off the shelf, for the same reason accepting does it.
+      if (started) {
+        // Reassigned while in progress: the job that held it, if any, no
+        // longer does, unless a job's key is the one assigning (#Q4350).
+        const stamp = await this.jobStamp.callerAgent();
+        quest.agentJobId = stamp.jobId;
+        quest.agentName = stamp.agent;
+        // As on accept (#Q4433): only a job's key sets it.
+        if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+      } else {
+        // Not started: nobody, a job no more than a person, works it yet.
+        quest.agentJobId = undefined;
+        quest.agentName = undefined;
+      }
+      // Coming off the shelf, as `todo`, assigned and not started.
       if (quest.shelvedAt) {
         quest.shelvedAt = undefined;
         quest.shelvedBy = undefined;
-        quest.history.push({
-          at: this.dt.nowISOString(),
-          by: user.id,
-          action: "unshelved",
-        });
-      }
-      if (!quest.kanbanColumn) {
-        quest.kanbanColumn = project.kanbanColumns?.[0];
+        quest.shelvedWithEpic = undefined;
+        quest.history.push({ at, by: user.id, action: "unshelved" });
       }
 
       quest.history.push({
-        at: this.dt.nowISOString(),
+        at,
         by: user.id,
         action: "assigned",
         // Names the recipient, so the feed reads "X assigned this to Y"
         // rather than the "X took this" that a self-accept writes.
         targetUserId: body.userId,
+        // An assign of a quest not in progress starts nothing (#E196): the
+        // flow reports open no In progress interval on it.
+        ...(started ? {} : { started: false }),
       });
 
       await this.questEvents.assigned(quest, project, user.id);
       await this.logQuest("assign", quest, user, { assigneeId: body.userId });
-      const cascade = await this.epicWorkflow.startIfReady(quest, user);
-      return this.mapQuestToResource(await this.afterCascade(quest, cascade));
+      return this.mapQuestToResource(quest);
     },
   });
+
+  /**
+   * `acceptQuest`'s refusal of a quest assigned to somebody else (#E196):
+   * it names the assignee and the takeover route.
+   */
+  protected async assignedElsewhereSentence(
+    quest: Pick<Quest, "shortId">,
+    assigneeId: string,
+  ): Promise<string> {
+    const assignee = await this.users.findOne({
+      where: { id: { eq: assigneeId } },
+    });
+    const name = assignee
+      ? [assignee.firstName, assignee.lastName].filter(Boolean).join(" ") ||
+        assignee.username ||
+        assigneeId
+      : assigneeId;
+    const handle = assignee?.username ? ` (@${assignee.username})` : "";
+    return `Cannot accept quest ${formatReference("quest", quest.shortId)}: it is assigned to ${name}${handle}, and only its assignee starts it. To take it over, assign it to yourself first (quest_assign, or lore quest assign), then accept it.`;
+  }
 
   setQuestKanbanColumn = $action({
     method: "POST",

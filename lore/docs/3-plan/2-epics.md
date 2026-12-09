@@ -51,14 +51,14 @@ what its quests are. You set the first two; the next two follow from the work.
 | --------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | **Draft**       | Every new epic.                                               | The plan is being written. Nothing in it can be started.                | Every one nobody has taken is a **Draft**.                                     |
 | **Ready**       | You click **Mark as ready**.                                  | The plan is done, and can still be edited.                              | Its drafts are **To do**, open to anyone.                                      |
-| **In progress** | On its own, when its first quest is accepted or assigned.     | Work has started. The list of quests is frozen.                         | Worked one by one, with the usual [statuses](/lore/docs/plan-quests#statuses). |
+| **In progress** | On its own, when its first quest is accepted.                 | Work has started. The list of quests is frozen.                         | Worked one by one, with the usual [statuses](/lore/docs/plan-quests#statuses). |
 | **Completed**   | On its own, when its last open quest is completed or shelved. | Final. Nothing reopens.                                                 | Completed or shelved.                                                          |
 | **Shelved**     | You click **Shelve**.                                         | The whole plan is set aside. See [Shelving an epic](#shelving-an-epic). | Its open ones are shelved with it.                                             |
 
 **Draft.** Quests are filed into the epic, moved in and out, reworded, shelved
 and brought back, and the whole plan can be deleted. Its quests are
-[drafts](/lore/docs/plan-quests#drafts): listed, and nobody can accept one or
-be assigned it. The epic's **Quests** tab shows them all; so does the Quests
+[drafts](/lore/docs/plan-quests#drafts): listed, and nobody can accept one,
+though one can be assigned. The epic's **Quests** tab shows them all; so does the Quests
 page when its Status filter names **Draft** or its Epic filter names the
 epic, and so does the board's **Draft** column. The default views, the counts and
 the reports leave them out, as they leave out every draft. A shelved or held

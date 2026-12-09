@@ -273,6 +273,7 @@ const ICONS: Record<string, LucideIcon> = {
   created: Sunrise,
   assigned: Signature,
   unassigned: UserMinus,
+  stopped: PauseCircle,
   job_ended: UserMinus,
   completed: CircleCheck,
   objective_completed: CheckSquare,
@@ -293,6 +294,7 @@ const PREDICATE_KEYS: Record<
   | "quest.event.created"
   | "quest.event.assigned"
   | "quest.event.unassigned"
+  | "quest.event.stopped"
   | "quest.event.jobEnded"
   | "quest.event.completed"
   | "quest.event.objectiveCompletedBare"
@@ -308,6 +310,8 @@ const PREDICATE_KEYS: Record<
   created: "quest.event.created",
   assigned: "quest.event.assigned",
   unassigned: "quest.event.unassigned",
+  // The start cleared, the assignee kept (#E196).
+  stopped: "quest.event.stopped",
   // Handed back to To do when its agent job ended (#Q4350).
   job_ended: "quest.event.jobEnded",
   completed: "quest.event.completed",

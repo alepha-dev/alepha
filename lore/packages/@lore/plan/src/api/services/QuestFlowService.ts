@@ -298,6 +298,7 @@ export class QuestFlowService {
                 { history: { like: '%"held"%' } },
                 { history: { like: '%"shelved"%' } },
                 { history: { like: '%"unassigned"%' } },
+                { history: { like: '%"stopped"%' } },
               ],
             },
           ],

@@ -20,8 +20,11 @@ import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
  *   the rest at the next.
  * - The hold is lifted as `unholdQuest` lifts it, and the quest goes back to
  *   **To do whatever it was before**, the owner's call: a quest parked for
- *   two weeks comes back to the backlog, not to whoever had it. Its timer
- *   stops, its reminder goes, its comments, commits and objectives stay.
+ *   two weeks is no longer in progress. Its start is cleared and its timer
+ *   stops; since #E196 it **keeps its assignee and their reminder**, so it
+ *   comes back as their planned `todo` quest (a `stopped` history line,
+ *   written only when it was started). Its comments, commits and objectives
+ *   stay.
  * - **Once.** The write is conditioned on the `heldUntil` the tick read, so
  *   a second tick, or a person who lifted the hold in between, finds no row
  *   and posts nothing.
@@ -100,7 +103,7 @@ export class QuestHoldLifts {
         history = this.sqlx.jsonArrayAppend(history, {
           at: now,
           by,
-          action: "unassigned",
+          action: "stopped",
         });
       }
     }
@@ -115,13 +118,11 @@ export class QuestHoldLifts {
         heldAt: null,
         heldBy: null,
         heldUntil: null,
+        // The start goes; the assignee and their reminder stay (#E196).
         acceptedAt: null,
-        acceptedBy: null,
         agentJobId: null,
         agentName: null,
         kanbanColumn: null,
-        reminderInterval: null,
-        reminderNextAt: null,
         // Only a running timer is stopped; otherwise the sessions are left
         // as they are.
         ...(running

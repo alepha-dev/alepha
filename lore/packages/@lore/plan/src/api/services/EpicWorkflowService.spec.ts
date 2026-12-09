@@ -187,10 +187,11 @@ describe("EpicWorkflowService", () => {
       ).rejects.toThrow(
         `Cannot accept quest #Q${quest.shortId}: Epic #E${second.number} depends on Epic #E${first.number}, which is not completed.`,
       );
+      // A plan edit starts nothing, so the predecessor has no say in it;
+      // assign is one since #E196.
       await expect(
         app.workflow.assertQuestWorkable(quest, "assign"),
-      ).rejects.toThrow(`Cannot assign quest #Q${quest.shortId}:`);
-      // A plan edit starts nothing, so the predecessor has no say in it.
+      ).resolves.toBeUndefined();
       await expect(
         app.workflow.assertQuestWorkable(quest, "unshelve"),
       ).resolves.toBeUndefined();
