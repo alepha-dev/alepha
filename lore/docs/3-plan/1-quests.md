@@ -277,8 +277,10 @@ sets, for each one:
 - a **WIP limit**. Going over it shows a warning and blocks nothing.
 
 Dragging a card is the same move as on the quest page. From To do into an
-in-progress column accepts the quest, back to To do unassigns it, and into a
-completed column completes it. A quest still to do has to be accepted before it
+in-progress column accepts the quest, and into a completed column completes it.
+Back to To do stops it: it is no longer started, and it stays with its
+assignee, as up next. To free it, unassign it from the assignee picker or the
+row menu. A quest still to do has to be accepted before it
 can be completed, and a completed card cannot be moved.
 
 The **Draft** column holds the [drafts](#drafts), held ones included, and its
