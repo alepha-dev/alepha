@@ -348,7 +348,9 @@ export class AgentTranscript {
   /**
    * GitHub Copilot CLI driven over ACP (#Q4648): the JSON-RPC stream Bay
    * logs both ways, one message per line (`bay/cmd/bay/jobacp.go`). Bay's
-   * `session/new` is the session; its first `session/prompt` is the prompt
+   * `session/new` is the session, or its `session/load` when the run resumes
+   * one (#Q4649), whose replay of the earlier turns is left out up to its
+   * answer; its first `session/prompt` is the prompt
    * (the Prompt tab shows it) and every later one a member's poke. The
    * agent's `agent_message_chunk`s join into one text until a tool call;
    * `tool_call` and `tool_call_update` are a tool and its result; a
@@ -384,6 +386,8 @@ export class AgentTranscript {
     // The text the agent is writing now: chunks join until a tool call.
     let writing: { kind: "text"; text: string } | undefined;
     let prompted = false;
+    // The id of a `session/load` whose replay is still arriving.
+    let replaying: unknown;
     const lines = AgentTranscript.lines(log);
     const arriving = !log.endsWith("\n");
     for (const [index, line] of lines.entries()) {
@@ -401,7 +405,20 @@ export class AgentTranscript {
       }
       const method =
         typeof message.method === "string" ? message.method : undefined;
-      if (method === "session/new") {
+      if (replaying !== undefined) {
+        // A resumed session's replay (#Q4649): the conversation an earlier
+        // job drew already, up to `session/load`'s answer.
+        if (method === undefined && message.id === replaying) {
+          replaying = undefined;
+          continue;
+        }
+        if (method === "session/update") {
+          hidden++;
+          continue;
+        }
+      }
+      if (method === "session/new" || method === "session/load") {
+        if (method === "session/load") replaying = message.id;
         const cwd = message.params?.cwd;
         entries.push({
           kind: "session",

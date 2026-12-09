@@ -8,6 +8,7 @@ import {
 } from "@lore/core/api";
 import {
   agentSupportsSessions,
+  DEFAULT_AGENT,
   type HostJob,
   hostJobs,
   projects,
@@ -100,7 +101,13 @@ export class AgentRunService {
     const resumed = previous
       ? await this.runs.resumeOf(previous, source ?? { mode: "none" })
       : undefined;
-    if (resumed?.session && !agentSupportsSessions(agent)) {
+    // A conversation is the agent's own (#Q4649): continued on the other
+    // agent, the run starts afresh in the same workspace.
+    if (
+      resumed?.session &&
+      (!agentSupportsSessions(agent) ||
+        (previous?.input.agent ?? DEFAULT_AGENT) !== agent)
+    ) {
       delete resumed.session;
     }
     const job = await this.agents.start({

@@ -9,6 +9,7 @@ import {
   AGENT_MODELS,
   AgentTranscript,
   agentSupportsSessions,
+  DEFAULT_AGENT,
   type HostJob,
   type PromptJobArg,
   type PromptJobCause,
@@ -195,10 +196,14 @@ export class PromptRunService {
     const resumed = previous
       ? await this.resumeOf(previous, changes.source ?? source)
       : undefined;
-    // A conversation is resumed on an agent that keeps one (#Q4648, #Q4666):
-    // a run continued on a stream-only account starts afresh in the same
-    // workspace.
-    if (resumed?.session && !agentSupportsSessions(agent)) {
+    // A conversation is resumed on the agent that holds it, and one that
+    // keeps them (#Q4648, #Q4666, #Q4649): a run continued on another agent
+    // starts afresh in the same workspace.
+    if (
+      resumed?.session &&
+      (!agentSupportsSessions(agent) ||
+        (previous?.input.agent ?? DEFAULT_AGENT) !== agent)
+    ) {
       delete resumed.session;
     }
     const job = await this.agents.start({

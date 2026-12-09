@@ -65,8 +65,42 @@ func fakeCopilot(mode, dir string) int {
 				"agentCapabilities": map[string]any{"loadSession": true}}})
 		case "session/new":
 			emit(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"sessionId": "s-1"}})
+		case "session/load":
+			// Copilot replays the conversation, then answers (#Q4645's
+			// recording): an unknown session is an error.
+			var p struct {
+				Params struct {
+					SessionID string `json:"sessionId"`
+				} `json:"params"`
+			}
+			_ = json.Unmarshal(line, &p)
+			history, err := os.ReadFile(filepath.Join(dir, "history"))
+			if p.Params.SessionID != "s-1" || err != nil {
+				emit(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32002, "message": "Session not found"}})
+				continue
+			}
+			for _, said := range strings.Split(strings.TrimSpace(string(history)), "\n") {
+				update(map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": said}})
+				chunk("Noted: " + said)
+			}
+			emit(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{}})
 		case "session/prompt":
 			switch {
+			case mode == "session":
+				// Remembers every prompt of the session, and says them.
+				var p struct {
+					Params struct {
+						Prompt []struct {
+							Text string `json:"text"`
+						} `json:"prompt"`
+					} `json:"params"`
+				}
+				_ = json.Unmarshal(line, &p)
+				said := p.Params.Prompt[0].Text
+				history, _ := os.ReadFile(filepath.Join(dir, "history"))
+				_ = os.WriteFile(filepath.Join(dir, "history"), append(history, []byte(said+"\n")...), 0o644)
+				chunk(strings.TrimSpace("I remember: " + strings.Join(strings.Split(strings.TrimSpace(string(history)), "\n"), " | ")))
+				emit(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"stopReason": "end_turn", "usage": usage}})
 			case mode == "poke" && firstPrompt == nil:
 				// The first turn runs a tool and waits: the poke cancels it.
 				firstPrompt = m.ID
@@ -111,11 +145,17 @@ func fakeCopilot(mode, dir string) int {
 // test reads.
 func stubCopilot(t *testing.T, w *jobWorld, mode string) string {
 	t.Helper()
+	return stubCopilotIn(t, w, mode, t.TempDir())
+}
+
+// stubCopilotIn is stubCopilot keeping its records in dir, so a later run
+// finds what an earlier one left (a session's history).
+func stubCopilotIn(t *testing.T, w *jobWorld, mode, dir string) string {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
 	w.stub(t, "copilot", fmt.Sprintf(`#!/bin/sh
 [ "$1" = --version ] && echo 'GitHub Copilot CLI 1.0.117.' && exit 0
 BAY_FAKE_COPILOT=%s BAY_FAKE_DIR=%s exec %s "$@"
@@ -314,6 +354,71 @@ func TestCopilotJob(t *testing.T) {
 		}
 	})
 
+	t.Run("a session is recorded, then resumed by session/load with Copilot's id: the second turn remembers the first (#Q4649)", func(t *testing.T) {
+		w := newCopilotWorld(t)
+		dir := t.TempDir()
+		const session = "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d"
+		stubCopilotIn(t, w, "session", dir)
+		first := w.run("job-s1", copilotSpec(w, map[string]any{"output": "json", "prompt": "My name is Ada.",
+			"session": map[string]any{"id": session}})).last()
+		if first.Status != "done" || first.Result != "I remember:" {
+			t.Fatalf("first = %+v", first)
+		}
+		recorded, err := os.ReadFile(acpSessions(w.f.root, "acme", session))
+		if err != nil || strings.TrimSpace(string(recorded)) != "s-1" {
+			t.Fatalf("recorded = %q %v", recorded, err)
+		}
+		_ = os.Remove(filepath.Join(dir, "stdin.jsonl"))
+		second := w.run("job-s2", copilotSpec(w, map[string]any{"output": "json", "prompt": "What is my name?",
+			"session": map[string]any{"id": session, "resume": true}})).last()
+		// The replayed conversation is not this turn's reply.
+		if second.Status != "done" || second.Result != "I remember: My name is Ada." {
+			t.Fatalf("second = %+v", second)
+		}
+		stdin, _ := os.ReadFile(filepath.Join(dir, "stdin.jsonl"))
+		lines := strings.Split(strings.TrimSpace(string(stdin)), "\n")
+		if len(lines) != 3 || !strings.Contains(lines[1], `"method":"session/load"`) || !strings.Contains(lines[1], `"sessionId":"s-1"`) ||
+			!strings.Contains(lines[1], `"value":"Bearer lore_job_0123456789abcdef"`) || strings.Contains(string(stdin), "session/new") {
+			t.Fatalf("Bay wrote %q", stdin)
+		}
+		if log := w.frames.textOf("job-s2", "stdout"); strings.Contains(log, "lore_job_0123456789abcdef") || !strings.Contains(log, `"method":"session/load"`) {
+			t.Fatalf("log = %s", log)
+		}
+	})
+
+	t.Run("a resume of a session this bay never recorded starts a new one, recorded, and says so", func(t *testing.T) {
+		w := newCopilotWorld(t)
+		dir := stubCopilot(t, w, "session")
+		const session = "1b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d"
+		last := w.run("job-s3", copilotSpec(w, map[string]any{"session": map[string]any{"id": session, "resume": true}})).last()
+		if last.Status != "done" || last.Result != "I remember:" {
+			t.Fatalf("ack = %+v", last)
+		}
+		stdin, _ := os.ReadFile(filepath.Join(dir, "stdin.jsonl"))
+		if !strings.Contains(string(stdin), `"method":"session/new"`) || strings.Contains(string(stdin), "session/load") {
+			t.Fatalf("Bay wrote %q", stdin)
+		}
+		if log := w.frames.text("stdout") + w.frames.text("stderr") + w.frames.text("bay"); !strings.Contains(log, "no conversation "+session+" recorded on this bay") {
+			t.Fatalf("log = %s", log)
+		}
+		if recorded, _ := os.ReadFile(acpSessions(w.f.root, "acme", session)); strings.TrimSpace(string(recorded)) != "s-1" {
+			t.Fatalf("recorded = %q", recorded)
+		}
+	})
+
+	t.Run("a recorded session the agent cannot load fails the job with its words", func(t *testing.T) {
+		w := newCopilotWorld(t)
+		stubCopilot(t, w, "session")
+		const session = "2b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d"
+		if err := (&acpSession{file: acpSessions(w.f.root, "acme", session)}).record("s-gone"); err != nil {
+			t.Fatal(err)
+		}
+		last := w.run("job-s4", copilotSpec(w, map[string]any{"session": map[string]any{"id": session, "resume": true}})).last()
+		if last.Status != "failed" || !strings.Contains(last.Reason, "Session not found") {
+			t.Fatalf("ack = %+v", last)
+		}
+	})
+
 	t.Run("a turn Copilot could not run fails the job, its quota error named so", func(t *testing.T) {
 		w := newCopilotWorld(t)
 		stubCopilot(t, w, "quota")
@@ -395,8 +500,6 @@ func TestCopilotRefusals(t *testing.T) {
 		over map[string]any
 		want string
 	}{
-		"a JSON run":                    {map[string]any{"output": "json"}, "copilot runs no JSON run"},
-		"a session":                     {map[string]any{"session": map[string]any{"id": "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d"}}, "copilot runs no session"},
 		"a check":                       {map[string]any{"kind": "check", "project": nil, "workspace": nil, "key": nil, "mcpUrl": nil, "prompt": nil, "agentAccount": nil}, "copilot runs no check"},
 		"a Claude account":              {map[string]any{"agentAccount": map[string]any{"env": "CLAUDE_CODE_OAUTH_TOKEN", "value": "sk-ant-oat01-0123456789abcdef"}}, `"CLAUDE_CODE_OAUTH_TOKEN" is not one copilot reads`},
 		"the Copilot token on claude":   {map[string]any{"agent": "claude"}, `"COPILOT_GITHUB_TOKEN" is not one claude reads`},
@@ -409,9 +512,12 @@ func TestCopilotRefusals(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a stream run is accepted", func(t *testing.T) {
-		if _, err := parseJobSpec(base(nil), sink); err != nil {
-			t.Fatal(err)
+	t.Run("a stream run, a JSON run and a session are accepted (#Q4649)", func(t *testing.T) {
+		for _, over := range []map[string]any{nil, {"output": "json"},
+			{"session": map[string]any{"id": "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d", "resume": true}}} {
+			if _, err := parseJobSpec(base(over), sink); err != nil {
+				t.Fatalf("%v: %v", over, err)
+			}
 		}
 	})
 }

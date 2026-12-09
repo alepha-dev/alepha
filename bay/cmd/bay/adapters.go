@@ -157,8 +157,9 @@ var agentAdapters = map[string]agentAdapter{
 	// permission), `--disable-builtin-mcps` keeps its own GitHub server out
 	// (a job reaches GitHub with its own token, through gh), and
 	// `--secret-env-vars` takes the account's token out of what its shell
-	// and its MCP servers see. Stream agent jobs only: no session, no JSON
-	// run (the owner's answer on #E188's review).
+	// and its MCP servers see. Sessions over ACP's `session/load` (#Q4649,
+	// jobacp.go), and a JSON run is its stream, whose reply copilotResult
+	// reads as for any run.
 	"copilot": {
 		Name:        "copilot",
 		Binary:      "copilot",
@@ -169,7 +170,9 @@ var agentAdapters = map[string]agentAdapter{
 		// Copilot's credential order, before GH_TOKEN, GITHUB_TOKEN and a
 		// stored login.
 		AccountEnv: []string{"COPILOT_GITHUB_TOKEN"},
+		Sessions:   true,
 		Messages:   true,
+		JSON:       true,
 		ACP:        true,
 		Result:     func() resultReader { return &copilotResult{} },
 		Args: func(run agentRun) []string {

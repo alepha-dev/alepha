@@ -60,7 +60,7 @@ describe("agentRegistry", () => {
     expect,
   }) => {
     expect(agentSupportsSessions("claude")).toBe(true);
-    expect(agentSupportsSessions("copilot")).toBe(false);
+    expect(agentSupportsSessions("copilot")).toBe(true);
     expect(agentSupportsSessions(undefined)).toBe(false);
     expect(agentSupportsSessions("unknown")).toBe(false);
 
