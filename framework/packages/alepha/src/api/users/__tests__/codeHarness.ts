@@ -17,9 +17,15 @@ import { RealmProvider } from "../providers/RealmProvider.ts";
 export class CodeBrowser {
   public readonly jar = new Map<string, string>();
   protected readonly hostname: string;
+  /**
+   * The network address the browser asks from, sent as `cf-connecting-ip`
+   * (read with the default `TRUST_PROXY`); the loopback's when absent.
+   */
+  protected readonly ip?: string;
 
-  constructor(hostname: string) {
+  constructor(hostname: string, ip?: string) {
     this.hostname = hostname;
+    this.ip = ip;
   }
 
   public async call(
@@ -33,6 +39,7 @@ export class CodeBrowser {
       headers: {
         ...(body !== undefined ? { "content-type": "application/json" } : {}),
         ...(cookie ? { cookie } : {}),
+        ...(this.ip ? { "cf-connecting-ip": this.ip } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -99,8 +106,8 @@ export class CodeHarness {
     return harness;
   }
 
-  public browser(): CodeBrowser {
-    return new CodeBrowser(this.hostname);
+  public browser(ip?: string): CodeBrowser {
+    return new CodeBrowser(this.hostname, ip);
   }
 
   public get realm() {
@@ -108,13 +115,17 @@ export class CodeHarness {
   }
 
   public async user(
-    options: { enabled?: boolean; email?: string } = {},
+    options: {
+      enabled?: boolean;
+      email?: string;
+      emailVerified?: boolean;
+    } = {},
   ): Promise<{ id: string; email: string }> {
     const email =
       options.email ?? `code-${Math.floor(Math.random() * 1e12)}@example.test`;
     const user = await this.realm.userRepository().create({
       email,
-      emailVerified: true,
+      emailVerified: options.emailVerified ?? true,
       enabled: options.enabled ?? true,
       roles: ["user"],
       realm: this.realm.getRealm().name,

@@ -596,12 +596,26 @@ sends the code again within a started attempt, with no captcha.
   no account here, and no code. Only the owner of the mailbox learns which.
 - The code's mail puts it in the subject (`123456 is your Acme code`, from the
   realm's `displayName`), so a phone shows it without opening the mail.
-- Sends are bounded per address by the verification module (a cooldown and a
-  daily cap, after which the route answers the same 200 without sending) and
-  per client address by the realm's `loginRateLimit` (429 past it). A wrong
-  code counts against the login budget, as a wrong password does.
+- Sends are bounded per address and client by the verification module (a
+  cooldown and a daily cap, after which the route answers the same 200 without
+  sending). The client is the network a send first came from, then carried by
+  the `codeSignIn` cookie, so the same browser keeps its client when its
+  address changes, and dropping the cookie does not reset the cap. A stranger
+  asking codes for someone else's address spends their own cap, never the
+  owner's. All clients together may send one address five times the daily
+  cap. Sends are also bounded per client address by the realm's
+  `loginRateLimit` (429 past it).
+- A code is checked only from the browser it was sent to, and a wrong code
+  spends that code's attempts: a stranger's guesses never lock the owner's
+  code. A wrong code also counts against the login budget, as a wrong password
+  does.
 - An account created by a code has its email verified and no password. Its
   username is derived from the address, as on an OAuth first login.
+- The first code into an existing account whose address was never verified
+  proves the owner: its password, OAuth links, passkeys and TOTP are removed,
+  its API keys and sessions are revoked, then the address is marked verified.
+  Someone who registered the address first keeps no way in, past an access
+  token already issued, which lives out its short lifetime.
 - A TOTP the account has enrolled is asked after the code, as after a password.
   An email-code second factor never is: it would ask the same mailbox twice.
 

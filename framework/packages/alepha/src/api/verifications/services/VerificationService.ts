@@ -84,6 +84,26 @@ export class VerificationService {
   }
 
   /**
+   * How many entries of this type and target were created since local
+   * midnight, over every purpose starting with `purposePrefix`: the window
+   * of the daily cap, across several purpose buckets at once.
+   */
+  public async countToday(entry: {
+    type: VerificationTypeEnum;
+    target: string;
+    purposePrefix: string;
+  }): Promise<number> {
+    return this.verificationRepository.count({
+      type: { eq: entry.type },
+      target: { eq: entry.target },
+      purpose: { startsWith: entry.purposePrefix },
+      createdAt: {
+        gte: this.dateTimeProvider.now().startOf("day").toISOString(),
+      },
+    });
+  }
+
+  /**
    * Creates a verification entry and returns the token.
    * The caller is responsible for sending notifications with the token.
    * This allows for context-specific notifications (e.g., password reset vs email verification).

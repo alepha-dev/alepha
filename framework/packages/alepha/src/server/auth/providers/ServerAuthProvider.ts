@@ -804,6 +804,11 @@ export class ServerAuthProvider {
    * code. It is what "a started attempt" means: verify reads the address
    * from it, so a code cannot be checked against another address, and a
    * resend needs it, and no captcha. Nothing is stored server side.
+   *
+   * `client` names who started it (the keyed network address of its first
+   * send, kept while the attempt is for the same address): the code it was
+   * sent is counted against this address and client only. Absent on a
+   * cookie set before it existed.
    */
   protected readonly codeAttempt = $cookie({
     name: "codeSignIn",
@@ -815,6 +820,7 @@ export class ServerAuthProvider {
     schema: z.object({
       email: z.text(),
       realm: z.text().optional(),
+      client: z.text().optional(),
     }),
   });
 
@@ -844,14 +850,30 @@ export class ServerAuthProvider {
       }),
       response: codeSignInResponseSchema,
     },
-    handler: async ({ query, body, url, cookies }) => {
+    handler: async ({ query, body, url, cookies, ip }) => {
       const email = body.email.trim().toLowerCase();
       const issuer = this.codeIssuer(query.realm);
+      // The same browser asking again for the same address stays the same
+      // client, wherever it asks from now. A send with no attempt is the
+      // client of the address it comes from, so dropping the cookie does
+      // not buy a new cooldown and daily cap.
+      const previous = this.codeAttempt.get({ cookies });
+      const client =
+        previous?.client &&
+        previous.email === email &&
+        (previous.realm ?? undefined) === (query.realm ?? undefined)
+          ? previous.client
+          : await this.codeClient(ip);
       const started = await issuer.startCodeSignIn!(email, {
         url,
         captchaToken: body.captchaToken,
+        client,
       });
-      this.setCodeAttempt({ email, realm: query.realm }, started, cookies);
+      this.setCodeAttempt(
+        { email, realm: query.realm, client },
+        started,
+        cookies,
+      );
       return started;
     },
   });
@@ -883,6 +905,7 @@ export class ServerAuthProvider {
       const started = await issuer.startCodeSignIn!(attempt.email, {
         url,
         resend: true,
+        client: attempt.client,
       });
       this.setCodeAttempt(attempt, started, cookies);
       return started;
@@ -925,6 +948,7 @@ export class ServerAuthProvider {
       // verification's own attempt budget bounds the guesses.
       const user = await issuer.verifyCodeSignIn!(attempt.email, body.code, {
         url,
+        client: attempt.client,
       });
       this.codeAttempt.del({ cookies });
 
@@ -955,16 +979,29 @@ export class ServerAuthProvider {
   });
 
   /**
+   * The client a sign-in code is counted against when the browser started
+   * no attempt: its network address, keyed with the app's secret so the
+   * address itself is never stored (the client names a verification row).
+   */
+  protected async codeClient(ip: string | undefined): Promise<string> {
+    const mac = await this.cryptoProvider.hmac(
+      `code-client:${ip ?? "unknown"}`,
+      this.securityProvider.secretKey,
+    );
+    return `ip-${mac.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)}`;
+  }
+
+  /**
    * Set the attempt cookie for as long as the code it stands for may still
    * be typed, and at least until another may be asked for.
    */
   protected setCodeAttempt(
-    attempt: { email: string; realm?: string },
+    attempt: { email: string; realm?: string; client?: string },
     started: { codeExpiration: number; cooldown: number },
     cookies: Cookies,
   ): void {
     this.codeAttempt.set(
-      { email: attempt.email, realm: attempt.realm },
+      { email: attempt.email, realm: attempt.realm, client: attempt.client },
       {
         cookies,
         ttl: [

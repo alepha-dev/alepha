@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 
 import { $inject, Alepha } from "alepha";
 import type { FileController } from "alepha/api/files";
+import { ApiKeyService } from "alepha/api/keys";
 import { VerificationService } from "alepha/api/verifications";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -381,6 +382,7 @@ export class SessionService {
     email: string,
     code: string,
     userRealmName?: string,
+    client?: string,
   ): Promise<UserEntity> {
     const realm = this.realmProvider.getRealm(userRealmName);
     const settings = await realm.getSettings();
@@ -406,7 +408,13 @@ export class SessionService {
         throw new InvalidCredentialsError();
       }
       const verified = await this.verificationService.verifyCode(
-        { type: "code", target: email, purpose: "sign-in" },
+        // The code sent to this client: a stranger's guesses spend the
+        // budget of the code they asked for, never the owner's.
+        {
+          type: "code",
+          target: email,
+          purpose: SessionService.codeSignInPurpose(client),
+        },
         code,
       );
       // `verifyCode` answers a code typed again with `alreadyVerified`: a
@@ -430,10 +438,13 @@ export class SessionService {
         if (!found.enabled) {
           throw new InvalidCredentialsError("Account disabled");
         }
-        // The code proved the mailbox.
+        // The code proved the mailbox, so its holder owns the account. One
+        // whose address nobody had proven may have been registered by
+        // someone else first: its password, OAuth links, passkeys and TOTP
+        // go, and its sessions with them, so a squatter keeps no way in.
         user = found.emailVerified
           ? found
-          : await users.updateById(found.id, { emailVerified: true });
+          : await this.claimUnverified(found, userRealmName);
       } else {
         const allowed = await this.mayCreateAccount(
           {
@@ -510,6 +521,67 @@ export class SessionService {
       );
       throw new InvalidCredentialsError();
     }
+  }
+
+  /**
+   * The verification purpose of a sign-in code sent to one client
+   * (`CodeSignInService.start`): the cooldown, the daily cap and the wrong
+   * guesses are counted per address and client. No client (an attempt
+   * started before clients existed) keeps the bare purpose.
+   */
+  public static codeSignInPurpose(client: string | undefined): string {
+    return client ? `sign-in:${client}` : "sign-in";
+  }
+
+  /**
+   * The first code into an account whose address was never verified: every
+   * other way in (password, OAuth links, passkeys, TOTP, all `identities`
+   * rows, its API keys) and every session is removed, then the address is
+   * marked verified. Audited as `user.update`. An access token already
+   * issued lives out its short lifetime: only its refresh is gone.
+   */
+  protected async claimUnverified(
+    found: UserEntity,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
+    const realm = this.realmProvider.getRealm(userRealmName);
+    const removed = await this.identities(userRealmName).deleteMany({
+      userId: { eq: found.id },
+    });
+    await this.sessions(userRealmName).deleteMany({
+      userId: { eq: found.id },
+    });
+    // An API key is a way in too, on a realm that issues them.
+    const keys = this.alepha.has(ApiKeyService)
+      ? await this.alepha
+          .inject(ApiKeyService)
+          .revokeAllOf(
+            found.id,
+            "revoked: the account's address was proven by an email code",
+          )
+      : [];
+    const user = await this.users(userRealmName).updateById(found.id, {
+      emailVerified: true,
+    });
+    this.log.warn(
+      "First email code into an unverified account: its other sign-in methods and sessions were removed",
+      { userId: found.id, identities: removed.length, apiKeys: keys.length },
+    );
+    await this.userAudits(userRealmName)?.user.log("update", {
+      resourceType: "user",
+      userId: user.id,
+      userEmail: user.email ?? undefined,
+      userRealm: realm.name,
+      resourceId: user.id,
+      description:
+        "Address proven by email code: other sign-in methods and sessions removed",
+      metadata: {
+        provider: "code",
+        identitiesRemoved: removed.length,
+        apiKeysRevoked: keys.length,
+      },
+    });
+    return user;
   }
 
   /**

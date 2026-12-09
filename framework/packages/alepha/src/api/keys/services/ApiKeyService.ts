@@ -782,6 +782,7 @@ export class ApiKeyService {
   public async revokeManyByAdmin(
     ids: string[],
     actorId?: string,
+    reason = "revoked by an admin",
   ): Promise<string[]> {
     if (ids.length === 0) return [];
 
@@ -822,13 +823,30 @@ export class ApiKeyService {
           userId: actorId,
           resourceType: "api-key",
           resourceId: key.id,
-          description: `API key '${key.name}' revoked by an admin`,
+          description: `API key '${key.name}' ${reason}`,
           metadata: this.auditMetadata(key, "admin"),
         });
       }
       revoked.push(...batch.map((k) => k.id));
     }
     return revoked;
+  }
+
+  /**
+   * Revoke every live key a user holds, for a caller that took every other
+   * way into the account away (the first email code into an account whose
+   * address nobody had proven). Returns the ids revoked.
+   */
+  public async revokeAllOf(userId: string, reason: string): Promise<string[]> {
+    const keys = await this.repo.findMany({
+      where: { userId: { eq: userId }, revokedAt: { isNull: true } },
+      columns: ["id"],
+    });
+    return this.revokeManyByAdmin(
+      keys.map((k) => k.id),
+      undefined,
+      reason,
+    );
   }
 
   // -------------------------------------------------------------------------
