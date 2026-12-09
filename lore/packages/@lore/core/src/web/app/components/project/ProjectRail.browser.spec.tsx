@@ -77,7 +77,7 @@ const inboxApi = {
 
 /**
  * The permissions the session's registry grants: `project:create` unless a
- * spec plays a guest (#Q4776).
+ * spec plays a reader without it (#Q4776).
  */
 const granted = { permissions: new Set(["project:create"]) };
 
@@ -233,7 +233,7 @@ describe("ProjectRail", () => {
     expect(create.getAttribute("aria-label")).toContain("50");
   });
 
-  it("shows no New project to a guest, who may not create one (#Q4776)", async ({
+  it("shows no New project to a reader without project:create (#Q4776)", async ({
     expect,
   }) => {
     granted.permissions = new Set();

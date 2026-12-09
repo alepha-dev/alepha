@@ -10,7 +10,6 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import HomeBoard from "./HomeBoard.tsx";
-import HomeWaiting from "./HomeWaiting.tsx";
 import HomeWelcome from "./HomeWelcome.tsx";
 
 export interface HomeProps {
@@ -90,13 +89,6 @@ const Home = (props: HomeProps) => {
     return <HomeBoard board={props.board} />;
   }
 
-  // A guest creates no project (#Q4776): with none to open yet, Home says
-  // they wait for an invitation, rather than offering a button that would
-  // be refused.
-  if (auth.user && create.state === "hidden") {
-    return <HomeWaiting />;
-  }
-
   return (
     <HomeWelcome
       cta={{
@@ -105,9 +97,7 @@ const Home = (props: HomeProps) => {
         // page, one of them asking whether you are already registered, only
         // reads as a mistake.
         loginPath: auth.user || !registrationAllowed ? undefined : loginPath,
-        // Signed out, the button creates an account, not a project: the
-        // account it makes is a guest (#Q4775), who creates no project until
-        // an admin promotes it.
+        // Signed out, the button creates an account, not a project.
         createLabel: auth.user
           ? tr("home.start-first-project")
           : registrationAllowed

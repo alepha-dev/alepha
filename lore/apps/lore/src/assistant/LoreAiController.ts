@@ -26,8 +26,8 @@ import { LoreChatResponder } from "./LoreChatResponder.ts";
  * The framework's assistant endpoints behind Lore's switch (#Q3207).
  *
  * Only a caller holding `ai:chat` may talk to the assistant (#Q4783, folio
- * #F1580): a `user` or an `admin`, never a `guest`, since every turn spends
- * the instance's own AI key. It replaces "any signed-in user may" (owner,
+ * #F1580): every realm role holds it today, and it stays a permission so
+ * a role can be denied it. It replaces "any signed-in user may" (owner,
  * 2026-11-08). What it may then do is each tool's own gate. Every endpoint
  * (`chat`, `resume`, `list`, `detail`) answers 401 to a signed-out caller,
  * 403 to one without `ai:chat`, and 404 with `AI_ASSISTANT_ENABLED` off, as

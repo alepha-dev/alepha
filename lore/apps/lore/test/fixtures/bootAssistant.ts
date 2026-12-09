@@ -45,8 +45,8 @@ export const bootAssistant = async (
 
   /**
    * A real user with an API key, for the HTTP endpoints, and the token the
-   * in-process calls run as. A `user` by default; `roles: []` is a guest,
-   * whose token carries the realm's default role alone (#Q4775).
+   * in-process calls run as. Its token carries the realm's default role,
+   * `user`, beside the stored ones.
    */
   const signIn = async (userId?: string, roles: string[] = ["user"]) => {
     const id = userId ?? (await entities.users.create({ roles })).id;
@@ -58,7 +58,10 @@ export const bootAssistant = async (
       name: "assistant spec",
       roles,
     });
-    const user: UserAccountToken = { id, roles: [...roles, "guest"] };
+    const user: UserAccountToken = {
+      id,
+      roles: [...new Set([...roles, "user"])],
+    };
     return {
       id,
       user,

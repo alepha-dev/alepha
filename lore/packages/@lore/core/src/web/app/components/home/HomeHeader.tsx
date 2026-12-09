@@ -53,7 +53,7 @@ const HomeHeader = () => {
           stays in the DOM as `sr-only`, so the link keeps its name, and the
           tooltip names it for sight only where the label is hidden. CSS, not
           a media-query hook, so the server renders the right one. */}
-      {/* None for a guest, who may not create a project (#Q4776). */}
+      {/* None for a reader without project:create (#Q4776). */}
       {create.state !== "hidden" && (
         <Tooltip>
           <TooltipTrigger

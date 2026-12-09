@@ -45,9 +45,7 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { capabilityRegistry as registry } from "../../services/capabilityRegistry.ts";
 import { storeHomeOverview } from "../../services/homeOverviewWrite.ts";
 import type { I18n } from "../../services/I18n.ts";
-import HomeWaiting from "../home/HomeWaiting.tsx";
 import PageHeader from "../shared/header/PageHeader.tsx";
-import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import ProjectCreateBackdrop from "./ProjectCreateBackdrop.tsx";
 
 const MIN_BUILD_DURATION_MS = 1500;
@@ -88,7 +86,6 @@ interface CapabilityDraft {
 const ProjectCreate = () => {
   const client = useClient<ProjectController>();
   const [overview] = useStore(userProjectsAtom);
-  const create = useProjectCreateEntry();
   const toaster = useToast();
   const router = useRouter();
   const account = useSettingsDialog("account");
@@ -333,12 +330,6 @@ const ProjectCreate = () => {
         },
       },
     }));
-
-  // A guest who lands on this URL is told what Home tells them (#Q4776):
-  // they wait for an invitation. The server refuses the create regardless.
-  if (create.state === "hidden") {
-    return <HomeWaiting />;
-  }
 
   /*
    * ⚠️ Refused HERE, not at submit (feedback #P2133). The reporter filled

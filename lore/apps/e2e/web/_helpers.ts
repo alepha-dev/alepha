@@ -293,19 +293,11 @@ export const addKanbanColumn = async (
  *
  * Post-condition is deliberately identical to the UI flow's - signed in, on
  * "/" - so the two are interchangeable at every call site.
- *
- * **A `user`, not a guest** (#Q4775): every new account is a guest, which
- * creates no project and has no assistant, and nearly every spec needs
- * both. So the admin promotes the account to `user` before it signs in,
- * as an operator does in Admin > Users. `{ guest: true }` keeps it a guest,
- * for the specs whose subject is a guest; the admin itself needs no
- * promotion.
  */
 export const registerAndVerify = async (
   page: Page,
   email: string,
   password: string,
-  options: { guest?: boolean } = {},
 ) => {
   const sentAfter = Date.now();
 
@@ -336,10 +328,6 @@ export const registerAndVerify = async (
     throw new Error(
       `register complete ${completeRes.status()}: ${await completeRes.text()}`,
     );
-  }
-
-  if (!options.guest && email !== ADMIN_EMAIL) {
-    await promoteToUser(page, email);
   }
 
   const tokenRes = await page.request.post(
@@ -426,42 +414,6 @@ export const submitSignInForm = async (
     .getByRole("button", { name: /sign in/i })
     .first()
     .click();
-};
-
-/**
- * Adds the `user` role to an account, as the admin does in Admin > Users
- * (#Q4775). Signs in as the admin on the page's own request context, so the
- * caller signs in as whoever it needs next: `registerAndVerify` does.
- */
-export const promoteToUser = async (page: Page, email: string) => {
-  const adminRes = await page.request.post(
-    "/_auth/token?provider=credentials",
-    { data: { username: ADMIN_EMAIL, password: ADMIN_PASSWORD } },
-  );
-  if (!adminRes.ok()) {
-    throw new Error(
-      `admin sign-in ${adminRes.status()}: ${await adminRes.text()}`,
-    );
-  }
-  const found = await page.request.get(
-    `/api/users?email=${encodeURIComponent(email)}`,
-  );
-  if (!found.ok()) {
-    throw new Error(`find ${email} ${found.status()}: ${await found.text()}`);
-  }
-  // `email` is a LIKE: the exact address is picked from what it matched.
-  const account = (
-    (await found.json()) as { content: { id: string; email: string }[] }
-  ).content.find((it) => it.email === email);
-  if (!account) throw new Error(`no account for ${email}`);
-  const updated = await page.request.patch(`/api/users/${account.id}`, {
-    data: { roles: ["user"] },
-  });
-  if (!updated.ok()) {
-    throw new Error(
-      `promote ${email} ${updated.status()}: ${await updated.text()}`,
-    );
-  }
 };
 
 /**

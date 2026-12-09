@@ -31,7 +31,7 @@ const ACTIVITY_LABEL = {
  * assistant answers, hidden while loading and on error, and absent from a
  * page with no project, since a turn runs inside one only (#Q4793). Inside a
  * project it is OFF, with a tooltip saying why, for a reader who may not
- * chat, a guest (#Q4783).
+ * chat (#Q4783).
  *
  * Closing the chat never stops Lore (#Q4563), so while it is closed the
  * button says what she is doing, as the jobs robot beside it does: a ring

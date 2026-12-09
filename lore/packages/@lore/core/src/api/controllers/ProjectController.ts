@@ -582,7 +582,7 @@ export class ProjectController {
         canCreate: z.boolean(),
         /**
          * Why `canCreate` is false (#Q4775): `permission` when the caller's
-         * roles do not hold `project:create` (a guest), `limit` when they do
+         * roles do not hold `project:create`, `limit` when they do
          * and own `maxProjects` already. Absent when `canCreate` is true.
          * The web hides the create entry on `permission` and disables it,
          * with the limit message, on `limit`.

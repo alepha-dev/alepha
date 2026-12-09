@@ -260,11 +260,7 @@ export class LorePermissions {
    * Talking to the assistant at all (#Q4783): in the dock, with `@lore` in a
    * room, or to a project's chat agent. Application scope, like
    * {@link projectCreate}: a realm role grants it (`user` and `admin` hold
-   * it, `guest` does not, since the assistant spends the instance's AI key),
-   * never a project rank, so it sits in {@link OUT_OF_SCOPE}.
-   *
-   * ⚠️ The guest role's `exclude` names it (`AppSecurityProvider`): rename
-   * both or neither.
+   * it), never a project rank, so it sits in {@link OUT_OF_SCOPE}.
    */
   aiChat = $permission({
     group: "ai",

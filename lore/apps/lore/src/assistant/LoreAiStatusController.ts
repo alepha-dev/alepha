@@ -14,7 +14,7 @@ import { LoreAiSwitch } from "./LoreAiSwitch.ts";
  * shows it (#Q4562), the CLI and a script still may.
  *
  * And whether THIS caller may chat (#Q4783): `allowed: false` with
- * `reason: "role"` for a caller without `ai:chat` (a guest). The web keeps
+ * `reason: "role"` for a caller without `ai:chat`. The web keeps
  * the button, off, with a tooltip saying why. Whether the page has a
  * project is the web's to know: a turn outside one is refused for everyone.
  */
@@ -41,7 +41,7 @@ export class LoreAiStatusController {
         allowed: z.boolean(),
         /**
          * Why `allowed` is false while `enabled` is true: `role`, the caller
-         * lacks `ai:chat` (a guest).
+         * lacks `ai:chat`.
          */
         reason: z.enum(["role"]).optional(),
       }),

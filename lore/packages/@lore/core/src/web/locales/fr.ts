@@ -287,9 +287,6 @@ export default {
   "project.create.limit.back": "Revenir à mes projets",
   "home.start-first-project": "Lancer votre premier projet",
   "home.create-account": "Créer un compte",
-  "home.waiting.title": "En attente d'une invitation",
-  "home.waiting.description":
-    "Quand quelqu'un vous invite dans son projet, il s'ouvre ici.",
   "home.already-registered": "Déjà inscrit ? Se connecter",
   "home.sign-in": "Se connecter",
   "home.registration-closed":
@@ -3202,7 +3199,7 @@ export default {
     "Aucun agent ne lit cette erreur tant qu’un membre ne lui a pas accordé sa confiance",
 
   "sigils.token.title":
-    "Copiez ce jeton maintenant : il est stocké haché et ne sera plus jamais affiché. Renseignez-le comme SIGIL_KEY dans l’application, et SIGIL_SINK avec l’adresse de cette instance : sans les deux, l’application n’envoie rien.",
+    "Copiez ce jeton maintenant : il est stocké haché et ne sera plus jamais affiché. Renseignez-le comme SIGIL_KEY dans l’application. Ajoutez SIGIL_SINK avec l’adresse de cette instance si ce n’est pas https://lore.alepha.app.",
   "sigils.token.copy": "Copier le jeton",
   "sigils.token.done": "Terminé",
   "sigils.lastSeen": "Dernière remontée",
@@ -3960,10 +3957,8 @@ export default {
   // Admin → Users: the realm's roles (#Q4775), by name.
   "admin.role.admin.description":
     "Administre l'instance : toutes les permissions.",
-  "admin.role.guest.description":
-    "Chaque compte. Travaille dans les projets où il est invité ; ne crée pas de projet et n'a pas d'assistant.",
   "admin.role.user.description":
-    "Crée des projets et utilise l'assistant dans les projets dont il est membre.",
+    "Chaque compte. Crée des projets et utilise l'assistant dans les projets dont il est membre.",
 
   // Admin → Utilisateurs (en-tête de table + filtres)
   "admin.users.colUsername": "Identifiant",
