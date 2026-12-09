@@ -131,7 +131,7 @@ const AdminHostAssignDialog = (props: AdminHostAssignDialogProps) => {
           </p>
           {error && (
             <p
-              className="text-destructive text-sm"
+              className="text-danger-text text-sm"
               data-testid="admin-host-assign-error"
             >
               {error}

@@ -111,7 +111,7 @@ const StackDeploysTab = (props: StackDeploysTabProps) => {
                 <span className="text-muted-foreground">{row.step}</span>
               ) : null}
               {row.error ? (
-                <span className="text-destructive">{row.error}</span>
+                <span className="text-danger-text">{row.error}</span>
               ) : null}
             </div>
           );

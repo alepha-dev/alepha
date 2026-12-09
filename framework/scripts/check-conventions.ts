@@ -1617,4 +1617,45 @@ if (hookViolations.length) {
   process.exit(1);
 }
 
+/*
+ * `--destructive` folded into `--danger` (#Q2562), so a Tailwind colour
+ * utility on `destructive` (`text-destructive`, `bg-destructive/10`, ...)
+ * generates nothing, and the line it styles draws in the body colour
+ * (#Q4811). Text on the page reads `danger-text`; a fill, border or ring
+ * reads `danger`. `destructive` survives only as a component word
+ * (`variant="destructive"`). Read over the whole repository: Lore's screens
+ * use the same kit.
+ */
+const DEAD_DESTRUCTIVE =
+  /(^|[\s"'`{:!])(?:[a-z-]+:)*!?(?:text|bg|border(?:-[xytrbles])?|ring(?:-offset)?|outline|fill|stroke|divide|decoration|accent|caret|shadow|from|via|to)-(?:destructive(?:-foreground)?|\(--destructive(?:-foreground)?\)|\[var\(--destructive(?:-foreground)?\)\])(?:\/[\w.[\]]+)?!?(?![\w-])/;
+const destructiveViolations = execFileSync(
+  "git",
+  ["ls-files", "-co", "--exclude-standard"],
+  { cwd: "..", encoding: "utf8" },
+)
+  .trim()
+  .split("\n")
+  .filter(
+    (file) =>
+      /\.(tsx|ts|css)$/.test(file) &&
+      !file.endsWith("scripts/check-conventions.ts") &&
+      existsSync(`../${file}`),
+  )
+  .flatMap((file) =>
+    readFileSync(`../${file}`, "utf8")
+      .split("\n")
+      .flatMap((line, index) =>
+        DEAD_DESTRUCTIVE.test(line)
+          ? [`  ${file}:${index + 1}: ${line.trim().slice(0, 160)}`]
+          : [],
+      ),
+  );
+if (destructiveViolations.length) {
+  console.error(
+    `\n${destructiveViolations.length} line(s) use a colour utility on the retired destructive token:\n${destructiveViolations.join("\n")}\n` +
+      "It generates no colour since --destructive folded into --danger: text reads text-danger-text, a fill or border reads danger.\n",
+  );
+  process.exit(1);
+}
+
 console.log("conventions OK");
