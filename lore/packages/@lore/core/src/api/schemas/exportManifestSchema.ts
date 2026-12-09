@@ -35,6 +35,11 @@ export const exportManifestSchema = z.object({
     attachments: z.integer(),
   }),
   leftOut: z.array(exportLeftOutSchema),
+  /**
+   * The one file served in place of a zip, by its path in the bundle: a
+   * single folio with no attachment and nothing left out. Absent for a zip.
+   */
+  file: z.text().optional(),
 });
 
 export type ExportManifest = Infer<typeof exportManifestSchema>;

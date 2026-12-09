@@ -47,6 +47,7 @@ export class RememberExportSource {
 
   protected async read(request: ExportReadRequest): Promise<ExportPart> {
     const { filters } = request;
+    const picked = filters.folios ? new Set(filters.folios) : undefined;
     const filed =
       request.epicId !== undefined
         ? new Set(
@@ -88,7 +89,11 @@ export class RememberExportSource {
           "protected",
         ],
       })
-    ).filter((folio) => !filed || filed.has(folio.id));
+    ).filter(
+      (folio) =>
+        (!filed || filed.has(folio.id)) &&
+        (!picked || picked.has(folio.shortId)),
+    );
 
     const attachments = await this.attachmentsOf(request.projectId, rows);
 

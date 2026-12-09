@@ -77,6 +77,7 @@ describe("the Lore CLI command surface", () => {
       "epic",
       "error",
       "event",
+      "export",
       "feedback",
       "folio",
       "github",
@@ -180,6 +181,7 @@ describe("the Lore CLI command surface", () => {
         "delete",
         "review",
         "pull-request",
+        "export",
       ],
       feedback: [
         "list",
