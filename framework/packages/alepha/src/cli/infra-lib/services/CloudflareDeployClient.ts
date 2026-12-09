@@ -317,14 +317,94 @@ export class CloudflareDeployClient {
     this.now = options.now;
     this.client =
       options.client ??
-      (createClient({
-        apiToken: options.apiToken,
-        baseURL: options.baseURL,
-        // D1 is not here: this client deploys, and `D1MigrationsService` owns
-        // the migration transport. Every resource added is bundle weight in
-        // Lore's Worker.
-        resources: [Workers, Queues],
-      }) as unknown as CloudflareDeployApi);
+      this.namingFailures(
+        createClient({
+          apiToken: options.apiToken,
+          baseURL: options.baseURL,
+          fetch: this.recordingFetch(options.apiToken),
+          // D1 is not here: this client deploys, and `D1MigrationsService`
+          // owns the migration transport. Every resource added is bundle
+          // weight in Lore's Worker.
+          resources: [Workers, Queues],
+        }),
+      );
+  }
+
+  /**
+   * The request behind each failed answer, keyed by the answer's headers:
+   * the one object the SDK hands both to `fetch`'s caller and to the error
+   * it builds.
+   */
+  protected readonly failedRequests = new WeakMap<
+    object,
+    { method: string; path: string; credential: string }
+  >();
+
+  /**
+   * `fetch` for the SDK, recording which request failed and with which
+   * credential (#Q4743): the API token, or the asset upload session's own
+   * token, which {@link postAssets} sends instead. Never the value.
+   */
+  protected recordingFetch(apiToken: string): typeof globalThis.fetch {
+    return (async (url: string | URL | Request, init?: RequestInit) => {
+      const response = await globalThis.fetch(url, init);
+      if (!response.ok) {
+        const authorization = new Headers(init?.headers).get("authorization");
+        const base = new URL(this.baseURL).pathname.replace(/\/$/, "");
+        const pathname = new URL(
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url,
+        ).pathname;
+        this.failedRequests.set(response.headers, {
+          method: (init?.method ?? "GET").toUpperCase(),
+          path: pathname.startsWith(base)
+            ? pathname.slice(base.length)
+            : pathname,
+          credential:
+            authorization === `Bearer ${apiToken}`
+              ? "the API token"
+              : authorization
+                ? "the asset upload session's token"
+                : "no credential",
+        });
+      }
+      return response;
+    }) as typeof globalThis.fetch;
+  }
+
+  /**
+   * Prefixes the SDK's errors with the request that failed (#Q4743).
+   *
+   * The SDK's own message is the status and the body alone, so a deploy
+   * whose step makes a dozen calls under two credentials ended on a bare
+   * `401 Unauthorized`. Every error the SDK throws for an answer goes
+   * through its client's `makeStatusError`; the error keeps its class and
+   * its `status`, which {@link withRetry} reads.
+   */
+  protected namingFailures(client: unknown): CloudflareDeployApi {
+    const sdk = client as {
+      makeStatusError?: (
+        status: number,
+        error: unknown,
+        message: string | undefined,
+        headers: object,
+      ) => Error;
+    };
+    const make = sdk.makeStatusError?.bind(sdk);
+    if (make) {
+      sdk.makeStatusError = (status, error, message, headers) => {
+        const built = make(status, error, message, headers);
+        const failed = this.failedRequests.get(headers);
+        if (failed) {
+          built.message = `Cloudflare answered ${built.message} to ${failed.method} ${failed.path}, sent with ${failed.credential}`;
+        }
+        return built;
+      };
+    }
+    return client as CloudflareDeployApi;
   }
 
   /**
