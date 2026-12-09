@@ -132,6 +132,25 @@ describe("BaySettings", () => {
     expect(screen.queryByTestId("bay-settings-rotate")).toBeNull();
     expect(screen.queryByTestId("bay-settings-delete")).toBeNull();
     expect(screen.queryByTestId("bay-settings-move")).toBeNull();
+    expect(screen.queryByTestId("bay-settings-rename")).toBeNull();
+  });
+
+  it("opens Rename with the host's slug and display name (#Q4677)", async ({
+    expect,
+  }) => {
+    await show(["host:read", "host:update"], { label: "Paris" });
+    screen.getByTestId("bay-settings-rename").click();
+
+    expect(
+      ((await screen.findByTestId("bay-rename-slug")) as HTMLInputElement)
+        .value,
+    ).toBe("ovh-1");
+    expect(
+      (screen.getByTestId("bay-rename-label") as HTMLInputElement).value,
+    ).toBe("Paris");
+    expect(screen.getByTestId("bay-rename-dialog").textContent).toContain(
+      "Prompts pinned to the old slug follow it",
+    );
   });
 
   it("shows the jobs user's tools: installed with a version, not installed, or another program (#Q4254)", async ({
@@ -283,13 +302,14 @@ describe("BaySettings", () => {
     expect(screen.queryByTestId("bay-job-tools-no-user")).toBeNull();
   });
 
-  it("offers the switches and rotate under host:update, delete and move under host:delete", async ({
+  it("offers the switches, rotate and rename under host:update, delete and move under host:delete", async ({
     expect,
   }) => {
     await show(["host:read", "host:update"]);
     expect(screen.queryByTestId("bay-settings-readonly")).toBeNull();
     expect(screen.getByTestId("bay-settings-deploys")).toBeTruthy();
     expect(screen.getByTestId("bay-settings-rotate")).toBeTruthy();
+    expect(screen.getByTestId("bay-settings-rename")).toBeTruthy();
     expect(screen.queryByTestId("bay-settings-delete")).toBeNull();
     expect(screen.queryByTestId("bay-settings-move")).toBeNull();
 

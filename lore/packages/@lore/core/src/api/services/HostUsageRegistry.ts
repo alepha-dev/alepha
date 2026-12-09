@@ -14,6 +14,9 @@
  *   host deleted or moved out). Prompts register here: a prompt pinned to a
  *   host it lost is unpinned, so its runs go to the default Agent host
  *   instead of failing on every trigger.
+ * - **pin renames** (#Q4677): the same pins, told that the host they name by
+ *   slug was renamed, so they follow it to its new slug instead of naming
+ *   a host the project no longer has.
  *
  * All answer empty with nothing registered: a Lore without Ship has no
  * deploy target to protect and no copy to expect.
@@ -22,6 +25,7 @@ export class HostUsageRegistry {
   protected readonly referenceReaders: HostReferenceReader[] = [];
   protected readonly trackedReaders: HostTrackedAppReader[] = [];
   protected readonly pinReleasers: HostPinReleaser[] = [];
+  protected readonly pinRenamers: HostPinRenamer[] = [];
 
   public registerReferences(reader: HostReferenceReader): void {
     this.referenceReaders.push(reader);
@@ -33,6 +37,27 @@ export class HostUsageRegistry {
 
   public registerPins(releaser: HostPinReleaser): void {
     this.pinReleasers.push(releaser);
+  }
+
+  public registerPinRenames(renamer: HostPinRenamer): void {
+    this.pinRenamers.push(renamer);
+  }
+
+  /**
+   * Repoints every pin in this project naming the host by its old slug to
+   * its new one (#Q4677). The names of what was repointed, in registration
+   * order. Called by `HostService.rename`.
+   */
+  public async renamePins(
+    from: string,
+    to: string,
+    projectId: number,
+  ): Promise<string[]> {
+    const renamed: string[] = [];
+    for (const renamer of this.pinRenamers) {
+      renamed.push(...(await renamer(from, to, projectId)));
+    }
+    return renamed;
   }
 
   /**
@@ -83,6 +108,12 @@ export type HostReferenceReader = (
 
 export type HostPinReleaser = (
   values: string[],
+  projectId: number,
+) => Promise<string[]>;
+
+export type HostPinRenamer = (
+  from: string,
+  to: string,
   projectId: number,
 ) => Promise<string[]>;
 

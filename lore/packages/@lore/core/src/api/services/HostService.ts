@@ -465,6 +465,79 @@ export class HostService {
   }
 
   /**
+   * Gives a host a new slug (#Q4677), for its managers (`updateHost`) and
+   * for the instance admin (`adminRenameHost`, #Q3664). The slug is
+   * normalised and must be free in the host's home project; a host with no
+   * home is checked against its owner's other homeless hosts.
+   *
+   * Nothing on the machine depends on it: Bay authenticates with its secret,
+   * and the slug it prints is a copy of the last `welcome` or `config`
+   * frame, which the caller pushes (an offline machine learns it at its next
+   * `welcome`): not here, since the real transport injects this service.
+   * Lore's relations key on the host's id.
+   * What names a host by slug as text (a prompt's pin and its queued runs,
+   * a monitor's grace window) follows the rename in every project that
+   * reaches the host ({@link HostUsageRegistry.renamePins}); deploy history
+   * keeps the slug it was deployed under. A new slug that one of those
+   * projects already reaches through another host is refused. The answer is what each project repointed, for the
+   * audit row; a project that repointed nothing is absent.
+   */
+  async rename(
+    host: Host,
+    raw: string,
+  ): Promise<{ slug: string; repointed: Map<number, string[]> }> {
+    const from = host.slug;
+    let slug = this.normalizeSlug(raw);
+    if (slug === from) return { slug, repointed: new Map() };
+    if (host.projectId != null) {
+      slug = await this.claimSlug(host.projectId, slug);
+    } else {
+      const clash = await this.hosts.findOne({
+        where: {
+          projectId: { isNull: true },
+          ownerUserId: { eq: host.ownerUserId },
+          slug: { eq: slug },
+        },
+      });
+      if (clash) {
+        throw new ConflictError(
+          `This host's owner already has a host named "${slug}"`,
+        );
+      }
+    }
+    // A project that reaches this host and already another one of the new
+    // slug would resolve that slug to either: refused, rather than move
+    // its pins onto a host nobody chose.
+    const reaching = [...new Set(await this.projectsReaching(host))];
+    for (const projectId of reaching) {
+      if (await this.reachesSlug(projectId, slug)) {
+        const project = await this.projects.findById(projectId);
+        throw new ConflictError(
+          `${project?.title ?? "A project this host is lent to"} already reaches a host named "${slug}"`,
+        );
+      }
+    }
+    try {
+      await this.hosts.updateById(host.id, { slug });
+    } catch (error) {
+      // The window between the read above and this write.
+      if (error instanceof DbConflictError && host.projectId != null) {
+        throw new ConflictError(await this.slugTaken(host.projectId, slug));
+      }
+      throw error;
+    }
+    const repointed = new Map<number, string[]>();
+    for (const projectId of reaching) {
+      // A project that still reaches another host of the old slug keeps its
+      // pins: they resolve to that host, as they did before.
+      if (await this.reachesSlug(projectId, from)) continue;
+      const names = await this.usage.renamePins(from, slug, projectId);
+      if (names.length) repointed.set(projectId, names);
+    }
+    return { slug, repointed };
+  }
+
+  /**
    * Clears a project's default deploy host when it is this one (#Q4698):
    * the host's loan there ended, or somebody cleared it by hand. Kept, it
    * would come back silently the day the host is lent here again.
@@ -642,8 +715,8 @@ export class HostService {
    * - Any project may be the target, Ship on or off (#E166, #Q4099): a host
    *   is core's, managed from Settings > Hosts, and a project may exist only
    *   to hold hosts and lend them.
-   * - `(projectId, slug)` is unique, and the slug is never rewritten: a
-   *   machine's config may record it. A collision is refused.
+   * - `(projectId, slug)` is unique, and a move keeps the slug: renaming
+   *   is {@link rename}'s, asked for on its own. A collision is refused.
    * - Loans, the secret, the credential, the command queue, the inventory
    *   and the stats series stay on the row: the machine notices nothing.
    * - `projectId` and the `ownerUserId` anchor change in ONE statement whose
@@ -668,7 +741,7 @@ export class HostService {
     });
     if (clash) {
       throw new ConflictError(
-        `${target.title} already has a host named "${host.slug}", and a slug never changes`,
+        `${target.title} already has a host named "${host.slug}": rename the host first`,
       );
     }
     const anchor = await this.anchorOf(targetProjectId);

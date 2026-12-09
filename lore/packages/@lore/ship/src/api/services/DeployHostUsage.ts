@@ -4,6 +4,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { appInstances } from "../entities/appInstances.ts";
+import { monitors } from "../entities/monitors.ts";
 import { stackEnvironments } from "../entities/stackEnvironments.ts";
 import { stacks } from "../entities/stacks.ts";
 
@@ -11,7 +12,8 @@ import { stacks } from "../entities/stacks.ts";
  * What Ship deploys to a host, told to core's `HostUsageRegistry` (#E166,
  * #Q4098): the copies and stacks that name it, which refuse its delete or a
  * detach, and the copies its inventory reconciles against what the machine
- * reports. Nothing injects it: `LoreShipApi` lists it.
+ * reports, and the uptime monitors whose grace window names it by slug,
+ * which follow a rename (#Q4677). Nothing injects it: `LoreShipApi` lists it.
  */
 export class DeployHostUsage {
   protected readonly usage = $inject(HostUsageRegistry);
@@ -19,6 +21,7 @@ export class DeployHostUsage {
   protected readonly stacks = $repository(stacks);
   protected readonly stackEnvironments = $repository(stackEnvironments);
   protected readonly projects = $repository(projects);
+  protected readonly monitors = $repository(monitors);
 
   constructor() {
     this.usage.registerReferences((hostId, projectId) =>
@@ -30,6 +33,30 @@ export class DeployHostUsage {
         columns: ["id", "app", "env", "projectId"],
       }),
     );
+    this.usage.registerPinRenames((from, to, projectId) =>
+      this.renameGraceHosts(from, to, projectId),
+    );
+  }
+
+  /**
+   * Repoints the project's monitors whose grace window names the renamed
+   * host's old slug, and answers their names.
+   */
+  async renameGraceHosts(
+    from: string,
+    to: string,
+    projectId: number,
+  ): Promise<string[]> {
+    const held = await this.monitors.findMany({
+      where: { projectId: { eq: projectId }, graceHost: { eq: from } },
+      columns: ["id", "name"],
+    });
+    if (!held.length) return [];
+    await this.monitors.updateMany(
+      { projectId: { eq: projectId }, graceHost: { eq: from } },
+      { graceHost: to },
+    );
+    return held.map((row) => `monitor ${row.name}`);
   }
 
   /**

@@ -110,12 +110,13 @@ export const hosts = $entity({
     type: z.enum(HOST_TYPES).meta({ mode: "text" }),
     /**
      * The identifier a person types and `bay connector show` prints. Unique
-     * per home project and never writable after creation, because a config
-     * may record it. Two projects may both have `ovh-1`.
+     * per home project; two projects may both have `ovh-1`. Renamed through
+     * `HostService.rename` (#Q4677): the machine keys on its secret, not on
+     * this.
      */
     slug: z.string().min(1).max(64),
     /**
-     * Free text for renames. The slug does not move; this does.
+     * Free text shown beside the slug.
      */
     label: z.string().max(100).optional(),
     /**

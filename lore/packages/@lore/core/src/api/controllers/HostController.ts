@@ -26,6 +26,7 @@ import {
   type MintedHost,
   mintedHostSchema,
 } from "../schemas/hostResourceSchema.ts";
+import { hostSlugSchema } from "../schemas/hostSlugSchema.ts";
 import { hostStatsGrainSchema } from "../schemas/hostStatsGrainSchema.ts";
 import { hostStatsRangeSchema } from "../schemas/hostStatsRangeSchema.ts";
 import {
@@ -404,12 +405,14 @@ export class HostController {
   });
 
   /**
-   * Change the label or the switches. An omitted key means leave it alone.
+   * Change the slug, the label or the switches. An omitted key means leave
+   * it alone.
    *
-   * ⚠️ There is no `slug` here, and that is the rename rule: the slug is an
-   * identifier a config may record, so it is never writable after creation.
-   * A `slug` in the body is stripped by the schema rather than refused,
-   * because the label is what a rename is.
+   * A new `slug` (#Q4677) must be free in the host's home project. Nothing
+   * depends on the old one: the machine authenticates with its secret and
+   * is told the new name at once (`HostService.rename`), Lore's relations
+   * key on the host's id, and the prompts pinned to the old slug follow it.
+   * Deploy history keeps the slug each deploy ran under.
    */
   updateHost = $action({
     use: [this.ownsHost("host:update")],
@@ -418,6 +421,7 @@ export class HostController {
     schema: {
       params: z.object({ hostId: z.uuid() }),
       body: z.object({
+        slug: hostSlugSchema.optional(),
         label: z.string().max(100).optional(),
         collectSeries: z.boolean().optional(),
         deployAllowed: z.boolean().optional(),
@@ -466,6 +470,12 @@ export class HostController {
         }
       }
 
+      // First, so a slug already taken refuses the whole update.
+      const renamed =
+        body.slug === undefined
+          ? undefined
+          : await this.service.rename(host, body.slug);
+
       await this.hosts.updateById(host.id, {
         ...(body.label === undefined
           ? {}
@@ -506,15 +516,27 @@ export class HostController {
         ...this.audits.actor(user),
         resourceType: "host",
         resourceId: host.id,
-        description: host.slug,
-        metadata: { fields: Object.keys(body) },
+        description: renamed?.slug ?? host.slug,
+        metadata: {
+          fields: Object.keys(body),
+          ...(renamed && renamed.slug !== host.slug
+            ? {
+                from: { slug: host.slug },
+                to: { slug: renamed.slug },
+                ...(renamed.repointed.size
+                  ? { repointed: Object.fromEntries(renamed.repointed) }
+                  : {}),
+              }
+            : {}),
+        },
       });
 
       const switched = await this.reread(host.id);
       // The machine caches what `welcome` told it, so a switch it acts on
-      // (deploys, jobs, the gauge interval) is pushed as `config` the moment
-      // it changes. Best effort: an offline machine learns it from its next
-      // `welcome`, and the label is nothing the machine reads.
+      // (deploys, jobs, the gauge interval) or the slug it prints (#Q4677)
+      // is pushed as `config` the moment it changes. Best effort: an
+      // offline machine learns it from its next `welcome`, and the label is
+      // nothing the machine reads.
       // A cloudflare host has no machine and no socket, so there is
       // nothing to tell: offering the transport a row it can never reach
       // would queue a push against a host that has no connector.
@@ -523,7 +545,8 @@ export class HostController {
       // arrives on the same socket, or it refuses it (#Q3986's e2e found it).
       if (
         switched.type === "bay" &&
-        (body.deployAllowed !== undefined ||
+        (switched.slug !== host.slug ||
+          body.deployAllowed !== undefined ||
           body.jobsAllowed !== undefined ||
           body.statsIntervalSeconds !== undefined ||
           body.watchUnits !== undefined)

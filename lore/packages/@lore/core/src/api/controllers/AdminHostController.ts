@@ -2,7 +2,7 @@ import { $inject, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $repository, db, pageQuerySchema } from "alepha/orm";
 import { $secure } from "alepha/security";
-import { $action, ConflictError, NotFoundError, okSchema } from "alepha/server";
+import { $action, NotFoundError, okSchema } from "alepha/server";
 
 import { displayName } from "../../web/app/services/displayName.ts";
 import { hostProjects } from "../entities/hostProjects.ts";
@@ -10,6 +10,7 @@ import { HOST_TYPES, hosts } from "../entities/hosts.ts";
 import { projects } from "../entities/projects.ts";
 import { adminHostResourceSchema } from "../schemas/adminHostResourceSchema.ts";
 import { hostSlugSchema } from "../schemas/hostSlugSchema.ts";
+import { HostCommandTransport } from "../services/HostCommandTransport.ts";
 import { HostService } from "../services/HostService.ts";
 import { HostTypeRegistry } from "../services/HostTypeRegistry.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
@@ -37,6 +38,7 @@ export class AdminHostController {
   protected readonly users = $repository(users);
   protected readonly projects = $repository(projects);
   protected readonly service = $inject(HostService);
+  protected readonly transport = $inject(HostCommandTransport);
   protected readonly types = $inject(HostTypeRegistry);
   protected readonly audits = $inject(LoreAudits);
 
@@ -260,12 +262,12 @@ export class AdminHostController {
    * instance admin can fix an offensive or misleading name without deleting
    * the host.
    *
-   * ⚠️ The owner's `updateHost` never writes the slug, because a config may
-   * record it; this is the deliberate exception, for the admin only, and its
-   * audit row records both names so a broken reference can be traced. The
+   * The owner's `updateHost` renames too (#Q4677); this one reaches any
+   * host, homeless ones included. Both go through `HostService.rename`: the
    * slug is normalised and must be free in the host's home project, as at
-   * creation; a host with no home is checked against its owner's other
-   * homeless hosts. The secret, the loans and the machine are untouched.
+   * creation, and the prompts pinned to the old slug follow it. The audit
+   * row records both names. The secret, the loans and the machine are
+   * untouched; the machine is told the new slug at once.
    */
   public readonly adminRenameHost = $action({
     path: `${this.url}/:id/rename`,
@@ -293,29 +295,19 @@ export class AdminHostController {
         throw new NotFoundError("Host not found");
       }
 
-      let slug = this.service.normalizeSlug(body.slug);
-      if (slug !== host.slug) {
-        if (host.projectId !== undefined) {
-          slug = await this.service.claimSlug(host.projectId, slug);
-        } else {
-          const clash = await this.hosts.findOne({
-            where: {
-              projectId: { isNull: true },
-              ownerUserId: { eq: host.ownerUserId },
-              slug: { eq: slug },
-            },
-          });
-          if (clash) {
-            throw new ConflictError(
-              `This host's owner already has a host named "${slug}"`,
-            );
-          }
-        }
-      }
       const label =
         body.label === undefined ? host.label : body.label.trim() || undefined;
-
-      await this.hosts.updateById(host.id, { slug, label: label ?? null });
+      const { slug, repointed } = await this.service.rename(host, body.slug);
+      await this.hosts.updateById(host.id, { label: label ?? null });
+      if (slug !== host.slug && host.type === "bay") {
+        // Bay prints the slug of the last frame it got: told now, not at its
+        // next connection.
+        const renamed = await this.hosts.getById(host.id);
+        await this.transport.push(
+          renamed,
+          this.service.welcomeFrame(renamed, "config"),
+        );
+      }
 
       await this.audits.host.logSuccess("rename", {
         ...this.audits.actor(user),
@@ -330,6 +322,9 @@ export class AdminHostController {
           admin: true,
           from: { slug: host.slug, label: host.label ?? null },
           to: { slug, label: label ?? null },
+          ...(repointed.size
+            ? { repointed: Object.fromEntries(repointed) }
+            : {}),
         },
       });
 

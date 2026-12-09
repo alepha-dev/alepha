@@ -3437,12 +3437,20 @@ export default {
     "You can look at this host: what runs on it, the commands sent to it, its CPU and memory.",
   "bay.settings.readOnly.how":
     "Changing it needs host:update in $1, moving or deleting it host:delete. The project's owner grants them with a rank.",
+  "bay.rename.action": "Rename",
+  "bay.rename.title": "Rename $1",
+  "bay.rename.slug": "Slug",
+  "bay.rename.label": "Display name",
+  "bay.rename.keeps":
+    "The machine, its secret, its loans and its deploys stay as they are, and the machine learns its new slug on its own. Prompts pinned to the old slug follow it; a link or a script naming the old one stops finding the host.",
+  "bay.rename.submit": "Rename",
+  "bay.rename.toast": "$1 is now $2",
   "bay.move.action": "Move to another project",
   "bay.move.title": "Move $1 to another project",
   "bay.move.project": "Project",
   "bay.move.none": "There is no other project you can create a host in.",
   "bay.move.taken":
-    "That project already has a host named $1, and a slug never changes.",
+    "That project already has a host named $1: rename this host first, in its Settings.",
   "bay.move.keeps":
     "Its slug, its machine, its secret and its commands stay as they are.",
   "bay.move.loans": "Still lent to: $1",
