@@ -215,6 +215,25 @@ export const realmAuthSettingsAtom = $atom({
           "both factors at once.",
       ),
     }),
+    deviceTrust: z
+      .boolean()
+      .describe(
+        "Ask an email code when a right password comes from a device the " +
+          "account has not confirmed, before the session opens: against " +
+          "credential stuffing. The confirmed device is remembered for " +
+          "`deviceTrustDays`. Not asked of an account that clears a second " +
+          "factor, nor of a passkey, code or OAuth sign-in. Needs " +
+          "`features.notifications` and an email.",
+      )
+      .default(false),
+    deviceTrustDays: z
+      .integer()
+      .min(1)
+      .max(400)
+      .describe(
+        "How long a device confirmed by `deviceTrust` stays trusted, in days",
+      )
+      .default(90),
     signIn: z
       .array(signInMethodSchema)
       .min(1)
@@ -326,6 +345,9 @@ export const realmAuthSettingsAtom = $atom({
     // A password only, so an upgrade changes nothing: the saas preset
     // scaffolds `["password", "passkey"]`.
     signIn: ["password"] as SignInMethod[],
+    // Off: a realm without mail must keep booting.
+    deviceTrust: false,
+    deviceTrustDays: 90,
     refreshToken: {
       // expirationIdle: undefined, opt-in
     },

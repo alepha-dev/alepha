@@ -439,6 +439,22 @@ export class ServerAuthProvider {
         });
       }
 
+      // No second factor owed: a realm with device trust still asks an
+      // email code of a device this account has not confirmed.
+      const trustDays = await (
+        issuer as IssuerPrimitive & WithSecondFactorFn
+      ).deviceTrust?.(user);
+      if (trustDays && !this.isTrustedDevice(cookies, user.id, query.realm)) {
+        throw await this.challengeSecondFactor({
+          issuer,
+          user,
+          methods: ["emailCode"],
+          provider: query.provider,
+          realm: query.realm,
+          deviceTrust: trustDays,
+        });
+      }
+
       const tokens = {
         provider: query.provider,
         realm: query.realm,
@@ -510,6 +526,15 @@ export class ServerAuthProvider {
 
       if (!passed) {
         throw new InvalidCredentialsError();
+      }
+
+      if (challenge.deviceTrust) {
+        this.trustDevice(
+          cookies,
+          challenge.user.id,
+          challenge.realm,
+          challenge.deviceTrust,
+        );
       }
 
       const tokens = {
@@ -1258,6 +1283,11 @@ export class ServerAuthProvider {
     provider: string;
     realm?: string;
     url?: URL;
+    /**
+     * Set when the step confirms a new device rather than a second factor:
+     * how long, in days, the device is trusted once the code passes.
+     */
+    deviceTrust?: number;
   }): Promise<MfaRequiredError> {
     const withSecondFactor = options.issuer as IssuerPrimitive &
       WithSecondFactorFn &
@@ -1283,14 +1313,87 @@ export class ServerAuthProvider {
         provider: options.provider,
         realm: options.realm,
         methods: options.methods,
+        ...(options.deviceTrust ? { deviceTrust: options.deviceTrust } : {}),
         exp:
           this.dateTimeProvider.now().unix() +
           ServerAuthProvider.MFA_CHALLENGE_TTL_SECONDS,
       }),
       methods: options.methods,
       passkey,
+      ...(options.deviceTrust ? { deviceTrust: true } : {}),
       sentTo: started?.sentTo,
     });
+  }
+
+  /**
+   * The devices that confirmed an account by email code (`deviceTrust`):
+   * signed, `httpOnly`, one entry per account and realm, each with its own
+   * expiry. The cookie lives as long as a browser keeps one; an entry only
+   * as long as the realm's `deviceTrustDays` said when it was written.
+   */
+  protected readonly trustedDevices = $cookie({
+    name: "deviceTrust",
+    ttl: [400, "days"],
+    httpOnly: true,
+    sign: true,
+    browserPrefix: "__Host-Http-",
+    schema: z.object({
+      devices: z.array(
+        z.object({
+          sub: z.text(),
+          realm: z.text().optional(),
+          /**
+           * Expiry, in unix seconds.
+           */
+          exp: z.number(),
+        }),
+      ),
+    }),
+  });
+
+  /**
+   * At most this many accounts are remembered on one device: the oldest
+   * entry goes first.
+   */
+  protected static readonly TRUSTED_DEVICES_MAX = 10;
+
+  /**
+   * Whether this device confirmed this account, in this realm, and the
+   * confirmation still holds.
+   */
+  protected isTrustedDevice(
+    cookies: Cookies | undefined,
+    sub: string,
+    realm?: string,
+  ): boolean {
+    const now = this.dateTimeProvider.now().unix();
+    return (
+      this.trustedDevices
+        .get({ cookies })
+        ?.devices.some(
+          (it) => it.sub === sub && it.realm === realm && it.exp > now,
+        ) ?? false
+    );
+  }
+
+  /**
+   * Remember that this device confirmed this account, for `days`.
+   */
+  protected trustDevice(
+    cookies: Cookies | undefined,
+    sub: string,
+    realm: string | undefined,
+    days: number,
+  ): void {
+    const now = this.dateTimeProvider.now().unix();
+    const kept = (this.trustedDevices.get({ cookies })?.devices ?? []).filter(
+      (it) => it.exp > now && !(it.sub === sub && it.realm === realm),
+    );
+    const devices = [
+      ...kept,
+      { sub, realm, exp: now + days * 24 * 60 * 60 },
+    ].slice(-ServerAuthProvider.TRUSTED_DEVICES_MAX);
+    this.trustedDevices.set({ devices }, { cookies });
   }
 
   /**
@@ -2310,6 +2413,11 @@ export interface MfaChallengePayload {
   provider: string;
   realm?: string;
   methods: SecondFactorMethod[];
+  /**
+   * Set on a device-trust step: how long, in days, the device is trusted
+   * once the code passes.
+   */
+  deviceTrust?: number;
   /**
    * Expiry, in seconds since the epoch.
    */

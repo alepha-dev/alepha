@@ -290,6 +290,11 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "auth.login.username": "Identifiant",
   "auth.login.usernameRequired": "Saisissez votre identifiant",
   "auth.mfa.back": "Retour à la connexion",
+  "auth.mfa.confirmHint":
+    "Vous vous connectez depuis un nouvel appareil. Saisissez le code que nous avons envoyé à $1.",
+  "auth.mfa.confirmHintGeneric":
+    "Vous vous connectez depuis un nouvel appareil. Saisissez le code que nous avons envoyé à votre adresse e-mail.",
+  "auth.mfa.confirmTitle": "Confirmez votre identité",
   "auth.mfa.emailHint": "Saisissez le code que nous avons envoyé à $1.",
   "auth.mfa.emailHintGeneric":
     "Saisissez le code que nous avons envoyé à votre adresse e-mail.",

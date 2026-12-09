@@ -131,8 +131,12 @@ export class VerificationService {
       );
     }
 
+    // A code already used holds no cooldown: the cooldown stops a resend
+    // while a code is on its way, and a spent one leaves nothing to wait
+    // for. A sign-in confirmed on one device and then on another within a
+    // minute would otherwise be told to use a code that no longer works.
     const existingVerification = recents[0];
-    if (existingVerification) {
+    if (existingVerification && !existingVerification.verifiedAt) {
       const nowSec = this.dateTimeProvider.now().unix();
       const createdAtSec = this.dateTimeProvider
         .of(existingVerification.createdAt)

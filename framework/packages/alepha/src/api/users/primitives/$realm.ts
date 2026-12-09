@@ -380,6 +380,8 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
   realm.verifySecondFactor = (user, method, code) =>
     mfaService.verify(user.id, method, code, realm.name);
 
+  realm.deviceTrust = (user) => mfaService.deviceTrustDays(user, realm.name);
+
   // Compose display name from first+last for OIDC `name` claim. Without
   // this, credentials-registered users appear as "Anonymous User". Shared by
   // the password and the passkey sign-in, so both name the user alike.

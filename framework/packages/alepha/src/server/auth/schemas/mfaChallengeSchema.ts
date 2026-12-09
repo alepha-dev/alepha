@@ -25,6 +25,14 @@ export const mfaChallengeSchema = z.object({
         "ever clears a step TOTP or an email code raised: `methods` is never " +
         "empty.",
     ),
+  deviceTrust: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set when no second factor is owed and the step confirms a new " +
+        "device instead (the realm's `deviceTrust`): the client words it " +
+        "as a confirmation, and a passed code trusts the device.",
+    ),
   sentTo: z
     .text({
       description:
