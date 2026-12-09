@@ -157,6 +157,11 @@ func (s *server) handleStackRouteAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("%q is not a domain (a wildcard is refused: Bay cannot prove one over ACME)", body.Domain))
 		return
 	}
+	// Strict here, unlike Lore's routes (applyStackSettings): the route is
+	// recorded before the reapply, so one another service of the
+	// environment still holds through its `x-lore` routes would break every
+	// later deploy. `bay stack route remove` reapplies at once, which frees
+	// a domain before it is added again.
 	if owner, claimed := s.store.ClaimedBy(domain); claimed && owner != memberKey(name, env, body.Service) {
 		writeError(w, http.StatusConflict, "domain "+domain+" is already served by "+owner)
 		return
@@ -606,7 +611,7 @@ func (s *server) applyStackSettings(name, env, baseDomain string, routes *[]conn
 				return fmt.Errorf("route %q to %q is not a route this bay can serve", r.Domain, r.Service)
 			}
 			seen[domain] = true
-			if owner, claimed := s.store.ClaimedBy(domain); claimed && owner != memberKey(name, env, r.Service) {
+			if owner, claimed := s.store.ClaimedOutside(domain, name, env); claimed {
 				return fmt.Errorf("domain %s is already served by %s", domain, owner)
 			}
 			for _, st := range s.store.Stacks() {
