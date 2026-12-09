@@ -776,8 +776,24 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	if spec.Kind == jobKindAgent && adapter.ACP {
 		merger = &lineMerger{w: stripper}
 		acp = newACPClient(merger, dir, run.Prompt, run.MCPURL, spec.Key)
+		keep := ""
 		if run.SessionID != "" {
-			acp.session = &acpSession{file: acpSessions(r.root, spec.Project, run.SessionID), resume: run.Resume}
+			keep = acpSessions(r.root, spec.Project, run.SessionID)
+			if run.Resume {
+				// Used again, before any prune reads its age: another
+				// job's prune keeps it another retention too.
+				(&acpSession{file: keep}).touch(time.Now())
+			}
+		}
+		if adapter.Name == "copilot" {
+			// Sessions unused for a month go, with their conversation
+			// (#Q4818); this job's own is kept whatever its age.
+			if n := pruneACPSessions(r.root, r.copilotHome(u.HomeDir), acpSessionRetention, time.Now(), keep); n > 0 {
+				log.Note(fmt.Sprintf("pruned %d Copilot session(s) unused for %d days", n, int(acpSessionRetention.Hours()/24)))
+			}
+		}
+		if run.SessionID != "" {
+			acp.session = &acpSession{file: keep, resume: run.Resume}
 			if run.Resume && acp.session.agentID() == "" {
 				// Never recorded: started on another bay, or its
 				// `session/new` never answered. A new conversation, recorded
