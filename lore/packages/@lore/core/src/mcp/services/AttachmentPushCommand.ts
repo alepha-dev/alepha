@@ -100,8 +100,8 @@ export class AttachmentPushCommand {
    * as a broken CLI. Both fixes are named, echoing what
    * `LoreClientService.authorization()` already says at the moment of failure.
    *
-   * It names this instance (#Q4784): the CLI has no default one, and the
-   * `--project` id in the line only means something here.
+   * It names this instance (#Q4784): the CLI's default is another one, and
+   * the `--project` id in the line only means something here.
    */
   public get authentication(): string {
     return this.hint.authentication();

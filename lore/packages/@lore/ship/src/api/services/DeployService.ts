@@ -743,9 +743,8 @@ export class DeployService {
 
   /**
    * `SIGIL_SINK` for a copy that reports and names no sink (#Q4778): this
-   * Lore's `PUBLIC_URL`. The reporting package has no default sink any more,
-   * so a copy enrolled before that would send nothing from its next build
-   * on. Written once, like {@link APP_NAME}; a sink an operator set is kept.
+   * Lore's `PUBLIC_URL`, so a copy reports to the Lore that deploys it rather
+   * than to the reporting package's default sink. Written once, like {@link APP_NAME}; a sink an operator set is kept.
    */
   protected async ensureSigilSink(instance: AppInstance): Promise<void> {
     const sink = this.apps.sinkUrl();

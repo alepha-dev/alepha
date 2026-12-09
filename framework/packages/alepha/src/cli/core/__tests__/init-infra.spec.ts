@@ -204,21 +204,15 @@ describe("init --infra", () => {
       );
     });
 
-    /**
-     * No default instance (#Q4779): with no flag, no `LORE_URL` and no
-     * terminal to ask in, the run is refused before anything is written.
-     */
-    it("refuses with no instance, naming the flag, before writing anything", async ({
+    it("deploys through Lore's public instance when nothing names one", async ({
       expect,
     }) => {
-      const { cli, command, fs, shell } = await setup();
-      const writes = fs.writeFileCalls.length;
+      const { cli, command, fs } = await setup();
+      await cli.run(command.init, { root: "/project", argv: "--infra lore" });
 
-      await expect(
-        cli.run(command.init, { root: "/project", argv: "--infra lore" }),
-      ).rejects.toThrow(/--lore-url/);
-      expect(fs.writeFileCalls).toHaveLength(writes);
-      expect(shell.calls).toHaveLength(0);
+      expect(fs.getFileContent("/project/alepha.config.ts")).toContain(
+        'url: "https://lore.alepha.app" }',
+      );
     });
 
     it("keeps Cloudflare's config, dependencies and entry free of Lore", async ({

@@ -214,8 +214,8 @@ describe("lore login", () => {
   });
 
   /**
-   * `lore login <url>` (#Q4777): there is no default instance, so the login
-   * names one and makes it the one a bare command talks to.
+   * `lore login <url>` (#Q4777): the login names an instance and makes it
+   * the one a bare command talks to.
    */
   describe("with a url", () => {
     it("signs in there and makes it current", async () => {
@@ -227,15 +227,6 @@ describe("lore login", () => {
       expect(await ctx.tokens.read(ctx.hostname)).toBe("granted");
       expect(await ctx.tokens.current()).toBe(ctx.hostname);
       expect(ctx.client.hostname()).toBe(ctx.hostname);
-    });
-
-    it("refuses with no url when nothing names an instance", async () => {
-      const ctx = await setup({ LORE_URL: "" });
-
-      await expect(ctx.runner.run(ctx.command.login, {})).rejects.toMatchObject(
-        { data: { exitCode: 3 } },
-      );
-      expect(ctx.auth.requested).toBeUndefined();
     });
   });
 

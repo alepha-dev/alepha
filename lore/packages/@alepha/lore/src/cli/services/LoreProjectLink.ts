@@ -6,9 +6,8 @@ import { FileSystemProvider } from "alepha/system";
  * `{ "project": "<slug>" }`.
  *
  * And to its instance, `"url": "https://lore.example.com"` (#Q4777): below
- * `LORE_URL`, above the last `lore login`. There is no default instance, so
- * a repository that names one here works for anyone who clones it, signed in
- * to whatever else.
+ * `LORE_URL`, above the last `lore login`, so a repository that names one
+ * here works for anyone who clones it, signed in to whatever else.
  *
  * One more key is read, by the artifact push only: `"bareQuestRefs": true`
  * makes a bare `#123` in a commit message count as `#Q123` when the push

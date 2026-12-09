@@ -43,7 +43,7 @@ export class LoreApiClient {
           default: "",
           secret: false,
           description:
-            "Origin of the Lore instance. Required: there is no default instance.",
+            "Origin of the Lore instance. Defaults to https://lore.alepha.app.",
         })
         .optional(),
       LORE_API_KEY: z
@@ -65,8 +65,8 @@ export class LoreApiClient {
   );
 
   /**
-   * The origin, without a trailing slash. Throws `LoreNoInstanceError` when
-   * `LORE_URL` is unset: there is no default instance (#Q4777).
+   * The origin, without a trailing slash: `LORE_URL`, else Lore's public
+   * instance.
    */
   public origin(): string {
     return resolveLoreUrl(this.env.LORE_URL);

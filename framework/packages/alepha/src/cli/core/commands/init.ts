@@ -41,7 +41,7 @@ export class InitCommand {
       "lore-url": z
         .text({
           description:
-            "With --infra lore: the Lore instance, e.g. https://lore.example.com. Else LORE_URL, else asked for in a terminal.",
+            "With --infra lore: the Lore instance, e.g. https://lore.example.com. Else LORE_URL, else https://lore.alepha.app.",
         })
         .optional(),
       preset: presetSchema
@@ -59,10 +59,9 @@ export class InitCommand {
         .describe("Override existing files")
         .optional(),
     }),
-    handler: async ({ run, flags, root, args, ask }) => {
+    handler: async ({ run, flags, root, args }) => {
       await this.scaffolder.init({
         run,
-        ask,
         flags: {
           ...flags,
           loreProject: flags["lore-project"],

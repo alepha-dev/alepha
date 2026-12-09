@@ -3,7 +3,7 @@ import { CommandError } from "alepha/command";
 import { HttpClient, isHttpError } from "alepha/server";
 import type { ClientScope } from "alepha/server/links";
 
-import { LoreNoInstanceError, normalizeLoreUrl } from "../../client/loreUrl.ts";
+import { DEFAULT_LORE_URL, normalizeLoreUrl } from "../../client/loreUrl.ts";
 import { LoreProjectLink } from "./LoreProjectLink.ts";
 import { LoreTokenStore } from "./LoreTokenStore.ts";
 
@@ -77,7 +77,7 @@ export class LoreClientService {
         default: "",
         secret: false,
         description:
-          "Origin of the Lore instance. Wins over .alepha/lore.json and the last `lore login <url>`; there is no default instance.",
+          "Origin of the Lore instance. Wins over .alepha/lore.json and the last `lore login <url>`; else https://lore.alepha.app.",
       }),
       LORE_PROJECT: z.text({
         default: "",
@@ -154,8 +154,7 @@ export class LoreClientService {
   }
 
   /**
-   * Where this invocation is talking to, and what named it, or undefined
-   * when nothing does. Resolved once the CLI has started, since the link and
+   * Where this invocation is talking to, and what named it. Resolved once the CLI has started, since the link and
    * the last login are read then; synchronous, since the scope reads it per
    * request.
    *
@@ -164,9 +163,9 @@ export class LoreClientService {
    * 3. `url` in the nearest `.alepha/lore.json`
    * 4. the last `lore login <url>`, for the `lore` binary only
    *
-   * There is no default instance (#Q4777).
+   * 5. Lore's public instance, {@link DEFAULT_LORE_URL} (#E197)
    */
-  public instance(): LoreInstanceSource | undefined {
+  public instance(): LoreInstanceSource {
     const fromEnv = this.hostnameFromEnv();
     if (fromEnv) {
       return { url: fromEnv, from: "LORE_URL" };
@@ -184,7 +183,7 @@ export class LoreClientService {
     if (last) {
       return { url: last, from: "the last lore login" };
     }
-    return undefined;
+    return { url: DEFAULT_LORE_URL, from: "the default" };
   }
 
   /**
@@ -194,19 +193,9 @@ export class LoreClientService {
    * composes its own request, since the typed client would materialise the
    * whole tarball to send it. Both still come through here, which is what
    * keeps "where is Lore" one answer rather than two.
-   *
-   * ⚠️ Throws when nothing names an instance: a `CommandError` with exit code
-   * 3, like a missing credential, naming every way to name one.
    */
   public hostname(): string {
-    const found = this.instance();
-    if (!found) {
-      throw new CommandError(
-        { exitCode: 3 },
-        { message: LoreNoInstanceError.MESSAGE },
-      );
-    }
-    return found.url;
+    return this.instance().url;
   }
 
   /**
@@ -285,7 +274,8 @@ export class LoreClientService {
    * instance the caller named in their own environment (`LORE_URL`), never
    * to one a cloned repository's `.alepha/lore.json` or the last
    * `lore login` chose: a committed `"url"` would otherwise collect the key
-   * of whoever runs `lore` in that checkout.
+   * of whoever runs `lore` in that checkout. The default instance is no
+   * repository's choice, so it may receive the key.
    *
    * A deploy is exempt: `alepha deploy` already runs the repository's own
    * code, so its `lore.json` is no less trusted than its config.
@@ -295,7 +285,7 @@ export class LoreClientService {
       return;
     }
     const found = this.instance();
-    if (!found || found.from === "LORE_URL") {
+    if (found.from === "LORE_URL" || found.from === "the default") {
       return;
     }
     throw new CommandError(
@@ -459,7 +449,7 @@ export interface LoreInstanceSource {
   url: string;
   /**
    * `LORE_URL`, `alepha.config.ts`, the path of the `.alepha/lore.json` that
-   * names it, or `the last lore login`.
+   * names it, `the last lore login`, or `the default`.
    */
   from: string;
 }

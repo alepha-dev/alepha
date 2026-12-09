@@ -3,19 +3,19 @@ import { AlephaDateTime } from "alepha/datetime";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, expect, it } from "vitest";
 
-import { LoreNoInstanceError, resolveLoreUrl } from "../../client/loreUrl.ts";
+import { DEFAULT_LORE_URL, resolveLoreUrl } from "../../client/loreUrl.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreProjectLink } from "../services/LoreProjectLink.ts";
 import { LoreTokenStore } from "../services/LoreTokenStore.ts";
 
 /**
- * Which Lore instance a command talks to (#Q4777). There is no default one:
+ * Which Lore instance a command talks to (#Q4777):
  *
  * 1. `LORE_URL`
  * 2. `lore({ url })`, for a deploy
  * 3. `url` in the nearest `.alepha/lore.json`
  * 4. the last `lore login <url>`, for the `lore` binary only
- * 5. otherwise exit code 3, naming every way to name one
+ * 5. otherwise Lore's public instance (#E197)
  */
 describe("the Lore instance", () => {
   const setup = async (
@@ -65,22 +65,20 @@ describe("the Lore instance", () => {
   };
 
   describe("the lore binary", () => {
-    it("refuses with exit code 3 when nothing names one", async () => {
+    it("talks to Lore's public instance when nothing names one", async () => {
       const { client } = await setup();
 
-      expect(client.instance()).toBeUndefined();
-      expect(() => client.hostname()).toThrow(LoreNoInstanceError.MESSAGE);
-      try {
-        client.hostname();
-      } catch (error) {
-        expect(error).toMatchObject({ name: "COMMAND", data: { exitCode: 3 } });
-      }
+      expect(client.instance()).toEqual({
+        url: DEFAULT_LORE_URL,
+        from: "the default",
+      });
+      expect(client.hostname()).toBe("https://lore.alepha.app");
     });
 
-    it("refuses a request too, rather than sending it anywhere", async () => {
+    it("sends LORE_API_KEY to the default instance", async () => {
       const { client } = await setup({ env: { LORE_API_KEY: "k" } });
 
-      expect(() => client.scope().hostname).toThrow(/lore login <url>/);
+      await expect(client.authorization()).resolves.toBe("Bearer k");
     });
 
     it("takes the last lore login", async () => {
@@ -134,8 +132,10 @@ describe("the Lore instance", () => {
 
       client.forDeploy(undefined);
 
-      expect(client.instance()).toBeUndefined();
-      expect(() => client.hostname()).toThrow(LoreNoInstanceError.MESSAGE);
+      expect(client.instance()).toEqual({
+        url: DEFAULT_LORE_URL,
+        from: "the default",
+      });
     });
 
     it("takes lore({ url }) above the link, and LORE_URL above both", async () => {
@@ -233,7 +233,7 @@ describe("the Lore instance", () => {
 
       expect(await client.forgetLogin("https://lore.example.com")).toBe(true);
       expect(await tokens.current()).toBeUndefined();
-      expect(client.instance()).toBeUndefined();
+      expect(client.instance().from).toBe("the default");
     });
   });
 });
@@ -253,7 +253,7 @@ describe("resolveLoreUrl", () => {
     expect(resolveLoreUrl("lore.example.com")).toBe("https://lore.example.com");
   });
 
-  it("throws the no-instance error when nothing names one", () => {
-    expect(() => resolveLoreUrl(undefined, "")).toThrow(LoreNoInstanceError);
+  it("answers Lore's public instance when nothing names one", () => {
+    expect(resolveLoreUrl(undefined, "")).toBe("https://lore.alepha.app");
   });
 });

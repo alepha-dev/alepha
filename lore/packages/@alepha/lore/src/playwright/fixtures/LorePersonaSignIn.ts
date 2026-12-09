@@ -46,7 +46,7 @@ export class LorePersonaSignIn {
   /**
    * The instance, resolved when first asked for rather than in the
    * constructor: a suite that never signs a persona in needs no `LORE_URL`.
-   * Throws `LoreNoInstanceError` when nothing names one (#Q4777).
+   * Lore's public instance when nothing names one.
    */
   protected get url(): string {
     return resolveLoreUrl(this.urlOption);

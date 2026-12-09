@@ -1,12 +1,7 @@
 import { basename, dirname } from "node:path";
 
 import { $env, $inject, AlephaError, z } from "alepha";
-import {
-  type AskMethods,
-  CommandError,
-  NoInputError,
-  type RunnerMethod,
-} from "alepha/command";
+import { CommandError, type RunnerMethod } from "alepha/command";
 import { $logger, ConsoleColorProvider } from "alepha/logger";
 import { FileSystemProvider, ShellProvider } from "alepha/system";
 
@@ -511,10 +506,9 @@ export class ProjectScaffolder {
 
   /**
    * The Lore instance a `--infra lore` project deploys through: `--lore-url`,
-   * else `LORE_URL`, else asked for in a terminal. There is no default
-   * instance: with none of the three, the run is refused, naming the flag.
+   * else `LORE_URL`, else Lore's public instance, `https://lore.alepha.app`.
    */
-  public async loreUrl(named?: string, ask?: AskMethods): Promise<string> {
+  public loreUrl(named?: string): string {
     const clean = (value?: string) => {
       const trimmed = String(value ?? "").trim();
       if (!trimmed) {
@@ -529,25 +523,7 @@ export class ProjectScaffolder {
     if (given) {
       return given;
     }
-    if (ask && process.stdin?.isTTY) {
-      const answer = await ask
-        .prompt("Lore instance URL (e.g. https://lore.example.com):", {
-          schema: z.text({ trim: true }),
-        })
-        .catch((error: unknown) => {
-          if (error instanceof NoInputError) {
-            return undefined;
-          }
-          throw error;
-        });
-      const asked = clean(answer);
-      if (asked) {
-        return asked;
-      }
-    }
-    throw new CommandError(
-      "--infra lore needs the Lore instance it deploys through: pass --lore-url https://lore.example.com, or set LORE_URL.",
-    );
+    return "https://lore.alepha.app";
   }
 
   /**
@@ -894,14 +870,9 @@ export class ProjectScaffolder {
     root,
     flags,
     args,
-    ask,
   }: {
     run: RunnerMethod;
     root: string;
-    /**
-     * Asks for what no flag gave, in a terminal: the Lore instance, today.
-     */
-    ask?: AskMethods;
     flags: {
       preset?: Preset;
       infra?: InfraProvider;
@@ -993,13 +964,13 @@ export class ProjectScaffolder {
     }
 
     // Refused before any scaffold file or install, so a refusal changes nothing.
-    // `--infra lore` names a project and an instance, which has no default;
-    // never a host, which is chosen in Lore.
+    // `--infra lore` names a project and an instance; never a host, which is
+    // chosen in Lore.
     const lore =
       flags.infra === "lore"
         ? {
             project: this.loreProjectSlug(root, flags.loreProject),
-            url: await this.loreUrl(flags.loreUrl, ask),
+            url: this.loreUrl(flags.loreUrl),
           }
         : undefined;
     await this.refuseInfraOverExistingConfig(root, { ...flags, lore });
