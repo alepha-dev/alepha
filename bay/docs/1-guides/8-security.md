@@ -31,6 +31,14 @@ default, and its iptables rules run before the host firewall's, so a default
 binding would put each app on the internet past UFW, beside the proxy rather
 than behind it.
 
+The proxy decides what an app learns about a request. It overwrites
+`X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Request-Id`, and it removes
+the headers an edge network sets about the client (`cf-connecting-ip`,
+`true-client-ip`, every `cf-ip*` and `cf-region*` header, `x-vercel-ip-*`,
+`cloudfront-viewer-*`), whoever sent them. Alepha reads the client IP and
+location from those headers, so on a port the internet reaches they would be
+whatever the visitor chose.
+
 ## The control socket is root
 
 The control API deploys code, and a stack it deploys runs containers with the

@@ -331,6 +331,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, app state.App) {
 			operator greps by would be chosen by the person being investigated.
 		*/
 		req.Header.Set("X-Request-Id", newRequestID())
+		stripEdgeHeaders(req.Header)
 		inner(req)
 	}
 
