@@ -147,6 +147,14 @@ export const parseField = (
   // sends it to the tag-list control, which stringifies each item to
   // "[object Object]". ControlArray resolves the variant per item.
   const isArrayOfObjects = isArray && isObjectOrUnionOfObjects(element);
+  // An array of a closed set (`z.array(z.enum([...]))`, or of a union of
+  // string literals) offers the element's values (#Q4826). Without them the
+  // multi-select had nothing to list but the values already picked, so a
+  // realm's `signIn` could never gain "code" or "passkey" from the admin.
+  const elementOptions =
+    isArray && !isArrayOfObjects && element !== undefined
+      ? closedSetOptions(element)
+      : undefined;
 
   const name = input.props.name;
   const iconHint = inferIconHint({ type, format, name, isEnum, isArray });
@@ -175,7 +183,9 @@ export const parseField = (
     isArray,
     isObject,
     isArrayOfObjects,
-    enum: isEnum ? (literalOptions ?? z.schema.enumOptions(schema)) : undefined,
+    enum: isEnum
+      ? (literalOptions ?? z.schema.enumOptions(schema))
+      : elementOptions,
     iconHint,
     constraints,
     testId: (input.props as Record<string, unknown>)["data-testid"] as
@@ -263,6 +273,17 @@ const inferIconHint = (params: {
  * (`z.union([z.literal("a"), z.literal("b")])`), or `undefined` for any other
  * schema.
  */
+/**
+ * The values of a closed set of strings: an `z.enum`, or a union of string
+ * literals, read through any `.optional()` / `.default()` wrapper.
+ */
+const closedSetOptions = (schema: unknown): readonly unknown[] | undefined => {
+  const inner = z.schema.unwrap(schema as ZType);
+  const literals = stringLiteralOptions(inner);
+  if (literals) return literals;
+  return z.schema.isEnum(inner) ? z.schema.enumOptions(inner) : undefined;
+};
+
 const stringLiteralOptions = (schema: unknown): string[] | undefined => {
   if (!z.schema.isUnion(schema)) return undefined;
   const values: string[] = [];

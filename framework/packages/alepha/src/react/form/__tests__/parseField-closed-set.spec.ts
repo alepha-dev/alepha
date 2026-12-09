@@ -1,4 +1,4 @@
-import { Alepha, z } from "alepha";
+import { Alepha, jsonSchemaToZod, type ZObject, z } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { describe, it } from "vitest";
 
@@ -23,6 +23,12 @@ describe("parseField on a closed set of strings", () => {
     mixed: z.union([z.literal("a"), z.string()]),
     numbers: z.union([z.literal(1), z.literal(2)]),
     free: z.string(),
+    arrayOfEnum: z
+      .array(z.enum(["code", "password", "passkey"]))
+      .min(1)
+      .default(["password"]),
+    arrayOfLiterals: z.array(z.union([z.literal("x"), z.literal("y")])),
+    arrayOfStrings: z.array(z.string()),
   });
 
   const fields = async () => {
@@ -56,5 +62,44 @@ describe("parseField on a closed set of strings", () => {
     expect(field("mixed").isEnum).toBe(false);
     expect(field("numbers").isEnum).toBe(false);
     expect(field("free").isEnum).toBe(false);
+  });
+
+  it("offers every value of an array's closed set, not only the ones saved (#Q4826)", async ({
+    expect,
+  }) => {
+    const field = await fields();
+    expect(field("arrayOfEnum").isArray).toBe(true);
+    expect(field("arrayOfEnum").isEnum).toBe(false);
+    expect(field("arrayOfEnum").enum).toEqual(["code", "password", "passkey"]);
+    expect(field("arrayOfLiterals").enum).toEqual(["x", "y"]);
+    expect(field("arrayOfStrings").enum).toBeUndefined();
+  });
+
+  it("offers them through a schema rebuilt from JSON Schema, as Admin > Parameters does", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with(AlephaLogger);
+    await alepha.start();
+    const rebuilt = jsonSchemaToZod({
+      type: "object",
+      properties: {
+        signIn: {
+          type: "array",
+          minItems: 1,
+          default: ["password"],
+          items: { type: "string", enum: ["code", "password", "passkey"] },
+        },
+      },
+      required: ["signIn"],
+    }) as ZObject;
+    const form = alepha.inject(FormModel, {
+      lifetime: "transient",
+      args: ["f2", { id: "f2", schema: rebuilt, handler: () => {} }],
+    }) as FormModel<any>;
+    expect(parseField(form.input.signIn).enum).toEqual([
+      "code",
+      "password",
+      "passkey",
+    ]);
   });
 });
