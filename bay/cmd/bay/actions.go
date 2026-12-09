@@ -204,6 +204,8 @@ func (a *actions) Welcome(w connector.Welcome) {
 	a.welcomeMu.Lock()
 	a.welcome = w
 	a.welcomeMu.Unlock()
+	// A front door that changes the listener set reloads Bay (#E200).
+	a.s.frontDoorChanged(w.FrontDoor)
 }
 
 func (a *actions) latestWelcome() connector.Welcome {

@@ -34,6 +34,7 @@ import (
 	"github.com/alepha-dev/bay/internal/connector"
 	"github.com/alepha-dev/bay/internal/control"
 	"github.com/alepha-dev/bay/internal/deploy"
+	"github.com/alepha-dev/bay/internal/frontdoor"
 	"github.com/alepha-dev/bay/internal/health"
 	"github.com/alepha-dev/bay/internal/manifest"
 	"github.com/alepha-dev/bay/internal/naming"
@@ -513,6 +514,15 @@ type server struct {
 	// frontDoorProbe decides whether this Bay can run a front door; the zero
 	// value probes the machine.
 	frontDoorProbe frontDoorProbe
+	// watchFrontDoor is set by `serve`, the one process whose listener set a
+	// front door decides: a welcome that changes it reloads Bay
+	// (frontdoorlistener.go). frontDoorMu guards frontDoorReloading and
+	// frontDoorErr; frontDoorReload replaces handOver in tests.
+	watchFrontDoor     bool
+	frontDoorMu        sync.Mutex
+	frontDoorReloading bool
+	frontDoorErr       string
+	frontDoorReload    func() error
 	// controlSocket is where the control API listens, so a granted app can be
 	// given write access to exactly that directory and nothing more.
 	controlSocket string
@@ -750,13 +760,17 @@ func cmdServe(args []string) (err error) {
 	}
 	var sup runner.Runner = docker
 	isolated := true
+	// The front door decides the listener set, so it is read before anything
+	// listens, from what Lore last said (frontdoorlistener.go).
+	frontDoor := cachedFrontDoor(root)
 	srv := &server{root: root, store: store, runner: sup,
 		isolated: isolated, log: log, controlSocket: controlSocket,
 		keepReleases: keepReleases, backupInterval: backupInterval,
 		probe:           &health.Probe{},
 		connectorStatus: connector.NewStatus(), connectorReload: make(chan struct{}, 1),
 		events: connector.NewEventSpool(root, 0), targets: newTargetHealth(),
-		upgradeMode: detectUpgradeMode(pidFile, successor)}
+		upgradeMode: detectUpgradeMode(pidFile, successor),
+		frontDoor:   frontDoor, watchFrontDoor: true}
 	// Said at boot: it is what Lore is told, and what decides whether a reload
 	// is taken or refused.
 	log.Info("upgrade mode", "mode", srv.upgradeMode, "pidFile", pidFile)
@@ -856,6 +870,21 @@ func cmdServe(args []string) (err error) {
 	proxies := []*handedServer{newHandedServer(proxySrv, proxyLn, false, "proxy", log)}
 	if tlsSrv != nil {
 		proxies = append(proxies, newHandedServer(tlsSrv, tlsLn, true, "tls proxy", log))
+	}
+	// The front-door listener (#E200), on the gateway of the network only the
+	// cloudflared replicas sit on. Never fatal: Bay keeps serving what else it
+	// serves, and says why on its inventory.
+	var frontDoorSrv *http.Server
+	frontDoorLn, err := srv.openFrontDoor(upg.Listen, func() error {
+		return docker.EnsureBridgeNetwork(frontdoor.Network, frontdoor.Bridge, frontdoor.Subnet, frontdoor.Gateway)
+	})
+	if err != nil {
+		log.Error("front door", "err", err)
+		srv.setFrontDoorError(err.Error())
+	} else if frontDoorLn != nil {
+		frontDoorSrv = frontDoorServer(router.FrontDoor())
+		proxies = append(proxies, newHandedServer(frontDoorSrv, frontDoorLn, false, "front door", log))
+		log.Info("front door listening", "addr", frontdoor.ListenAddr(), "tunnel", frontDoor.TunnelID, "inherited", successor)
 	}
 	startProxies := func() {
 		for _, p := range proxies {
@@ -1043,6 +1072,9 @@ wait:
 	_ = proxySrv.Shutdown(ctx)
 	if tlsSrv != nil {
 		_ = tlsSrv.Shutdown(ctx)
+	}
+	if frontDoorSrv != nil {
+		_ = frontDoorSrv.Shutdown(ctx)
 	}
 	_ = socketSrv.Shutdown(ctx)
 

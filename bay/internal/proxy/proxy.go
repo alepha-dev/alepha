@@ -288,51 +288,11 @@ func (p *Proxy) serveStatic(w http.ResponseWriter, r *http.Request, app state.Ap
 
 func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, app state.App) {
 	target := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", itoa(app.UpstreamPort()))}
-	rp := httputil.NewSingleHostReverseProxy(target)
-
-	// Tell the app what the CLIENT asked for, not what we are dialling.
-	//
-	// Bay terminates TLS and forwards over plain loopback, so without these an
-	// app building an absolute URL emits `http://` and its own hostname is
-	// `127.0.0.1:<port>`. That is not cosmetic: an OAuth server advertises its
-	// endpoints by absolute URL, so discovery hands clients a cleartext address
-	// for the one exchange that must never be cleartext.
-	//
-	// `NewSingleHostReverseProxy` sets `X-Forwarded-For` and nothing else, and
-	// Alepha reads the rest when `TRUST_PROXY` is on — which is the default.
-	inner := rp.Director
-	rp.Director = func(req *http.Request) {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		// Overwritten, never appended: these come from the outside world and a
-		// client that sends its own must not be able to make an app believe a
-		// request arrived over TLS when it did not.
-		req.Header.Set("X-Forwarded-Proto", scheme)
-		req.Header.Set("X-Forwarded-Host", r.Host)
-
-		/*
-			One id per request, minted here.
-
-			Alepha's router already reads this header — `getContextId` takes
-			`x-request-id`, then `x-correlation-id`, then gives up and generates
-			a UUID — and its doc recommends "a proxy that sets a consistent
-			request ID header for better traceability across services". Bay is
-			that proxy. Without this every app invented its own id, so nothing
-			Bay knows about a request could be joined to what the app logged
-			about it.
-
-			Set for the same reason and on the same terms as the two headers
-			above: OVERWRITTEN. `getContextId` says it trusts this header
-			because everything is behind a proxy, which is only true if the
-			proxy actually sets it. Passed through, a client could pin all its
-			traffic to one id, or borrow somebody else's, and the field an
-			operator greps by would be chosen by the person being investigated.
-		*/
-		req.Header.Set("X-Request-Id", newRequestID())
-		stripEdgeHeaders(req.Header)
-		inner(req)
+	var rp *httputil.ReverseProxy
+	if viaFrontDoor(r) {
+		rp = frontDoorProxy(target)
+	} else {
+		rp = publicProxy(r, target)
 	}
 
 	rp.Transport = holdTransport{
@@ -420,4 +380,56 @@ func newRequestID() string {
 		return ""
 	}
 	return hex.EncodeToString(b[:])
+}
+
+// publicProxy is the reverse proxy of a listener the world reaches: 80, 443.
+func publicProxy(r *http.Request, target *url.URL) *httputil.ReverseProxy {
+	rp := httputil.NewSingleHostReverseProxy(target)
+
+	// Tell the app what the CLIENT asked for, not what we are dialling.
+	//
+	// Bay terminates TLS and forwards over plain loopback, so without these an
+	// app building an absolute URL emits `http://` and its own hostname is
+	// `127.0.0.1:<port>`. That is not cosmetic: an OAuth server advertises its
+	// endpoints by absolute URL, so discovery hands clients a cleartext address
+	// for the one exchange that must never be cleartext.
+	//
+	// `NewSingleHostReverseProxy` sets `X-Forwarded-For` and nothing else, and
+	// Alepha reads the rest when `TRUST_PROXY` is on — which is the default.
+	inner := rp.Director
+	rp.Director = func(req *http.Request) {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		// Overwritten, never appended: these come from the outside world and a
+		// client that sends its own must not be able to make an app believe a
+		// request arrived over TLS when it did not.
+		req.Header.Set("X-Forwarded-Proto", scheme)
+		req.Header.Set("X-Forwarded-Host", r.Host)
+
+		/*
+			One id per request, minted here.
+
+			Alepha's router already reads this header — `getContextId` takes
+			`x-request-id`, then `x-correlation-id`, then gives up and generates
+			a UUID — and its doc recommends "a proxy that sets a consistent
+			request ID header for better traceability across services". Bay is
+			that proxy. Without this every app invented its own id, so nothing
+			Bay knows about a request could be joined to what the app logged
+			about it.
+
+			Set for the same reason and on the same terms as the two headers
+			above: OVERWRITTEN. `getContextId` says it trusts this header
+			because everything is behind a proxy, which is only true if the
+			proxy actually sets it. Passed through, a client could pin all its
+			traffic to one id, or borrow somebody else's, and the field an
+			operator greps by would be chosen by the person being investigated.
+		*/
+		req.Header.Set("X-Request-Id", newRequestID())
+		stripEdgeHeaders(req.Header)
+		inner(req)
+	}
+
+	return rp
 }

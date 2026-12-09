@@ -66,7 +66,7 @@ func (s *server) frontDoorState(_ context.Context) *connector.FrontDoorState {
 		probe = defaultFrontDoorProbe()
 	}
 	supported, why := probe.check()
-	state := &connector.FrontDoorState{Supported: supported, Unsupported: why}
+	state := &connector.FrontDoorState{Supported: supported, Unsupported: why, LastError: s.frontDoorError()}
 	if fd := s.frontDoor; fd.Cloudflare() {
 		state.Mode = fd.Mode
 		state.TunnelID = fd.TunnelID

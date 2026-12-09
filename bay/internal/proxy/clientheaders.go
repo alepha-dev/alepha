@@ -18,7 +18,9 @@ limits, sign-in throttling and the IP an audit records, and a forged
 `cf-ipcountry` fakes the session's location.
 
 Bay is the only proxy in front of the app, so the only one that can drop them.
-Every listener drops the whole set.
+The front-door listener, which only the `cloudflared` replicas reach, keeps
+the headers Cloudflare overwrites (keepCloudflareHeaders); every other
+listener drops the whole set.
 */
 func stripEdgeHeaders(h http.Header) {
 	for name := range h {
@@ -41,4 +43,26 @@ func isEdgeHeader(name string) bool {
 		}
 	}
 	return false
+}
+
+/*
+keepCloudflareHeaders is stripEdgeHeaders for the front-door listener: a
+request there came through a Cloudflare Tunnel, and Cloudflare sets
+`cf-connecting-ip` and the `cf-ip*` and `cf-region*` geo headers on every
+request it forwards. Those stay; the headers other edges set
+(`true-client-ip`, `x-vercel-ip-*`, `cloudfront-viewer-*`) and
+`cf-connecting-ipv6` (set only with Pseudo IPv4, so a client's own could pass
+through) are still dropped.
+*/
+func keepCloudflareHeaders(h http.Header) {
+	for name := range h {
+		lower := strings.ToLower(name)
+		if isEdgeHeader(lower) && !isCloudflareHeader(lower) {
+			h.Del(name)
+		}
+	}
+}
+
+func isCloudflareHeader(name string) bool {
+	return name == "cf-connecting-ip" || strings.HasPrefix(name, "cf-ip") || strings.HasPrefix(name, "cf-region")
 }
