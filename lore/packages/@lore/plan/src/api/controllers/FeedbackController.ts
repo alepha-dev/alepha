@@ -524,7 +524,9 @@ export class FeedbackController {
       const hasMore = rows.length > limit;
 
       return {
-        items: await this.toResources(hasMore ? rows.slice(0, limit) : rows),
+        items: await this.toResources(hasMore ? rows.slice(0, limit) : rows, {
+          reporterTrust: true,
+        }),
         hasMore,
       };
     },
@@ -604,7 +606,9 @@ export class FeedbackController {
         params.projectId,
         params.feedbackId,
       );
-      const [resource] = await this.toResources([feedback]);
+      const [resource] = await this.toResources([feedback], {
+        reporterTrust: true,
+      });
       return resource;
     },
   });
@@ -636,7 +640,9 @@ export class FeedbackController {
       if (!row) {
         throw new NotFoundError("Feedback not found");
       }
-      const [resource] = await this.toResources([row]);
+      const [resource] = await this.toResources([row], {
+        reporterTrust: true,
+      });
       return resource;
     },
   });
@@ -1445,8 +1451,26 @@ export class FeedbackController {
    */
   protected async toResources(
     rows: FeedbackWithRelations[],
+    options: {
+      /**
+       * Say on each untrusted item whether the project trusts its reporter
+       * (`reporterTrusted`, #Q4786): for the members' inbox, never for the
+       * reporter's own list.
+       */
+      reporterTrust?: boolean;
+    } = {},
   ): Promise<FeedbackResource[]> {
     if (rows.length === 0) return [];
+
+    const trustedReporters = options.reporterTrust
+      ? await this.trustedReporters.trustedAmong(
+          rows.flatMap((row) =>
+            row.untrusted && row.reporterUserId
+              ? [{ projectId: row.projectId, userId: row.reporterUserId }]
+              : [],
+          ),
+        )
+      : undefined;
 
     // Attachments are a `uuid[]` column, not a foreign key, so this one stays
     // a lookup: there is no relation to declare over a JSON array. The
@@ -1510,6 +1534,13 @@ export class FeedbackController {
           : undefined,
         attachmentUrls,
         linkedQuests: linked,
+        ...(trustedReporters && p.untrusted && p.reporterUserId
+          ? {
+              reporterTrusted: trustedReporters.has(
+                `${p.projectId}:${p.reporterUserId}`,
+              ),
+            }
+          : {}),
         truster: p.truster
           ? {
               id: p.truster.id,

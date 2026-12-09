@@ -511,6 +511,7 @@ describe("ProjectFeedbackDetail - Trust", () => {
       {
         ...pendingFeedback,
         untrusted: true,
+        reporterUserId: "00000000-0000-4000-8000-000000000002",
         reporter: {
           id: "00000000-0000-4000-8000-000000000002",
           name: "Grace Hopper",
@@ -541,12 +542,69 @@ describe("ProjectFeedbackDetail - Trust", () => {
     expect(fake.trusted).toEqual([]);
   });
 
+  it("offers Trust alone, with no ..., once the reporter is trusted (#Q4786)", async ({
+    expect,
+  }) => {
+    const { view } = await show({
+      ...pendingFeedback,
+      untrusted: true,
+      reporterUserId: "00000000-0000-4000-8000-000000000002",
+      reporterTrusted: true,
+    });
+    expect(await view.findByTestId("feedback-trust")).toBeTruthy();
+    expect(view.queryByTestId("feedback-trust-more")).toBeNull();
+    expect(view.queryByTestId("feedback-trust-reporter")).toBeNull();
+  });
+
+  it("offers Trust <reporter> alone on an item no longer pending whose reporter is not trusted (#Q4786)", async ({
+    expect,
+  }) => {
+    const { alepha, view } = await show({
+      ...pendingFeedback,
+      status: "rejected",
+      untrusted: true,
+      reporterUserId: "00000000-0000-4000-8000-000000000002",
+      reporterTrusted: false,
+      reporter: {
+        id: "00000000-0000-4000-8000-000000000002",
+        name: "Grace Hopper",
+      },
+    } as FeedbackResource);
+    expect(view.queryByTestId("feedback-trust")).toBeNull();
+    fireEvent.click(
+      await view.findByRole("button", { name: /Trust Grace Hopper/ }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Trust reporter" }),
+    );
+    await waitFor(() =>
+      expect(alepha.inject(FakeLinkProvider).trustedReporters).toEqual([42]),
+    );
+  });
+
+  it("offers no trust at all once the item and its reporter are both trusted (#Q4786)", async ({
+    expect,
+  }) => {
+    const { view } = await show({
+      ...pendingFeedback,
+      untrusted: true,
+      trustedAt: "2026-08-26T11:00:00.000Z",
+      reporterUserId: "00000000-0000-4000-8000-000000000002",
+      reporterTrusted: true,
+    });
+    await view.findByTestId("feedback-untrusted");
+    expect(view.queryByTestId("feedback-trust")).toBeNull();
+    expect(view.queryByTestId("feedback-trust-reporter")).toBeNull();
+  });
+
   it("trusts nobody when the reporter's trust is cancelled", async ({
     expect,
   }) => {
     const { alepha, view } = await show({
       ...pendingFeedback,
       untrusted: true,
+      reporterUserId: "00000000-0000-4000-8000-000000000002",
     });
     fireEvent.click(await view.findByTestId("feedback-trust-more"));
     fireEvent.click(

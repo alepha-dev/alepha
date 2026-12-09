@@ -647,10 +647,14 @@ agent reads it until a member trusts it.**
 - **A trusted reporter.** The **...** beside **Trust** offers **Trust**
   followed by the reporter's name: after a confirmation, their pending items
   in the project are trusted at once, each recorded with your name, and what
-  they send later arrives trusted, still marked by the shield. The trust holds
-  in this project only. **Settings ▸ Plan ▸ Feedback** lists the trusted
-  reporters, and **Withdraw** ends a trust: what they send next waits for a
-  member again, and the items already trusted stay trusted.
+  they send later arrives trusted, still marked by the shield, whatever they
+  send it through: the form, an API key or the MCP. The trust holds in this
+  project only. An item already trusted, accepted or rejected offers the
+  reporter's trust alone, until they are trusted. **Settings ▸ Plan ▸
+  Feedback** lists the trusted reporters, and **Withdraw** ends a trust: what
+  they send next waits for a member again, and the items already trusted stay
+  trusted. A trust also ends once the member who gave it leaves the project or
+  their rank no longer grants `feedback:triage`.
 - **An edit by the reporter.** A reporter rewriting a trusted item that is
   still pending takes its trust away, since no member read the new text: it
   waits for a member again. A reporter the project trusts keeps it.

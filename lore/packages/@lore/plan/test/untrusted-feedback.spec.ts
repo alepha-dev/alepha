@@ -1,4 +1,5 @@
-import { ProjectController } from "@lore/core/api";
+import { ProjectController, ProjectSecurityService } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
 import { audits } from "alepha/api/audits";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -484,6 +485,121 @@ describe("untrusted feedback", () => {
         },
         { user: outsider },
       );
+      expect((await rowOf(a.data.id)).trustedAt).toBeFalsy();
+    });
+
+    it("drops the trusts a member gave once they lose feedback:triage or leave the project (#Q4786)", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const demoted = await createTestUser(ctx);
+      const leaving = await createTestUser(ctx);
+      const kept = await createTestUser(ctx);
+      const outsiders = await Promise.all(
+        [1, 2, 3].map(() => createTestUser(ctx)),
+      );
+      const projectId = await createProject(ctx, owner);
+      for (const member of [demoted, leaving, kept]) {
+        await createTestMemberByProjectId(ctx.alepha, projectId, member.id, {
+          rank: "admin",
+        });
+      }
+      const givers = [demoted, leaving, kept];
+      for (const [i, outsider] of outsiders.entries()) {
+        const filed = await submit(ctx, projectId, outsider, i);
+        await trustReporter(projectId, filed.data.id, givers[i]!);
+      }
+
+      // One loses the right with their rank, one leaves the project.
+      await createTestMemberByProjectId(ctx.alepha, projectId, demoted.id, {
+        rank: "viewer",
+      });
+      const security = ctx.alepha.inject(ProjectSecurityService);
+      await security.members.deleteMany({
+        organizationId: { eq: await security.organizationIdOf(projectId) },
+        userId: { eq: leaving.id },
+      });
+
+      const listed = await ctx.feedbackController.listTrustedReporters.fetch(
+        { params: { projectId } },
+        { user: owner },
+      );
+      expect(listed.data.map((it) => it.userId)).toEqual([outsiders[2]!.id]);
+      expect(
+        (await ctx.alepha.inject(Rows).trustedReporters.findMany({})).map(
+          (it) => it.trustedBy,
+        ),
+      ).toEqual([kept.id]);
+
+      // What the dropped reporters send now waits for a member again.
+      const fromDemoted = await submit(ctx, projectId, outsiders[0]!, 10);
+      expect((await rowOf(fromDemoted.data.id)).trustedAt).toBeFalsy();
+      const fromKept = await submit(ctx, projectId, outsiders[2]!, 11);
+      expect((await rowOf(fromKept.data.id)).trustedBy).toBe(kept.id);
+
+      // A current triager trusts them again.
+      await trustReporter(projectId, fromDemoted.data.id, owner);
+      const again = await submit(ctx, projectId, outsiders[0]!, 12);
+      expect((await rowOf(again.data.id)).trustedBy).toBe(owner.id);
+    });
+
+    it("keeps a trusted reporter trusted through an API key (#Q4786)", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const a = await submit(ctx, projectId, outsider, 1);
+      await trustReporter(projectId, a.data.id, owner);
+
+      const byKey = await ctx.feedbackController.submitFeedback.run(
+        {
+          params: { projectId },
+          body: { title: "By key", description: "Sent by a script" },
+        },
+        {
+          user: {
+            ...outsider,
+            credential: { type: "api-key", id: "key-1" },
+          } as UserAccountToken,
+        },
+      );
+      expect((await rowOf(byKey.id)).trustedBy).toBe(owner.id);
+    });
+
+    it("says whether the reporter is trusted, and trusts them from an item no longer pending (#Q4786)", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const a = await submit(ctx, projectId, outsider, 1);
+      await ctx.feedbackController.rejectFeedback.fetch(
+        { params: { projectId, feedbackId: a.data.id } },
+        { user: owner },
+      );
+      const detail = async () =>
+        (
+          await ctx.feedbackController.getFeedback.fetch(
+            { params: { projectId, feedbackId: a.data.id } },
+            { user: owner },
+          )
+        ).data;
+      const listed = async () =>
+        (
+          await ctx.feedbackController.listFeedback.fetch(
+            { params: { projectId }, query: { status: "rejected" } },
+            { user: owner },
+          )
+        ).data.items.map((it) => it.reporterTrusted);
+      expect((await detail()).reporterTrusted).toBe(false);
+      expect(await listed()).toEqual([false]);
+
+      const out = await trustReporter(projectId, a.data.id, owner);
+      expect(out.data).toEqual({ userId: outsider.id, trustedItems: 0 });
+      expect((await detail()).reporterTrusted).toBe(true);
+      expect(await listed()).toEqual([true]);
+      // The rejected item itself is not trusted by it.
       expect((await rowOf(a.data.id)).trustedAt).toBeFalsy();
     });
 

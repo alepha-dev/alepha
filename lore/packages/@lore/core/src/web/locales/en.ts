@@ -3740,7 +3740,7 @@ export default {
   "feedback.trust.reporter.done": "$1 is trusted in this project",
   "feedback.trustedReporters.title": "Trusted reporters",
   "feedback.trustedReporters.description":
-    "People outside the team whose feedback arrives trusted in this project: an agent reads it with no member trusting each item. Trust a reporter from the ... menu beside Trust on one of their items.",
+    "People outside the team whose feedback arrives trusted in this project: an agent reads it with no member trusting each item. Trust a reporter from one of their items. A trust is removed when the member who gave it leaves the project or can no longer triage feedback.",
   "feedback.trustedReporters.empty": "No reporter is trusted.",
   "feedback.trustedReporters.loading": "Loading...",
   "feedback.trustedReporters.forbidden":

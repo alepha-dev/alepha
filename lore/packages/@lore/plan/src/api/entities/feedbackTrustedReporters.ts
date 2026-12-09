@@ -17,8 +17,9 @@ import { $entity, db } from "alepha/orm";
  *
  * A new table, so the migration is a plain `CREATE TABLE`. It is a leaf:
  * nothing references it. A row goes with its project or its reporter
- * (cascade), and outlives the member who gave the trust (`trustedBy` set
- * null).
+ * (cascade). It does not outlive the right of the member who gave it
+ * (#Q4786): `FeedbackTrustedReporters` removes it once they leave the
+ * project, lose `feedback:triage`, or are deleted (`trustedBy` set null).
  */
 export const feedbackTrustedReporters = $entity({
   name: "feedback_trusted_reporters",
