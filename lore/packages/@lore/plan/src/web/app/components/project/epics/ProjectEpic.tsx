@@ -7,7 +7,9 @@ import {
 } from "@alepha/ui";
 import { DetailLayout, type DetailTab, useDetailTab } from "@alepha/ui/shell";
 import {
+  assistantAskAtom,
   currentProjectAtom,
+  formatReference,
   ResourceTabRegistry,
   type ResourceTabSubject,
   type I18n,
@@ -389,23 +391,57 @@ const ProjectEpic = (props: ProjectEpicProps) => {
   const [answering, setAnswering] = useState<{
     number: number;
     answer: EpicReviewAnswer;
+    apply?: boolean;
   }>();
   const answerChain = useRef<Promise<void>>(Promise.resolve());
   // An item already answered or waiting its turn takes no second answer: a
   // double click would queue one the server then refuses.
   const queued = useRef(new Set<number>());
-  const answerItem = (number: number, given: EpicReviewAnswer) => {
+  const answerItem = (
+    number: number,
+    given: EpicReviewAnswer,
+    apply = false,
+  ) => {
     if (queued.current.has(number)) return;
     queued.current.add(number);
+    // What the assistant is told, read before the answer moves the item.
+    const item = reviews?.reviews
+      .flatMap((review) => review.items)
+      .find((it) => it.number === number);
     const previous = answerChain.current;
     answerChain.current = (async () => {
       await previous;
-      setAnswering({ number, answer: given });
-      await answerAction.run(number, given);
+      setAnswering({ number, answer: given, apply });
+      const answered = await answerAction.run(number, given);
       setAnswering(undefined);
       queued.current.delete(number);
+      // Recorded first, then applied (#Q4845): the assistant's panel opens
+      // on a new conversation with Lore, who edits the plan to match.
+      if (apply && answered.ok && item) {
+        const text =
+          given.suggestion !== undefined
+            ? (item.suggestions[given.suggestion]?.label ?? "")
+            : (given.answer ?? "");
+        const current = alepha.store.get(assistantAskAtom);
+        alepha.store.set(assistantAskAtom, {
+          ...current,
+          request: {
+            id: crypto.randomUUID(),
+            message: tr("epic.review.apply.message", {
+              args: [
+                formatReference("epic", epic.number),
+                String(number),
+                item.title,
+                text,
+              ],
+            }),
+          },
+        });
+      }
     })();
   };
+  // "And apply" is offered only where the assistant answers this reader.
+  const [ask] = useStore(assistantAskAtom);
 
   // Page-wide: every membership control waits while any write runs, since
   // `run()` drops a call made while its own is in flight.
@@ -610,6 +646,13 @@ const ProjectEpic = (props: ProjectEpicProps) => {
           }
           answering={answering}
           onAnswer={answerItem}
+          {...(ask.available
+            ? {
+                onApply: (number: number, given: EpicReviewAnswer) =>
+                  answerItem(number, given, true),
+              }
+            : {})}
+          applyBusy={ask.busy === true}
         />
       )}
 

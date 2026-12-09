@@ -33,7 +33,7 @@ import { LoreAiDocsController } from "./LoreAiDocsController.ts";
  * Two sets, by what the vendor's models handle (`AiProvider.largeToolsets`):
  *
  * - **The short list** ({@link inProject}, {@link writes}): twenty-seven
- *   reads and eighteen writes, hand-picked for a small model (Workers AI),
+ *   reads and twenty writes, hand-picked for a small model (Workers AI),
  *   which picks worse past about twenty-five tools.
  * - **Every MCP tool** ({@link extended} after the short list) on a vendor
  *   that handles a long list, as Claude does from Lore's MCP every day: the
@@ -341,6 +341,13 @@ export class LoreAiToolset {
         // reached by it, and their tools stay out.
         tool: folioTools.folio_update,
       },
+      // An epic's body, and the review that records what was changed in
+      // its plan (#Q4845): what applying a review answer writes, from the
+      // epic's Review tab. Last, as above. Two more on a list already past
+      // the twenty-five a small model handles best: without them applying
+      // an answer does nothing on Workers AI.
+      { tool: epicTools.epic_update },
+      { tool: epicTools.epic_review_create },
     ];
 
     // Every other MCP tool, in the MCP's order (#Q4631): offered on a

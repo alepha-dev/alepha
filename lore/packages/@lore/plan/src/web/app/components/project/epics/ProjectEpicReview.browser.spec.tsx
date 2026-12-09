@@ -103,7 +103,12 @@ const reviews = {
  */
 describe("ProjectEpicReview", () => {
   const mount = async (
-    props: { writable?: boolean; reviews?: EpicReviewsResult | null } = {},
+    props: {
+      writable?: boolean;
+      reviews?: EpicReviewsResult | null;
+      apply?: boolean;
+      applyBusy?: boolean;
+    } = {},
   ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -124,6 +129,7 @@ describe("ProjectEpicReview", () => {
     );
 
     const answers: Array<[number, EpicReviewAnswer]> = [];
+    const applied: Array<[number, EpicReviewAnswer]> = [];
     const tree = (
       next: {
         reviews?: EpicReviewsResult | null;
@@ -144,12 +150,19 @@ describe("ProjectEpicReview", () => {
             writable={props.writable ?? true}
             {...(next.answering ? { answering: next.answering } : {})}
             onAnswer={(number, answer) => answers.push([number, answer])}
+            {...(props.apply
+              ? {
+                  onApply: (number: number, answer: EpicReviewAnswer) =>
+                    applied.push([number, answer]),
+                }
+              : {})}
+            applyBusy={props.applyBusy === true}
           />
         </DialogProvider>
       </AlephaContext.Provider>
     );
     const view = render(tree());
-    return { alepha, view, answers, tree };
+    return { alepha, view, answers, applied, tree };
   };
 
   it("lists the open question with its number, suggestions and pick", async ({
@@ -180,6 +193,88 @@ describe("ProjectEpicReview", () => {
       [1, { suggestion: 1 }],
       [1, { waive: true }],
     ]);
+
+    await alepha.stop();
+  });
+
+  it("offers no apply without the assistant (#Q4845)", async ({ expect }) => {
+    const { alepha } = await mount();
+
+    await screen.findByText("Open questions (1)");
+    expect(
+      screen.queryByRole("button", { name: "Take this and apply" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Write and apply" }),
+    ).toBeNull();
+
+    await alepha.stop();
+  });
+
+  it("applies a pick or a written answer through onApply, beside Take this (#Q4845)", async ({
+    expect,
+  }) => {
+    const { alepha, answers, applied } = await mount({ apply: true });
+
+    const applies = await screen.findAllByRole("button", {
+      name: "Take this and apply",
+    });
+    expect(applies).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Take this" })).toHaveLength(
+      2,
+    );
+    fireEvent.click(applies[0]!);
+
+    fireEvent.click(screen.getByRole("button", { name: "Write and apply" }));
+    const field = await screen.findByRole("textbox");
+    fireEvent.change(field, { target: { value: "Two tables, split later." } });
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+
+    await waitFor(() =>
+      expect(applied).toEqual([
+        [1, { suggestion: 0 }],
+        [1, { answer: "Two tables, split later." }],
+      ]),
+    );
+    expect(answers).toEqual([]);
+
+    await alepha.stop();
+  });
+
+  it("waits to apply while the assistant is busy, Take this still at hand (#Q4845)", async ({
+    expect,
+  }) => {
+    const { alepha } = await mount({ apply: true, applyBusy: true });
+
+    const applies = await screen.findAllByRole("button", {
+      name: "Take this and apply",
+    });
+    for (const button of applies) {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Write and apply",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    for (const button of screen.getAllByRole("button", { name: "Take this" })) {
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+    }
+
+    await alepha.stop();
+  });
+
+  it("offers no apply where the reader may not answer (#Q4845)", async ({
+    expect,
+  }) => {
+    const { alepha } = await mount({ apply: true, writable: false });
+
+    await screen.findByText("Open questions (1)");
+    expect(
+      screen.queryByRole("button", { name: "Take this and apply" }),
+    ).toBeNull();
 
     await alepha.stop();
   });

@@ -415,8 +415,13 @@ const InvoicePage = (props: InvoicePageProps) => {
 - A reply the model did not finish (`end: length`, the turn reached `maxTokens`) is shown with a
   notice that it was cut short and a Continue button. `useAiChat()` marks that line `cut`.
 - `<AiChatPanel />` is the conversation without a container, for a layout that holds it itself.
+- `request={{ id, message }}` sends a message for the user, once per id, in a new conversation (a
+  running turn is stopped first): a page's own button that asks the assistant something, such as
+  "apply this decision". `onRequestSent` is told once it went, so the app forgets it. The app opens
+  the panel itself.
 - `useAiChat()` is the same state and actions without the UI: `items`, `streaming`, `pending`,
-  `send`, `approve`, `deny`, `open`, each resolving a `RunResult`. `invalidates` lists the query
+  `send`, `approve`, `deny`, `open`, and `start(message)` which begins a new conversation with
+  that message, each resolving a `RunResult`. `invalidates` lists the query
   keys to refresh after a turn ran a tool, so the page shows what the assistant changed.
 - `useAiContext({ page, data, form })` declares what a page shows. Every turn carries the current
   route and the innermost declared context.

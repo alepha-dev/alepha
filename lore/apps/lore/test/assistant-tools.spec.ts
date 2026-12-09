@@ -33,6 +33,8 @@ const WRITE_SET = [
   "feedback_submit",
   "prompt_run",
   "folio_update",
+  "epic_update",
+  "epic_review_create",
 ];
 
 const READ_SET = [
@@ -150,7 +152,7 @@ describe("the assistant's read tools", () => {
       ...extended,
       "memory_update",
     ]);
-    expect(extended).toContain("epic_update");
+    expect(extended).toContain("epic_delete");
     expect(extended).not.toContain("project_list");
     await alepha.stop();
   });
@@ -353,7 +355,6 @@ describe("the assistant's read tools", () => {
       ...WRITE_SET,
     ]);
     for (const name of [
-      "epic_update",
       "epic_delete",
       "release_create",
       "quest_objective_set",
@@ -382,7 +383,6 @@ describe("the assistant's read tools", () => {
     expect(read).toContain("epic_get");
     expect(read).toContain("folio_history");
     for (const name of [
-      "epic_update",
       "epic_delete",
       "release_create",
       "folio_row_add",

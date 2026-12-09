@@ -1,6 +1,7 @@
 import { ToolTrace } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
+  assistantAskAtom,
   AssistantSuggestionRegistry,
   currentProjectAtom,
   I18n,
@@ -108,20 +109,34 @@ describe("the remembered pick", () => {
 });
 
 /**
+ * Held open, the project's agents answer late: what a slow network does.
+ */
+let agentsGate: Promise<void> = Promise.resolve();
+
+/**
  * The assistant answers, and the project has one agent, Mimi.
  */
 class PanelLinks extends LinkProvider {
+  public chats: any[] = [];
+
   override client(): any {
     return new Proxy(
       {},
       {
         get: (_target, action: string) =>
           Object.assign(
-            async () => {
+            async (input: any) => {
+              if (action === "chat") {
+                this.chats.push(input.body);
+                return (async function* () {
+                  yield { type: "end", reason: "stop" };
+                })();
+              }
               if (action === "aiAssistantStatus") {
                 return { enabled: true, allowed: true };
               }
               if (action === "listChatAgents") {
+                await agentsGate;
                 return { enabled: true, items: [MIMI] };
               }
               if (action === "listConversations") return [];
@@ -146,6 +161,93 @@ describe("AssistantPanel", () => {
     await alepha?.stop();
     alepha = undefined;
     globalThis.localStorage.clear();
+  });
+
+  const boot = async () => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: PanelLinks })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n)
+      .with(I18n)
+      .with(ToolTrace)
+      .with(AssistantSuggestionRegistry);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentUserAtom, {
+      id: crypto.randomUUID(),
+      roles: ["user"],
+    } as never);
+    alepha.store.set(currentProjectAtom, projectFixture({ id: 7 }));
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <AssistantPanel />
+      </AlephaContext.Provider>,
+    );
+    return alepha;
+  };
+
+  it("sends a page's request as Lore, in the panel it opens, then forgets it (#Q4845)", async ({
+    expect,
+  }) => {
+    // Mimi was the pick: a page's request still goes to Lore.
+    rememberAssistantAgent(7, MIMI.id);
+    const app = await boot();
+    await waitFor(() =>
+      expect(app.store.get(assistantAskAtom).available).toBe(true),
+    );
+    expect(app.store.get(assistantOpenAtom)).toBe(false);
+
+    app.store.set(assistantAskAtom, {
+      available: true,
+      request: { id: "r1", message: "Apply the answer." },
+    });
+
+    await waitFor(() => expect(app.inject(PanelLinks).chats).toHaveLength(1));
+    expect(app.store.get(assistantOpenAtom)).toBe(true);
+    const body = app.inject(PanelLinks).chats[0];
+    expect(body.message).toBe("Apply the answer.");
+    expect(body.conversationId).toBeUndefined();
+    expect(body.persona).toBeUndefined();
+    await waitFor(() =>
+      expect(app.store.get(assistantAskAtom).request).toBeUndefined(),
+    );
+    expect(screen.getByTestId("ai-chat-header").textContent).not.toContain(
+      "Mimi",
+    );
+  });
+
+  it("keeps a page's request with Lore when the remembered agent loads after it (#Q4845)", async ({
+    expect,
+  }) => {
+    rememberAssistantAgent(7, MIMI.id);
+    let release = () => {};
+    agentsGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const app = await boot();
+    await waitFor(() =>
+      expect(app.store.get(assistantAskAtom).available).toBe(true),
+    );
+
+    app.store.set(assistantAskAtom, {
+      available: true,
+      request: { id: "r2", message: "Apply the answer." },
+    });
+    await screen.findByText("Apply the answer.");
+
+    // Mimi shows up now: the request stays Lore's, its conversation kept.
+    release();
+    agentsGate = Promise.resolve();
+    await waitFor(() =>
+      expect(screen.getByTestId("assistant-agent-picker")).toBeTruthy(),
+    );
+    expect(screen.getByText("Apply the answer.")).toBeTruthy();
+    expect(screen.getByTestId("ai-chat-header").textContent).not.toContain(
+      "Mimi",
+    );
   });
 
   it("keeps the dragged card where it was when another agent answers, its picture in the header only (#Q4844)", async ({

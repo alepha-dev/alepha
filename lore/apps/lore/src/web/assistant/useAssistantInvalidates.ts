@@ -13,6 +13,10 @@ const WRITES = new Set([
   "quest_complete",
   "folio_create",
   "folio_update",
+  // Applying a review answer on an epic's page (#Q4845).
+  "quest_shelve",
+  "epic_update",
+  "epic_review_create",
 ]);
 
 /**
@@ -51,6 +55,9 @@ export const useAssistantInvalidates = (): {
         : [
             ["quests", projectId],
             ["quest-tags", projectId],
+            // An epic's page reads its body and its reviews by key (#Q4845).
+            ["epic", projectId],
+            ["epic-reviews", projectId],
           ],
     onToolsRan,
   };
