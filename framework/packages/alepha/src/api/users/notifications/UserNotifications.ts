@@ -71,14 +71,14 @@ export class UserNotifications {
       body: (it) => `
 			<h1>Your sign-in code</h1>
 			<p>Use the code below to sign in${it.appName ? ` to ${it.appName}` : ""}:</p>
-			<p style="margin: 30px 0; text-align: center;">
+			<p style="margin: 24px 0; text-align: left;">
 				<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 					${it.code}
 				</span>
 			</p>
 			<p>This code will expire in ${it.expiresInMinutes} minutes.</p>
 			<p>If you did not ask for it, you can ignore this email: nobody can sign in without the code.</p>
-			<p>Best regards,<br>The Team</p>
+			<p>Best regards,<br>${it.appName ? `The ${it.appName} team` : "The team"}</p>
 		`,
     },
     translations: {
@@ -91,13 +91,14 @@ export class UserNotifications {
           body: (it) => `
 				<h1>Votre code de connexion</h1>
 				<p>Utilisez le code ci-dessous pour vous connecter${it.appName ? ` à ${it.appName}` : ""} :</p>
-				<p style="margin: 30px 0; text-align: center;">
+				<p style="margin: 24px 0; text-align: left;">
 					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 						${it.code}
 					</span>
 				</p>
 				<p>Ce code expire dans ${it.expiresInMinutes} minutes.</p>
 				<p>Si vous ne l'avez pas demandé, ignorez cet email : personne ne peut se connecter sans ce code.</p>
+				<p>Cordialement,<br>${it.appName ? `L'équipe ${it.appName}` : "L'équipe"}</p>
 			`,
         },
       },
@@ -131,7 +132,7 @@ export class UserNotifications {
 			<p>Someone asked for a code to sign in${it.appName ? ` to ${it.appName}` : ""} with ${it.email}, but no account uses this address, and new accounts are not open.</p>
 			<p>If it was you, sign in with the address of your account, or ask an administrator for an invitation.</p>
 			<p>If it was not you, you can ignore this email.</p>
-			<p>Best regards,<br>The Team</p>
+			<p>Best regards,<br>${it.appName ? `The ${it.appName} team` : "The team"}</p>
 		`,
     },
     translations: {
@@ -146,6 +147,7 @@ export class UserNotifications {
 				<p>Quelqu'un a demandé un code pour se connecter${it.appName ? ` à ${it.appName}` : ""} avec ${it.email}, mais aucun compte n'utilise cette adresse, et la création de comptes n'est pas ouverte.</p>
 				<p>Si c'était vous, connectez-vous avec l'adresse de votre compte, ou demandez une invitation à un administrateur.</p>
 				<p>Si ce n'était pas vous, ignorez cet email.</p>
+				<p>Cordialement,<br>${it.appName ? `L'équipe ${it.appName}` : "L'équipe"}</p>
 			`,
         },
       },

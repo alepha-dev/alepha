@@ -197,6 +197,13 @@ describe("alepha/api/users - sign in by email code", () => {
     expect(h.mailsTo("nobody@example.test")[0]?.subject).toBe(
       "No Acme account for this address",
     );
+    // Signed with the app's name, the code box in line with the text.
+    const body = h.mailsTo(known.email)[0]?.body ?? "";
+    expect(body).toContain("The Acme team");
+    expect(body).not.toContain("text-align: center");
+    expect(h.mailsTo("nobody@example.test")[0]?.body).toContain(
+      "The Acme team",
+    );
   });
 
   it("lets an adminEmails address into a closed realm, as an administrator", async ({
