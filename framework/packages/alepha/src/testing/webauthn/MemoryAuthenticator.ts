@@ -526,9 +526,18 @@ export class MemoryAuthenticator {
           : undefined;
   }
 
+  /**
+   * Breaks a signature while keeping its encoding: the last byte is always
+   * inside the value (the end of `s` in an ES256 DER signature), so the
+   * verifier refuses it for not verifying, never for not parsing. The middle
+   * byte used to be flipped, and about one ES256 signature in a thousand (an
+   * `r` of 31 bytes beside a padded `s`) put `s`'s INTEGER tag there, so the
+   * DER parse refused it as `signature` before a packed attestation's check
+   * could answer `attestation`.
+   */
   protected flip(bytes: Uint8Array): Uint8Array {
     const out = bytes.slice();
-    const at = Math.floor(out.length / 2);
+    const at = out.length - 1;
     out[at] = out[at]! ^ 0x01;
     return out;
   }
