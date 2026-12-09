@@ -762,6 +762,48 @@ export const docsCorpus: DocsSection[] = [
     text: "On a Lore you host yourself, an instance admin creates the GitHub App once,\nin **Admin ▸ GitHub**. Lore needs `PUBLIC_URL` set to its public address, and\nthat address reachable from GitHub: GitHub posts its events to\n`<PUBLIC_URL>/api/github/webhook`.\n\n### Creating it from the Admin page\n\n1. Open **Admin ▸ GitHub**. Give the App a name (it must be unique on GitHub),\n   and an **Organization** to own it, or leave that empty for your own\n   account.\n2. Leave **Anyone can install it** on, unless you mean to connect only the\n   owner's repositories (see below).\n3. Press **Create the GitHub App**. GitHub shows the App it is about to\n   create, with its permissions and events; confirm.\n4. GitHub sends you back to Lore, which stores the App's id, keys and secrets,\n   encrypted.\n\nThe page then shows the App: where it comes from, its slug, the install link,\nthe webhook URL and when the webhook was last reached.\n\n**Organization** only says who owns the App on GitHub: who can open its\nsettings, rotate its keys or delete it. It does not decide which repositories\nprojects can connect.\n\n**Anyone can install it** decides that. GitHub lets only its owner install a\nprivate App, so with the option o...",
   },
   {
+    guide: "Export",
+    section: "Export",
+    url: "https://alepha.dev/lore/docs/project-export",
+    text: "An export takes a project's quests, epics and folios out of Lore as plain\nfiles: Markdown in a zip, readable in any editor, searchable with `grep`, and\neasy to hand to another tool or keep as an archive. Quests can also leave as a\nsingle CSV file, for a spreadsheet.\n\nAn export is built in the background, so a large project never times out. It\nbelongs to the member who asked for it: nobody else can download it, and it\nexpires after a day. You run one export at a time in a project: a second waits\nuntil the first is done.",
+  },
+  {
+    guide: "Export",
+    section: "From Settings",
+    url: "https://alepha.dev/lore/docs/project-export#from-settings",
+    text: "In **Settings ▸ Plan**, the **Data** section holds the **Export** card.\n\n1. Tick what to take: **Quests**, **Epics** and **Folios**. A kind you cannot\n   read in this project is not offered.\n2. Pick the **Format**: **Markdown** for a zip of files, or **CSV** for the\n   quests alone as one table.\n3. Narrow it if you want: **Quest status** keeps only the quests in the\n   statuses you pick, and **Updated since** only what changed after a date.\n4. Press **Export**. The button reads **Exporting…** while the file is built,\n   then your browser saves it. The file's name stays beside the button, to\n   download it again while it lasts.",
+  },
+  {
+    guide: "Export",
+    section: "From an epic",
+    url: "https://alepha.dev/lore/docs/project-export#from-an-epic",
+    text: "On an epic's page, the **⋮** menu has **Export**: it saves the epic with its\nquests and the folios it files, as one zip.",
+  },
+  {
+    guide: "Export",
+    section: "From the quest list",
+    url: "https://alepha.dev/lore/docs/project-export#from-the-quest-list",
+    text: "Select quests in the list, then press **Export** in the bar at the bottom of\nthe page: it saves those quests, and only those, as one zip.",
+  },
+  {
+    guide: "Export",
+    section: "What the zip holds",
+    url: "https://alepha.dev/lore/docs/project-export#what-the-zip-holds",
+    text: "```\nacme-2026-12-09.zip\n├── manifest.json\n├── quests/\n│   ├── Q1.md\n│   └── Q2.md\n├── epics/\n│   └── E1.md\n└── folios/\n    ├── F3.md\n    ├── F4.csv\n    └── F3/\n        └── diagram.png\n```\n\n- **A quest** is `quests/Q<n>.md`: its fields as YAML frontmatter (status,\n  priority, area, tags, epic, release, who created, accepted and completed it,\n  and when), then its description, its objectives as a checklist (a waived one\n  says why), its completion note and its comments.\n- **An epic** is `epics/E<n>.md`: its fields as frontmatter, its description,\n  then its quests and folios as references, `[[#Q12]]` and `[[#F3]]`, which\n  resolve to the files beside it.\n- **A folio** is `folios/F<n>.md`, the same Markdown its own **Export** menu\n  gives. A table or a calendar is `folios/F<n>.csv`. Its attachments sit in\n  `folios/F<n>/`, and the links to them point there.\n- **`manifest.json`** says what the zip is: the project, the kinds and filters\n  asked for, when and by whom, how many of each kind it holds, and what was\n  left out.\n\nEvery frontmatter value is written as JSON, which YAML reads unchanged: a\ntitle holding a colon, a leading `#` or a line break comes back exactly as it\nwas.",
+  },
+  {
+    guide: "Export",
+    section: "What is left out",
+    url: "https://alepha.dev/lore/docs/project-export#what-is-left-out",
+    text: "An export holds only what you could read in Lore yourself, and it says what it\nskipped:\n\n- **Protected folios** are never exported: their content is encrypted, and\n  Lore cannot read it. Each one is named in the manifest's `leftOut`.\n- **An attachment whose file record is gone** is named there too. One whose\n  bytes cannot be read stops the whole export, which then reads failed: run it\n  again, or leave folios out.\n- **Email addresses** appear only when you may see the project's members. Any\n  other reader gets each person's public name instead.",
+  },
+  {
+    guide: "Export",
+    section: "From the command line",
+    url: "https://alepha.dev/lore/docs/project-export#from-the-command-line",
+    text: "`lore export` starts an export, waits for it, and saves the file:\n\n```bash\nlore export -p acme                          # everything you may read\nlore export -p acme --quests --status completed   # the completed quests\nlore export -p acme --quests --format csv -o quests.csv\nlore export -p acme --since 2026-11-01 -o backups/\n```\n\n`--quests`, `--epics` and `--folios` pick the kinds; none of them means every\nkind you may read. `--status` takes a quest's status as Lore spells it:\n`draft`, `todo`, `in_progress`, `on_hold`, `completed` or `shelved`. `--epic`, `--status`, `--area`, `--tag` and `--since`\nnarrow it, and `-o` names a file or a directory. Two shorter forms export one\nthing:\n\n```bash\nlore epic export 12 -p acme        # E12.zip: the epic, its quests and folios\nlore folio export 3 --md -p acme   # F3.md, or F3.zip with its attachments\n```\n\nEvery flag is listed in the [CLI reference](/lore/docs/reference-cli).",
+  },
+  {
     guide: "Quests",
     section: "Quests",
     url: "https://alepha.dev/lore/docs/plan-quests",
