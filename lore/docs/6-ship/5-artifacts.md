@@ -177,8 +177,9 @@ lore artifacts push-image --tag 1.2.3 --image ghcr.io/acme/web:1.2.3
 Nothing is uploaded: Lore checks the image at the registry and keeps its
 reference. The **Artifacts** page lists it with the format `image`, and the
 build's page offers its `docker pull` command to copy. The **Deploy** tab
-ships packed builds, not images. An image on `ghcr.io` is read anonymously.
-Any other registry needs the project's credential first: see
+ships packed builds, not images. A public image on `ghcr.io` is read
+anonymously. A private one, on `ghcr.io` or any other registry, needs the
+project's credential for that host first: see
 [Container registries](/lore/docs/reference-cli#container-registries).
 
 ## Where builds appear

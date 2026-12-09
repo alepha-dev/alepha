@@ -626,9 +626,10 @@ names another app than the current directory's.
 
 `latest` is the one tag that may be replaced. `--force` moves any other tag
 that already holds different bytes, or names a different image. `--digest` is
-checked: the push is refused if the registry reports another one. An image on
-`ghcr.io` is read anonymously; any other registry needs the project's
-credential first, see [Container registries](#container-registries).
+checked: the push is refused if the registry reports another one. A public
+image on `ghcr.io` is read anonymously. A private one, on `ghcr.io` or any
+other registry, is read with the project's credential for that host, stored
+first: see [Container registries](#container-registries).
 `--format` is `archive` or `image`.
 
 See [Artifacts](/lore/docs/ship-artifacts).
