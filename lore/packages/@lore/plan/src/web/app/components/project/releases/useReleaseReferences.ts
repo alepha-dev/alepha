@@ -14,6 +14,7 @@ export const useReleaseReferences = (
   // Unread: the atom is the project's, whatever the element.
   _element: ElementRef,
   _content: string,
+  _picker: boolean,
 ): ElementReferenceSet => {
   const [releases] = useStore(currentReleasesAtom);
 

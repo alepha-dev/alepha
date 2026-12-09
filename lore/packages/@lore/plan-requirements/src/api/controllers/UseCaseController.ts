@@ -21,6 +21,7 @@ import {
 } from "alepha/server";
 
 import { type UseCase, useCases } from "../entities/useCases.ts";
+import { parseRefNumbers, type RefRow } from "../helpers/parseRefNumbers.ts";
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
 import { useCaseInputSchema } from "../schemas/useCaseInputSchema.ts";
 import { useCaseResourceSchema } from "../schemas/useCaseResourceSchema.ts";
@@ -118,6 +119,36 @@ export class UseCaseController {
         orderBy: [{ column: "number", direction: "asc" }],
       });
       return await this.scenario.toResources(rows);
+    },
+  });
+
+  /**
+   * The use cases a document names, as `{ number, title }`, for the
+   * wiki-link resolver and the `[[` picker. `numbers` (comma-separated)
+   * reads those only; without it, every one of the project's use cases. Two
+   * columns, never the full resource: `getUseCases` answers with every scenario and step, hundreds of kilobytes on a real project.
+   */
+  getUseCaseRefs = $action({
+    method: "GET",
+    path: "/getUseCaseRefs/:projectId",
+    use: [this.ownsProject("usecase:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ numbers: z.string().optional() }),
+      response: z.array(z.object({ number: z.integer(), title: z.string() })),
+    },
+    handler: async ({ params, query }): Promise<RefRow[]> => {
+      const numbers = parseRefNumbers(query.numbers);
+      if (numbers?.length === 0) return [];
+      const rows = await this.useCases.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          ...(numbers ? { number: { inArray: numbers } } : {}),
+        },
+        columns: ["number", "title"],
+        orderBy: [{ column: "number", direction: "asc" }],
+      });
+      return rows.map((r) => ({ number: r.number, title: r.title }));
     },
   });
 

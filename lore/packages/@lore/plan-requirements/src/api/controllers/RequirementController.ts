@@ -19,6 +19,7 @@ import {
 import { type Requirement, requirements } from "../entities/requirements.ts";
 import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
+import { parseRefNumbers, type RefRow } from "../helpers/parseRefNumbers.ts";
 import { releaseMoveSchema } from "../schemas/releaseMoveSchema.ts";
 import { requirementInputSchema } from "../schemas/requirementInputSchema.ts";
 import { requirementPrioritySchema } from "../schemas/requirementPrioritySchema.ts";
@@ -162,6 +163,36 @@ export class RequirementController {
         orderBy: [{ column: "number", direction: "asc" }],
       });
       return await this.service.toResources(rows);
+    },
+  });
+
+  /**
+   * The requirements a document names, as `{ number, title }`, for the
+   * wiki-link resolver and the `[[` picker. `numbers` (comma-separated)
+   * reads those only; without it, every one of the project's requirements. Two
+   * columns, never the full resource: `getRequirements` answers with every link and criterion.
+   */
+  getRequirementRefs = $action({
+    method: "GET",
+    path: "/getRequirementRefs/:projectId",
+    use: [this.ownsProject("requirement:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ numbers: z.string().optional() }),
+      response: z.array(z.object({ number: z.integer(), title: z.string() })),
+    },
+    handler: async ({ params, query }): Promise<RefRow[]> => {
+      const numbers = parseRefNumbers(query.numbers);
+      if (numbers?.length === 0) return [];
+      const rows = await this.requirements.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          ...(numbers ? { number: { inArray: numbers } } : {}),
+        },
+        columns: ["number", "statement"],
+        orderBy: [{ column: "number", direction: "asc" }],
+      });
+      return rows.map((r) => ({ number: r.number, title: r.statement }));
     },
   });
 

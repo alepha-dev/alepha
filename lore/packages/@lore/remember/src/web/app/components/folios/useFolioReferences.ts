@@ -41,6 +41,7 @@ import { userFoliosAtom } from "../../atoms/userFoliosAtom.ts";
 export const useFolioReferences = (
   element: ElementRef,
   content: string,
+  picker: boolean,
 ): ElementReferenceSet => {
   const folioApi = useClient<FolioController>();
   const attachmentApi = useClient<FolioAttachmentController>();
@@ -61,12 +62,13 @@ export const useFolioReferences = (
 
   // Fetched, not atom-read, only outside the folio workspace. `enabled`
   // does the gating so the hook order never changes between renders.
-  const { data: fetchedFolios, loading: treeLoading } = useQuery<
-    FolioTreeEntry[]
-  >(
+  const { data: fetchedFolios } = useQuery<FolioTreeEntry[]>(
     {
       key: ["elementLinks:folios", projectId],
-      enabled: !inFolioWorkspace && projectId > 0,
+      // The whole tree is the picker's list, wanted once an editor is
+      // focused (#Q4817). A viewer resolves the folios its body names
+      // through `listFolioRefs`, below.
+      enabled: picker && !inFolioWorkspace && projectId > 0,
       staleTime: [5, "minutes"],
       handler: async () =>
         await folioApi.tree({
@@ -74,7 +76,7 @@ export const useFolioReferences = (
         }),
       onError: () => {},
     },
-    [folioApi, projectId, inFolioWorkspace],
+    [folioApi, projectId, inFolioWorkspace, picker],
   );
 
   // Attachments hang off ONE folio, so an `assets/` reference is only
@@ -142,7 +144,7 @@ export const useFolioReferences = (
         ...folios.map((f) => ({ number: f.shortId, title: f.title })),
         ...(namedFolios ?? []),
       ],
-      pending: treeLoading || namedLoading,
+      pending: namedLoading,
       // Attachments are not offered: a file is embedded as
       // `![name](assets/<name>)` from the Attachments tab or by dropping it
       // into the editor, never through a wiki-link.
@@ -169,7 +171,6 @@ export const useFolioReferences = (
     [
       folios,
       namedFolios,
-      treeLoading,
       namedLoading,
       inFolioWorkspace,
       atomAttachments,

@@ -405,3 +405,53 @@ describe("POST /api/_batch", () => {
     expect(data[1].requestId).toBe("req-batch-q3104");
   });
 });
+
+describe("POST /api/_batch Server-Timing", () => {
+  it("times each entry, named by its action and indexed", async ({
+    expect,
+  }) => {
+    class App {
+      fast = $action({
+        path: "/fast",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => "fast",
+      });
+      slow = $action({
+        path: "/slow",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          return "slow";
+        },
+      });
+    }
+
+    const alepha = Alepha.create().with(App).with(ServerLinksProvider);
+    await alepha.start();
+
+    const res = await fetch(
+      `${alepha.inject(ServerProvider).hostname}/api/_batch`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([
+          { action: "fast" },
+          { action: "slow" },
+          { action: "fast" },
+        ]),
+      },
+    );
+    await res.json();
+
+    const timing = res.headers.get("server-timing") ?? "";
+    const metric = (name: string, index: number) =>
+      new RegExp(`${name};desc="#${index}";dur=([0-9.]+)`).exec(timing);
+    expect(metric("fast", 0)).not.toBeNull();
+    expect(metric("fast", 2)).not.toBeNull();
+    const slow = metric("slow", 1);
+    expect(slow).not.toBeNull();
+    expect(Number(slow![1])).toBeGreaterThanOrEqual(50);
+  });
+});

@@ -192,7 +192,12 @@ const FolioWorkspaceContent = (
     projectSlug: project?.slug ?? "",
     id: props.folio?.id,
   };
-  const wikiLinks = useElementLinks(element, draft.values.content);
+  const wikiLinks = useElementLinks(
+    element,
+    draft.values.content,
+    "title",
+    true,
+  );
 
   // Find-in-folio searches the RENDERED pane, which is why it is wired
   // here — `contentElement` above is the same DOM handle the Outline tab

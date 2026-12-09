@@ -419,8 +419,23 @@ export class ServerLinksProvider {
         );
       }
 
+      // Each entry is timed on its own, since they run together: the batch
+      // takes as long as its slowest entry, and the header names which one.
+      const durations: number[] = [];
       const results = await Promise.allSettled(
-        body.map((entry) => this.followEntry(request, entry)),
+        body.map(async (entry, i) => {
+          const start = performance.now();
+          try {
+            return await this.followEntry(request, entry);
+          } finally {
+            durations[i] = performance.now() - start;
+          }
+        }),
+      );
+      request.reply.headers["server-timing"] = this.batchTiming(
+        request.reply.headers["server-timing"],
+        body.map((entry) => entry.action),
+        durations,
       );
 
       const entries: Array<{
@@ -495,6 +510,25 @@ export class ServerLinksProvider {
    * `proxy`, for this server's own code to call. Such a name is answered as
    * one that does not exist.
    */
+  /**
+   * The `Server-Timing` value of a batch: one metric per entry, named by its
+   * action, with its index as the description (an action may appear twice),
+   * appended to what the request already carries. Sent in production too:
+   * the actions are already in the URL, and a slow batch is read in the
+   * browser's network panel of the deployed app, not in a dev build.
+   */
+  protected batchTiming(
+    existing: string | undefined,
+    actions: string[],
+    durations: number[],
+  ): string {
+    const metrics = actions.map(
+      (action, i) =>
+        `${action.replace(/[^a-zA-Z0-9-]/g, "-")};desc="#${i}";dur=${(durations[i] ?? 0).toFixed(1)}`,
+    );
+    return existing ? `${existing}, ${metrics.join(", ")}` : metrics.join(", ");
+  }
+
   protected async followEntry(
     request: ServerRequest,
     entry: {

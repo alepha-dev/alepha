@@ -109,7 +109,16 @@ const LoreEditor = (props: LoreEditorProps) => {
     props.element,
     props.imageUpload !== false,
   );
-  const { suggestions, rendered } = useElementLinks(props.element, props.value);
+  // The picker's lists load on the editor's first focus, not on mount: a
+  // quest page always holds the Discussion composer, so "an editor is
+  // mounted" was every quest page (#Q4817). Sticky once set.
+  const [picker, setPicker] = useState(false);
+  const { suggestions, rendered } = useElementLinks(
+    props.element,
+    props.value,
+    "title",
+    picker,
+  );
 
   return (
     // `relative`, so the toggle floats INSIDE the field's top-right corner.
@@ -117,7 +126,10 @@ const LoreEditor = (props: LoreEditorProps) => {
     // of vertical space on every form and read as a label for the field
     // rather than a control on it. Same treatment the folio workspace
     // already gives it, which is why `iconOnly` and `className` exist.
-    <div className="relative">
+    <div
+      className="relative"
+      onFocusCapture={picker ? undefined : () => setPicker(true)}
+    >
       {!controlled && !props.hideModeToggle && (
         // ⚠️ The BAND is what is positioned here, and the toggle is centred
         // inside it. It used to be `absolute top-1.5` on the button itself,
