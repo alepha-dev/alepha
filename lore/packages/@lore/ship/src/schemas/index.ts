@@ -34,6 +34,10 @@ export type { StackDeploymentResource } from "../api/schemas/stackDeploymentReso
 export { stackDeployOutcomeSchema } from "../api/schemas/stackDeployOutcomeSchema.ts";
 export type { StackServicesResource } from "../api/schemas/stackServicesResourceSchema.ts";
 
+export {
+  type FrontDoorDnsRecord,
+  frontDoorDnsRecords,
+} from "../api/entities/frontDoorDnsRecords.ts";
 export { stackEnvironmentRoutes } from "../api/entities/stackEnvironmentRoutes.ts";
 export { stackEnvironments } from "../api/entities/stackEnvironments.ts";
 export { stackRevisions } from "../api/entities/stackRevisions.ts";

@@ -7,6 +7,7 @@ import { ArtifactController } from "./controllers/ArtifactController.ts";
 import { BackupController } from "./controllers/BackupController.ts";
 import { DeliveryReportsController } from "./controllers/DeliveryReportsController.ts";
 import { DeployController } from "./controllers/DeployController.ts";
+import { HostFrontDoorController } from "./controllers/HostFrontDoorController.ts";
 import { HostPullController } from "./controllers/HostPullController.ts";
 import { InsightsController } from "./controllers/InsightsController.ts";
 import { LiveQuestController } from "./controllers/LiveQuestController.ts";
@@ -44,6 +45,7 @@ import { BackupFreshnessMetric } from "./services/BackupFreshnessMetric.ts";
 import { BayRemovalService } from "./services/BayRemovalService.ts";
 import { CertExpiryMetric } from "./services/CertExpiryMetric.ts";
 import { CloudflareProbeService } from "./services/CloudflareProbeService.ts";
+import { CloudflareTunnelApi } from "./services/CloudflareTunnelApi.ts";
 import { CommitQuestSetService } from "./services/CommitQuestSetService.ts";
 import { DailyVisitorsService } from "./services/DailyVisitorsService.ts";
 import { DeployAppsDashboardMetrics } from "./services/DeployAppsDashboardMetrics.ts";
@@ -66,6 +68,7 @@ import { DeployService } from "./services/DeployService.ts";
 import { ErrorThreshold } from "./services/ErrorThreshold.ts";
 import { ErrorTrendMetric } from "./services/ErrorTrendMetric.ts";
 import { HostCloudflareService } from "./services/HostCloudflareService.ts";
+import { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
 import { IncidentsMetric } from "./services/IncidentsMetric.ts";
 import { LiveQuestService } from "./services/LiveQuestService.ts";
 import { OpenErrorCounter } from "./services/OpenErrorCounter.ts";
@@ -250,6 +253,11 @@ export const LoreShipApi = $module({
     // core's host registries (#E166); nothing injects either.
     DeployHostUsage,
     ShipHostCommands,
+    // A host's front door (#E200): the Cloudflare side, told to core's
+    // front-door registry; the controller turns it on, off and rotates it.
+    CloudflareTunnelApi,
+    HostFrontDoorService,
+    HostFrontDoorController,
     // The command and job queues are core's since #E166 (`HostCommandService`,
     // `HostJobService`).
     DeliveryReportsController,
@@ -296,6 +304,12 @@ export { SigilAnalyticsController } from "./controllers/SigilAnalyticsController
 export { SigilController } from "./controllers/SigilController.ts";
 export { StackController } from "./controllers/StackController.ts";
 export { StackVariableController } from "./controllers/StackVariableController.ts";
+export { HostFrontDoorController } from "./controllers/HostFrontDoorController.ts";
+export {
+  CloudflareApiError,
+  CloudflareTunnelApi,
+} from "./services/CloudflareTunnelApi.ts";
+export { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
 export { StackDeployController } from "./controllers/StackDeployController.ts";
 export { RegistryCredentialController } from "./controllers/RegistryCredentialController.ts";
 export { WorkflowController } from "./controllers/WorkflowController.ts";

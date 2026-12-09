@@ -92,6 +92,12 @@ export class CredentialSealService {
    */
   public static readonly GITHUB_APP_PURPOSE = "lore:github-app:v1";
 
+  /**
+   * A front-door host's Cloudflare Tunnel token (#E200, #Q4859): opened only
+   * to send it to the machine in its own frame, never for a read.
+   */
+  public static readonly TUNNEL_PURPOSE = "lore:tunnel-tokens:v1";
+
   public static readonly KEY_VERSION = 1;
 
   protected readonly crypto = $inject(CryptoProvider);

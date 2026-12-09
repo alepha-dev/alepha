@@ -2,6 +2,10 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import {
+  HOST_FRONT_DOORS,
+  HOST_PUBLIC_LISTENERS,
+} from "../schemas/hostFrontDoorSchemas.ts";
 import { hostJobToolSchema } from "../schemas/hostInventoryJobsSchema.ts";
 import { projects } from "./projects.ts";
 
@@ -306,6 +310,53 @@ export const hosts = $entity({
     resourceAlerts: z
       .object({ disk: z.string().optional(), memory: z.string().optional() })
       .optional(),
+    /**
+     * `bay` only: how the host's HTTP apps reach the world (#E200, #Q4859).
+     * `none` is Bay on 80 and 443 with its own certificates; `cloudflare` is
+     * a Cloudflare Tunnel Lore created and the machine runs. Changed by
+     * someone holding `host:update`, through `HostFrontDoorService`.
+     */
+    frontDoor: db.default(z.enum(HOST_FRONT_DOORS), "none"),
+    /**
+     * The `cloudflare` host whose API token the front door uses: its
+     * account holds the tunnel, and its token writes the ingress and the DNS.
+     * The machine never receives that token. A plain id and not a foreign
+     * key: a reference from this table to itself would make the column a
+     * rebuild on SQLite, refused on a table with nine children. Deleting
+     * the Cloudflare host is refused while a front door uses it
+     * (`HostFrontDoorService`).
+     */
+    frontDoorHostId: z.uuid().optional(),
+    /** The tunnel's id at Cloudflare, absent until the front door is on. */
+    tunnelId: z.string().max(64).optional(),
+    /**
+     * The tunnel token the machine's `cloudflared` replicas run with, sealed
+     * like a Cloudflare host's credential (`CredentialSealService`). Sent in
+     * its own frame after every `welcome`, never in one. `z.string().max()`
+     * and not `z.text()`, for the reason {@link credential} gives.
+     */
+    tunnelToken: z.string().max(2048).optional(),
+    tunnelTokenKeyVersion: z.integer().optional(),
+    /** When the machine last acknowledged holding the tunnel token. */
+    tunnelTokenAckAt: z.string().optional(),
+    /**
+     * A rotation's old connectors (#Q4859): Cloudflare keeps a connected
+     * replica on the old secret, so their ids are kept here and deleted
+     * once the machine acknowledges the new token, which it does after its
+     * replicas restarted on it.
+     */
+    tunnelStaleConnectors: z.array(z.string().max(64)).max(16).optional(),
+    /**
+     * Whether the host still serves 80 and 443 beside its tunnel (#Q4874):
+     * `open` until every domain is adopted or the owner closes them.
+     */
+    publicListeners: db.default(z.enum(HOST_PUBLIC_LISTENERS), "open"),
+    /**
+     * The last thing that went wrong with the front door, in Cloudflare's or
+     * the machine's words: a refused token, a failed API call. Cleared by the
+     * next success. Never a secret.
+     */
+    frontDoorError: z.string().max(1024).optional(),
     /**
      * Liveness, as two stamps. The HTTP list runs in the Worker and cannot
      * see sockets that live in a Durable Object, so the endpoint stamps the

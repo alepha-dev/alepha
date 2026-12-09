@@ -35,6 +35,7 @@ import {
 } from "../schemas/ownedHostResourceSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostCommandTransport } from "../services/HostCommandTransport.ts";
+import { HostFrontDoorRegistry } from "../services/HostFrontDoorRegistry.ts";
 import { HostInventoryService } from "../services/HostInventoryService.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostService } from "../services/HostService.ts";
@@ -81,6 +82,7 @@ export class HostController {
   protected readonly service = $inject(HostService);
   protected readonly tokens = $inject(HostTokenService);
   protected readonly types = $inject(HostTypeRegistry);
+  protected readonly frontDoors = $inject(HostFrontDoorRegistry);
   protected readonly transport = $inject(HostCommandTransport);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly inventories = $inject(HostInventoryService);
@@ -872,6 +874,10 @@ export class HostController {
       const host = this.host();
       await this.service.assertUnreferenced(host.id);
       const reached = await this.service.projectsReaching(host);
+      // A front door's DNS records and tunnel go first (#Q4859): once the row
+      // is gone, nothing holds their ids. A Cloudflare refusal refuses the
+      // delete, in Cloudflare's words.
+      await this.frontDoors.teardown(host);
 
       await this.hosts.deleteById(host.id);
       const unpinned = await this.service.releasePins(host, reached);

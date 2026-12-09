@@ -51,6 +51,65 @@ export class MemoryCloudflareProbeService extends CloudflareProbeService {
   }
 
   /**
+   * Every call made through {@link request}, method, path and body: the
+   * front door's writes (#E200) are asserted on these.
+   */
+  public readonly requests: Array<{
+    method: string;
+    path: string;
+    body?: unknown;
+  }> = [];
+
+  /**
+   * Scripted answers to {@link request}, keyed `"<METHOD> <path suffix>"`,
+   * first match wins. An unscripted GET answers as {@link get} does; any
+   * other method answers {@link fallback}.
+   */
+  public readonly replies = new Map<string, CloudflareProbeResponse>();
+
+  override async request(
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    path: string,
+    token: string,
+    body?: unknown,
+  ): Promise<CloudflareProbeResponse> {
+    this.requests.push({
+      method,
+      path,
+      ...(body === undefined ? {} : { body }),
+    });
+    for (const [key, answer] of this.replies) {
+      const [verb, suffix] = key.split(" ", 2) as [string, string];
+      // The suffix is matched without the query string, so a script names
+      // an endpoint, not its parameters.
+      if (verb === method && path.split("?")[0]!.endsWith(suffix)) {
+        return answer;
+      }
+    }
+    if (method === "GET") {
+      return this.get(path, token);
+    }
+    return this.fallback;
+  }
+
+  /**
+   * Scripts one answer to {@link request}.
+   */
+  reply(
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    suffix: string,
+    answer: Partial<CloudflareProbeResponse>,
+  ): this {
+    this.replies.set(`${method} ${suffix}`, {
+      ok: true,
+      status: 200,
+      errors: [],
+      ...answer,
+    });
+    return this;
+  }
+
+  /**
    * Cloudflare refusing one endpoint the way it refuses every missing
    * permission: `403` with error `10000`, the same code for all of them.
    */
@@ -84,6 +143,8 @@ export class MemoryCloudflareProbeService extends CloudflareProbeService {
   reset(): this {
     this.answers.clear();
     this.calls.length = 0;
+    this.replies.clear();
+    this.requests.length = 0;
     this.fallback = { ok: true, status: 200, errors: [] };
     return this;
   }

@@ -89,7 +89,7 @@ describe("HostCloudflareService, the probe table", () => {
    * deploy really calls, this list, the table on `HostCloudflareService`
    * and that page change together. Nothing checks the drift.
    */
-  it("asks seven endpoints: identity, then one per permission group", async ({
+  it("asks nine endpoints: identity, then one per permission group", async ({
     expect,
   }) => {
     const passed = await ctx.service.check({
@@ -106,13 +106,16 @@ describe("HostCloudflareService, the probe table", () => {
       `/accounts/${ACCOUNT}/storage/kv/namespaces`,
       `/accounts/${ACCOUNT}/r2/buckets`,
       `/accounts/${ACCOUNT}/queues`,
+      `/accounts/${ACCOUNT}/cfd_tunnel?per_page=1`,
+      `/accounts/${ACCOUNT}/alerting/v3/policies`,
     ]);
     // No workers.dev subdomain probe: it proved the same group as `workers`
     // and answers error 10007 for an account that never registered one,
     // which a permission probe would read as a refusal.
     expect(ctx.probes.calls.some((it) => it.includes("subdomain"))).toBe(false);
-    // No zone probe: every Lore deploy is a plain custom domain, which is an
-    // account-level call under "Workers Scripts: Edit".
+    // No zone probe: a deploy's custom domain is an account-level call
+    // under "Workers Scripts: Edit", and the front door's DNS: Edit is
+    // checked per zone when it takes a domain over, not at save.
     expect(ctx.probes.calls.some((it) => it.includes("/zones"))).toBe(false);
   });
 
@@ -135,6 +138,8 @@ describe("HostCloudflareService, the probe table", () => {
       ["/storage/kv/namespaces", "Workers KV Storage: Edit"],
       ["/r2/buckets", "Workers R2 Storage: Edit"],
       ["/queues", "Queues: Edit"],
+      ["/cfd_tunnel?per_page=1", "Cloudflare Tunnel: Edit"],
+      ["/alerting/v3/policies", "Notifications: Edit"],
     ] as const) {
       ctx.probes.reset().refuse(suffix);
 

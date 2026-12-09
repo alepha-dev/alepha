@@ -1,0 +1,445 @@
+import {
+  CredentialSealService,
+  HostCommandTransport,
+  HostFrontDoorRegistry,
+  HostInventoryService,
+  HostService,
+  HostTypeRegistry,
+  HostUsageRegistry,
+} from "@lore/core/api";
+import { type Host, hostProjects, hosts } from "@lore/core/schemas";
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import { BadRequestError, ConflictError } from "alepha/server";
+
+import { frontDoorDnsRecords } from "../entities/frontDoorDnsRecords.ts";
+import {
+  CloudflareApiError,
+  CloudflareTunnelApi,
+} from "./CloudflareTunnelApi.ts";
+
+/**
+ * The Cloudflare account a front door works in: its id and its API token,
+ * opened for the call at hand and never kept.
+ */
+export interface FrontDoorAccount {
+  accountId: string;
+  token: string;
+}
+
+/**
+ * A host's front door (#E200, #Q4859): turned on, it is a remotely-managed
+ * Cloudflare Tunnel Lore creates in the account of a `cloudflare` host, whose
+ * token the machine's `cloudflared` replicas run with; turned off or deleted,
+ * Lore removes the DNS records it wrote and the tunnel.
+ *
+ * ⚠️ Two tokens, never confused. The Cloudflare host's API token writes the
+ * tunnel, its ingress and the DNS, and never leaves Lore. The tunnel token is
+ * what the machine runs with, sealed on the host row and sent in its own
+ * frame. Neither is ever logged, returned or put in an error.
+ *
+ * Every Cloudflare failure is shown on the host (`frontDoorError`) and
+ * thrown with Cloudflare's own answer: nothing is swallowed.
+ */
+export class HostFrontDoorService {
+  protected readonly log = $logger();
+  protected readonly hosts = $repository(hosts);
+  protected readonly grants = $repository(hostProjects);
+  protected readonly records = $repository(frontDoorDnsRecords);
+  protected readonly api = $inject(CloudflareTunnelApi);
+  protected readonly seal = $inject(CredentialSealService);
+  protected readonly transport = $inject(HostCommandTransport);
+  protected readonly service = $inject(HostService);
+  protected readonly inventories = $inject(HostInventoryService);
+  protected readonly types = $inject(HostTypeRegistry);
+  protected readonly usage = $inject(HostUsageRegistry);
+  protected readonly registry = $inject(HostFrontDoorRegistry);
+
+  constructor() {
+    this.registry.register({
+      teardown: (host) => this.teardown(host),
+      acknowledged: (host) => this.cutStaleConnectors(host),
+    });
+    // A Cloudflare host a front door works in cannot be deleted from under
+    // it: the tunnel, its ingress and the DNS would be left with no token.
+    this.usage.registerReferences((hostId, projectId) =>
+      this.frontDoorsUsing(hostId, projectId),
+    );
+  }
+
+  /**
+   * Turns the front door on: refused unless the machine reported it can run
+   * one, and unless the Cloudflare host is in this host's project, by home
+   * or by loan, with a valid token. Creates the tunnel, writes an ingress
+   * that answers 404 to everything until a hostname is routed, stores the
+   * sealed tunnel token, and tells the machine: `config`, then the token.
+   */
+  async enable(host: Host, cloudflareHostId: string): Promise<Host> {
+    if (host.type !== "bay") {
+      throw new BadRequestError("Only a Bay host has a front door");
+    }
+    if (host.frontDoor === "cloudflare") {
+      throw new ConflictError("This host's front door is already Cloudflare");
+    }
+    await this.assertSupported(host);
+    const cloudflare = await this.cloudflareHost(host, cloudflareHostId);
+    const account = await this.accountOf(cloudflare);
+
+    let tunnelId: string | undefined;
+    try {
+      ({ id: tunnelId } = await this.api.createTunnel(
+        account.token,
+        account.accountId,
+        this.tunnelName(host),
+      ));
+      await this.api.putIngress(account.token, account.accountId, tunnelId, []);
+      const tunnelToken = await this.api.tunnelToken(
+        account.token,
+        account.accountId,
+        tunnelId,
+      );
+      await this.hosts.updateById(host.id, {
+        frontDoor: "cloudflare",
+        frontDoorHostId: cloudflare.id,
+        tunnelId,
+        tunnelToken: await this.seal.seal(
+          tunnelToken,
+          CredentialSealService.TUNNEL_PURPOSE,
+        ),
+        tunnelTokenKeyVersion: CredentialSealService.KEY_VERSION,
+        tunnelTokenAckAt: null,
+        tunnelStaleConnectors: null,
+        publicListeners: "open",
+        frontDoorError: null,
+      });
+    } catch (error) {
+      if (tunnelId) {
+        // A tunnel Lore created and cannot record is deleted, best effort:
+        // nothing would ever remove it otherwise.
+        await this.api
+          .deleteTunnel(account.token, account.accountId, tunnelId)
+          .catch(() => undefined);
+      }
+      throw await this.refused(host, error);
+    }
+    const enabled = await this.hosts.getById(host.id);
+    await this.tell(enabled);
+    return enabled;
+  }
+
+  /**
+   * Turns the front door off: the machine is told first (it stops its
+   * replicas and, on its next reload, reopens 80 and 443), then the DNS
+   * records Lore wrote are removed, an adopted domain's previous record
+   * written back, then the tunnel.
+   */
+  async disable(host: Host): Promise<Host> {
+    if (host.frontDoor !== "cloudflare") {
+      throw new ConflictError("This host has no front door to turn off");
+    }
+    await this.transport.push(
+      { ...host, frontDoor: "none" },
+      this.service.welcomeFrame({ ...host, frontDoor: "none" }, "config"),
+    );
+    try {
+      await this.teardown(host);
+    } catch (error) {
+      throw await this.refused(host, error);
+    }
+    await this.hosts.updateById(host.id, {
+      frontDoor: "none",
+      frontDoorHostId: null,
+      tunnelId: null,
+      tunnelToken: null,
+      tunnelTokenKeyVersion: null,
+      tunnelTokenAckAt: null,
+      tunnelStaleConnectors: null,
+      publicListeners: "open",
+      frontDoorError: null,
+    });
+    return this.hosts.getById(host.id);
+  }
+
+  /**
+   * Gives the tunnel a new secret, on suspicion of a leak. Cloudflare keeps
+   * replicas connected on the old one, so the connectors connected now are
+   * kept on the row, and deleted once the machine acknowledges the new
+   * token: it acknowledges after its replicas restarted on it, one at a
+   * time, so the tunnel is never left without one.
+   */
+  async rotate(host: Host): Promise<Host> {
+    const { account, tunnelId } = await this.frontDoorOf(host);
+    try {
+      const before = await this.api.connections(
+        account.token,
+        account.accountId,
+        tunnelId,
+      );
+      const secret = Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32)),
+      ).toString("base64");
+      await this.api.rotateSecret(
+        account.token,
+        account.accountId,
+        tunnelId,
+        secret,
+      );
+      const tunnelToken = await this.api.tunnelToken(
+        account.token,
+        account.accountId,
+        tunnelId,
+      );
+      await this.hosts.updateById(host.id, {
+        tunnelToken: await this.seal.seal(
+          tunnelToken,
+          CredentialSealService.TUNNEL_PURPOSE,
+        ),
+        tunnelTokenKeyVersion: CredentialSealService.KEY_VERSION,
+        tunnelTokenAckAt: null,
+        tunnelStaleConnectors: before.map((it) => it.id).slice(0, 16),
+        frontDoorError: null,
+      });
+    } catch (error) {
+      throw await this.refused(host, error);
+    }
+    const rotated = await this.hosts.getById(host.id);
+    const frame = await this.service.frontDoorTokenFrame(rotated);
+    if (frame) {
+      await this.transport.push(rotated, frame);
+    }
+    return rotated;
+  }
+
+  /**
+   * The DNS records Lore wrote for the host, each removed by the id it was
+   * written with and the previous record written back, then the tunnel's
+   * connections and the tunnel. Called on disable and before the host row
+   * is deleted.
+   */
+  async teardown(host: Host): Promise<void> {
+    if (host.frontDoor !== "cloudflare" || !host.frontDoorHostId) {
+      return;
+    }
+    const cloudflare = await this.hosts.findById(host.frontDoorHostId);
+    if (!cloudflare) {
+      throw new ConflictError(
+        "The Cloudflare host this front door works in is gone: its tunnel and DNS records cannot be removed",
+      );
+    }
+    const account = await this.accountOf(cloudflare);
+    const rows = await this.records.findMany({
+      where: { hostId: { eq: host.id } },
+    });
+    for (const row of rows) {
+      await this.api.deleteDnsRecord(account.token, row.zoneId, row.recordId);
+      if (row.previous) {
+        await this.api.createDnsRecord(account.token, row.zoneId, {
+          type: row.previous.type,
+          name: row.hostname,
+          content: row.previous.content,
+          ...(row.previous.proxied !== undefined
+            ? { proxied: row.previous.proxied }
+            : {}),
+          ...(row.previous.ttl !== undefined ? { ttl: row.previous.ttl } : {}),
+        });
+      }
+      await this.records.deleteById(row.id);
+    }
+    if (host.tunnelId) {
+      await this.api.deleteConnections(
+        account.token,
+        account.accountId,
+        host.tunnelId,
+      );
+      await this.api.deleteTunnel(
+        account.token,
+        account.accountId,
+        host.tunnelId,
+      );
+    }
+  }
+
+  /**
+   * A rotation's old connectors, cut once the machine holds the new token.
+   * A failure is recorded on the host and the ids kept, so the next ack
+   * tries again.
+   */
+  async cutStaleConnectors(host: Host): Promise<void> {
+    const stale = host.tunnelStaleConnectors ?? [];
+    if (!stale.length || !host.tunnelId) {
+      return;
+    }
+    try {
+      const { account, tunnelId } = await this.frontDoorOf(host);
+      for (const connector of stale) {
+        await this.api.deleteConnections(
+          account.token,
+          account.accountId,
+          tunnelId,
+          connector,
+        );
+      }
+      await this.hosts.updateById(host.id, { tunnelStaleConnectors: null });
+    } catch (error) {
+      await this.refused(host, error);
+    }
+  }
+
+  /**
+   * The account and tunnel of a host whose front door is on.
+   */
+  async frontDoorOf(
+    host: Host,
+  ): Promise<{ account: FrontDoorAccount; tunnelId: string }> {
+    if (
+      host.frontDoor !== "cloudflare" ||
+      !host.tunnelId ||
+      !host.frontDoorHostId
+    ) {
+      throw new ConflictError("This host's front door is not Cloudflare");
+    }
+    const cloudflare = await this.hosts.findById(host.frontDoorHostId);
+    if (!cloudflare) {
+      throw new ConflictError(
+        "The Cloudflare host this front door works in is gone",
+      );
+    }
+    return {
+      account: await this.accountOf(cloudflare),
+      tunnelId: host.tunnelId,
+    };
+  }
+
+  /**
+   * The Cloudflare host's account and opened token. Refused when its token
+   * does not count as valid, naming why.
+   */
+  async accountOf(cloudflare: Host): Promise<FrontDoorAccount> {
+    if (
+      cloudflare.type !== "cloudflare" ||
+      !cloudflare.credential ||
+      !cloudflare.accountId
+    ) {
+      throw new BadRequestError(`${cloudflare.slug} is not a Cloudflare host`);
+    }
+    if (this.types.credentialStatus(cloudflare) !== "valid") {
+      throw new BadRequestError(
+        `The token of ${cloudflare.slug} is not valid${
+          cloudflare.credentialError ? `: ${cloudflare.credentialError}` : ""
+        }`,
+      );
+    }
+    return {
+      accountId: cloudflare.accountId,
+      token: await this.seal.open(
+        cloudflare.credential,
+        CredentialSealService.HOST_PURPOSE,
+      ),
+    };
+  }
+
+  /**
+   * The tunnel's name at Cloudflare: the host's slug and the start of its
+   * id, so two Lore instances or two hosts of one slug never collide.
+   */
+  tunnelName(host: Host): string {
+    return `lore-${host.slug}-${host.id.slice(0, 8)}`;
+  }
+
+  /**
+   * What the machine is told: the front door on `config`, then the token in
+   * its own frame. Best effort, as every push is: an offline machine gets
+   * both after its next `welcome`.
+   */
+  protected async tell(host: Host): Promise<void> {
+    await this.transport.push(host, this.service.welcomeFrame(host, "config"));
+    const frame = await this.service.frontDoorTokenFrame(host);
+    if (frame) {
+      await this.transport.push(host, frame);
+    }
+  }
+
+  /**
+   * Refused unless the machine's last inventory says it can run a front
+   * door, with the machine's own reason when it cannot.
+   */
+  protected async assertSupported(host: Host): Promise<void> {
+    const inventory = await this.inventories.findFor(host.id);
+    const frontDoor = inventory?.machine.frontDoor;
+    if (!frontDoor) {
+      throw new BadRequestError(
+        "This host has not reported whether it can run a front door: upgrade Bay, then try again once it is online",
+      );
+    }
+    if (!frontDoor.supported) {
+      throw new BadRequestError(
+        `This host cannot run a front door: ${frontDoor.unsupported ?? "no reason given"}`,
+      );
+    }
+  }
+
+  /**
+   * The Cloudflare host, which must be this host's project's, by home or
+   * by loan: a front door never works in an account the project cannot
+   * deploy to.
+   */
+  protected async cloudflareHost(host: Host, id: string): Promise<Host> {
+    const cloudflare = await this.hosts.findById(id);
+    if (!cloudflare || cloudflare.type !== "cloudflare") {
+      throw new BadRequestError("Pick a Cloudflare host");
+    }
+    if (cloudflare.projectId !== host.projectId) {
+      const lent =
+        host.projectId !== null &&
+        host.projectId !== undefined &&
+        (await this.grants.findOne({
+          where: {
+            hostId: { eq: cloudflare.id },
+            projectId: { eq: host.projectId },
+          },
+        }));
+      if (!lent) {
+        throw new BadRequestError(
+          `${cloudflare.slug} is not a host of this project`,
+        );
+      }
+    }
+    return cloudflare;
+  }
+
+  /**
+   * Records a failure on the host and answers the error to throw: a
+   * Cloudflare refusal becomes a 400 in Cloudflare's words, anything else
+   * is thrown as it is.
+   */
+  protected async refused(host: Host, error: unknown): Promise<Error> {
+    const message = error instanceof Error ? error.message : String(error);
+    await this.hosts.updateById(host.id, {
+      frontDoorError: message.slice(0, 1024),
+    });
+    this.log.warn("The front door failed", { hostId: host.id, message });
+    if (error instanceof CloudflareApiError) {
+      return new BadRequestError(message);
+    }
+    return error instanceof Error ? error : new Error(message);
+  }
+
+  /**
+   * The front doors working in a Cloudflare host, as the delete refusal
+   * names them.
+   */
+  protected async frontDoorsUsing(
+    hostId: string,
+    projectId?: number,
+  ): Promise<string[]> {
+    const rows = await this.hosts.findMany({
+      where: {
+        frontDoorHostId: { eq: hostId },
+        ...(projectId !== undefined ? { projectId: { eq: projectId } } : {}),
+      },
+      columns: ["slug"],
+    });
+    return rows.map((row) => `the front door of ${row.slug}`);
+  }
+}
