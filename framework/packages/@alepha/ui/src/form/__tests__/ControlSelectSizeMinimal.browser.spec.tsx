@@ -171,10 +171,13 @@ describe("Control size and minimal on a select", () => {
       // A negative start MARGIN, because the button is in flow as the
       // trigger's next flex sibling and walks back over it from the trigger's
       // own end edge. The numbers are the ones feedback #2113 tuned; what
-      // changed with #Q2283 is what they are measured from.
-      expect(offsetAt(mount(alepha, <Probe clearable />))).toContain("-ms-8");
+      // changed with #Q2283 is what they are measured from, and with #Q4788
+      // they are 3px shorter, for the 24px target's padding.
+      expect(offsetAt(mount(alepha, <Probe clearable />))).toContain(
+        "-ms-[29px]",
+      );
       expect(offsetAt(mount(alepha, <Probe size="sm" clearable />))).toContain(
-        "-ms-7",
+        "-ms-[25px]",
       );
     });
 

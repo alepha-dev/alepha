@@ -138,7 +138,7 @@ describe("DataTableFilterBar", () => {
     const label = slot("status")!.querySelector(
       '[data-slot="combobox-trigger"] [data-slot="trigger-label"]',
     ) as HTMLElement | null;
-    expect(label?.className).toMatch(/\bme-\d/);
+    expect(label?.className).toMatch(/\bme-(\d|\[)/);
     const box = slot("status")!.firstElementChild as HTMLElement;
     expect(box.className).toContain('[&_[data-slot="trigger-label"]]:me-0');
   });

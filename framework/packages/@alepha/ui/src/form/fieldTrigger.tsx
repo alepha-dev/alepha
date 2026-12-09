@@ -33,7 +33,12 @@ export type ControlTriggerSize = "xs" | "sm" | "default";
  * (16px) plus a gap, so at `sm` and `xs` - where both shrink - the `x` stayed
  * 32px from the edge while the chevron moved left, and it landed on the
  * value. Anything positioned against the chevron belongs beside the chevron's
- * own size. Every row leaves the same 8px between the `x` and the chevron.
+ * own size. The button is a 24px target (axe `target-size`, #Q4788) around a
+ * 14px glyph: its 5px padding reaches 3px past each end of the 18px button
+ * it replaced. So `clear` is 3px short of the 32 / 28 / 20 px it was, which
+ * keeps the GLYPH exactly where it was beside the chevron, and `clearGap` is
+ * 3px longer than the 24 / 20 / 16 px it was, which keeps the label as clear
+ * of the wider target as it was of the narrow one.
  *
  * - `clear` is the button's offset from the trigger's right edge, spelled as
  *   the negative margin that walks it back from there - see
@@ -57,22 +62,22 @@ export const TRIGGER_SIZES: Record<
     trigger: "h-8 gap-1.5 py-2 pe-2 ps-2.5 text-sm",
     icon: "size-4",
     chevron: "[&>svg]:size-4",
-    clear: "-ms-8",
-    clearGap: "me-6",
+    clear: "-ms-[29px]",
+    clearGap: "me-[27px]",
   },
   sm: {
     trigger: "h-7 gap-1.5 py-1 pe-1.5 ps-2 text-sm",
     icon: "size-3.5",
     chevron: "[&>svg]:size-3.5",
-    clear: "-ms-7",
-    clearGap: "me-5",
+    clear: "-ms-[25px]",
+    clearGap: "me-[23px]",
   },
   xs: {
     trigger: "h-6 gap-1 px-1 text-xs",
     icon: "size-3",
     chevron: "[&>svg]:size-3",
-    clear: "-ms-5",
-    clearGap: "me-4",
+    clear: "-ms-[17px]",
+    clearGap: "me-[19px]",
   },
 };
 
@@ -156,7 +161,7 @@ export interface ControlClearButtonProps {
  * The button is IN FLOW, as the trigger's next flex sibling, and walks back
  * over it from there:
  *
- * - `clear` from {@link TRIGGER_SIZES} (`-ms-8` at the default size) is the
+ * - `clear` from {@link TRIGGER_SIZES} (`-ms-[29px]` at the default size) is the
  *   offset from the trigger's end edge, the one number feedback #2113
  *   tuned per size.
  * - `-translate-x-full` is the button's own width, which the margin cannot
@@ -256,7 +261,7 @@ export const ControlClearButton = (props: ControlClearButtonProps) => {
         //   tier, and alpha fades toward the trigger's own surface, so
         //   it lightens in light mode and darkens in dark with no
         //   per-theme override.
-        "text-muted-foreground/60 hover:text-foreground focus-visible:text-foreground focus-visible:ring-ring/50 relative shrink-0 -translate-x-full rounded p-0.5 transition-colors outline-none focus-visible:ring-2 rtl:translate-x-full",
+        "text-muted-foreground/60 hover:text-foreground focus-visible:text-foreground focus-visible:ring-ring/50 relative shrink-0 -translate-x-full rounded p-[5px] transition-colors outline-none focus-visible:ring-2 rtl:translate-x-full",
         size.clear,
       )}
       onClick={props.onClick}

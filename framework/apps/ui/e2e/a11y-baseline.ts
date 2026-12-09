@@ -55,13 +55,4 @@ export interface A11yBaselineEntry {
  * entry. There is no wildcard: every entry names one page, one rule and one
  * selector.
  */
-export const A11Y_BASELINE: A11yBaselineEntry[] = [
-  {
-    page: "/admin/users/:userId",
-    modes: ["light", "dark", "light-cvd", "dark-cvd"],
-    rule: "target-size",
-    selector: ".text-muted-foreground\\/60",
-    reason:
-      "The shared select clear button is an 18px target beside the chevron on every clearable select; this page is the first scanned with one holding a value (Email verified, a Yes / No select since #Q4774). Resizing it is a look change across every control, tracked by #Q4788.",
-  },
-];
+export const A11Y_BASELINE: A11yBaselineEntry[] = [];
