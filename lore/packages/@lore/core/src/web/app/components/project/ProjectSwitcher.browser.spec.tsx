@@ -168,17 +168,19 @@ describe("ProjectSwitcher", () => {
 
     const card = await screen.findByTestId("project-card");
     expect(card.textContent).toContain("Lore");
-    expect(card.textContent).toContain("/lore");
     expect(card.textContent).toContain("Created");
+    // No slug line under the title (#Q4847).
+    expect(card.textContent).not.toContain("/lore");
     // Absent facts are left out: the fixture has no repository and the
     // overview row no member count.
     expect(screen.queryByTestId("project-card-repository")).toBeNull();
     expect(screen.queryByTestId("project-card-members")).toBeNull();
-    // No Settings link for a Viewer.
+    // No Settings link (#Q4847).
     expect(screen.queryByTestId("project-card-settings")).toBeNull();
+    expect(card.textContent).not.toContain("Settings");
   });
 
-  it("shows the repository, the members and Settings when the project has them (#Q4834)", async ({
+  it("shows the repository and the members when the project has them, and no Settings link or slug for an editor (#Q4834, #Q4847)", async ({
     expect,
   }) => {
     await mount(1, false);
@@ -190,12 +192,15 @@ describe("ProjectSwitcher", () => {
     });
     fireEvent.click(await screen.findByTestId("project-title"));
 
-    await screen.findByTestId("project-card");
+    const card = await screen.findByTestId("project-card");
     expect(screen.getByTestId("project-card-repository").textContent).toBe(
       "github.com/acme/lore",
     );
     expect(screen.getByTestId("project-card-members").textContent).toBe("4");
-    expect(screen.getByTestId("project-card-settings")).toBeTruthy();
+    expect(screen.queryByTestId("project-card-settings")).toBeNull();
+    expect(card.textContent).not.toContain("Settings");
+    // The repository's link holds "/lore"; the slug line is gone.
+    expect(card.textContent).not.toContain("Lore/lore");
   });
 
   it("leaves an archived project out of the menu", async ({ expect }) => {
