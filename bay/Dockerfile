@@ -53,6 +53,11 @@ RUN go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.1 \
 COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 
+# nftables, for the front door's confinement spec (internal/frontdoor): it
+# applies Bay's table in the daemon's network namespace, which this container
+# shares (compose.yml), and probes from a container on the front-door network.
+RUN apt-get update && apt-get install -y --no-install-recommends nftables && rm -rf /var/lib/apt/lists/*
+
 # Modules are already present and the source is mounted read-only, so nothing
 # may reach out to the network or rewrite go.mod mid-run. A missing dependency
 # must fail here, loudly, rather than be fetched and silently recorded.

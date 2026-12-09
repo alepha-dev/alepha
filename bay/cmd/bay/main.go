@@ -523,6 +523,8 @@ type server struct {
 	frontDoorReloading bool
 	frontDoorErr       string
 	frontDoorReload    func() error
+	// replicas runs the cloudflared replicas (#Q4858); nil outside `serve`.
+	replicas *frontDoorReplicas
 	// controlSocket is where the control API listens, so a granted app can be
 	// given write access to exactly that directory and nothing more.
 	controlSocket string
@@ -886,6 +888,13 @@ func cmdServe(args []string) (err error) {
 		proxies = append(proxies, newHandedServer(frontDoorSrv, frontDoorLn, false, "front door", log))
 		log.Info("front door listening", "addr", frontdoor.ListenAddr(), "tunnel", frontDoor.TunnelID, "inherited", successor)
 	}
+	// The cloudflared replicas follow the front door from here on: adopted
+	// when their containers are the ones Bay would create now, recreated one
+	// at a time otherwise, and stopped once the front door is `none`.
+	srv.replicas = newFrontDoorReplicas(root, docker, cloudflaredImage(store.RuntimeLocks), func() error {
+		return docker.EnsureBridgeNetwork(frontdoor.Network, frontdoor.Bridge, frontdoor.Subnet, frontdoor.Gateway)
+	}, log)
+	srv.replicas.Apply(frontDoor)
 	startProxies := func() {
 		for _, p := range proxies {
 			go p.serve()

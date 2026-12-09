@@ -60,16 +60,27 @@ func (p frontDoorProbe) check() (bool, string) {
 
 // frontDoorState is the inventory's front-door block: whether this Bay can run
 // one, and what it is running.
-func (s *server) frontDoorState(_ context.Context) *connector.FrontDoorState {
+func (s *server) frontDoorState(ctx context.Context) *connector.FrontDoorState {
 	probe := s.frontDoorProbe
 	if probe.goos == "" {
 		probe = defaultFrontDoorProbe()
 	}
 	supported, why := probe.check()
 	state := &connector.FrontDoorState{Supported: supported, Unsupported: why, LastError: s.frontDoorError()}
+	var replicas replicaStatus
+	if s.replicas != nil {
+		replicas = s.replicas.Status(ctx)
+		if state.LastError == "" {
+			state.LastError = replicas.err
+		}
+	}
 	if fd := s.frontDoor; fd.Cloudflare() {
 		state.Mode = fd.Mode
 		state.TunnelID = fd.TunnelID
+		state.Token = replicas.token
+		state.Replicas = replicas.running
+		state.ReplicasReady = replicas.ready
+		state.Connections = replicas.connections
 		state.PublicListeners = connector.PublicListenersOpen
 		if fd.PublicClosed() {
 			state.PublicListeners = connector.PublicListenersClosed
