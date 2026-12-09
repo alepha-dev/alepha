@@ -32,6 +32,11 @@ class Routes {
     path: "/:projectSlug",
     component: () => null,
   });
+  projectSettingsBanner = $page({
+    name: "projectSettingsBanner",
+    path: "/:projectSlug/settings",
+    component: () => null,
+  });
   projectCreate = $page({
     name: "projectCreate",
     path: "/new-project",
@@ -142,6 +147,55 @@ describe("ProjectSwitcher", () => {
 
     expect(screen.getByTestId("project-title").textContent).toContain("Lore");
     expect(screen.queryByTestId("project-switcher")).toBeNull();
+  });
+
+  it("opens the project's card from the desktop title (#Q4834)", async ({
+    expect,
+  }) => {
+    await mount(1, false);
+    // A Viewer: no `project:update`.
+    alepha!.store.set(currentProjectAtom, {
+      ...row(1, "Lore"),
+      permissions: ["project:read"],
+    });
+    // Closed, the title is on the page once.
+    expect(screen.queryByTestId("project-card")).toBeNull();
+    expect(screen.getAllByText("Lore")).toHaveLength(1);
+
+    const title = await screen.findByTestId("project-title");
+    expect(title.tagName).toBe("BUTTON");
+    fireEvent.click(title);
+
+    const card = await screen.findByTestId("project-card");
+    expect(card.textContent).toContain("Lore");
+    expect(card.textContent).toContain("/lore");
+    expect(card.textContent).toContain("Created");
+    // Absent facts are left out: the fixture has no repository and the
+    // overview row no member count.
+    expect(screen.queryByTestId("project-card-repository")).toBeNull();
+    expect(screen.queryByTestId("project-card-members")).toBeNull();
+    // No Settings link for a Viewer.
+    expect(screen.queryByTestId("project-card-settings")).toBeNull();
+  });
+
+  it("shows the repository, the members and Settings when the project has them (#Q4834)", async ({
+    expect,
+  }) => {
+    await mount(1, false);
+    alepha!.store.set(currentProjectAtom, {
+      ...row(1, "Lore"),
+      repositoryUrl: "https://bot:secret@github.com/acme/lore.git",
+      memberCount: 4,
+      permissions: ["project:update"],
+    });
+    fireEvent.click(await screen.findByTestId("project-title"));
+
+    await screen.findByTestId("project-card");
+    expect(screen.getByTestId("project-card-repository").textContent).toBe(
+      "github.com/acme/lore",
+    );
+    expect(screen.getByTestId("project-card-members").textContent).toBe("4");
+    expect(screen.getByTestId("project-card-settings")).toBeTruthy();
   });
 
   it("leaves an archived project out of the menu", async ({ expect }) => {

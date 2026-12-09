@@ -48,5 +48,11 @@ export const setCurrentProject = (alepha: Alepha, project: unknown): void => {
     ...(previous?.rank && !(project as any)?.rank
       ? { rank: previous.rank }
       : {}),
+    // The member count rides the route loader's read too, and the project
+    // card shows it (#Q4834): a settings save must not drop its row.
+    ...(previous?.memberCount !== undefined &&
+    (project as any)?.memberCount === undefined
+      ? { memberCount: previous.memberCount }
+      : {}),
   } as never);
 };
