@@ -34,18 +34,16 @@ import { AlephaSigil } from "@alepha/lore/sigil";
 alepha.with(AlephaSigil);
 ```
 
-Then set two server-side variables:
+Then set one server-side variable:
 
 ```
 SIGIL_KEY=sg_my-project_…
-SIGIL_SINK=https://lore.example.com
 ```
 
-That is the whole enrolment. The key is the only secret: it authorises the
-reporting _and_ names the project reported into. The sink is the origin of the
-Lore instance that issued the key. There is no default sink: with a key and no
-sink, the app sends nothing, shows no feedback button, and says so once at
-boot. Lore sets both on the copies it deploys.
+That is the whole enrolment. The key is the only secret and the only required
+variable: it authorises the reporting _and_ names the project reported into.
+The app reports to `https://lore.alepha.app` unless `SIGIL_SINK` names another
+Lore; Lore sets both on the copies it deploys.
 
 ⚠️ **Where the key comes from changed in Lore; what the app does with it did
 not.** A key is minted from one deployed copy's Settings tab rather than from a
@@ -60,13 +58,14 @@ the module still captures, and aggregated errors go to the app's own logger
 instead. That is the headless case: an app that must not phone home to
 anything.
 
-### The optional three
+### The optional four
 
-|                       |                                                                               |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `SIGIL_CONFIG`        | JSON object of switches over what to collect. Every field optional.           |
-| `SIGIL_SALT`          | overrides the secret salting the visitor hash. Falls back to `APP_SECRET`.    |
-| `SIGIL_SALT_ROTATION` | how long one visitor hash lives: `month` (the default), `week` or `day`, UTC. |
+|                       |                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `SIGIL_SINK`          | origin of the sink. Defaults to `https://lore.alepha.app`; set it to self-host. |
+| `SIGIL_CONFIG`        | JSON object of switches over what to collect. Every field optional.             |
+| `SIGIL_SALT`          | overrides the secret salting the visitor hash. Falls back to `APP_SECRET`.      |
+| `SIGIL_SALT_ROTATION` | how long one visitor hash lives: `month` (the default), `week` or `day`, UTC.   |
 
 `SIGIL_CONFIG` turns things off, with one exception:
 
@@ -304,7 +303,7 @@ links the binary and `yarn lore ...` works with no global install.
 
 ### Which instance, in which order
 
-There is no default instance. A command talks to the first of:
+A command talks to the first of:
 
 1. `LORE_URL`.
 2. `url` in the nearest `.alepha/lore.json`, the file `lore project link`
@@ -312,15 +311,16 @@ There is no default instance. A command talks to the first of:
    that commits it works for anyone who clones it.
 3. The instance of the last `lore login <url>`, kept in
    `~/.alepha/lore-instance.json`.
+4. `https://lore.alepha.app`.
 
-With none of them, it exits with code 3 and names all three. `alepha deploy`
-reads `LORE_URL`, then `lore({ url })`, then `.alepha/lore.json`, and never the
-last login, so a deploy cannot follow whatever someone signed into last.
+`alepha deploy` reads `LORE_URL`, then `lore({ url })`, then
+`.alepha/lore.json`, then the default, and never the last login, so a deploy cannot follow whatever someone signed into last.
 
 ### Which credential, in which order
 
 `LORE_API_KEY` names no host, so the `lore` binary sends it only to the
-instance `LORE_URL` names. With a key set and the instance coming from a
+instance `LORE_URL` names, or to the default one. With a key set and the
+instance coming from a
 `.alepha/lore.json` or the last login, it refuses: a cloned repository's
 `"url"` must not collect the key of whoever runs `lore` in it.
 
@@ -345,8 +345,8 @@ should be the one that is used.
 `login <url>` runs the OAuth 2.0 device flow (RFC 8628) against that instance:
 it prints a code and a URL, you approve it in a browser, the token is cached
 under `~/.alepha/credentials.json`, and the instance becomes the one a bare
-command talks to. `login` alone signs in again to the current one, and asks
-for a URL in a terminal when there is none. `whoami` prints the instance,
+command talks to. `login` alone signs in again to the current one, or to
+`https://lore.alepha.app` when there is none. `whoami` prints the instance,
 what named it, and the account.
 
 A login renews itself. Lore's access tokens last fifteen minutes, and the

@@ -127,10 +127,8 @@ page: rest the pointer on it to see the item's card.
 
 ## What it may do
 
-The assistant answers members of a project who have the **user** role (see
-[Accounts and roles](/lore/docs/start-self-hosting#accounts-and-roles)): a
-guest has no assistant, and nobody has one outside a project. It works inside
-the project you are in (the page's, or the room's), and only there. It acts as the member who asked: it can never do anything
+The assistant works inside the project you are in (the page's, or the room's),
+and only there. It acts as the member who asked: it can never do anything
 their rank in that project does not allow, and it is not offered the tools
 their rank does not grant. See [Members](/lore/docs/project-members) for
 ranks.

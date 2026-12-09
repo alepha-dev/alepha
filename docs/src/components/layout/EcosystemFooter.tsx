@@ -78,12 +78,14 @@ const EcosystemFooter = () => {
             >
               npm
             </a>
-            <Link
-              href="/lore/docs/start-self-hosting"
+            <a
+              href="https://lore.alepha.app"
+              target="_blank"
+              rel="noopener noreferrer"
               className="eco-footer-link"
             >
-              Self-host Lore
-            </Link>
+              lore.alepha.app
+            </a>
           </div>
         </div>
       </div>

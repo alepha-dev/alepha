@@ -38,7 +38,7 @@ npm create alepha my-app
 
 ## Lore
 
-Software projects for teams and agents: quests for the work, folios for the decisions, one inbox for what production reports. It works the same in the browser, in the `lore` CLI and over MCP, and you run your own.
+Software projects for teams and agents: quests for the work, folios for the decisions, one inbox for what production reports. It works the same in the browser, in the `lore` CLI and over MCP. Use it at [lore.alepha.app](https://lore.alepha.app), or run your own:
 
 ```bash
 docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore
