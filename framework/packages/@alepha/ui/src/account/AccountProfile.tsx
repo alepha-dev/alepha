@@ -17,6 +17,14 @@ export interface AccountProfileProps {
    * day it exists.
    */
   className?: string;
+
+  /**
+   * Draw the Display card (the colour-blind switch, `AccountDisplay`) at the
+   * bottom of the page. Default `true`. An app that keeps the switch with
+   * its other preferences passes `false` and draws `AccountDisplay`, or its
+   * own row on `useVisionMode()`, there.
+   */
+  display?: boolean;
 }
 
 /**

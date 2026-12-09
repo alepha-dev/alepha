@@ -90,7 +90,10 @@ describe("AccountProfile", () => {
     alepha = undefined;
   });
 
-  const mount = async (username?: string) => {
+  const mount = async (
+    username?: string,
+    props: { display?: boolean } = {},
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with({ provide: LinkProvider, use: Links })
@@ -106,7 +109,7 @@ describe("AccountProfile", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
-          <AccountProfile />
+          <AccountProfile {...props} />
         </DialogProvider>
       </AlephaContext.Provider>,
     );
@@ -257,6 +260,15 @@ describe("AccountProfile", () => {
       ),
     );
     expect(alepha!.store.get(uiAtom).vision).toBe("normal");
+  });
+
+  it("leaves the Display card out with display={false}", async () => {
+    await mount(undefined, { display: false });
+
+    expect(screen.queryByText("Display")).toBeNull();
+    expect(
+      screen.queryByRole("switch", { name: "Colour-blind mode" }),
+    ).toBeNull();
   });
 
   it("shows the switch on when the preference already is", async () => {

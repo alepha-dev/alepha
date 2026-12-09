@@ -436,7 +436,7 @@ export const AccountProfileView = (props: AccountProfileViewProps) => {
         </SettingsRow>
       </SettingsSection>
 
-      <AccountDisplay />
+      {props.display !== false && <AccountDisplay />}
     </AccountPage>
   );
 };
