@@ -187,7 +187,12 @@ export class D1MigrationsService {
         this.log.info(
           `Applying ${pending.length} D1 migration(s) to an empty database in one import ...`,
         );
-        await api.d1Import(databaseId, batch);
+        await this.importRecorded(
+          api,
+          databaseId,
+          batch,
+          pending.map((it) => it.name),
+        );
         this.log.info(`Applied ${pending.length} D1 migration(s)`);
         return pending.length;
       }
@@ -199,15 +204,81 @@ export class D1MigrationsService {
       // here would separate a rebuild's `PRAGMA foreign_keys=OFF` from the
       // `DROP TABLE` it exists to protect.
       const sql = await this.fs.readTextFile(migration.sqlPath);
-      await api.d1Import(databaseId, sql);
-      await api.d1Query(
-        databaseId,
-        `INSERT INTO d1_migrations (name) VALUES ('${this.escape(migration.name)}');`,
+      if (this.endsTerminated(sql)) {
+        // Its row inside the same import (#Q4805), as `freshBatch` does: the
+        // file and the record of it land together or not at all, and two
+        // files of identical content are two different imports.
+        await this.importRecorded(
+          api,
+          databaseId,
+          `${sql.endsWith("\n") ? sql : `${sql}\n`}${this.rowOf(migration)}`,
+          [migration.name],
+        );
+        continue;
+      }
+      // Joined to the row, an unterminated last statement would swallow it.
+      this.log.warn(
+        `${migration.name} does not end on a terminated statement: its row is recorded apart`,
       );
+      await api.d1Import(databaseId, sql);
+      await api.d1Query(databaseId, this.rowOf(migration).trim());
     }
 
     this.log.info(`Applied ${pending.length} D1 migration(s)`);
     return pending.length;
+  }
+
+  /**
+   * The bookkeeping row of a migration, as a statement of its own line.
+   */
+  protected rowOf(migration: D1Migration): string {
+    return `INSERT INTO d1_migrations (name) VALUES ('${this.escape(migration.name)}');\n`;
+  }
+
+  /**
+   * Imports SQL that records its own rows, then reads them back (#Q4805).
+   *
+   * D1 keeps every import under its file's md5, and answers a stored
+   * `complete` for one it holds without saying whether it ran it again. After
+   * a time-travel restore to before a migration, that answer is stale: the
+   * database no longer holds the schema change, and the import was taken
+   * as applied. The rows are the proof: they travel in the same import, so
+   * they are present only if the database holds what the import did. Absent,
+   * the import is sent once more under a salt of its own, a new md5 D1
+   * cannot have stored, and a second absence is an error rather than a
+   * migration recorded as applied when it is not.
+   */
+  protected async importRecorded(
+    api: D1MigrationTransport,
+    databaseId: string,
+    sql: string,
+    names: string[],
+  ): Promise<void> {
+    await api.d1Import(databaseId, sql);
+    let missing = await this.missingNames(api, databaseId, names);
+    if (missing.length === 0) return;
+    this.log.warn(
+      `D1 answered the import of ${missing.join(", ")} as done, but the database does not hold it (a restore to before it?): running it again`,
+    );
+    await api.d1Import(
+      databaseId,
+      `${sql}-- alepha-import rerun ${crypto.randomUUID()}\n`,
+    );
+    missing = await this.missingNames(api, databaseId, names);
+    if (missing.length > 0) {
+      throw new AlephaError(
+        `D1 reported the migration import done, but d1_migrations does not record ${missing.join(", ")}: the database does not hold it.`,
+      );
+    }
+  }
+
+  protected async missingNames(
+    api: D1MigrationTransport,
+    databaseId: string,
+    names: string[],
+  ): Promise<string[]> {
+    const recorded = new Set(await this.appliedNames(api, databaseId));
+    return names.filter((name) => !recorded.has(name));
   }
 
   /**
@@ -249,10 +320,7 @@ export class D1MigrationsService {
       if (!this.endsTerminated(sql)) {
         return undefined;
       }
-      parts.push(
-        sql.endsWith("\n") ? sql : `${sql}\n`,
-        `INSERT INTO d1_migrations (name) VALUES ('${this.escape(migration.name)}');\n`,
-      );
+      parts.push(sql.endsWith("\n") ? sql : `${sql}\n`, this.rowOf(migration));
     }
     return parts.join("");
   }

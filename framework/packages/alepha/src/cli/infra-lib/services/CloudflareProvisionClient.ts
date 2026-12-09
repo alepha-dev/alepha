@@ -211,10 +211,14 @@ export class CloudflareProvisionClient {
    * comment, each a new md5. Each is asked in turn: a stored failure moves on
    * to the next, a stored completion is applied (never run twice), and the
    * first one D1 does not hold is uploaded and run. The suffixes are fixed
-   * rather than random, so a later deploy walks the same chain: a variant
-   * that completed while its `d1_migrations` row did not land (the row is a
-   * separate query in `D1MigrationsService`) is found again rather than run
-   * a second time.
+   * rather than random, so a later deploy walks the same chain and finds a
+   * variant that completed again rather than running it a second time.
+   *
+   * ⚠️ A stored `complete` is not proof the database holds the file today
+   * (#Q4805): after a time-travel restore to before it, D1 still answers it.
+   * `D1MigrationsService` imports each file WITH its `d1_migrations` row and
+   * reads the row back, so a stale answer is caught there and the file run
+   * again under a salt of its own.
    */
   public async d1Import(databaseId: string, sql: string): Promise<void> {
     const path = `/accounts/${this.accountId}/d1/database/${databaseId}/import`;
