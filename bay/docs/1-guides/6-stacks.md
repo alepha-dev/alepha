@@ -137,8 +137,14 @@ Each deploy is a numbered **revision** that pins the image digests it ran. An
 image that no registry serves, loaded on the host with `docker load`, is
 declared `pull_policy: never` on its service: Bay pulls nothing and pins the
 host's image id, and refuses the deploy when the host does not hold it.
+An image named by digest (`image@sha256:…`) is kept as written and pulled
+when the host lacks it. Every image is on the host before Compose touches a
+service, so a missing one fails the deploy with nothing recreated.
 Only the services whose definition changed are recreated, and app services are
-restarted with the new network and variables. A bad revision is undone by
+restarted with the new network and variables. When Compose fails halfway, after
+recreating some services, Bay applies the revision the environment ran before
+again (a first deploy has none; a reapply starts its services again), and the
+deploy fails saying so. A bad revision is undone by
 reapplying an earlier one, with the same digests:
 
 ```bash

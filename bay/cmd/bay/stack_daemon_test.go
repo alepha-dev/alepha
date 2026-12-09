@@ -20,6 +20,7 @@ import (
 	"github.com/alepha-dev/bay/internal/health"
 	"github.com/alepha-dev/bay/internal/naming"
 	"github.com/alepha-dev/bay/internal/proxy"
+	"github.com/alepha-dev/bay/internal/runner"
 	"github.com/alepha-dev/bay/internal/stack"
 	"github.com/alepha-dev/bay/internal/state"
 )
@@ -321,4 +322,139 @@ func requireComposeCLI(t *testing.T) {
 		}
 		t.Skipf("docker compose is not available (%v)", err)
 	}
+}
+
+/*
+An image given by digest is pulled when the host lacks it, a missing image
+fails a deploy before anything is recreated, and a `compose up` that fails
+halfway leaves the environment running the revision it ran before (#Q4843).
+*/
+func TestStackImagesAndFailedApplyDaemon(t *testing.T) {
+	d := daemonDocker(t)
+	requireComposeCLI(t)
+	root := daemonRoot(t, d)
+	store, err := state.Open(filepath.Join(root, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s := &server{root: root, store: store, runner: d, probe: &health.Probe{}, log: log, keepReleases: defaultKeepReleases}
+	env := "im" + strconv.FormatInt(time.Now().UnixNano()%1e9, 36)
+	t.Cleanup(func() { _ = stack.Down(stack.Dir(root, "imgs", env), naming.StackProject("imgs", env), true) })
+	bundles := t.TempDir()
+
+	// busybox:1.36 by digest, then off the host: no other test uses that tag.
+	if out, err := exec.Command("docker", "pull", "busybox:1.36").CombinedOutput(); err != nil {
+		t.Fatalf("docker pull: %v\n%s", err, out)
+	}
+	out, err := exec.Command("docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", "busybox:1.36").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byDigest := strings.TrimSpace(string(out))
+	if !strings.Contains(byDigest, "@sha256:") {
+		t.Fatalf("no repo digest: %q", byDigest)
+	}
+	if out, err := exec.Command("docker", "rmi", "busybox:1.36").CombinedOutput(); err != nil {
+		t.Fatalf("docker rmi: %v\n%s", err, out)
+	}
+	if err := exec.Command("docker", "image", "inspect", byDigest).Run(); err == nil {
+		t.Fatalf("%s is still on the host", byDigest)
+	}
+
+	compose := func(cacheEnv, boxImage, extra string) string {
+		return `services:
+  cache:
+    image: redis:7-alpine
+    environment:
+      REV: "` + cacheEnv + `"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 20
+  box:
+    image: ` + boxImage + `
+    command: ["sleep", "3600"]
+` + extra
+	}
+	cacheName := runner.ContainerName(memberKey("imgs", env, "cache"))
+	cacheEnvOf := func() string {
+		out, err := exec.Command("docker", "inspect", "--format", "{{json .Config.Env}}", cacheName).Output()
+		if err != nil {
+			t.Fatalf("inspect %s: %v", cacheName, err)
+		}
+		return string(out)
+	}
+
+	t.Run("an image given by digest is pulled when the host lacks it", func(t *testing.T) {
+		out, err := s.deployStack(context.Background(), stackDeployOptions{Stack: "imgs", Env: env,
+			Bundle: tarGz(t, bundles, "r1.tar.gz", map[string]string{"compose.yml": compose("1", byDigest, "")})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Digests["box"] != byDigest {
+			t.Fatalf("digests = %v", out.Digests)
+		}
+		if !d.Running(memberKey("imgs", env, "box")) {
+			t.Fatal("box is not running")
+		}
+	})
+
+	var cacheStarted time.Time
+	t.Run("a missing image fails the deploy before anything is recreated", func(t *testing.T) {
+		u, _ := d.Usage(memberKey("imgs", env, "cache"))
+		cacheStarted = u.StartedAt
+		missing := strings.SplitN(byDigest, "@", 2)[0] + "@sha256:" + strings.Repeat("0", 64)
+		_, err := s.deployStack(context.Background(), stackDeployOptions{Stack: "imgs", Env: env,
+			Bundle: tarGz(t, bundles, "r2.tar.gz", map[string]string{"compose.yml": compose("2", missing, "")})})
+		if err == nil || !strings.Contains(err.Error(), "service box") {
+			t.Fatalf("err = %v", err)
+		}
+		if u, _ := d.Usage(memberKey("imgs", env, "cache")); !u.StartedAt.Equal(cacheStarted) || !d.Running(memberKey("imgs", env, "cache")) {
+			t.Fatal("the cache was recreated or stopped by a deploy that could not have its images")
+		}
+		if se, _ := store.StackEnv("imgs", env); se.Revision != 1 {
+			t.Fatalf("revision = %d", se.Revision)
+		}
+	})
+
+	t.Run("a failed up runs the previous revision again", func(t *testing.T) {
+		broken := `  broken:
+    image: ` + byDigest + `
+    command: ["false"]
+    restart: "no"
+`
+		_, err := s.deployStack(context.Background(), stackDeployOptions{Stack: "imgs", Env: env,
+			Bundle: tarGz(t, bundles, "r3.tar.gz", map[string]string{"compose.yml": compose("3", byDigest, broken)})})
+		if err == nil || !strings.Contains(err.Error(), "revision 1, which the environment ran before, is running again") {
+			t.Fatalf("err = %v", err)
+		}
+		if !d.Running(memberKey("imgs", env, "cache")) || !d.Running(memberKey("imgs", env, "box")) {
+			t.Fatal("a service of revision 1 is not running after the failed deploy")
+		}
+		if e := cacheEnvOf(); !strings.Contains(e, `"REV=1"`) {
+			t.Fatalf("the cache does not run revision 1's definition: %s", e)
+		}
+		if se, _ := store.StackEnv("imgs", env); se.Revision != 1 {
+			t.Fatalf("revision = %d", se.Revision)
+		}
+	})
+
+	t.Run("a rollback pulls the pinned image again when it was pruned", func(t *testing.T) {
+		if _, err := s.deployStack(context.Background(), stackDeployOptions{Stack: "imgs", Env: env,
+			Bundle: tarGz(t, bundles, "r4.tar.gz", map[string]string{"compose.yml": compose("4", "redis:7-alpine", "")})}); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("docker", "rmi", byDigest).CombinedOutput(); err != nil {
+			t.Fatalf("docker rmi: %v\n%s", err, out)
+		}
+		out, err := s.deployStack(context.Background(), stackDeployOptions{Stack: "imgs", Env: env, Revision: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Digests["box"] != byDigest || !d.Running(memberKey("imgs", env, "box")) {
+			t.Fatalf("outcome = %+v", out)
+		}
+	})
 }

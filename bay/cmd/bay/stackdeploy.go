@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,10 +68,12 @@ type stackMember struct {
 	Port    int      `json:"port,omitempty"`
 }
 
-// digestResolver is the runner's ability to pin a tag: the Docker runner.
+// digestResolver is the runner's ability to pin a tag, and to fetch what a
+// pin names: the Docker runner.
 type digestResolver interface {
 	ResolveDigestAuth(tag, auth string) (string, error)
 	LocalImage(tag string) (string, error)
+	EnsureImageAuth(image, auth string) error
 }
 
 // networkCreator is the runner's ability to create a stack's network.
@@ -201,41 +204,12 @@ func (s *server) deployStack(ctx context.Context, opts stackDeployOptions) (*sta
 		return outcome, nil
 	}
 
-	if pinned == nil {
-		resolver, ok := s.runner.(digestResolver)
-		if !ok {
-			return nil, fmt.Errorf("stacks need Bay's Docker runner")
-		}
-		mirror := s.store.RegistryMirror()
-		pinned, err = loaded.PinImages(func(image string) (string, error) {
-			ref := stack.Mirrored(image, mirror)
-			auth, err := stack.RegistryAuthFor(s.root, opts.Stack, opts.Env, ref)
-			if err != nil {
-				return "", err
-			}
-			return resolver.ResolveDigestAuth(ref, auth)
-		}, resolver.LocalImage)
-		if err != nil {
-			return nil, err
-		}
-	} else if err := loaded.SetImages(pinned); err != nil {
+	pinned, err = s.pinStackImages(opts.Stack, opts.Env, loaded, pinned)
+	if err != nil {
 		return nil, fmt.Errorf("revision %d: %w", n, err)
 	}
-	stackPlanOf := stack.Plan{ContainerNames: map[string]string{}, Images: pinned, Ports: published}
-	for _, name := range loaded.Services {
-		if lore[name].App != "" {
-			stackPlanOf.Apps = append(stackPlanOf.Apps, name)
-			continue
-		}
-		stackPlanOf.ContainerNames[name] = runner.ContainerName(memberKey(opts.Stack, opts.Env, name))
-	}
-	if nc, ok := s.runner.(networkCreator); ok {
-		if err := nc.EnsureNetwork(project+"_default", project); err != nil {
-			return nil, err
-		}
-	}
-	if err := stack.Up(loaded, stackPlanOf, stackUpTimeout); err != nil {
-		return nil, err
+	if err := s.upStack(opts.Stack, opts.Env, loaded, lore, pinned, published); err != nil {
+		return nil, s.restoreStack(opts.Stack, opts.Env, env, n, loaded, err)
 	}
 
 	// Members, recorded after the services are healthy.
@@ -322,6 +296,146 @@ func (s *server) deployStack(ctx context.Context, opts stackDeployOptions) (*sta
 		}
 	}
 	return outcome, nil
+}
+
+/*
+pinStackImages pins every Compose service's image: to the digests the revision
+recorded, for a rollback or a reapply, or to what each tag means today. Then
+it makes sure the host holds every image it pinned, pulling with the stack's
+credentials what it lacks, so `compose up --pull never` never meets a missing
+image halfway through recreating services. A reference given by digest, kept
+as written, and a recorded digest whose image was pruned since are both pulled
+here; an image a service declares `pull_policy: never` for is only looked for.
+*/
+func (s *server) pinStackImages(name, env string, loaded *stack.Loaded, pinned map[string]string) (map[string]string, error) {
+	resolver, ok := s.runner.(digestResolver)
+	if !ok {
+		return nil, fmt.Errorf("stacks need Bay's Docker runner")
+	}
+	if pinned == nil {
+		mirror := s.store.RegistryMirror()
+		var err error
+		pinned, err = loaded.PinImages(func(image string) (string, error) {
+			ref := stack.Mirrored(image, mirror)
+			auth, err := stack.RegistryAuthFor(s.root, name, env, ref)
+			if err != nil {
+				return "", err
+			}
+			return resolver.ResolveDigestAuth(ref, auth)
+		}, resolver.LocalImage)
+		if err != nil {
+			return nil, err
+		}
+	} else if err := loaded.SetImages(pinned); err != nil {
+		return nil, err
+	}
+	services := make([]string, 0, len(pinned))
+	for service := range pinned {
+		services = append(services, service)
+	}
+	sort.Strings(services)
+	model, _ := loaded.Model["services"].(map[string]any)
+	for _, service := range services {
+		ref := pinned[service]
+		svc, _ := model[service].(map[string]any)
+		if policy, _ := svc["pull_policy"].(string); policy == "never" || strings.HasPrefix(ref, "sha256:") {
+			// An image the host holds and no registry serves: an id, or a
+			// reference by digest kept as written.
+			if _, err := resolver.LocalImage(ref); err != nil {
+				return nil, fmt.Errorf("service %s: %w", service, err)
+			}
+			continue
+		}
+		auth, err := stack.RegistryAuthFor(s.root, name, env, ref)
+		if err != nil {
+			return nil, fmt.Errorf("service %s: %w", service, err)
+		}
+		if err := resolver.EnsureImageAuth(ref, auth); err != nil {
+			return nil, fmt.Errorf("service %s: %w", service, err)
+		}
+	}
+	return pinned, nil
+}
+
+// upStack applies a loaded revision's Compose services with Bay's override.
+func (s *server) upStack(name, env string, loaded *stack.Loaded, lore map[string]stack.XLore, pinned map[string]string, published map[string][]stack.PublishedPort) error {
+	plan := stack.Plan{ContainerNames: map[string]string{}, Images: pinned, Ports: published}
+	for _, service := range loaded.Services {
+		if lore[service].App != "" {
+			plan.Apps = append(plan.Apps, service)
+			continue
+		}
+		plan.ContainerNames[service] = runner.ContainerName(memberKey(name, env, service))
+	}
+	if nc, ok := s.runner.(networkCreator); ok {
+		if err := nc.EnsureNetwork(naming.StackProject(name, env)+"_default", naming.StackProject(name, env)); err != nil {
+			return err
+		}
+	}
+	return stack.Up(loaded, plan, stackUpTimeout)
+}
+
+/*
+restoreStack runs again what the environment ran before a failed
+`compose up`: Compose recreates the services whose definition changed before
+it starts any, so a failure halfway leaves some in `Created`, stopped, while
+the others still expect them. The revision the environment was on is applied
+again, with its recorded digests and its port mapping; nothing recorded moved,
+since members and the revision are written only after a successful up. A
+first deploy has nothing to restore.
+
+Answers the deploy's error, saying what the restore did.
+*/
+func (s *server) restoreStack(name, env string, before state.StackEnv, failed int, applied *stack.Loaded, cause error) error {
+	if before.Revision == 0 || before.Stopped {
+		return fmt.Errorf("revision %d: %w", failed, cause)
+	}
+	if before.Revision == failed {
+		// A reapply: applying it once more would fail the same way, so the
+		// services it left stopped are only started again.
+		if err := stack.StartApplied(applied); err != nil {
+			return fmt.Errorf("revision %d: %w\nstarting its services again failed too: %v", failed, cause, err)
+		}
+		return fmt.Errorf("revision %d: %w\nits services are started again", failed, cause)
+	}
+	var digests map[string]string
+	for _, r := range before.Revisions {
+		if r.Number == before.Revision {
+			digests = r.Digests
+		}
+	}
+	err := func() error {
+		dir := stack.RevisionDir(s.root, name, env, before.Revision)
+		loaded, err := stack.Load(dir, naming.StackProject(name, env), applied.Vars)
+		if err != nil {
+			return err
+		}
+		lore, err := loaded.Lore()
+		if err != nil {
+			return err
+		}
+		hostPorts := before.HostPorts
+		published, err := loaded.RewritePorts(func(service string, target int) (int, error) {
+			if p, ok := hostPorts[service+":"+strconv.Itoa(target)]; ok {
+				return p, nil
+			}
+			return 0, fmt.Errorf("service %s: no host port was recorded for %d", service, target)
+		})
+		if err != nil {
+			return err
+		}
+		pinned, err := s.pinStackImages(name, env, loaded, digests)
+		if err != nil {
+			return err
+		}
+		return s.upStack(name, env, loaded, lore, pinned, published)
+	}()
+	if err != nil {
+		s.log.Error("restoring a stack after a failed deploy failed", "stack", name+"/"+env, "revision", before.Revision, "err", err)
+		return fmt.Errorf("revision %d: %w\nrestoring revision %d failed too: %v", failed, cause, before.Revision, err)
+	}
+	s.log.Info("restored a stack after a failed deploy", "stack", name+"/"+env, "revision", before.Revision, "failed", failed)
+	return fmt.Errorf("revision %d: %w\nrevision %d, which the environment ran before, is running again", failed, cause, before.Revision)
 }
 
 /*
