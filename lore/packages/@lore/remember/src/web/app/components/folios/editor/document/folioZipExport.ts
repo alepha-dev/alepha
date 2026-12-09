@@ -81,9 +81,12 @@ export const folioZipEntries = (input: {
 };
 
 /**
- * Whether an attachment's bytes are already compressed.
+ * Whether an attachment's bytes are already compressed. Shared with the
+ * project export (#E198), which stores such bytes the same way.
  */
-const isAlreadyCompressed = (attachment: FolioZipAttachment): boolean => {
+export const isAlreadyCompressed = (
+  attachment: Pick<FolioZipAttachment, "name" | "mimeType">,
+): boolean => {
   const mime = attachment.mimeType.toLowerCase();
   if (
     mime.startsWith("image/") ||

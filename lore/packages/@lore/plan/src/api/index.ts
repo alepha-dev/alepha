@@ -306,6 +306,14 @@ export { EpicProgressService } from "./services/EpicProgressService.ts";
 export { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
 export { OpenQuestScope } from "./services/OpenQuestScope.ts";
 export { QuestCsvFormatter } from "./services/QuestCsvFormatter.ts";
+export {
+  EpicMarkdownWriter,
+  type EpicExportInput,
+} from "./services/EpicMarkdownWriter.ts";
+export {
+  QuestMarkdownWriter,
+  type QuestExportInput,
+} from "./services/QuestMarkdownWriter.ts";
 export { QuestService } from "./services/QuestService.ts";
 export { QuestDraftService } from "./services/QuestDraftService.ts";
 export { QuestTagTallyService } from "./services/QuestTagTallyService.ts";

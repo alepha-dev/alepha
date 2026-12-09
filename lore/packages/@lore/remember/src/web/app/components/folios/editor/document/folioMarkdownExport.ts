@@ -32,13 +32,14 @@ export type FolioMarkdownExportInput = Pick<
 export const folioMarkdownExport = (
   folio: FolioMarkdownExportInput,
 ): string => {
-  const escapeYaml = (s: string) =>
-    s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  // A JSON string is a YAML double-quoted scalar: a quote and a backslash
+  // are escaped as before, and a line break too, where a raw newline would
+  // be folded into a space by a YAML reader (#E198).
   const lines = ["---"];
   lines.push(`shortId: ${folio.shortId}`);
-  lines.push(`title: "${escapeYaml(folio.title)}"`);
+  lines.push(`title: ${JSON.stringify(folio.title)}`);
   if (folio.summary?.trim()) {
-    lines.push(`summary: "${escapeYaml(folio.summary.trim())}"`);
+    lines.push(`summary: ${JSON.stringify(folio.summary.trim())}`);
   }
   lines.push(`pinned: ${folio.pinned ? "true" : "false"}`);
   lines.push(`createdAt: ${folio.createdAt}`);

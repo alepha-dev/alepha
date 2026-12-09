@@ -238,6 +238,28 @@ export {
   commentSourceSchema,
 } from "../api/schemas/commentSourceSchema.ts";
 
+// ---- project export (#E198) ----
+export {
+  type ExportFilters,
+  exportFiltersSchema,
+} from "../api/schemas/exportFiltersSchema.ts";
+export {
+  type ExportFormat,
+  exportFormatSchema,
+} from "../api/schemas/exportFormatSchema.ts";
+export {
+  type ExportKind,
+  exportKindSchema,
+} from "../api/schemas/exportKindSchema.ts";
+export {
+  type ExportLeftOut,
+  exportLeftOutSchema,
+} from "../api/schemas/exportLeftOutSchema.ts";
+export {
+  type ExportManifest,
+  exportManifestSchema,
+} from "../api/schemas/exportManifestSchema.ts";
+
 // ---- hosts (#E166) ----
 export { hostsCardFiltersSchema } from "../api/schemas/hostsCardFiltersSchema.ts";
 export { hostStatsCardFiltersSchema } from "../api/schemas/hostStatsCardFiltersSchema.ts";
