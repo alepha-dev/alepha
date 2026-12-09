@@ -825,7 +825,45 @@ export interface WithCodeSignInFn {
     email: string,
     code: string,
     context: { url: URL; client?: string },
+  ) => Async<UserAccount | CodeSignUpPending>;
+
+  /**
+   * Create the account a {@link CodeSignUpPending} answer held back, with
+   * the fields the person gave (none when every field was optional and the
+   * step was skipped), and return it. The address was proven by the code.
+   * A field the realm refuses throws a 400 (a 409 for a taken username);
+   * anything else `InvalidCredentialsError`.
+   */
+  completeCodeSignUp?: (
+    email: string,
+    profile: CodeSignUpProfile,
+    context: { url: URL },
   ) => Async<UserAccount>;
+}
+
+/**
+ * The answer of a code that proved an address with no account, on a realm
+ * that asks for more before creating one.
+ */
+export interface CodeSignUpPending {
+  pending: true;
+  /**
+   * The fields to ask: `username` when the realm requires one, the names
+   * when it requires or offers them.
+   */
+  fields: {
+    username?: "required";
+    firstNameLastName?: "required" | "optional";
+  };
+}
+
+/**
+ * What the profile step of a code sign-up sends.
+ */
+export interface CodeSignUpProfile {
+  username?: string;
+  firstName?: string;
+  lastName?: string;
 }
 
 /**

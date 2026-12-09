@@ -43,6 +43,7 @@ import { serverAuthOptions } from "../atoms/serverAuthOptions.ts";
 import { alephaServerAuthRoutes } from "../constants/routes.ts";
 import { InvalidPasskeyError } from "../errors/InvalidPasskeyError.ts";
 import { MfaRequiredError } from "../errors/MfaRequiredError.ts";
+import { ProfileRequiredError } from "../errors/ProfileRequiredError.ts";
 import { safeRedirectPath } from "../helpers/safeRedirectPath.ts";
 import {
   $auth,
@@ -822,8 +823,20 @@ export class ServerAuthProvider {
       email: z.text(),
       realm: z.text().optional(),
       client: z.text().optional(),
+      /**
+       * Set once the code proved an address with no account, on a realm
+       * that asks for more before creating one: when, in unix seconds.
+       * `/_auth/code/complete` takes it for {@link codeProofLifetime}.
+       */
+      provenAt: z.number().optional(),
     }),
   });
+
+  /**
+   * How long a code's proof of an address waits for the profile step of a
+   * sign-up, in seconds.
+   */
+  protected readonly codeProofLifetime = 600;
 
   /**
    * The first step of the email-first sign-in page: the identifier typed
@@ -1028,12 +1041,103 @@ export class ServerAuthProvider {
 
       // Kept on a wrong code, so the person can type it again: the
       // verification's own attempt budget bounds the guesses.
-      const user = await issuer.verifyCodeSignIn!(attempt.email, body.code, {
+      const verified = await issuer.verifyCodeSignIn!(
+        attempt.email,
+        body.code,
+        { url, client: attempt.client },
+      );
+      if ("pending" in verified) {
+        // The address is proven and the realm asks for more: the proof
+        // waits in the attempt cookie for the profile step.
+        this.codeAttempt.set(
+          {
+            email: attempt.email,
+            realm: attempt.realm,
+            client: attempt.client,
+            provenAt: this.dateTimeProvider.now().unix(),
+          },
+          { cookies, ttl: [this.codeProofLifetime, "seconds"] },
+        );
+        throw new ProfileRequiredError({
+          email: attempt.email,
+          fields: verified.fields,
+        });
+      }
+      const user = verified;
+      this.codeAttempt.del({ cookies });
+
+      const provider = "code";
+      const methods = (await this.secondFactorMethods(issuer, user)).filter(
+        (method) => method !== "emailCode",
+      );
+      if (methods.length > 0) {
+        throw await this.challengeSecondFactor({
+          issuer,
+          user,
+          methods,
+          provider,
+          realm: query.realm,
+          url,
+        });
+      }
+
+      const tokens = {
+        provider,
+        realm: query.realm,
+        ...(await issuer.createToken(user)),
+      };
+      await this.setTokens(tokens, cookies);
+      const api = await this.serverLinksProvider.getUserApiLinks({ user });
+      return { ...tokens, user, api };
+    },
+  });
+
+  /**
+   * Finish a sign-up by email code whose code answered `PROFILE_REQUIRED`:
+   * the fields the realm asked for (none, to skip a step whose fields are
+   * all optional), the account created with its address verified, and the
+   * session minted as `/_auth/code/verify` mints it. Refused once the proof
+   * is older than {@link codeProofLifetime}, or without one.
+   */
+  public readonly codeComplete = $route({
+    path: alephaServerAuthRoutes.codeComplete,
+    method: "POST",
+    schema: {
+      query: z.object({
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      body: z.object({
+        username: z.text().optional(),
+        firstName: z.text().optional(),
+        lastName: z.text().optional(),
+      }),
+      response: tokenResponseSchema,
+    },
+    handler: async ({ query, body, url, cookies }) => {
+      const attempt = this.codeAttempt.get({ cookies });
+      const now = this.dateTimeProvider.now().unix();
+      if (
+        !attempt?.provenAt ||
+        now - attempt.provenAt > this.codeProofLifetime ||
+        (attempt.realm ?? undefined) !== (query.realm ?? undefined)
+      ) {
+        this.log.debug("Code sign-up completed without a fresh proof");
+        throw new InvalidCredentialsError();
+      }
+      const issuer = this.codeIssuer(query.realm);
+      if (!issuer.completeCodeSignUp) {
+        throw new NotFoundError("Sign-up by email code is not available");
+      }
+      const user = await issuer.completeCodeSignUp(attempt.email, body, {
         url,
-        client: attempt.client,
       });
       this.codeAttempt.del({ cookies });
 
+      // An account that appeared for the address since the code was proven
+      // owes its second factor here, as on /_auth/code/verify: the code
+      // stands for the email factor only.
       const provider = "code";
       const methods = (await this.secondFactorMethods(issuer, user)).filter(
         (method) => method !== "emailCode",

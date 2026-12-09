@@ -358,10 +358,9 @@ export class RealmProvider {
    *
    * - `features.notifications` must be on: the code is sent by mail.
    * - `email` must not be `"none"`: the code is sent to the account's email.
-   * - with registration open, no field a code sign-up cannot fill may be
-   *   `"required"` (`username`, `phoneNumber`, `firstNameLastName`):
-   *   refused rather than creating half-complete accounts. `username:
-   *   "email"` derives one, and is fine.
+   * - with registration open, `phoneNumber` may not be `"required"`: a code
+   *   sign-up proves no phone. A required username or names are asked by
+   *   the profile step after the code (`SessionService.codeSignUpFields`).
    *
    * And `["passkey"]` alone is refused unless an OAuth provider can create
    * the account (`oauth`): nothing else could make the first one, and the
@@ -399,17 +398,12 @@ export class RealmProvider {
       );
     }
 
-    if (settings.registrationAllowed) {
-      const unfillable = (
-        ["username", "phoneNumber", "firstNameLastName"] as const
-      ).filter((field) => settings[field] === "required");
-      if (unfillable.length) {
-        throw new AlephaError(
-          `Realm "${realmName}" lists "code" in settings.signIn with registration open, ` +
-            `but requires ${unfillable.join(", ")}, which a code sign-up cannot fill. ` +
-            `Make them "optional" (or username "email"), close registration, or drop "code".`,
-        );
-      }
+    if (settings.registrationAllowed && settings.phoneNumber === "required") {
+      throw new AlephaError(
+        `Realm "${realmName}" lists "code" in settings.signIn with registration open, ` +
+          `but requires phoneNumber, which a code sign-up cannot prove. ` +
+          `Make it "optional", close registration, or drop "code".`,
+      );
     }
   }
 
