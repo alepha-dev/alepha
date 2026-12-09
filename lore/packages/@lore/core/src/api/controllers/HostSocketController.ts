@@ -9,6 +9,7 @@ import { hostClientFrameSchema } from "../schemas/hostClientFrameSchema.ts";
 import { hostServerFrameSchema } from "../schemas/hostServerFrameSchema.ts";
 import { HostCommandService } from "../services/HostCommandService.ts";
 import { HostEventService } from "../services/HostEventService.ts";
+import { HostFrontDoorRegistry } from "../services/HostFrontDoorRegistry.ts";
 import { HostInventoryService } from "../services/HostInventoryService.ts";
 import { type HostLogJob, HostJobService } from "../services/HostJobService.ts";
 import { HostService } from "../services/HostService.ts";
@@ -80,6 +81,7 @@ export class HostSocketController {
   protected readonly events = $inject(HostEventService);
   protected readonly unitEvents = $inject(HostUnitEvents);
   protected readonly jobs = $inject(HostJobService);
+  protected readonly frontDoors = $inject(HostFrontDoorRegistry);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -170,6 +172,14 @@ export class HostSocketController {
           jobs: new Map(),
         });
         await reply({ message: this.service.welcomeFrame(host, "welcome") });
+        // The tunnel token after every welcome of a front-door host
+        // (#Q4859), in its own frame: the machine never caches it, so this
+        // is how a restarted Bay gets it back. It restarts its replicas only
+        // when the token changed.
+        const token = await this.service.frontDoorTokenFrame(host);
+        if (token) {
+          await reply({ message: token });
+        }
         // The reconciliation: everything unacknowledged goes out again under
         // the same ids. This is what caps a lost-in-transit command at
         // "however long the outage lasted".
@@ -201,13 +211,31 @@ export class HostSocketController {
       if (message.type === "frontdoor-ack") {
         // Bay's answer to a tunnel token (#Q4856): stored, or refused with
         // a reason that never quotes the token.
+        // The answer of a tunnel token that is no longer the host's (a
+        // rotation or a new tunnel since) records nothing.
+        if (message.tunnelId && message.tunnelId !== host.tunnelId) {
+          return;
+        }
         if (message.status === "failed") {
           this.log.warn("A host refused its tunnel token", {
             hostId: host.id,
             tunnelId: message.tunnelId,
             reason: message.reason,
           });
+          await this.hosts.updateById(host.id, {
+            frontDoorError:
+              `The machine refused its tunnel token: ${message.reason ?? "no reason given"}`.slice(
+                0,
+                1024,
+              ),
+          });
+          return;
         }
+        await this.hosts.updateById(host.id, {
+          tunnelTokenAckAt: this.now(),
+          frontDoorError: null,
+        });
+        await this.frontDoors.acknowledged(host, message);
         return;
       }
       if (message.type === "log") {

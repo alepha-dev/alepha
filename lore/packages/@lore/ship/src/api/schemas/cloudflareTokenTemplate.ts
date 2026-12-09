@@ -28,9 +28,16 @@
 export interface CloudflareTokenTemplateRow {
   /**
    * The matching `PERMISSION_PROBES` key. Present so the drift spec can pair
-   * the two lists by identity rather than by order.
+   * the two lists by identity rather than by order. Absent on a zone row,
+   * which no save-time probe can check (`scope: "zone"`).
    */
-  probe: string;
+  probe?: string;
+  /**
+   * `zone` for a permission on the zones, checked per zone when a front
+   * door adopts a domain rather than when the token is saved. Absent is an
+   * account permission.
+   */
+  scope?: "zone";
   /**
    * Cloudflare's own permission-group key, as the template URL spells it.
    */
@@ -46,6 +53,14 @@ export const CLOUDFLARE_TOKEN_TEMPLATE: readonly CloudflareTokenTemplateRow[] =
     { probe: "kv", key: "workers_kv_storage", type: "edit" },
     { probe: "r2", key: "workers_r2", type: "edit" },
     { probe: "queues", key: "queues", type: "edit" },
+    // The front door (#E200). ⚠️ `argotunnel` and `notification` are the
+    // template namespace's keys as Cloudflare's own prefilled links spell
+    // them, not tested against a live dashboard: a key the form does not
+    // know is dropped silently, and the guide's table is what a person
+    // checks the form against.
+    { probe: "tunnel", key: "argotunnel", type: "edit" },
+    { probe: "notifications", key: "notification", type: "edit" },
+    { scope: "zone", key: "dns", type: "edit" },
   ];
 
 /**
@@ -55,7 +70,7 @@ export const CLOUDFLARE_TOKEN_TEMPLATE: readonly CloudflareTokenTemplateRow[] =
 const CLOUDFLARE_TOKEN_NAME = "lore-deploy";
 
 /**
- * A link that opens Cloudflare's Custom token form with the six rows already
+ * A link that opens Cloudflare's Custom token form with every row already
  * added.
  *
  * ⚠️ **`accountId=*` pre-selects All accounts**, which is what the guide's

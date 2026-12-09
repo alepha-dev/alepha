@@ -36,8 +36,8 @@ export type HostWelcomeFrontDoor = Infer<typeof hostWelcomeFrontDoorSchema>;
 
 /**
  * The tunnel token, in a frame of its own (#Q4856). Bay writes it to a
- * root-owned `0600` token file that `cloudflared` reads, and nowhere else:
- * never the welcome cache, a log or an error. It rides the TLS websocket
+ * token file only `cloudflared`'s user can read, in a directory only root
+ * can open, and nowhere else: never the welcome cache, a log or an error. It rides the TLS websocket
  * like every other secret Lore sends a machine; there is no second sealing.
  *
  * Sent after every `welcome` of a `cloudflare` host, and again on a

@@ -1,6 +1,10 @@
 import { type Infer, z } from "alepha";
 
 import { hosts } from "../entities/hosts.ts";
+import {
+  HOST_FRONT_DOORS,
+  HOST_PUBLIC_LISTENERS,
+} from "./hostFrontDoorSchemas.ts";
 
 /**
  * A host as a member of its home project sees it.
@@ -62,6 +66,12 @@ export const hostResourceSchema = hosts.schema
     watchUnits: true,
     alertDiskPercent: true,
     alertMemoryPercent: true,
+    // The front door (#E200): never `tunnelToken`, which is the machine's.
+    // `frontDoor` and `publicListeners` are below, optional.
+    frontDoorHostId: true,
+    tunnelId: true,
+    tunnelTokenAckAt: true,
+    frontDoorError: true,
     connectedAt: true,
     disconnectedAt: true,
     connectionId: true,
@@ -85,6 +95,13 @@ export const hostResourceSchema = hosts.schema
      * (#Q4636, `agentHostStatusOf`): no check job writes it any more.
      */
     agentStatus: z.enum(["checking", "available", "unavailable"]).optional(),
+    /**
+     * The host's front door and whether 80 and 443 are still served beside
+     * it (#E200). Optional here though the row always has them: absent reads
+     * as `none` and `open`.
+     */
+    frontDoor: z.enum(HOST_FRONT_DOORS).optional(),
+    publicListeners: z.enum(HOST_PUBLIC_LISTENERS).optional(),
     agentError: z.string().optional(),
     online: z.boolean(),
     /**

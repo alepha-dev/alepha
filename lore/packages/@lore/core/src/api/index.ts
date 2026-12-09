@@ -121,6 +121,7 @@ import { HostAnchorHooks } from "./services/HostAnchorHooks.ts";
 import { HostCommandHandlerRegistry } from "./services/HostCommandHandlerRegistry.ts";
 import { HostCommandService } from "./services/HostCommandService.ts";
 import { HostCommandTransport } from "./services/HostCommandTransport.ts";
+import { HostFrontDoorRegistry } from "./services/HostFrontDoorRegistry.ts";
 import { HostHomeGuards } from "./services/HostHomeGuards.ts";
 import { HostInventoryService } from "./services/HostInventoryService.ts";
 import { HostJobs } from "./services/HostJobs.ts";
@@ -288,6 +289,7 @@ export const LoreCoreApi = $module({
     HostUsageRegistry,
     HostTypeRegistry,
     HostCommandHandlerRegistry,
+    HostFrontDoorRegistry,
     // Declares the `$realm`. Nothing injects it — it must be listed here
     // explicitly or the realm (and every permission) is never registered.
     AppSecurityProvider,
@@ -1029,6 +1031,10 @@ export { HostCommandService } from "./services/HostCommandService.ts";
 export { HostCommandJobs } from "./jobs/HostCommandJobs.ts";
 export { HostJobJobs } from "./jobs/HostJobJobs.ts";
 export { HostCommandTransport } from "./services/HostCommandTransport.ts";
+export {
+  type HostFrontDoorBehaviour,
+  HostFrontDoorRegistry,
+} from "./services/HostFrontDoorRegistry.ts";
 export { HostEventService } from "./services/HostEventService.ts";
 export { HostUnitEvents } from "./services/HostUnitEvents.ts";
 export { HostResourceAlerts } from "./services/HostResourceAlerts.ts";

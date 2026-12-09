@@ -13,6 +13,7 @@ import { projects } from "../entities/projects.ts";
 import { HostCredentialRefused } from "../errors/HostCredentialRefused.ts";
 import { acceptedRuntimes } from "../schemas/acceptedRuntimes.ts";
 import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
+import type { HostFrontDoorTokenFrame } from "../schemas/hostFrontDoorSchemas.ts";
 import {
   type HostResource,
   hostResourceSchema,
@@ -134,6 +135,44 @@ export class HostService {
       features: [...HOST_FEATURES],
       // Absent clears: Bay reads a missing list as "watch nothing".
       ...(host.watchUnits?.length ? { watchUnits: host.watchUnits } : {}),
+      // Always said, `none` included, so a front door turned off reaches a
+      // machine that cached `cloudflare` (#Q4859). Never the token.
+      frontDoor:
+        host.frontDoor === "cloudflare"
+          ? {
+              mode: "cloudflare",
+              ...(host.tunnelId ? { tunnelId: host.tunnelId } : {}),
+              publicListeners: host.publicListeners,
+            }
+          : { mode: "none" },
+    };
+  }
+
+  /**
+   * The tunnel token in its own frame (#Q4859), sent after every `welcome`
+   * of a front-door host and on a rotation; `undefined` when the host has
+   * none. Opened here, at the moment of sending, and nowhere else.
+   */
+  async frontDoorTokenFrame(
+    host: Host,
+  ): Promise<HostFrontDoorTokenFrame | undefined> {
+    if (
+      host.type !== "bay" ||
+      host.frontDoor !== "cloudflare" ||
+      !host.tunnelId ||
+      !host.tunnelToken
+    ) {
+      return undefined;
+    }
+    const token = await this.seal.open(
+      host.tunnelToken,
+      CredentialSealService.TUNNEL_PURPOSE,
+    );
+    return {
+      type: "frontdoor-token",
+      id: crypto.randomUUID(),
+      tunnelId: host.tunnelId,
+      token,
     };
   }
 

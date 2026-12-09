@@ -7,7 +7,7 @@ token to create.
 
 ## What to create
 
-A **Custom token** with these six permissions, limited to the one account the
+A **Custom token** with these permissions, limited to the one account the
 host deploys to:
 
 | Permission             | Access | What it is for                                             |
@@ -18,9 +18,22 @@ host deploys to:
 | **Workers KV Storage** | Edit   | Key-value namespaces.                                      |
 | **Workers R2 Storage** | Edit   | Object storage, for uploads and artifacts.                 |
 | **Queues**             | Edit   | Background jobs.                                           |
+| **Cloudflare Tunnel**  | Edit   | The tunnel a Bay host's front door runs.                   |
+| **Notifications**      | Edit   | The alert that says a front door's tunnel is down.         |
 
-All six are required: Lore refuses a token that is missing any of them. All
-six are **Account** permissions, and there are no Zone rows to add.
+All eight are required: Lore refuses a token that is missing any of them. All
+eight are **Account** permissions.
+
+One **Zone** permission is required too, for a Bay host's front door:
+
+| Permission | Access | What it is for                                                             |
+| ---------- | ------ | -------------------------------------------------------------------------- |
+| **DNS**    | Edit   | The records that send a domain to the front door's tunnel, and back again. |
+
+Under **Zone Resources**, include the zones whose domains a front door serves.
+Lore cannot check a zone permission when you save, since it does not know the
+zones yet: it checks it for each zone when a front door takes a domain over,
+and the host page names a zone the token cannot edit.
 
 A copy that runs on **Postgres** (its `DATABASE_URL` names a Postgres server)
 also needs **Hyperdrive**, Edit. Lore does not check it when you save, since
@@ -30,8 +43,8 @@ Cloudflare; the host needs no change.
 
 The quickest way:
 
-1. Open Cloudflare's token form with the six permissions already added:
-   [Open the Custom token form with the six permissions added](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=lore-deploy).
+1. Open Cloudflare's token form with the permissions already added:
+   [Open the Custom token form with the permissions added](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22notification%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=lore-deploy).
    Lore shows the same link under the token field, as **Mint one with the
    right permissions**.
 2. Under **Account Resources**, choose **Include** and pick the one account
@@ -47,8 +60,9 @@ the token: a deploy token should reach the account it deploys to and no other.
 
 ⚠️ **Do not start from the "Edit Cloudflare Workers" template.** It is the one
 most people reach for, and it is wrong in both directions. It covers **four**
-of the six (Account Settings, Workers Scripts, KV and R2) and misses **D1 and
-Queues**, so Lore refuses a token made from it. It also grants **nine things a
+of the eight (Account Settings, Workers Scripts, KV and R2) and misses **D1,
+Queues, Cloudflare Tunnel and Notifications**, so Lore refuses a token made
+from it. It also grants **nine things a
 Lore deploy never uses**: Cloudflare Pages, Containers, Workers Observability,
 Workers Builds Configuration, Workers Agents Configuration, Workers Tail, User
 Details, Memberships, and a Zone-level Workers Routes.
@@ -76,7 +90,7 @@ prefilled link:
 3. **Create Token**.
 4. Scroll past the templates to **Custom token** and click **Get started**.
 5. Give it a name you will recognise in six months, such as `lore-deploy`.
-6. Add the six permissions from the table above.
+6. Add the permissions from the tables above.
 7. Under **Account Resources**, choose **Include** and pick the one account
    this host will name, not "All accounts".
 8. **TTL** and **Client IP Address Filtering** are optional. If you set an
@@ -98,7 +112,7 @@ Older tokens are 40 characters with no prefix at all. Those still work.
 
 The steps above create a user token. For a shared account, prefer the
 account-owned kind: it keeps working when the person who set it up has left.
-It takes the same six permissions, from a different starting point:
+It takes the same permissions, from a different starting point:
 
 1. In the dashboard, select the **account**, then **Manage Account**.
 2. **Account API Tokens**.
@@ -107,7 +121,7 @@ It takes the same six permissions, from a different starting point:
 
 Or open the form with the permissions already added:
 
-[Open the account-owned Custom token form with the six permissions added](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%5D&name=lore-deploy)
+[Open the account-owned Custom token form with the permissions added](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22notification%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&name=lore-deploy)
 
 That link names no account: the dashboard works out which one, so check the
 account on the form here too.
@@ -142,11 +156,13 @@ says **Checking with Cloudflare…** meanwhile.
 | This token cannot reach Workers KV on this account. Add "Workers KV Storage: Edit" to it and try again.                                        | Add **Workers KV Storage**, Edit.                                            |
 | This token cannot reach Workers R2 on this account. Add "Workers R2 Storage: Edit" to it and try again.                                        | Add **Workers R2 Storage**, Edit.                                            |
 | This token cannot reach Queues on this account. Add "Queues: Edit" to it and try again.                                                        | Add **Queues**, Edit.                                                        |
+| This token cannot reach Cloudflare Tunnel on this account. Add "Cloudflare Tunnel: Edit" to it and try again.                                  | Add **Cloudflare Tunnel**, Edit.                                             |
+| This token cannot reach Notifications on this account. Add "Notifications: Edit" to it and try again.                                          | Add **Notifications**, Edit.                                                 |
 | Cloudflare could not be reached, try again                                                                                                     | Try again. Nothing was recorded either way.                                  |
 
 ### What the check cannot see
 
-The check proves the token can **read** each of the six, not that it can
+The check proves the token can **read** each of the eight, not that it can
 edit. A token given Read where the table asks for Edit passes here and fails at
 the first deploy.
 

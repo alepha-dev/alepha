@@ -26,10 +26,17 @@ export interface CloudflareProbeResponse {
    * identity probe reads `status`, `expires_on` and `not_before` off it.
    */
   result?: Record<string, any>;
+  /**
+   * The envelope's `result` as it came, whatever its shape: a list endpoint
+   * answers an array, the tunnel token endpoint a string.
+   */
+  data?: unknown;
 }
 
 /**
- * The whole Cloudflare client Lore has: one authenticated `GET`.
+ * The whole Cloudflare client Lore has: one authenticated `GET`, and since
+ * the front door (#E200) the writes it needs on tunnels, DNS records,
+ * Worker custom domains and notification policies, through {@link request}.
  *
  * ⚠️ **Not `alepha/cli/infra-lib`'s `CloudflareApi`.** That one injects
  * `WranglerApi`, which injects `ShellProvider`, so it cannot enter a Worker
@@ -57,26 +64,46 @@ export class CloudflareProbeService {
   public static readonly TIMEOUT_MS = 10_000;
 
   async get(path: string, token: string): Promise<CloudflareProbeResponse> {
+    return this.request("GET", path, token);
+  }
+
+  /**
+   * One authenticated call with any method, a JSON body when given. Same
+   * envelope, same `status: 0` for a request that got no answer, and the
+   * same rule: the token is an argument and nothing here logs.
+   */
+  async request(
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    path: string,
+    token: string,
+    body?: unknown,
+  ): Promise<CloudflareProbeResponse> {
     try {
       const response = await globalThis.fetch(
         `${CloudflareProbeService.API_BASE}${path}`,
         {
+          method,
           headers: {
             authorization: `Bearer ${token}`,
             accept: "application/json",
+            ...(body === undefined
+              ? {}
+              : { "content-type": "application/json" }),
           },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           signal: AbortSignal.timeout(CloudflareProbeService.TIMEOUT_MS),
         },
       );
 
-      const body = await this.envelope(response);
+      const answer = await this.envelope(response);
       return {
         // Cloudflare answers `200` with `success: false` in some cases, so
         // both halves are required before this counts as a pass.
-        ok: response.ok && body.success !== false,
+        ok: response.ok && answer.success !== false,
         status: response.status,
-        errors: body.errors,
-        result: body.result,
+        errors: answer.errors,
+        result: answer.result,
+        data: answer.data,
       };
     } catch {
       // Deliberately swallowed and reduced to `status: 0`. The caller turns
@@ -99,12 +126,13 @@ export class CloudflareProbeService {
     success?: boolean;
     errors: number[];
     result?: Record<string, any>;
+    data?: unknown;
   }> {
     try {
       const body = (await response.json()) as {
         success?: boolean;
         errors?: Array<{ code?: number }>;
-        result?: Record<string, any>;
+        result?: unknown;
       };
       return {
         success: body?.success,
@@ -112,9 +140,12 @@ export class CloudflareProbeService {
           typeof error?.code === "number" ? [error.code] : [],
         ),
         result:
-          body?.result && typeof body.result === "object"
-            ? body.result
+          body?.result &&
+          typeof body.result === "object" &&
+          !Array.isArray(body.result)
+            ? (body.result as Record<string, any>)
             : undefined,
+        data: body?.result,
       };
     } catch {
       return { errors: [] };

@@ -1,0 +1,391 @@
+import {
+  CredentialSealService,
+  HostCommandTransport,
+  HostController,
+  HostInventoryService,
+  HostService,
+} from "@lore/core/api";
+import { type Host, type HostServerFrame, hosts } from "@lore/core/schemas";
+import { createTestHost } from "@lore/core/testing/hosts";
+import {
+  CloudflareProbeService,
+  HostFrontDoorController,
+  HostFrontDoorService,
+  LoreShipApi,
+} from "@lore/ship/api";
+import { frontDoorDnsRecords } from "@lore/ship/schemas";
+import {
+  DeployTestEntities,
+  MemoryCloudflareProbeService,
+} from "@lore/ship/testing";
+import { Alepha } from "alepha";
+import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
+import { AlephaEmail } from "alepha/email";
+import { $repository, AlephaOrm } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { AlephaSecurity } from "alepha/security";
+import { AlephaServer } from "alepha/server";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+/**
+ * A host's front door in Lore (#E200, #Q4859), on a scripted Cloudflare API:
+ * turning it on creates the tunnel and sends its token in its own frame,
+ * turning it off or deleting the host removes the DNS records Lore wrote and
+ * the tunnel, and a rotation cuts the old connectors once the machine holds
+ * the new token.
+ */
+class RecordingTransport extends HostCommandTransport {
+  public readonly pushed: HostServerFrame[] = [];
+
+  override async push(_host: Host, frame: HostServerFrame): Promise<boolean> {
+    this.pushed.push(frame);
+    return true;
+  }
+}
+
+class Repos {
+  hosts = $repository(hosts);
+  records = $repository(frontDoorDnsRecords);
+}
+
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const API_TOKEN = `cfut_${"a1B2c3D4e5".repeat(4)}0123abcd`;
+const TUNNEL = "6ff42ae2-765d-4adf-8112-31c55c1551ef";
+const TUNNEL_TOKEN = "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwiLCJzIjoic2VjcmV0In0=";
+
+interface TestContext {
+  alepha: Alepha;
+  cf: MemoryCloudflareProbeService;
+  transport: RecordingTransport;
+  repos: Repos;
+  frontDoors: HostFrontDoorService;
+  api: HostFrontDoorController;
+  hostApi: HostController;
+  owner: UserAccountToken;
+  bay: Host;
+  cloudflareId: string;
+}
+
+const setup = async (): Promise<TestContext> => {
+  const alepha = Alepha.create({
+    env: {
+      LOG_LEVEL: "error",
+      DATABASE_URL: ":memory:",
+      APP_SECRET: "host-front-door-spec-secret",
+    },
+  });
+  // Substituted BEFORE the modules that register the real ones.
+  alepha.with({ provide: HostCommandTransport, use: RecordingTransport });
+  alepha.with({
+    provide: CloudflareProbeService,
+    use: MemoryCloudflareProbeService,
+  });
+  alepha.with(AlephaOrm);
+  alepha.with(AlephaServer);
+  alepha.with(AlephaSecurity);
+  alepha.with(AlephaEmail);
+  alepha.with(AlephaApiUsers);
+  alepha.with(LoreShipApi);
+
+  const entities = alepha.inject(DeployTestEntities);
+  const repos = alepha.inject(Repos);
+  await alepha.start();
+
+  const user = await entities.users.create({});
+  const owner: UserAccountToken = { id: user.id, roles: ["user"] };
+  const bay = await createTestHost(alepha, owner, { slug: "home-1" });
+  const cloudflare = await createTestHost(
+    alepha,
+    owner,
+    {
+      type: "cloudflare",
+      slug: "cf",
+      accountId: ACCOUNT,
+      token: API_TOKEN,
+    } as never,
+    { projectId: bay.projectId },
+  );
+  const cf = alepha.inject(MemoryCloudflareProbeService);
+  cf.reset();
+
+  return {
+    alepha,
+    cf,
+    transport: alepha.inject(RecordingTransport),
+    repos,
+    frontDoors: alepha.inject(HostFrontDoorService),
+    api: alepha.inject(HostFrontDoorController),
+    hostApi: alepha.inject(HostController),
+    owner,
+    bay: await repos.hosts.getById(bay.id),
+    cloudflareId: cloudflare.id,
+  };
+};
+
+/** The machine's inventory, saying whether it can run a front door. */
+const report = async (
+  ctx: TestContext,
+  frontDoor: { supported: boolean; unsupported?: string },
+) => {
+  const now = new Date(
+    ctx.alepha.inject(DateTimeProvider).nowMillis(),
+  ).toISOString();
+  await ctx.alepha.inject(HostInventoryService).record(ctx.bay, {
+    type: "inventory",
+    at: now,
+    host: { bayVersion: "0.50.0", frontDoor },
+    apps: [],
+  });
+};
+
+/** Cloudflare's answers to a tunnel's creation. */
+const scriptTunnel = (ctx: TestContext, token = TUNNEL_TOKEN) =>
+  ctx.cf
+    .reply("POST", "/cfd_tunnel", { result: { id: TUNNEL } })
+    .reply("GET", `/cfd_tunnel/${TUNNEL}/token`, { data: token });
+
+const enable = (ctx: TestContext) =>
+  ctx.api.enableHostFrontDoor(
+    {
+      params: { hostId: ctx.bay.id },
+      body: { cloudflareHostId: ctx.cloudflareId },
+    },
+    { user: ctx.owner },
+  );
+
+const calls = (ctx: TestContext) =>
+  ctx.cf.requests.map((it) => `${it.method} ${it.path}`);
+
+describe("a host's front door", () => {
+  let ctx: TestContext;
+
+  beforeEach(async () => {
+    ctx = await setup();
+  });
+
+  afterEach(async () => {
+    await ctx.alepha.stop();
+  });
+
+  it("is refused until the machine reports it can run one, with its reason", async ({
+    expect,
+  }) => {
+    await expect(enable(ctx)).rejects.toThrow(/has not reported/);
+    await report(ctx, {
+      supported: false,
+      unsupported: "the nft binary is missing: install nftables",
+    });
+    await expect(enable(ctx)).rejects.toThrow(/nft binary is missing/);
+    expect(ctx.cf.requests).toEqual([]);
+  });
+
+  it("creates a remotely-managed tunnel and sends its token in its own frame, never in the config", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+
+    const answered = await enable(ctx);
+
+    expect(answered).toMatchObject({
+      frontDoor: "cloudflare",
+      tunnelId: TUNNEL,
+    });
+    expect(JSON.stringify(answered)).not.toContain(TUNNEL_TOKEN);
+    const created = ctx.cf.requests.find((it) => it.method === "POST");
+    expect(created?.path).toBe(`/accounts/${ACCOUNT}/cfd_tunnel`);
+    expect(created?.body).toMatchObject({
+      config_src: "cloudflare",
+      name: expect.stringContaining("home-1"),
+    });
+    // The ingress exists from the start, answering 404 to everything.
+    const ingress = ctx.cf.requests.find((it) => it.method === "PUT");
+    expect(ingress?.body).toEqual({
+      config: { ingress: [{ service: "http_status:404" }] },
+    });
+
+    // Sealed at rest.
+    const row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row.tunnelToken).toBeTruthy();
+    expect(row.tunnelToken).not.toContain(TUNNEL_TOKEN);
+    expect(
+      await ctx.alepha
+        .inject(CredentialSealService)
+        .open(row.tunnelToken!, CredentialSealService.TUNNEL_PURPOSE),
+    ).toBe(TUNNEL_TOKEN);
+
+    // `config` first, naming the tunnel and no secret, then the token.
+    const [config, token] = ctx.transport.pushed;
+    expect(config).toMatchObject({
+      type: "config",
+      frontDoor: {
+        mode: "cloudflare",
+        tunnelId: TUNNEL,
+        publicListeners: "open",
+      },
+    });
+    expect(JSON.stringify(config)).not.toContain(TUNNEL_TOKEN);
+    expect(token).toMatchObject({
+      type: "frontdoor-token",
+      tunnelId: TUNNEL,
+      token: TUNNEL_TOKEN,
+    });
+  });
+
+  it("says the front door on every welcome, none included, and the token after it", async ({
+    expect,
+  }) => {
+    const service = ctx.alepha.inject(HostService);
+    expect(service.welcomeFrame(ctx.bay, "welcome").frontDoor).toEqual({
+      mode: "none",
+    });
+    expect(await service.frontDoorTokenFrame(ctx.bay)).toBeUndefined();
+
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    const row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(await service.frontDoorTokenFrame(row)).toMatchObject({
+      token: TUNNEL_TOKEN,
+    });
+  });
+
+  it("deletes a tunnel it could not finish setting up, and shows Cloudflare's words", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    ctx.cf
+      .reply("POST", "/cfd_tunnel", { result: { id: TUNNEL } })
+      .reply("GET", `/cfd_tunnel/${TUNNEL}/token`, {
+        ok: false,
+        status: 403,
+        errors: [10_000],
+      });
+
+    await expect(enable(ctx)).rejects.toThrow(
+      /read the tunnel token: Cloudflare answered 403/,
+    );
+
+    expect(calls(ctx)).toContain(
+      `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`,
+    );
+    const row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row.frontDoor).toBe("none");
+    expect(row.frontDoorError).toMatch(/403/);
+    expect(ctx.transport.pushed).toEqual([]);
+  });
+
+  it("rotates the secret, and cuts the old connectors only once the machine holds the new token", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    ctx.cf.requests.length = 0;
+    ctx.transport.pushed.length = 0;
+    ctx.cf
+      .reply("GET", `/cfd_tunnel/${TUNNEL}/connections`, {
+        data: [{ id: "old-1" }, { id: "old-2" }],
+      })
+      .reply("GET", `/cfd_tunnel/${TUNNEL}/token`, { data: "new-token" });
+
+    await ctx.api.rotateHostFrontDoor(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+
+    const patch = ctx.cf.requests.find((it) => it.method === "PATCH");
+    expect(patch?.path).toBe(`/accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`);
+    expect(
+      (patch!.body as { tunnel_secret: string }).tunnel_secret,
+    ).toHaveLength(44);
+    expect(ctx.transport.pushed).toEqual([
+      expect.objectContaining({ type: "frontdoor-token", token: "new-token" }),
+    ]);
+    // Nothing is cut before the machine answers: its replicas still run
+    // on the old token.
+    expect(calls(ctx).some((it) => it.startsWith("DELETE"))).toBe(false);
+    let row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row.tunnelStaleConnectors).toEqual(["old-1", "old-2"]);
+
+    await ctx.frontDoors.cutStaleConnectors(row);
+
+    expect(calls(ctx).filter((it) => it.startsWith("DELETE"))).toEqual([
+      `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}/connections?client_id=old-1`,
+      `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}/connections?client_id=old-2`,
+    ]);
+    row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row.tunnelStaleConnectors ?? []).toEqual([]);
+  });
+
+  it("turns off: tells the machine, removes only the records it wrote, puts back the one it replaced, then the tunnel", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    await ctx.repos.records.create({
+      hostId: ctx.bay.id,
+      hostname: "app.example.app",
+      zoneId: "zone-1",
+      recordId: "rec-1",
+      previous: { type: "A", content: "203.0.113.10", proxied: false },
+    });
+    ctx.cf.reply("POST", "/dns_records", { result: { id: "rec-restored" } });
+    ctx.cf.requests.length = 0;
+    ctx.transport.pushed.length = 0;
+
+    const answered = await ctx.api.disableHostFrontDoor(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+
+    expect(answered.frontDoor).toBe("none");
+    expect(ctx.transport.pushed).toEqual([
+      expect.objectContaining({ type: "config", frontDoor: { mode: "none" } }),
+    ]);
+    expect(calls(ctx)).toEqual([
+      "DELETE /zones/zone-1/dns_records/rec-1",
+      "POST /zones/zone-1/dns_records",
+      `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}/connections`,
+      `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`,
+    ]);
+    expect(ctx.cf.requests[1]?.body).toEqual({
+      type: "A",
+      name: "app.example.app",
+      content: "203.0.113.10",
+      proxied: false,
+    });
+    expect(await ctx.repos.records.findMany({})).toEqual([]);
+    const row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row).toMatchObject({ frontDoor: "none" });
+    expect(row.tunnelToken ?? null).toBeNull();
+    expect(row.tunnelId ?? null).toBeNull();
+  });
+
+  it("removes the tunnel before a front-door host is deleted, and keeps the Cloudflare host it works in", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+
+    await expect(
+      ctx.hostApi.deleteHost(
+        { params: { hostId: ctx.cloudflareId } },
+        { user: ctx.owner },
+      ),
+    ).rejects.toThrow(/the front door of home-1/);
+
+    ctx.cf.requests.length = 0;
+    await ctx.hostApi.deleteHost(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+    expect(calls(ctx)).toContain(
+      `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`,
+    );
+    expect(await ctx.repos.hosts.findById(ctx.bay.id)).toBeUndefined();
+  });
+});

@@ -176,6 +176,22 @@ export class HostCloudflareService {
         subject: "Queues",
         permission: "Queues: Edit",
       },
+      // A host's front door (#E200, #Q4859): the tunnel Lore creates, and
+      // the notification policy that tells its owner the tunnel is down
+      // (#Q4863). DNS: Edit is zone-scoped, so it is checked per zone at
+      // adopt time instead (`CloudflareTunnelApi.canEditDns`).
+      {
+        key: "tunnel",
+        path: "/cfd_tunnel?per_page=1",
+        subject: "Cloudflare Tunnel",
+        permission: "Cloudflare Tunnel: Edit",
+      },
+      {
+        key: "notifications",
+        path: "/alerting/v3/policies",
+        subject: "Notifications",
+        permission: "Notifications: Edit",
+      },
     ];
 
   /**

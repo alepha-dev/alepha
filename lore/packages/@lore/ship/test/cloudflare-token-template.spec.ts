@@ -13,7 +13,7 @@ import {
  * The drift guard `PERMISSION_PROBES`'s own JSDoc says does not exist.
  *
  * One list is checked at save time, another pre-fills the dashboard form a
- * person mints their token on. They have to name the same six permissions,
+ * person mints their token on. They have to name the same permissions,
  * and nothing else in the build can notice when they stop: `check:docs`
  * reads code samples, not two arrays in two files.
  *
@@ -27,21 +27,30 @@ describe("the Cloudflare token template", () => {
     const probes = HostCloudflareService.PERMISSION_PROBES.map(
       (probe) => probe.key,
     ).sort();
-    const rows = CLOUDFLARE_TOKEN_TEMPLATE.map((row) => row.probe).sort();
+    const rows = CLOUDFLARE_TOKEN_TEMPLATE.flatMap((row) =>
+      row.probe ? [row.probe] : [],
+    ).sort();
 
     expect(rows).toEqual(probes);
+  });
+
+  it("marks every row no save-time probe checks as a zone row", () => {
+    // DNS: Edit is zone-scoped: there is no zone to probe when the token is
+    // saved, so it is checked per zone when a front door adopts a domain.
+    const unprobed = CLOUDFLARE_TOKEN_TEMPLATE.filter((row) => !row.probe);
+
+    expect(unprobed.map((row) => [row.key, row.scope])).toEqual([
+      ["dns", "zone"],
+    ]);
   });
 
   it("keeps the two lists the same length, so a duplicate cannot hide a gap", () => {
     // ⚠️ Sorted key equality above would still pass if one list held a
     // duplicate and the other a row it is missing. This is the half that
     // catches it.
-    expect(CLOUDFLARE_TOKEN_TEMPLATE).toHaveLength(
-      HostCloudflareService.PERMISSION_PROBES.length,
-    );
-    expect(
-      new Set(CLOUDFLARE_TOKEN_TEMPLATE.map((row) => row.probe)).size,
-    ).toBe(CLOUDFLARE_TOKEN_TEMPLATE.length);
+    const probed = CLOUDFLARE_TOKEN_TEMPLATE.filter((row) => row.probe);
+    expect(probed).toHaveLength(HostCloudflareService.PERMISSION_PROBES.length);
+    expect(new Set(probed.map((row) => row.probe)).size).toBe(probed.length);
   });
 
   it("spells R2's key the way the template namespace does", () => {
@@ -53,7 +62,7 @@ describe("the Cloudflare token template", () => {
     expect(r2?.key).toBe("workers_r2");
   });
 
-  it("builds a URL whose permissions decode back to the six pairs", () => {
+  it("builds a URL whose permissions decode back to every pair", () => {
     // Decoded, not matched as a substring of the encoded blob: a test on the
     // raw string passes for a URL no browser can parse.
     const url = new URL(cloudflareTokenTemplateUrl());
