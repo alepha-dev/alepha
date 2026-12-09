@@ -6,6 +6,7 @@ import { OwnedResourceProvider } from "alepha/security";
 import { $action } from "alepha/server";
 
 import { HostFrontDoorService } from "../services/HostFrontDoorService.ts";
+import { HostFrontDoorSync } from "../services/HostFrontDoorSync.ts";
 
 /**
  * A host's front door (#E200, #Q4859): turned on in a Cloudflare host's
@@ -19,6 +20,7 @@ export class HostFrontDoorController {
   protected readonly hosts = $repository(hosts);
   protected readonly service = $inject(HostService);
   protected readonly frontDoors = $inject(HostFrontDoorService);
+  protected readonly syncer = $inject(HostFrontDoorSync);
   protected readonly owned = $inject(OwnedResourceProvider);
 
   protected ownsHost = () =>
@@ -51,10 +53,14 @@ export class HostFrontDoorController {
       response: hostResourceSchema,
     },
     handler: async ({ body, user }) => {
-      const host = await this.frontDoors.enable(
+      const enabled = await this.frontDoors.enable(
         this.host(),
         body.cloudflareHostId,
       );
+      // The ingress gets the host's domains at once. A refusal here is kept
+      // on the host and leaves the front door on: the tunnel exists.
+      await this.syncer.sync(enabled).catch(() => undefined);
+      const host = await this.hosts.getById(enabled.id);
       return (await this.service.present([host], user!))[0]!;
     },
   });
@@ -112,6 +118,19 @@ export class HostFrontDoorController {
       );
       return (await this.service.present([host], user!))[0]!;
     },
+  });
+
+  syncHostFrontDoor = $action({
+    use: [this.ownsHost()],
+    method: "POST",
+    path: "/hosts/:hostId/front-door/sync",
+    description:
+      "Write the host's tunnel ingress again from the domains Lore intends it to serve, and the DNS record of each adopted domain that is missing one. Runs by itself after every deploy.",
+    schema: {
+      params: z.object({ hostId: z.uuid() }),
+      response: z.object({ domains: z.array(z.string()) }),
+    },
+    handler: async () => this.syncer.sync(this.host()),
   });
 
   rotateHostFrontDoor = $action({

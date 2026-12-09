@@ -11,6 +11,7 @@ import {
   CloudflareProbeService,
   HostFrontDoorController,
   HostFrontDoorService,
+  HostFrontDoorSync,
   LoreShipApi,
 } from "@lore/ship/api";
 import { appInstances, frontDoorDnsRecords } from "@lore/ship/schemas";
@@ -127,7 +128,12 @@ const setup = async (): Promise<TestContext> => {
 /** The machine's inventory, saying whether it can run a front door. */
 const report = async (
   ctx: TestContext,
-  frontDoor: { supported: boolean; unsupported?: string },
+  frontDoor: {
+    supported: boolean;
+    unsupported?: string;
+    tunnelId?: string;
+    connections?: number;
+  },
   domains: string[] = [],
 ) => {
   const now = new Date(
@@ -543,5 +549,211 @@ describe("a front-door host's public ports", () => {
       { user: ctx.owner },
     );
     await expect(setPorts("closed")).rejects.toThrow(/front door/);
+  });
+});
+
+describe("a front door's ingress and DNS", () => {
+  let ctx: TestContext;
+  let sync: HostFrontDoorSync;
+
+  const copy = (app: string, domains: string[]) =>
+    ctx.repos.instances.create({
+      projectId: ctx.bay.projectId,
+      app,
+      env: "production",
+      hostId: ctx.bay.id,
+      domains,
+    });
+
+  const ingresses = () =>
+    ctx.cf.requests
+      .filter(
+        (it) => it.method === "PUT" && it.path.endsWith("/configurations"),
+      )
+      .map((it) =>
+        (
+          it.body as { config: { ingress: Array<{ hostname?: string }> } }
+        ).config.ingress.map((rule) => rule.hostname ?? "404"),
+      );
+
+  const host = () => ctx.repos.hosts.getById(ctx.bay.id);
+
+  beforeEach(async () => {
+    ctx = await setup();
+    sync = ctx.alepha.inject(HostFrontDoorSync);
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    ctx.cf.requests.length = 0;
+    ctx.cf
+      .reply("GET", "/zones", { data: [{ id: "zone-1", name: "example.app" }] })
+      .reply("GET", "/zones/zone-1/dns_records", { data: [] })
+      .reply("POST", "/zones/zone-1/dns_records", { result: { id: "rec-1" } });
+  });
+
+  afterEach(async () => {
+    await ctx.alepha.stop();
+  });
+
+  it("routes each domain Lore holds to the front-door listener, then 404", async ({
+    expect,
+  }) => {
+    await copy("shop", ["shop.example.app"]);
+    await copy("blog", ["blog.example.app"]);
+
+    await sync.sync(await host());
+
+    const put = ctx.cf.requests.find((it) => it.method === "PUT");
+    expect(put?.path).toBe(
+      `/accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}/configurations`,
+    );
+    expect(put?.body).toEqual({
+      config: {
+        ingress: [
+          { hostname: "blog.example.app", service: "http://10.254.254.1:7880" },
+          { hostname: "shop.example.app", service: "http://10.254.254.1:7880" },
+          { service: "http_status:404" },
+        ],
+      },
+    });
+  });
+
+  it("follows every finished deploy on the host, and nothing else", async ({
+    expect,
+  }) => {
+    await copy("shop", ["shop.example.app"]);
+    const progressed = (status: string, kind: string) =>
+      ctx.alepha.events.emit("host:command:progressed", {
+        command: { id: crypto.randomUUID(), status, kind, hostId: ctx.bay.id },
+      } as never);
+
+    await progressed("running", "deploy");
+    await progressed("done", "restart");
+    expect(ingresses()).toEqual([]);
+
+    await progressed("done", "stack-deploy");
+    expect(ingresses()).toEqual([["shop.example.app", "404"]]);
+  });
+
+  it("drops a domain once Lore no longer holds it", async ({ expect }) => {
+    const shop = await copy("shop", ["shop.example.app"]);
+    await sync.sync(await host());
+    await ctx.repos.instances.updateById(shop.id, { domains: [] });
+
+    await sync.sync(await host());
+
+    expect(ingresses().at(-1)).toEqual(["404"]);
+  });
+
+  it("never shrinks the ingress for a partial inventory, nor routes a domain only the machine serves", async ({
+    expect,
+  }) => {
+    await copy("shop", ["shop.example.app"]);
+    // A reinstalled machine reports nothing, then a domain from its own
+    // config that Lore never saw.
+    await report(ctx, { supported: true }, []);
+    await sync.sync(await host());
+    await report(ctx, { supported: true }, ["legacy.example.app"]);
+    await sync.sync(await host());
+
+    expect(ingresses()).toEqual([
+      ["shop.example.app", "404"],
+      ["shop.example.app", "404"],
+    ]);
+  });
+
+  it("serializes two changes to one tunnel, and the last write carries both", async ({
+    expect,
+  }) => {
+    await copy("shop", ["shop.example.app"]);
+    const first = sync.sync(await host());
+    await copy("blog", ["blog.example.app"]);
+    const second = sync.sync(await host());
+    await Promise.all([first, second]);
+
+    expect(ingresses().at(-1)).toEqual([
+      "blog.example.app",
+      "shop.example.app",
+      "404",
+    ]);
+  });
+
+  it("writes no CNAME while the tunnel has no connected replica, then an owned and commented one", async ({
+    expect,
+  }) => {
+    await copy("shop", ["shop.example.app"]);
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      frontDoorDomains: ["shop.example.app"],
+    });
+
+    await sync.sync(await host());
+    expect(ctx.cf.requests.some((it) => it.path.includes("dns_records"))).toBe(
+      false,
+    );
+
+    await report(ctx, { supported: true, tunnelId: TUNNEL, connections: 2 });
+    await sync.sync(await host());
+
+    const created = ctx.cf.requests.find(
+      (it) => it.method === "POST" && it.path.endsWith("/dns_records"),
+    );
+    expect(created?.body).toEqual({
+      type: "CNAME",
+      name: "shop.example.app",
+      content: `${TUNNEL}.cfargotunnel.com`,
+      proxied: true,
+      comment: "managed by Lore, host home-1",
+    });
+    expect(await ctx.repos.records.findMany({})).toEqual([
+      expect.objectContaining({
+        hostname: "shop.example.app",
+        zoneId: "zone-1",
+        recordId: "rec-1",
+      }),
+    ]);
+  });
+
+  it("never touches a record Lore does not own, and says so on the host", async ({
+    expect,
+  }) => {
+    await copy("shop", ["shop.example.app"]);
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      frontDoorDomains: ["shop.example.app"],
+    });
+    await report(ctx, { supported: true, tunnelId: TUNNEL, connections: 1 });
+    ctx.cf.reply("GET", "/zones/zone-1/dns_records", {
+      data: [
+        {
+          id: "theirs",
+          type: "A",
+          name: "shop.example.app",
+          content: "203.0.113.10",
+        },
+      ],
+    });
+
+    await expect(sync.sync(await host())).rejects.toThrow(
+      /A record Lore does not own/,
+    );
+
+    expect(
+      ctx.cf.requests.some(
+        (it) => it.method !== "GET" && it.path.includes("dns_records"),
+      ),
+    ).toBe(false);
+    expect((await host()).frontDoorError).toMatch(/does not own/);
+  });
+
+  it("names a domain whose zone is not in the account", async ({ expect }) => {
+    await copy("shop", ["shop.elsewhere.example"]);
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      frontDoorDomains: ["shop.elsewhere.example"],
+    });
+    await report(ctx, { supported: true, tunnelId: TUNNEL, connections: 1 });
+    ctx.cf.reply("GET", "/zones", { data: [] });
+
+    await expect(sync.sync(await host())).rejects.toThrow(
+      /shop\.elsewhere\.example is in no zone of this Cloudflare account/,
+    );
   });
 });
