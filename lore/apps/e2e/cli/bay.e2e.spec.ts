@@ -862,6 +862,7 @@ describe("Bay connector against a real Lore", () => {
       60_000,
     );
     expect(tools.map((tool) => tool.name)).toEqual([
+      "antigravity",
       "claude",
       "copilot",
       "docker",
@@ -873,7 +874,10 @@ describe("Bay connector against a real Lore", () => {
       "cf",
       "lore",
     ]);
-    expect(tools[0]).toMatchObject({ found: true, version: "9.9.9" });
+    expect(tools.find((tool) => tool.name === "claude")).toMatchObject({
+      found: true,
+      version: "9.9.9",
+    });
   });
 
   it("runs an agent job in a durable workspace: no repository, the key in the agent's env, the end by its exit code (#Q4218, #Q4222)", async () => {

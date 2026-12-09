@@ -36,8 +36,8 @@ echo '{"authenticated": false}'
 			by[tool.Name] = state
 		}
 		for name, want := range map[string]string{
-			// Never read since #Q4639: the job's agent account signs it in.
-			"claude": "unknown",
+			// Claude's host login is probed via `claude auth status` (#Q4877).
+			"claude": "in:ops@example.com",
 			"gh":     "in:octo-ops",
 			"cf":     "out",
 			"lore":   "in:",

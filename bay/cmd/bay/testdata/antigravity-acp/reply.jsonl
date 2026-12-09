@@ -1,0 +1,14 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"bay","version":"dev"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true},"promptCapabilities":{"image":true,"audio":true,"embeddedContext":true}},"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.27"}}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/home/bay-agent/bay-jobs/acme/triage","mcpServers":[{"type":"http","name":"lore","url":"http://127.0.0.1:47813/mcp","headers":[{"name":"Authorization","value":"Bearer <redacted>"}]}]}}
+{"jsonrpc":"2.0","id":2,"result":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","models":{"availableModels":[{"modelId":"gemini-4-neon-high","name":"Gemini 4 Neon (High)"},{"modelId":"gemini-4-neon-low","name":"Gemini 4 Neon (Low)"}],"currentModelId":"gemini-4-neon-high"}}}
+{"jsonrpc":"2.0","id":3,"method":"session/set_model","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","modelId":"gemini-4-neon-low"}}
+{"jsonrpc":"2.0","id":3,"result":{}}
+{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","prompt":[{"type":"text","text":"My code word is ALBATROSS. Reply OK only."}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"config_option_update","configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"gemini-4-neon"}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"plan","description":"Plan a task"}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"usage_update","used":0,"size":1048576}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"session_info_update","title":"Code Word ALBATROSS Setup"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"OK"}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"usage_update","used":10782,"size":1048576}}}
+{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":2561,"outputTokens":29,"cachedReadTokens":8192,"cachedWriteTokens":0,"thoughtTokens":27,"totalTokens":10782}}}

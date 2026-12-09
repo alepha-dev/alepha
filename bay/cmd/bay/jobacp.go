@@ -70,24 +70,30 @@ type acpClient struct {
 	prompt string
 	mcpURL string
 	key    string
+	// model is selected over ACP (`session/set_model`) when non-empty (#Q4877).
+	model string
 	// session is the run's session (#Q4649), nil for a run with none: its
-	// Copilot id is recorded on `session/new`, or loaded on a resume.
+	// agent id is recorded on `session/new`, or loaded on a resume.
 	session *acpSession
 
 	nextID int
 	// calls is the method of each request Bay sent and that has no response
 	// yet.
 	calls map[int]string
-	// sessionID is set once `session/new` answered; prompts sent before are
-	// queued.
+	// sessionID is set once the session is ready for prompts (`session/new`
+	// or `session/load`, plus `session/set_model` when model is set); pokes
+	// arriving before are queued.
 	sessionID string
+	// pendingSessionID holds the session id while `session/set_model` is in
+	// flight, keeping sessionID empty so pokes stay queued until it finishes.
+	pendingSessionID string
 	// loading is the agent's id `session/load` was sent for.
 	loading string
 	queued  []string
 	// prompts is how many `session/prompt` have no response yet.
 	prompts int
-	// failed is a protocol step that failed (initialize, session/new): the
-	// run ends on it.
+	// failed is a protocol step that failed (initialize, session/new,
+	// session/load, session/set_model): the run ends on it.
 	failed string
 }
 
@@ -95,9 +101,9 @@ type acpClient struct {
 // replies and pokes, never this many.
 const acpQueue = 256
 
-func newACPClient(log *lineMerger, cwd, prompt, mcpURL, key string) *acpClient {
+func newACPClient(log *lineMerger, cwd, prompt, mcpURL, key, model string) *acpClient {
 	return &acpClient{out: make(chan []byte, acpQueue), log: log, cwd: cwd, prompt: prompt,
-		mcpURL: mcpURL, key: key, calls: map[int]string{}}
+		mcpURL: mcpURL, key: key, model: model, calls: map[int]string{}}
 }
 
 /*
@@ -269,6 +275,20 @@ func (c *acpClient) openSession(method string, extra map[string]any) {
 	c.send(msg("Bearer "+c.key), msg("Bearer <redacted>"))
 }
 
+// ready selects the model over ACP when requested, or opens the session for
+// prompts right away. Called with mu held.
+func (c *acpClient) ready(id string) {
+	if c.model != "" {
+		c.pendingSessionID = id
+		c.call("session/set_model", map[string]any{
+			"sessionId": id,
+			"modelId":   c.model,
+		})
+		return
+	}
+	c.opened(id)
+}
+
 // opened sends the prompt, then what was queued, once the session exists.
 // Called with mu held.
 func (c *acpClient) opened(id string) {
@@ -371,13 +391,21 @@ func (c *acpClient) line(raw []byte) {
 				return
 			}
 		}
-		c.opened(res.SessionID)
+		c.ready(res.SessionID)
 	case "session/load":
 		if m.Error != nil {
 			c.fail("the agent could not load the session: " + m.Error.Message)
 			return
 		}
-		c.opened(c.loading)
+		c.ready(c.loading)
+	case "session/set_model":
+		if m.Error != nil {
+			c.fail("the agent refused session/set_model: " + m.Error.Message)
+			return
+		}
+		id := c.pendingSessionID
+		c.pendingSessionID = ""
+		c.opened(id)
 	case "session/prompt":
 		c.prompts--
 		if c.prompts <= 0 {
@@ -432,19 +460,18 @@ func (c *acpClient) failure() string {
 }
 
 /*
-copilotResult reads Copilot's ACP stream for the run's final reply and what
-it cost (#Q4288, #Q4293). The reply is the agent's last message: the
-`agent_message_chunk` text since its last tool call. A turn ends on a
-`session/prompt` response with its `stopReason` and, when the model was
-called, its `usage`.
+acpResult reads an ACP agent's stream (Copilot, Antigravity) for the run's
+final reply and what it cost (#Q4288, #Q4293, #Q4877). The reply is the
+agent's last message: the `agent_message_chunk` text since its last tool call.
+A turn ends on a `session/prompt` response with its `stopReason` and, when
+the model was called, its `usage`.
 
-A turn Copilot could not run (no quota, an unknown model) is no JSON-RPC
-error: it answers one chunk, `Error: <message>`, and ends `end_turn` with no
-usage. That is an error result; one that names the quota (HTTP 402) starts
-`quota_exceeded: `, which Lore shows as such on the job's page. A
-`session/prompt` that answered a JSON-RPC error is one too.
+A turn the agent could not run (no quota, an unknown model) may be a JSON-RPC
+error or one chunk `Error: <message>` ending `end_turn` with no usage. Both
+become an error result; one that names the quota (HTTP 402 / RESOURCE_EXHAUSTED)
+starts `quota_exceeded: `, which Lore shows as such on the job's page.
 */
-type copilotResult struct {
+type acpResult struct {
 	// text is the message being written since the last tool call.
 	text   strings.Builder
 	reply  string
@@ -452,6 +479,64 @@ type copilotResult struct {
 	ok     bool
 	totals connector.JobTotals
 	usage  bool
+}
+
+type acpUsage struct {
+	InputTokens       *int64 `json:"inputTokens"`
+	OutputTokens      *int64 `json:"outputTokens"`
+	CachedReadTokens  *int64 `json:"cachedReadTokens"`
+	CachedWriteTokens *int64 `json:"cachedWriteTokens"`
+	ThoughtTokens     *int64 `json:"thoughtTokens"`
+	TotalTokens       *int64 `json:"totalTokens"`
+}
+
+// acpUsageTotals maps ACP usage fields into JobTotals, folding cached
+// read/write tokens into InputTokens and thoughtTokens into OutputTokens only
+// when totalTokens shows they are not already included (Antigravity separates
+// cachedReadTokens from inputTokens while including thoughtTokens in
+// outputTokens; Copilot includes both in inputTokens/outputTokens).
+func acpUsageTotals(u *acpUsage) (connector.JobTotals, bool) {
+	if u == nil {
+		return connector.JobTotals{}, false
+	}
+	if u.InputTokens == nil && u.OutputTokens == nil && u.CachedReadTokens == nil && u.CachedWriteTokens == nil && u.ThoughtTokens == nil {
+		return connector.JobTotals{}, false
+	}
+	val := func(p *int64) int64 {
+		if p == nil {
+			return 0
+		}
+		return *p
+	}
+	in := val(u.InputTokens)
+	out := val(u.OutputTokens)
+	cached := val(u.CachedReadTokens) + val(u.CachedWriteTokens)
+	thought := val(u.ThoughtTokens)
+	if u.TotalTokens != nil && *u.TotalTokens > 0 {
+		total := *u.TotalTokens
+		switch {
+		case in+out == total:
+			// Already included in inputTokens / outputTokens (Copilot).
+		case cached > 0 && in+cached+out == total:
+			// Cached tokens separate from inputTokens, thoughtTokens included in outputTokens (Antigravity).
+			in += cached
+		case thought > 0 && in+out+thought == total:
+			out += thought
+		case cached > 0 && thought > 0 && in+cached+out+thought == total:
+			in += cached
+			out += thought
+		}
+	}
+	var inPtr, outPtr *int64
+	if u.InputTokens != nil || (in > 0 && (u.CachedReadTokens != nil || u.CachedWriteTokens != nil)) {
+		v := in
+		inPtr = &v
+	}
+	if u.OutputTokens != nil || (out > 0 && u.ThoughtTokens != nil) {
+		v := out
+		outPtr = &v
+	}
+	return connector.JobTotals{InputTokens: inPtr, OutputTokens: outPtr}, inPtr != nil || outPtr != nil
 }
 
 // acpUpdate is the part of a `session/update` the reader needs.
@@ -463,7 +548,7 @@ type acpUpdate struct {
 	} `json:"content"`
 }
 
-func (r *copilotResult) Line(line []byte) {
+func (r *acpResult) Line(line []byte) {
 	var m acpMessage
 	if json.Unmarshal(line, &m) != nil {
 		return
@@ -481,7 +566,7 @@ func (r *copilotResult) Line(line []byte) {
 			if p.Update.Content.Type != "text" {
 				return
 			}
-			if strings.HasPrefix(p.Update.Content.Text, copilotCancelled) {
+			if strings.HasPrefix(p.Update.Content.Text, acpCancelled) {
 				// A poke cancelled the turn: what follows is the next one's.
 				r.text.Reset()
 				return
@@ -492,14 +577,11 @@ func (r *copilotResult) Line(line []byte) {
 			r.text.Reset()
 		}
 	case m.Method == "" && m.ID != nil && m.Error != nil:
-		r.ok, r.reply, r.errMsg = true, "", copilotError(m.Error.Message)
+		r.ok, r.reply, r.errMsg = true, "", acpError(m.Error.Message)
 	case m.Method == "" && m.ID != nil && len(m.Result) > 0:
 		var res struct {
-			StopReason string `json:"stopReason"`
-			Usage      *struct {
-				InputTokens  *int64 `json:"inputTokens"`
-				OutputTokens *int64 `json:"outputTokens"`
-			} `json:"usage"`
+			StopReason string    `json:"stopReason"`
+			Usage      *acpUsage `json:"usage"`
 		}
 		if json.Unmarshal(m.Result, &res) != nil || res.StopReason == "" {
 			// `session/load`'s answer ends the replay of a resumed
@@ -510,46 +592,51 @@ func (r *copilotResult) Line(line []byte) {
 		text := strings.TrimSpace(r.text.String())
 		r.ok, r.reply, r.errMsg = true, text, ""
 		switch {
-		case copilotFailed(text, res.Usage != nil):
-			r.reply, r.errMsg = "", copilotError(strings.TrimPrefix(text, "Error: "))
+		case acpFailed(text, res.Usage != nil):
+			r.reply, r.errMsg = "", acpError(strings.TrimPrefix(text, "Error: "))
 		case res.StopReason == "refusal":
 			r.reply, r.errMsg = "", "refusal: "+orDefault(text, "the model refused the prompt")
 		}
-		if res.Usage != nil {
-			// The usage of the session's last turn: a cancelled prompt
-			// answers with the same figures as the one that cancelled it.
-			r.totals = connector.JobTotals{InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens}
-			r.usage = res.Usage.InputTokens != nil || res.Usage.OutputTokens != nil
+		if res.StopReason != "cancelled" {
+			// Clear the completed turn's text so a queued follow-up turn
+			// starts fresh, while leaving a cancelled turn's buffer intact
+			// for Copilot (whose cancelled response precedes the winning
+			// turn's end_turn response with no chunks between them).
+			r.text.Reset()
+		}
+		if totals, ok := acpUsageTotals(res.Usage); ok {
+			r.totals = totals
+			r.usage = true
 		}
 	}
 }
 
-// copilotCancelled starts the chunk Copilot writes when a prompt cancels the
+// acpCancelled starts the chunk Copilot writes when a prompt cancels the
 // running turn (#Q4645's recording).
-const copilotCancelled = "Info: Operation cancelled by user"
+const acpCancelled = "Info: Operation cancelled by user"
 
 /*
-copilotFailed is whether a turn's text is Copilot's own error rather than a
+acpFailed is whether a turn's text is an ACP CLI's own error rather than a
 reply: `Error: ` with no usage (the turn made no model call), or, past a
 model call, `Error: Execution failed:` or a quota error, which a turn that
 ran out mid-way ends on.
 */
-func copilotFailed(text string, usage bool) bool {
+func acpFailed(text string, usage bool) bool {
 	if !strings.HasPrefix(text, "Error: ") {
 		return false
 	}
 	rest := strings.TrimPrefix(text, "Error: ")
-	return !usage || strings.HasPrefix(rest, "Execution failed:") || copilotQuota.MatchString(rest) && !strings.Contains(rest, "\n")
+	return !usage || strings.HasPrefix(rest, "Execution failed:") || acpQuota.MatchString(rest) && !strings.Contains(rest, "\n")
 }
 
-// copilotQuota is how Copilot names a request refused for its quota.
-var copilotQuota = regexp.MustCompile(`(?i)quota|\b402\b`)
+// acpQuota is how ACP agents name a request refused for quota.
+var acpQuota = regexp.MustCompile(`(?i)quota|\b402\b|resource_exhausted`)
 
-// copilotError is the error result's text, `quota_exceeded: ` first when the
+// acpError is the error result's text, `quota_exceeded: ` first when the
 // message names the quota.
-func copilotError(message string) string {
+func acpError(message string) string {
 	message = strings.TrimSpace(message)
-	if copilotQuota.MatchString(message) && !strings.HasPrefix(message, "quota_exceeded:") {
+	if acpQuota.MatchString(message) && !strings.HasPrefix(message, "quota_exceeded:") {
 		return "quota_exceeded: " + message
 	}
 	return message
@@ -562,14 +649,14 @@ func orDefault(s, d string) string {
 	return s
 }
 
-func (r *copilotResult) Final() (string, bool, bool) {
+func (r *acpResult) Final() (string, bool, bool) {
 	if r.errMsg != "" {
 		return r.errMsg, true, r.ok
 	}
 	return r.reply, false, r.ok
 }
 
-func (r *copilotResult) Totals() (connector.JobTotals, bool) { return r.totals, r.usage }
+func (r *acpResult) Totals() (connector.JobTotals, bool) { return r.totals, r.usage }
 
 // lineSplitter splits a stream into lines for a reader, skipping the rest of
 // a line past maxResultLine.

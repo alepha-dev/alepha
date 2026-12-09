@@ -75,10 +75,17 @@ type agentAdapter struct {
 	// key go in the protocol (jobacp.go), never on its command line nor in
 	// its environment.
 	ACP bool
+	// ACPModel says the model is selected over ACP (`session/set_model`)
+	// instead of via a command-line flag (#Q4877).
+	ACPModel bool
 	// Result reads a run's final reply from its stdout (#Q4288): a fresh
 	// reader per run. Nil for a CLI whose reply Bay cannot read.
 	Result func() resultReader
 }
+
+// hostAuthOnly is whether this adapter signs in exclusively on the host
+// (no per-job agent account variables).
+func (a agentAdapter) hostAuthOnly() bool { return len(a.AccountEnv) == 0 }
 
 // agentRun is what an adapter builds a run from.
 type agentRun struct {
@@ -107,6 +114,25 @@ const jobKeyEnv = "LORE_JOB_KEY"
 const mcpServerName = "lore"
 
 var agentAdapters = map[string]agentAdapter{
+	// Google Antigravity CLI (`agy`, #Q4877), over ACP (`agy acp`):
+	// runs on the host's own Google AI Pro / Ultra login (host-auth only,
+	// no per-job agent account variables), selects models via ACP
+	// `session/set_model`, and resumes conversations via `session/load`.
+	"antigravity": {
+		Name:        "antigravity",
+		Binary:      "agy",
+		HomeBin:     []string{".local/bin", "bin"},
+		VersionArgs: []string{"--version"},
+		Sessions:    true,
+		Messages:    true,
+		JSON:        true,
+		ACP:         true,
+		ACPModel:    true,
+		Result:      func() resultReader { return &acpResult{} },
+		Args: func(run agentRun) []string {
+			return []string{"acp", "--dangerously-skip-permissions", "--disable-telemetry"}
+		},
+	},
 	// Claude Code (`claude`): `-p` runs one prompt and exits; stream-json
 	// makes each message and tool call a line of the log as it happens. The
 	// MCP config is inline JSON, and `--strict-mcp-config` keeps any other
@@ -174,7 +200,7 @@ var agentAdapters = map[string]agentAdapter{
 		Messages:   true,
 		JSON:       true,
 		ACP:        true,
-		Result:     func() resultReader { return &copilotResult{} },
+		Result:     func() resultReader { return &acpResult{} },
 		Args: func(run agentRun) []string {
 			args := []string{"--acp", "--allow-all-tools", "--no-ask-user", "--no-auto-update",
 				"--disable-builtin-mcps", "--secret-env-vars=COPILOT_GITHUB_TOKEN"}

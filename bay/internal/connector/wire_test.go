@@ -405,6 +405,35 @@ func TestInventoryDistinguishesAbsentFromZero(t *testing.T) {
 	}
 }
 
+func TestInventoryToolQuotaAndModelsRoundTrip(t *testing.T) {
+	yes := true
+	tool := InventoryTool{
+		Name: "antigravity", Kind: "agent", Found: true, Version: "1.5.27",
+		SignedIn: &yes, Messages: true,
+		Quota: []ToolQuota{
+			{Label: "5h", Group: "Gemini Models", UsedPercent: 36, ResetsAt: "2026-12-10T02:03:54Z"},
+			{Label: "weekly", Group: "Gemini Models", UsedPercent: 9},
+		},
+		Models: []ToolModel{
+			{ID: "gemini-4-neon-high", Label: "Gemini 4 Neon (High)"},
+		},
+	}
+	raw, err := json.Marshal(tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded InventoryTool
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Quota) != 2 || decoded.Quota[0].UsedPercent != 36 || decoded.Quota[0].ResetsAt != "2026-12-10T02:03:54Z" {
+		t.Fatalf("quota round-trip = %+v", decoded.Quota)
+	}
+	if len(decoded.Models) != 1 || decoded.Models[0].ID != "gemini-4-neon-high" || decoded.Models[0].Label != "Gemini 4 Neon (High)" {
+		t.Fatalf("models round-trip = %+v", decoded.Models)
+	}
+}
+
 func TestNewAckStaysWithinWhatLoreAccepts(t *testing.T) {
 	ack := NewAck("id", "failed", strings.Repeat("s", 40), strings.Repeat("r", 3000))
 	if n := len([]rune(ack.Step)); n != MaxAckStep {
