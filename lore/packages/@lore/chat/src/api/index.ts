@@ -5,7 +5,6 @@ import { ChatAgentController } from "./controllers/ChatAgentController.ts";
 import { ChatMessageController } from "./controllers/ChatMessageController.ts";
 import { ChatRoomController } from "./controllers/ChatRoomController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
-import { ChatAgentBudgetService } from "./services/ChatAgentBudgetService.ts";
 import { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 import { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
 import { ChatAgentService } from "./services/ChatAgentService.ts";
@@ -57,7 +56,6 @@ export const LoreChatApi = $module({
     ChatResponderRegistry,
     ChatAgentMemory,
     ChatAgentService,
-    ChatAgentBudgetService,
     ChatAgentRunner,
     ChatMessageController,
     ChatAgentController,
@@ -77,19 +75,6 @@ export { ChatBuckets } from "./services/ChatBuckets.ts";
 export { chatRoomMembers } from "./entities/chatRoomMembers.ts";
 export { type ChatRoom, chatRooms } from "./entities/chatRooms.ts";
 export { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
-export { ChatAgentBudgetService } from "./services/ChatAgentBudgetService.ts";
-export {
-  type ChatAgentBudget,
-  chatAgentBudgets,
-} from "./entities/chatAgentBudgets.ts";
-export {
-  type ChatAgentCharge,
-  chatAgentCharges,
-} from "./entities/chatAgentCharges.ts";
-export {
-  type ChatAgentBudgetResource,
-  chatAgentBudgetResourceSchema,
-} from "./schemas/chatAgentBudgetResourceSchema.ts";
 export { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 export { ChatAgentService } from "./services/ChatAgentService.ts";
 export {

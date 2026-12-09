@@ -425,7 +425,7 @@ export class ChatAgentRunner {
   /**
    * How a chat agent's turn fails to finish (#Q4298), each one reported:
    *
-   * - `budget`: the mentioner's or the project's AI budget is spent, before
+   * - `budget`: the mentioner's AI budget is spent, before
    *   the model is asked or while it answers.
    * - `timeout`: the run outlived {@link TIMEOUT_MS}, or a Worker's
    *   `waitUntil` window, and was stopped.

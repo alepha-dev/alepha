@@ -1,5 +1,4 @@
 import {
-  ChatAgentBudgetService,
   type ChatAgentDecision,
   type ChatAgentEvent,
   type ChatAgentPersona,
@@ -7,9 +6,10 @@ import {
   ChatResponderRegistry,
 } from "@lore/chat/api";
 import { LorePermissions, ProjectSecurityService } from "@lore/core/api";
-import { $inject, AlephaError } from "alepha";
+import { $inject } from "alepha";
 import { AI_CALL_DENIED, type AiPageContext } from "alepha/ai";
 import {
+  AiBudgetExceededError,
   type AiChatBody,
   AiBudgetService,
   AiChatService,
@@ -17,12 +17,10 @@ import {
   type AiStreamEvent,
   type AiTurnOverrides,
 } from "alepha/api/ai";
-import { DateTimeProvider } from "alepha/datetime";
 import { $rateLimit } from "alepha/rate-limit";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 
 import { LoreAgentMemory } from "./LoreAgentMemory.ts";
-import { LoreAiBudget } from "./LoreAiBudget.ts";
 import { LoreAiSwitch } from "./LoreAiSwitch.ts";
 import { LoreAiToolAccess } from "./LoreAiToolAccess.ts";
 import { LoreAiToolset } from "./LoreAiToolset.ts";
@@ -53,10 +51,8 @@ export class LoreChatResponder {
   protected readonly settings = $inject(AiSettings);
   protected readonly switch = $inject(LoreAiSwitch);
   protected readonly registry = $inject(ChatResponderRegistry);
-  protected readonly projectBudgets = $inject(ChatAgentBudgetService);
   protected readonly toolset = $inject(LoreAiToolset);
   protected readonly access = $inject(LoreAiToolAccess);
-  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly memory = $inject(LoreAgentMemory);
   protected readonly security = $inject(SecurityProvider);
   protected readonly members = $inject(ProjectSecurityService);
@@ -72,9 +68,6 @@ export class LoreChatResponder {
   });
 
   constructor() {
-    // A project's budget counts over the same window as a member's (#Q4237).
-    this.projectBudgets.windowHours = () =>
-      this.settings.current.budgetWindowHours;
     // What an agent may declare as its tools (#Q4430), with AI on or off:
     // an agent is written either way. Read when one is saved, never at
     // boot, so the classes behind the toolset stay uncreated until then.
@@ -128,11 +121,8 @@ export class LoreChatResponder {
         }),
       );
     yield { type: "conversation", conversationId: conversation.id };
-    yield* this.charged(
-      request.projectId,
-      request.user.id,
-      conversation.id,
-      this.mapped(this.ai.chat(conversation, request.user, body, overrides)),
+    yield* this.mapped(
+      this.ai.chat(conversation, request.user, body, overrides),
     );
   }
 
@@ -162,64 +152,19 @@ export class LoreChatResponder {
       context,
       decision.projectId,
     );
-    yield* this.charged(
-      decision.projectId,
-      decision.user.id,
-      conversation.id,
-      this.mapped(
-        this.ai.resume(
-          conversation,
-          decision.user,
-          this.ai.toResume({
-            callId: decision.callId,
-            decision: decision.decision,
-          }),
-          LoreChatResponder.NAME,
-          context,
-          overrides,
-        ),
+    yield* this.mapped(
+      this.ai.resume(
+        conversation,
+        decision.user,
+        this.ai.toResume({
+          callId: decision.callId,
+          decision: decision.decision,
+        }),
+        LoreChatResponder.NAME,
+        context,
+        overrides,
       ),
     );
-  }
-
-  /**
-   * Runs `events`, and when the project's budget paid for the run (#Q4237),
-   * records what it spent there, so the member's own budget does not count
-   * it. Who pays is decided as the run starts: the project while its budget
-   * has tokens left, which is also what `LoreAiBudget` hands the turn.
-   */
-  protected async *charged(
-    projectId: number,
-    userId: string,
-    conversationId: string,
-    events: AsyncIterable<ChatAgentEvent>,
-  ): AsyncIterable<ChatAgentEvent> {
-    const payer = await this.lore.payer(projectId);
-    const since = this.dateTime.nowISOString();
-    try {
-      yield* events;
-    } finally {
-      if (payer === "project") {
-        await this.projectBudgets.charge({
-          projectId,
-          userId,
-          conversationId,
-          tokens: await this.lore.spentSince(conversationId, since),
-        });
-      }
-    }
-  }
-
-  /**
-   * The budget service, which `LoreAssistant` substitutes with Lore's.
-   */
-  protected get lore(): LoreAiBudget {
-    if (!(this.budget instanceof LoreAiBudget)) {
-      throw new AlephaError(
-        "AiBudgetService is not substituted by LoreAiBudget",
-      );
-    }
-    return this.budget;
   }
 
   /**
@@ -359,11 +304,14 @@ export class LoreChatResponder {
     // The turn limit reads `settings.current`, which on Workers is the
     // compiled default until something loads the parameter.
     await this.settings.load();
-    // The project's budget first, then the member's (#Q4237): the refusal
-    // names the one that ran out, and when enough of it frees up.
-    const spent = await this.lore.refusal(userId, projectId);
-    if (spent) {
-      return `${name} could not run. ${spent}`;
+    // A run is paid by the member who started it (#Q4828).
+    try {
+      await this.budget.assertAvailable(userId);
+    } catch (error) {
+      // Only the budget's refusal is said in the room; anything else (the
+      // database, the settings) is a failure of the run, not a refusal.
+      if (!(error instanceof AiBudgetExceededError)) throw error;
+      return `${name} could not run. ${error.message}`;
     }
     if (!(await this.turns.consume(userId)).allowed) {
       return `Too many questions to ${name} this minute: ask again in a moment.`;
