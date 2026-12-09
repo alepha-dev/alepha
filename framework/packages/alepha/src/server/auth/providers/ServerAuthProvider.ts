@@ -57,6 +57,7 @@ import { codeSignInResponseSchema } from "../schemas/codeSignInResponseSchema.ts
 import { mfaResendResponseSchema } from "../schemas/mfaResendResponseSchema.ts";
 import type { SecondFactorMethod } from "../schemas/secondFactorMethodSchema.ts";
 import { sessionReferenceSchema } from "../schemas/sessionReferenceSchema.ts";
+import { signInStartResponseSchema } from "../schemas/signInStartResponseSchema.ts";
 import { tokenResponseSchema } from "../schemas/tokenResponseSchema.ts";
 import { type Tokens, tokensSchema } from "../schemas/tokensSchema.ts";
 import { userinfoResponseSchema } from "../schemas/userinfoResponseSchema.ts";
@@ -822,6 +823,87 @@ export class ServerAuthProvider {
       realm: z.text().optional(),
       client: z.text().optional(),
     }),
+  });
+
+  /**
+   * The first step of the email-first sign-in page: the identifier typed
+   * (an email, or a username or phone number when the realm's login takes
+   * them) and the answer of what comes next. When the code comes next it
+   * is sent by this same call, as `/_auth/code` sends it, and the attempt
+   * cookie is set for the account's address. The answer tells whether an
+   * account has a password: every call is counted per network address by
+   * the realm. 404 when the realm signs in by neither code nor password.
+   */
+  public readonly start = $route({
+    path: alephaServerAuthRoutes.start,
+    method: "POST",
+    schema: {
+      query: z.object({
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      body: z.object({
+        identifier: z.text({
+          description:
+            "What the person typed: an email, or a username or phone number when the realm's login takes them.",
+        }),
+        captchaToken: z
+          .text({
+            size: "rich",
+            description:
+              "The captcha response, when the realm sets captchaRequired. Checked only when the call sends a code.",
+          })
+          .optional(),
+      }),
+      response: signInStartResponseSchema,
+    },
+    handler: async ({ query, body, url, cookies, ip }) => {
+      const identifier = body.identifier.trim();
+      const issuer = this.codeIssuer(query.realm);
+      if (!issuer.startSignIn) {
+        throw new NotFoundError("Sign-in is not available");
+      }
+      // The same rule as `/_auth/code`: the same browser asking again for
+      // the same address stays the same client. A username names its
+      // address only once looked up, so it is the client of the network
+      // address it comes from, which a first send would be anyway.
+      const previous = this.codeAttempt.get({ cookies });
+      const client =
+        previous?.client &&
+        previous.email === identifier.toLowerCase() &&
+        (previous.realm ?? undefined) === (query.realm ?? undefined)
+          ? previous.client
+          : await this.codeClient(ip);
+      const started = await issuer.startSignIn(identifier, {
+        url,
+        captchaToken: body.captchaToken,
+        client,
+      });
+      if (
+        started.next === "code" &&
+        started.email &&
+        started.codeExpiration !== undefined &&
+        started.cooldown !== undefined
+      ) {
+        this.setCodeAttempt(
+          { email: started.email, realm: query.realm, client },
+          {
+            codeExpiration: started.codeExpiration,
+            cooldown: started.cooldown,
+          },
+          cookies,
+        );
+      }
+      // The unmasked address stays on the server.
+      return {
+        next: started.next,
+        others: started.others,
+        sentTo: started.sentTo,
+        codeExpiration: started.codeExpiration,
+        cooldown: started.cooldown,
+      };
+    },
   });
 
   /**

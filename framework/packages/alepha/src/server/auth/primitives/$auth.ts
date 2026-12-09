@@ -756,6 +756,38 @@ export interface CodeSignInStart {
 }
 
 /**
+ * A sign-in method the person may switch to from the second step of the
+ * email-first page.
+ */
+export type SignInStartMethod = "password" | "code" | "passkey";
+
+/**
+ * The answer of the first step of the email-first page (`/_auth/start`):
+ * what comes next for this identifier, chosen from the realm and the
+ * account.
+ *
+ * - `password`: the account has one and the realm takes it;
+ * - `code`: anything else, and the code was sent by the same call (the
+ *   {@link CodeSignInStart} fields are filled);
+ * - `unknown`: a username or phone number naming no account. An unknown
+ *   email is a `code`, since the code may create the account.
+ */
+export interface SignInStart extends Partial<CodeSignInStart> {
+  next: "password" | "code" | "unknown";
+  /**
+   * The methods the person may switch to from the second step, `next`
+   * itself left out.
+   */
+  others: SignInStartMethod[];
+  /**
+   * The address the code went to, unmasked, when `next` is `code`: the
+   * account's own email when the identifier was a username or a phone
+   * number. Held in the attempt cookie, never answered.
+   */
+  email?: string;
+}
+
+/**
  * The seam through which an issuer signs users in by a code sent to their
  * email, filled by `$realm` like {@link WithPasskeyFn}: `alepha/server/auth`
  * holds the routes, the attempt cookie and the session, and never imports
@@ -771,6 +803,18 @@ export interface WithCodeSignInFn {
     email: string,
     context: CodeSignInContext,
   ) => Async<CodeSignInStart>;
+
+  /**
+   * The first step of the email-first page: look the identifier up (an
+   * email, or a username or phone number when the realm's login takes
+   * them), answer what comes next, and send the code when the code comes
+   * next. Throws `NotFoundError` when the realm signs in by neither code
+   * nor password.
+   */
+  startSignIn?: (
+    identifier: string,
+    context: CodeSignInContext,
+  ) => Async<SignInStart>;
 
   /**
    * Check the code sent to this address and return the account it signs in,

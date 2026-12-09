@@ -161,6 +161,27 @@ describe("alepha/api/users - settings.signIn", () => {
       ).not.toThrow();
     });
 
+    it("refuses passkey alone unless an OAuth provider creates accounts", async ({
+      expect,
+    }) => {
+      const realms = await provider();
+      expect(() =>
+        realms.register("passkey-only", { settings: { signIn: ["passkey"] } }),
+      ).toThrow(/only "passkey".*no OAuth provider/);
+      expect(() =>
+        realms.register("passkey-oauth", {
+          identities: { google: true },
+          settings: { signIn: ["passkey"] },
+        }),
+      ).not.toThrow();
+      expect(() =>
+        realms.register("passkey-code", {
+          features: { notifications: true },
+          settings: { signIn: ["passkey", "code"] },
+        }),
+      ).not.toThrow();
+    });
+
     it("refuses password listed without the password provider, and boots an OAuth-only realm that lists nothing", async ({
       expect,
     }) => {
@@ -218,7 +239,10 @@ describe("alepha/api/users - settings.signIn", () => {
     it("refuses a right password with the error of a wrong one", async ({
       expect,
     }) => {
-      const alepha = await boot({ settings: { signIn: ["passkey"] } });
+      const alepha = await boot({
+        features: { notifications: true },
+        settings: { signIn: ["code", "passkey"] },
+      });
       const email = await passwordUser(alepha);
       await expect(
         alepha.inject(SessionService).login("credentials", email, "Secret-123"),
@@ -237,7 +261,7 @@ describe("alepha/api/users - settings.signIn", () => {
     }) => {
       const alepha = await boot({
         features: { notifications: true },
-        settings: { signIn: ["passkey"], resetPasswordAllowed: true },
+        settings: { signIn: ["code", "passkey"], resetPasswordAllowed: true },
       });
       const email = await passwordUser(alepha);
       const intent = await alepha
@@ -251,7 +275,8 @@ describe("alepha/api/users - settings.signIn", () => {
       expect,
     }) => {
       const alepha = await boot({
-        settings: { signIn: ["passkey"], registrationAllowed: true },
+        features: { notifications: true },
+        settings: { signIn: ["code", "passkey"], registrationAllowed: true },
       });
       await expect(
         alepha.inject(RegistrationService).createRegistrationIntent({

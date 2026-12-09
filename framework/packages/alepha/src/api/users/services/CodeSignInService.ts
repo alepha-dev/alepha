@@ -10,18 +10,26 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $rateLimit } from "alepha/rate-limit";
 import { BadRequestError, HttpError, NotFoundError } from "alepha/server";
-import type { CodeSignInContext, CodeSignInStart } from "alepha/server/auth";
+import type {
+  CodeSignInContext,
+  CodeSignInStart,
+  SignInStart,
+  SignInStartMethod,
+} from "alepha/server/auth";
 
+import type { RealmAuthSettings } from "../atoms/realmAuthSettingsAtom.ts";
 import type { AttemptBudget } from "../interfaces/AttemptBudget.ts";
 import { UserNotifications } from "../notifications/UserNotifications.ts";
-import { RealmProvider } from "../providers/RealmProvider.ts";
+import { type Realm, RealmProvider } from "../providers/RealmProvider.ts";
 import { MfaService } from "./MfaService.ts";
 import { SessionService } from "./SessionService.ts";
 
 /**
  * The send step of a sign-in by email code (`/_auth/code` and
- * `/_auth/code/resend`), for realms whose `signIn` lists `"code"`. The verify
- * step is `SessionService.loginWithCode`, beside the other logins.
+ * `/_auth/code/resend`), for realms whose `signIn` lists `"code"`, and the
+ * first step of the email-first page (`/_auth/start`), which answers what
+ * comes next and sends the code when the code comes next. The verify step
+ * is `SessionService.loginWithCode`, beside the other logins.
  *
  * The answer never says whether the address has an account: a known address,
  * or an unknown one the realm would create, gets the code; any other gets a
@@ -82,6 +90,177 @@ export class CodeSignInService {
   });
 
   /**
+   * Every `/_auth/start`, whatever it answers: its answer tells whether an
+   * account exists and has a password, so a client walking through a list
+   * of addresses or usernames is bounded. Sized like {@link sendIp}.
+   */
+  protected readonly startIp = $rateLimit({
+    name: "start:ip",
+    limit: (input: AttemptBudget) => input.max,
+    window: (input: AttemptBudget) => input.windowMs,
+    key: (input: AttemptBudget) => input.key,
+  });
+
+  /**
+   * The first step of the email-first page: look the identifier up once
+   * and answer what comes next.
+   *
+   * - an account with a password, on a realm listing `password`: the
+   *   password step, nothing sent and no captcha spent;
+   * - an account with no email (found by username or phone): the password
+   *   step, since no code can reach it, or `unknown` on a realm without
+   *   `password`, where nothing on the page can sign it in;
+   * - a realm without `code`: the password step, for any identifier and
+   *   without looking it up (its page is the one-screen form, and the
+   *   answer must say nothing the password grant would not);
+   * - anything else, an unknown email and a disabled account included: the
+   *   code, sent by {@link send} as `/_auth/code` sends it, to the
+   *   account's email when the identifier was a username or phone number;
+   * - a username or phone number naming no account: `unknown`.
+   *
+   * `others` lists `code` when the realm signs in by code and the account
+   * can receive one, `password` when the account has one, and `passkey`
+   * whenever the realm offers it, whatever the account holds.
+   */
+  public async startSignIn(
+    identifier: string,
+    realmName: string | undefined,
+    context: CodeSignInContext,
+  ): Promise<SignInStart> {
+    const realm = this.realmProvider.getRealm(realmName);
+    const settings = await realm.getSettings();
+    const offersCode = this.realmProvider.offersSignIn(settings, "code");
+    const offersPassword = this.realmProvider.offersSignIn(
+      settings,
+      "password",
+    );
+    if (!offersCode && !offersPassword) {
+      throw new NotFoundError("Sign-in is not available");
+    }
+
+    await this.consumeStartIp(settings);
+
+    const passkey: SignInStartMethod[] = this.realmProvider.offersSignIn(
+      settings,
+      "passkey",
+    )
+      ? ["passkey"]
+      : [];
+    if (!offersCode) {
+      return { next: "password", others: passkey };
+    }
+
+    const value = identifier.trim();
+    const isEmail = value.includes("@");
+    const users = this.sessionService.users(realmName);
+    let user: Awaited<ReturnType<typeof users.findOne>>;
+    if (isEmail) {
+      user = await users.findOne({
+        where: { realm: { eq: realm.name }, email: { eqInsensitive: value } },
+      });
+    } else {
+      // The password login's rules: a phone number is E.164, anything else
+      // is a username, each only where the realm's login takes it.
+      const isPhone =
+        settings.phoneNumber !== "none" && /^\+[\d\s()-]+$/.test(value);
+      if (isPhone) {
+        user = await users.findOne({
+          where: { realm: { eq: realm.name }, phoneNumber: { eq: value } },
+        });
+      } else if (
+        settings.username !== "none" &&
+        (!settings.usernameRegExp ||
+          new RegExp(settings.usernameRegExp).test(value))
+      ) {
+        user = await users.findOne({
+          where: {
+            realm: { eq: realm.name },
+            username: { eqInsensitive: value },
+          },
+        });
+      }
+      if (!user) {
+        // Nothing can be sent to a username, and it cannot create an
+        // account by code.
+        return { next: "unknown", others: [] };
+      }
+    }
+
+    const hasPassword = user
+      ? await this.hasPassword(user.id, realmName)
+      : false;
+    const email = (user ? user.email : value)?.toLowerCase();
+    const codeReaches = offersCode && !!email;
+
+    if (offersPassword && hasPassword) {
+      return {
+        next: "password",
+        others: [...(codeReaches ? (["code"] as const) : []), ...passkey],
+      };
+    }
+    if (!codeReaches || !email) {
+      // No code can be sent: an account with no email. The password step
+      // is all there is, where the realm takes a password at all.
+      return offersPassword
+        ? { next: "password", others: passkey }
+        : { next: "unknown", others: passkey };
+    }
+
+    const started = await this.send(realm, settings, email, user, context);
+    return {
+      next: "code",
+      others: [
+        ...(offersPassword && hasPassword ? (["password"] as const) : []),
+        ...passkey,
+      ],
+      ...started,
+      email,
+    };
+  }
+
+  /**
+   * Whether the account holds a password (a `credentials` identity with a
+   * hash): a passwordless account (code, OAuth, passkey) has none.
+   */
+  protected async hasPassword(
+    userId: string,
+    realmName: string | undefined,
+  ): Promise<boolean> {
+    const identity = await this.sessionService.identities(realmName).findOne({
+      where: { userId: { eq: userId }, provider: { eq: "credentials" } },
+    });
+    return !!identity?.password;
+  }
+
+  /**
+   * Count one `/_auth/start` against its network address.
+   */
+  protected async consumeStartIp(settings: RealmAuthSettings): Promise<void> {
+    const request = this.alepha.store.get("alepha.http.request");
+    if (!request) {
+      return;
+    }
+    const attempt = await this.startIp.consume({
+      key: request.ip ?? "unknown",
+      max: settings.loginRateLimit.ipMaxAttempts,
+      windowMs: settings.loginRateLimit.windowMs,
+    });
+    if (attempt.reason === "store" && !attempt.allowed) {
+      throw new HttpError(
+        { status: 503 },
+        { message: "Sign-in is temporarily unavailable" },
+      );
+    }
+    if (!attempt.allowed) {
+      this.log.warn("Sign-in start rate limit exceeded", { ip: request.ip });
+      throw new HttpError(
+        { status: 429 },
+        { message: "Too many sign-in attempts, try again later" },
+      );
+    }
+  }
+
+  /**
    * Send a code to this address, or the "no account here" mail, and answer
    * the same either way.
    */
@@ -97,6 +276,26 @@ export class CodeSignInService {
       throw new NotFoundError("Sign-in by email code is not available");
     }
 
+    const user = await this.sessionService.users(realmName).findOne({
+      // Case-insensitive: an account registered by password or OAuth keeps
+      // its address as typed, and the code's is lowercased.
+      where: { realm: { eq: realm.name }, email: { eqInsensitive: email } },
+    });
+    return this.send(realm, settings, email, user, context);
+  }
+
+  /**
+   * The send itself, once the account (if any) is looked up: the captcha,
+   * the `code:ip` bucket, the cooldown, the caps and the mail.
+   */
+  protected async send(
+    realm: Realm,
+    settings: RealmAuthSettings,
+    email: string,
+    user: { enabled: boolean } | undefined,
+    context: CodeSignInContext,
+  ): Promise<CodeSignInStart> {
+    const realmName = realm.name;
     // The boot and the parameter save refuse a realm that cannot send the
     // code. A stored row that slipped past them is refused here, rather than
     // leaving the person waiting for a mail that never comes.
@@ -105,6 +304,7 @@ export class CodeSignInService {
         realm.name,
         settings,
         realm.features,
+        realm.oauth,
       );
     } catch (error) {
       this.log.error(
@@ -156,11 +356,6 @@ export class CodeSignInService {
       }
     }
 
-    const user = await this.sessionService.users(realmName).findOne({
-      // Case-insensitive: an account registered by password or OAuth keeps
-      // its address as typed, and the code's is lowercased.
-      where: { realm: { eq: realm.name }, email: { eqInsensitive: email } },
-    });
     // The code proves the mailbox before any account is created, so an
     // `adminEmails` address counts as proven here.
     const sendCode = user
