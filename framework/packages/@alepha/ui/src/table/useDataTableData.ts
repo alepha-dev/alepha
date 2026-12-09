@@ -328,6 +328,13 @@ export const useDataTableData = <T>(options: UseDataTableDataOptions<T>) => {
    */
   const lastRequestId = useCallback(() => latestRequest.current?.id ?? 0, []);
 
+  const staticLoading = staticPage
+    ? Boolean(
+        props.loading ||
+        (props.query?.loading && props.query.data === undefined),
+      )
+    : loading;
+
   return {
     page,
     setPage,
@@ -346,12 +353,13 @@ export const useDataTableData = <T>(options: UseDataTableDataOptions<T>) => {
     // skeleton rather than an empty state.
     // `query` says it for a caller reading the rows with `useQuery`: loading
     // until its first answer, never through a refresh.
-    loading: staticPage
-      ? Boolean(
-          props.loading ||
-          (props.query?.loading && props.query.data === undefined),
-        )
-      : loading,
+    loading: staticLoading,
+    // Nothing to show yet: the skeleton rows, instead of the empty state.
+    // Only before the first answer: a reload (polling, a refresh, focus)
+    // keeps what is on screen, so an empty list reloading never flickers
+    // "No items", skeleton, "No items" (#Q4813). `loading` stays true
+    // through every request, for whoever shows a reload in progress.
+    firstLoad: staticPage ? staticLoading : loading && loadedRequestId === 0,
     refreshKey,
     setRefreshKey,
     isRefreshing,
