@@ -279,6 +279,7 @@ export class CapabilityRegistry {
         "quest_complete",
         "quest_shelve",
         "quest_unshelve",
+        "quest_assign",
         "quest_unassign",
         "quest_ready",
         "quest_draft",

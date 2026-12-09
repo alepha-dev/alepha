@@ -1,4 +1,4 @@
-import type { PullRequestController } from "@lore/core/api";
+import type { ProjectController, PullRequestController } from "@lore/core/api";
 import type { EpicController } from "@lore/plan/api";
 import type { FeedbackController } from "@lore/plan/api";
 import type { QuestCommentController } from "@lore/plan/api";
@@ -28,7 +28,7 @@ import {
 /**
  * `lore quest list | get | create | update | accept | ready | draft |
  * objective set | comment add | commit add | hold | unhold | shelve |
- * unshelve | unassign | complete | delete | tags | attachment get`.
+ * unshelve | assign | unassign | complete | delete | tags | attachment get`.
  *
  * ```bash
  * lore quest list -p alepha --status in_progress --tag bug
@@ -93,6 +93,9 @@ export class QuestCommand {
     this.client.scope(),
   );
   protected readonly releaseApi = $client<ReleaseController>(
+    this.client.scope(),
+  );
+  protected readonly projectApi = $client<ProjectController>(
     this.client.scope(),
   );
 
@@ -455,6 +458,12 @@ export class QuestCommand {
           "Accept it too. A refused accept leaves the quest created and exits 1.",
         )
         .optional(),
+      assignee: z
+        .text({
+          description:
+            "Assign it to this member, by handle (lore project info lists them) or user id. It stays todo, theirs to start. Refused with --accept, which assigns it to you.",
+        })
+        .optional(),
       draft: z
         .boolean()
         .describe(
@@ -492,9 +501,17 @@ export class QuestCommand {
             "Nothing written: a draft is not ready to be taken, so it cannot be accepted. Drop --draft or --accept.",
           );
         }
+        if (flags.assignee && flags.accept) {
+          throw new UsageError(
+            "Nothing written: --accept assigns the quest to you and starts it, and only its assignee starts a quest. Drop --assignee or --accept.",
+          );
+        }
         const { projectId } = await this.projects.named(flags.project, context);
 
-        // Read first, so an unknown number fails with nothing written.
+        // Read first, so an unknown number or handle fails with nothing written.
+        const assignee = flags.assignee
+          ? await this.assignable(projectId, flags.assignee)
+          : undefined;
         const epic = flags.epic
           ? await this.epicApi.getEpicByNumber({
               params: { projectId, number: this.refs.epic(flags.epic) },
@@ -542,6 +559,13 @@ export class QuestCommand {
             });
             done.push(`filed into E${epic.number}`);
           }
+          if (assignee) {
+            subject = await this.questApi.assignQuest({
+              params: { id: created.id },
+              body: { userId: assignee.id },
+            });
+            done.push(`assigned to ${assignee.username ?? assignee.id}`);
+          }
           if (flags.accept) {
             subject = await this.questApi.acceptQuest({
               params: { id: created.id },
@@ -559,6 +583,7 @@ export class QuestCommand {
             ...(epic && !done.includes(`filed into E${epic.number}`)
               ? [`file it into E${epic.number}`]
               : []),
+            ...(assignee ? [`assign it to ${flags.assignee}`] : []),
             ...(flags.accept ? ["accept it"] : []),
           ];
           throw new CommandError(
@@ -1185,14 +1210,64 @@ export class QuestCommand {
     },
   });
 
-  public readonly unassign = $command({
-    name: "unassign",
-    description: "Send an accepted quest back to the backlog as todo",
-    args: QuestCommand.REF_ARG,
+  public readonly assign = $command({
+    name: "assign",
+    description:
+      "Assign a quest to a member, yourself included: a todo quest stays todo, theirs to start",
+    args: z.tuple([
+      QuestCommand.REF_ARG,
+      z.text({
+        title: "member",
+        description:
+          "The member, by handle (lore project info lists them, @ optional) or user id.",
+      }),
+    ]),
     flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      await this.transition(args, flags, print, "Unassigned", (id) =>
-        this.questApi.unassignQuest({ params: { id } }),
+      const [ref, handle] = args;
+      await this.transition(
+        ref,
+        flags,
+        print,
+        `Assigned to ${handle.replace(/^@/, "")}:`,
+        async (id, projectId) => {
+          const member = await this.assignable(projectId, handle);
+          return await this.questApi.assignQuest({
+            params: { id },
+            body: { userId: member.id },
+          });
+        },
+      );
+    },
+  });
+
+  public readonly unassign = $command({
+    name: "unassign",
+    description:
+      "Send a quest back to the backlog as todo, nobody's; --keep-assignee only stops it",
+    args: QuestCommand.REF_ARG,
+    flags: z.object({
+      ...QuestCommand.PROJECT_FLAG,
+      "keep-assignee": z
+        .boolean()
+        .describe(
+          "Clear only the start: the quest goes back to todo, still its assignee's, with their reminder.",
+        )
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const keep = !!flags["keep-assignee"];
+      await this.transition(
+        args,
+        flags,
+        print,
+        keep ? "Stopped" : "Unassigned",
+        (id) =>
+          this.questApi.unassignQuest({
+            params: { id },
+            query: keep ? { keepAssignee: true } : {},
+          }),
       );
     },
   });
@@ -1381,6 +1456,7 @@ export class QuestCommand {
       this.unhold,
       this.shelve,
       this.unshelve,
+      this.assign,
       this.unassign,
       this.reminder,
       this.complete,
@@ -1402,7 +1478,7 @@ export class QuestCommand {
     flags: { project?: string; output: string },
     print: (message?: string) => void,
     verb: string,
-    act: (id: number) => Promise<unknown>,
+    act: (id: number, projectId: number) => Promise<unknown>,
   ): Promise<void> {
     const context: LoreRefusalContext = {};
     await this.refusals.guard(context, async () => {
@@ -1412,7 +1488,7 @@ export class QuestCommand {
       const quest = await this.questApi.getQuestByShortId({
         params: { projectId, shortId },
       });
-      const subject = await act(quest.id);
+      const subject = await act(quest.id, projectId);
 
       this.render.written(
         print,
@@ -1421,6 +1497,38 @@ export class QuestCommand {
         `${verb} Q${quest.shortId} ${quest.title}`,
       );
     });
+  }
+
+  /**
+   * The member a quest can be assigned to (#E196), by handle (`username`,
+   * `@` optional) or user id, among the members the assignee picker lists;
+   * anybody else is refused with the members who can be, before anything is
+   * written.
+   */
+  protected async assignable(
+    projectId: number,
+    handle: string,
+  ): Promise<{ id: string; username?: string }> {
+    const members = await this.projectApi.getProjectUsers({
+      params: { id: projectId },
+      query: { assignable: true },
+    });
+    const wanted = handle.trim().replace(/^@/, "").toLowerCase();
+    const found = members.find(
+      (member) =>
+        member.id.toLowerCase() === wanted ||
+        member.username?.toLowerCase() === wanted,
+    );
+    if (found?.assignable) return found;
+    const who = members
+      .filter((member) => member.assignable)
+      .map((member) => member.username ?? member.id)
+      .join(", ");
+    throw new UsageError(
+      found
+        ? `Cannot assign to ${handle}: their rank in this project cannot work on quests. Members who can: ${who || "none"}.`
+        : `No member of this project is named ${handle}. Members who can be assigned a quest: ${who || "none"} (lore project info lists them).`,
+    );
   }
 
   /**

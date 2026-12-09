@@ -166,6 +166,7 @@ export const assistantToolGates: Record<string, string[][]> = {
   quest_reminder_set: [["quest:update"]],
   quest_shelve: [["quest:update"]],
   quest_tags: [["quest:read"]],
+  quest_assign: [["quest:update"]],
   quest_unassign: [["quest:update"]],
   quest_unhold: [["quest:update"]],
   quest_unshelve: [["quest:update"]],

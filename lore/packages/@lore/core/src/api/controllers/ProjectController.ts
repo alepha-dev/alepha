@@ -715,11 +715,24 @@ export class ProjectController {
       response: z.array(projectUserSchema),
     },
     handler: async ({ params, query, user }) => {
-      const members = await this.membersOf(params.id);
-      const full = await this.callerHolds(params.id, "member:read", user);
-      const rankOf = query.ranks
-        ? await this.rankNamesOf(params.id)
-        : () => undefined;
+      // Independent reads, side by side (#E196): `project_info` lists the
+      // members, and each sequential read there is a trip.
+      const [members, full, rankOf, holders] = await Promise.all([
+        this.membersOf(params.id),
+        this.callerHolds(params.id, "member:read", user),
+        query.ranks
+          ? this.rankNamesOf(params.id)
+          : (): string | undefined => undefined,
+        // One read of the members and one of the rank definitions, cached:
+        // who may be handed a quest (#Q3648).
+        query.assignable
+          ? this.projectSecurity
+              .organizationIdOf(params.id)
+              .then((organizationId) =>
+                this.ranks.holdersOf(organizationId, "quest:update"),
+              )
+          : undefined,
+      ]);
       const card = (member: (typeof members)[number]) => {
         const rank = rankOf(member.id);
         return {
@@ -727,17 +740,10 @@ export class ProjectController {
           ...(rank ? { rank } : {}),
         };
       };
-      if (!query.assignable) {
+      if (!holders) {
         return members.map(card);
       }
-      // One read of the members and one of the rank definitions, cached:
-      // who may be handed a quest (#Q3648).
-      const assignable = new Set(
-        await this.ranks.holdersOf(
-          await this.projectSecurity.organizationIdOf(params.id),
-          "quest:update",
-        ),
-      );
+      const assignable = new Set(holders);
       return members.map((member) => ({
         ...card(member),
         assignable: assignable.has(member.id),

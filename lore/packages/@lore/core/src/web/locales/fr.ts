@@ -5791,6 +5791,8 @@ export default {
   "assistant.tool.quest_accept.done": "Quête acceptée",
   "assistant.tool.quest_shelve.running": "Mise de côté d'une quête",
   "assistant.tool.quest_shelve.done": "Quête mise de côté",
+  "assistant.tool.quest_assign.running": "Assignation d'une quête",
+  "assistant.tool.quest_assign.done": "Quête assignée",
   "assistant.tool.epic_create.running": "Création d'une épopée",
   "assistant.tool.epic_create.done": "Épopée créée",
   "assistant.tool.feedback_accept.running": "Acceptation d'un retour",

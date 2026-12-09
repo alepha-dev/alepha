@@ -327,6 +327,7 @@ describe("the Lore CLI command surface", () => {
         "unhold",
         "shelve",
         "unshelve",
+        "assign",
         "unassign",
         "reminder",
         "complete",

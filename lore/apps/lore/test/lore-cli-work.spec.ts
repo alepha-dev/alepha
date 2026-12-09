@@ -20,6 +20,7 @@ import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
+import { createTestMemberByProjectId } from "./fixtures/entities.ts";
 
 /**
  * `lore project`, `lore quest` and `lore folio` against the real Lore app,
@@ -1079,6 +1080,91 @@ describe("lore project, quest and folio, against Lore", () => {
       await lore.run("quest get", [`Q${after}`, "--output", "json"]),
     );
     expect(out.epicId ?? null).toBeNull();
+  });
+
+  it("assigns a quest to a member by handle, which starts nothing (#Q4819)", async () => {
+    const { project, lore } = await ownProject("Assign");
+    const member = await ctx.adminUserController.createUser.fetch(
+      {
+        body: {
+          username: "alice",
+          email: "alice@example.app",
+          roles: ["user"],
+        },
+      },
+      { user: adminUser },
+    );
+    await createTestMemberByProjectId(ctx.alepha, project.id, member.data.id);
+
+    const info = JSON.parse(
+      await lore.run("project info", ["--output", "json"]),
+    );
+    expect(
+      info.members.find((it: any) => it.username === "alice")?.assignable,
+    ).toBe(true);
+    expect(await lore.run("project info", [])).toContain("@alice");
+
+    const ref = `Q${await newQuest(lore)}`;
+    await lore.run("quest assign", [ref, "@alice"]);
+    const assigned = JSON.parse(
+      await lore.run("quest get", [ref, "--output", "json"]),
+    );
+    expect(assigned.acceptedBy).toBe(member.data.id);
+    expect(assigned.metadata.status).toBe("todo");
+
+    // Only its assignee starts it.
+    const refused = await lore.fail("quest accept", [ref]);
+    expect(refused.error?.message).toContain("@alice");
+
+    const unknown = await lore.fail("quest assign", [ref, "bob"]);
+    expect(unknown.error?.message).toContain(
+      "No member of this project is named bob",
+    );
+
+    const created = JSON.parse(
+      await lore.run("quest create", [
+        "--title",
+        "Hers from the start",
+        "--area",
+        "core",
+        "--priority",
+        "low",
+        "--assignee",
+        "alice",
+        "--output",
+        "json",
+      ]),
+    );
+    expect(created.acceptedBy).toBe(member.data.id);
+    expect(created.acceptedAt).toBeFalsy();
+
+    const both = await lore.fail("quest create", [
+      "--title",
+      "Refused",
+      "--area",
+      "core",
+      "--priority",
+      "low",
+      "--assignee",
+      "alice",
+      "--accept",
+    ]);
+    expect(both.error?.message).toContain("Nothing written");
+  });
+
+  it("stops a quest and keeps its assignee with --keep-assignee (#Q4819)", async () => {
+    const { owner, lore } = await ownProject("Stop");
+    const ref = `Q${await newQuest(lore)}`;
+    await lore.run("quest accept", [ref]);
+
+    expect(
+      await lore.run("quest unassign", [ref, "--keep-assignee"]),
+    ).toContain("Stopped");
+    const stopped = JSON.parse(
+      await lore.run("quest get", [ref, "--output", "json"]),
+    );
+    expect(stopped.acceptedBy).toBe(owner.id);
+    expect(stopped.acceptedAt).toBeFalsy();
   });
 
   it("comments, records a commit, holds, shelves and deletes a quest", async () => {

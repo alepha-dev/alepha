@@ -103,6 +103,8 @@ const POSITIONAL = new Set([
  * The params that have no flag, each for a reason.
  */
 const NOT_A_FLAG: Record<string, string[]> = {
+  // Positional: `lore quest assign <ref> <member>` (#Q4819).
+  quest_assign: ["user"],
   // `enabled: false` is `lore project capability disable <key>` (#Q4727).
   project_capability_set: ["enabled"],
   // The tool drops the caller's own events by the session's user; nothing

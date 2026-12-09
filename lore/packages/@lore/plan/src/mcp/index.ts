@@ -2,6 +2,7 @@ import { LoreCoreMcp } from "@lore/core/mcp";
 import { $module } from "alepha";
 
 import { EpicRefService } from "./services/EpicRefService.ts";
+import { ProjectMemberResolver } from "./services/ProjectMemberResolver.ts";
 import { WorkProjectContext } from "./services/WorkProjectContext.ts";
 import { AreaTools } from "./tools/AreaTools.ts";
 import { EpicTools } from "./tools/EpicTools.ts";
@@ -27,6 +28,7 @@ export const LorePlanMcp = $module({
     FeedbackTools,
     AreaTools,
     EpicRefService,
+    ProjectMemberResolver,
     // The orientation sections each module registers on the core
     // `ProjectContextRegistry` (#E75, #Q2623); listed because nothing
     // injects them.

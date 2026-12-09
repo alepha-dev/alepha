@@ -296,6 +296,8 @@ export class LoreAiToolset {
       // the owner decided; the rest run at once since #Q4611.
       { tool: questTools.quest_accept },
       { tool: questTools.quest_shelve },
+      // "Assign this to Alice" (#Q4819): a todo quest stays todo.
+      { tool: questTools.quest_assign },
       {
         tool: questTools.quest_delete,
         confirm: true,
@@ -543,6 +545,7 @@ export class LoreAiToolset {
     quest_unhold: "#Q",
     quest_ready: "#Q",
     quest_draft: "#Q",
+    quest_assign: "#Q",
     quest_unassign: "#Q",
     quest_reminder_set: "#Q",
     quest_objective_set: "#Q",

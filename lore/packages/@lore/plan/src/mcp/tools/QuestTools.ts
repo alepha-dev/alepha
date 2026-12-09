@@ -70,6 +70,8 @@ import {
   questReminderSetResultSchema,
   questUnassignParamsSchema,
   questUnassignResultSchema,
+  questAssignParamsSchema,
+  questAssignResultSchema,
   questHoldParamsSchema,
   questHoldResultSchema,
   questUnholdParamsSchema,
@@ -80,6 +82,7 @@ import {
   questUpdateResultSchema,
 } from "../schemas/questSchemas.ts";
 import { EpicRefService } from "../services/EpicRefService.ts";
+import { ProjectMemberResolver } from "../services/ProjectMemberResolver.ts";
 
 /**
  * MCP tools for quest operations.
@@ -94,6 +97,7 @@ export class QuestTools {
   protected readonly epicController = $inject(EpicController);
   protected readonly releaseController = $inject(ReleaseController);
   protected readonly epicRefs = $inject(EpicRefService);
+  protected readonly members = $inject(ProjectMemberResolver);
   protected readonly commentController = $inject(QuestCommentController);
   protected readonly questMapper = $inject(QuestResourceMapper);
   protected readonly attachmentContent = $inject(AttachmentContentService);
@@ -448,7 +452,7 @@ export class QuestTools {
    */
   quest_create = $tool({
     description:
-      "Create a new quest in the project. Pass `accept: true` to also accept it (assign it to yourself) in the same call — skips a separate quest_accept round-trip. " +
+      "Create a new quest in the project. Pass `accept: true` to also accept it (assign it to yourself) in the same call — skips a separate quest_accept round-trip. Pass `assignee` to assign it to a member as it is created: it stays `todo`, theirs to start. " +
       "Work you found and do not intend to take now is filed as a quest to do, without `draft`: tag it `needs-answer` when it waits on a decision only the owner can take, or `needs-human` when it needs a person's hand. `draft: true` is for a quest a person marks not ready to be taken: it is left out of `quest_list`'s default, and nobody can accept it until it is marked ready (quest_ready). " +
       "⚠️ `epic_number` alone puts the quest in that epic's release. `epic_number` WITH `release_tag` keeps the tag you named: a quest may deliberately ship later than its epic, so an explicit release is never overruled.",
     title: "Create quest",
@@ -491,6 +495,18 @@ export class QuestTools {
         draft: params.draft,
         accept: params.accept,
       });
+      // The assignee is resolved before anything is written (#E196): an
+      // unknown handle, or `accept` beside it, refuses the whole call rather
+      // than leave a quest behind. The pair is refused whoever it names, as
+      // `lore quest create` refuses it: `accept` alone assigns the caller.
+      if (params.assignee && params.accept) {
+        throw new BadRequestError(
+          `Cannot create quest with accept: true and assignee ${params.assignee}: accept assigns the quest to you and starts it, and only its assignee starts a quest. Drop assignee or accept.`,
+        );
+      }
+      const assignee = params.assignee
+        ? await this.members.assignable(projectId, params.assignee)
+        : undefined;
       let epicId: number | undefined;
       if (params.epic_number != null) {
         const epic = await this.epicController.getEpicByNumber({
@@ -569,6 +585,19 @@ export class QuestTools {
       // it landed, and after an attach with no accept landing the quest is
       // read back, once.
       let status = quest.metadata.status;
+      if (assignee) {
+        try {
+          const assigned = await this.questController.assignQuest({
+            params: { id: quest.id },
+            body: { userId: assignee.id },
+          });
+          status = assigned.metadata.status;
+        } catch (error) {
+          // Same compensation as the epic attach: no half-written create.
+          await this.questController.deleteQuest({ params: { id: quest.id } });
+          throw error;
+        }
+      }
       if (params.accept) {
         try {
           const accepted = await this.questController.acceptQuest({
@@ -583,7 +612,7 @@ export class QuestTools {
               : "Quest created, but it could not be accepted.";
         }
       }
-      if (epicId != null && !acceptedAt) {
+      if (epicId != null && !acceptedAt && !assignee) {
         status = (
           await this.questController.getQuestById({ params: { id: quest.id } })
         ).metadata.status;
@@ -597,6 +626,7 @@ export class QuestTools {
         status,
         acceptedAt,
         acceptNote,
+        ...(assignee ? { assignee: assignee.username ?? assignee.id } : {}),
         ...this.diagrams.warn(params.description),
       };
     },
@@ -607,7 +637,7 @@ export class QuestTools {
    */
   quest_accept = $tool({
     description:
-      "Accept a quest to start working on it. This assigns the quest to you. A quest filed under an epic can be accepted only while that epic is 'ready' or 'in_progress'. Accepting the first quest of a 'ready' epic STARTS the epic: it moves to 'in_progress' and its quest set freezes, so anything discovered from then on is an objective on a quest already in it, or a new epic. It is refused while the epic's predecessor (dependsOn_number) is not completed. Under a 'draft' epic the answer is that it is not ready for development: that is the owner's call, so report it rather than marking the epic ready yourself. Under a 'completed' epic the answer is 'File this in a new epic'. A loose quest, which is most of them, is unaffected by its epic, and refused only while it is a draft: the refusal says to mark it ready first (quest_ready), which is yours to do when the work is in fact ready to be taken.",
+      "Accept a quest to start working on it: it moves to 'in_progress'. An unassigned quest is assigned to you in the same step; a quest assigned to you starts; a quest assigned to somebody else is refused, naming them: theirs to start. Taking it over is quest_assign to yourself, then quest_accept; to hand a quest to someone else, quest_assign it. Refused while its predecessor (dependsOn) is not completed. A quest filed under an epic can be accepted only while that epic is 'ready' or 'in_progress'. Accepting the first quest of a 'ready' epic STARTS the epic: it moves to 'in_progress' and its quest set freezes, so anything discovered from then on is an objective on a quest already in it, or a new epic. It is refused while the epic's predecessor (dependsOn_number) is not completed. Under a 'draft' epic the answer is that it is not ready for development: that is the owner's call, so report it rather than marking the epic ready yourself. Under a 'completed' epic the answer is 'File this in a new epic'. A loose quest, which is most of them, is unaffected by its epic, and refused only while it is a draft: the refusal says to mark it ready first (quest_ready), which is yours to do when the work is in fact ready to be taken.",
     title: "Accept quest",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
@@ -827,12 +857,13 @@ export class QuestTools {
   });
 
   /**
-   * Send an accepted quest back to the backlog.
+   * Send a quest back to the backlog, or stop it and keep its assignee.
    */
   quest_unassign = $tool({
     description:
-      "Send an accepted quest back to the backlog as 'todo': clears the assignee and any reminders, and keeps everything written on it (description, objectives, comments, history). Use it when you took a quest you are not going to work, or when handing one back. " +
-      "To set an accepted quest aside for good, `quest_shelve` it directly: it unassigns in the same step. Nothing is deleted; `quest_delete` is the destructive one.",
+      "Send a quest back to the backlog as 'todo', nobody's: clears the assignee and any reminders, and keeps everything written on it (description, objectives, comments, history). Works on a started quest and on an assigned one nobody started. Use it when you took a quest you are not going to work, or when handing one back. " +
+      "`keepAssignee: true` clears only the start: the quest goes back to 'todo', still its assignee's, with their reminder. A run that stops on a quest that was assigned to it before it started hands it back this way; one that took an unassigned quest itself uses the plain call. " +
+      "To set a quest aside for good, `quest_shelve` it directly: it unassigns in the same step. Nothing is deleted; `quest_delete` is the destructive one.",
     title: "Unassign quest",
     annotations: {
       readOnlyHint: false,
@@ -850,6 +881,7 @@ export class QuestTools {
       // `abandonQuest`, followed as `unassignQuest` with #Q2269.
       const quest = await this.questController.unassignQuest({
         params: { id },
+        query: params.keepAssignee ? { keepAssignee: true } : {},
       });
 
       return {
@@ -857,6 +889,47 @@ export class QuestTools {
         shortId: quest.shortId,
         title: quest.title,
         status: this.getQuestStatus(quest),
+      };
+    },
+  });
+
+  /**
+   * Hand a quest to a member, yourself included, without starting it.
+   */
+  quest_assign = $tool({
+    description:
+      "Assign a quest to a member, by handle (`username`, as `project_info` lists the members) or user id, yourself included. Assigning is not starting: a 'todo' quest stays 'todo', assigned, and the assignee starts it with quest_accept; a draft (or a quest of a draft epic) may be assigned and stays a draft; a shelved quest comes back to 'todo'; an 'in_progress' quest is handed over with its start kept. Allowed whatever the quest depends on, and it never starts an epic. " +
+      "Taking over somebody else's quest is quest_assign to yourself, then quest_accept. A handle that names nobody, or a member whose rank cannot work quests, is refused with the members who can.",
+    title: "Assign quest",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+    schema: {
+      params: questAssignParamsSchema,
+      result: questAssignResultSchema,
+    },
+    handler: async ({ params }) => {
+      const id = await this.resolveQuestId(params);
+      const current = await this.questController.getQuestById({
+        params: { id },
+      });
+      const member = await this.members.assignable(
+        current.projectId,
+        params.user,
+      );
+      const quest = await this.questController.assignQuest({
+        params: { id },
+        body: { userId: member.id },
+      });
+
+      return {
+        id: quest.id,
+        shortId: quest.shortId,
+        title: quest.title,
+        status: this.getQuestStatus(quest),
+        assignee: member.username ?? member.id,
       };
     },
   });

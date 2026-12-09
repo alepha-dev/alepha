@@ -22,6 +22,7 @@ const WRITE_SET = [
   "folio_create",
   "quest_accept",
   "quest_shelve",
+  "quest_assign",
   "quest_delete",
   "epic_create",
   "release_publish",

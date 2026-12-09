@@ -310,9 +310,21 @@ export class ProjectTools {
       }),
   });
 
+  /**
+   * A member's display name, first and last, when they have one.
+   */
+  protected memberName(member: {
+    firstName?: string | null;
+    lastName?: string | null;
+  }): string | undefined {
+    return (
+      [member.firstName, member.lastName].filter(Boolean).join(" ") || undefined
+    );
+  }
+
   project_info = $tool({
     description:
-      "Get lightweight metadata about a project — areas (each with a `name` and a `description` of what it covers), currently-active quests for the calling user, membership info. Call this before `quest_create` and REUSE an existing area's exact name rather than inventing a new one; read each area's `description` to pick the right one. For a richer orientation that also includes the folio index, prefer `project_context`.",
+      "Get lightweight metadata about a project — areas (each with a `name` and a `description` of what it covers), currently-active quests for the calling user, membership info, and its `members` (each with the `username` handle `quest_assign` takes, name, rank and `assignable`). Call this before `quest_create` and REUSE an existing area's exact name rather than inventing a new one; read each area's `description` to pick the right one. For a richer orientation that also includes the folio index, prefer `project_context`.",
     title: "Project info",
     annotations: {
       readOnlyHint: true,
@@ -334,11 +346,17 @@ export class ProjectTools {
       const project = this.projectController.getProjectById({
         params: { id: projectId },
       });
-      const [result, sections] = await Promise.all([
+      const [result, sections, members] = await Promise.all([
         project,
         this.contextSections.info({
           projectId,
           assignedWork: this.questsOf(project),
+        }),
+        // Who a quest can be assigned to (#E196): the list the assignee
+        // picker reads, so the email shows only to a caller with member:read.
+        this.projectController.getProjectUsers({
+          params: { id: projectId },
+          query: { assignable: true, ranks: true },
         }),
       ]);
 
@@ -355,6 +373,14 @@ export class ProjectTools {
           title: quest.title,
           area: quest.area,
           priority: quest.priority,
+        })),
+        members: members.map((member) => ({
+          id: member.id,
+          ...(member.username ? { username: member.username } : {}),
+          ...(this.memberName(member) ? { name: this.memberName(member) } : {}),
+          ...(member.rank ? { rank: member.rank } : {}),
+          assignable: !!member.assignable,
+          ...(member.email ? { email: member.email } : {}),
         })),
         ...(result.rank ? { rank: result.rank } : {}),
         permissions: result.permissions ?? [],
