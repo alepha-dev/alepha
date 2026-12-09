@@ -24,6 +24,9 @@ export const useReleaseReferences = (
         title: r.title,
         tag: r.tag,
       })),
+      // The project layout fills the atom; until it has, a release is
+      // loading, not missing.
+      pending: releases === undefined,
     }),
     [releases],
   );

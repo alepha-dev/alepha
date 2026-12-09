@@ -84,15 +84,17 @@ export const useElementLinks = (
 
   const merged = useMemo(() => {
     const refs: Record<string, ElementReference[]> = {};
+    const pending: Record<string, boolean> = {};
     const suggestions: WikiLinkSuggestion[] = [];
     const attachments: AttachmentRef[] = [];
     kinds.forEach((kind, index) => {
       const set = stable[index];
       refs[kind.kind] = set.refs;
+      pending[kind.kind] = set.pending === true;
       suggestions.push(...(set.suggestions ?? []));
       attachments.push(...(set.attachments ?? []));
     });
-    return { refs, suggestions, attachments };
+    return { refs, pending, suggestions, attachments };
   }, [kinds, stable]);
 
   const rendered = useMemo(
@@ -104,6 +106,7 @@ export const useElementLinks = (
               projectSlug: element.projectSlug,
               kinds,
               refs: merged.refs,
+              pending: merged.pending,
               attachments: merged.attachments,
             },
             label,

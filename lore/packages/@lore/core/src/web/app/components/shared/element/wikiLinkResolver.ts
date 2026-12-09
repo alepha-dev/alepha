@@ -86,6 +86,16 @@ export type BrokenWikiLinkReason =
 export const BROKEN_HREF_PREFIX = "#lore-broken:";
 
 /**
+ * Synthetic href for a reference whose kind is still loading its rows: the
+ * number may well exist, nobody knows yet. It reads as the reference
+ * (`#Q12`), muted and inert, until the rows land and it becomes its title.
+ * Without it a body read on a cold page showed every reference as broken,
+ * in red, for as long as the lookups took. A fragment for the same reason
+ * as `BROKEN_HREF_PREFIX`: react-markdown keeps it verbatim.
+ */
+export const PENDING_HREF_PREFIX = "#lore-pending:";
+
+/**
  * What one `[[...]]` token points at.
  *
  * `href` is always populated, including for `broken` — carrying the reason
@@ -111,6 +121,16 @@ export type WikiLinkTarget =
       href: string;
       label: string;
       reason: BrokenWikiLinkReason;
+    }
+  | {
+      /**
+       * Not found YET: its kind is still loading. `label` is the reference,
+       * `#Q12`, since the title is what is being waited for.
+       */
+      kind: "pending";
+      href: string;
+      label: string;
+      reference: string;
     };
 
 export interface WikiLinkResolverInput {
@@ -125,6 +145,11 @@ export interface WikiLinkResolverInput {
    * that kind is `<kind>-not-found`.
    */
   refs: Record<string, ElementReference[]>;
+  /**
+   * The kinds whose rows are still loading, keyed by kind. A token of one
+   * of them that its rows do not hold yet is `pending`, not broken.
+   */
+  pending?: Record<string, boolean>;
   /**
    * The folio's attachments, for `assets/<name>` references. Absent means
    * every one of them is `attachment-not-found`.
@@ -249,6 +274,15 @@ export const createWikiLinkResolver = (
     // to hold the number.
     const entry = byKind.get(typed.kind);
     const ref = entry?.rows.get(typed.id);
+    if (entry && !ref && input.pending?.[typed.kind]) {
+      const reference = formatReference(typed.kind, typed.id);
+      return {
+        kind: "pending",
+        href: `${PENDING_HREF_PREFIX}${typed.kind}`,
+        label: reference,
+        reference,
+      };
+    }
     if (!entry || !ref) return brokenTarget(body, `${typed.kind}-not-found`);
     return {
       kind: typed.kind,

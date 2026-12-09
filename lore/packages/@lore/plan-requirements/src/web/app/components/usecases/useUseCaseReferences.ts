@@ -25,7 +25,7 @@ export const useUseCaseReferences = (
   const useCaseApi = useClient<UseCaseController>();
   const { projectId } = element;
 
-  const { data: useCases } = useQuery<ElementReference[]>(
+  const { data: useCases, loading } = useQuery<ElementReference[]>(
     {
       key: ["elementLinks:useCases", projectId],
       enabled: projectId > 0,
@@ -45,6 +45,7 @@ export const useUseCaseReferences = (
   return useMemo(
     () => ({
       refs: useCases ?? [],
+      pending: loading,
       suggestions: (useCases ?? []).map((p) => {
         const token = formatReference("usecase", p.number);
         return {
@@ -56,6 +57,6 @@ export const useUseCaseReferences = (
         };
       }),
     }),
-    [useCases],
+    [useCases, loading],
   );
 };
