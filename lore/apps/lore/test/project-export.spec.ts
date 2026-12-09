@@ -351,6 +351,33 @@ describe("project export", () => {
     expect((await start()).data.status).toBe("pending");
   });
 
+  it("serves one folio alone as its own Markdown file, and a protected one as a zip", async ({
+    expect,
+  }) => {
+    const one = await exportAs(owner, {
+      kinds: ["folios"],
+      filters: { folios: [1] },
+    });
+    expect(one.status.filename).toBe("F1.md");
+    expect(one.status.manifest?.file).toBe("folios/F1.md");
+    const markdown = new ExportBundleReader().frontmatter(
+      new TextDecoder().decode(one.bytes),
+    );
+    expect(markdown.fields).toMatchObject({ shortId: 1, title: "Design" });
+    expect(markdown.body).toContain("The cart.");
+
+    const locked = await exportAs(owner, {
+      kinds: ["folios"],
+      filters: { folios: [2] },
+    });
+    expect(locked.status.filename).toMatch(/\.zip$/);
+    expect(locked.status.manifest).toMatchObject({
+      counts: { folios: 0 },
+      leftOut: [{ ref: "F2", reason: "protected" }],
+    });
+    expect(locked.status.manifest?.file).toBeUndefined();
+  });
+
   it("is its requester's alone: another member reads a 404", async ({
     expect,
   }) => {

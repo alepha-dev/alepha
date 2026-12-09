@@ -24,7 +24,11 @@ import type { ExportKind } from "../schemas/exportKindSchema.ts";
 import type { ProjectExportResource } from "../schemas/projectExportSchema.ts";
 import type { ProjectExportStart } from "../schemas/projectExportStartSchema.ts";
 import { CoreBuckets } from "./CoreBuckets.ts";
-import { ExportBundle, type ExportFile } from "./ExportBundle.ts";
+import {
+  ExportBundle,
+  type ExportFile,
+  type ExportPart,
+} from "./ExportBundle.ts";
 import {
   type ExportPerson,
   type ExportSource,
@@ -255,7 +259,11 @@ export class ProjectExportService {
       downloadUrl: ready
         ? `/api/projects/${row.projectId}/exports/${row.id}/download`
         : undefined,
-      filename: project ? this.filename(project, row) : undefined,
+      filename: row.manifest?.file
+        ? this.basename(row.manifest.file)
+        : project
+          ? this.filename(project, row)
+          : undefined,
       manifest: row.manifest,
       error: row.error,
     };
@@ -331,10 +339,19 @@ export class ProjectExportService {
         exportedBy: name(requester),
       };
       const manifest = this.bundle.manifest(parts, meta);
+      const single = this.single(row, parts);
+      if (single) manifest.file = single.path;
 
       let stream: ReadableStream<Uint8Array>;
       let type: string;
-      if (row.format === "csv") {
+      let filename = this.filename(project, row);
+      if (single) {
+        const data = single.data();
+        stream =
+          data instanceof ReadableStream ? data : new Blob([data]).stream();
+        type = single.path.endsWith(".csv") ? "text/csv" : "text/markdown";
+        filename = this.basename(single.path);
+      } else if (row.format === "csv") {
         const file = parts.flatMap((part) => part.files)[0];
         const data = file
           ? file.data()
@@ -350,7 +367,7 @@ export class ProjectExportService {
       const stored = await this.buckets.projectExports.upload(
         this.fs.createFile({
           stream,
-          name: this.filename(project, row),
+          name: filename,
           type,
         }),
         {
@@ -381,6 +398,28 @@ export class ProjectExportService {
    */
   public async prune(now: string): Promise<void> {
     await this.exports.deleteMany({ expiresAt: { lte: now } });
+  }
+
+  /**
+   * The one file to serve in place of a zip: an export of a single folio
+   * by number, whose bundle holds that folio's file alone and left nothing
+   * out. A reader asking for one folio wants the folio, not an archive.
+   */
+  protected single(
+    row: Pick<ProjectExport, "kinds" | "format" | "filters">,
+    parts: ExportPart[],
+  ): ExportFile | undefined {
+    if (row.format !== "md") return undefined;
+    if (row.kinds.length !== 1 || row.kinds[0] !== "folios") return undefined;
+    if (row.filters.folios?.length !== 1) return undefined;
+    const files = parts.flatMap((part) => part.files);
+    const leftOut = parts.flatMap((part) => part.leftOut);
+    if (files.length !== 1 || leftOut.length > 0) return undefined;
+    return files[0];
+  }
+
+  protected basename(path: string): string {
+    return path.split("/").pop() ?? path;
   }
 
   /**

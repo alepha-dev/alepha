@@ -73,7 +73,7 @@ export class CoreBuckets {
     ttl: [1, "day"],
     // Megabytes: a project's text and its attachments.
     maxSize: 512,
-    mimeTypes: ["application/zip", "text/csv"],
+    mimeTypes: ["application/zip", "text/csv", "text/markdown"],
     // The project's own data, not the member's uploads.
     userQuota: false,
   });

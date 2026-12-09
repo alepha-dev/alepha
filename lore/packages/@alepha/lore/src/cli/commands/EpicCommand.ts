@@ -18,6 +18,7 @@ import {
   type LoreRefusalContext,
   LoreRefusals,
 } from "../services/LoreRefusals.ts";
+import { ProjectExporter } from "../services/ProjectExporter.ts";
 
 /**
  * `lore epic list | get | create | update | set status | shelve | unshelve | delete`,
@@ -44,6 +45,7 @@ import {
  * private `lore` workspace.
  */
 export class EpicCommand {
+  protected readonly exporter = $inject(ProjectExporter);
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
@@ -686,6 +688,46 @@ export class EpicCommand {
   });
 
   /**
+   * `lore epic export` (#E198): the epic, its quests and the folios it
+   * files, as a zip of Markdown files.
+   */
+  public readonly export = $command({
+    name: "export",
+    description:
+      "Export an epic, its quests and the folios it files as a zip of Markdown files, and save it",
+    args: EpicCommand.REF_ARG,
+    flags: z.object({
+      ...EpicCommand.PROJECT_FLAG,
+      out: z
+        .text({
+          aliases: ["o"],
+          description:
+            "Where to write it: a file path, or a directory to put it in. Defaults to E<number>.zip in the current directory.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print, root }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const number = this.refs.epic(args);
+        const { projectId } = await this.projects.named(flags.project, context);
+        const result = await this.exporter.run({
+          projectId,
+          root,
+          out: flags.out,
+          body: { filters: { epic: number } },
+          fallback: () => `E${number}.zip`,
+          started: () => {
+            if (flags.output !== "json") print(`Exporting E${number}...`);
+          },
+        });
+        this.exporter.report(print, flags.output, result);
+      });
+    },
+  });
+
+  /**
    * ⚠️ Declared after its children. `CliProvider.findCommand` resolves by
    * `findLast`, so a second class declaring `epic` would shadow this one
    * silently.
@@ -705,6 +747,7 @@ export class EpicCommand {
       this.delete,
       this.review,
       this.pullRequest,
+      this.export,
     ],
     handler: async ({ help }) => {
       help();

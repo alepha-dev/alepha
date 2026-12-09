@@ -19,6 +19,7 @@ import { DirectoryCommand } from "./commands/DirectoryCommand.ts";
 import { EpicCommand } from "./commands/EpicCommand.ts";
 import { ErrorCommand } from "./commands/ErrorCommand.ts";
 import { EventCommand } from "./commands/EventCommand.ts";
+import { ExportCommand } from "./commands/ExportCommand.ts";
 import { FeedbackCommand } from "./commands/FeedbackCommand.ts";
 import { FolioCommand } from "./commands/FolioCommand.ts";
 import { GitHubCommand } from "./commands/GitHubCommand.ts";
@@ -52,6 +53,7 @@ import { LoreReferences } from "./services/LoreReferences.ts";
 import { LoreRefusals } from "./services/LoreRefusals.ts";
 import { LoreStackBundler } from "./services/LoreStackBundler.ts";
 import { LoreStackService } from "./services/LoreStackService.ts";
+import { ProjectExporter } from "./services/ProjectExporter.ts";
 import { QualityReportReader } from "./services/QualityReportReader.ts";
 
 // ---------------------------------------------------------------------------
@@ -127,6 +129,8 @@ export const AlephaLoreCli = $module({
     LoreRefusals,
     LoreOutput,
     LoreReferences,
+    // A project export, started, awaited and saved (#E198).
+    ProjectExporter,
     // Stack bundles and the shared stack lookups (#E80).
     LoreStackBundler,
     LoreStackService,
@@ -139,6 +143,7 @@ export const AlephaLoreCli = $module({
     UseCaseCommand,
     RequirementCommand,
     FolioCommand,
+    ExportCommand,
     DirectoryCommand,
     FeedbackCommand,
     ErrorCommand,

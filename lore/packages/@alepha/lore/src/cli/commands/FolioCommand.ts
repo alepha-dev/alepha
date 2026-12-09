@@ -17,6 +17,7 @@ import {
   type LoreRefusalContext,
   LoreRefusals,
 } from "../services/LoreRefusals.ts";
+import { ProjectExporter } from "../services/ProjectExporter.ts";
 
 /**
  * `lore folio list | search | get | create | update | history | revert |
@@ -33,6 +34,7 @@ import {
  * lore folio row list F12 -p alepha --where '[{"column":"Price","from":1}]' --sort Price
  * lore folio import hosting.csv -p alepha --summary "Options."
  * lore folio export F12 -p alepha --csv > hosting.csv
+ * lore folio export F1264 -p alepha --md -o notes/
  * ```
  *
  * A table folio's rows and columns (#E144): `row list | add | update |
@@ -77,6 +79,7 @@ export class FolioCommand {
   );
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly csv = new FolioCsv();
+  protected readonly exporter = $inject(ProjectExporter);
 
   protected static readonly PROJECT_FLAG = {
     project: z
@@ -1008,20 +1011,66 @@ export class FolioCommand {
   public readonly export = $command({
     name: "export",
     description:
-      "Print a table folio as CSV (--csv), every row in stored order, UTF-8 with a byte order mark",
+      "Print a table folio as CSV (--csv), or save a folio as Markdown (--md): F<n>.md, or F<n>.zip with its attachments",
     args: FolioCommand.REF_ARG,
     flags: z.object({
       ...FolioCommand.PROJECT_FLAG,
       csv: z
         .boolean()
-        .describe("As CSV, the one format a table exports as today.")
+        .describe(
+          "A table folio as CSV, printed: every row in stored order, UTF-8 with a byte order mark.",
+        )
         .optional(),
+      md: z
+        .boolean()
+        .describe(
+          "The folio as Markdown with YAML frontmatter, saved: F<n>.md alone, or F<n>.zip with its attachments and a manifest.json. A table is saved as F<n>.csv.",
+        )
+        .optional(),
+      out: z
+        .text({
+          aliases: ["o"],
+          description:
+            "With --md, where to write it: a file path, or a directory to put it in. Defaults to the current directory.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
     }),
-    handler: async ({ args, flags, print }) => {
+    handler: async ({ args, flags, print, root }) => {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
-        if (!flags.csv) {
-          throw new UsageError("Pass --csv: a table exports as CSV.");
+        if (!!flags.csv === !!flags.md) {
+          throw new UsageError(
+            "Pass --csv to print a table, or --md to save a folio as Markdown.",
+          );
+        }
+        if (flags.md) {
+          const shortId = this.refs.folio(args);
+          const { projectId } = await this.projects.named(
+            flags.project,
+            context,
+          );
+          const result = await this.exporter.run({
+            projectId,
+            root,
+            out: flags.out,
+            body: { kinds: ["folios"], filters: { folios: [shortId] } },
+            fallback: (ready) =>
+              ready.manifest?.file
+                ? (ready.filename ?? `F${shortId}.md`)
+                : `F${shortId}.zip`,
+            // Refused before the file is written: a folio left out saves
+            // nothing.
+            accept: (ready) => {
+              if (ready.manifest?.counts.folios === 0) {
+                throw new CommandError(
+                  `F${shortId} was left out: ${ready.manifest.leftOut.map((it) => it.reason).join(", ") || "nothing to export"}`,
+                );
+              }
+            },
+          });
+          this.exporter.report(print, flags.output, result);
+          return;
         }
         const id = await this.idOf(args, flags.project, context);
         const { csv } = await this.tableApi.exportFolioTable({

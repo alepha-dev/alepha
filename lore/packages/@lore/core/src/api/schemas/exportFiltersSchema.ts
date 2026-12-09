@@ -12,6 +12,8 @@ import { type Infer, z } from "alepha";
  * - `since`: anything updated at or after this instant, whatever its kind.
  * - `quests`: these quests by number, and nothing else of that kind (the
  *   quest list's selection).
+ * - `folios`: these folios by number, and nothing else of that kind. One
+ *   folio alone, with no attachment, is served as its own file, not a zip.
  */
 export const exportFiltersSchema = z.object({
   epic: z.integer().min(1).optional(),
@@ -32,6 +34,7 @@ export const exportFiltersSchema = z.object({
   tag: z.text().optional(),
   since: z.datetime().optional(),
   quests: z.array(z.integer().min(1)).max(1000).optional(),
+  folios: z.array(z.integer().min(1)).max(1000).optional(),
 });
 
 export type ExportFilters = Infer<typeof exportFiltersSchema>;
