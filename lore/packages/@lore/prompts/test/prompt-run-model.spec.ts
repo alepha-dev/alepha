@@ -54,7 +54,31 @@ describe("modelBelongsTo", () => {
       expect(modelBelongsTo("claude", model)).toBe(true);
     for (const model of ["gemini-2.5-pro", "gpt-5", "flash"])
       expect(modelBelongsTo("claude", model)).toBe(false);
-    expect(Object.keys(AGENT_MODELS)).toEqual(["claude", "copilot"]);
+    expect(Object.keys(AGENT_MODELS)).toEqual([
+      "claude",
+      "copilot",
+      "antigravity",
+    ]);
+  });
+
+  it("takes Antigravity's Gemini and 3P models plus any live host-reported model (#Q4878)", ({
+    expect,
+  }) => {
+    for (const model of [
+      "gemini-4-neon",
+      "gemini-4-neon-high",
+      "gemini-4-carbon",
+      "gemini-pro-orchestrator-neon",
+      "claude-opus-5-5-high",
+      "claude-sonnet-5-5-high",
+    ])
+      expect(modelBelongsTo("antigravity", model)).toBe(true);
+    expect(modelBelongsTo("antigravity", "auto")).toBe(false);
+    expect(
+      modelBelongsTo("antigravity", "custom-new-model", [
+        { id: "custom-new-model" },
+      ]),
+    ).toBe(true);
   });
 
   it("takes Copilot's auto, its own ids for Claude, GPT and Gemini, and no Claude Code alias or id (#Q4648, #Q4882)", ({

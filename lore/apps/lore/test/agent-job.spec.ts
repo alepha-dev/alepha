@@ -580,6 +580,122 @@ describe("the agent job", () => {
         expect(failed.commandId).toBeFalsy();
       });
     });
+
+    describe("host-login runs and Antigravity (#Q4878)", () => {
+      it("allows Antigravity without an agentAccount when signed in or unknown, refuses when signed out or given an account, and accepts host-reported models", async ({
+        expect,
+      }) => {
+        await makeAgentHost(w);
+        await w.repos.hosts.updateById(w.host.id, {
+          jobsAgentAccounts: true,
+          jobsTools: [
+            {
+              name: "antigravity",
+              kind: "agent",
+              found: true,
+              version: "1.5.27",
+              signedIn: true,
+              models: [
+                { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+                { id: "future-live-model", label: "Future Live Model" },
+              ],
+            },
+            {
+              name: "claude",
+              kind: "agent",
+              found: true,
+              version: "2.1.332",
+              signedIn: false,
+            },
+          ],
+        });
+
+        // Antigravity with a live host-reported model dispatches without an agentAccount.
+        const okJob = await w.hostRows.start({
+          projectId: w.host.projectId,
+          hostId: w.host.id,
+          kind: "agent",
+          input: {
+            agent: "antigravity",
+            model: "future-live-model",
+            workspace: "triage",
+            prompt: "Check inbox",
+            timeoutSeconds: 60,
+          },
+        });
+        expect(okJob.status).toBe("running");
+        await w.commands.ack(w.host.id, {
+          id: (await jobRow(okJob.id)).commandId as string,
+          status: "done",
+          exitCode: 0,
+        });
+
+        // Antigravity refuses any agentAccount.
+        const account = await addAccount("Team Max");
+        const withAccount = await w.hostRows.start({
+          projectId: w.host.projectId,
+          hostId: w.host.id,
+          kind: "agent",
+          input: {
+            agent: "antigravity",
+            agentAccount: { id: account.id, name: account.name },
+            workspace: "triage",
+            prompt: "Check inbox",
+            timeoutSeconds: 60,
+          },
+        });
+        expect(withAccount.status).toBe("failed");
+        expect(withAccount.reason).toBe(
+          "Antigravity signs in on the host and takes no agent account",
+        );
+
+        // Explicit Claude host-login run refused when host reports claude signed out.
+        const claudeSignedOut = await w.hostRows.start({
+          projectId: w.host.projectId,
+          hostId: w.host.id,
+          kind: "agent",
+          input: {
+            agent: "claude",
+            hostLogin: true,
+            workspace: "triage",
+            prompt: "Check inbox",
+            timeoutSeconds: 60,
+          },
+        });
+        expect(claudeSignedOut.status).toBe("failed");
+        expect(claudeSignedOut.reason).toBe(
+          "Claude is signed out on this host: run claude auth login",
+        );
+
+        // Signed-out Antigravity is refused at dispatch too.
+        await w.repos.hosts.updateById(w.host.id, {
+          jobsTools: [
+            {
+              name: "antigravity",
+              kind: "agent",
+              found: true,
+              version: "1.5.27",
+              signedIn: false,
+            },
+          ],
+        });
+        const agySignedOut = await w.hostRows.start({
+          projectId: w.host.projectId,
+          hostId: w.host.id,
+          kind: "agent",
+          input: {
+            agent: "antigravity",
+            workspace: "triage",
+            prompt: "Check inbox",
+            timeoutSeconds: 60,
+          },
+        });
+        expect(agySignedOut.status).toBe("failed");
+        expect(agySignedOut.reason).toBe(
+          "Antigravity is signed out on this host: run agy acp --login",
+        );
+      });
+    });
   });
 
   describe("its source (#E173)", () => {

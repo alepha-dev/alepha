@@ -27,9 +27,37 @@ export const hostJobToolSchema = z.object({
    * jobs offer Poke. Absent on any other, and on an older Bay.
    */
   messages: z.boolean().optional(),
+  /**
+   * Optional usage quota buckets reported by the agent CLI (#Q4878).
+   */
+  quota: z
+    .array(
+      z.object({
+        label: z.string().max(40),
+        group: z.string().max(40).optional(),
+        usedPercent: z.number().min(0).max(100),
+        resetsAt: z.string().max(40).optional(),
+      }),
+    )
+    .max(8)
+    .optional(),
+  /**
+   * Optional live model choices reported by the agent CLI (#Q4878).
+   */
+  models: z
+    .array(
+      z.object({
+        id: z.string().max(80),
+        label: z.string().max(120).optional(),
+      }),
+    )
+    .max(64)
+    .optional(),
 });
 
 export type HostJobTool = Infer<typeof hostJobToolSchema>;
+export type HostJobToolQuota = NonNullable<HostJobTool["quota"]>[number];
+export type HostJobToolModel = NonNullable<HostJobTool["models"]>[number];
 
 export const hostInventoryJobsSchema = z.object({
   user: z.string().max(64).optional(),

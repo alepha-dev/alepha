@@ -316,11 +316,13 @@ export {
   AGENT_ACCOUNT_AGENTS,
   AGENT_ACCOUNT_KIND_SPECS,
   AGENT_ACCOUNT_KINDS,
+  AGENT_IDS,
   AGENT_MODELS,
   AGENT_SPECS,
   type AgentAccountAgent,
   type AgentAccountKind,
   type AgentAccountKindSpec,
+  type AgentId,
   type AgentModelChoice,
   type AgentPokeSemantics,
   type AgentSpec,
@@ -510,6 +512,8 @@ export type { QualityRunPush } from "../api/schemas/qualityRunPushSchema.ts";
 export {
   type HostInventoryJobs,
   type HostJobTool,
+  type HostJobToolModel,
+  type HostJobToolQuota,
   hostInventoryJobsSchema,
   hostJobToolSchema,
 } from "../api/schemas/hostInventoryJobsSchema.ts";

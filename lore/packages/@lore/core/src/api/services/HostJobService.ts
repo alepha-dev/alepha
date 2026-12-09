@@ -17,6 +17,7 @@ import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import {
   AGENT_ACCOUNT_AGENTS,
   AGENT_SPECS,
+  agentSpecOf,
   DEFAULT_AGENT,
   modelBelongsTo,
 } from "../schemas/agentRegistry.ts";
@@ -446,13 +447,17 @@ export class HostJobService {
       limit: 1,
     });
     if (host?.jobsAgentAccounts !== true) return undefined;
+    const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
+    const spec = agentSpecOf(agent);
+    if (spec?.hostOnly) {
+      throw new BadRequestError(
+        `${spec.name} signs in on the host and takes no agent account`,
+      );
+    }
     const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
     if (refusal) throw new BadRequestError(refusal);
     const account = await this.agentAccounts.get(ref.id);
-    const mismatch = this.agentMismatch(
-      account,
-      job.input.agent ?? HostJobService.DEFAULT_AGENT,
-    );
+    const mismatch = this.agentMismatch(account, agent);
     if (mismatch) throw new BadRequestError(mismatch);
     await this.bestEffort.run("agent account last use", () =>
       this.agentAccounts.touch(account.id),
@@ -461,22 +466,31 @@ export class HostJobService {
   }
 
   /**
-   * Why a queued agent job cannot start (#Q4636), checked as it is
+   * Why a queued agent job cannot start (#Q4636, #Q4878), checked as it is
    * dispatched so the refusal is a failed job its prompt's history shows:
-   * no agent account on a host that announces them, its account gone, or a
-   * model that is not its agent's.
+   * - a project account on a host-only agent, or a revoked/deleted/mismatched
+   *   project account (never silently falling back to host login);
+   * - an explicit host-login run (`hostLogin` or host-only agent) whose CLI
+   *   the host reports missing or `signedIn === false` (letting unknown reach
+   *   Bay's fresh probe);
+   * - no agent account and no explicit host-login on a host that announces
+   *   agent accounts;
+   * - a model that does not belong to the agent (accepting any live model
+   *   reported by that host's inventory).
    */
   protected async refusalOf(
-    host: { jobsAgentAccounts?: boolean | null },
+    host: Pick<Host, "jobsAgentAccounts" | "jobsTools" | "jobsUser">,
     job: HostJob,
   ): Promise<string | undefined> {
     if (job.kind !== "agent") return undefined;
     const ref = job.input.agentAccount;
-    if (!ref && host.jobsAgentAccounts === true) {
-      return HostJobService.NO_AGENT_ACCOUNT;
-    }
     const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
+    const spec = agentSpecOf(agent);
+    const isHostLogin = Boolean(spec?.hostOnly || job.input.hostLogin);
     if (ref) {
+      if (spec?.hostOnly) {
+        return `${spec.name} signs in on the host and takes no agent account`;
+      }
       const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
       if (refusal) return refusal;
       const mismatch = this.agentMismatch(
@@ -484,8 +498,34 @@ export class HostJobService {
         agent,
       );
       if (mismatch) return mismatch;
+    } else if (isHostLogin) {
+      if (!spec) {
+        return `Unknown agent "${agent}"`;
+      }
+      if (host.jobsTools) {
+        const tool = host.jobsTools.find(
+          (it) => it.kind === "agent" && it.name === agent,
+        );
+        if (!tool || !tool.found || tool.error) {
+          return tool?.error
+            ? `${spec.name} is not available on this host: ${tool.error}`
+            : `${spec.name} is not installed on this host`;
+        }
+        if (tool.signedIn === false) {
+          const cmd = spec.signInCommand ?? agent;
+          return `${spec.name} is signed out on this host: run ${cmd}`;
+        }
+      }
+    } else if (host.jobsAgentAccounts === true) {
+      return HostJobService.NO_AGENT_ACCOUNT;
     }
-    if (job.input.model && !modelBelongsTo(agent, job.input.model)) {
+    const hostModels = host.jobsTools?.find(
+      (it) => it.kind === "agent" && it.name === agent,
+    )?.models;
+    if (
+      job.input.model &&
+      !modelBelongsTo(agent, job.input.model, hostModels)
+    ) {
       return `The model ${job.input.model} is not a ${agent} model, and ${ref ? `the account ${ref.name}` : "this job"} runs ${agent}: pick one of its models, or none for its default`;
     }
     return undefined;
@@ -771,7 +811,7 @@ export class HostJobService {
     }
     if (!this.pokeable(job, host)) {
       throw new BadRequestError(
-        `This job's agent takes no message while it runs on host "${host.slug}": Poke needs an agent whose Bay reads messages (Claude Code or Copilot CLI, on an up to date Bay)`,
+        `This job's agent takes no message while it runs on host "${host.slug}": Poke needs an agent whose Bay reads messages (on an up to date Bay)`,
       );
     }
     await this.commands.enqueue(

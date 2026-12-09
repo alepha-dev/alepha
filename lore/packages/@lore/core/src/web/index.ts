@@ -346,6 +346,10 @@ export {
   type AgentAvatarProps,
 } from "./app/components/shared/AgentAvatar.tsx";
 export {
+  AgentQuotaBar,
+  type AgentQuotaBarProps,
+} from "./app/components/shared/AgentQuotaBar.tsx";
+export {
   default as AgentJobStepper,
   type AgentJobStepperProps,
 } from "./app/components/shared/AgentJobStepper.tsx";

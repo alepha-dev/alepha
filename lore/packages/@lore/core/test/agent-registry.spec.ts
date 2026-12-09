@@ -4,8 +4,10 @@ import {
   AGENT_ACCOUNT_AGENTS,
   AGENT_ACCOUNT_KIND_SPECS,
   AGENT_ACCOUNT_KINDS,
+  AGENT_IDS,
   AGENT_MODELS,
   AGENT_SPECS,
+  agentHostStatusOf,
   agentKindSpecOf,
   agentPokeSemantics,
   agentSpecOf,
@@ -15,16 +17,18 @@ import {
 } from "../src/schemas/index.ts";
 
 /**
- * The shared agent registry (#Q4666): one source of truth for agent CLIs and
- * their account kinds across `@lore/core` and `@lore/prompts`.
+ * The shared agent registry (#Q4666, #Q4878): one source of truth for agent
+ * CLIs and their account kinds across `@lore/core` and `@lore/prompts`.
  */
 describe("agentRegistry", () => {
-  it("derives agents, kinds and models consistently from the registry", ({
+  it("derives agents, account agents, kinds and models consistently from the registry", ({
     expect,
   }) => {
-    expect(AGENT_ACCOUNT_AGENTS).toEqual(Object.keys(AGENT_SPECS));
+    expect(AGENT_IDS).toEqual(Object.keys(AGENT_SPECS));
+    expect(AGENT_IDS).toEqual(["claude", "copilot", "antigravity"]);
+    expect(AGENT_ACCOUNT_AGENTS).toEqual(["claude", "copilot"]);
     expect(AGENT_ACCOUNT_KINDS).toEqual(Object.keys(AGENT_ACCOUNT_KIND_SPECS));
-    expect(Object.keys(AGENT_MODELS)).toEqual(AGENT_ACCOUNT_AGENTS);
+    expect(Object.keys(AGENT_MODELS)).toEqual(AGENT_IDS);
     expect(AGENT_ACCOUNT_AGENTS).toContain(DEFAULT_AGENT);
 
     for (const kind of AGENT_ACCOUNT_KINDS) {
@@ -41,7 +45,17 @@ describe("agentRegistry", () => {
     expect,
   }) => {
     expect(agentSpecOf("claude")?.id).toBe("claude");
+    expect(agentSpecOf("claude")?.signInCommand).toBe("claude auth login");
     expect(agentSpecOf("copilot")?.id).toBe("copilot");
+    expect(agentSpecOf("antigravity")).toMatchObject({
+      id: "antigravity",
+      name: "Antigravity",
+      hostOnly: true,
+      signInCommand: "agy acp --login",
+      sessions: true,
+      poke: "waits",
+      transcript: "acp",
+    });
     expect(agentSpecOf(undefined)).toBeUndefined();
     expect(agentSpecOf("unknown")).toBeUndefined();
     expect(agentSpecOf("toString")).toBeUndefined();
@@ -56,21 +70,92 @@ describe("agentRegistry", () => {
     expect(agentKindSpecOf("toString")).toBeUndefined();
   });
 
-  it("reports session support, poke semantics and model membership", ({
+  it("reports session support, poke semantics and model membership (including live host models)", ({
     expect,
   }) => {
     expect(agentSupportsSessions("claude")).toBe(true);
     expect(agentSupportsSessions("copilot")).toBe(true);
+    expect(agentSupportsSessions("antigravity")).toBe(true);
     expect(agentSupportsSessions(undefined)).toBe(false);
     expect(agentSupportsSessions("unknown")).toBe(false);
 
     expect(agentPokeSemantics("claude")).toBe("waits");
     expect(agentPokeSemantics("copilot")).toBe("interrupts");
+    expect(agentPokeSemantics("antigravity")).toBe("waits");
     expect(agentPokeSemantics(undefined)).toBe("waits");
     expect(agentPokeSemantics("unknown")).toBe("waits");
 
     expect(modelBelongsTo("claude", "claude-opus")).toBe(true);
     expect(modelBelongsTo("copilot", "auto")).toBe(true);
+    expect(modelBelongsTo("antigravity", "gemini-4-neon-high")).toBe(true);
+    expect(modelBelongsTo("antigravity", "gemini-4-neon")).toBe(true);
+    expect(modelBelongsTo("antigravity", "claude-opus-5-5-high")).toBe(true);
+    expect(modelBelongsTo("antigravity", "future-model-9")).toBe(false);
+    expect(
+      modelBelongsTo("antigravity", "future-model-9", [
+        { id: "future-model-9" },
+      ]),
+    ).toBe(true);
     expect(modelBelongsTo("toString", "auto")).toBe(false);
+  });
+
+  it("treats signed-out host-only agents as unavailable in agentHostStatusOf while keeping dual agents available", ({
+    expect,
+  }) => {
+    expect(
+      agentHostStatusOf({
+        agentHost: true,
+        jobsTools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: false,
+          },
+        ],
+      }),
+    ).toEqual({
+      status: "unavailable",
+      error: "Antigravity is signed out on this host: run agy acp --login",
+    });
+
+    expect(
+      agentHostStatusOf({
+        agentHost: true,
+        jobsTools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: true,
+          },
+        ],
+      }),
+    ).toEqual({ status: "available" });
+
+    // Dual agents remain available when signed out locally because project accounts sign them in.
+    expect(
+      agentHostStatusOf({
+        agentHost: true,
+        jobsTools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: false,
+          },
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2.1.332",
+            signedIn: false,
+          },
+        ],
+      }),
+    ).toEqual({ status: "available" });
   });
 });
