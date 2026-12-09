@@ -138,8 +138,9 @@ export type QuestPresets = Infer<typeof questPresetsSchema>;
 export const questFilterExtrasShape = {
   /**
    * `me` for the reader's own quests, `none` for the ones nobody took,
-   * `agent` for the ones an agent job is working right now (#Q4353).
-   * Anything else filters nothing.
+   * `agent` for the ones an agent job is working right now (#Q4353), or a
+   * member's user id for the ones that member took (#Q4820). Anything else,
+   * an id outside the project included, filters nothing.
    */
   assignee: z.string().optional(),
   /**

@@ -1226,6 +1226,49 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(screen.queryByText("#Q1 deleted")).toBeNull();
     });
   });
+  describe("the assignee filter lists the members (#Q4820)", () => {
+    const ana = "00000000-0000-4000-8000-0000000000aa";
+
+    it("offers each member after You, Nobody and An agent, and sends the member's id", async () => {
+      const { view, links } = await mount();
+      fireEvent.keyDown(
+        await view.findByRole("button", { name: "Add filters" }),
+        { key: "ArrowDown" },
+      );
+      fireEvent.click(await view.findByRole("menuitem", { name: /Assignee/ }));
+      const options = (await view.findAllByRole("option")).map((option) =>
+        option.textContent?.trim(),
+      );
+      expect(options.slice(0, 3)).toEqual(["You", "Nobody", "An agent"]);
+      // The member's avatar (its initials) stands before the name.
+      expect(options[3]).toMatch(/ana$/);
+      expect(options).toHaveLength(4);
+      fireEvent.click(await view.findByRole("option", { name: /ana/ }));
+      await waitFor(() => expect(links.queries.at(-1)?.assignee).toBe(ana));
+      // Saved with the other filters, so it follows the reader.
+      await waitFor(
+        () =>
+          expect(
+            links.savedPreferences.some(
+              ([, value]) =>
+                (value as { filters?: { assignee?: string } }).filters
+                  ?.assignee === ana,
+            ),
+          ).toBe(true),
+        { timeout: 3000 },
+      );
+    });
+
+    it("opens on a member saved in the filters, the first request carrying the id", async () => {
+      FakeLinkProvider.preferences["lor.board.1"] = {
+        filters: { assignee: ana },
+      };
+      const { links } = await mount();
+
+      expect(links.queries[0]?.assignee).toBe(ana);
+    });
+  });
+
   /**
    * The table's state is the reader's preference on the server (#Q4417), not
    * this browser's: a phone opens the Quests list as the laptop left it.
