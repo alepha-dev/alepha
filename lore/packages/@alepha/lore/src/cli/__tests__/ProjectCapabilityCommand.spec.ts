@@ -57,6 +57,15 @@ describe("lore project capability", () => {
               ],
             },
             { key: "plan", name: "Plan", enabled: false, options: [] },
+            {
+              key: "stacks",
+              name: "Stacks",
+              enabled: false,
+              options: [
+                { key: "track", enabled: false, preselected: true },
+                { key: "deploy", enabled: false, preselected: false },
+              ],
+            },
           ],
         }),
         setCapability: async (request: unknown) => {
@@ -115,8 +124,23 @@ describe("lore project capability", () => {
       "ship has no option nope. Its options: track, deploy.",
     );
     await expect(run("capabilityEnable", "nope")).rejects.toThrow(
-      "No capability called nope. There are: ship, plan.",
+      "No capability called nope. There are: ship, plan, stacks.",
     );
+  });
+
+  it("starts an off capability from its preselected options, as Settings does", async ({
+    expect,
+  }) => {
+    const { run, calls } = create();
+    await run("capabilityEnable", "stacks");
+    await run(
+      "capabilityEnable",
+      "stacks --option deploy --option track=false",
+    );
+    expect(calls.map((it) => (it.request as { body: object }).body)).toEqual([
+      { enabled: true, options: { track: true, deploy: false } },
+      { enabled: true, options: { track: false, deploy: true } },
+    ]);
   });
 
   it("disables a capability", async ({ expect }) => {

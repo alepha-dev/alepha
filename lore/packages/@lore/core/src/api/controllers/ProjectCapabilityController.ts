@@ -81,6 +81,7 @@ export class ProjectCapabilityController {
             options: capability.options.map((option) => ({
               key: option.key,
               enabled: !!row && options[option.key] === true,
+              preselected: option.preselected,
             })),
           };
         }),
