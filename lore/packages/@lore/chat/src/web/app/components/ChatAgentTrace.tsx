@@ -19,9 +19,10 @@ export interface ChatAgentTraceProps {
 /**
  * The line over an agent's answer saying what it used (#E161): one summary,
  * "Read 6 quests, 1 folio", that opens on every step it took. While a tool
- * runs, the line names that tool instead. Under it, a done line per write
- * that ran ("Filed a quest #Q12", #Q4611), folded or not. Drawn by `@alepha/ui`'s
- * `AiChatToolTrace`, as the assistant panel's runs are (#Q4212).
+ * runs, the line names that tool instead. Folded, nothing shows under it
+ * (#Q4869): the agent's reply names what it wrote. Open, a write that ran
+ * reads as its linked line ("Filed a quest #Q12", #Q4611), once. Drawn by
+ * `@alepha/ui`'s `AiChatToolTrace`, as the assistant panel's runs are (#Q4212).
  */
 const ChatAgentTrace = (props: ChatAgentTraceProps) => {
   const summary = useChatToolSummary();
