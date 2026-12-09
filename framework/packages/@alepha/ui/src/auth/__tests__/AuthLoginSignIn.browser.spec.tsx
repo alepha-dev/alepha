@@ -11,6 +11,7 @@ import {
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { HttpError } from "alepha/server";
+import type { SignInStartResponse } from "alepha/server/auth";
 import { AlephaServerLinks } from "alepha/server/links";
 import { expectAccessible, setupJsdomMocks } from "alepha/testing/react";
 import { MemoryPasskeyClient } from "alepha/testing/webauthn";
@@ -20,17 +21,27 @@ import { DialogProvider } from "../../core/useDialog.tsx";
 import { AuthLogin } from "../AuthLogin.tsx";
 
 /**
- * `AuthLogin` against the realm's `signIn`: it opens on the first method's
- * form, lists the others as links under it, and runs the email-code steps.
- * The server side of the code is proven in node
- * (`api/users/__tests__/code-sign-in.spec.ts`); here `ReactAuth` answers
- * from memory, recording what the page asked.
+ * `AuthLogin`, email first: the identifier, then the method `/_auth/start`
+ * chose for the account, the others behind one link; and the one-screen
+ * form of a realm without the email code. The server side is proven in
+ * node (`api/users/__tests__/sign-in-start.spec.ts`); here `ReactAuth`
+ * answers from memory, recording what the page asked.
  */
 class CodeReactAuth extends ReactAuth {
+  public static started: string[] = [];
+  public static answer: SignInStartResponse = {
+    next: "password",
+    others: [],
+  };
   public static sent: string[] = [];
   public static codes: string[] = [];
-  public static resent = 0;
+  public static passwords: string[] = [];
   public static totp = false;
+
+  public override async startSignIn(identifier: string) {
+    CodeReactAuth.started.push(identifier);
+    return CodeReactAuth.answer;
+  }
 
   public override async sendSignInCode(email: string) {
     CodeReactAuth.sent.push(email);
@@ -38,8 +49,15 @@ class CodeReactAuth extends ReactAuth {
   }
 
   public override async resendSignInCode() {
-    CodeReactAuth.resent += 1;
     return { sentTo: "a***@example.test", codeExpiration: 300, cooldown: 90 };
+  }
+
+  public override async login(
+    _provider: string,
+    options: { password?: string },
+  ): Promise<never> {
+    CodeReactAuth.passwords.push(options.password ?? "");
+    throw new HttpError({ status: 401 }, { message: "Invalid credentials" });
   }
 
   public override async loginCode(code: string): Promise<never> {
@@ -55,7 +73,7 @@ class CodeReactAuth extends ReactAuth {
   }
 }
 
-describe("AuthLogin - the realm's sign-in methods", () => {
+describe("AuthLogin - email first", () => {
   let alepha: Alepha | undefined;
 
   beforeAll(() => {
@@ -68,15 +86,18 @@ describe("AuthLogin - the realm's sign-in methods", () => {
   afterEach(async () => {
     await alepha?.stop();
     alepha = undefined;
+    CodeReactAuth.started = [];
+    CodeReactAuth.answer = { next: "password", others: [] };
     CodeReactAuth.sent = [];
     CodeReactAuth.codes = [];
-    CodeReactAuth.resent = 0;
+    CodeReactAuth.passwords = [];
     CodeReactAuth.totp = false;
   });
 
   const realmConfig = (
     signIn: string[] | undefined,
     extra: Record<string, unknown> = {},
+    settings: Record<string, unknown> = {},
   ) =>
     ({
       realmName: "default",
@@ -88,6 +109,7 @@ describe("AuthLogin - the realm's sign-in methods", () => {
         registrationAllowed: true,
         resetPasswordAllowed: true,
         signIn,
+        ...settings,
       },
       ...extra,
     }) as unknown as RealmConfig;
@@ -114,79 +136,94 @@ describe("AuthLogin - the realm's sign-in methods", () => {
   const passwordField = () => screen.queryByLabelText(/^Password/);
   const codeField = () =>
     document.querySelector<HTMLInputElement>("input[data-input-otp]");
+  const identify = async (value = "ada@example.test") => {
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value } });
+    fireEvent.click(screen.getByText("Continue"));
+  };
 
-  it("code only: the email step, no password, no reset, no sign-up, no other method", async () => {
-    await mount(realmConfig(["code"]));
+  it("step 1: the email, Continue and the passkey button, nothing else", async () => {
+    await mount(realmConfig(["code", "password", "passkey"]));
 
-    expect(screen.getByText("Send me a code")).toBeTruthy();
+    expect(screen.getByLabelText(/^Email/)).toBeTruthy();
+    expect(screen.getByText("Continue")).toBeTruthy();
+    expect(screen.getByText("Sign in with a passkey")).toBeTruthy();
     expect(passwordField()).toBeNull();
     expect(screen.queryByText("Forgot password?")).toBeNull();
     expect(screen.queryByText(/Sign up/)).toBeNull();
     expect(screen.queryByText("Use a password")).toBeNull();
-    expect(screen.queryByText("Use a passkey")).toBeNull();
+    expect(screen.queryByText("Use an email code")).toBeNull();
+    expect(screen.getByLabelText(/^Email/).getAttribute("autocomplete")).toBe(
+      "email webauthn",
+    );
     await expectAccessible();
   });
 
-  it("code first: the email step, then links to the password and the passkey, and no sign-up", async () => {
+  it("the same step, whatever order signIn lists the methods in", async () => {
+    await mount(realmConfig(["passkey", "password", "code"]));
+    expect(screen.getByText("Continue")).toBeTruthy();
+    expect(passwordField()).toBeNull();
+  });
+
+  it("step 2, password: the email as a chip, the password, reset, and the other methods behind one link", async () => {
+    CodeReactAuth.answer = { next: "password", others: ["code", "passkey"] };
     await mount(realmConfig(["code", "password", "passkey"]));
 
-    expect(screen.getByText("Send me a code")).toBeTruthy();
-    expect(passwordField()).toBeNull();
+    await identify();
+    await waitFor(() => expect(passwordField()).toBeTruthy());
+    expect(CodeReactAuth.started).toEqual(["ada@example.test"]);
+    expect(screen.getByTestId("auth-identifier").textContent).toBe(
+      "ada@example.test",
+    );
+    expect(screen.getByText("Forgot password?")).toBeTruthy();
+    expect(screen.queryByText("Continue")).toBeNull();
+
+    fireEvent.click(screen.getByText("Use another method"));
+    expect(screen.getByText("Email me a code")).toBeTruthy();
     expect(screen.getByText("Use a passkey")).toBeTruthy();
-    expect(screen.queryByText(/Sign up/)).toBeNull();
 
-    fireEvent.click(screen.getByText("Use a password"));
-    expect(passwordField()).toBeTruthy();
-    expect(screen.getByText("Forgot password?")).toBeTruthy();
-    expect(screen.getByText("Use an email code")).toBeTruthy();
-    // The email code is the sign-up, so the register page stays unlinked.
-    expect(screen.queryByText(/Sign up/)).toBeNull();
+    fireEvent.change(passwordField()!, { target: { value: "wrong" } });
+    fireEvent.click(screen.getByText("Sign in"));
+    await screen.findByText("Invalid identifier or password");
+    expect(CodeReactAuth.passwords).toEqual(["wrong"]);
+    await expectAccessible();
+
+    fireEvent.click(screen.getByText("Change"));
+    expect(screen.getByText("Continue")).toBeTruthy();
   });
 
-  it("password first: the password form and a link to the email code", async () => {
-    await mount(realmConfig(["password", "code"]));
+  it("code and password only: the password step offers the code instead, which sends it and opens the boxes", async () => {
+    CodeReactAuth.answer = { next: "password", others: ["code"] };
+    await mount(realmConfig(["code", "password"]));
 
-    expect(passwordField()).toBeTruthy();
-    expect(screen.getByText("Use an email code")).toBeTruthy();
-    expect(screen.queryByText("Send me a code")).toBeNull();
-    expect(screen.queryByText(/Sign up/)).toBeNull();
-  });
-
-  it("password only, or no signIn at all: the password form, its reset and its sign-up", async () => {
-    await mount(realmConfig(["password"]));
-
-    expect(passwordField()).toBeTruthy();
-    expect(screen.getByText("Forgot password?")).toBeTruthy();
-    expect(screen.getByText(/Sign up/)).toBeTruthy();
-    expect(screen.queryByText("Use an email code")).toBeNull();
-    await alepha?.stop();
-    document.body.innerHTML = "";
-
-    await mount(realmConfig(undefined));
-    expect(passwordField()).toBeTruthy();
-    expect(screen.getByText(/Sign up/)).toBeTruthy();
-  });
-
-  it("passkey first: the passkey button, then a link to the password", async () => {
-    await mount(realmConfig(["passkey", "password"]));
-
-    expect(screen.getByText("Sign in with a passkey")).toBeTruthy();
-    expect(passwordField()).toBeNull();
-    expect(screen.getByText("Use a password")).toBeTruthy();
-  });
-
-  it("sends a code, counts the resend down, and says a refused code generically", async () => {
-    await mount(realmConfig(["code"]));
-
-    fireEvent.change(screen.getByLabelText(/^Email/), {
-      target: { value: "ada@example.test" },
-    });
-    fireEvent.click(screen.getByText("Send me a code"));
-
-    await screen.findByText("We sent a code to a***@example.test.");
+    await identify();
+    fireEvent.click(await screen.findByText("Email me a code instead"));
+    await waitFor(() => expect(codeField()).toBeTruthy());
     expect(CodeReactAuth.sent).toEqual(["ada@example.test"]);
-    const resend = screen.getByText("Resend (in 90 s)").closest("button")!;
-    expect(resend.disabled).toBe(true);
+    expect(
+      screen.getByText("We sent a code to a***@example.test."),
+    ).toBeTruthy();
+    // And back to the password from the code.
+    fireEvent.click(screen.getByText("Use another method"));
+    fireEvent.click(screen.getByText("Use my password"));
+    expect(passwordField()).toBeTruthy();
+  });
+
+  it("step 2, code: the boxes open on the code the start sent, with no second send", async () => {
+    CodeReactAuth.answer = {
+      next: "code",
+      others: ["passkey"],
+      sentTo: "o***@example.test",
+      codeExpiration: 300,
+      cooldown: 90,
+    };
+    await mount(realmConfig(["code", "passkey"]));
+
+    await identify("owner");
+    await screen.findByText("We sent a code to o***@example.test.");
+    expect(CodeReactAuth.sent).toEqual([]);
+    expect(
+      screen.getByText("Resend (in 90 s)").closest("button")!.disabled,
+    ).toBe(true);
 
     fireEvent.change(codeField()!, { target: { value: "123456" } });
     await screen.findByText("That code did not work.");
@@ -194,30 +231,77 @@ describe("AuthLogin - the realm's sign-in methods", () => {
     expect(screen.queryByText(/account/i)).toBeNull();
 
     fireEvent.click(screen.getByText("Use another email"));
-    expect(screen.getByLabelText(/^Email/)).toBeTruthy();
+    expect(screen.getByText("Continue")).toBeTruthy();
+  });
+
+  it("names the field after the realm's identifiers, and says an unknown username on step 1", async () => {
+    CodeReactAuth.answer = { next: "unknown", others: [] };
+    await mount(realmConfig(["code"], {}, { username: "optional" }));
+
+    expect(screen.getByLabelText(/^Email or username/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Email or username/), {
+      target: { value: "nobody" },
+    });
+    fireEvent.click(screen.getByText("Continue"));
+    await screen.findByText("No account with this username");
+    expect(screen.getByText("Continue")).toBeTruthy();
   });
 
   it("goes to the second-factor step when the account owes a TOTP after the code", async () => {
     CodeReactAuth.totp = true;
+    CodeReactAuth.answer = {
+      next: "code",
+      others: [],
+      sentTo: "a***@example.test",
+      codeExpiration: 300,
+      cooldown: 90,
+    };
     await mount(realmConfig(["code", "password"]));
 
-    fireEvent.change(screen.getByLabelText(/^Email/), {
-      target: { value: "ada@example.test" },
-    });
-    fireEvent.click(screen.getByText("Send me a code"));
+    await identify();
     await waitFor(() => expect(codeField()).toBeTruthy());
     fireEvent.change(codeField()!, { target: { value: "123456" } });
 
     await screen.findByText("Two-step verification");
-    expect(
-      screen.getByText("Enter the code from your authenticator app."),
-    ).toBeTruthy();
   });
 
-  it("waits for the captcha before sending, when the realm asks for one", async () => {
+  it("waits for the captcha before Continue, when the realm asks for one", async () => {
     await mount(realmConfig(["code"], { captchaSiteKey: "site-key" }));
 
-    const send = screen.getByText("Send me a code").closest("button")!;
+    const send = screen.getByText("Continue").closest("button")!;
     await waitFor(() => expect(send.disabled).toBe(true));
+  });
+
+  describe("a realm without the email code: the one-screen form", () => {
+    it("password and passkey: identifier, password and the passkey button together", async () => {
+      await mount(realmConfig(["password", "passkey"]));
+
+      expect(passwordField()).toBeTruthy();
+      expect(screen.getByText("Sign in with a passkey")).toBeTruthy();
+      expect(screen.getByText("Forgot password?")).toBeTruthy();
+      expect(screen.queryByText("Continue")).toBeNull();
+      await expectAccessible();
+    });
+
+    it("whatever order signIn lists them in", async () => {
+      await mount(realmConfig(["passkey", "password"]));
+      expect(passwordField()).toBeTruthy();
+      expect(screen.getByText("Sign in with a passkey")).toBeTruthy();
+    });
+
+    it("password only, or no signIn at all: the form, its reset and its sign-up", async () => {
+      await mount(realmConfig(["password"]));
+
+      expect(passwordField()).toBeTruthy();
+      expect(screen.getByText("Forgot password?")).toBeTruthy();
+      expect(screen.getByText(/Sign up/)).toBeTruthy();
+      expect(screen.queryByText("Sign in with a passkey")).toBeNull();
+      await alepha?.stop();
+      document.body.innerHTML = "";
+
+      await mount(realmConfig(undefined));
+      expect(passwordField()).toBeTruthy();
+      expect(screen.getByText(/Sign up/)).toBeTruthy();
+    });
   });
 });

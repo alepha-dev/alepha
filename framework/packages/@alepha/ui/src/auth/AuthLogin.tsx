@@ -15,7 +15,7 @@ import { FormValidationError, useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { HttpError, isHttpError } from "alepha/server";
-import { AlertCircle, Fingerprint, KeyRound, Mail, User } from "lucide-react";
+import { AlertCircle, Fingerprint, Mail, User } from "lucide-react";
 import {
   type ReactNode,
   useMemo,
@@ -33,10 +33,16 @@ import { Control } from "../form/Control.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
 import { AuthLink } from "./AuthLink.tsx";
 import { AuthLoginCode } from "./AuthLoginCode.tsx";
+import { AuthLoginOtherMethods } from "./AuthLoginOtherMethods.tsx";
+import { AuthLoginPasswordStep } from "./AuthLoginPasswordStep.tsx";
 import { AuthLoginSlots } from "./AuthLoginSlots.ts";
 import { AuthMfaStep } from "./AuthMfaStep.tsx";
 import { AuthPasskeyAutofill } from "./AuthPasskeyAutofill.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
+import {
+  TurnstileWidget,
+  type TurnstileWidgetHandle,
+} from "./TurnstileWidget.tsx";
 
 export interface AuthLoginProps {
   /**
@@ -83,6 +89,43 @@ export interface AuthLoginProps {
   cancelPath?: string | false;
 }
 
+/**
+ * A method the second step may switch to.
+ */
+type SignInMethod = "password" | "code" | "passkey";
+
+/**
+ * Where the email-first page stands: the identifier step, or the method the
+ * server chose for the account. `available` is every method the account may
+ * use from there, the step's own included.
+ */
+type AuthLoginStep =
+  | { kind: "identify" }
+  | {
+      kind: "password";
+      identifier: string;
+      available: SignInMethod[];
+    }
+  | {
+      kind: "code";
+      identifier: string;
+      sentTo: string;
+      cooldown: number;
+      available: SignInMethod[];
+    };
+
+/**
+ * The sign-in page.
+ *
+ * A realm whose `signIn` lists `code` gets the email-first page: one
+ * identifier field (with passkey autofill), Continue, a passkey button and
+ * the OAuth buttons; then the step `/_auth/start` chose for the account,
+ * the password or the code already sent, with the account's other methods
+ * behind one "Use another method" link. Any other realm gets the one-screen
+ * form: identifier and password together, a passkey button, OAuth. The order
+ * of `signIn` decides nothing: it says what is allowed, this page the
+ * screen.
+ */
 export const AuthLogin = (props: AuthLoginProps) => {
   const auth = useAuth();
   const router = useRouter<any>();
@@ -101,11 +144,13 @@ export const AuthLogin = (props: AuthLoginProps) => {
    * While it is set, the code step replaces the credentials form.
    */
   const [challenge, setChallenge] = useState<MfaChallenge>();
+  const [step, setStep] = useState<AuthLoginStep>({ kind: "identify" });
 
   const credentialsProvider = props.realmConfig.authenticationMethods.find(
     (it) => it.type === "CREDENTIALS",
   );
   const settings = props.realmConfig.settings;
+  const realm = props.realmConfig.realmName;
 
   const loginMethods = useMemo(() => {
     const methods: string[] = [];
@@ -120,7 +165,33 @@ export const AuthLogin = (props: AuthLoginProps) => {
     return methods;
   }, [settings]);
 
+  // The realm's sign-in methods. A missing list is the password alone, as
+  // on the server. Their order decides nothing here.
+  const listed = settings.signIn ?? ["password"];
+  const emailFirst = listed.includes("code");
+  const passwordUsable = listed.includes("password") && !!credentialsProvider;
+
   const identifierLabel = useMemo(() => {
+    if (emailFirst) {
+      // Step 1 always takes the email (a code realm has one); the others
+      // are named after it.
+      const username = loginMethods.includes("username");
+      const phone = loginMethods.includes("phone");
+      if (username && phone) {
+        return tr("auth.login.emailUsernameOrPhone", {
+          default: "Email, username or phone",
+        });
+      }
+      if (username) {
+        return tr("auth.login.emailOrUsername", {
+          default: "Email or username",
+        });
+      }
+      if (phone) {
+        return tr("auth.login.emailOrPhone", { default: "Email or phone" });
+      }
+      return tr("auth.login.email", { default: "Email" });
+    }
     if (loginMethods.length <= 1) {
       const m = loginMethods[0];
       if (m === "email") return tr("auth.login.email", { default: "Email" });
@@ -131,7 +202,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
     return tr("auth.login.identifier", {
       default: "Username, email or phone",
     });
-  }, [loginMethods, tr]);
+  }, [emailFirst, loginMethods, tr]);
 
   // What the identifier field says when it is submitted empty: an
   // instruction in the person's terms, never the schema key.
@@ -172,11 +243,6 @@ export const AuthLogin = (props: AuthLoginProps) => {
           : "username"
       : "username";
 
-  // The realm's sign-in methods, in its order (a missing list is the
-  // password alone, as on the server). The first one usable here is the form
-  // the page opens on, the others are links under it. A passkey needs a
-  // browser that can use one, a password the credentials provider.
-  //
   // Whether the browser can use a passkey is known only once mounted: the
   // server renders without it, and the first client render must match.
   const passkeyClient = useInject(PasskeyClient);
@@ -187,22 +253,11 @@ export const AuthLogin = (props: AuthLoginProps) => {
     () => passkeyClient.isSupported(),
     () => false,
   );
-  const listed = settings.signIn ?? ["password"];
-  const methods = listed.filter((it) =>
-    it === "passkey"
-      ? passkeySupported
-      : it === "password"
-        ? !!credentialsProvider
-        : true,
-  );
-  // The method the person switched to; until then, the realm's first.
-  const [picked, setPicked] = useState<(typeof methods)[number]>();
-  const current = picked && methods.includes(picked) ? picked : methods[0];
 
   // Passkeys, when the realm offers them and the browser can use them: a
-  // button or a link, and the identifier's autofill on the password form.
-  // `webauthn` is appended to the computed hint, never in its place.
-  const passkeysOffered = methods.includes("passkey");
+  // button, and the identifier's autofill. `webauthn` is appended to the
+  // computed hint, never in its place.
+  const passkeysOffered = listed.includes("passkey") && passkeySupported;
   const identifierAutoComplete = passkeysOffered
     ? `${baseAutoComplete} webauthn`
     : baseAutoComplete;
@@ -211,7 +266,19 @@ export const AuthLogin = (props: AuthLoginProps) => {
   const [passkeyError, setPasskeyError] = useState<string>();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
 
-  const afterPasskey = async () => {
+  // The captcha of the email step, when the realm asks for one: its token
+  // goes with Continue, which may send the code. Unspent when the server
+  // answered the password step, it is kept for the switch to a code.
+  const captchaSiteKey = props.realmConfig.captchaSiteKey;
+  const [captchaToken, setCaptchaToken] = useState<string>();
+  const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+
+  const afterSignIn = async () => {
+    // `force: true` recreates the whole page state so every parent-layout
+    // loader re-runs against the now-authenticated user. Without it, an
+    // SPA push to a sibling under the same layout reuses the cached layout
+    // layer and skips its loader, leaving `user`-gated bootstrap data
+    // (e.g. the campaign list) stale/empty after sign-in.
     await router.push(safeRedirect(router.query.redirect), { force: true });
   };
 
@@ -232,11 +299,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
     setPasskeyBusy(true);
     setPasskeyError(undefined);
     try {
-      const tokens = await auth.loginPasskey({
-        realm: props.realmConfig.realmName,
-      });
+      const tokens = await auth.loginPasskey({ realm });
       if (tokens) {
-        await afterPasskey();
+        await afterSignIn();
         return;
       }
     } catch (err) {
@@ -249,6 +314,55 @@ export const AuthLogin = (props: AuthLoginProps) => {
       setPasskeyBusy(false);
     }
     setAutofillGeneration((it) => it + 1);
+  };
+
+  /**
+   * The password grant, shared by the one-screen form and the password
+   * step. Every refusal lands on the password field.
+   */
+  const signInWithPassword = async (identifier: string, password: string) => {
+    if (!credentialsProvider) {
+      throw new AlephaError("Credentials provider not configured");
+    }
+    try {
+      await auth.login(credentialsProvider.name, {
+        username: identifier,
+        password,
+        realm,
+      });
+      await afterSignIn();
+    } catch (err) {
+      // The password was right and the realm wants a second factor. Not a
+      // failure: swap the form for the code step and carry on.
+      if (err instanceof MfaRequiredError) {
+        setChallenge(err.data);
+        return;
+      }
+      // A 401 from the password grant is a refused password. Matched on the
+      // status rather than on `INVALID_CREDENTIALS`, so any refusal of the
+      // grant lands on the password field instead of the alert.
+      if (isHttpError(err, 401)) {
+        throw new FormValidationError({
+          message: tr("auth.login.invalid", {
+            default: "Invalid identifier or password",
+          }),
+          path: "/password",
+        });
+      }
+      // Other 4xx are intentional, user-facing API errors: surface as-is.
+      if (err instanceof HttpError && err.status < 500) {
+        throw err;
+      }
+      // 5xx / unexpected: never show internals to the user. Log the real
+      // cause and surface a generic message.
+      console.error("Login failed:", err);
+      throw new FormValidationError({
+        message: tr("auth.login.error", {
+          default: "Something went wrong. Please try again.",
+        }),
+        path: "/password",
+      });
+    }
   };
 
   const form = useForm({
@@ -273,68 +387,169 @@ export const AuthLogin = (props: AuthLoginProps) => {
     // under its field or in the alert above the form. Without an `onError`,
     // a mounted `ActionErrorToaster` toasted the same sentence a second time.
     onError: () => {},
+    handler: async (data) => signInWithPassword(data.identifier, data.password),
+  });
+
+  /**
+   * What this browser can use of the methods the server lists. The switch
+   * to a code takes an address (`/_auth/code`), so it needs the identifier
+   * to be one.
+   */
+  const usable = (methods: SignInMethod[], identifier: string) =>
+    methods.filter((it) =>
+      it === "passkey"
+        ? passkeySupported
+        : it === "password"
+          ? passwordUsable
+          : identifier.includes("@"),
+    );
+
+  const startForm = useForm({
+    schema: z.object({
+      identifier: z
+        .string()
+        .min(1)
+        .meta({
+          requiredMessage:
+            loginMethods.length <= 1
+              ? tr("auth.login.emailRequired", {
+                  default: "Enter your email address",
+                })
+              : identifierRequired,
+        }),
+    }),
+    // Shown under the field.
+    onError: () => {},
     handler: async (data) => {
-      if (!credentialsProvider) {
-        throw new AlephaError("Credentials provider not configured");
-      }
+      const identifier = data.identifier.trim();
+      let sent = false;
       try {
-        await auth.login(credentialsProvider.name, {
-          username: data.identifier,
-          password: data.password,
-          realm: props.realmConfig.realmName,
+        const started = await auth.startSignIn(identifier, {
+          captchaToken: captchaSiteKey ? captchaToken : undefined,
+          realm,
         });
-        // `force: true` recreates the whole page state so every parent-layout
-        // loader re-runs against the now-authenticated user. Without it, an
-        // SPA push to a sibling under the same layout reuses the cached layout
-        // layer and skips its loader, leaving `user`-gated bootstrap data
-        // (e.g. the campaign list) stale/empty after sign-in.
-        await router.push(safeRedirect(router.query.redirect), {
-          force: true,
-        });
-      } catch (err) {
-        // The password was right and the realm wants a second factor. Not a
-        // failure: swap the form for the code step and carry on.
-        if (err instanceof MfaRequiredError) {
-          setChallenge(err.data);
-          return;
-        }
-        // A 401 from the password grant is a refused password. Matched on the
-        // status rather than on `INVALID_CREDENTIALS`, so any refusal of the
-        // grant lands on the password field instead of the alert.
-        if (isHttpError(err, 401)) {
+        if (started.next === "unknown") {
           throw new FormValidationError({
-            message: tr("auth.login.invalid", {
-              default: "Invalid identifier or password",
-            }),
-            path: "/password",
+            message: identifier.startsWith("+")
+              ? tr("auth.login.unknownPhone", {
+                  default: "No account with this phone number",
+                })
+              : tr("auth.login.unknownUsername", {
+                  default: "No account with this username",
+                }),
+            path: "/identifier",
           });
         }
-        // Other 4xx are intentional, user-facing API errors: surface as-is.
-        if (err instanceof HttpError && err.status < 500) {
+        const available = usable([started.next, ...started.others], identifier);
+        if (started.next === "password") {
+          setStep({ kind: "password", identifier, available });
+          return;
+        }
+        sent = true;
+        setStep({
+          kind: "code",
+          identifier,
+          sentTo: started.sentTo ?? identifier,
+          cooldown: started.cooldown ?? 0,
+          available,
+        });
+      } catch (err) {
+        sent = true;
+        if (err instanceof FormValidationError) {
           throw err;
         }
-        // 5xx / unexpected: never show internals to the user. Log the real
-        // cause and surface a generic message.
-        console.error("Login failed:", err);
+        // A 4xx is the server speaking to the person: a captcha to solve,
+        // too many attempts.
+        if (err instanceof HttpError && err.status < 500) {
+          throw new FormValidationError({
+            message: err.message,
+            path: "/identifier",
+          });
+        }
+        console.error("Sign-in start failed:", err);
         throw new FormValidationError({
           message: tr("auth.login.error", {
             default: "Something went wrong. Please try again.",
           }),
-          path: "/password",
+          path: "/identifier",
         });
+      } finally {
+        // A token the server checked is spent: a new one for the next try.
+        if (sent && captchaSiteKey) {
+          setCaptchaToken(undefined);
+          captchaRef.current?.reset();
+        }
       }
     },
   });
+
+  // The switch of the second step to another method.
+  const [switching, setSwitching] = useState<SignInMethod>();
+  const [switchError, setSwitchError] = useState<string>();
+  const pick = async (method: SignInMethod) => {
+    if (step.kind === "identify") return;
+    setSwitchError(undefined);
+    setPasskeyError(undefined);
+    if (method === "passkey") {
+      await signInWithPasskey();
+      return;
+    }
+    if (method === "password") {
+      setStep({
+        kind: "password",
+        identifier: step.identifier,
+        available: step.available,
+      });
+      return;
+    }
+    setSwitching("code");
+    try {
+      const sent = await auth.sendSignInCode(step.identifier, {
+        captchaToken: captchaSiteKey ? captchaToken : undefined,
+        realm,
+      });
+      setStep({
+        kind: "code",
+        identifier: step.identifier,
+        sentTo: sent.sentTo,
+        cooldown: sent.cooldown,
+        available: step.available,
+      });
+    } catch (err) {
+      if (err instanceof HttpError && err.status < 500) {
+        setSwitchError(err.message);
+      } else {
+        console.error("Sending a sign-in code failed:", err);
+        setSwitchError(
+          tr("auth.login.codeSendFailed", {
+            default: "Could not send a code. Try again in a moment.",
+          }),
+        );
+      }
+    } finally {
+      setSwitching(undefined);
+      if (captchaSiteKey) {
+        setCaptchaToken(undefined);
+        captchaRef.current?.reset();
+      }
+    }
+  };
+
+  const backToStart = () => {
+    setStep({ kind: "identify" });
+    setSwitchError(undefined);
+    setPasskeyError(undefined);
+  };
 
   const externalMethods = props.realmConfig.authenticationMethods.filter(
     (m) => m.type !== "CREDENTIALS",
   );
 
-  // Autofocus the identifier field on mount - but only when credentials is the
-  // *sole* login method. With OAuth/external buttons present we don't steal
-  // focus (and trigger the browser's autofill popup) from a user who came to
-  // click "Continue with ...".
-  const autoFocusIdentifier = !!credentialsProvider && !externalMethods.length;
+  // Autofocus the identifier field on mount - but only when it is the
+  // *sole* way in. With OAuth/external buttons present we don't steal focus
+  // (and trigger the browser's autofill popup) from a user who came to click
+  // "Continue with ...".
+  const autoFocusIdentifier = !externalMethods.length;
 
   // Without a password there is nothing to reset, and no password sign-up.
   // With an email code, the code is the sign-up: the separate register page
@@ -346,27 +561,57 @@ export const AuthLogin = (props: AuthLoginProps) => {
     !listed.includes("code");
 
   const formState = useFormState(form, ["error", "loading"]);
+  const startState = useFormState(startForm, ["loading"]);
   const formError =
     formState.error && !(formState.error instanceof SchemaValidationError)
       ? formState.error.message
       : undefined;
+  // Step 1 or the one-screen form: what a module adds (`AuthLoginSlots`),
+  // the OAuth buttons and the sign-up link live there, never on step 2.
+  const firstStep = !challenge && step.kind === "identify";
+  const oneScreen = !emailFirst && passwordUsable;
   const showDivider =
-    !challenge && methods.length > 0 && externalMethods.length > 0;
+    firstStep &&
+    (emailFirst || oneScreen || passkeysOffered) &&
+    externalMethods.length > 0;
   // Propagate BOTH realm and the post-auth redirect to the register / reset
   // links: dropping `redirect` here strands a user who signs up mid-flow
   // (e.g. an OIDC authorize continuation) on the home page. Mirrors the
   // login-link construction in auth-register.
-  const realmBit = props.realmConfig.realmName
-    ? `realm=${encodeURIComponent(props.realmConfig.realmName)}`
-    : "";
+  const realmBit = realm ? `realm=${encodeURIComponent(realm)}` : "";
   const redirectBit =
     typeof router.query.redirect === "string" && router.query.redirect
       ? `redirect=${encodeURIComponent(router.query.redirect)}`
       : "";
   const linkQ = [realmBit, redirectBit].filter(Boolean).join("&");
   const realmQuery = linkQ ? `?${linkQ}` : "";
+  const resetHref = settings.resetPasswordAllowed
+    ? `${props.resetPasswordPath ?? "/auth/reset-password"}${realmQuery}`
+    : undefined;
 
   const variant = props.variant ?? "centered";
+
+  const passkeyButton = passkeysOffered && (
+    <Button
+      type="button"
+      variant={emailFirst || oneScreen ? "outlined" : "solid"}
+      loading={passkeyBusy}
+      onClick={() => void signInWithPasskey()}
+    >
+      <Fingerprint className="size-4" />
+      {tr("auth.login.passkey", {
+        default: "Sign in with a passkey",
+      })}
+    </Button>
+  );
+
+  const otherMethods = step.kind !== "identify" && (
+    <AuthLoginOtherMethods
+      methods={step.available.filter((it) => it !== step.kind)}
+      busy={switching ?? (passkeyBusy ? "passkey" : undefined)}
+      onPick={(method) => void pick(method)}
+    />
+  );
 
   const formColumn = (
     <div className="flex w-full max-w-sm flex-col items-center gap-4">
@@ -374,7 +619,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
         (settings.logoUrl ? (
           <img
             src={settings.logoUrl}
-            alt={settings.displayName || props.realmConfig.realmName}
+            alt={settings.displayName || realm}
             className="bg-muted size-16 rounded-xl border object-cover shadow-sm"
           />
         ) : null)}
@@ -396,11 +641,11 @@ export const AuthLogin = (props: AuthLoginProps) => {
               </div>
             )}
 
-            {(error || formError || passkeyError) && (
+            {(error || formError || passkeyError || switchError) && (
               <Alert variant="destructive">
                 <AlertCircle className="size-4" />
                 <AlertDescription>
-                  {error || formError || passkeyError}
+                  {error || formError || passkeyError || switchError}
                 </AlertDescription>
               </Alert>
             )}
@@ -408,30 +653,71 @@ export const AuthLogin = (props: AuthLoginProps) => {
             {challenge && (
               <AuthMfaStep
                 challenge={challenge}
-                onVerified={async () => {
-                  await router.push(safeRedirect(router.query.redirect), {
-                    force: true,
-                  });
-                }}
+                onVerified={afterSignIn}
                 onCancel={() => setChallenge(undefined)}
               />
             )}
 
-            {!challenge && current === "code" && (
-              <AuthLoginCode
-                realm={props.realmConfig.realmName}
-                captchaSiteKey={props.realmConfig.captchaSiteKey}
-                focusEmail={!externalMethods.length}
-                onSignedIn={async () => {
-                  await router.push(safeRedirect(router.query.redirect), {
-                    force: true,
-                  });
-                }}
-                onChallenge={setChallenge}
-              />
+            {/* Email-first, step 1: the identifier and Continue. */}
+            {firstStep && emailFirst && (
+              <form {...startForm.props} className="flex flex-col gap-4">
+                <Control
+                  label={identifierLabel}
+                  input={startForm.input.identifier}
+                  icon={identifierIcon}
+                  autoComplete={identifierAutoComplete}
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
+                  autoFocus={autoFocusIdentifier}
+                />
+                {captchaSiteKey && (
+                  <TurnstileWidget
+                    ref={captchaRef}
+                    siteKey={captchaSiteKey}
+                    onToken={setCaptchaToken}
+                    className="flex justify-center"
+                  />
+                )}
+                <Button
+                  type="submit"
+                  loading={startState.loading}
+                  disabled={!!captchaSiteKey && !captchaToken}
+                >
+                  {tr("auth.login.continue", { default: "Continue" })}
+                </Button>
+                {passkeyButton}
+              </form>
             )}
 
-            {!challenge && current === "password" && (
+            {/* Email-first, step 2: the password the account has. */}
+            {!challenge && step.kind === "password" && (
+              <AuthLoginPasswordStep
+                identifier={step.identifier}
+                resetHref={resetHref}
+                onChange={backToStart}
+                onSubmit={(password) =>
+                  signInWithPassword(step.identifier, password)
+                }
+              >
+                {otherMethods}
+              </AuthLoginPasswordStep>
+            )}
+
+            {/* Email-first, step 2: the code, already sent. */}
+            {!challenge && step.kind === "code" && (
+              <AuthLoginCode
+                key={`${step.sentTo}:${step.cooldown}`}
+                realm={realm}
+                started={{ sentTo: step.sentTo, cooldown: step.cooldown }}
+                onBack={backToStart}
+                onSignedIn={afterSignIn}
+                onChallenge={setChallenge}
+              >
+                {otherMethods}
+              </AuthLoginCode>
+            )}
+
+            {/* No code: the one-screen form. */}
+            {firstStep && oneScreen && (
               <form {...form.props} className="flex flex-col gap-4">
                 <Control
                   label={identifierLabel}
@@ -451,27 +737,28 @@ export const AuthLogin = (props: AuthLoginProps) => {
                 <Button type="submit" loading={formState.loading}>
                   {tr("auth.login.submit", { default: "Sign in" })}
                 </Button>
-                {settings.resetPasswordAllowed && (
-                  <AuthLink
-                    href={`${props.resetPasswordPath ?? "/auth/reset-password"}${realmQuery}`}
-                    className="self-center text-sm"
-                  >
+                {resetHref && (
+                  <AuthLink href={resetHref} className="self-center text-sm">
                     {tr("auth.login.forgot", {
                       default: "Forgot password?",
                     })}
                   </AuthLink>
                 )}
+                {passkeyButton}
               </form>
             )}
 
-            {!challenge && passkeysOffered && current === "password" && (
+            {/* Neither code nor password: the passkey alone. */}
+            {firstStep && !emailFirst && !oneScreen && passkeyButton}
+
+            {firstStep && passkeysOffered && (emailFirst || oneScreen) && (
               <AuthPasskeyAutofill
-                realm={props.realmConfig.realmName}
+                realm={realm}
                 onController={(controller) => {
                   autofillRef.current = controller;
                 }}
                 generation={autofillGeneration}
-                onSignedIn={afterPasskey}
+                onSignedIn={afterSignIn}
                 onError={(err) =>
                   // A second factor owed is the code step, as from the
                   // button, never an error.
@@ -480,68 +767,6 @@ export const AuthLogin = (props: AuthLoginProps) => {
                     : setPasskeyError(passkeyErrorMessage(err))
                 }
               />
-            )}
-
-            {!challenge && current === "passkey" && (
-              <Button
-                type="button"
-                loading={passkeyBusy}
-                onClick={() => void signInWithPasskey()}
-              >
-                <Fingerprint className="size-4" />
-                {tr("auth.login.passkey", {
-                  default: "Sign in with a passkey",
-                })}
-              </Button>
-            )}
-
-            {/* The realm's other methods, as links under the form. */}
-            {!challenge && methods.length > 1 && (
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-                {methods
-                  .filter((it) => it !== current)
-                  .map((it) =>
-                    it === "passkey" ? (
-                      <Button
-                        key={it}
-                        type="button"
-                        variant="minimal"
-                        size="sm"
-                        loading={passkeyBusy}
-                        onClick={() => void signInWithPasskey()}
-                      >
-                        <Fingerprint className="size-4" />
-                        {tr("auth.login.usePasskey", {
-                          default: "Use a passkey",
-                        })}
-                      </Button>
-                    ) : (
-                      <Button
-                        key={it}
-                        type="button"
-                        variant="minimal"
-                        size="sm"
-                        onClick={() => {
-                          setPasskeyError(undefined);
-                          setPicked(it);
-                        }}
-                      >
-                        {it === "code" ? (
-                          <Mail className="size-4" />
-                        ) : (
-                          <KeyRound className="size-4" />
-                        )}
-                        {it === "code"
-                          ? tr("auth.login.useCode", {
-                              default: "Use an email code",
-                            })
-                          : tr("auth.login.usePassword", {
-                              default: "Use a password",
-                            })}
-                      </Button>
-                    ),
-                  )}
-              </div>
             )}
 
             {showDivider && (
@@ -554,7 +779,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
               </div>
             )}
 
-            {!challenge && externalMethods.length > 0 && (
+            {firstStep && externalMethods.length > 0 && (
               <div className="flex flex-col gap-2">
                 {externalMethods.map((method) => {
                   const provider =
@@ -566,7 +791,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
                       onClick={() =>
                         auth.login(method.name, {
                           redirect,
-                          realm: props.realmConfig.realmName,
+                          realm,
                         })
                       }
                     >
@@ -583,7 +808,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
 
             {/* Another way to sign in a module brings (`AuthLoginSlots`):
                 a demo account picker. */}
-            {!challenge &&
+            {firstStep &&
               slots?.methods.map((Slot, index) => (
                 <Slot
                   key={index}
@@ -592,7 +817,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
                 />
               ))}
 
-            {!challenge && showRegister && (
+            {firstStep && showRegister && (
               <AuthLink
                 href={`${props.registerPath ?? "/auth/register"}${realmQuery}`}
                 className="self-center text-center text-sm"
@@ -609,7 +834,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
       {/* What modules put under the card (`AuthLoginSlots`): demo accounts
           to sign in as, a notice. Each renders nothing when it has nothing
           to say. */}
-      {!challenge &&
+      {firstStep &&
         slots?.below.map((Slot, index) => (
           <Slot key={index} redirect={redirect} />
         ))}
