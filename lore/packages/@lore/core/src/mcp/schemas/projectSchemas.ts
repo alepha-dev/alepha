@@ -22,6 +22,11 @@ const questOrientationRefSchema = z.object({
   title: z.string(),
   area: z.string(),
   priority: prioritySchema,
+  /**
+   * `false` on a quest assigned to the caller that nobody started yet: it is
+   * planned work, not work in progress (#E196).
+   */
+  started: z.boolean().optional(),
 });
 
 // -----------------------------------------------------------------------------

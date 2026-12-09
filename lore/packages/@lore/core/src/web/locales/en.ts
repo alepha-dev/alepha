@@ -1567,7 +1567,13 @@ export default {
   "project.reports.nav.team": "Team",
   "reports.team.kpi.wip": "In progress",
   "reports.team.kpi.wip.definition":
-    "Open quests a member took, on hold excluded. As it stands today, whatever the period.",
+    "Open quests a member started, on hold excluded. As it stands today, whatever the period.",
+  "reports.team.kpi.assigned": "Up next",
+  "reports.team.kpi.assigned.definition":
+    "Open quests assigned to a member that they have not started. As it stands today.",
+  "reports.team.column.assigned": "Up next",
+  "reports.team.column.waiting": "Waiting",
+  "reports.team.waitDays": "$1 d",
   "reports.team.kpi.held": "On hold",
   "reports.team.kpi.held.definition":
     "Open quests a member took that are on hold. As it stands today.",
@@ -4781,7 +4787,7 @@ export default {
   "dashboard.scope.you": "you",
   "dashboard.metric.yourQuests": "Your quests",
   "dashboard.metric.yourQuests.hint":
-    "what the reader has accepted and not finished",
+    "what the reader is working on, then what is assigned to them and up next",
   "dashboard.metric.remindersDue": "Reminders due",
   "dashboard.metric.remindersDue.hint": "your reminders in the next seven days",
   "dashboard.metric.dueSoon": "Due soon",
@@ -4789,6 +4795,7 @@ export default {
   "dashboard.metric.recentlyShipped": "Recently shipped",
   "dashboard.metric.recentlyShipped.hint":
     "the last completions, with their message",
+  "dashboard.badge.upNext": "up next",
   "dashboard.badge.held": "on hold",
   "dashboard.badge.overdue": "overdue",
   "dashboard.badge.dueSoon": "due soon",

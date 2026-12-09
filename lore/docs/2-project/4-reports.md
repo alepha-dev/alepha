@@ -114,7 +114,10 @@ zero there.
 
 Team shows what each member carries now (in progress, held, overdue) and what
 they did in the period: quests created and completed, comments, folio edits,
-feedback triaged, deploys. The table sorts **By name** or **By load**.
+feedback triaged, deploys. The table sorts **By name** or **By load**. A quest
+assigned to a member that they have not started is not load: it counts under
+**Up next**, and **Waiting** says how many days the oldest of them has waited
+since it was assigned.
 
 **It never ranks people by output.** The columns differ because the work does:
 a triager or a folio writer completes no quest and is not idle.

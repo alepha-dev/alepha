@@ -290,3 +290,25 @@ describe("Lore MCP: project_info's members (#Q4819)", () => {
     expect(byHandle).toEqual({ owner: true, alice: true, vera: false });
   });
 });
+
+describe("Lore MCP: activeQuests tells started from assigned (#Q4824)", () => {
+  it("marks a quest assigned to the caller and not started", async () => {
+    const ctx = await setup();
+    const planned = await ctx.create({ title: "Planned" });
+    await ctx.call(ctx.questTools.quest_assign, {
+      id: planned.id,
+      user: ctx.owner.id,
+    });
+    const started = await ctx.create({ title: "Started" });
+    await ctx.call(ctx.questTools.quest_accept, { id: started.id });
+
+    const info = await ctx.call(ctx.projectTools.project_info, {
+      project: ctx.project.id,
+    });
+
+    const byTitle = Object.fromEntries(
+      info.activeQuests.map((quest: any) => [quest.title, quest.started]),
+    );
+    expect(byTitle).toEqual({ Planned: false, Started: true });
+  });
+});

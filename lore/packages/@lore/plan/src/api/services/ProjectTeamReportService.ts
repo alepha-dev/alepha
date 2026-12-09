@@ -6,6 +6,7 @@ import { $repository } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
 import { ProjectReportsService } from "./ProjectReportsService.ts";
+import { QuestAssignedAt } from "./QuestAssignedAt.ts";
 
 /**
  * The Team tab's report (#Q3013): what each member is carrying, what they did
@@ -22,6 +23,7 @@ export class ProjectTeamReportService {
   protected readonly reports = $inject(ProjectReportsService);
   protected readonly datasets = $inject(ProjectAnalytics);
   protected readonly dt = $inject(DateTimeProvider);
+  protected readonly assignedAt = $inject(QuestAssignedAt);
 
   /**
    * The figure an activity point feeds, by `type:action`.
@@ -69,7 +71,20 @@ export class ProjectTeamReportService {
         completedAt: { isNull: true },
         shelvedAt: { isNull: true },
       },
-      columns: ["acceptedBy", "heldBy", "heldAt", "dueAt"],
+      columns: ["acceptedBy", "acceptedAt", "heldBy", "heldAt", "dueAt"],
+    });
+    // The history of the quests assigned and not started only (#E196): the
+    // wait counts from their last `assigned` row, and the rest need none.
+    const waiting = await this.quests.findMany({
+      where: {
+        ...scope,
+        completedAt: { isNull: true },
+        shelvedAt: { isNull: true },
+        heldAt: { isNull: true },
+        acceptedAt: { isNull: true },
+        acceptedBy: { isNotNull: true },
+      },
+      columns: ["acceptedBy", "acceptedAt", "history"],
     });
 
     const members = new Map(
@@ -78,6 +93,8 @@ export class ProjectTeamReportService {
         {
           ...person,
           wip: 0,
+          assigned: 0,
+          assignedWaitDays: undefined as number | undefined,
           held: 0,
           overdue: 0,
           questsCreated: 0,
@@ -98,12 +115,23 @@ export class ProjectTeamReportService {
       if (!member) continue;
       if (quest.heldAt) {
         member.held += 1;
-      } else {
+      } else if (quest.acceptedAt) {
         member.wip += 1;
+      } else {
+        // Assigned is not started (#E196): planned work, not load.
+        member.assigned += 1;
       }
       if (quest.dueAt && this.dt.of(quest.dueAt).valueOf() < now) {
         member.overdue += 1;
       }
+    }
+
+    for (const quest of waiting) {
+      const member = members.get(quest.acceptedBy ?? "");
+      const since = this.assignedAt.of(quest);
+      if (!member || !since) continue;
+      const days = Math.floor((now - this.dt.of(since).valueOf()) / 86_400_000);
+      member.assignedWaitDays = Math.max(member.assignedWaitDays ?? 0, days);
     }
 
     const channels = new Map<string, number>();

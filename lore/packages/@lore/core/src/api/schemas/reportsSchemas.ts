@@ -48,6 +48,14 @@ export const reportsOverviewSchema = z.object({
   attention: z.object({
     staleQuests: z.integer(),
     notStartedQuests: z.integer(),
+    /**
+     * Not started and held by nobody (#E196).
+     */
+    unassignedQuests: z.integer(),
+    /**
+     * Not started and assigned to somebody: planned work (#E196).
+     */
+    assignedNotStartedQuests: z.integer(),
     blockedQuests: z.integer(),
   }),
 });

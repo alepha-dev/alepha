@@ -401,6 +401,27 @@ describe("ProjectReportsController", () => {
       expect(data.attention.notStartedQuests).toBe(1);
     });
 
+    it("an assigned to-do quest is not started and not unassigned either (#Q4824)", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const project = await createTestProject(ctx, owner);
+      await createTestQuest(ctx, owner, project.id);
+      const planned = await createTestQuest(ctx, owner, project.id);
+      await ctx.questController.assignQuest.fetch(
+        { params: { id: planned.id }, body: { userId: owner.id } },
+        { user: owner },
+      );
+
+      const data = await overview(owner, project.id);
+      expect(data.attention).toMatchObject({
+        notStartedQuests: 2,
+        unassignedQuests: 1,
+        assignedNotStartedQuests: 1,
+      });
+      expect(data.kpis.openQuests).toBe(0);
+    });
+
     it("cycle time is a median with p85 beside it, one old quest moves only p85", async ({
       expect,
     }) => {
@@ -936,6 +957,46 @@ describe("ProjectReportsController", () => {
       expect(
         data.heatmap.flat().reduce((sum, n) => sum + n, 0),
       ).toBeGreaterThan(2);
+    });
+
+    it("counts a member's assigned quests apart from their load, with the oldest wait (#Q4824)", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const project = await createTestProject(ctx, owner);
+      const started = await createTestQuest(ctx, owner, project.id);
+      await ctx.questController.acceptQuest.fetch(
+        { params: { id: started.id } },
+        { user: owner },
+      );
+      const planned = await createTestQuest(ctx, owner, project.id);
+      await ctx.questController.assignQuest.fetch(
+        { params: { id: planned.id }, body: { userId: owner.id } },
+        { user: owner },
+      );
+      // Assigned three days ago: the wait counts from that history row.
+      const row = await ctx.repos.quests.getById(planned.id);
+      await ctx.repos.quests.updateById(planned.id, {
+        history: (row.history ?? []).map((entry) =>
+          entry.action === "assigned"
+            ? {
+                ...entry,
+                at: new Date(ctx.now() - 3 * 86_400_000).toISOString(),
+              }
+            : entry,
+        ),
+      });
+
+      const { data } = await ctx.reportsController.getReportsTeam.fetch(
+        { params: { id: project.id }, query: {} },
+        { user: owner },
+      );
+
+      expect(data.members.find((m) => m.userId === owner.id)).toMatchObject({
+        wip: 1,
+        assigned: 1,
+        assignedWaitDays: 3,
+      });
     });
 
     it("reads MCP calls per tool for this project alone", async ({

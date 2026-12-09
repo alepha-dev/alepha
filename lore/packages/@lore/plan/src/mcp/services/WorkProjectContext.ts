@@ -69,6 +69,9 @@ export class WorkProjectContext {
               title: quest.title,
               area: quest.area,
               priority: quest.priority,
+              // Assigned and not started is planned work, not work the
+              // agent is doing (#E196).
+              ...(quest.started == null ? {} : { started: quest.started }),
             })),
         };
       },

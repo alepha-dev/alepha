@@ -547,7 +547,7 @@ export const quests = $entity({
         deletedAt: { isNull: true },
         completedAt: { isNull: true },
         shelvedAt: { isNull: true },
-        acceptedAt: { isNotNull: true },
+        // An assigned todo quest may carry a reminder too (#E196).
         acceptedBy: { isNotNull: true },
         reminderInterval: { isNotNull: true },
       },

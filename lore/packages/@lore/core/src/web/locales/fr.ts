@@ -1553,7 +1553,13 @@ export default {
   "project.reports.nav.team": "Équipe",
   "reports.team.kpi.wip": "En cours",
   "reports.team.kpi.wip.definition":
-    "Quêtes ouvertes prises par un membre, hors mises en attente. État actuel, quelle que soit la période.",
+    "Quêtes ouvertes démarrées par un membre, hors mises en attente. État actuel, quelle que soit la période.",
+  "reports.team.kpi.assigned": "À venir",
+  "reports.team.kpi.assigned.definition":
+    "Quêtes ouvertes assignées à un membre qu'il n'a pas encore démarrées. État actuel.",
+  "reports.team.column.assigned": "À venir",
+  "reports.team.column.waiting": "Attente",
+  "reports.team.waitDays": "$1 j",
   "reports.team.kpi.held": "En attente",
   "reports.team.kpi.held.definition":
     "Quêtes ouvertes prises par un membre et mises en attente. État actuel.",
@@ -4824,7 +4830,7 @@ export default {
   "dashboard.scope.you": "vous",
   "dashboard.metric.yourQuests": "Vos quêtes",
   "dashboard.metric.yourQuests.hint":
-    "ce que le lecteur a accepté et pas terminé",
+    "ce sur quoi le lecteur travaille, puis ce qui lui est assigné et à venir",
   "dashboard.metric.remindersDue": "Rappels à venir",
   "dashboard.metric.remindersDue.hint": "vos rappels des sept prochains jours",
   "dashboard.metric.dueSoon": "Échéances proches",
@@ -4833,6 +4839,7 @@ export default {
   "dashboard.metric.recentlyShipped": "Livré récemment",
   "dashboard.metric.recentlyShipped.hint":
     "les dernières quêtes terminées, avec leur message",
+  "dashboard.badge.upNext": "à venir",
   "dashboard.badge.held": "en pause",
   "dashboard.badge.overdue": "en retard",
   "dashboard.badge.dueSoon": "bientôt",

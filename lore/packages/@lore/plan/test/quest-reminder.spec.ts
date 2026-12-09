@@ -130,6 +130,26 @@ describe("QuestController setQuestReminder", () => {
     expect(nextAt - before).toBeLessThanOrEqual(DAY_MS + 5_000);
   });
 
+  it("takes a reminder on a todo quest assigned to the caller, not started (#Q4824)", async ({
+    expect,
+  }) => {
+    const user = await createUser(ctx);
+    const { id } = await seedAcceptedQuest(ctx, user);
+    // Stopped, the assignee kept: todo again, still theirs.
+    await ctx.quests.unassignQuest.fetch(
+      { params: { id }, query: { keepAssignee: true } },
+      { user },
+    );
+
+    const after = await ctx.quests.setQuestReminder.fetch(
+      { params: { id }, body: { interval: "weekly" } },
+      { user },
+    );
+
+    expect(after.data.metadata.status).toBe("todo");
+    expect(after.data.reminderInterval).toBe("weekly");
+  });
+
   it("clears the reminder when interval is null", async ({ expect }) => {
     const user = await createUser(ctx);
     const { id } = await seedAcceptedQuest(ctx, user);

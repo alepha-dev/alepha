@@ -19,6 +19,12 @@ export const assignedWorkItemSchema = z.object({
   title: z.string(),
   area: z.string(),
   priority: prioritySchema,
+  /**
+   * Whether the viewer started it (#E196): an assigned quest nobody started
+   * is planned work, listed here too. Absent from a server older than the
+   * field, which only listed started quests.
+   */
+  started: z.boolean().optional(),
 });
 
 export type AssignedWorkItem = Infer<typeof assignedWorkItemSchema>;

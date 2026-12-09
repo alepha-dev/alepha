@@ -83,9 +83,12 @@ const QuestViewSettings = (props: QuestViewSettingsProps) => {
         })
       : tr("quest.view.reminder.none");
 
+  // The assignee's, started or not (#E196): the server takes a reminder on
+  // a todo or in-progress quest that has one.
   const canEditReminder =
-    !!props.quest.acceptedAt &&
-    !props.quest.completedAt &&
+    !!props.quest.acceptedBy &&
+    (props.quest.metadata.status === "todo" ||
+      props.quest.metadata.status === "in_progress") &&
     client.setQuestReminder.can();
 
   // Nothing at all when the reminder cannot be set (#Q2424). It used to draw

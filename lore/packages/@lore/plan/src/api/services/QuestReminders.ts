@@ -88,7 +88,7 @@ export class QuestReminders {
       where: {
         reminderNextAt: { lte: now },
         reminderInterval: { isNotNull: true },
-        acceptedAt: { isNotNull: true },
+        // The assignee's, started or not (#E196).
         acceptedBy: { isNotNull: true },
         completedAt: { isNull: true },
         shelvedAt: { isNull: true },

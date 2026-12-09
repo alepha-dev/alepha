@@ -362,10 +362,11 @@ export class ProjectCommand {
                 : ["(none)"],
             },
             {
-              title: "Your quests in progress",
+              title: "Your quests",
               lines: found.quests.length
                 ? found.quests.map(
-                    (quest) => `Q${quest.shortId}  ${quest.title}`,
+                    (quest) =>
+                      `Q${quest.shortId}  ${quest.title}${quest.started === false ? "  (up next)" : ""}`,
                   )
                 : ["(none)"],
             },
@@ -599,10 +600,11 @@ export class ProjectCommand {
                     ),
                   },
                   {
-                    title: "Your quests in progress",
+                    title: "Your quests",
                     lines: found.quests.length
                       ? found.quests.map(
-                          (quest) => `Q${quest.shortId}  ${quest.title}`,
+                          (quest) =>
+                            `Q${quest.shortId}  ${quest.title}${quest.started === false ? "  (up next)" : ""}`,
                         )
                       : ["(none)"],
                   },
