@@ -1458,6 +1458,10 @@ export default {
   // holds, so a reader who does not know the word still finds quests. The
   // settings group in the sidebar names each section with the sidebar's own
   // noun instead (Quests, Folios, Apps).
+  "project.card.repository": "Repository",
+  "project.card.members": "Members",
+  "project.card.created": "Created",
+  "project.card.capabilities": "Capabilities",
   "project.capability.plan.label": "Plan",
   "project.capability.plan.description":
     "Quests, epics, releases, a board, feedback.",

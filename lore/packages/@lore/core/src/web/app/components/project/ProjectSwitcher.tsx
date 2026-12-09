@@ -14,6 +14,7 @@ import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import { Check, ChevronsUpDown, Home, LayoutGrid, Plus } from "lucide-react";
+import { useState } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
@@ -21,16 +22,18 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
+import { ProjectCardDialog } from "./ProjectCardDialog.tsx";
 import { ProjectRailCard } from "./ProjectRailCard.tsx";
 import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
 
 /**
  * The top of the project sidebar.
  *
- * On desktop a plain title, the current project's icon and name: switching is
- * the rail's job there (#Q3374), and a second switcher beside it was one too
- * many. At phone width the rail is hidden, so the dropdown below stays the
- * way to change project. `useIsMobile` breaks at 768px, the rail's `md`.
+ * On desktop the current project's icon and name: switching is the rail's
+ * job there (#Q3374), and a second switcher beside it was one too many. A
+ * click opens the project's card (#Q4834). At phone width the rail is
+ * hidden, so the dropdown below stays the way to change project.
+ * `useIsMobile` breaks at 768px, the rail's `md`.
  *
  * ⚠️ One or the other, never both hidden by CSS: two copies of the title
  * would make every `getByText(title)` in the e2e suite ambiguous. The server
@@ -46,6 +49,7 @@ const ProjectSwitcher = () => {
   const create = useProjectCreateEntry();
   const [dock] = useStore(userDockAtom);
   const isMobile = useIsMobile();
+  const [card, setCard] = useState(false);
 
   if (!project) {
     return null;
@@ -58,8 +62,8 @@ const ProjectSwitcher = () => {
           <SidebarMenuButton
             size="lg"
             data-testid="project-title"
-            render={<div />}
-            className="hover:text-foreground active:text-foreground cursor-default hover:bg-transparent active:bg-transparent"
+            aria-haspopup="dialog"
+            onClick={() => setCard(true)}
           >
             {/* The rail's card, compact (#Q3420): image and title. The
                 repository is the Git logo among the header's actions
@@ -70,6 +74,11 @@ const ProjectSwitcher = () => {
               title={<span className="font-semibold">{project.title}</span>}
             />
           </SidebarMenuButton>
+          <ProjectCardDialog
+            project={project}
+            open={card}
+            onOpenChange={setCard}
+          />
         </SidebarMenuItem>
       </SidebarMenu>
     );

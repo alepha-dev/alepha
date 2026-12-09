@@ -1444,6 +1444,10 @@ export default {
   // ── Capabilities ────────────────────────────────────────────────────────
   // See the note in en.ts: `.label` is the pillar's word, as on the welcome
   // page (`home.pillar.*.title`).
+  "project.card.repository": "Dépôt",
+  "project.card.members": "Membres",
+  "project.card.created": "Créé le",
+  "project.card.capabilities": "Capacités",
   "project.capability.plan.label": "Planifier",
   "project.capability.plan.description":
     "Quêtes, épopées, versions, un tableau, des retours.",
