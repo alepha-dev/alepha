@@ -691,6 +691,84 @@ describe("HostPullController, a command's result", () => {
     expect(res.status).toBe(404);
   });
 
+  /**
+   * A busy service's tail (#Q4697): 600 lines of a few hundred characters is
+   * several times the server's 100 KB body limit, and every one was a 413
+   * before the route read its own body up to its own 1 MiB cap.
+   */
+  it("stores a tail larger than the server's body limit, up to its own cap", async ({
+    expect,
+  }) => {
+    const owner = await createOwner(ctx);
+    const machine = await enrol(ctx, owner, "ovh-logs-busy");
+    const command = await sentLogs(ctx, machine);
+    const line = `{"level":"info","agent":"${"x".repeat(400)}"}`;
+    const body = JSON.stringify({
+      supervised: true,
+      lines: Array.from({ length: 600 }, () => ({ raw: line })),
+    });
+    expect(body.length).toBeGreaterThan(200_000);
+
+    const res = await pushResult(ctx, command.id, body, machine.secret);
+
+    expect(res.status, await res.text()).toBe(200);
+    const row = await ctx.repos.commands.getOne({
+      where: { id: { eq: command.id } },
+    });
+    const stored = JSON.parse(
+      await (await ctx.files.streamFile(row.resultFileId!)).text(),
+    );
+    expect(stored.lines).toHaveLength(600);
+  });
+
+  it("refuses an answer over its cap with a 413 that names it", async ({
+    expect,
+  }) => {
+    const owner = await createOwner(ctx);
+    const machine = await enrol(ctx, owner, "ovh-logs-huge");
+    const command = await sentLogs(ctx, machine);
+    const body = JSON.stringify({
+      supervised: true,
+      lines: Array.from({ length: 1500 }, () => ({ raw: "y".repeat(1000) })),
+    });
+
+    const res = await pushResult(ctx, command.id, body, machine.secret);
+
+    expect(res.status).toBe(413);
+    expect(await res.text()).toContain("1048576 bytes");
+  });
+
+  it("cuts a line longer than 2000 characters instead of refusing the whole tail", async ({
+    expect,
+  }) => {
+    const owner = await createOwner(ctx);
+    const machine = await enrol(ctx, owner, "ovh-logs-long");
+    const command = await sentLogs(ctx, machine);
+    const long = "z".repeat(5000);
+
+    const res = await pushResult(
+      ctx,
+      command.id,
+      JSON.stringify({
+        supervised: true,
+        lines: [{ raw: "short" }, { raw: long, text: long }],
+      }),
+      machine.secret,
+    );
+
+    expect(res.status, await res.text()).toBe(200);
+    const row = await ctx.repos.commands.getOne({
+      where: { id: { eq: command.id } },
+    });
+    const stored = JSON.parse(
+      await (await ctx.files.streamFile(row.resultFileId!)).text(),
+    );
+    expect(stored.lines[0].raw).toBe("short");
+    expect(stored.lines[1].raw).toHaveLength(2000);
+    expect(stored.lines[1].raw.endsWith("…")).toBe(true);
+    expect(stored.lines[1].text).toHaveLength(2000);
+  });
+
   it("refuses another host's command, an unknown id and a missing secret identically", async ({
     expect,
   }) => {

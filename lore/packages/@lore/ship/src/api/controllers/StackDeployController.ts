@@ -121,6 +121,10 @@ export class StackDeployController {
       body: z.object({
         service: z.string().min(1).max(100),
         lines: z.integer().min(1).max(2000).default(200),
+        /** A regular expression (RE2) Bay keeps the matching lines by. */
+        grep: z.string().max(200).optional(),
+        /** Only the lines of the last this many seconds. */
+        sinceSeconds: z.integer().min(0).max(604_800).optional(),
       }),
       response: z.object({ request: z.uuid() }),
     },
@@ -129,6 +133,8 @@ export class StackDeployController {
         ...params,
         service: body.service,
         lines: body.lines,
+        grep: body.grep,
+        sinceSeconds: body.sinceSeconds,
         createdBy: user?.id,
       });
       return { request: command.id };
@@ -146,6 +152,8 @@ export class StackDeployController {
       response: z.object({
         status: z.string(),
         reason: z.string().optional(),
+        /** The oldest lines Bay dropped to fit the answer's 1 MiB. */
+        truncated: z.integer().optional(),
         lines: z
           .array(
             z.object({

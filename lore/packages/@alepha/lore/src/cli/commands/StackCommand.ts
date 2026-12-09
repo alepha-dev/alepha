@@ -938,6 +938,16 @@ export class StackCommand {
         .integer()
         .describe("How many lines, up to 2000 (default 200)")
         .optional(),
+      grep: z
+        .text({
+          description:
+            "Keep only the lines matching this regular expression (RE2)",
+        })
+        .optional(),
+      "since-seconds": z
+        .integer()
+        .describe("Keep only the lines of the last this many seconds")
+        .optional(),
     }),
     handler: async ({ args, flags, print }) => {
       const context: LoreRefusalContext = {};
@@ -948,12 +958,24 @@ export class StackCommand {
         });
         const { request } = await this.deployApi.requestStackLogs({
           params: target.params,
-          body: { service: args, lines: flags.lines ?? 200 },
+          body: {
+            service: args,
+            lines: flags.lines ?? 200,
+            ...(flags.grep ? { grep: flags.grep } : {}),
+            ...(flags["since-seconds"] === undefined
+              ? {}
+              : { sinceSeconds: flags["since-seconds"] }),
+          },
         });
         const answer = await this.stacks.awaitLogs(target.params, request);
         if (answer.status !== "done") {
           throw new CommandError(
             `The machine could not answer: ${answer.reason ?? answer.status}`,
+          );
+        }
+        if (answer.truncated) {
+          print(
+            `(${answer.truncated} older line(s) dropped to fit the answer's 1 MiB)`,
           );
         }
         for (const line of answer.lines ?? []) {

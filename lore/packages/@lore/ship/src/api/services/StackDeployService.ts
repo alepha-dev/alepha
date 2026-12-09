@@ -448,6 +448,8 @@ export class StackDeployService {
     environmentId: string;
     service: string;
     lines: number;
+    grep?: string;
+    sinceSeconds?: number;
     createdBy?: string;
   }): Promise<HostCommand> {
     const stack = await this.stacks.get(input.projectId, input.stackId);
@@ -480,7 +482,13 @@ export class StackDeployService {
         payload: {
           app: `${stack.name}.${input.service}`,
           environment: environment.env,
-          logs: { lines: Math.min(Math.max(input.lines, 1), 2000) },
+          logs: {
+            lines: Math.min(Math.max(input.lines, 1), 2000),
+            ...(input.grep ? { grep: input.grep } : {}),
+            ...(input.sinceSeconds === undefined
+              ? {}
+              : { sinceSeconds: input.sinceSeconds }),
+          },
         },
       },
       input.createdBy,
@@ -500,6 +508,7 @@ export class StackDeployService {
   }): Promise<{
     status: string;
     reason?: string;
+    truncated?: number;
     lines?: Array<{ at?: string; level?: string; text?: string; raw: string }>;
   }> {
     const stack = await this.stacks.get(input.projectId, input.stackId);
@@ -528,7 +537,11 @@ export class StackDeployService {
       const result = hostCommandResultSchema.parse(
         JSON.parse(await file.text()),
       );
-      return { status: "done", lines: result.lines };
+      return {
+        status: "done",
+        lines: result.lines,
+        ...(result.truncated ? { truncated: result.truncated } : {}),
+      };
     } catch {
       return { status: "expired", reason: "Logs are kept for 24 hours" };
     }

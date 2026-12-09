@@ -167,7 +167,27 @@ export const stackLogsParamsSchema = projectParamsSchema.extend({
     .describe(
       "The service to read. Asks the machine and answers a `request` to read back; omit it when passing `request`.",
     ),
-  lines: z.integer().min(1).max(2000).optional(),
+  lines: z
+    .integer()
+    .min(1)
+    .max(2000)
+    .optional()
+    .describe(
+      "How many of the newest lines to read, 200 by default. A tail past 1 MiB keeps its newest lines and says how many it dropped in `truncated`.",
+    ),
+  grep: z
+    .string()
+    .max(200)
+    .optional()
+    .describe(
+      "Keep only the lines matching this regular expression (RE2), within the tail read.",
+    ),
+  sinceSeconds: z
+    .integer()
+    .min(0)
+    .max(604_800)
+    .optional()
+    .describe("Keep only the lines of the last this many seconds."),
   request: z
     .uuid()
     .optional()
@@ -185,4 +205,10 @@ export const stackLogsResultSchema = z.object({
     ),
   reason: z.string().optional(),
   lines: z.array(z.string()).optional(),
+  truncated: z
+    .integer()
+    .optional()
+    .describe(
+      "How many of the oldest lines were dropped to fit the 1 MiB answer.",
+    ),
 });

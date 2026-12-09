@@ -828,7 +828,7 @@ project slug. `--env` (`-e`) picks the environment.
 | `lore stack route list`              | An environment's routes.                                                                               | `--env` (default `production`)                                                                  |
 | `lore stack route remove <domain>`   | Stop serving a domain.                                                                                 | `--env` (required)                                                                              |
 | `lore stack ps`                      | The services: state, memory, restarts and the image digest each runs.                                  | `--env` (default `production`)                                                                  |
-| `lore stack logs <service>`          | The tail of one service's logs, asked of the machine.                                                  | `--env` (default `production`), `--lines` (default 200, max 2000)                               |
+| `lore stack logs <service>`          | The tail of one service's logs, asked of the machine.                                                  | `--env` (default `production`), `--lines` (default 200, max 2000), `--grep`, `--since-seconds`  |
 | `lore stack restart <service>`       | Restart one service.                                                                                   | `--env` (default `production`)                                                                  |
 
 On `lore stack deploy`:
