@@ -127,7 +127,7 @@
     "lint": "alepha lint",
     "typecheck": "alepha typecheck",
     "test": "alepha test",
-    "build": "tsdown && node scripts/check-dts.ts && node scripts/check-bin.ts"
+    "build": "tsdown --concurrency 2 && node scripts/check-dts.ts && node scripts/check-bin.ts"
   },
   "devDependencies": {
     "@alepha/ui": "0.37.0",

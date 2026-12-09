@@ -673,9 +673,11 @@ jobs:
         uses: ./.github/actions/setup
 
       # It sometimes hung until the job's timeout, which keeps no step log
-      # (#Q4789): past 5 minutes (2 is usual) the step fails on its own,
-      # printing the process tree and every Node process's JavaScript stack
-      # and open handles, from a report each writes on SIGUSR2.
+      # (#Q4789): `@alepha/lore`'s tsdown ran eight declaration `tsc` at once,
+      # 16.7 GB beside the app's build, and the runner froze; it now runs two
+      # (its `build` script). Past 5 minutes (2 is usual) the step still fails
+      # on its own, printing the process tree and every Node process's
+      # JavaScript stack and open handles, from a report each writes on SIGUSR2.
       - name: Build Project
         run: bash scripts/with-hang-dump.sh 300 yarn build
         env:

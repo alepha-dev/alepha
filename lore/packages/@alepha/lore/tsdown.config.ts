@@ -11,6 +11,13 @@ import { defineConfig } from "tsdown";
  * output mirrors `src/` so `dist/sigil/index.js` and `dist/cli/index.js` line
  * up with what `publishConfig.exports` promises.
  *
+ * ⚠️ `package.json` builds it with `tsdown --concurrency 2`. tsdown builds every
+ * entry of this array at once, and each entry with `dts` runs its own `tsc`
+ * for the declarations, about 2 GB each: eight of them beside `apps/lore`'s
+ * build peaked at 16.7 GB, the whole memory of a CI runner, which froze it
+ * until the job's timeout with no log (#Q4789). Two at a time peak at 4.6 GB
+ * and take as long.
+ *
  * `fixedExtension: false` on every entry: the exports map names `.js`, and a
  * `.mjs` output resolves to nothing.
  */
