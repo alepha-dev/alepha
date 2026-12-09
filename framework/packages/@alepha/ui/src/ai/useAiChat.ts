@@ -211,6 +211,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
                 callId: clientCall.callId,
                 result,
                 context: pageContext(),
+                ...(options.persona ? { persona: options.persona } : {}),
               },
             },
             { request: { signal } },
@@ -225,6 +226,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
       queries,
       options.invalidates,
       options.onToolsRan,
+      options.persona,
       pageContext,
     ],
   );
@@ -241,6 +243,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
               message,
               assistant: options.assistant,
               context: pageContext(),
+              ...(options.persona ? { persona: options.persona } : {}),
             },
           },
           { request: { signal } },
@@ -249,7 +252,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
       },
       onError: (cause) => setError(cause.message),
     },
-    [api, consume, options.assistant, push, pageContext],
+    [api, consume, options.assistant, options.persona, push, pageContext],
   );
 
   const answer = useAction<[decision: "approve" | "deny"]>(
@@ -267,7 +270,12 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
         const stream = await api.resume(
           {
             params: { id: idRef.current },
-            body: { callId, decision, context: pageContext() },
+            body: {
+              callId,
+              decision,
+              context: pageContext(),
+              ...(options.persona ? { persona: options.persona } : {}),
+            },
           },
           { request: { signal } },
         );
@@ -275,7 +283,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
       },
       onError: (cause) => setError(cause.message),
     },
-    [api, consume, pending, pageContext],
+    [api, consume, pending, options.persona, pageContext],
   );
 
   const open = useAction<[id?: string]>(
@@ -351,6 +359,13 @@ export interface UseAiChatOptions {
    * The `$ai` to talk to, when the app declares several.
    */
   assistant?: string;
+  /**
+   * A persona of the assistant the app defines (an agent, by id), sent with
+   * every turn and resume as `persona`: the server's `AiController.overrides`
+   * resolves it. A new persona is a new conversation: remount the chat
+   * (`key`) when it changes.
+   */
+  persona?: string;
   /**
    * A stored conversation to continue.
    */

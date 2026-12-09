@@ -14,6 +14,7 @@ import {
   chatRoomMembers,
 } from "../entities/chatRoomMembers.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
+import { ChatAgentService } from "./ChatAgentService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -198,16 +199,7 @@ export class ChatAgentRunner {
   protected static personaOf(
     match: ChatAgentMatch,
   ): ChatAgentPersona | undefined {
-    const agent = match.agent;
-    if (!agent) return undefined;
-    return {
-      id: agent.id,
-      name: agent.name,
-      instructions: agent.prePrompt,
-      ...(agent.model ? { model: agent.model } : {}),
-      ...(agent.tools?.length ? { tools: agent.tools } : {}),
-      ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
-    };
+    return match.agent ? ChatAgentService.personaOf(match.agent) : undefined;
   }
 
   /**

@@ -40,6 +40,7 @@ export const LoreChatWeb = $module({
   },
 });
 
+export { default as ChatAgentAvatar } from "./app/components/ChatAgentAvatar.tsx";
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";
 export { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";

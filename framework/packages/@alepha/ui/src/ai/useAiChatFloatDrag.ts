@@ -58,6 +58,10 @@ export const useAiChatFloatDrag = (): UseAiChatFloatDrag => {
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    // A press in a menu or popover the header opened reaches it through
+    // React's portal bubbling, from outside its DOM: that press is the
+    // menu's own, never a drag (#Q4827).
+    if (!event.currentTarget.contains(event.target as Node)) return;
     // A button, a link or a field in the header keeps its own click.
     if (
       (event.target as Element).closest?.(

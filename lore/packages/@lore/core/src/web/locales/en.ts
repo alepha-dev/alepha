@@ -5623,6 +5623,8 @@ export default {
   "assistant.open": "Talk to Lore",
   "assistant.title": "Lore",
   "assistant.placeholder": "Ask Lore",
+  "assistant.placeholderAgent": "Ask $1",
+  "assistant.agent.pick": "Choose who answers",
   "assistant.suggest.open": "What is still open in this project?",
   "assistant.suggest.epic": "What does the current epic still lack?",
   "assistant.suggest.file": "File a quest for ...",

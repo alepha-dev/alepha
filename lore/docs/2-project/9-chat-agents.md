@@ -113,6 +113,13 @@ you, who asked, can approve. One agent answers a message: the first one it menti
 Each member has a conversation of their own with each agent in each room, so
 `@jarvis` does not continue what you asked `@lore`, and the other way round.
 
+The assistant's panel talks to an agent too: the arrows beside its title list
+Lore and the project's agents. Pick one and the panel starts a new
+conversation with it, under its name and avatar, with its playbook, model and
+memory, and without Lore's suggested questions. The panel opens on the same
+agent next time, in this browser, until you pick Lore again or the agent is
+deleted.
+
 When the assistant is off for your Lore, no agent answers, `@lore` included:
 the settings page still lists and edits them, and says so.
 

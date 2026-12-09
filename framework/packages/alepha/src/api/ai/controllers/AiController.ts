@@ -11,10 +11,14 @@ import type { AiConversationEntity } from "../entities/aiConversationEntity.ts";
 import { aiChatBodySchema } from "../schemas/aiChatBodySchema.ts";
 import { aiConversationDetailSchema } from "../schemas/aiConversationDetailSchema.ts";
 import { aiConversationResourceSchema } from "../schemas/aiConversationResourceSchema.ts";
+import type { AiPageContextInput } from "../schemas/aiPageContextSchema.ts";
 import { aiResumeBodySchema } from "../schemas/aiResumeBodySchema.ts";
 import { aiStreamEventSchema } from "../schemas/aiStreamEventSchema.ts";
 import { AiBudgetService } from "../services/AiBudgetService.ts";
-import { AiChatService } from "../services/AiChatService.ts";
+import {
+  AiChatService,
+  type AiTurnOverrides,
+} from "../services/AiChatService.ts";
 import { AiConversationService } from "../services/AiConversationService.ts";
 import { AiSettings } from "../services/AiSettings.ts";
 
@@ -66,11 +70,12 @@ export class AiController {
       this.chatGate(),
     ],
     schema: { body: aiChatBodySchema, data: aiStreamEventSchema },
-    handler: async ({ body, user, conversation, emit }) => {
+    handler: async ({ body, user, conversation, overrides, emit }) => {
       for await (const event of this.chatService.chat(
         conversation,
         user,
         body,
+        overrides,
       )) {
         emit(event);
       }
@@ -94,13 +99,14 @@ export class AiController {
       body: aiResumeBodySchema,
       data: aiStreamEventSchema,
     },
-    handler: async ({ body, user, conversation, emit }) => {
+    handler: async ({ body, user, conversation, overrides, emit }) => {
       for await (const event of this.chatService.resume(
         conversation,
         user,
         this.chatService.toResume(body),
         body.assistant,
         body.context,
+        overrides,
       )) {
         emit(event);
       }
@@ -139,6 +145,38 @@ export class AiController {
       };
     },
   });
+
+  /**
+   * The turn's overrides (model, instructions, tools) for the `persona` a
+   * chat or a resume names: none by default, so a body's `persona` changes
+   * nothing until an app substitutes a subclass that resolves it. Read on
+   * the server and checked there: the body names a persona, never what it
+   * does. Each request is resolved on its own: a resume should name the
+   * persona of the turn it continues, and nothing here checks that it does,
+   * so whatever a persona may do must already hold under the caller's own
+   * rights.
+   *
+   * Called by the gates, before the stream opens: a refusal thrown here
+   * (an unknown persona, one the caller may not use) is the request's own
+   * status, and no conversation is created or call claimed for it.
+   *
+   * @example
+   * ```ts
+   * class MyAiController extends AiController {
+   *   protected override async overrides(body: { persona?: string }) {
+   *     if (!body.persona) return {};
+   *     const agent = await this.agents.get(body.persona);
+   *     return { model: agent.model, instructions: agent.playbook };
+   *   }
+   * }
+   * ```
+   */
+  protected async overrides(
+    _body: { persona?: string; context?: AiPageContextInput },
+    _user: UserAccountToken,
+  ): Promise<AiTurnOverrides> {
+    return {};
+  }
 
   /**
    * Who may talk to the assistant: the first middleware of every endpoint
@@ -183,6 +221,7 @@ export class AiController {
    */
   protected chatGate(): ProvidingMiddleware<{
     conversation: AiConversationEntity;
+    overrides: AiTurnOverrides;
   }> {
     return createMiddleware({
       name: "aiChatGate",
@@ -192,6 +231,7 @@ export class AiController {
           // An unknown or missing assistant name is a 400 here, before a
           // conversation is created for the turn.
           this.chatService.assistant(context.body.assistant);
+          context.overrides = await this.overrides(context.body, context.user);
           context.conversation = await this.chatService.conversationFor(
             context.user.id,
             context.body,
@@ -199,7 +239,10 @@ export class AiController {
           return next(...args);
         };
       },
-    }) as ProvidingMiddleware<{ conversation: AiConversationEntity }>;
+    }) as ProvidingMiddleware<{
+      conversation: AiConversationEntity;
+      overrides: AiTurnOverrides;
+    }>;
   }
 
   /**
@@ -209,6 +252,7 @@ export class AiController {
    */
   protected resumeGate(): ProvidingMiddleware<{
     conversation: AiConversationEntity;
+    overrides: AiTurnOverrides;
   }> {
     return createMiddleware({
       name: "aiResumeGate",
@@ -219,6 +263,7 @@ export class AiController {
           // a 400 here, before the call is claimed.
           this.chatService.toResume(context.body);
           this.chatService.assistant(context.body.assistant);
+          context.overrides = await this.overrides(context.body, context.user);
           context.conversation = await this.chatService.claim(
             context.user.id,
             context.params.id,
@@ -227,6 +272,9 @@ export class AiController {
           return next(...args);
         };
       },
-    }) as ProvidingMiddleware<{ conversation: AiConversationEntity }>;
+    }) as ProvidingMiddleware<{
+      conversation: AiConversationEntity;
+      overrides: AiTurnOverrides;
+    }>;
   }
 }

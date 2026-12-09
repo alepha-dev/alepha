@@ -14,6 +14,14 @@ export const aiChatBodySchema = z.object({
    * The `$ai` to talk to, by name, when the app declares more than one.
    */
   assistant: z.text({ maxLength: 64 }).optional(),
+  /**
+   * A persona of the assistant the app defines (an agent, by id), which the
+   * server resolves into the turn's model, instructions and tools in
+   * `AiController.overrides`. A name, never the overrides themselves: the
+   * server reads the persona and checks who may use it. Ignored unless the
+   * app's controller resolves it.
+   */
+  persona: z.text({ maxLength: 64 }).optional(),
 });
 
 export type AiChatBody = Infer<typeof aiChatBodySchema>;

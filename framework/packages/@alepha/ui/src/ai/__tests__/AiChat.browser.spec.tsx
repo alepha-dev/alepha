@@ -8,6 +8,7 @@ import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks, expectAccessible } from "alepha/testing/react";
 import { type ComponentType, useState } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../core/Tooltip.tsx";
@@ -1099,6 +1100,36 @@ describe("AiChat", () => {
     const restored = await view.findByTestId("ai-chat-float");
     expect(restored.style.transform).toBe("translate(-492px, -292px)");
     fireEvent.doubleClick(view.getByTestId("ai-chat-header"));
+    expect(view.getByTestId("ai-chat-float").style.transform).toBe("");
+  });
+
+  it("does not drag on a press in a menu the header opened, portalled out of it (#Q4827)", async () => {
+    const { view } = await mount(
+      () => {},
+      {
+        headerActions: createPortal(
+          <div role="menuitemradio" aria-checked="false" data-testid="item">
+            Mimi
+          </div>,
+          document.body,
+        ),
+      },
+      FloatLayout,
+    );
+
+    const card = await view.findByTestId("ai-chat-float");
+    card.getBoundingClientRect = () =>
+      ({ left: 500, top: 300, width: 400, height: 400 }) as DOMRect;
+    const header = view.getByTestId("ai-chat-header");
+    const pressed = fireEvent.pointerDown(view.getByTestId("item"), {
+      button: 0,
+      clientX: 600,
+      clientY: 320,
+    });
+    fireEvent.pointerMove(header, { buttons: 1, clientX: 500, clientY: 270 });
+
+    // Not prevented, so the menu's own press goes through, and no move.
+    expect(pressed).toBe(true);
     expect(view.getByTestId("ai-chat-float").style.transform).toBe("");
   });
 
