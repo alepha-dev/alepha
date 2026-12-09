@@ -17,6 +17,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
+import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import ProjectJob from "./ProjectJob.tsx";
@@ -49,6 +50,8 @@ const world: {
   calls: string[];
   /** What each pokeJob call sent. */
   pokes: Array<string | undefined>;
+  /** Holds every log read until it settles, so two reads overlap. */
+  logGate?: Promise<void>;
 } = { jobs: [], logs: {}, calls: [], pokes: [] };
 
 class FakeLinks extends LinkProvider {
@@ -60,7 +63,8 @@ class FakeLinks extends LinkProvider {
         world.pokes.push(input.body.message);
         return world.jobs[0];
       },
-      getJobLog: (input) => {
+      getJobLog: async (input) => {
+        await world.logGate;
         const log = world.logs[input.params.jobId];
         // The whole log on the first read, nothing past it after.
         const first = (input.query?.stdout ?? 0) === 0;
@@ -106,9 +110,10 @@ describe("ProjectJob", () => {
     cleanup();
     await alepha?.stop();
     alepha = undefined;
+    world.logGate = undefined;
   });
 
-  const show = async (jobId: string) => {
+  const show = async (jobId: string, { strict = false } = {}) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -125,13 +130,15 @@ describe("ProjectJob", () => {
       ...projectFixture(),
       slug: "acme",
     } as never);
-    render(
+    const page = (
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
           <ProjectJob jobId={jobId} />
         </DialogProvider>
-      </AlephaContext.Provider>,
+      </AlephaContext.Provider>
     );
+    // StrictMode, as a dev server renders the app: its effects run twice.
+    render(strict ? <StrictMode>{page}</StrictMode> : page);
     await screen.findByTestId("project-job");
   };
 
@@ -840,6 +847,56 @@ describe("ProjectJob", () => {
     expect(
       failure.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("appends a log once when two first reads race from the same offset, as StrictMode's double effects do (#Q4732)", async ({
+    expect,
+  }) => {
+    const said = (text: string) =>
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "text", text }] },
+      });
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "succeeded",
+        exitCode: 0,
+        result: "Shipped the fix.",
+        input: { agent: "claude", prompt: "Triage" } as never,
+      }),
+    ];
+    world.logs = {
+      [DONE]: {
+        stdout: [
+          JSON.stringify({ type: "system", subtype: "init", model: "m-1" }),
+          said("Reading the code."),
+          said("Shipped the fix."),
+        ].join("\n"),
+        stderr: "",
+        live: false,
+      },
+    };
+    world.calls = [];
+    let open = () => {};
+    world.logGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    await show(DONE, { strict: true });
+    // Both first reads are in flight from offset 0 before either answers.
+    await waitFor(() =>
+      expect(
+        world.calls.filter((it) => it === "getJobLog").length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+    open();
+    await unfold();
+    await waitFor(() =>
+      expect(screen.getAllByText("Reading the code.")).toHaveLength(1),
+    );
+    // Settled: a late duplicate would have landed by now.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByText("Reading the code.")).toHaveLength(1);
   });
 
   it("keeps what the agent did open while the job runs (#Q4730)", async ({

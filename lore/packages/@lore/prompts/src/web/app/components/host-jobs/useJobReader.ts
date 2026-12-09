@@ -81,6 +81,18 @@ export const useJobReader = (
           params: { jobId: id },
           query: from,
         });
+        // Two reads can be in flight from the same offset (StrictMode runs
+        // a dev server's effects twice, a refresh lands on a tick): the
+        // first answer moves what is held, and a later one that started
+        // from an older offset is dropped rather than appended again
+        // (#Q4732).
+        const held =
+          read.current.jobId === id
+            ? read.current.next
+            : { stdout: 0, stderr: 0 };
+        if (held.stdout !== from.stdout || held.stderr !== from.stderr) {
+          return held;
+        }
         read.current = { jobId: id, next: part.next };
         if (part.stdout || part.stderr) {
           setLog((current) =>
