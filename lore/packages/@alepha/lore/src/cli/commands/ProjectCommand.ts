@@ -286,7 +286,7 @@ export class ProjectCommand {
   public readonly info = $command({
     name: "info",
     description:
-      "Show one project: your rank and permissions in it, and its areas",
+      "Show one project: your rank and permissions in it, its areas, and its members",
     flags: z.object({
       project: z
         .text({
@@ -305,9 +305,15 @@ export class ProjectCommand {
           params: { id: projectId },
         });
         const areas = await this.areaApi.getAreas({ params: { projectId } });
+        // Who a quest can be assigned to (#E196), by the handle
+        // `lore quest assign` takes.
+        const members = await this.projectApi.getProjectUsers({
+          params: { id: projectId },
+          query: { assignable: true, ranks: true },
+        });
 
         if (flags.output === "json") {
-          this.render.json(print, { ...found, areas });
+          this.render.json(print, { ...found, areas, members });
           return;
         }
 
@@ -335,6 +341,23 @@ export class ProjectCommand {
                 ? areas.map(
                     (area) =>
                       `${area.name}  (${area.openQuestCount} open of ${area.questCount})`,
+                  )
+                : ["(none)"],
+            },
+            {
+              title: "Members",
+              lines: members.length
+                ? members.map((member) =>
+                    [
+                      member.username ? `@${member.username}` : member.id,
+                      [member.firstName, member.lastName]
+                        .filter(Boolean)
+                        .join(" "),
+                      member.rank ? `(${member.rank})` : "",
+                      member.assignable ? "" : "cannot be assigned quests",
+                    ]
+                      .filter(Boolean)
+                      .join("  "),
                   )
                 : ["(none)"],
             },

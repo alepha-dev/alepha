@@ -33,6 +33,8 @@ const LABELLED = new Set([
   // The writes that run at once since #Q4611, whose done line names them.
   "quest_accept",
   "quest_shelve",
+  // Handing a quest to a member, which starts nothing (#Q4819).
+  "quest_assign",
   "epic_create",
   "feedback_accept",
   "feedback_reject",

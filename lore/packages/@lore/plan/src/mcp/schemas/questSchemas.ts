@@ -521,6 +521,12 @@ export const questCreateParamsSchema = projectParamsSchema.extend({
       'Create the quest as a draft (`status: "draft"`): specified, not ready to be taken, until somebody marks it ready with quest_ready. Pass it when a person asks for a quest nobody should take yet; leave it off for work you found and will not take now, which is filed to do and tagged `needs-answer` or `needs-human` when it waits on a person. Defaults to false: a quest is born to do. Refused with `accept: true`, and with an `epic_number` naming an epic that is not a draft, before anything is written; filed into a draft epic, the quest is a draft whatever this says.',
     )
     .optional(),
+  assignee: z
+    .string()
+    .describe(
+      "A member to assign the quest to as it is created, by handle (their `username`, as `project_info` lists the members) or user id: the quest stays `todo`, assigned, and the assignee starts it with quest_accept. Refused before anything is written when it names nobody who can work quests, or beside `accept: true` (which assigns you).",
+    )
+    .optional(),
   accept: z
     .boolean()
     .describe(
@@ -544,6 +550,10 @@ export const questCreateResultSchema = z.object({
   // (e.g. blocked by an incomplete predecessor). The quest is still
   // created; this explains why it stayed in the 'todo' lane.
   acceptNote: z.string().optional(),
+  /**
+   * The member it was assigned to, when `assignee` was given (#E196).
+   */
+  assignee: z.string().optional(),
   ...diagramWarningsShape,
 });
 
@@ -654,7 +664,37 @@ export const questUnholdResultSchema = z.object({
 // quest_unassign
 // -----------------------------------------------------------------------------
 
-export const questUnassignParamsSchema = entityRefSchema;
+export const questUnassignParamsSchema = entityRefSchema.extend({
+  keepAssignee: z
+    .boolean()
+    .describe(
+      "Clear only the start and keep the assignee: the quest goes back to `todo`, still theirs, with their reminder. How a run hands back a quest that was assigned to it before it started. Refused on a quest nobody started.",
+    )
+    .optional(),
+});
+
+// -----------------------------------------------------------------------------
+// quest_assign
+// -----------------------------------------------------------------------------
+
+export const questAssignParamsSchema = entityRefSchema.extend({
+  user: z
+    .string()
+    .describe(
+      "The member to assign the quest to: their handle (`username`, as `project_info` lists the members, with or without `@`) or their user id. Yourself included.",
+    ),
+});
+
+export const questAssignResultSchema = z.object({
+  id: z.integer(),
+  shortId: z.integer(),
+  title: z.string(),
+  status: questStatusSchema,
+  /**
+   * The assignee's handle (their `username`), or their id when they have none.
+   */
+  assignee: z.string(),
+});
 
 export const questUnassignResultSchema = z.object({
   id: z.integer(),

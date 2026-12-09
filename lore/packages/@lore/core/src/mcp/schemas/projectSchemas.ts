@@ -4,6 +4,7 @@ import { capabilityKeySchema } from "../../api/schemas/capabilityKeySchema.ts";
 import { projectActivityRowSchema } from "../../api/schemas/projectActivityRowSchema.ts";
 import { epicStatusSchema } from "./epicStatusSchema.ts";
 import { prioritySchema } from "./prioritySchema.ts";
+import { projectInfoMemberSchema } from "./projectInfoMemberSchema.ts";
 import { projectParamsSchema } from "./projectParamsSchema.ts";
 
 // -----------------------------------------------------------------------------
@@ -84,6 +85,11 @@ export const projectInfoResultSchema = z.object({
   ),
   createdAt: z.datetime(),
   activeQuests: z.array(questOrientationRefSchema),
+  /**
+   * The project's members (#E196): who a quest can be assigned to, by the
+   * handle `quest_assign` and `quest_create`'s `assignee` take.
+   */
+  members: z.array(projectInfoMemberSchema),
   /**
    * The caller's rank in this project.
    */

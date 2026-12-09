@@ -5735,6 +5735,8 @@ export default {
   "assistant.tool.quest_accept.done": "Accepted a quest",
   "assistant.tool.quest_shelve.running": "Shelving a quest",
   "assistant.tool.quest_shelve.done": "Shelved a quest",
+  "assistant.tool.quest_assign.running": "Assigning a quest",
+  "assistant.tool.quest_assign.done": "Assigned a quest",
   "assistant.tool.epic_create.running": "Creating an epic",
   "assistant.tool.epic_create.done": "Created an epic",
   "assistant.tool.feedback_accept.running": "Accepting a feedback",

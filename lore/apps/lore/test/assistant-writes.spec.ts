@@ -87,6 +87,8 @@ describe("the assistant's write tools", () => {
       // #Q4297: deletes and shelves too.
       "quest_accept",
       "quest_shelve",
+      // #Q4819: handing a quest to a member.
+      "quest_assign",
       "quest_delete",
       "epic_create",
       "release_publish",
