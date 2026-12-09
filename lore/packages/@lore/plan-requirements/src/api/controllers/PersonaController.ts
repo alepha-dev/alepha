@@ -13,6 +13,7 @@ import {
 } from "alepha/server";
 
 import { type Persona, personas } from "../entities/personas.ts";
+import { parseRefNumbers, type RefRow } from "../helpers/parseRefNumbers.ts";
 import { PersonaEmail } from "../schemas/PersonaEmail.ts";
 import {
   type PersonaInput,
@@ -125,6 +126,36 @@ export class PersonaController {
           orderBy: [{ column: "number", direction: "asc" }],
         }),
       ),
+  });
+
+  /**
+   * The personas a document names, as `{ number, title }`, for the
+   * wiki-link resolver and the `[[` picker. `numbers` (comma-separated)
+   * reads those only; without it, every one of the project's personas. Two
+   * columns, never the full resource: `getPersonas` answers with every profile field.
+   */
+  getPersonaRefs = $action({
+    method: "GET",
+    path: "/getPersonaRefs/:projectId",
+    use: [this.ownsProject("persona:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ numbers: z.string().optional() }),
+      response: z.array(z.object({ number: z.integer(), title: z.string() })),
+    },
+    handler: async ({ params, query }): Promise<RefRow[]> => {
+      const numbers = parseRefNumbers(query.numbers);
+      if (numbers?.length === 0) return [];
+      const rows = await this.personas.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          ...(numbers ? { number: { inArray: numbers } } : {}),
+        },
+        columns: ["number", "name"],
+        orderBy: [{ column: "number", direction: "asc" }],
+      });
+      return rows.map((r) => ({ number: r.number, title: r.name }));
+    },
   });
 
   getPersonaByNumber = $action({

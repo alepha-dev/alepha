@@ -20,6 +20,7 @@ import type { FeedbackController } from "../../../../../api/controllers/Feedback
 export const useFeedbackReferences = (
   element: ElementRef,
   content: string,
+  _picker: boolean,
 ): ElementReferenceSet => {
   const feedbackApi = useClient<FeedbackController>();
   const { projectId } = element;

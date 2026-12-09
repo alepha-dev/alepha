@@ -104,7 +104,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
   );
   // The `[[#` picker's entries, for a reference cell's editor: the same
   // lookups the Markdown editor makes, so both offer the same items.
-  const links = useElementLinks(element, "");
+  const links = useElementLinks(element, "", "title", true);
   const [importing, setImporting] = useState(false);
   const [openRowNumber, setOpenRowNumber] = useState<number | undefined>(
     undefined,

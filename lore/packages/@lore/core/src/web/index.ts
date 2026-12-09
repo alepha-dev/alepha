@@ -304,6 +304,7 @@ export {
   formatReference,
   isReferenceKind,
   parseTypedReference,
+  type ReferenceKind,
 } from "./app/components/shared/element/typedReference.ts";
 export { useElementLinks } from "./app/components/shared/element/useElementLinks.ts";
 export { useKindReferences } from "./app/components/shared/element/useKindReferences.ts";

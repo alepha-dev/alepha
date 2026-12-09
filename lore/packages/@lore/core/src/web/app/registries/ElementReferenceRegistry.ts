@@ -100,8 +100,17 @@ export interface ElementReferenceKind extends ElementReferenceLinks {
    * offers from them, and, for the kind that has them, the element's
    * attachments. Called on every render of every editor and viewer, so it
    * gates its own requests on what the body names.
+   *
+   * `picker` is true once an editor wants the `[[` picker's list (its first
+   * focus, #Q4817). Until then a kind reads only the rows the body names:
+   * a viewer used to fetch every kind's whole list, about 1.2 MB of JSON on
+   * a real project, to draw a handful of links.
    */
-  useReferences: (element: ElementRef, content: string) => ElementReferenceSet;
+  useReferences: (
+    element: ElementRef,
+    content: string,
+    picker: boolean,
+  ) => ElementReferenceSet;
   /**
    * A HOOK: the upload handler for an image pasted into an element of this
    * kind, or `undefined` when the kind has no attachment store. Called for

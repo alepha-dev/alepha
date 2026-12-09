@@ -62,6 +62,11 @@ export const useElementLinks = (
   element: ElementRef,
   content: string,
   label: WikiLinkLabel = "title",
+  /**
+   * Whether the `[[` picker's lists are wanted: an editor that has been
+   * focused. A viewer leaves it off and reads only what its body names.
+   */
+  picker = false,
 ): ElementLinks => {
   const registry = useInject(ElementReferenceRegistry);
   const kinds = registry.kinds();
@@ -69,7 +74,9 @@ export const useElementLinks = (
   // One hook per registered kind. Legal because the registry is frozen
   // before the first render (see `ElementReferenceRegistry`), so this loop
   // is the same length, in the same order, on every render.
-  const sets = kinds.map((kind) => kind.useReferences(element, content));
+  const sets = kinds.map((kind) =>
+    kind.useReferences(element, content, picker),
+  );
 
   // Each kind memoizes its own set, so the sets keep their identity until
   // one of them changes; the merge below is redone only then, not on every

@@ -22,7 +22,8 @@ export const useKindReferences = (
   // Conditional on the registry, which is frozen before the first render, so
   // the hook is called on every render or on none (see
   // `ElementReferenceRegistry`).
-  const set = registered?.useReferences(element, "");
+  // Every row of the kind is wanted, as the picker's list would be.
+  const set = registered?.useReferences(element, "", true);
 
   return {
     refs: set?.refs ?? [],

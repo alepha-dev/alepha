@@ -176,6 +176,12 @@ export class QuestController {
    */
   static readonly MAX_REF_IDS = 500;
 
+  /**
+   * How many quests `listQuestRefs` answers without `shortIds`: the `[[`
+   * picker's page of the most recently updated.
+   */
+  static readonly PICKER_REF_COUNT = 100;
+
   log = $logger();
   quests = $repository(quests);
   feedback = $repository(feedback);
@@ -1859,7 +1865,9 @@ export class QuestController {
    *
    * `shortIds` is comma-separated and parsed like every list filter here:
    * anything that is not a positive integer is dropped rather than refused.
-   * At most {@link QuestController.MAX_REF_IDS} are read.
+   * At most {@link QuestController.MAX_REF_IDS} are read. Without
+   * `shortIds`, the {@link QuestController.PICKER_REF_COUNT} most recently
+   * updated quests: the `[[` picker's list, in the same two columns.
    */
   listQuestRefs = $action({
     use: [this.ownsProject("quest:read")],
@@ -1867,7 +1875,7 @@ export class QuestController {
     path: "/projects/:projectId/quests/refs",
     schema: {
       params: z.object({ projectId: z.integer() }),
-      query: z.object({ shortIds: z.string() }),
+      query: z.object({ shortIds: z.string().optional() }),
       response: z.array(
         z.object({
           shortId: z.integer(),
@@ -1876,6 +1884,24 @@ export class QuestController {
       ),
     },
     handler: async ({ params, query }) => {
+      if (query.shortIds === undefined) {
+        // The picker's page: the most recently updated quests, drafts
+        // included and shelved ones left out, as getQuests answered it with
+        // whole rows (description and all) for two columns.
+        const recent = await this.quests.findMany({
+          where: {
+            projectId: { eq: params.projectId },
+            // Every status but shelved, drafts included: a status is not a
+            // column, and "not on the shelf" is the one condition that
+            // reads it.
+            shelvedAt: { isNull: true },
+          },
+          columns: ["shortId", "title"],
+          orderBy: [{ column: "updatedAt", direction: "desc" }],
+          limit: QuestController.PICKER_REF_COUNT,
+        });
+        return recent.map((r) => ({ shortId: r.shortId, title: r.title }));
+      }
       const shortIds = [
         ...new Set(
           this.parseList(query.shortIds)

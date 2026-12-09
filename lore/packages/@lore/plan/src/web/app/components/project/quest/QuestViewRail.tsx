@@ -35,6 +35,7 @@ import type { EpicController } from "../../../../../api/controllers/EpicControll
 import type { PullRequest } from "../../../../../api/schemas/pullRequestSchema.ts";
 import type { QuestCommit } from "../../../../../api/schemas/questCommitSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
+import { currentEpicsAtom } from "../../../atoms/currentEpicsAtom.ts";
 import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
 import RailOverflow from "../../shared/RailOverflow.tsx";
 import QuestAssigneePicker from "./QuestAssigneePicker.tsx";
@@ -107,10 +108,18 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   // A `useQuery` keyed on the project (#E59, #Q2328), so every quest page of
   // one project shares the list. Quiet on failure: the row is a link to the
   // epic, and a quest page without it is still the quest page.
+  //
+  // The project loader already holds that list in `currentEpicsAtom`; the
+  // fetch is only its fallback (#Q4817).
+  const [loadedEpics] = useStore(currentEpicsAtom);
   const epicsQuery = useQuery(
     {
       key: ["epics", project?.id],
-      enabled: !!project?.id && !!quest.epicId && epicsEnabled,
+      enabled:
+        !!project?.id &&
+        !!quest.epicId &&
+        epicsEnabled &&
+        loadedEpics === undefined,
       // The refs, not `getEpics`: the row reads a number and a title, and
       // the full list carries every description (#Q3713).
       handler: () =>
@@ -121,7 +130,7 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   );
   const epic: EpicSummary | undefined =
     quest.epicId && epicsEnabled
-      ? epicsQuery.data?.find((e) => e.id === quest.epicId)
+      ? (loadedEpics ?? epicsQuery.data)?.find((e) => e.id === quest.epicId)
       : undefined;
 
   // The quest's own pull requests, or its epic's when it has none (#Q3707):
