@@ -207,6 +207,7 @@ export class StackTools {
           status: answer.status,
           reason: answer.reason,
           lines: answer.lines?.map((line) => line.raw),
+          ...(answer.truncated ? { truncated: answer.truncated } : {}),
         };
       }
       if (!params.service) {
@@ -216,7 +217,14 @@ export class StackTools {
       }
       const { request } = await this.deploys.requestStackLogs({
         params: where,
-        body: { service: params.service, lines: params.lines ?? 200 },
+        body: {
+          service: params.service,
+          lines: params.lines ?? 200,
+          ...(params.grep === undefined ? {} : { grep: params.grep }),
+          ...(params.sinceSeconds === undefined
+            ? {}
+            : { sinceSeconds: params.sinceSeconds }),
+        },
       });
       return { request, status: "pending" };
     },

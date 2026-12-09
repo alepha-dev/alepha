@@ -6,7 +6,9 @@ import { $repository } from "alepha/orm";
 import {
   $route,
   BadRequestError,
+  HttpError,
   NotFoundError,
+  type ServerRawRequest,
   UnauthorizedError,
 } from "alepha/server";
 
@@ -62,8 +64,19 @@ export class HostCommandPullController {
    * How much of an answer this route accepts. Bay cuts to fit and reports
    * what it dropped; anything over this is refused whole rather than
    * truncated silently.
+   *
+   * ⚠️ Read by the route itself, not by the body parser, whose limit is the
+   * server's 100 KB (#Q4697): a busy service's 600 lines are several times
+   * that, and every one of them was answered 413 before reaching this cap.
    */
   public static readonly MAX_RESULT_BYTES = 1024 * 1024;
+
+  /**
+   * The longest log line kept, in characters: `hostCommandResultSchema`'s
+   * bound. A longer one is cut to it on the way in (#Q4697), so one long
+   * line no longer refuses the whole answer.
+   */
+  public static readonly MAX_LOG_LINE = 2000;
 
   /**
    * The answer each kind uploads, by kind. A kind absent here answers with
@@ -109,13 +122,18 @@ export class HostCommandPullController {
     path: HostCommandPullController.RESULT_PATH,
     schema: {
       params: z.object({ id: z.string().min(1).max(64) }),
-      headers: z.object({ authorization: z.string().optional() }),
-      // Validated per kind in the handler, once the command says which
-      // answer it is waiting for.
-      body: z.record(z.string(), z.any()),
+      headers: z.object({
+        authorization: z.string().optional(),
+        "content-length": z.string().optional(),
+      }),
+      // No body schema on purpose: the body parser then leaves the stream
+      // to {@link readResult}, which reads up to this route's own cap
+      // rather than the server's. Validated per kind below, once the
+      // command says which answer it is waiting for.
       response: z.object({ stored: z.boolean() }),
     },
-    handler: async ({ params, headers, body: raw }) => {
+    handler: async (request) => {
+      const { params, headers } = request;
       const command = await this.resolve(params.id, headers.authorization);
       const schema = HostCommandPullController.RESULT_SCHEMAS[command.kind];
       if (!schema) {
@@ -125,6 +143,12 @@ export class HostCommandPullController {
         });
         throw this.refused();
       }
+      const raw = await this.readResult(
+        request.raw,
+        headers["content-length"],
+        command,
+      );
+      if (command.kind === "logs") this.clipLogLines(raw);
       const parsed = schema.safeParse(raw);
       if (!parsed.success) {
         throw new BadRequestError(
@@ -175,6 +199,89 @@ export class HostCommandPullController {
       return { stored: true };
     },
   });
+
+  /**
+   * The JSON a machine uploaded, read up to {@link MAX_RESULT_BYTES}. A
+   * body over it is a 413 naming the cap, before or while it is read.
+   */
+  protected async readResult(
+    raw: ServerRawRequest | undefined,
+    contentLength: string | undefined,
+    command: HostCommand,
+  ): Promise<Record<string, unknown>> {
+    const cap = HostCommandPullController.MAX_RESULT_BYTES;
+    const tooLarge = (bytes: number) => {
+      this.log.warn("Command result refused: over the size cap", {
+        commandId: command.id,
+        bytes,
+      });
+      return new HttpError(
+        { status: 413 },
+        {
+          message: `The ${command.kind} answer is larger than the ${cap} bytes Lore keeps: cut it to fit`,
+        },
+      );
+    };
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > cap) {
+      throw tooLarge(declared);
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const web = raw?.web?.req;
+    if (web) {
+      const bytes = new Uint8Array(await web.arrayBuffer());
+      chunks.push(bytes);
+      size = bytes.byteLength;
+    } else if (raw?.node?.req) {
+      for await (const chunk of raw.node.req as AsyncIterable<
+        Uint8Array | string
+      >) {
+        const bytes =
+          typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
+        size += bytes.byteLength;
+        if (size > cap) throw tooLarge(size);
+        chunks.push(bytes);
+      }
+    }
+    if (size > cap) throw tooLarge(size);
+    const body = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      throw new BadRequestError(`The ${command.kind} answer is not JSON`);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new BadRequestError(`The ${command.kind} answer is not an object`);
+    }
+    return parsed as Record<string, unknown>;
+  }
+
+  /**
+   * Cuts every log line to {@link MAX_LOG_LINE} characters, in place, with
+   * an ellipsis saying it was cut (#Q4697). Bay sends a line whole, and a
+   * service writing one long JSON line had its whole tail refused.
+   */
+  protected clipLogLines(answer: Record<string, unknown>): void {
+    const max = HostCommandPullController.MAX_LOG_LINE;
+    const clip = (value: unknown) =>
+      typeof value === "string" && value.length > max
+        ? `${value.slice(0, max - 1)}…`
+        : value;
+    if (!Array.isArray(answer.lines)) return;
+    for (const line of answer.lines) {
+      if (!line || typeof line !== "object") continue;
+      const entry = line as Record<string, unknown>;
+      if ("raw" in entry) entry.raw = clip(entry.raw);
+      if ("text" in entry) entry.text = clip(entry.text);
+    }
+  }
 
   /**
    * `GET /estates/commands/:id/job`: the spec of the job a `job-run`

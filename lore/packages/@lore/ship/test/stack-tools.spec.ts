@@ -179,14 +179,19 @@ describe("stack MCP tools", () => {
       stack: "umami",
       env: "production",
       service: "db",
+      lines: 600,
+      grep: "error|warn",
+      sinceSeconds: 900,
     });
     expect(asked.status).toBe("pending");
     const command = await w.rows.commands.getOne({
       where: { id: { eq: asked.request } },
     });
+    // The filters reach the machine, which applies them to the tail (#Q4697).
     expect(command.payload).toMatchObject({
       app: "umami.db",
       environment: "production",
+      logs: { lines: 600, grep: "error|warn", sinceSeconds: 900 },
     });
     const read = await call(w.user, "stack_logs", {
       ...project(w),
