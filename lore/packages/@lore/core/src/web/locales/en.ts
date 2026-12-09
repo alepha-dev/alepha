@@ -757,6 +757,7 @@ export default {
   "board.bulk.epic.created": "Epic E$1 created as a draft, with $2 quests.",
   "board.bulk.release": "Release",
   "board.bulk.delete": "Delete",
+  "board.bulk.export": "Export",
   "board.bulk.delete.title": "Delete $1 quests?",
   "board.bulk.delete.confirm": "Delete $1 quests",
   "board.bulk.deleted": "$1 deleted.",
@@ -1447,10 +1448,20 @@ export default {
   "project.settings.tab.jobs": "Jobs",
   "project.settings.tab.requirements": "Requirements",
   "project.settings.data.title": "Data",
-  "project.settings.data.export.title": "Export quests",
+  "project.settings.data.export.title": "Export",
   "project.settings.data.export.subtitle":
-    "Download all quests in this project as a CSV file.",
-  "project.settings.data.export.button": "Export Quests",
+    "Quests, epics and folios as Markdown files in a zip, or the quests as a CSV file.",
+  "project.settings.data.export.button": "Export",
+  "project.settings.data.export.running": "Exporting…",
+  "project.settings.data.export.kinds": "What to export",
+  "project.settings.data.export.kind.quests": "Quests",
+  "project.settings.data.export.kind.epics": "Epics",
+  "project.settings.data.export.kind.folios": "Folios",
+  "project.settings.data.export.format": "Format",
+  "project.settings.data.export.md": "Markdown",
+  "project.settings.data.export.csv": "CSV",
+  "project.settings.data.export.status": "Quest status",
+  "project.settings.data.export.since": "Updated since",
   // ── Capabilities ────────────────────────────────────────────────────────
   // Lore's four pillars, the capabilities a project composes, and the
   // switches inside each. `.label` is the pillar's word, the same string as
@@ -4440,6 +4451,7 @@ export default {
   "epic.progress.open": "$1 open",
   "epic.progress.shelved": "$1 shelved",
   "epic.action.delete": "Delete",
+  "epic.action.export": "Export",
   "epic.action.setRelease": "Set Release",
   "epic.delete.title": "Delete this epic?",
   "epic.delete.confirm":

@@ -51,13 +51,17 @@ test.describe("Quest CSV export", () => {
     await page.goto(`/${projectSlug}/settings/work`);
     await page.waitForLoadState("domcontentloaded");
 
-    // Export button — labelled by `project.settings.data.export.button`
-    // ("Export Quests"). Use a generous timeout because the settings page
-    // hydrates after `domcontentloaded`.
-    const exportBtn = page.getByRole("button", { name: /export quests/i });
+    // The Data card's Export button (#E198). Use a generous timeout because
+    // the settings page hydrates after `domcontentloaded`.
+    const exportBtn = page.getByTestId("project-export-start");
     await expect(exportBtn).toBeVisible({ timeout: 10_000 });
 
-    // Trigger export and capture the download.
+    // CSV, the quests alone, then the export job builds it and the browser
+    // downloads it.
+    await page
+      .getByTestId("project-export-card")
+      .getByRole("radio", { name: "CSV" })
+      .click();
     const downloadPromise = page.waitForEvent("download");
     await exportBtn.click();
     const download = await downloadPromise;

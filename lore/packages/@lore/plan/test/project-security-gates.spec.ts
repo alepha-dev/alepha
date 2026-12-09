@@ -1,4 +1,8 @@
-import { InvitationController, ProjectController } from "@lore/core/api";
+import {
+  InvitationController,
+  ProjectController,
+  ProjectExportController,
+} from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -9,10 +13,7 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  ProjectQuestPortabilityController,
-  QuestController,
-} from "../src/api/index.ts";
+import { QuestController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 
 /**
@@ -70,7 +71,7 @@ const setup = async () => {
     newUser,
     projects: alepha.inject(ProjectController),
     quests: alepha.inject(QuestController),
-    port: alepha.inject(ProjectQuestPortabilityController),
+    exports: alepha.inject(ProjectExportController),
     invites: alepha.inject(InvitationController),
     files: alepha.inject(FileService),
   };
@@ -132,17 +133,17 @@ describe("project security gates", () => {
     await newQuest(ctx, owner, project.id, "Secret plan of Alpha");
 
     await expect(
-      ctx.port.exportQuests.fetch(
-        { params: { id: project.id } },
+      ctx.exports.startProjectExport.fetch(
+        { params: { id: project.id }, body: { kinds: ["quests"] } },
         { user: stranger },
       ),
     ).rejects.toThrow();
 
-    const res = await ctx.port.exportQuests.fetch(
-      { params: { id: project.id } },
+    const res = await ctx.exports.startProjectExport.fetch(
+      { params: { id: project.id }, body: { kinds: ["quests"] } },
       { user: owner },
     );
-    expect(await res.data.text()).toContain("Secret plan of Alpha");
+    expect(res.data.kinds).toEqual(["quests"]);
   });
 
   it("refuses a stranger the pending invitations of a project", async () => {

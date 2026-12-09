@@ -13,6 +13,7 @@ import { Alepha } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
 import { OrganizationRankController } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -110,14 +111,19 @@ const setup = async () => {
   const strangerToken = await tokenOf(stranger);
   const outsiderToken = await tokenOf(outsider);
 
-  const http = async (token: string, method: string, path: string) => {
+  const http = async (
+    token: string,
+    method: string,
+    path: string,
+    body: unknown = {},
+  ) => {
     const response = await fetch(`${baseUrl}/api${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
       },
-      ...(method === "GET" ? {} : { body: "{}" }),
+      ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
     });
     return { status: response.status, text: await response.text() };
   };
@@ -399,15 +405,30 @@ describe("a member whose rank reads the project's memory only", () => {
     it("names people by username, and by email only for member:read", async ({
       expect,
     }) => {
-      const path = `/projects/${ctx.projectId}/quests/export`;
+      // The quests as CSV, through the export job (#E198): started, read
+      // back until built, then downloaded.
+      const exported = async (token: string) => {
+        const path = `/projects/${ctx.projectId}/exports`;
+        const started = await ctx.http(token, "POST", path, { format: "csv" });
+        expect(started.status).toBe(200);
+        const { id } = JSON.parse(started.text) as { id: string };
+        for (let i = 0; i < 50; i++) {
+          const status = JSON.parse(
+            (await ctx.http(token, "GET", `${path}/${id}`)).text,
+          ) as { status: string };
+          if (status.status !== "pending") break;
+          await ctx.alepha.inject(DateTimeProvider).wait(100);
+        }
+        return await ctx.http(token, "GET", `${path}/${id}/download`);
+      };
 
-      const seen = await ctx.http(ctx.strangerToken, "GET", path);
+      const seen = await exported(ctx.strangerToken);
       expect(seen.status).toBe(200);
       expect(seen.text).toContain("Ship the cart");
       expect(seen.text).toContain('"owner"');
       expect(seen.text).not.toContain("@example.com");
 
-      const full = await ctx.http(ctx.ownerToken, "GET", path);
+      const full = await exported(ctx.ownerToken);
       expect(full.text).toContain("owner@example.com");
     });
   });

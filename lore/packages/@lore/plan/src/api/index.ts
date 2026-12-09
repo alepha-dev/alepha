@@ -7,7 +7,6 @@ import { EpicReviewController } from "./controllers/EpicReviewController.ts";
 import { FeedbackCommentController } from "./controllers/FeedbackCommentController.ts";
 import { FeedbackController } from "./controllers/FeedbackController.ts";
 import { KanbanController } from "./controllers/KanbanController.ts";
-import { ProjectQuestPortabilityController } from "./controllers/ProjectQuestPortabilityController.ts";
 import { ProjectReportsController } from "./controllers/ProjectReportsController.ts";
 import { QuestAgentController } from "./controllers/QuestAgentController.ts";
 import { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
@@ -277,7 +276,6 @@ export const LorePlanApi = $module({
     // A pushed commit naming #Q<n> lands on the quest (#Q3945).
     PlanCommitReferences,
     WorkReportsSummary,
-    ProjectQuestPortabilityController,
     KanbanController,
     FeedbackController,
   ],
@@ -294,7 +292,6 @@ export { EpicReviewController } from "./controllers/EpicReviewController.ts";
 export { FeedbackCommentController } from "./controllers/FeedbackCommentController.ts";
 export { FeedbackController } from "./controllers/FeedbackController.ts";
 export { KanbanController } from "./controllers/KanbanController.ts";
-export { ProjectQuestPortabilityController } from "./controllers/ProjectQuestPortabilityController.ts";
 export { ProjectReportsController } from "./controllers/ProjectReportsController.ts";
 export { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
 export { QuestCommentController } from "./controllers/QuestCommentController.ts";

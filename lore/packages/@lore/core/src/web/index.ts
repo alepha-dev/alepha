@@ -31,6 +31,7 @@ import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
 import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
 import { ShellExtensionRegistry } from "./app/registries/ShellExtensionRegistry.ts";
 import { SpotlightSourceRegistry } from "./app/registries/SpotlightSourceRegistry.ts";
+import { BrowserDownload } from "./app/services/BrowserDownload.ts";
 import { I18n } from "./app/services/I18n.ts";
 import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
@@ -74,6 +75,9 @@ export const LoreCoreWeb = $module({
     // Read by `Layout` and `HeaderActions` on every page, so it exists before
     // the container locks whether or not the app registers anything on it.
     alepha.inject(ShellExtensionRegistry);
+    // A project export's file, handed to the browser (#E198), before the
+    // lock: it is resolved when a download starts.
+    alepha.inject(BrowserDownload);
     // A member's live feed (#Q4759): one socket per signed-in tab, at the
     // layout's root whatever the page, which every package listens to.
     alepha.with(MemberFeedChannels);
@@ -474,6 +478,9 @@ export {
   hasCapability,
 } from "./app/services/projectCapabilities.ts";
 export { canInProject } from "./app/services/projectRank.ts";
+export { BrowserDownload } from "./app/services/BrowserDownload.ts";
+export { default as ProjectExportCard } from "./app/components/project/export/ProjectExportCard.tsx";
+export { useProjectExport } from "./app/components/project/export/useProjectExport.ts";
 export {
   SubscriptionBell,
   type SubscriptionBellProps,

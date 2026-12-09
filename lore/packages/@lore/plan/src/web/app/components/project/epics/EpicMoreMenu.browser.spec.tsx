@@ -1,6 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
-import { virtualClientFake } from "@lore/core/testing";
-import { I18n } from "@lore/core/web";
+import { projectFixture, virtualClientFake } from "@lore/core/testing";
+import { BrowserDownload, currentProjectAtom, I18n } from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -15,11 +15,12 @@ import EpicMoreMenu from "./EpicMoreMenu.tsx";
 
 /**
  * Which entries the epic page's three-dots menu offers (#Q3908): Shelve or
- * Unshelve by status, Delete while the plan is open, each under its own
- * permission, and no menu at all when none is left.
+ * Unshelve by status, Delete while the plan is open, Export (#E198), each
+ * under its own permission, and no menu at all when none is left.
  */
-const perms = { shelve: true, unshelve: true, delete: true };
+const perms = { shelve: true, unshelve: true, delete: true, export: true };
 const deleted: number[] = [];
+const exported: unknown[] = [];
 
 /**
  * Answers the three writes, each carrying the `can()` the spec set.
@@ -38,6 +39,21 @@ class FakeLinkProvider extends LinkProvider {
         async () => ({ ...anEpic, status: "ready" }),
         () => perms.unshelve,
       ),
+      startProjectExport: action(
+        async (request: { body: unknown }) => {
+          exported.push(request.body);
+          return { id: "e1", status: "pending" };
+        },
+        () => perms.export,
+      ),
+      getProjectExport: action(
+        async () => ({ id: "e1", status: "ready", filename: "E157.zip" }),
+        () => true,
+      ),
+      downloadProjectExport: action(
+        async () => new Blob(["zip"]),
+        () => true,
+      ),
       deleteEpic: action(
         async (request: { params: { id: number } }) => {
           deleted.push(request.params.id);
@@ -46,6 +62,17 @@ class FakeLinkProvider extends LinkProvider {
         () => perms.delete,
       ),
     });
+  }
+}
+
+/**
+ * Keeps what would have been downloaded.
+ */
+class MemoryBrowserDownload extends BrowserDownload {
+  saved: string[] = [];
+
+  override save(_blob: Blob, filename: string): void {
+    this.saved.push(filename);
   }
 }
 
@@ -64,18 +91,26 @@ describe("EpicMoreMenu", () => {
     allowed: Partial<typeof perms> = {},
     progress: EpicResource["progress"] = anEpic.progress,
   ) => {
-    Object.assign(perms, { shelve: true, unshelve: true, delete: true });
+    Object.assign(perms, {
+      shelve: true,
+      unshelve: true,
+      delete: true,
+      export: false,
+    });
     Object.assign(perms, allowed);
     deleted.length = 0;
+    exported.length = 0;
     const alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with({ provide: BrowserDownload, use: MemoryBrowserDownload })
       .with(AlephaReact)
       .with(AlephaReactI18n)
       .with(I18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentProjectAtom, projectFixture() as never);
 
     let left = 0;
     render(
@@ -92,7 +127,10 @@ describe("EpicMoreMenu", () => {
         </DialogProvider>
       </AlephaContext.Provider>,
     );
-    return { left: () => left };
+    return {
+      left: () => left,
+      saved: alepha.inject(MemoryBrowserDownload).saved,
+    };
   };
 
   const entries = async () => {
@@ -158,5 +196,26 @@ describe("EpicMoreMenu", () => {
     );
     await waitFor(() => expect(left()).toBe(1));
     expect(deleted).toEqual([7]);
+  });
+
+  it("offers Export first to a reader who may export, even on a completed epic", async ({
+    expect,
+  }) => {
+    await mount("completed", { export: true });
+    expect(await entries()).toEqual(["Export"]);
+  });
+
+  it("exports the epic, its quests and folios, and downloads the file", async ({
+    expect,
+  }) => {
+    const { saved } = await mount("in_progress", { export: true });
+
+    fireEvent.click(await screen.findByTestId("epic-more"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Export" }));
+
+    await waitFor(() => expect(saved).toEqual(["E157.zip"]), {
+      timeout: 4_000,
+    });
+    expect(exported).toEqual([{ filters: { epic: 157 } }]);
   });
 });
