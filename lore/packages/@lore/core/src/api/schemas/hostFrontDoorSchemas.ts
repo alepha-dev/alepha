@@ -30,6 +30,11 @@ export const hostWelcomeFrontDoorSchema = z.object({
   mode: z.enum(HOST_FRONT_DOORS),
   tunnelId: z.string().max(64).optional(),
   publicListeners: z.enum(HOST_PUBLIC_LISTENERS).optional(),
+  /**
+   * The domains the front door adopted (#Q4873): Bay holds no certificate
+   * for them, and stops renewing the one it held (#Q4874).
+   */
+  domains: z.array(z.string().max(253)).max(200).optional(),
 });
 
 export type HostWelcomeFrontDoor = Infer<typeof hostWelcomeFrontDoorSchema>;

@@ -1,0 +1,1 @@
+ALTER TABLE "hosts" ADD COLUMN "front_door_domains" text[];

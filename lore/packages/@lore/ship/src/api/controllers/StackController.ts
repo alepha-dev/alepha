@@ -270,9 +270,11 @@ export class StackController {
         : undefined;
       if (!domain) {
         throw new BadRequestError(
-          host
-            ? `Host '${host.slug}' has no known IPv4 address yet: it is learned when the machine connects. Run lore host wait ${host.slug}, then try again.`
-            : `${stack.name}/${environment.env} has no host to derive a test hostname from.`,
+          host && !this.testHostnames.serves(host)
+            ? `Host '${host.slug}' serves HTTP through its Cloudflare front door only, with its public ports closed: a test hostname pointing at its address would reach nothing. Route a domain of yours instead.`
+            : host
+              ? `Host '${host.slug}' has no known IPv4 address yet: it is learned when the machine connects. Run lore host wait ${host.slug}, then try again.`
+              : `${stack.name}/${environment.env} has no host to derive a test hostname from.`,
         );
       }
       const routed = await this.stacks.routesOf([environment.id]);

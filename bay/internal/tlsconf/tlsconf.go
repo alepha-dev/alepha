@@ -47,14 +47,37 @@ type Options struct {
 	// triggers an issuance attempt, and Let's Encrypt allows only 5 failed
 	// validations per hour — a trivial way to lock the whole server out of
 	// getting certificates.
-	Allow  func(host string) bool
+	Allow func(host string) bool
+	// Skip names the domains Bay holds no certificate for at all, asked at
+	// every turn: a domain a front door adopted (#Q4874), which Cloudflare
+	// terminates TLS for and whose DNS no longer points here, so an issuance
+	// could only fail. A skipped domain is never obtained, never issued on
+	// demand and never reported; its stored certificate is left to expire.
+	// Nil skips nothing.
+	Skip   func(host string) bool
 	Logger *slog.Logger
 }
 
 // Manager owns the certificate lifecycle.
 type Manager struct {
 	cfg    *certmagic.Config
+	cache  *certmagic.Cache
 	issuer *certmagic.ACMEIssuer
+	skip   func(string) bool
+}
+
+// kept is domains without the ones Skip names, in order.
+func (m *Manager) kept(domains []string) []string {
+	if m.skip == nil {
+		return domains
+	}
+	out := make([]string, 0, len(domains))
+	for _, d := range domains {
+		if !m.skip(d) {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // New builds a Manager and synchronously obtains certificates for Domains.
@@ -86,10 +109,14 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 	})
 	cfg.Issuers = []certmagic.Issuer{issuer}
 
+	m := &Manager{cfg: cfg, cache: cache, issuer: issuer, skip: opts.Skip}
 	if opts.Allow != nil {
 		allow := opts.Allow
 		cfg.OnDemand = &certmagic.OnDemandConfig{
 			DecisionFunc: func(_ context.Context, name string) error {
+				if m.skip != nil && m.skip(name) {
+					return fmt.Errorf("host %q is served through the front door; Bay holds no certificate for it", name)
+				}
 				if allow(name) {
 					return nil
 				}
@@ -107,20 +134,21 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 	// to start over one app whose DNS is not ready yet would take every other
 	// app down with it. Certificates already in storage keep serving, and
 	// on-demand retries the rest on the next handshake.
-	if len(opts.Domains) > 0 {
-		if err := cfg.ManageSync(ctx, opts.Domains); err != nil {
+	domains := m.kept(opts.Domains)
+	if len(domains) > 0 {
+		if err := cfg.ManageSync(ctx, domains); err != nil {
 			if opts.Allow == nil {
 				return nil, fmt.Errorf("obtain certificates: %w", err)
 			}
 			if opts.Logger != nil {
 				opts.Logger.Error("some certificates could not be obtained at startup; "+
-					"on-demand will retry per request", "domains", opts.Domains, "err", err)
+					"on-demand will retry per request", "domains", domains, "err", err)
 			}
 		} else if opts.Logger != nil {
-			opts.Logger.Info("certificates ready", "domains", opts.Domains)
+			opts.Logger.Info("certificates ready", "domains", domains)
 		}
 	}
-	return &Manager{cfg: cfg, issuer: issuer}, nil
+	return m, nil
 }
 
 // TLSConfig returns a config whose GetCertificate resolves per SNI.
@@ -159,7 +187,26 @@ func (m *Manager) HTTPChallengeHandler(next http.Handler) http.Handler {
 // Manage adds domains after startup — what happens when a new app is deployed
 // with a domain Bay has never seen.
 func (m *Manager) Manage(ctx context.Context, domains []string) error {
+	domains = m.kept(domains)
+	if len(domains) == 0 {
+		return nil
+	}
 	return m.cfg.ManageSync(ctx, domains)
+}
+
+/*
+Release stops maintaining the certificates of domains (#Q4874): no renewal from
+now on, the stored file left to expire. Called when a front door adopts a
+domain while Bay runs, so the renewal loop stops trying an ACME challenge that
+can no longer reach this machine. What Skip names afterwards is never managed
+again.
+*/
+func (m *Manager) Release(domains []string) {
+	subjects := make([]certmagic.SubjectIssuer, 0, len(domains))
+	for _, d := range domains {
+		subjects = append(subjects, certmagic.SubjectIssuer{Subject: d, IssuerKey: m.issuer.IssuerKey()})
+	}
+	m.cache.RemoveManaged(subjects)
 }
 
 // Expiry is one served domain's certificate as Bay's TLS store holds it.
@@ -179,7 +226,9 @@ does not parse. The result follows domains' order.
 func (m *Manager) Expiries(ctx context.Context, domains []string) []Expiry {
 	issuerKey := m.issuer.IssuerKey()
 	out := make([]Expiry, 0, len(domains))
-	for _, domain := range domains {
+	// An adopted domain's certificate is left to expire on purpose: reporting
+	// it would warn about an expiry nobody has to act on.
+	for _, domain := range m.kept(domains) {
 		raw, err := m.cfg.Storage.Load(ctx, certmagic.StorageKeys.SiteCert(issuerKey, domain))
 		if err != nil {
 			continue

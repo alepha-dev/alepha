@@ -204,6 +204,33 @@ export class StackTargets {
   };
 
   /**
+   * Refuses a model that opens a raw TCP port (`x-lore.tcp`, `x-lore.tls`)
+   * on a host whose front door closed its public ports (#Q4874): a tunnel
+   * carries HTTP only, and the host opens no public port. Bay refuses it
+   * too, as the authority on what it opens; this says so before anything
+   * is queued.
+   */
+  public assertFrontDoor(
+    model: StackModel,
+    host: { slug: string; frontDoor?: string; publicListeners?: string },
+  ): void {
+    if (host.frontDoor !== "cloudflare" || host.publicListeners !== "closed") {
+      return;
+    }
+    const problems = model.services
+      .filter((s) => s.tcp)
+      .map(
+        (s) =>
+          `service ${s.name}: ${s.tls ? "x-lore.tls" : "x-lore.tcp"} opens public port ${s.tcp}, and host '${host.slug}' serves HTTP through its Cloudflare front door only, with its public ports closed`,
+      );
+    if (problems.length > 0) {
+      throw new BadRequestError(
+        `The compose file cannot run here:\n  ${problems.join("\n  ")}`,
+      );
+    }
+  }
+
+  /**
    * Refuses the model unless every named target accepts it, listing every
    * reason of every target at once, so one upload fixes them all.
    */

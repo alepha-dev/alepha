@@ -523,6 +523,12 @@ type server struct {
 	frontDoorReloading bool
 	frontDoorErr       string
 	frontDoorReload    func() error
+	// frontDoorLive is what Lore last said, under frontDoorMu: frontDoor is
+	// the boot value, which a change of listener set replaces only through a
+	// reload. The adopted domains and whether public ports are closed are read
+	// here, so they hold from the welcome on, even on a unit that cannot hand
+	// over (#Q4874).
+	frontDoorLive *connector.FrontDoor
 	// replicas runs the cloudflared replicas (#Q4858); nil outside `serve`.
 	replicas *frontDoorReplicas
 	// controlSocket is where the control API listens, so a granted app can be
@@ -772,7 +778,20 @@ func cmdServe(args []string) (err error) {
 		connectorStatus: connector.NewStatus(), connectorReload: make(chan struct{}, 1),
 		events: connector.NewEventSpool(root, 0), targets: newTargetHealth(),
 		upgradeMode: detectUpgradeMode(pidFile, successor),
-		frontDoor:   frontDoor, watchFrontDoor: true}
+		frontDoor:   frontDoor, frontDoorLive: frontDoor, watchFrontDoor: true}
+	/*
+		Closed public ports (#Q4874): the host serves HTTP through its tunnel
+		only. No certificate is managed, at boot, at deploy or on demand, and
+		neither 80 nor 443 is opened. Reopening them, or a front door back to
+		`none`, reloads Bay into today's set.
+	*/
+	openPlain, openTLS := publicListeners(frontDoor, useTLS)
+	publicClosed := !openPlain
+	if publicClosed {
+		log.Info("the front door closed the public ports: no certificate, nothing on 80 or 443",
+			"tunnel", frontDoor.TunnelID)
+	}
+	useTLS = openTLS
 	// Said at boot: it is what Lore is told, and what decides whether a reload
 	// is taken or refused.
 	log.Info("upgrade mode", "mode", srv.upgradeMode, "pidFile", pidFile)
@@ -825,7 +844,9 @@ func cmdServe(args []string) (err error) {
 			// challenge is served on one port and validated on another.
 			HTTPPort: acmeHTTPPort,
 			TLSPort:  acmeTLSPort,
-			Logger:   log,
+			// A domain the front door adopted is Cloudflare's to certify.
+			Skip:   srv.adopted,
+			Logger: log,
 		})
 		if err != nil {
 			return err
@@ -852,15 +873,19 @@ func cmdServe(args []string) (err error) {
 		log.Info("tls proxy listening", "addr", tlsAddr, "domains", domains, "inherited", successor)
 	}
 
-	proxySrv := &http.Server{Addr: addr, Handler: portEighty(router, challenge, store, tlsAddr)}
-	// Fatal, where a failed bind used to be one log line under a Bay that then
-	// ran with no proxy: a successor that cannot have the socket must not be
-	// told it is ready, and a first process without its port serves nothing.
-	proxyLn, err := upg.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("listen on %s: %w", addr, err)
+	var proxySrv *http.Server
+	var proxyLn net.Listener
+	if !publicClosed {
+		proxySrv = &http.Server{Addr: addr, Handler: portEighty(router, challenge, store, tlsAddr)}
+		// Fatal, where a failed bind used to be one log line under a Bay that
+		// then ran with no proxy: a successor that cannot have the socket must
+		// not be told it is ready, and a first process without its port
+		// serves nothing.
+		if proxyLn, err = upg.Listen("tcp", addr); err != nil {
+			return fmt.Errorf("listen on %s: %w", addr, err)
+		}
+		log.Info("proxy listening", "addr", addr, "inherited", successor)
 	}
-	log.Info("proxy listening", "addr", addr, "inherited", successor)
 	/*
 		startProxies begins accepting on the public listeners.
 
@@ -869,7 +894,10 @@ func cmdServe(args []string) (err error) {
 		successor killed for not being ready has then accepted nothing, so its
 		death cuts no request.
 	*/
-	proxies := []*handedServer{newHandedServer(proxySrv, proxyLn, false, "proxy", log)}
+	var proxies []*handedServer
+	if proxySrv != nil {
+		proxies = append(proxies, newHandedServer(proxySrv, proxyLn, false, "proxy", log))
+	}
 	if tlsSrv != nil {
 		proxies = append(proxies, newHandedServer(tlsSrv, tlsLn, true, "tls proxy", log))
 	}
@@ -1078,7 +1106,9 @@ wait:
 	// outlive the process it belongs to.
 	stopBackups()
 
-	_ = proxySrv.Shutdown(ctx)
+	if proxySrv != nil {
+		_ = proxySrv.Shutdown(ctx)
+	}
 	if tlsSrv != nil {
 		_ = tlsSrv.Shutdown(ctx)
 	}

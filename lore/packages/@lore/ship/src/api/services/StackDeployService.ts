@@ -126,6 +126,7 @@ export class StackDeployService {
     }
     const model = JSON.parse(revision.model) as StackModel;
     this.targets.assert(model, [host.type]);
+    this.targets.assertFrontDoor(model, host);
     await this.variables.assertComplete(model, environment, stack.name);
 
     // What a paired copy's set must carry (the persona snapshot), written

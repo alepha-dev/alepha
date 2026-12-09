@@ -143,6 +143,9 @@ export class HostService {
               mode: "cloudflare",
               ...(host.tunnelId ? { tunnelId: host.tunnelId } : {}),
               publicListeners: host.publicListeners,
+              ...(host.frontDoorDomains?.length
+                ? { domains: host.frontDoorDomains }
+                : {}),
             }
           : { mode: "none" },
     };

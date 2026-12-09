@@ -13,7 +13,7 @@ import {
   HostFrontDoorService,
   LoreShipApi,
 } from "@lore/ship/api";
-import { frontDoorDnsRecords } from "@lore/ship/schemas";
+import { appInstances, frontDoorDnsRecords } from "@lore/ship/schemas";
 import {
   DeployTestEntities,
   MemoryCloudflareProbeService,
@@ -47,6 +47,7 @@ class RecordingTransport extends HostCommandTransport {
 class Repos {
   hosts = $repository(hosts);
   records = $repository(frontDoorDnsRecords);
+  instances = $repository(appInstances);
 }
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
@@ -127,6 +128,7 @@ const setup = async (): Promise<TestContext> => {
 const report = async (
   ctx: TestContext,
   frontDoor: { supported: boolean; unsupported?: string },
+  domains: string[] = [],
 ) => {
   const now = new Date(
     ctx.alepha.inject(DateTimeProvider).nowMillis(),
@@ -135,7 +137,18 @@ const report = async (
     type: "inventory",
     at: now,
     host: { bayVersion: "0.50.0", frontDoor },
-    apps: [],
+    apps: domains.length
+      ? [
+          {
+            app: "shop",
+            env: "production",
+            running: true,
+            backups: false,
+            problems: [],
+            domains,
+          },
+        ]
+      : [],
   });
 };
 
@@ -387,5 +400,148 @@ describe("a host's front door", () => {
       `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`,
     );
     expect(await ctx.repos.hosts.findById(ctx.bay.id)).toBeUndefined();
+  });
+});
+
+describe("a front-door host's public ports", () => {
+  let ctx: TestContext;
+
+  beforeEach(async () => {
+    ctx = await setup();
+    // The machine serves the copy Lore deployed and its test name.
+    await report(ctx, { supported: true }, [
+      "shop.example.app",
+      "production-shop.203-0-113-10.sslip.io",
+    ]);
+    await ctx.repos.instances.create({
+      projectId: ctx.bay.projectId,
+      app: "shop",
+      env: "production",
+      hostId: ctx.bay.id,
+      domains: ["shop.example.app"],
+    });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    ctx.transport.pushed.length = 0;
+  });
+
+  afterEach(async () => {
+    await ctx.alepha.stop();
+  });
+
+  const setPorts = (state: "open" | "closed") =>
+    ctx.api.setHostPublicListeners(
+      { params: { hostId: ctx.bay.id }, body: { state } },
+      { user: ctx.owner },
+    );
+
+  const status = () =>
+    ctx.api.getHostFrontDoor(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+
+  it("stays open on enable, and is not closed before the machine runs the tunnel", async ({
+    expect,
+  }) => {
+    expect((await ctx.repos.hosts.getById(ctx.bay.id)).publicListeners).toBe(
+      "open",
+    );
+    await expect(setPorts("closed")).rejects.toThrow(
+      /not confirmed its tunnel/,
+    );
+    expect(ctx.transport.pushed).toEqual([]);
+  });
+
+  it("proposes closing once every domain Lore holds for the host is adopted, test names aside", async ({
+    expect,
+  }) => {
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      tunnelTokenAckAt: new Date().toISOString(),
+    });
+    expect(await status()).toEqual({
+      served: ["shop.example.app"],
+      adopted: [],
+      unadopted: ["shop.example.app"],
+      unknown: [],
+      closeProposed: false,
+    });
+
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      frontDoorDomains: ["shop.example.app"],
+    });
+
+    expect(await status()).toMatchObject({
+      unadopted: [],
+      closeProposed: true,
+    });
+  });
+
+  it("reads the domains from Lore's intent: a partial inventory proposes nothing, a domain only the machine serves blocks the proposal", async ({
+    expect,
+  }) => {
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      tunnelTokenAckAt: new Date().toISOString(),
+    });
+    // A machine that reports nothing (a reinstall) does not empty the list.
+    await report(ctx, { supported: true }, []);
+    expect(await status()).toMatchObject({
+      served: ["shop.example.app"],
+      closeProposed: false,
+    });
+
+    // A domain Bay serves from its own config, which Lore never saw: the
+    // tunnel would not carry it, so closing would take it down.
+    await report(ctx, { supported: true }, [
+      "shop.example.app",
+      "legacy.example.app",
+    ]);
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      frontDoorDomains: ["shop.example.app"],
+    });
+    expect(await status()).toMatchObject({
+      unknown: ["legacy.example.app"],
+      closeProposed: false,
+    });
+  });
+
+  it("closes and reopens through config, and every welcome says the adopted domains", async ({
+    expect,
+  }) => {
+    await ctx.repos.hosts.updateById(ctx.bay.id, {
+      tunnelTokenAckAt: new Date().toISOString(),
+      frontDoorDomains: ["shop.example.app"],
+    });
+
+    const closed = await setPorts("closed");
+
+    expect(closed.publicListeners).toBe("closed");
+    expect(ctx.transport.pushed).toEqual([
+      expect.objectContaining({
+        type: "config",
+        frontDoor: {
+          mode: "cloudflare",
+          tunnelId: TUNNEL,
+          publicListeners: "closed",
+          domains: ["shop.example.app"],
+        },
+      }),
+    ]);
+    expect(await status()).toMatchObject({ closeProposed: false });
+
+    await setPorts("open");
+    expect(ctx.transport.pushed[1]).toMatchObject({
+      frontDoor: { publicListeners: "open" },
+    });
+  });
+
+  it("refuses to close the ports of a host with no front door", async ({
+    expect,
+  }) => {
+    await ctx.api.disableHostFrontDoor(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+    await expect(setPorts("closed")).rejects.toThrow(/front door/);
   });
 });

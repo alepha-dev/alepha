@@ -90,6 +90,11 @@ A Bay that cannot hand over (no handoff drop-in) says so and keeps serving:
 the next restart applies it.
 */
 func (s *server) frontDoorChanged(fd *connector.FrontDoor) {
+	s.frontDoorMu.Lock()
+	before := s.frontDoorLive
+	s.frontDoorLive = fd
+	s.frontDoorMu.Unlock()
+	s.releaseAdopted(before, fd)
 	if !s.watchFrontDoor {
 		return
 	}
@@ -120,6 +125,60 @@ func (s *server) frontDoorChanged(fd *connector.FrontDoor) {
 			s.frontDoorMu.Unlock()
 		}
 	}()
+}
+
+/*
+publicListeners decides the public listeners Bay opens (#Q4874): the plain one
+(80) and, under --tls, the TLS one (443) with its certificate manager. A front
+door that closed the public ports opens neither, whatever the flags say.
+*/
+func publicListeners(fd *connector.FrontDoor, tls bool) (plain, withTLS bool) {
+	if fd.PublicClosed() {
+		return false, false
+	}
+	return true, tls
+}
+
+// liveFrontDoor is the front door as Lore last said it.
+func (s *server) liveFrontDoor() *connector.FrontDoor {
+	s.frontDoorMu.Lock()
+	defer s.frontDoorMu.Unlock()
+	return s.frontDoorLive
+}
+
+// adopted reports whether the front door adopted domain (#Q4874): Bay holds no
+// certificate for it.
+func (s *server) adopted(domain string) bool {
+	return s.liveFrontDoor().Adopted(domain)
+}
+
+// publicClosed reports whether the front door closed the public ports, as Lore
+// last said: what a deploy is judged against, before the reload that closes
+// them lands.
+func (s *server) publicClosed() bool {
+	return s.liveFrontDoor().PublicClosed()
+}
+
+/*
+releaseAdopted stops the renewal of each domain the front door adopted since
+before (#Q4874): its DNS is the tunnel's now, so an ACME challenge could only
+fail, and the stored certificate is left to expire.
+*/
+func (s *server) releaseAdopted(before, after *connector.FrontDoor) {
+	if s.tls == nil || !after.Cloudflare() {
+		return
+	}
+	var fresh []string
+	for _, d := range after.Domains {
+		if !before.Adopted(d) {
+			fresh = append(fresh, d)
+		}
+	}
+	if len(fresh) == 0 {
+		return
+	}
+	s.tls.Release(fresh)
+	s.log.Info("front door adopted domains: their certificates are no longer renewed", "domains", fresh)
 }
 
 // setFrontDoorError records what last went wrong with the front door, for the

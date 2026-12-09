@@ -28,6 +28,13 @@ export class HostFrontDoorController {
       requires: "host:update",
     });
 
+  protected readsHost = () =>
+    $ownsProject({
+      repository: () => this.hosts,
+      param: "hostId",
+      requires: "host:read",
+    });
+
   protected host(): Host {
     return this.owned.get<Host>();
   }
@@ -64,6 +71,45 @@ export class HostFrontDoorController {
     },
     handler: async ({ user }) => {
       const host = await this.frontDoors.disable(this.host());
+      return (await this.service.present([host], user!))[0]!;
+    },
+  });
+
+  getHostFrontDoor = $action({
+    use: [this.readsHost()],
+    method: "GET",
+    path: "/hosts/:hostId/front-door",
+    description:
+      "The domains Lore intends a host to serve, which of them its front door adopted, the ones the machine serves that Lore does not hold, and whether Lore proposes closing its public ports: it does once every domain is adopted and none is unknown.",
+    schema: {
+      params: z.object({ hostId: z.uuid() }),
+      response: z.object({
+        served: z.array(z.string()),
+        adopted: z.array(z.string()),
+        unadopted: z.array(z.string()),
+        unknown: z.array(z.string()),
+        closeProposed: z.boolean(),
+      }),
+    },
+    handler: async () => this.frontDoors.status(this.host()),
+  });
+
+  setHostPublicListeners = $action({
+    use: [this.ownsHost()],
+    method: "PUT",
+    path: "/hosts/:hostId/front-door/public-listeners",
+    description:
+      "Close or reopen a front-door host's public ports. Closed, the host serves HTTP through its tunnel only: no certificate, nothing on 80 or 443, no test hostname and no raw TCP port.",
+    schema: {
+      params: z.object({ hostId: z.uuid() }),
+      body: z.object({ state: z.enum(["open", "closed"]) }),
+      response: hostResourceSchema,
+    },
+    handler: async ({ body, user }) => {
+      const host = await this.frontDoors.setPublicListeners(
+        this.host(),
+        body.state,
+      );
       return (await this.service.present([host], user!))[0]!;
     },
   });

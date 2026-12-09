@@ -71,6 +71,7 @@ export const hostResourceSchema = hosts.schema
     frontDoorHostId: true,
     tunnelId: true,
     tunnelTokenAckAt: true,
+    frontDoorDomains: true,
     frontDoorError: true,
     connectedAt: true,
     disconnectedAt: true,

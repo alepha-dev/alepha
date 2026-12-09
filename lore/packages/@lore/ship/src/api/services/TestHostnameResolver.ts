@@ -19,14 +19,30 @@ export class TestHostnameResolver {
   protected readonly zone = "sslip.io";
 
   /**
+   * Whether a host can have test names at all: not once its front door
+   * closed its public ports (#Q4874), since the name points at the
+   * machine's address and nothing listens there any more.
+   */
+  serves(host: Partial<Pick<Host, "frontDoor" | "publicListeners">>): boolean {
+    return !(
+      host.frontDoor === "cloudflare" && host.publicListeners === "closed"
+    );
+  }
+
+  /**
    * The hostname, or `undefined` when the host's public address is not
-   * known or is not IPv4 (the dashed form this scheme writes).
+   * known or is not IPv4 (the dashed form this scheme writes), or when the
+   * host serves no test name ({@link serves}).
    */
   hostnameFor(
-    host: Pick<Host, "publicIp">,
+    host: Pick<Host, "publicIp"> &
+      Partial<Pick<Host, "frontDoor" | "publicListeners">>,
     stack: string,
     env: string,
   ): string | undefined {
+    if (!this.serves(host)) {
+      return undefined;
+    }
     const ip = host.publicIp;
     if (!ip || !/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
       return undefined;
