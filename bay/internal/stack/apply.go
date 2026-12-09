@@ -118,6 +118,14 @@ func Up(l *Loaded, p Plan, timeout time.Duration) error {
 		"--wait", "--wait-timeout", strconv.Itoa(int(timeout.Seconds())))
 }
 
+// StartApplied starts the Compose services of a revision Up applied, read
+// through the same files and variables, so Bay's override still parks its app
+// services and names its containers.
+func StartApplied(l *Loaded) error {
+	return compose(l.Dir, l.Project, l.Vars, 5*time.Minute,
+		"--file", preparedFile, "--file", overrideFile, "start")
+}
+
 // Down removes a stack environment's Compose containers and network, and its
 // volumes too when purge is set.
 func Down(dir, project string, purge bool) error {
