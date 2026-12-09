@@ -522,19 +522,28 @@ describe("the agent job", () => {
         );
       });
 
-      it("refuses a chat agent's run, a JSON run or a session, on a Copilot account", async ({
+      it("sends a JSON run and a session to Bay on a Copilot account, which resumes it over ACP (#Q4649)", async ({
         expect,
       }) => {
         await makeAgentHost(w);
+        await w.repos.hosts.updateById(w.host.id, {
+          jobsAgentAccounts: true,
+        });
         await addCopilot("Team Copilot");
-        for (const extra of [
-          { output: "json" },
-          { session: { id: "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d" } },
-        ]) {
-          await expect(triage(w, extra)).rejects.toThrow(
-            "This account runs Copilot; chat agents need Claude for now",
-          );
-        }
+        const session = {
+          id: "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d",
+          resume: true,
+        };
+        const job = await triage(w, { output: "json", session });
+        const spec = await w.hostRows.spec(
+          await jobRow(job.id),
+          "https://lore.test",
+        );
+        expect(spec).toMatchObject({
+          agent: "copilot",
+          output: "json",
+          session,
+        });
       });
 
       it("fails a job whose account signs in another agent than the one it runs", async ({

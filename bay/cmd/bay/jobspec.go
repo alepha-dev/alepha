@@ -222,12 +222,12 @@ func (spec jobSpec) validate(sink string) error {
 			return fmt.Errorf("unknown output %q: this bay prints json or the stream", spec.Output)
 		}
 		// A chat agent's run (#Q4250) on a CLI that has none, refused behind
-		// Lore's own refusal (#Q4647): Copilot runs stream jobs only.
+		// Lore's own refusal (#Q4647). Every adapter has both since #Q4649.
 		if spec.Output == "json" && !adapter.JSON {
-			return fmt.Errorf("%s runs no JSON run: a chat agent needs claude", adapter.Name)
+			return fmt.Errorf("%s runs no JSON run", adapter.Name)
 		}
 		if spec.Session != nil && !adapter.Sessions {
-			return fmt.Errorf("%s runs no session: a chat agent needs claude", adapter.Name)
+			return fmt.Errorf("%s runs no session", adapter.Name)
 		}
 		if spec.Session != nil && !sessionPattern.MatchString(spec.Session.ID) {
 			return errors.New("a session id is a lowercase uuid")

@@ -472,6 +472,55 @@ describe("AgentTranscript", () => {
     expect(out.totals).toEqual({ inputTokens: 5, outputTokens: 1 });
   });
 
+  it("leaves out a resumed Copilot session's replay, up to session/load's answer (#Q4649)", ({
+    expect,
+  }) => {
+    const update = (sessionUpdate: string, text: string) =>
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: { sessionUpdate, content: { type: "text", text } },
+        },
+      });
+    const out = AgentTranscript.parse(
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "session/load",
+          params: { sessionId: "s-1", cwd: "/w/acme/triage", mcpServers: [] },
+        }),
+        update("user_message_chunk", "My name is Ada."),
+        update("agent_message_chunk", "Hello Ada."),
+        JSON.stringify({ jsonrpc: "2.0", id: 2, result: {} }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "session/prompt",
+          params: { prompt: [{ type: "text", text: "What is my name?" }] },
+        }),
+        update("agent_message_chunk", "Ada."),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          result: {
+            stopReason: "end_turn",
+            usage: { inputTokens: 9, outputTokens: 2 },
+          },
+        }),
+        "",
+      ].join("\n"),
+      "copilot",
+    );
+    expect(out.unknown).toBeUndefined();
+    expect(out.entries).toEqual([
+      { kind: "session", cwd: "/w/acme/triage" },
+      { kind: "text", text: "Ada." },
+    ]);
+    expect(out.totals).toEqual({ inputTokens: 9, outputTokens: 2 });
+  });
+
   it("reads a Copilot turn that could not run as the run's error (#Q4648)", ({
     expect,
   }) => {

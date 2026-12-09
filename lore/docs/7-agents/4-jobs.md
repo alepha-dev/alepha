@@ -219,11 +219,11 @@ the other agent's job. A model stored on a prompt that is not one of that
 agent's fails the job: Copilot takes `auto`, which lets Copilot choose, or a
 model your plan offers, such as `mai-code-2-flash`.
 
-**Copilot runs agent jobs only.** A triage, a prompt run or a quest's work runs
-on a Copilot account like on a Claude one. A run that keeps a conversation, a
-chat agent's, needs Claude: on a Copilot account it is refused, saying "This
-account runs Copilot; chat agents need Claude for now". A Copilot job's
-**Run again** starts a new conversation in the same workspace.
+A triage, a prompt run or a quest's work runs on a Copilot account like on a
+Claude one, and so does a run that keeps a conversation: continuing a
+Copilot run resumes its conversation, on the Agent host that started it. The
+job's page shows the new turn only: the conversation so far, which Copilot
+replays first, stays in the raw log.
 
 **GitHub Enterprise Cloud with data residency** (an address under `ghe.com`):
 the Agent host names your tenant, since a host serves one company. On the

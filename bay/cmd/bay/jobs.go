@@ -776,6 +776,16 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	if spec.Kind == jobKindAgent && adapter.ACP {
 		merger = &lineMerger{w: stripper}
 		acp = newACPClient(merger, dir, run.Prompt, run.MCPURL, spec.Key)
+		if run.SessionID != "" {
+			acp.session = &acpSession{file: acpSessions(r.root, spec.Project, run.SessionID), resume: run.Resume}
+			if run.Resume && acp.session.agentID() == "" {
+				// Never recorded: started on another bay, or its
+				// `session/new` never answered. A new conversation, recorded
+				// under the same id, rather than a member's turn failed.
+				acp.session.resume = false
+				log.Note("no conversation " + run.SessionID + " recorded on this bay: a new one starts")
+			}
+		}
 		var logged io.Writer = merger
 		if scanner != nil {
 			logged = teeWriter{merger, scanner}
@@ -817,10 +827,11 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	// The idle guard (#Q4718): an agent job that writes nothing for its idle
 	// window is poked once, then killed. Bay's own lines do not count, only
 	// the agent's streams. Not a JSON run's, which prints its one result at
-	// its end and nothing before: its silence says nothing.
+	// its end and nothing before: its silence says nothing. An ACP agent's
+	// JSON run is its stream (#Q4649), and is guarded like one.
 	waitCtx := ctx
 	var guard *idleGuard
-	if spec.Kind == jobKindAgent && spec.Output != "json" {
+	if spec.Kind == jobKindAgent && (spec.Output != "json" || adapter.ACP) {
 		guard = newIdleGuard(spec.idleSeconds(), log, input.send)
 		cmd.Stdout = guard.watch(cmd.Stdout)
 		cmd.Stderr = guard.watch(cmd.Stderr)

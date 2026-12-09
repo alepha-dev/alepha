@@ -266,6 +266,15 @@ turn Copilot could not run (its quota spent, a model the account does not
 have) fails the job, its reason starting with `quota_exceeded:` when the quota
 is the cause. The log is the protocol both ways, the key left out.
 
+A Copilot run can keep its conversation, as a Claude one does. Copilot names
+its sessions itself, so Bay records which of them each of Lore's sessions is,
+under its own directory (`acp-sessions/`), and a run that continues the
+conversation loads it again (`session/load`): Copilot first replays it into
+the log, then answers the new prompt. A conversation lives in the jobs user's
+`~/.copilot`, so it continues on the bay that started it: a run asked to
+continue one this bay never recorded starts a new conversation, and its log
+says so.
+
 Copilot also loads the MCP servers its jobs user declares in
 `~/.copilot/mcp-config.json`: no option keeps them out of a run. The host is
 trusted, so they are allowed, and shown: `bay doctor` lists them, and a job's

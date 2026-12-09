@@ -119,7 +119,9 @@ export const AGENT_SPECS = {
       { alias: "auto", model: "auto" },
       { alias: "mai-code-2-flash", model: "mai-code-2-flash" },
     ],
-    sessions: false,
+    // Over ACP's `session/load`, Bay keeping Copilot's own session id for
+    // Lore's (#Q4649).
+    sessions: true,
     poke: "interrupts",
     transcript: "copilot",
   },

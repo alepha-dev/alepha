@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -27,6 +29,14 @@ Bay is the client:
     its `Authorization` header, so the key is on no command line, in no file
     and in no environment;
  3. `session/prompt` with the prompt.
+
+A run with a session (#Q4649) names it by Lore's id, which is not Copilot's:
+Copilot picks its own in `session/new`. Bay records the pair under its root
+(acpSessions) once `session/new` answers, and a run that resumes sends
+`session/load` with Copilot's id instead of `session/new`, the same
+directory and the same server: Copilot replays the conversation as
+`session/update`s, then answers, and the prompt follows. A resume whose
+session this bay never recorded starts a new one, saying so in the log.
 
 A `job-message` (a poke, #Q4456) is one more `session/prompt` on the same
 session. Copilot cancels the running turn for it (the first prompt answers
@@ -60,6 +70,9 @@ type acpClient struct {
 	prompt string
 	mcpURL string
 	key    string
+	// session is the run's session (#Q4649), nil for a run with none: its
+	// Copilot id is recorded on `session/new`, or loaded on a resume.
+	session *acpSession
 
 	nextID int
 	// calls is the method of each request Bay sent and that has no response
@@ -68,7 +81,9 @@ type acpClient struct {
 	// sessionID is set once `session/new` answered; prompts sent before are
 	// queued.
 	sessionID string
-	queued    []string
+	// loading is the agent's id `session/load` was sent for.
+	loading string
+	queued  []string
 	// prompts is how many `session/prompt` have no response yet.
 	prompts int
 	// failed is a protocol step that failed (initialize, session/new): the
@@ -84,6 +99,50 @@ func newACPClient(log *lineMerger, cwd, prompt, mcpURL, key string) *acpClient {
 	return &acpClient{out: make(chan []byte, acpQueue), log: log, cwd: cwd, prompt: prompt,
 		mcpURL: mcpURL, key: key, calls: map[int]string{}}
 }
+
+/*
+acpSession is a run's session on an ACP agent (#Q4649): Lore's id, whether
+the run resumes it, and where the agent's own id for it is kept.
+*/
+type acpSession struct {
+	// file holds the agent's session id for Lore's.
+	file   string
+	resume bool
+}
+
+// acpSessions is where a bay keeps each ACP session's agent id, by project
+// and Lore's session id: Bay's own files, never the job's workspace.
+func acpSessions(root, project, id string) string {
+	if project == "" {
+		project = "_"
+	}
+	return filepath.Join(root, "acp-sessions", project, id)
+}
+
+// agentID is the agent's id recorded for the session, empty when none is.
+func (s *acpSession) agentID() string {
+	raw, err := os.ReadFile(s.file)
+	if err != nil {
+		return ""
+	}
+	id := strings.TrimSpace(string(raw))
+	if !acpSessionID.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+// record keeps the agent's id for the session.
+func (s *acpSession) record(id string) error {
+	if err := os.MkdirAll(filepath.Dir(s.file), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(s.file, []byte(id+"\n"), 0o600)
+}
+
+// acpSessionID is what an agent's session id may be to be loaded again: a
+// name, never a path.
+var acpSessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 /*
 start hands the client the agent's stdin and sends `initialize`. The writer
@@ -181,9 +240,14 @@ func (c *acpClient) sendPrompt(text string) {
 	})
 }
 
-// newSession sends `session/new`, the key in Lore's header, and logs it with
-// the header's value left out. Called with mu held.
+// newSession sends `session/new`. Called with mu held.
 func (c *acpClient) newSession() {
+	c.openSession("session/new", map[string]any{})
+}
+
+// openSession sends `session/new` or `session/load`, the key in Lore's
+// header, and logs it with the header's value left out. Called with mu held.
+func (c *acpClient) openSession(method string, extra map[string]any) {
 	server := func(auth string) []map[string]any {
 		if c.mcpURL == "" {
 			return []map[string]any{}
@@ -194,12 +258,42 @@ func (c *acpClient) newSession() {
 		}}
 	}
 	c.nextID++
-	c.calls[c.nextID] = "session/new"
+	c.calls[c.nextID] = method
 	msg := func(auth string) map[string]any {
-		return map[string]any{"jsonrpc": "2.0", "id": c.nextID, "method": "session/new",
-			"params": map[string]any{"cwd": c.cwd, "mcpServers": server(auth)}}
+		params := map[string]any{"cwd": c.cwd, "mcpServers": server(auth)}
+		for k, v := range extra {
+			params[k] = v
+		}
+		return map[string]any{"jsonrpc": "2.0", "id": c.nextID, "method": method, "params": params}
 	}
 	c.send(msg("Bearer "+c.key), msg("Bearer <redacted>"))
+}
+
+// opened sends the prompt, then what was queued, once the session exists.
+// Called with mu held.
+func (c *acpClient) opened(id string) {
+	c.sessionID = id
+	c.sendPrompt(c.prompt)
+	for _, text := range c.queued {
+		c.sendPrompt(text)
+	}
+	c.queued = nil
+}
+
+/*
+loadSession sends `session/load` with the agent's id recorded for the run's
+session, Lore's server and its key as in `session/new`, or fails the run
+when none is recorded. Called with mu held.
+*/
+func (c *acpClient) loadSession() {
+	id := c.session.agentID()
+	if id == "" {
+		// Gone since the run started (jobs.go checks it first).
+		c.fail("this bay has no record of the session to resume")
+		return
+	}
+	c.loading = id
+	c.openSession("session/load", map[string]any{"sessionId": id})
 }
 
 // acpMessage is any JSON-RPC message the agent writes.
@@ -250,6 +344,10 @@ func (c *acpClient) line(raw []byte) {
 			c.fail("the agent refused initialize: " + m.Error.Message)
 			return
 		}
+		if c.session != nil && c.session.resume {
+			c.loadSession()
+			return
+		}
 		c.newSession()
 	case "session/new":
 		var res struct {
@@ -263,12 +361,23 @@ func (c *acpClient) line(raw []byte) {
 			c.fail("the agent refused session/new: " + why)
 			return
 		}
-		c.sessionID = res.SessionID
-		c.sendPrompt(c.prompt)
-		for _, text := range c.queued {
-			c.sendPrompt(text)
+		if c.session != nil {
+			if !acpSessionID.MatchString(res.SessionID) {
+				c.fail("the agent answered a session id Bay cannot keep: " + res.SessionID)
+				return
+			}
+			if err := c.session.record(res.SessionID); err != nil {
+				c.fail("could not record the session: " + err.Error())
+				return
+			}
 		}
-		c.queued = nil
+		c.opened(res.SessionID)
+	case "session/load":
+		if m.Error != nil {
+			c.fail("the agent could not load the session: " + m.Error.Message)
+			return
+		}
+		c.opened(c.loading)
 	case "session/prompt":
 		c.prompts--
 		if c.prompts <= 0 {
@@ -393,6 +502,9 @@ func (r *copilotResult) Line(line []byte) {
 			} `json:"usage"`
 		}
 		if json.Unmarshal(m.Result, &res) != nil || res.StopReason == "" {
+			// `session/load`'s answer ends the replay of a resumed
+			// conversation (#Q4649): its last message is not this run's.
+			r.text.Reset()
 			return
 		}
 		text := strings.TrimSpace(r.text.String())
