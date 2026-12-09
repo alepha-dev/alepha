@@ -41,7 +41,11 @@ export interface DataTableBodyProps<T> {
    * Rows an optimistic patch just redrew, flashed once.
    */
   flash?: Set<string>;
-  loading: boolean;
+  /**
+   * No answer yet: skeleton rows rather than the empty state. Never true
+   * through a reload, so an empty list reloading keeps its empty state.
+   */
+  firstLoad: boolean;
   /**
    * The visible columns, in the reader's order.
    */
@@ -113,7 +117,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
   const {
     data,
     rowKeys,
-    loading,
+    firstLoad,
     visibleCols,
     hasCheckbox,
     hasRowActions,
@@ -298,7 +302,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
 
   return (
     <TableBody ref={bodyRef}>
-      {loading && data.length === 0 ? (
+      {firstLoad && data.length === 0 ? (
         <DataTableSkeletonRows
           cellClassName={props.cellClassName}
           rows={5}

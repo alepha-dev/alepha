@@ -230,7 +230,7 @@ export const DataTable = <
     meta,
     rowFilters,
     groupCounts,
-    loading,
+    firstLoad,
     loadedRequestId,
     lastRequestId,
     isStatic,
@@ -572,7 +572,7 @@ export const DataTable = <
   // The empty state is showing, as opposed to the skeleton that also renders
   // on `data.length === 0`. Read by the `<Table>` height as well as the body,
   // so the two cannot disagree.
-  const isEmptyState = !loading && data.length === 0;
+  const isEmptyState = !firstLoad && data.length === 0;
 
   // A node that draws nothing is no help and no content: the `?` and the
   // band would open on an empty card. Decided here, once, and handed down
@@ -930,7 +930,7 @@ export const DataTable = <
             rowKeys={rowKeys}
             leaving={overlay.leaving}
             flash={overlay.flash}
-            loading={loading}
+            firstLoad={firstLoad}
             visibleCols={visibleCols}
             hasCheckbox={hasCheckbox}
             hasRowActions={hasRowActions}
