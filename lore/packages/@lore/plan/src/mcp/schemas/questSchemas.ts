@@ -99,6 +99,12 @@ export const questListParamsSchema = projectParamsSchema.extend({
       'Only the quests filed under NO epic: the loose ones. This is the list to read when the task is the work that belongs to no epic, rather than filtering rows by a missing `epic` field. Loose drafts stay out of it like any default: add `status: "draft"` to read them.',
     )
     .optional(),
+  assignee: z
+    .string()
+    .describe(
+      "Filter by assignee: `me` (the account you act as), `none` (nobody's: free to take), `agent` (an agent job is working it now), or a member's handle (`username`, as `project_info` lists them) or user id. A `todo` quest may carry an assignee who has not started it: it is theirs to start.",
+    )
+    .optional(),
   limit: z
     .integer()
     .min(1)
@@ -171,6 +177,18 @@ export const questListResultSchema = z.object({
         .datetime()
         .describe(
           "When the most recent comment was posted. Absent when nobody has commented. Later than the last time you listed this project means someone spoke since, so read the thread with `quest_get` before writing back.",
+        )
+        .optional(),
+      assignee: z
+        .string()
+        .describe(
+          "Who the quest is assigned to: their handle (`username`), or their id when they have none. Absent: nobody's. On a `todo` quest it is an owner who has not started it: theirs to start, and quest_accept refuses anybody else.",
+        )
+        .optional(),
+      assignedAt: z
+        .datetime()
+        .describe(
+          "When a quest nobody started was assigned to its assignee: how long it has waited for them. Absent once started.",
         )
         .optional(),
       acceptedAt: z.datetime().optional(),
@@ -372,6 +390,18 @@ export const questGetResultSchema = z.object({
   releaseId: z.integer().optional(),
   createdAt: z.datetime(),
   updatedAt: z.datetime(),
+  assignee: z
+    .string()
+    .describe(
+      "Who the quest is assigned to: their handle (`username`), or their id when they have none. Absent: nobody's. On a `todo` quest it is an owner who has not started it: theirs to start, and quest_accept refuses anybody else.",
+    )
+    .optional(),
+  assignedAt: z
+    .datetime()
+    .describe(
+      "When a quest nobody started was assigned to its assignee. Absent once started.",
+    )
+    .optional(),
   acceptedAt: z.datetime().optional(),
   agentJobId: z
     .uuid()

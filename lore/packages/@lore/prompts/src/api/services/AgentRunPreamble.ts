@@ -124,6 +124,8 @@ export class AgentRunPreamble {
       "- **You are an agent job** on one of the project's Agent hosts, in this run's workspace: a directory kept between runs of the same work, so what a previous run left beside the code is still here.",
       ...code,
       "- **Lore is reached through its MCP tools**, already configured for this run (server `lore`): every Lore read and write goes through them. The `lore` CLI is not signed in for you: do not use it.",
+      // #Q4822: a job runs as the member who started it.
+      '- **You act as the member who started this job**: `assignee: "me"` on `quest_list` is them. A quest assigned to them, or to nobody, is yours to take; a quest assigned to anybody else is theirs, Lore refuses `quest_accept` on it, and you never `quest_assign` it to yourself to get past that.',
       AgentRunPreamble.BROWSER,
       AgentRunPreamble.ONE_SHOT,
     ].join("\n");

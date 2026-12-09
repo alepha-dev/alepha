@@ -258,6 +258,28 @@ export class QuestTools {
   }
 
   /**
+   * When a quest nobody started was handed to its assignee (#Q4822): the
+   * last `assigned` row naming them. Absent once it is started, and on a
+   * quest nobody owns; the triage and status prompts read it as how long
+   * the quest has waited.
+   */
+  protected assignedAt(quest: {
+    acceptedBy?: string;
+    acceptedAt?: string;
+    history?: Array<{ at: string; action: string; targetUserId?: string }>;
+  }): string | undefined {
+    if (!quest.acceptedBy || quest.acceptedAt) return undefined;
+    const rows = quest.history ?? [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      if (row.action === "assigned" && row.targetUserId === quest.acceptedBy) {
+        return row.at;
+      }
+    }
+    return undefined;
+  }
+
+  /**
    * Accept either a global `id` or a per-project `shortId` reference
    * (with `project` / `project_name`) and return the global quest id.
    */
@@ -348,7 +370,8 @@ export class QuestTools {
    */
   quest_list = $tool({
     description:
-      "List quests for the project. Can filter by status (draft, todo, in_progress, on_hold, completed, shelved), search by title, or filter by a single tag (use `quest_tags` to discover existing tag values). " +
+      "List quests for the project. Can filter by status (draft, todo, in_progress, on_hold, completed, shelved), search by title, filter by a single tag (use `quest_tags` to discover existing tag values), or by `assignee` (`me`, `none`, `agent`, or a member's handle). " +
+      "Each row carries its `assignee` handle. A `todo` quest with an assignee is assigned, not started: theirs to start, and `assignedAt` says since when. Take a quest that is unassigned or assigned to you; leave one assigned to somebody else to them. " +
       'With no status this list is the set of quests that can be worked: drafts (specified, not ready to be taken: a loose quest marked draft, or a quest of a `draft` epic) and shelved quests (set aside as out of scope) are left out, and `status: "draft"` or `status: "shelved"` lists them. `epic:` (an epic\'s global id) reads one epic\'s quests, its drafts included, whatever its status; `epics:` takes several, and `loose: true` keeps only the quests under no epic. ' +
       "Rows carry `updatedAt`, `commentCount` and `lastCommentAt`, and the default order is newest-updated first: keep the timestamp of your last call, and any row whose `lastCommentAt` is later than it means someone spoke since. Read that quest with `quest_get` before writing back to it, or you will answer a conversation you have not seen. " +
       'Descriptions and objectives are NOT inlined by default; pass `detail: "full"` only when you mean to read them all, and `quest_get` when you want one quest in depth.',
@@ -365,6 +388,9 @@ export class QuestTools {
       );
 
       const size = params.limit ?? 20;
+      const assignee = params.assignee
+        ? await this.members.filter(projectId, params.assignee)
+        : undefined;
 
       // The page and the epic refs in one step (#Q2636): the refs need
       // nothing from the page. One call for the whole page rather than one
@@ -381,6 +407,7 @@ export class QuestTools {
             tag: params.tag,
             epic: params.epic,
             epicId: this.epicFilter(params.epics, params.loose),
+            ...(assignee ? { assignee } : {}),
             size,
             // Honoured as given. It used to be divided into a page number, so
             // `offset: 25, limit: 20` returned rows 20-39 while the tool doc
@@ -394,10 +421,19 @@ export class QuestTools {
       // Same shape, second signal: one query for the page's whole
       // discussion metadata, keyed on the page's ids. An agent listing a project has to be able to
       // tell that someone spoke since it last looked, and the alternative
-      // is a `quest_get` per row.
-      const commentStats = await this.commentController.commentStatsFor(
-        result.content.map((quest) => quest.id),
-      );
+      // is a `quest_get` per row. Beside it, side by side: what a job key
+      // may not read (#Q4287) and each row's owner by handle (#Q4822), one
+      // read, none when no row has one.
+      const [commentStats, hidden, handleOf] = await Promise.all([
+        this.commentController.commentStatsFor(
+          result.content.map((quest) => quest.id),
+        ),
+        this.jobKeys.hiddenFor(projectId),
+        this.members.handles(
+          projectId,
+          result.content.map((quest) => quest.acceptedBy),
+        ),
+      ]);
 
       // Bodies are opt-in. 24 quests came back as 61.9 KB when every
       // description was inlined, which the client spilled to a file; the
@@ -405,7 +441,6 @@ export class QuestTools {
       const full = params.detail === "full";
       // A job key reads no quest born of outside text nobody confirmed
       // (#Q4287).
-      const hidden = await this.jobKeys.hiddenFor(projectId);
       const rows = hidden
         ? result.content.filter((quest) => !hidden.quests.has(quest.shortId))
         : result.content;
@@ -432,6 +467,8 @@ export class QuestTools {
           commitCount: quest.commits?.length ?? 0,
           commentCount: commentStats.get(quest.id)?.count ?? 0,
           lastCommentAt: commentStats.get(quest.id)?.lastAt,
+          assignee: handleOf(quest.acceptedBy),
+          assignedAt: this.assignedAt(quest),
           acceptedAt: quest.acceptedAt,
           agentJobId: quest.agentJobId,
           agentName: quest.agentName,
@@ -1130,6 +1167,7 @@ export class QuestTools {
         { discussion, discussionTruncated },
         files,
         live,
+        handleOf,
       ] = await Promise.all([
         quest.dependsOn != null
           ? this.questController.shortIdOf(quest.projectId, quest.dependsOn)
@@ -1155,6 +1193,8 @@ export class QuestTools {
               ? this.liveQuests.whereLive(quest.projectId, quest.shortId)
               : undefined,
           ),
+        // Its owner by handle (#Q4822); no read when it has none.
+        this.members.handles(quest.projectId, [quest.acceptedBy]),
       ]);
       const attachments = files.map((file) => ({
         id: file.fileId,
@@ -1186,6 +1226,8 @@ export class QuestTools {
         discussionTruncated,
         createdAt: quest.createdAt,
         updatedAt: quest.updatedAt,
+        assignee: handleOf(quest.acceptedBy),
+        assignedAt: this.assignedAt(quest),
         acceptedAt: quest.acceptedAt,
         agentJobId: quest.agentJobId,
         agentName: quest.agentName,

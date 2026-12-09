@@ -220,11 +220,22 @@ describe("MCP read tools: sequential D1 trips", () => {
     expect,
   }) => {
     const ctx = await setup();
+    // A row with an assignee: its handle is read beside the comment stats,
+    // never after them (#E196).
+    await ctx.measure("quest_assign", {
+      ...ctx.p,
+      shortId: ctx.before.shortId,
+      user: ctx.owner.id,
+    });
 
     const m = await ctx.measure("quest_list", ctx.p);
     // Membership, then the page (the draft gate is a subquery of it) with
-    // the epic refs, then the page's comment stats. It was five.
+    // the epic refs, then the page's comment stats with the rows' handles.
+    // It was five.
     expect(m.trips).toBe(3);
+    expect(
+      m.result.quests.find((q: any) => q.title === "Before")?.assignee,
+    ).toBe("owner");
     expect(m.result.quests.map((q: any) => q.title).sort()).toEqual([
       "Before",
       "Measured",

@@ -1,11 +1,11 @@
 import type { HostJobSummary } from "@lore/core/api";
 import { comments, hostJobs, hosts, jobKeys } from "@lore/core/schemas";
-import { createTestProject } from "@lore/core/testing";
+import { createTestMember, createTestProject } from "@lore/core/testing";
 import { QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
 import { createTestQuest } from "@lore/plan/testing";
 import { Alepha } from "alepha";
-import { AlephaApiUsers } from "alepha/api/users";
+import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
@@ -103,6 +103,51 @@ describe("a quest and the agent job working it", () => {
         input: { timeoutSeconds: 600 },
       } as HostJobSummary,
     });
+
+  it("refuses a job's key on a quest assigned to another member, and takes one assigned to who started it (#Q4822)", async ({
+    expect,
+  }) => {
+    const alice = await alepha
+      .inject(UserService)
+      .createUser({ username: "alice" });
+    await createTestMember(alepha, project, alice.id);
+    const hers = await createTestQuest(alepha, project);
+    const mine = await createTestQuest(alepha, project);
+    await as(false, () =>
+      tools.quest_assign.execute({
+        project: project.id,
+        shortId: hers.shortId,
+        user: "alice",
+      }),
+    );
+    await as(false, () =>
+      tools.quest_assign.execute({
+        project: project.id,
+        shortId: mine.shortId,
+        user: ownerId,
+      }),
+    );
+
+    // The job runs as the member who started it: the owner, not Alice.
+    await expect(accept(hers.shortId)).rejects.toThrow("@alice");
+    expect((await row(hers.id)).agentJobId).toBeUndefined();
+    // Nor can its key take her quest over by assigning it to itself first.
+    await expect(
+      as(true, () =>
+        tools.quest_assign.execute({
+          project: project.id,
+          shortId: hers.shortId,
+          user: ownerId,
+        }),
+      ),
+    ).rejects.toThrow("an agent run never takes or moves a person's quest");
+    expect((await row(hers.id)).acceptedBy).toBe(alice.id);
+    await accept(mine.shortId);
+    expect(await row(mine.id)).toMatchObject({
+      acceptedBy: ownerId,
+      agentJobId: jobId,
+    });
+  });
 
   it("stamps the quest a job's key accepts, shows it on quest_get and quest_list, and a member's accept stamps nothing", async ({
     expect,

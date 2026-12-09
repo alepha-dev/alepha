@@ -299,7 +299,8 @@ quest may carry an assignee who has not started it.
   phase, drafts). On an unassigned quest it assigns the caller; on a quest
   assigned to somebody else it refuses, naming them: the takeover is an
   assign to yourself, then accept. A job's key acts as the account that
-  started the job, so this refusal keeps runs off a person's quest.
+  started the job, so this refusal, with `assignQuest` refusing a job's key
+  the assign-to-self takeover, keeps runs off a person's quest.
 - **What clears the assignee**: `unassignQuest` (an assigned `todo` or draft
   quest included; with `keepAssignee` it clears only the start, a
   `stopped` history row), shelving (whatever the start), member removal.

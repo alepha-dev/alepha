@@ -40,6 +40,17 @@ export class ProjectMemberResolver {
   }
 
   /**
+   * The project's members without `assignable`: one read fewer, for a
+   * caller that only maps ids to handles.
+   */
+  protected async plainMembers(projectId: number): Promise<ProjectMember[]> {
+    return await this.projects().getProjectUsers({
+      params: { id: projectId },
+      query: {},
+    });
+  }
+
+  /**
    * The member `handle` names (a `username`, with or without its `@`, or a
    * user id), or undefined.
    */
@@ -49,6 +60,42 @@ export class ProjectMemberResolver {
       (member) =>
         member.id.toLowerCase() === wanted ||
         member.username?.toLowerCase() === wanted,
+    );
+  }
+
+  /**
+   * Each user id's handle (`username`, or the id when they have none) among
+   * the project's members, for the rows a tool answers (#Q4822). One read,
+   * skipped when no id is given; an id that is no longer a member reads as
+   * itself.
+   */
+  async handles(
+    projectId: number,
+    ids: Array<string | undefined>,
+  ): Promise<(id: string | undefined) => string | undefined> {
+    if (!ids.some(Boolean)) return () => undefined;
+    const members = await this.plainMembers(projectId);
+    const byId = new Map(
+      members.map((member) => [member.id, member.username ?? member.id]),
+    );
+    return (id) => (id ? (byId.get(id) ?? id) : undefined);
+  }
+
+  /**
+   * The `assignee` filter as `getQuests` takes it (#Q4822): `me`, `none`
+   * and `agent` as they are, a handle or id resolved to the member's id.
+   * A handle naming nobody is refused with who the members are, rather than
+   * filtering on nothing.
+   */
+  async filter(projectId: number, assignee: string): Promise<string> {
+    const keyword = assignee.trim().toLowerCase();
+    if (["me", "none", "agent"].includes(keyword)) return keyword;
+    const members = await this.members(projectId);
+    const found = this.find(members, assignee);
+    if (found) return found.id;
+    const who = members.map((member) => member.username ?? member.id);
+    throw new BadRequestError(
+      `No member of this project is named ${assignee}. Members: ${who.join(", ") || "none"} (project_info lists them); or me, none, agent.`,
     );
   }
 

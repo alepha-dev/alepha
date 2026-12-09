@@ -101,7 +101,7 @@ See [Quests](/lore/docs/plan-quests).
 
 | Tool                     | What it does                                                                                                                  |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `quest_list`             | List and filter quests, newest-updated first. `status: "draft"` lists the drafts.                                             |
+| `quest_list`             | List and filter quests, newest-updated first. `status: "draft"` lists the drafts; `assignee` filters by owner.                |
 | `quest_get`              | One quest with its objectives and discussion.                                                                                 |
 | `quest_create`           | File a quest. `accept: true` takes it in the same call, `assignee` assigns it to a member, `draft: true` files it as a draft. |
 | `quest_update`           | Change a quest. A completed quest freezes its title, description and objectives.                                              |

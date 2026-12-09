@@ -359,6 +359,33 @@ describe("prompts", () => {
     expect(loose).toContain('status "in_progress" and that tag');
   });
 
+  it("never takes a quest assigned to somebody else, names what it left, and hands back with keepAssignee (#Q4822)", async ({
+    expect,
+  }) => {
+    const byName = Object.fromEntries(
+      (await list()).map((it) => [it.name, it]),
+    );
+    for (const name of ["work-quest", "work-epic", "work-loose-quests"]) {
+      const text = byName[name]!.text;
+      expect(text).toContain("assigned to somebody else");
+      expect(text).toMatch(/never `quest_assign` it to yourself/i);
+      // The shared rule: a quest handed to the run stays its assignee's.
+      expect(text).toContain("`quest_unassign` and `keepAssignee: true`");
+    }
+    const loose = byName["work-loose-quests"]!.text;
+    expect(loose).toContain('`assignee: "me"`');
+    expect(loose).toContain("**Left to their owners**");
+    const epic = byName["work-epic"]!.text;
+    expect(epic).toContain("except a quest assigned to somebody else");
+    expect(epic).toContain("**Left to their owners**");
+    expect(byName["work-quest"]!.text).toContain("stop here and say so");
+
+    expect(byName["triage"]!.text).toContain("assigned, not started");
+    const weekly = byName["weekly-status"]!.text;
+    expect(weekly).toContain("**Assigned, not started**");
+    expect(weekly).toContain("`assignedAt`");
+  });
+
   it("has a run of loose quests take its list once, at most 10, accepted before the first commit (#Q4406)", async ({
     expect,
   }) => {

@@ -191,6 +191,55 @@ describe("Lore MCP: quest_assign (#Q4819)", () => {
   });
 });
 
+describe("Lore MCP: quest_list and quest_get by assignee (#Q4822)", () => {
+  it("filters by me, none, a handle and an id, and names each row's assignee", async () => {
+    const ctx = await setup();
+    const hers = await ctx.create({ title: "Hers" });
+    const mine = await ctx.create({ title: "Mine" });
+    const free = await ctx.create({ title: "Free" });
+    await ctx.call(ctx.questTools.quest_assign, { id: hers.id, user: "alice" });
+    await ctx.call(ctx.questTools.quest_assign, { id: mine.id, user: "owner" });
+
+    const titles = async (assignee?: string) =>
+      (
+        await ctx.call(ctx.questTools.quest_list, {
+          project: ctx.project.id,
+          ...(assignee ? { assignee } : {}),
+        })
+      ).quests
+        .map((quest: any) => quest.title)
+        .sort();
+
+    expect(await titles("alice")).toEqual(["Hers"]);
+    expect(await titles("@alice")).toEqual(["Hers"]);
+    expect(await titles(ctx.alice.id)).toEqual(["Hers"]);
+    expect(await titles("me")).toEqual(["Mine"]);
+    expect(await titles("none")).toEqual(["Free"]);
+    await expect(titles("bob")).rejects.toThrow(
+      "No member of this project is named bob",
+    );
+
+    const rows = (
+      await ctx.call(ctx.questTools.quest_list, { project: ctx.project.id })
+    ).quests;
+    const row = rows.find((quest: any) => quest.id === hers.id);
+    expect(row).toMatchObject({ status: "todo", assignee: "alice" });
+    expect(row.assignedAt).toBeTruthy();
+    expect(
+      rows.find((quest: any) => quest.id === free.id).assignee,
+    ).toBeUndefined();
+
+    const got = await ctx.call(ctx.questTools.quest_get, { id: hers.id });
+    expect(got.assignee).toBe("alice");
+    expect(got.assignedAt).toBeTruthy();
+    // Started, it waits no more.
+    await ctx.call(ctx.questTools.quest_accept, { id: hers.id }, ctx.alice.id);
+    expect(
+      (await ctx.call(ctx.questTools.quest_get, { id: hers.id })).assignedAt,
+    ).toBeUndefined();
+  });
+});
+
 describe("Lore MCP: quest_create's assignee (#Q4819)", () => {
   it("files the quest assigned, as todo", async () => {
     const ctx = await setup();

@@ -166,6 +166,12 @@ export class QuestCommand {
       search: z
         .text({ description: "Only titles containing this." })
         .optional(),
+      assignee: z
+        .text({
+          description:
+            "Only the quests of this assignee: me, none, agent, or a member's handle or user id. A todo quest with one is assigned, not started.",
+        })
+        .optional(),
       limit: z
         .integer()
         .min(1)
@@ -183,6 +189,12 @@ export class QuestCommand {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
         const { projectId } = await this.projects.named(flags.project, context);
+        // A handle is a member's id to `getQuests` (#Q4822); `me`, `none`
+        // and `agent` go as they are.
+        const assignee =
+          flags.assignee && !["me", "none", "agent"].includes(flags.assignee)
+            ? (await this.member(projectId, flags.assignee, false)).id
+            : flags.assignee;
 
         // `getQuests` filters on the epic's global id, so a number is always
         // a lookup first.
@@ -210,6 +222,7 @@ export class QuestCommand {
             ...(flags.tag?.length ? { tag: flags.tag.join(",") } : {}),
             ...(epicId ? { epicId } : {}),
             ...(flags.search ? { search: flags.search } : {}),
+            ...(assignee ? { assignee } : {}),
           },
         });
 
@@ -226,6 +239,10 @@ export class QuestCommand {
             fields: [
               quest.metadata.status,
               quest.area,
+              // Its owner, started or not (#E196).
+              ...(quest.acceptedBy && !quest.acceptedAt
+                ? ["assigned, not started"]
+                : []),
               // The agent job working it (#Q4350).
               ...(quest.agentJobId
                 ? [
@@ -1509,6 +1526,19 @@ export class QuestCommand {
     projectId: number,
     handle: string,
   ): Promise<{ id: string; username?: string }> {
+    return await this.member(projectId, handle, true);
+  }
+
+  /**
+   * The member `handle` names, refused with who the members are when it
+   * names nobody; with `assignable`, refused too when their rank cannot work
+   * quests.
+   */
+  protected async member(
+    projectId: number,
+    handle: string,
+    assignable: boolean,
+  ): Promise<{ id: string; username?: string }> {
     const members = await this.projectApi.getProjectUsers({
       params: { id: projectId },
       query: { assignable: true },
@@ -1519,9 +1549,9 @@ export class QuestCommand {
         member.id.toLowerCase() === wanted ||
         member.username?.toLowerCase() === wanted,
     );
-    if (found?.assignable) return found;
+    if (found && (!assignable || found.assignable)) return found;
     const who = members
-      .filter((member) => member.assignable)
+      .filter((member) => !assignable || member.assignable)
       .map((member) => member.username ?? member.id)
       .join(", ");
     throw new UsageError(

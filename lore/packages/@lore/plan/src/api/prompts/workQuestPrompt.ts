@@ -23,7 +23,7 @@ The quest: {{quest.url}}
 ## The job
 
 1. Work in a git worktree of your own, on a branch cut from the latest main and named after the quest. Never on main, and never in the primary checkout: other sessions share it.
-2. \`quest_accept\` it.
+2. \`quest_accept\` it. If \`quest_get\` shows it assigned to somebody else (its \`assignee\` is not the account this run acts as), stop here and say so in your reply, naming them: it is theirs to start. Never \`quest_assign\` it to yourself to get past that; Lore refuses \`quest_accept\` on it anyway.
 3. Do exactly what the quest and its objectives say. Tick each objective with \`quest_objective_set\` as it is met. Anything you discover beyond the quest is not extra scope: a note on this quest is a comment (\`quest_comment_add\`), and a problem or a follow-up found in passing, which this run will not take, is filed as a quest to do ("Work found in passing", below).
 4. Run the project's local checks (its AGENTS.md or CLAUDE.md names them) and fix everything red. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
 5. Commit it as one commit, its message naming {{quest.reference}}. One quest is one commit: the pull request is rebase-merged, so main receives its commits as they are. A later fix goes into that commit (amend it, then push with \`--force-with-lease\`).

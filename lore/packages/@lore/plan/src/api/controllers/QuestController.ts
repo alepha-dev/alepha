@@ -2693,7 +2693,8 @@ export class QuestController {
       // A quest assigned to somebody else is theirs to start (#E196, review
       // item 1). Taking it over is explicit: assign it to yourself, then
       // accept. A job's key acts as the account that started the job, so
-      // this is also what keeps a run off a person's quest.
+      // this, with `assignQuest` refusing a job's key the takeover, is what
+      // keeps a run off a person's quest.
       if (quest.acceptedBy && quest.acceptedBy !== user.id) {
         throw new BadRequestError(
           await this.assignedElsewhereSentence(quest, quest.acceptedBy),
@@ -2868,6 +2869,18 @@ export class QuestController {
       }
 
       const previous = quest.acceptedBy;
+      // An agent run acts as the member who started its job: it never
+      // takes or moves a quest assigned to somebody else (#E196). Without
+      // this, its key could assign the quest to itself and then accept it,
+      // and the accept refusal would hold nothing.
+      if (previous && previous !== user.id) {
+        const caller = await this.jobStamp.callerAgent();
+        if (caller.jobId) {
+          throw new ForbiddenError(
+            `Cannot assign quest ${formatReference("quest", quest.shortId)}: it is assigned to ${await this.assigneeLabel(previous)}, and an agent run never takes or moves a person's quest. Leave it to them.`,
+          );
+        }
+      }
       if (previous === body.userId && !quest.shelvedAt) {
         // Already theirs. Returning the quest unchanged rather than
         // writing a second `assigned` row keeps the history readable.
@@ -2940,6 +2953,13 @@ export class QuestController {
     quest: Pick<Quest, "shortId">,
     assigneeId: string,
   ): Promise<string> {
+    return `Cannot accept quest ${formatReference("quest", quest.shortId)}: it is assigned to ${await this.assigneeLabel(assigneeId)}, and only its assignee starts it. To take it over, assign it to yourself first (quest_assign, or lore quest assign), then accept it.`;
+  }
+
+  /**
+   * An assignee as a refusal names them: their name, then their handle.
+   */
+  protected async assigneeLabel(assigneeId: string): Promise<string> {
     const assignee = await this.users.findOne({
       where: { id: { eq: assigneeId } },
     });
@@ -2949,7 +2969,7 @@ export class QuestController {
         assigneeId
       : assigneeId;
     const handle = assignee?.username ? ` (@${assignee.username})` : "";
-    return `Cannot accept quest ${formatReference("quest", quest.shortId)}: it is assigned to ${name}${handle}, and only its assignee starts it. To take it over, assign it to yourself first (quest_assign, or lore quest assign), then accept it.`;
+    return `${name}${handle}`;
   }
 
   setQuestKanbanColumn = $action({
