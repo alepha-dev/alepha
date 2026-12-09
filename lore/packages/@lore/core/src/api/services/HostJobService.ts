@@ -1086,11 +1086,21 @@ export class HostJobService {
     projectId: number,
     limit = 100,
     kind?: HostJobKind,
+    endedSince?: string,
   ): Promise<HostJob[]> {
     return this.jobs.findMany({
       where: {
         projectId: { eq: projectId },
         ...(kind ? { kind: { eq: kind } } : {}),
+        // In flight, or ended since then (#Q4817): what the header lists.
+        ...(endedSince
+          ? {
+              or: [
+                { status: { inArray: ["queued", "running"] } },
+                { endedAt: { gte: endedSince } },
+              ],
+            }
+          : {}),
       },
       orderBy: [{ column: "queuedAt", direction: "desc" }],
       limit,

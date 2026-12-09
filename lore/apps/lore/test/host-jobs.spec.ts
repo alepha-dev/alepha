@@ -1127,6 +1127,53 @@ describe("HostJobService", () => {
     ).toEqual([job.id]);
   });
 
+  it("lists the jobs in flight and those ended since a time, brief without the prompt text and the reply, for the header (#Q4817)", async ({
+    expect,
+  }) => {
+    const running = await start(w);
+    const queued = await start(w);
+    const recent = await start(w);
+    const old = await start(w);
+    await w.repos.jobs.updateById(recent.id, {
+      status: "succeeded",
+      endedAt: "2026-12-10T10:10:00.000Z",
+      result: "Done.",
+    });
+    await w.repos.jobs.updateById(old.id, {
+      status: "failed",
+      endedAt: "2026-12-10T09:00:00.000Z",
+    });
+    const since = "2026-12-10T10:00:00.000Z";
+    expect(
+      (await w.service.listFor(w.projectId, 50, "agent", since))
+        .map((it) => it.id)
+        .sort(),
+    ).toEqual([running.id, queued.id, recent.id].sort());
+
+    const owner = { id: w.ownerId, roles: ["user"] };
+    const list = w.alepha.inject(HostJobController).listProjectJobs;
+    const brief = await list.run(
+      {
+        params: { projectId: w.projectId },
+        query: { kind: "agent", endedSince: since, brief: true },
+      },
+      { user: owner },
+    );
+    const ended = brief.items.find((it) => it.id === recent.id);
+    expect(ended?.input.prompt).toBeUndefined();
+    expect(ended?.input.timeoutSeconds).toBe(900);
+    expect(ended?.result).toBeUndefined();
+    // Whole without `brief`: the job page and the jobs table read them.
+    const whole = await list.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: owner },
+    );
+    const full = whole.items.find((it) => it.id === recent.id);
+    expect(full?.input.prompt).toBe("Triage the inbox.");
+    expect(full?.result).toBe("Done.");
+    expect(whole.items).toHaveLength(4);
+  });
+
   it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {
     const job = await w.service.start({
       projectId: w.projectId,
