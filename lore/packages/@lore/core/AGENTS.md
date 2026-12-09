@@ -200,7 +200,7 @@ Defined in `src/web/app/CoreRouter.ts`. Lore's sections of the account dialog (P
 
 Also top-level under the shared layout: `/auth/login` (`login`), `/oauth/continue` (`oauthContinue`), `/auth/register` (`register`), `/auth/reset-password` (`resetPassword`).
 
-HTTP API routes follow the same vocabulary: `/projects/:id/quests/export`, `/quests/attachments`, `/kanban/:projectId`, `/projects/:projectId/feedback`. MCP tools are `project_*`, `quest_*`, `release_*`, `folio_*` (also `directory_*` / `folio_attachment_*`), `feedback_*`, `error_*`, `sigil_*`, `insights_*`.
+HTTP API routes follow the same vocabulary: `/projects/:id/exports`, `/quests/attachments`, `/kanban/:projectId`, `/projects/:projectId/feedback`. MCP tools are `project_*`, `quest_*`, `release_*`, `folio_*` (also `directory_*` / `folio_attachment_*`), `feedback_*`, `error_*`, `sigil_*`, `insights_*`.
 
 ## ⚠️ `/:projectSlug` is a **root-level** param — three consequences
 

@@ -40,6 +40,7 @@ import {
   PinnedPromptsButton,
   usePinnedPrompts,
   settleBulk,
+  useProjectExport,
 } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -61,6 +62,7 @@ import {
   CircleCheck,
   CircleDashed,
   CircleDot,
+  Download,
   Flame,
   Hourglass,
   Inbox,
@@ -127,6 +129,7 @@ const ProjectQuestsTable = () => {
   const pins = usePinnedPrompts();
   const questApi = useClient<QuestController>();
   const epicApi = useClient<EpicController>();
+  const exporter = useProjectExport();
   const questMutations = useQuestMutations();
   const reportBulk = useBulkReport();
   const dateFormatter = useInject(DateTimeProvider);
@@ -932,6 +935,21 @@ const ProjectQuestsTable = () => {
       label: tr("board.bulk.epic"),
       visible: (selected) => !busy && selected.every((quest) => !quest.epicId),
       onClick: (selected, ctx) => void createEpicFor(selected, ctx),
+    });
+  }
+
+  // The selection as a zip of Markdown files (#E198), through the export
+  // job: the selection stays, since nothing about the rows changed.
+  if (exporter.can) {
+    bulkActions.push({
+      icon: Download,
+      label: tr("board.bulk.export"),
+      visible: () => !busy && !exporter.run.loading,
+      onClick: (selected) =>
+        void exporter.run.run({
+          kinds: ["quests"],
+          filters: { quests: selected.map((quest) => quest.shortId) },
+        }),
     });
   }
 

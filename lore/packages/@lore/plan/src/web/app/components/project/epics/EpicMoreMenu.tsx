@@ -6,10 +6,16 @@ import {
   DropdownMenuTrigger,
   useDialog,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
+import { type I18n, useProjectExport } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Archive, ArchiveRestore, MoreVertical, Trash2 } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Download,
+  MoreVertical,
+  Trash2,
+} from "lucide-react";
 
 import type { EpicController } from "../../../../../api/controllers/EpicController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -43,8 +49,11 @@ export interface EpicMoreMenuProps {
  * - **Delete** while the plan is open, `draft` or `ready`, the server's own
  *   rule (#Q2666), with the list's confirm (`useConfirmEpicDelete`).
  *
+ * - **Export** (#E198): the epic, its quests and the folios it files, as a
+ *   zip of Markdown files, downloaded once the export job has built it.
+ *
  * Each entry keeps its own permission, and the menu is absent when no entry
- * is left: a completed epic, or a reader whose rank allows neither.
+ * is left: a reader whose rank allows none of them.
  * A refusal is the server's sentence, toasted by the root
  * `ActionErrorToaster`.
  */
@@ -53,6 +62,7 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
   const dialog = useDialog();
   const confirmDelete = useConfirmEpicDelete();
   const epicApi = useClient<EpicController>();
+  const exporter = useProjectExport();
   const shelving = props.epic.status !== "shelved";
 
   const move = useAction<[], void>(
@@ -109,7 +119,7 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
     props.epic.status !== "completed" &&
     (shelving ? epicApi.shelveEpic.can() : epicApi.unshelveEpic.can());
   const canDelete = isDeletable(props.epic) && epicApi.deleteEpic.can();
-  if (!canMove && !canDelete) return null;
+  if (!canMove && !canDelete && !exporter.can) return null;
 
   return (
     <DropdownMenu>
@@ -119,7 +129,7 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
             type="button"
             variant="minimal"
             size="icon"
-            loading={move.loading || remove.loading}
+            loading={move.loading || remove.loading || exporter.run.loading}
             aria-label={tr("epic.more")}
             title={tr("epic.more")}
             data-testid="epic-more"
@@ -129,6 +139,17 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
         <MoreVertical className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {exporter.can && (
+          <DropdownMenuItem
+            onClick={() =>
+              void exporter.run.run({ filters: { epic: props.epic.number } })
+            }
+            data-testid="epic-export"
+          >
+            <Download className="size-4" />
+            {tr("epic.action.export")}
+          </DropdownMenuItem>
+        )}
         {canMove && (
           <DropdownMenuItem onClick={() => void move.run()}>
             {shelving ? (

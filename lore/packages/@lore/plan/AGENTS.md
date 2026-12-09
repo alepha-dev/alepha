@@ -339,7 +339,7 @@ User-submitted bug reports / feature requests that the project owner triages. (R
 
 What this package holds, with the notes that are not obvious from the code. Moved from `apps/lore/AGENTS.md` with the code (#E75); `yarn w lore inventory` prints the route table and the atoms from the live code.
 
-**Controllers (8)** - `Feedback`, `FeedbackComment`, `Kanban`, `Release`, `ProjectQuestPortability`, `ProjectReports`, `Quest`, `QuestComment`.
+**Controllers (7)** - `Feedback`, `FeedbackComment`, `Kanban`, `Release`, `ProjectReports`, `Quest`, `QuestComment`. A project export goes through core's `ProjectExportController`, which reads quests and epics from `PlanExportSources`.
 
 **Entities (3)** - `feedback`, `releases`, `quests`. A quest's discussion and a feedback item's thread are rows of core's `comments` since #E185, under the `quest` and `feedback` subjects (`PlanCommentSubjects` registers both; `QuestCommentController` and `FeedbackCommentController` keep their routes, their gates and their resource schemas, and every delete of a quest or of a feedback item removes its thread by hand through `CommentService.deleteForSubjects`). The feedback subject's `load` is not the membership gate: a thread is open to its reporter, and that rule stays in the controller. ⚠️ The old `quest_comments` and `feedback_comments` tables are still on disk, read by nothing: their rows were copied by `20261126215003_quest_comments_to_comments` and `20261126215004_feedback_comments_to_comments`, their entities stay registered by `RetiredCommentTables` so the snapshot and the safety spec still hold them, and one later migration drops them with `requirements_comments` once the counts are compared on production (the owner's call in #E185's review).
 

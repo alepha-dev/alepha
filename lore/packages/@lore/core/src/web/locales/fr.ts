@@ -1048,6 +1048,7 @@ export default {
   "board.bulk.epic.created": "Epic E$1 créée en brouillon, avec $2 quêtes.",
   "board.bulk.release": "Version",
   "board.bulk.delete": "Supprimer",
+  "board.bulk.export": "Exporter",
   "board.bulk.delete.title": "Supprimer $1 quêtes ?",
   "board.bulk.delete.confirm": "Supprimer $1 quêtes",
   "board.bulk.deleted": "$1 supprimée(s).",
@@ -1437,10 +1438,20 @@ export default {
   "project.settings.tab.jobs": "Tâches",
   "project.settings.tab.requirements": "Exigences",
   "project.settings.data.title": "Data",
-  "project.settings.data.export.title": "Exporter les quêtes",
+  "project.settings.data.export.title": "Exporter",
   "project.settings.data.export.subtitle":
-    "Téléchargez toutes les quêtes de ce projet en CSV.",
-  "project.settings.data.export.button": "Exporter les quêtes",
+    "Quêtes, épopées et folios en fichiers Markdown dans un zip, ou les quêtes en fichier CSV.",
+  "project.settings.data.export.button": "Exporter",
+  "project.settings.data.export.running": "Export en cours…",
+  "project.settings.data.export.kinds": "Quoi exporter",
+  "project.settings.data.export.kind.quests": "Quêtes",
+  "project.settings.data.export.kind.epics": "Épopées",
+  "project.settings.data.export.kind.folios": "Folios",
+  "project.settings.data.export.format": "Format",
+  "project.settings.data.export.md": "Markdown",
+  "project.settings.data.export.csv": "CSV",
+  "project.settings.data.export.status": "Statut des quêtes",
+  "project.settings.data.export.since": "Modifié depuis",
   // ── Capabilities ────────────────────────────────────────────────────────
   // See the note in en.ts: `.label` is the pillar's word, as on the welcome
   // page (`home.pillar.*.title`).
@@ -4475,6 +4486,7 @@ export default {
   "epic.progress.open": "$1 ouvertes",
   "epic.progress.shelved": "$1 en veille",
   "epic.action.delete": "Supprimer",
+  "epic.action.export": "Exporter",
   "epic.action.setRelease": "Définir la version",
   "epic.delete.title": "Supprimer cette épopée ?",
   "epic.delete.confirm":
