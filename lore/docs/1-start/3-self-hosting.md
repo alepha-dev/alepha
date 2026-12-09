@@ -46,7 +46,7 @@ None of this is a malfunction:
   into a public image would be shared by all of them. It is generated again
   only if you delete it, which would sign every existing session out.
 - **Registration is open, and the first account to register becomes the
-  administrator.** Everyone who registers afterwards is a guest (see
+  administrator.** Everyone who registers afterwards is a user (see
   [Accounts and roles](#accounts-and-roles)).
 - **Files, emails and analytics all live under `/data`**, because nothing
   external is configured yet.
@@ -266,19 +266,16 @@ when you want one specific version instead of whatever `:latest` points at.
 
 Every account has one role on the instance:
 
-| Role      | What it may do                                                                                                                              |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **admin** | Everything, including **Admin** and every project.                                                                                          |
-| **user**  | Create projects, and use the assistant in the projects they are a member of.                                                                |
-| **guest** | Work in the projects they are invited to, by their rank there. No project of their own, no assistant. The default for anyone who registers. |
+| Role      | What it may do                                                                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| **admin** | Everything, including **Admin** and every project.                                                             |
+| **user**  | Create projects, and use the assistant in the projects they are a member of. Everyone who registers is a user. |
 
 What someone may do inside a project is set by their rank in it (see
 [Members](/lore/docs/project-members)); the role only decides what they may do
 on the instance.
 
-- **Promote a guest.** Open **Admin ▸ Users**, open the account, add the
-  `user` role under **Roles** and choose **Save changes**.
-- **Disable an account.** On the same page, **Disable user** stops it from signing in,
+- **Disable an account.** Open **Admin ▸ Users**, open the account: **Disable user** stops it from signing in,
   and keeps everything it wrote.
   Enable it again from the same place.
 

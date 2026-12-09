@@ -15,7 +15,8 @@ works the same in the browser, in the `lore` CLI and over MCP.
 docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore
 ```
 
-One Docker image, with no database to install and no environment variable to
+Use it at [lore.alepha.app](https://lore.alepha.app), or run your own: one
+Docker image, with no database to install and no environment variable to
 set, for amd64 and arm64. Open `http://localhost:3000` and register: the first
 account is the administrator. The [quickstart](docs/1-start/2-quickstart.md)
 goes from there to a first project, and

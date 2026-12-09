@@ -354,7 +354,7 @@ const BayHome = () => {
               <pre className="agent-term">
                 <span className="agent-term-cmd">
                   {
-                    "$ curl -sSL https://alepha.dev/bay/install.sh \\\n  | sudo LORE_URL=https://lore.example.com \\\n    LORE_ESTATE_SECRET=est_... sh"
+                    "$ curl -sSL https://alepha.dev/bay/install.sh \\\n  | sudo LORE_URL=https://lore.alepha.app \\\n    LORE_ESTATE_SECRET=est_... sh"
                   }
                 </span>
               </pre>
