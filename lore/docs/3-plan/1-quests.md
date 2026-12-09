@@ -69,9 +69,10 @@ With **Timer**, it records how long it actually took, from a timer you start
 and pause on the quest. With **Reminders**, whoever holds the quest can ask for
 a daily, weekly or monthly nudge, which Lore sends at the top of the hour it
 falls due (see [Quest reminders](/lore/docs/project-notifications#quest-reminders)).
-All three are switched in **Settings ▸ Plan ▸ Quests**, which also holds
-**Export**: the project's quests, epics and folios as Markdown files in a zip,
-or its quests as a CSV file.
+All three are switched in **Settings ▸ Plan ▸ Quests**. **Export**, on
+**Settings ▸ General**, takes the project's quests, epics and folios as
+Markdown files in a zip, or its quests as a CSV file (see
+[Export](/lore/docs/project-export)).
 
 ### Areas
 

@@ -4,8 +4,6 @@ import {
 } from "@lore/core/web";
 import { useInject } from "alepha/react";
 
-import ProjectSettingsDataSection from "./ProjectSettingsDataSection.tsx";
-
 /**
  * Plan > Quests ("Features" until #Q4258): how quests behave.
  *
@@ -29,7 +27,6 @@ const ProjectSettingsWorkPage = () => {
           .settingsOptions("plan")
           .filter((option) => option !== "blockFailingMust")}
       />
-      <ProjectSettingsDataSection />
     </div>
   );
 };

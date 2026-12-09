@@ -10,7 +10,7 @@ import {
 } from "./_helpers.ts";
 
 /**
- * Covers the Data settings page export flow end-to-end (UI → server →
+ * Covers the Settings → General export flow end-to-end (UI → server →
  * downloaded CSV).
  *
  * ⚠️ It was `quest-import-export.spec.ts` and held exactly this one test:
@@ -21,7 +21,7 @@ import {
  * so the file is named for what it covers.
  */
 test.describe("Quest CSV export", () => {
-  test("exports a project's quests as CSV via Settings → Plan → Quests", async ({
+  test("exports a project's quests as CSV via Settings → General", async ({
     page,
   }, testInfo) => {
     test.setTimeout(90_000);
@@ -46,9 +46,9 @@ test.describe("Quest CSV export", () => {
       attachments: [],
     });
 
-    // The Data section lives in Settings → Plan → Quests (#Q4443), not on
-    // General, so it is gone with Plan.
-    await page.goto(`/${projectSlug}/settings/work`);
+    // The Export card lives on Settings → General (#Q4866), a page every
+    // project has.
+    await page.goto(`/${projectSlug}/settings/`);
     await page.waitForLoadState("domcontentloaded");
 
     // The Data card's Export button (#E198). Use a generous timeout because
@@ -74,17 +74,16 @@ test.describe("Quest CSV export", () => {
     expect(csvText.split("\n")[0]).toContain("priority");
     expect(csvText).toContain("Roundtrip quest");
 
-    // With Plan off the export is offered nowhere (#Q4443): not on General,
-    // where it used to be, nor on the Plan page reached by its address.
-    await page.goto(`/${projectSlug}/settings/work`);
-    await expect(exportBtn).toBeVisible({ timeout: 10_000 });
+    // With Plan off, the card stays on General with the folios alone
+    // (#Q4866), and Plan's page no longer holds it.
+    await setCapability(page, projectId, "remember", { enabled: true });
     await setCapability(page, projectId, "plan", { enabled: false });
     await page.goto(`/${projectSlug}/settings/`);
-    // General is drawn, so the absence below is a real one.
-    await expect(
-      page.getByRole("button", { name: /delete this project/i }),
-    ).toBeVisible({ timeout: 10_000 });
-    await expect(exportBtn).toHaveCount(0);
+    const card = page.getByTestId("project-export-card");
+    await expect(card.getByRole("checkbox", { name: "Folios" })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(card.getByRole("checkbox", { name: "Quests" })).toHaveCount(0);
     await page.goto(`/${projectSlug}/settings/work`);
     await page.waitForLoadState("networkidle");
     await expect(exportBtn).toHaveCount(0);
