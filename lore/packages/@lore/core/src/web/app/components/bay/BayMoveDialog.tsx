@@ -130,7 +130,7 @@ const BayMoveDialog = (props: BayMoveDialogProps) => {
           )}
           {collides && (
             <p
-              className="text-destructive text-sm"
+              className="text-danger-text text-sm"
               data-testid="bay-move-taken"
             >
               {tr("bay.move.taken", { args: [props.host.slug] })}

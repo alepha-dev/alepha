@@ -279,7 +279,7 @@ export const AdminWebhooks = () => {
               endpoint.failingSince ? (
                 <TimeAgo
                   value={endpoint.failingSince}
-                  className="text-destructive text-xs"
+                  className="text-danger-text text-xs"
                 />
               ) : null,
           },

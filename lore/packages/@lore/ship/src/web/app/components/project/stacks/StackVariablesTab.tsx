@@ -140,7 +140,7 @@ const StackVariablesTab = (props: StackVariablesTabProps) => {
         <CardContent className="flex flex-col divide-y text-sm">
           {missing.length > 0 ? (
             <p
-              className="text-destructive py-2"
+              className="text-danger-text py-2"
               data-testid="stack-variables-missing"
             >
               {tr("stacks.variables.missing", { args: [missing.join(", ")] })}

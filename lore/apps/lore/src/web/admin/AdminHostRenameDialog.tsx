@@ -98,7 +98,7 @@ const AdminHostRenameDialog = (props: AdminHostRenameDialogProps) => {
           </p>
           {error && (
             <p
-              className="text-destructive text-sm"
+              className="text-danger-text text-sm"
               data-testid="admin-host-rename-error"
             >
               {error}

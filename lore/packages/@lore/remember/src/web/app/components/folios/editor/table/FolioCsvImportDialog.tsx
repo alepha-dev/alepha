@@ -272,7 +272,7 @@ const FolioCsvImportDialog = (
           />
 
           {parsed && overCaps && (
-            <p className="text-destructive text-sm">
+            <p className="text-danger-text text-sm">
               {tr("folios.table.import.over-caps", {
                 args: [String(body.length), String(names.length)],
               })}
@@ -331,7 +331,7 @@ const FolioCsvImportDialog = (
           )}
 
           {progress && <p className="text-sm">{progress}</p>}
-          {failure && <p className="text-destructive text-sm">{failure}</p>}
+          {failure && <p className="text-danger-text text-sm">{failure}</p>}
         </div>
 
         <DialogFooter>

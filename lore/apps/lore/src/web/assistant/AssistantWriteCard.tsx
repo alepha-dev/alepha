@@ -113,7 +113,7 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
             </span>{" "}
             <span className="font-medium">{projectLabel}</span>
             {elsewhere && (
-              <span className="text-destructive ml-1">
+              <span className="text-danger-text ml-1">
                 {tr("assistant.confirm.elsewhere")}
               </span>
             )}

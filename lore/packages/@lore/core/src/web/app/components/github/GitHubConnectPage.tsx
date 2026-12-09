@@ -89,7 +89,7 @@ const GitHubConnectPage = (props: GitHubConnectPageProps) => {
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
           {error ? (
-            <p className="text-destructive" data-testid="github-connect-error">
+            <p className="text-danger-text" data-testid="github-connect-error">
               {error}
             </p>
           ) : !result || result.outcome === "connected" ? (

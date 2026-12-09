@@ -167,7 +167,7 @@ export const AdminWebhookDeliveryDialog = (
               </pre>
             ) : null}
             {data.error ? (
-              <p className="text-destructive text-xs">{data.error}</p>
+              <p className="text-danger-text text-xs">{data.error}</p>
             ) : null}
           </div>
         ) : null}
