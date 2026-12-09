@@ -995,6 +995,26 @@ func (s *Store) ClaimedBy(domain string) (string, bool) {
 	return "", false
 }
 
+/*
+ClaimedOutside reports which app serves a domain, leaving out the members of
+one stack environment: a deploy of that environment resolves every member's
+domains again and removes the members its revision drops, so a domain one of
+them holds is the deploy's to move, not a conflict.
+*/
+func (s *Store) ClaimedOutside(domain, stack, env string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, a := range s.state.Apps {
+		if a.Stack == stack && a.Env == env {
+			continue
+		}
+		if a.Serves(domain) {
+			return a.Key(), true
+		}
+	}
+	return "", false
+}
+
 // Remove unregisters an app. Returns false when it was not registered.
 func (s *Store) Remove(key string) (App, bool, error) {
 	s.mu.Lock()

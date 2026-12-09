@@ -183,6 +183,15 @@ bay stack route list crm/production
 bay stack route remove crm/production myapp.com
 ```
 
+A domain another app or another environment serves is refused. In a deploy,
+one that a service of the same environment serves is not: the deploy gives
+each service its domains again and removes the services the revision drops,
+so a domain moves from one service to another, or from a service you delete,
+in one deploy. One domain routed to two services of the same revision is
+refused. `bay stack route` stays strict, since it records the route before it
+reapplies: remove the route first, which frees the domain at once, then add it
+to its new service.
+
 The `domain` option of `bay()` is not used for an app in a stack.
 
 ## Private registries

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alepha-dev/bay/internal/connector"
+	"github.com/alepha-dev/bay/internal/stack"
 	"github.com/alepha-dev/bay/internal/state"
 )
 
@@ -171,6 +173,69 @@ func TestStackCLIHelpers(t *testing.T) {
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stacks/nope/production", nil))
 		if rec.Code != 404 {
 			t.Fatalf("unknown: %d", rec.Code)
+		}
+	})
+}
+
+// A domain moved from a service the revision removes to another service of the
+// same environment is the deploy's to move, not a conflict: the members it
+// drops release their domains in the same deploy.
+func TestStackDomainMovesWithinAnEnvironment(t *testing.T) {
+	f := newDeployFixture(t)
+	s := f.server
+	for _, a := range []state.App{
+		{Name: state.MemberName("crm", "proxy"), Env: "dev", Stack: "crm", Service: "proxy", ServiceKind: "service",
+			Domains: []string{"hub.crm.example", "sso.crm.example", "status.crm.example"}},
+		{Name: "blog", Env: "production", Domains: []string{"blog.example"}},
+	} {
+		if err := s.store.Upsert(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes := []connector.StackRoute{{Service: "hub", Domain: "hub.crm.example"}, {Service: "keycloak", Domain: "sso.crm.example"}}
+	lore := map[string]stack.XLore{"hub": {}, "keycloak": {}}
+
+	t.Run("Lore's routes may name a domain another service of the environment holds", func(t *testing.T) {
+		if err := s.applyStackSettings("crm", "dev", "", &routes); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("the deploy resolves it to its new service", func(t *testing.T) {
+		se, _ := s.store.StackEnv("crm", "dev")
+		out, err := s.stackDomains("crm", "dev", se, lore, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(out["hub"], ",") != "hub.crm.example" || strings.Join(out["keycloak"], ",") != "sso.crm.example" {
+			t.Fatalf("domains = %v", out)
+		}
+	})
+
+	t.Run("bay stack route add stays strict: it records before it reapplies", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		f.server.controlMux().ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/stacks/crm/dev/routes",
+			strings.NewReader(`{"service": "hub", "domain": "status.crm.example"}`)))
+		if rec.Code != 409 || !strings.Contains(rec.Body.String(), "crm.proxy/dev") {
+			t.Fatalf("%d %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("a domain another instance serves is still refused", func(t *testing.T) {
+		other := []connector.StackRoute{{Service: "hub", Domain: "blog.example"}}
+		if err := s.applyStackSettings("crm", "dev", "", &other); err == nil || !strings.Contains(err.Error(), "already served by blog/production") {
+			t.Fatalf("err = %v", err)
+		}
+		se := state.StackEnv{Routes: []state.StackRoute{{Service: "hub", Domain: "blog.example"}}}
+		if _, err := s.stackDomains("crm", "dev", se, lore, ""); err == nil || !strings.Contains(err.Error(), "already served by blog/production") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("one domain routed to two services of the revision is refused", func(t *testing.T) {
+		se := state.StackEnv{Routes: []state.StackRoute{{Service: "hub", Domain: "hub.crm.example"}, {Service: "keycloak", Domain: "hub.crm.example"}}}
+		if _, err := s.stackDomains("crm", "dev", se, lore, ""); err == nil || !strings.Contains(err.Error(), "routed to both hub and keycloak") {
+			t.Fatalf("err = %v", err)
 		}
 	})
 }

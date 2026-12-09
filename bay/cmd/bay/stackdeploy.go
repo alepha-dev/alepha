@@ -239,11 +239,24 @@ func (s *server) deployStack(ctx context.Context, opts stackDeployOptions) (*sta
 	}
 
 	// Members, recorded after the services are healthy.
+	// The members the revision drops go first, so a domain one of them held
+	// is never served by two members while it moves to its new service.
 	previous := s.store.StackMembers(opts.Stack, opts.Env)
 	current := map[string]bool{}
 	for _, name := range loaded.Services {
-		key := memberKey(opts.Stack, opts.Env, name)
-		current[key] = true
+		current[memberKey(opts.Stack, opts.Env, name)] = true
+	}
+	for _, old := range previous {
+		if current[old.Key()] {
+			continue
+		}
+		if old.ServiceKind == "app" {
+			_ = s.runner.Stop(old.Key(), stopGrace)
+			_ = s.runner.Remove(old.Key(), true)
+		}
+		_, _, _ = s.store.Remove(old.Key())
+	}
+	for _, name := range loaded.Services {
 		x := lore[name]
 		member := stackMember{Service: name, Kind: kindOf(x), Domains: domains[name]}
 		if x.App == "" {
@@ -265,17 +278,6 @@ func (s *server) deployStack(ctx context.Context, opts stackDeployOptions) (*sta
 		}
 		outcome.Members = append(outcome.Members, member)
 	}
-	for _, old := range previous {
-		if current[old.Key()] {
-			continue
-		}
-		if old.ServiceKind == "app" {
-			_ = s.runner.Stop(old.Key(), stopGrace)
-			_ = s.runner.Remove(old.Key(), true)
-		}
-		_, _, _ = s.store.Remove(old.Key())
-	}
-
 	digests := map[string]any{}
 	for k, v := range pinned {
 		digests[k] = v
@@ -420,7 +422,8 @@ func (s *server) recordAppMember(name, env, service string, x stack.XLore, domai
 stackDomains resolves every service's routes: the labels its `x-lore` names,
 under the environment's base domain, and the environment's full-domain routes.
 A domain another instance already serves is refused here, before anything
-moves.
+moves; one this environment's own members hold is not, since the deploy moves
+it.
 */
 func (s *server) stackDomains(name, env string, se state.StackEnv, lore map[string]stack.XLore, base string) (map[string][]string, error) {
 	out := map[string][]string{}
@@ -438,14 +441,28 @@ func (s *server) stackDomains(name, env string, se state.StackEnv, lore map[stri
 		}
 		out[r.Service] = append(out[r.Service], r.Domain)
 	}
-	for service, ds := range out {
-		key := memberKey(name, env, service)
+	// A domain this environment's members hold is not a conflict: this deploy
+	// gives every member its domains again and removes the ones the revision
+	// drops, so a domain moves from one service to another in one deploy. Two
+	// services resolving the same domain in this revision is.
+	servedBy := map[string]string{}
+	services := make([]string, 0, len(out))
+	for service := range out {
+		services = append(services, service)
+	}
+	sort.Strings(services)
+	for _, service := range services {
+		ds := out[service]
+		sort.Strings(ds)
 		for _, d := range ds {
-			if owner, claimed := s.store.ClaimedBy(d); claimed && owner != key {
+			if owner, claimed := s.store.ClaimedOutside(d, name, env); claimed {
 				return nil, fmt.Errorf("service %s: domain %s is already served by %s", service, d, owner)
 			}
+			if other, ok := servedBy[d]; ok && other != service {
+				return nil, fmt.Errorf("domain %s is routed to both %s and %s: keep one", d, other, service)
+			}
+			servedBy[d] = service
 		}
-		sort.Strings(ds)
 	}
 	return out, nil
 }
