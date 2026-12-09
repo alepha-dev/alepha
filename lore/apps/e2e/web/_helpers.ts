@@ -47,11 +47,24 @@ export const findLatestEmail = async (
         }))
         .filter((f) => f.mtime >= floor)
         .sort((a, b) => b.mtime - a.mtime);
-      if (files.length > 0) return files[0].path;
+      // A mail still being written reads as truncated JSON: wait for it.
+      if (files.length > 0 && isWhole(files[0].path)) return files[0].path;
     }
     await new Promise((r) => setTimeout(r, 300));
   }
   return null;
+};
+
+/**
+ * Whether a mail file holds its whole JSON yet.
+ */
+const isWhole = (file: string): boolean => {
+  try {
+    JSON.parse(fs.readFileSync(file, "utf-8"));
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -330,17 +343,80 @@ export const registerAndVerify = async (
     );
   }
 
+  const signedInAfter = Date.now();
   const tokenRes = await page.request.post(
     "/_auth/token?provider=credentials",
     {
       data: { username: email, password },
     },
   );
-  if (!tokenRes.ok()) {
+  if (tokenRes.status() === 401) {
+    // A password on a browser the account has not used is confirmed by a
+    // code (`deviceTrust`, on wherever Lore sends mail, #Q4854): read it off
+    // disk and clear the step as the page would, which also writes the
+    // device into the context's cookie jar.
+    const body = (await tokenRes.json()) as {
+      name?: string;
+      data?: { challenge?: string; deviceTrust?: boolean };
+    };
+    if (!body.data?.deviceTrust || !body.data.challenge) {
+      throw new Error(`sign-in 401: ${JSON.stringify(body)}`);
+    }
+    const confirmCode = await newDeviceCodeFor(email, signedInAfter);
+    const mfaRes = await page.request.post("/_auth/mfa", {
+      data: { challenge: body.data.challenge, code: confirmCode },
+    });
+    if (!mfaRes.ok()) {
+      throw new Error(`new device ${mfaRes.status()}: ${await mfaRes.text()}`);
+    }
+  } else if (!tokenRes.ok()) {
     throw new Error(`sign-in ${tokenRes.status()}: ${await tokenRes.text()}`);
   }
 
   await page.goto("/");
+};
+
+/**
+ * The code of the newest second-factor mail to `email` ("Your sign-in
+ * code"). A confirmation within the code's cooldown mails nothing and takes
+ * the code already sent, so a mail older than `since` is taken too, once no
+ * newer one has come for a few seconds.
+ */
+const newDeviceCodeFor = async (
+  email: string,
+  since: number,
+): Promise<string> => {
+  const sanitized = email.replace(/[^a-zA-Z0-9@.-]/g, "_");
+  const latest = () => {
+    const dir = emailDirOf();
+    if (!fs.existsSync(dir)) return undefined;
+    return fs
+      .readdirSync(dir)
+      .filter((f) => f.startsWith(sanitized) && f.endsWith(".eml.json"))
+      .map((f) => path.join(dir, f))
+      .map((file) => ({ file, mtime: fs.statSync(file).mtime.getTime() }))
+      .sort((a, b) => b.mtime - a.mtime)
+      .find(({ file }) => {
+        try {
+          return /your sign-in code/i.test(
+            JSON.parse(fs.readFileSync(file, "utf-8")).subject ?? "",
+          );
+        } catch {
+          return false;
+        }
+      });
+  };
+  const deadline = Date.now() + 20_000;
+  const settle = Date.now() + 3_000;
+  while (Date.now() < deadline) {
+    const found = latest();
+    if (found && (found.mtime >= since - 1_000 || Date.now() > settle)) {
+      const code = extractCode(fs.readFileSync(found.file, "utf-8"));
+      if (code) return code;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`No new-device code was mailed to ${email}`);
 };
 
 /**
@@ -392,8 +468,10 @@ export const submitSignInForm = async (
       await expect(identifier).toHaveValue(email);
       await page.getByRole("button", { name: /^continue$/i }).click();
     }
-    await expect(secret).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+    // Continue waits for the captcha's token, which Turnstile may take a
+    // few seconds to hand over on a loaded machine.
+    await expect(secret).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
 
   await expect(async () => {
     await secret.fill(password);
@@ -402,11 +480,39 @@ export const submitSignInForm = async (
 
   // Scoped to the form: the header carries its own "Sign In" button, and an
   // unscoped match is a strict-mode violation on any render showing both.
+  const sentAfter = Date.now();
   await page
     .locator("form")
     .getByRole("button", { name: /sign in/i })
     .first()
     .click();
+
+  // A right password on a browser the account has not used confirms it by
+  // a code (`deviceTrust`, on wherever Lore sends mail, #Q4854), and every
+  // spec's browser is a new one. Clear the step when it shows; a wrong
+  // password leaves the form, and the caller's wait reports that.
+  const shown = await Promise.race([
+    page
+      .getByText("Confirm it's you")
+      .waitFor({ state: "visible", timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+    page
+      .waitForURL((url) => !url.pathname.startsWith("/auth/login"), {
+        timeout: 10_000,
+      })
+      .then(
+        () => false,
+        () => false,
+      ),
+  ]);
+  if (!shown) {
+    return;
+  }
+  const code = await newDeviceCodeFor(email, sentAfter);
+  await page.locator("input[data-input-otp]").fill(code);
 };
 
 /**

@@ -156,6 +156,8 @@ describe("AppSecurityProvider", () => {
     expect(settings.resetPasswordAllowed).toBe(false);
     // No code without mail: the password, then a passkey.
     expect(settings.signIn).toEqual(["password", "passkey"]);
+    // Nothing can confirm a new device either.
+    expect(settings.deviceTrust).toBe(false);
 
     await alepha.stop();
   });
@@ -168,6 +170,8 @@ describe("AppSecurityProvider", () => {
     expect(settings.resetPasswordAllowed).toBe(true);
     // An email code first, then the password, then a passkey.
     expect(settings.signIn).toEqual(["code", "password", "passkey"]);
+    // A password on a new device is confirmed by a code.
+    expect(settings.deviceTrust).toBe(true);
 
     await alepha.stop();
   });
@@ -189,6 +193,7 @@ describe("AppSecurityProvider", () => {
     expect(realm.settings.verifyEmailRequired).toBe(true);
     expect(realm.settings.resetPasswordAllowed).toBe(true);
     expect(realm.settings.signIn).toEqual(["code", "password", "passkey"]);
+    expect(realm.settings.deviceTrust).toBe(true);
 
     await alepha.stop();
   });

@@ -20,6 +20,9 @@ import { createE2ePortAllocator } from "alepha/testing/playwright";
  */
 export const E2E_SLOTS = {
   lore: 1,
+  // A Lore instance with no mail, booted for the sign-in page it shows
+  // (apps/e2e/web/login-no-mail.spec.ts).
+  "lore-no-mail": 2,
   // The Bay end-to-end (apps/e2e/cli/bay.e2e.spec.ts) boots two servers:
   // a Lore instance and a Bay proxy, one slot each.
   bay: 7,
