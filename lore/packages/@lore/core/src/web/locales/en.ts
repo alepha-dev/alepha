@@ -280,9 +280,6 @@ export default {
   "project.create.limit.back": "Back to my projects",
   "home.start-first-project": "Start your first project",
   "home.create-account": "Create an account",
-  "home.waiting.title": "Waiting for an invitation",
-  "home.waiting.description":
-    "When someone invites you to their project, it opens here.",
   "home.already-registered": "Already registered? Sign in",
   "home.sign-in": "Sign in",
   "home.registration-closed":
@@ -3188,7 +3185,7 @@ export default {
     "No agent reads this error until a member trusts it",
 
   "sigils.token.title":
-    "Copy this token now: it is stored hashed and will never be shown again. Set it as SIGIL_KEY in the app, and set SIGIL_SINK to this instance's address: the app sends nothing without both.",
+    "Copy this token now: it is stored hashed and will never be shown again. Set it as SIGIL_KEY in the app. Add SIGIL_SINK pointing at this instance if it is not https://lore.alepha.app.",
   "sigils.token.copy": "Copy token",
   "sigils.token.done": "Done",
   "sigils.lastSeen": "Last reported",
@@ -3932,10 +3929,8 @@ export default {
 
   // Admin → Users: the realm's roles (#Q4775), by name.
   "admin.role.admin.description": "Administers the instance: every permission.",
-  "admin.role.guest.description":
-    "Every account. Works in the projects it is invited to; creates no project and has no assistant.",
   "admin.role.user.description":
-    "Creates projects and uses the assistant in the projects it belongs to.",
+    "Every account. Creates projects and uses the assistant in the projects it belongs to.",
 
   // Admin → Users (table head + filters)
   "admin.users.colUsername": "Username",

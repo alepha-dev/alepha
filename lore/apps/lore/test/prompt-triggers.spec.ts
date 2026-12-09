@@ -343,23 +343,23 @@ describe("prompt triggers", () => {
     expect(out.jobId).toBeDefined();
   });
 
-  it("runs a prompt with its owner's stored roles: a guest's runs as a guest (#Q4775)", async ({
+  it("runs a prompt with its owner's stored roles, the default role added", async ({
     expect,
   }) => {
     const triggers = w.alepha.inject(PromptTriggers) as unknown as {
       ownerToken: (userId: string) => Promise<{ roles?: string[] }>;
     };
-    const guest = await w.entities.users.create({ roles: [] });
-    expect((await triggers.ownerToken(guest.id)).roles).toEqual(["guest"]);
+    const bare = await w.entities.users.create({ roles: [] });
+    expect((await triggers.ownerToken(bare.id)).roles).toEqual(["user"]);
 
     // A stored role the realm does not declare is dropped, as a token
     // drops it; the default role is added beside the stored ones.
     const member = await w.entities.users.create({
-      roles: ["user", "retired-role"],
+      roles: ["admin", "retired-role"],
     });
     expect((await triggers.ownerToken(member.id)).roles).toEqual([
+      "admin",
       "user",
-      "guest",
     ]);
   });
 

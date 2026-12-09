@@ -423,8 +423,8 @@ const ChatPage = () => {
           handle: mentionHandle(user),
           label: displayName(user),
         }));
-  // Agents answer a reader who may talk to the assistant only (#Q4783): a
-  // guest's `@` offers people, and a typed agent handle gets a refusal.
+  // Agents answer a reader who may talk to the assistant only (#Q4783): for
+  // anyone else `@` offers people, and a typed agent handle gets a refusal.
   const candidates: ChatMentionCandidate[] = [
     ...(auth.has("ai:chat") ? agents : []),
     ...people,

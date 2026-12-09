@@ -52,7 +52,7 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  */
 const AssistantPanel = () => {
   const { tr } = useI18n<I18n, "en">();
-  // Only for a reader who may chat (#Q4783): a guest's button is off.
+  // Only for a reader who may chat (#Q4783).
   const { allowed: enabled } = useAssistantStatus();
   const [open, setOpen] = useStore(assistantOpenAtom);
   const [, setActivity] = useStore(assistantActivityAtom);

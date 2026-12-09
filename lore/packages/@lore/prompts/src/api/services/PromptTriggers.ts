@@ -921,8 +921,8 @@ export class PromptTriggers {
    *
    * Built from the owner's STORED roles, the realm's default role added as
    * `SecurityProvider.createUser` adds it to a session's token, and never a
-   * literal `user` (#Q4775): a guest's prompt runs as a guest. A stored role
-   * the realm no longer declares is dropped, as a token drops it.
+   * literal list (#Q4775). A stored role the realm no longer declares is
+   * dropped, as a token drops it.
    */
   protected async ownerToken(userId: string): Promise<UserAccountToken> {
     const account = await this.users.findOne({ where: { id: { eq: userId } } });

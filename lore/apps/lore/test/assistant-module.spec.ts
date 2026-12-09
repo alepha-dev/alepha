@@ -186,45 +186,6 @@ describe("LoreAssistant", () => {
   });
 
   describe("who may talk to it (#Q4783)", () => {
-    it("refuses a guest with a 403 on chat, resume, list and detail, and says why in the status", async ({
-      expect,
-    }) => {
-      const { alepha, controller, status, signInToProject, ai } =
-        await bootAssistant({ enabled: "true" });
-      const { headers, user, context } = await signInToProject({ roles: [] });
-      const id = crypto.randomUUID();
-      const before = ai.requests.length;
-
-      const chat = await controller.chat.fetch({
-        headers,
-        body: { message: "hello", context },
-      });
-      expect(chat.status).toBe(403);
-      const resume = await controller.resume.fetch({
-        headers,
-        params: { id },
-        body: { callId: "c1", decision: "approve", context },
-      });
-      expect(resume.status).toBe(403);
-      await expect(
-        controller.listConversations.fetch({}, { request: { headers } }),
-      ).rejects.toMatchObject({ status: 403 });
-      await expect(
-        controller.getConversation.fetch(
-          { params: { id } },
-          { request: { headers } },
-        ),
-      ).rejects.toMatchObject({ status: 403 });
-      expect(ai.requests.length).toBe(before);
-
-      expect(await status.aiAssistantStatus.run({}, { user })).toMatchObject({
-        enabled: true,
-        allowed: false,
-        reason: "role",
-      });
-      await alepha.stop();
-    });
-
     it("refuses a turn whose page names no project, with no model call", async ({
       expect,
     }) => {

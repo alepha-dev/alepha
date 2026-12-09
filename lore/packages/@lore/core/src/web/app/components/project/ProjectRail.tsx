@@ -244,7 +244,7 @@ const ProjectRail = () => {
       </DndContext>
       <div className="flex shrink-0 flex-col items-center gap-2 pb-2.5">
         <RailSeparator />
-        {/* None for a guest, who may not create a project (#Q4776). */}
+        {/* None for a reader without project:create (#Q4776). */}
         {create.state !== "hidden" && (
           <RailButton
             label={

@@ -10,7 +10,7 @@ import type { LoreAiStatusController } from "../../assistant/LoreAiStatusControl
  * stays quiet, since a missing button is the whole answer.
  *
  * `allowed` says whether THIS reader may talk to it (#Q4783): `false` for a
- * guest, whose button stays, off, saying why.
+ * reader without `ai:chat`, whose button stays, off, saying why.
  */
 export const useAssistantStatus = (): {
   enabled: boolean;

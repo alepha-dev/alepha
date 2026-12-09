@@ -329,8 +329,7 @@ export class LoreChatResponder {
   /**
    * Why this caller may not run the assistant at all, before any budget or
    * model call (#Q4783): only a member of the room's project holding
-   * `ai:chat` (a `user` or an `admin`, never a `guest`), since the run spends
-   * the instance's AI key. The answer is posted in the room as a short
+   * `ai:chat`. The answer is posted in the room as a short
    * refusal.
    */
   protected async denied(
