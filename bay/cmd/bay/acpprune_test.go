@@ -54,7 +54,7 @@ func TestPruneACPSessions(t *testing.T) {
 		recent := f.session(t, "acme", "lore-recent", "s-recent", 29*24*time.Hour)
 		gone := f.session(t, "crm", "lore-gone", "s-gone", 40*24*time.Hour)
 
-		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, ""); n != 2 {
+		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, "", true); n != 2 {
 			t.Fatalf("pruned %d, want 2", n)
 		}
 		if exists(old) || exists(filepath.Join(f.home, "session-state", "s-old")) {
@@ -74,7 +74,7 @@ func TestPruneACPSessions(t *testing.T) {
 		(&acpSession{file: resumed}).touch(f.now)
 		starting := f.session(t, "acme", "lore-starting", "s-starting", 60*24*time.Hour)
 
-		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, starting); n != 0 {
+		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, starting, true); n != 0 {
 			t.Fatalf("pruned %d, want 0", n)
 		}
 		for _, path := range []string{resumed, starting, filepath.Join(f.home, "session-state", "s-resumed"), filepath.Join(f.home, "session-state", "s-starting")} {
@@ -109,7 +109,7 @@ func TestPruneACPSessions(t *testing.T) {
 		}
 		escaping.touch(f.now.Add(-40 * 24 * time.Hour))
 
-		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, ""); n != 2 {
+		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, "", true); n != 2 {
 			t.Fatalf("pruned %d, want 2", n)
 		}
 		if exists(linked) || exists(escaping.file) {
@@ -131,7 +131,7 @@ func TestPruneACPSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, ""); n != 1 {
+		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, "", true); n != 1 {
 			t.Fatalf("pruned %d, want 1", n)
 		}
 		if !exists(filepath.Join(real, "s-old")) {
@@ -150,11 +150,105 @@ func TestPruneACPSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, ""); n != 1 {
+		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, "", true); n != 1 {
 			t.Fatalf("pruned %d, want 1", n)
 		}
 		if !exists(filepath.Join(real, "session-state", "s-old")) {
 			t.Fatal("a conversation behind a linked ~/.copilot was removed")
+		}
+	})
+
+	t.Run("removes a conversation no record names once unused past the retention (#Q4831)", func(t *testing.T) {
+		f := newACPPruneFixture(t)
+		states := filepath.Join(f.home, "session-state")
+		// state lays out a conversation no record names, last modified `age` ago.
+		state := func(id string, age time.Duration) string {
+			path := filepath.Join(states, id)
+			if err := os.MkdirAll(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			when := f.now.Add(-age)
+			if err := os.Chtimes(path, when, when); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+		orphan := state("s-orphan", 31*24*time.Hour)
+		fresh := state("s-fresh", 2*24*time.Hour)
+		// An old directory whose log was appended to yesterday: in use.
+		appended := state("s-appended", 60*24*time.Hour)
+		events := filepath.Join(appended, "events.jsonl")
+		if err := os.WriteFile(events, []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		yesterday := f.now.Add(-24 * time.Hour)
+		_ = os.Chtimes(events, yesterday, yesterday)
+		old60 := f.now.Add(-60 * 24 * time.Hour)
+		_ = os.Chtimes(appended, old60, old60)
+		// Kept records whose conversations were not written for long.
+		f.session(t, "acme", "lore-recent", "s-recent", 1*24*time.Hour)
+		starting := f.session(t, "acme", "lore-starting", "s-starting", 60*24*time.Hour)
+		for _, id := range []string{"s-recent", "s-starting"} {
+			state(id, 60*24*time.Hour)
+		}
+		// An old link to elsewhere, never followed nor removed.
+		elsewhere := filepath.Join(t.TempDir(), "precious")
+		if err := os.MkdirAll(elsewhere, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(states, "s-link")
+		if err := os.Symlink(elsewhere, link); err != nil {
+			t.Fatal(err)
+		}
+		old := f.now.Add(-60 * 24 * time.Hour)
+		_ = os.Chtimes(elsewhere, old, old)
+
+		if n := pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, starting, true); n != 0 {
+			t.Fatalf("pruned %d records, want 0", n)
+		}
+		if exists(orphan) {
+			t.Fatal("an old conversation no record names is still there")
+		}
+		for _, path := range []string{fresh, appended, filepath.Join(states, "s-recent"), filepath.Join(states, "s-starting"), link, elsewhere} {
+			if !exists(path) {
+				t.Fatalf("%s was removed", path)
+			}
+		}
+	})
+
+	t.Run("leaves conversations no record names when session-state is a link", func(t *testing.T) {
+		f := newACPPruneFixture(t)
+		real := filepath.Join(t.TempDir(), "states")
+		if err := os.MkdirAll(filepath.Join(real, "s-orphan"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		old := f.now.Add(-60 * 24 * time.Hour)
+		_ = os.Chtimes(filepath.Join(real, "s-orphan"), old, old)
+		if err := os.Remove(filepath.Join(f.home, "session-state")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(f.home, "session-state")); err != nil {
+			t.Fatal(err)
+		}
+
+		pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, "", true)
+		if !exists(filepath.Join(real, "s-orphan")) {
+			t.Fatal("a conversation behind a linked session-state was removed")
+		}
+	})
+
+	t.Run("leaves conversations no record names when the jobs user is the person (bay agent)", func(t *testing.T) {
+		f := newACPPruneFixture(t)
+		mine := filepath.Join(f.home, "session-state", "s-by-hand")
+		if err := os.MkdirAll(mine, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		old := f.now.Add(-90 * 24 * time.Hour)
+		_ = os.Chtimes(mine, old, old)
+
+		pruneACPSessions(f.root, f.home, acpSessionRetention, f.now, "", false)
+		if !exists(mine) {
+			t.Fatal("a conversation the person had by hand was removed")
 		}
 	})
 }

@@ -787,8 +787,10 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		}
 		if adapter.Name == "copilot" {
 			// Sessions unused for a month go, with their conversation
-			// (#Q4818); this job's own is kept whatever its age.
-			if n := pruneACPSessions(r.root, r.copilotHome(u.HomeDir), acpSessionRetention, time.Now(), keep); n > 0 {
+			// (#Q4818); this job's own is kept whatever its age. The
+			// conversations no session names go too, for a dedicated jobs
+			// user only (#Q4831).
+			if n := pruneACPSessions(r.root, r.copilotHome(u.HomeDir), acpSessionRetention, time.Now(), keep, r.switchUser); n > 0 {
 				log.Note(fmt.Sprintf("pruned %d Copilot session(s) unused for %d days", n, int(acpSessionRetention.Hours()/24)))
 			}
 		}

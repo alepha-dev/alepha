@@ -275,7 +275,11 @@ the log, then answers the new prompt. A conversation lives in the jobs user's
 continue one this bay never recorded starts a new conversation, and its log
 says so. A conversation nobody continued for 30 days is removed when the next
 Copilot job starts: its record, and its directory in
-`~/.copilot/session-state`. Continuing one restarts its 30 days.
+`~/.copilot/session-state`. Continuing one restarts its 30 days. When Bay runs as root, the
+conversation of a run that kept no session goes the same way, once nothing
+was written in it for 30 days; under `bay agent`, where jobs run as you, Bay
+leaves alone every conversation it has no record of, including the ones you
+had with Copilot yourself.
 
 Copilot also loads the MCP servers its jobs user declares in
 `~/.copilot/mcp-config.json`: no option keeps them out of a run. The host is
