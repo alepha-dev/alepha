@@ -1,6 +1,13 @@
 import { $inject, Alepha, isFileLike } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { HttpClient, HttpError } from "alepha/server";
+import {
+  type ClientRequestOptions,
+  type HttpAction,
+  HttpClient,
+  HttpError,
+  type ServerRequestConfigEntry,
+} from "alepha/server";
 
 /**
  * Collects browser-side action calls made within a 10 ms window and
@@ -12,6 +19,9 @@ import { HttpClient, HttpError } from "alepha/server";
  * - Same action + same params/query/body → deduplicated, result shared
  * - Exceeding MAX_BATCH_SIZE → split into multiple batch calls
  * - Transport failure → all pending promises reject
+ * - Each batched call runs `client:request:before` and `client:request:after`
+ *   as a direct call does; calls the hook gives different headers never
+ *   share a batch request, and each batch request carries its calls' headers
  */
 export class BatchCollector {
   /**
@@ -23,6 +33,7 @@ export class BatchCollector {
   protected readonly log = $logger();
   protected readonly httpClient = $inject(HttpClient);
   protected readonly alepha = $inject(Alepha);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   protected pending: PendingBatchEntry[] = [];
   protected scheduled = false;
@@ -107,15 +118,72 @@ export class BatchCollector {
       return;
     }
 
-    // Reassign so the rest of the function works on the filtered set.
-    batch.length = 0;
-    batch.push(...remaining);
+    // Each call runs the request hook a direct call would run, and the
+    // calls are grouped by what it gave them: an app adding a header to
+    // every call (a tenant, a till's cashier token) must find it on the
+    // request its batched calls arrive by, or the server decides them for
+    // someone else (Club #Q1381).
+    const groups = new Map<string, BatchGroup>();
+    for (const item of remaining) {
+      const sent = await this.requestOf(item.entry);
+      const key = JSON.stringify(sent);
+      const group = groups.get(key);
+      if (group) {
+        group.items.push(item);
+      } else {
+        groups.set(key, { ...sent, items: [item] });
+      }
+    }
+
+    await Promise.all([...groups.values()].map((group) => this.send(group)));
+  }
+
+  /**
+   * What the `client:request:before` hook gives one call: its headers, the
+   * hook's own and any it wrote on the request, and its `credentials`.
+   */
+  protected async requestOf(entry: BatchEntry): Promise<BatchRequest> {
+    if (!entry.route) return { headers: {} };
+    const headers: Record<string, string> = {};
+    const request: RequestInit = {};
+    await this.alepha.events.emit("client:request:before", {
+      route: entry.route,
+      config: {
+        params: entry.params,
+        query: entry.query,
+        body: entry.body,
+      } as ServerRequestConfigEntry,
+      options: entry.options ?? {},
+      headers,
+      request,
+    });
+    const all: Record<string, string> = {
+      ...Object.fromEntries(new Headers(request.headers).entries()),
+      ...headers,
+    };
+    const sorted = Object.fromEntries(
+      Object.entries(all).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    return request.credentials
+      ? { headers: sorted, credentials: request.credentials }
+      : { headers: sorted };
+  }
+
+  /**
+   * Send the calls of one group: one `POST /api/_batch` per chunk, with the
+   * group's headers, and `client:request:after` for each call once settled.
+   */
+  protected async send(group: BatchGroup): Promise<void> {
+    const batch = group.items;
 
     // Deduplicate: same action + same params → share result
     const { unique, indexMap } = this.dedupe(batch);
 
     // Split into chunks of MAX_BATCH_SIZE
     const chunks = this.chunk(unique, BatchCollector.MAX_BATCH_SIZE);
+
+    const startedAt = this.dateTime.nowMillis();
+    const statuses: Array<number | undefined> = [];
 
     try {
       const allResults = (
@@ -128,7 +196,13 @@ export class BatchCollector {
             return this.httpClient
               .fetch(`/api/_batch?actions=${actions}`, {
                 method: "POST",
-                headers: { "content-type": "application/json" },
+                ...(group.credentials
+                  ? { credentials: group.credentials }
+                  : {}),
+                headers: {
+                  ...group.headers,
+                  "content-type": "application/json",
+                },
                 body: JSON.stringify(
                   chunk.map((b) => ({
                     action: b.entry.action,
@@ -142,6 +216,10 @@ export class BatchCollector {
           }),
         )
       ).flat();
+
+      for (const [i, result] of allResults.entries()) {
+        statuses[i] = result.status;
+      }
 
       // Distribute results back (including deduped slots). A failed entry
       // is reported the way a single call's failure is: one
@@ -180,6 +258,24 @@ export class BatchCollector {
       // Transport-level failure: reject all pending promises
       for (const item of batch) {
         item.reject(error);
+      }
+    } finally {
+      // `client:request:after` closes each call's `client:request:before`,
+      // as it does for a direct call: once per distinct call.
+      const durationMs = this.dateTime.nowMillis() - startedAt;
+      for (const [i, item] of unique.entries()) {
+        if (!item.entry.route) continue;
+        const status = statuses[i];
+        await this.alepha.events.emit(
+          "client:request:after",
+          {
+            route: item.entry.route,
+            ...(status !== undefined ? { status } : {}),
+            ok: status !== undefined && status < 400,
+            durationMs,
+          },
+          { catch: true },
+        );
       }
     }
   }
@@ -244,7 +340,24 @@ export interface BatchEntry {
    * reason. The batch request the call shares is not cancelled.
    */
   signal?: AbortSignal;
+  /**
+   * The route a direct call would request, and the options it would hand
+   * `client:request:before`: the batch runs the hook with them, so what it
+   * adds travels with the batched call. Without one the hook is not run.
+   */
+  route?: HttpAction;
+  options?: ClientRequestOptions;
   directCall: () => Promise<any>;
+}
+
+/** What the request hook gave a call, and so the batch request it joins. */
+interface BatchRequest {
+  headers: Record<string, string>;
+  credentials?: RequestCredentials;
+}
+
+interface BatchGroup extends BatchRequest {
+  items: PendingBatchEntry[];
 }
 
 interface PendingBatchEntry {

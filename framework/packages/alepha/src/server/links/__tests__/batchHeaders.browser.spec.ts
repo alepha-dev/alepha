@@ -1,4 +1,4 @@
-import { Alepha, z } from "alepha";
+import { $hook, $inject, Alepha, z } from "alepha";
 import { $action, HttpClient } from "alepha/server";
 import { describe, it } from "vitest";
 
@@ -75,10 +75,39 @@ const registry = {
   },
 };
 
+/**
+ * Adds `x-till` to every call, as an app's request hook does (Club's till
+ * adds its cashier token): `tills` says which value each action (by the
+ * last segment of its path) gets, and
+ * `after` records the calls `client:request:after` closed.
+ */
+class TillHeader {
+  protected readonly alepha = $inject(Alepha);
+  public tills: Record<string, string> = {};
+  public readonly after: string[] = [];
+
+  protected readonly onRequest = $hook({
+    on: "client:request:before",
+    handler: ({ route, headers }) => {
+      const name = route.path.split("/").pop() ?? "";
+      const till = this.tills[name] ?? this.tills["*"];
+      if (till) headers["x-till"] = till;
+    },
+  });
+
+  protected readonly onAfter = $hook({
+    on: "client:request:after",
+    handler: ({ route, ok }) => {
+      this.after.push(`${route.path.split("/").pop()}:${ok}`);
+    },
+  });
+}
+
 const setup = async () => {
   const alepha = Alepha.create()
     .with({ provide: HttpClient, use: RecordingHttpClient })
-    .with(AlephaServerLinksClient);
+    .with(AlephaServerLinksClient)
+    .with(TillHeader);
   await alepha.start();
   alepha.store.set("alepha.server.request.apiLinks", registry);
   return {
@@ -88,6 +117,7 @@ const setup = async () => {
       headers?: Record<string, string>;
     }) => alepha.inject(LinkProvider).client<Api>(scope),
     network: alepha.inject(RecordingHttpClient),
+    till: alepha.inject(TillHeader),
   };
 };
 
@@ -226,5 +256,48 @@ describe("LinkProvider batching and per-call options", () => {
     expect(network.urls()).toEqual(["/api/find"]);
     expect(network.of("/api/find")[0].headers.get("uppercase")).toBe("true");
     expect(results).toEqual(["uppercase=true", "uppercase=true"]);
+  });
+
+  it("sends the headers a client:request:before hook adds on the batch request (Club #Q1381)", async ({
+    expect,
+  }) => {
+    const { api, network, till } = await setup();
+    till.tills["*"] = "cashier-token";
+
+    const results = await Promise.all([api.list(), api.count(), api.find()]);
+
+    expect(results).toEqual(["list", "count", "find"]);
+    expect(network.urls()).toEqual(["/api/_batch?actions=list,count,find"]);
+    expect(network.sent[0].headers.get("x-till")).toBe("cashier-token");
+    expect(network.sent[0].headers.get("content-type")).toBe(
+      "application/json",
+    );
+    expect(till.after.sort()).toEqual(["count:true", "find:true", "list:true"]);
+  });
+
+  it("never batches together two calls the hook gives different headers", async ({
+    expect,
+  }) => {
+    const { api, network, till } = await setup();
+    till.tills = { list: "a", count: "a", find: "b" };
+
+    const results = await Promise.all([
+      api.list(),
+      api.count(),
+      api.find(),
+      api.find({ query: {} }),
+    ]);
+
+    expect(results).toEqual(["list", "count", "find", "find"]);
+    expect(network.urls()).toEqual([
+      "/api/_batch?actions=find",
+      "/api/_batch?actions=list,count",
+    ]);
+    expect(
+      network.of("/api/_batch?actions=list,count")[0].headers.get("x-till"),
+    ).toBe("a");
+    expect(
+      network.of("/api/_batch?actions=find")[0].headers.get("x-till"),
+    ).toBe("b");
   });
 });
