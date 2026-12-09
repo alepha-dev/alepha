@@ -2846,6 +2846,8 @@ export default {
   "app.settings.personas.mode.public": "Public demo",
   "app.settings.personas.unprotected":
     "This copy is not protected: anyone reaching its login page can sign in as any of its personas.",
+  "app.settings.personas.requirementsOff":
+    "Requirements is off in this project, so it declares no personas. Set Access to Off: the section then leaves this page.",
   "app.settings.personas.protect": "Protect the app",
   "app.settings.personas.confirm.title":
     "Turn on persona sign-in in production?",
@@ -2854,7 +2856,9 @@ export default {
   "app.settings.personas.confirm.action": "Turn it on",
   "app.settings.protect.title": "Protect the app",
   "app.settings.protect.description":
-    "Put the whole copy behind a username and a password (HTTP basic auth), for a staging or a private demo. Lore's agents and Open as still reach it through a persona ticket, with no password.",
+    "Put the whole copy behind a username and a password (HTTP basic auth), for a staging or a private demo.",
+  "app.settings.protect.personas":
+    "Lore's agents and Open as still reach it through a persona ticket, with no password.",
   "app.settings.protect.label": "Protect",
   "app.settings.protect.help":
     "Leave the password empty and Lore generates one, shown in a dialog. A typed one is at least 12 characters.",

@@ -165,11 +165,16 @@ const AppSettingsProtect = () => {
       <SettingsSection
         id="protect"
         title={tr("app.settings.protect.title")}
-        description={
-          instance.host?.type === "cloudflare"
-            ? `${tr("app.settings.protect.description")} ${tr("app.settings.protect.cloudflare")}`
-            : tr("app.settings.protect.description")
-        }
+        description={[
+          tr("app.settings.protect.description"),
+          // Persona tickets exist only where personas do (#Q4868).
+          ...(capabilityOption(project, "plan", "requirements")
+            ? [tr("app.settings.protect.personas")]
+            : []),
+          ...(instance.host?.type === "cloudflare"
+            ? [tr("app.settings.protect.cloudflare")]
+            : []),
+        ].join(" ")}
       >
         {gate ? (
           <SettingsRow

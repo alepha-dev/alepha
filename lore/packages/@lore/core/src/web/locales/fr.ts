@@ -2846,6 +2846,8 @@ export default {
   "app.settings.personas.mode.public": "Démo publique",
   "app.settings.personas.unprotected":
     "Cette copie n'est pas protégée : quiconque atteint sa page de connexion peut se connecter sous n'importe laquelle de ses personas.",
+  "app.settings.personas.requirementsOff":
+    "Les exigences sont désactivées dans ce projet, qui ne déclare donc aucune persona. Réglez l'accès sur Désactivé : la section quitte alors cette page.",
   "app.settings.personas.protect": "Protéger l'app",
   "app.settings.personas.confirm.title":
     "Activer la connexion par persona en production ?",
@@ -2854,7 +2856,9 @@ export default {
   "app.settings.personas.confirm.action": "L'activer",
   "app.settings.protect.title": "Protéger l'app",
   "app.settings.protect.description":
-    "Mettre toute la copie derrière un identifiant et un mot de passe (authentification HTTP basique), pour une préproduction ou une démo privée. Les agents de Lore et « Ouvrir en tant que » y accèdent encore par un ticket de persona, sans mot de passe.",
+    "Mettre toute la copie derrière un identifiant et un mot de passe (authentification HTTP basique), pour une préproduction ou une démo privée.",
+  "app.settings.protect.personas":
+    "Les agents de Lore et « Ouvrir en tant que » y accèdent encore par un ticket de persona, sans mot de passe.",
   "app.settings.protect.label": "Protéger",
   "app.settings.protect.help":
     "Laissez le mot de passe vide et Lore en génère un, affiché dans une fenêtre. Un mot de passe saisi fait au moins 12 caractères.",

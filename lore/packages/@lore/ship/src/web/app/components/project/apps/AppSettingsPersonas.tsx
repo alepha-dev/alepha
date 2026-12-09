@@ -23,7 +23,9 @@ const personaModeFieldSchema = z.object({
 
 /**
  * Who may sign in as this copy's personas (#Q4596): off, Lore's agents only,
- * or a public demo with a card per persona on the login page.
+ * or a public demo with a card per persona on the login page. Shown only
+ * with Plan's Requirements on, where personas are declared, or while the
+ * copy still has a mode other than off (#Q4868).
  *
  * Saves on change, like the host row. On an env named `production` a mode
  * other than off asks first, and the server refuses it without that answer.
@@ -109,6 +111,13 @@ const AppSettingsPersonas = () => {
   if (!project || !instance || !capabilityOption(project, "ship", "deploy")) {
     return null;
   }
+  // Personas are declared under Requirements (#E153): without it there is
+  // nobody to sign in as (#Q4868). A copy that still carries a mode from the
+  // days it was on keeps the section, the one control that turns it off.
+  const requirements = capabilityOption(project, "plan", "requirements");
+  if (!requirements && current === "off") {
+    return null;
+  }
 
   const publicUnprotected = current === "public" && !instance.siteGate;
 
@@ -132,19 +141,36 @@ const AppSettingsPersonas = () => {
             "aria-label": tr("app.settings.personas.label"),
             "data-testid": "app-settings-persona-mode",
           }}
-          items={[
-            { value: "off", label: tr("app.settings.personas.mode.off") },
-            {
-              value: "agents",
-              label: tr("app.settings.personas.mode.agents"),
-            },
-            {
-              value: "public",
-              label: tr("app.settings.personas.mode.public"),
-            },
-          ]}
+          // With Requirements off the section is kept to turn the mode off:
+          // Off and the mode the copy has, nothing to turn on.
+          items={(
+            [
+              { value: "off", label: tr("app.settings.personas.mode.off") },
+              {
+                value: "agents",
+                label: tr("app.settings.personas.mode.agents"),
+              },
+              {
+                value: "public",
+                label: tr("app.settings.personas.mode.public"),
+              },
+            ] as const
+          ).filter(
+            (it) => requirements || it.value === "off" || it.value === current,
+          )}
         />
       </SettingsRow>
+      {requirements ? null : (
+        <div className="px-4 pb-3">
+          <div
+            role="status"
+            data-testid="app-settings-personas-requirements-off"
+            className="border-warning/40 bg-warning/10 rounded-md border px-3 py-2 text-sm"
+          >
+            {tr("app.settings.personas.requirementsOff")}
+          </div>
+        </div>
+      )}
       {publicUnprotected ? (
         <div className="px-4 pb-3">
           <div
