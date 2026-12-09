@@ -431,6 +431,13 @@ describe("getProjectError", () => {
 });
 
 /**
+ * A trip chain with each trip's tables sorted: statements issued together
+ * start in no fixed order.
+ */
+const byTable = (chain: string[][]): string[][] =>
+  chain.map((trip) => [...trip].sort());
+
+/**
  * D1 charges a round trip per statement that waits on another (#E76): the
  * read must not cost one per app or per rule.
  */
@@ -448,9 +455,22 @@ describe("getProjectError round trips", () => {
     await read(w, row.id);
     trips.reset();
     await read(w, row.id);
-    const few = { trips: trips.trips, statements: trips.statements };
-    // The gate's membership read, the row, then every block together.
-    expect(trips.chain.map((trip) => trip.length)).toEqual([1, 1, 6]);
+    // The gate's membership read, the row, then every block together. By
+    // table rather than by count (#Q4767): a red run on CI, never seen
+    // locally, then names the statements that were not expected.
+    const few = byTable(trips.chain);
+    expect(few).toEqual([
+      ["organization_members"],
+      ["project_errors"],
+      [
+        "project_error_ignore_rules",
+        "project_errors",
+        "project_errors",
+        "project_errors",
+        "sigil_error_groups",
+        "sigils",
+      ],
+    ]);
 
     for (let index = 0; index < 6; index++) {
       const sigil = await w.repos.sigils.create({
@@ -471,7 +491,7 @@ describe("getProjectError round trips", () => {
     const detail = await read(w, row.id);
 
     expect(detail.apps).toHaveLength(7);
-    expect({ trips: trips.trips, statements: trips.statements }).toEqual(few);
+    expect(byTable(trips.chain)).toEqual(few);
     await w.alepha.stop();
   });
 });
