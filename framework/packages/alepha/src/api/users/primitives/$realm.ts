@@ -437,14 +437,24 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
   realm.startSignIn = (identifier, context) =>
     codeSignInService.startSignIn(identifier, realm.name, context);
 
-  realm.verifyCodeSignIn = async (email, code, context) =>
+  realm.verifyCodeSignIn = async (email, code, context) => {
+    const signedIn = await sessionService.loginWithCode(
+      email,
+      code,
+      realm.name,
+      context.client,
+    );
+    // A new address on a realm that asks for more: the profile step
+    // creates the account (`completeCodeSignUp`).
+    if ("pending" in signedIn) {
+      return signedIn;
+    }
+    return toAccount(signedIn) as UserAccount;
+  };
+
+  realm.completeCodeSignUp = async (email, profile) =>
     toAccount(
-      await sessionService.loginWithCode(
-        email,
-        code,
-        realm.name,
-        context.client,
-      ),
+      await sessionService.completeCodeSignUp(email, profile, realm.name),
     ) as UserAccount;
 
   const identities = options.identities ?? {

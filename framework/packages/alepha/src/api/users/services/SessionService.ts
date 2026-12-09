@@ -14,8 +14,17 @@ import {
   PasskeyCounterRegressionError,
   type UserAccount,
 } from "alepha/security";
-import { BadRequestError, UnauthorizedError } from "alepha/server";
-import { InvalidPasskeyError, type OAuth2Profile } from "alepha/server/auth";
+import {
+  BadRequestError,
+  ConflictError,
+  UnauthorizedError,
+} from "alepha/server";
+import {
+  type CodeSignUpPending,
+  type CodeSignUpProfile,
+  InvalidPasskeyError,
+  type OAuth2Profile,
+} from "alepha/server/auth";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
@@ -383,7 +392,7 @@ export class SessionService {
     code: string,
     userRealmName?: string,
     client?: string,
-  ): Promise<UserEntity> {
+  ): Promise<UserEntity | CodeSignUpPending> {
     const realm = this.realmProvider.getRealm(userRealmName);
     const settings = await realm.getSettings();
     const { loginRateLimit } = settings;
@@ -457,6 +466,14 @@ export class SessionService {
         if (!allowed) {
           throw new InvalidCredentialsError("No account, and none created");
         }
+        // The realm asks for more before the account exists: the code
+        // proved the address, and the profile step creates the account
+        // (`completeCodeSignUp`).
+        const fields = this.codeSignUpFields(settings);
+        if (fields) {
+          if (ip?.ticket) await this.loginIp.refund(ip.ticket);
+          return { pending: true, fields };
+        }
         user = await this.createAccount(
           { email, emailVerified: true },
           userRealmName,
@@ -521,6 +538,146 @@ export class SessionService {
       );
       throw new InvalidCredentialsError();
     }
+  }
+
+  /**
+   * The fields a sign-up by email code asks for once the code proved the
+   * address: a username the realm requires (one it derives from the email,
+   * or only offers, is generated as before), and the names it requires or
+   * offers. None: the account is created at once.
+   */
+  public codeSignUpFields(settings: {
+    username?: string;
+    firstNameLastName?: string;
+  }): CodeSignUpPending["fields"] | undefined {
+    const fields: CodeSignUpPending["fields"] = {};
+    if (settings.username === "required") {
+      fields.username = "required";
+    }
+    if (
+      settings.firstNameLastName === "required" ||
+      settings.firstNameLastName === "optional"
+    ) {
+      fields.firstNameLastName = settings.firstNameLastName;
+    }
+    return Object.keys(fields).length ? fields : undefined;
+  }
+
+  /**
+   * Create the account a code sign-up held back for its profile step, the
+   * address proven by the code (`ServerAuthProvider` checked the proof is
+   * fresh). The fields pass the checks a password registration runs: the
+   * username's pattern, the blocklist and uniqueness, the names when
+   * required. An empty profile skips a step whose fields are all optional.
+   *
+   * An account that appeared for the address meanwhile is signed in rather
+   * than duplicated.
+   */
+  public async completeCodeSignUp(
+    email: string,
+    profile: CodeSignUpProfile,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
+    const realm = this.realmProvider.getRealm(userRealmName);
+    const settings = await realm.getSettings();
+    if (!this.realmProvider.offersSignIn(settings, "code")) {
+      throw new InvalidCredentialsError();
+    }
+    const fields = this.codeSignUpFields(settings) ?? {};
+    const username = profile.username?.trim() || undefined;
+    const firstName = profile.firstName?.trim() || undefined;
+    const lastName = profile.lastName?.trim() || undefined;
+
+    if (fields.username === "required" && !username) {
+      throw new BadRequestError("Username is required");
+    }
+    if (fields.firstNameLastName === "required" && (!firstName || !lastName)) {
+      throw new BadRequestError("First name and last name are required");
+    }
+    if (username) {
+      if (!fields.username) {
+        throw new BadRequestError("This realm does not take a username here");
+      }
+      // Admin-controlled, ReDoS-safe by default (see RegistrationService).
+      if (
+        settings.usernameRegExp &&
+        !new RegExp(settings.usernameRegExp).test(username)
+      ) {
+        throw new BadRequestError("Username does not meet the required format");
+      }
+      if (await this.usernameSlugger.isBlocked(userRealmName, username)) {
+        throw new BadRequestError("This username is not available");
+      }
+      const taken = await this.users(userRealmName).findOne({
+        where: {
+          realm: { eq: realm.name },
+          username: { eqInsensitive: username },
+        },
+      });
+      if (taken) {
+        throw new ConflictError("This username is taken");
+      }
+    }
+
+    const users = this.users(userRealmName);
+    const found = await users.findOne({
+      where: { realm: { eq: realm.name }, email: { eqInsensitive: email } },
+    });
+    if (found) {
+      if (!found.enabled) {
+        throw new InvalidCredentialsError();
+      }
+      const user = found.emailVerified
+        ? found
+        : await this.claimUnverified(found, userRealmName);
+      await this.ensureAdminRole(user, userRealmName);
+      return user;
+    }
+
+    const allowed = await this.mayCreateAccount(
+      {
+        email,
+        adminProven: true,
+        preAuthorization: { method: "code", emailVerified: true },
+      },
+      userRealmName,
+    );
+    if (!allowed) {
+      throw new InvalidCredentialsError();
+    }
+    const user = await this.createAccount(
+      {
+        email,
+        emailVerified: true,
+        username,
+        firstName: fields.firstNameLastName ? firstName : undefined,
+        lastName: fields.firstNameLastName ? lastName : undefined,
+      },
+      userRealmName,
+    );
+    this.log.info("New user created by email code", {
+      userId: user.id,
+      username: user.username,
+    });
+    await this.userAudits(userRealmName)?.user.log("create", {
+      resourceType: "user",
+      userId: user.id,
+      userEmail: user.email ?? undefined,
+      userRealm: realm.name,
+      resourceId: user.id,
+      description: "User created by email code",
+      metadata: { provider: "code", username: user.username, email },
+    });
+    await this.sessionAudits(userRealmName)?.auth.log("login", {
+      userId: user.id,
+      userEmail: user.email ?? undefined,
+      userRealm: realm.name,
+      resourceId: user.id,
+      description: "First login by email code",
+      metadata: { provider: "code", firstLogin: true },
+    });
+    await this.promoteNewAccount(user, userRealmName);
+    return user;
   }
 
   /**
@@ -1511,15 +1668,21 @@ export class SessionService {
       firstName?: string;
       lastName?: string;
       emailVerified: boolean;
+      /**
+       * A username the person chose; generated from the email otherwise.
+       */
+      username?: string;
     },
     userRealmName?: string,
   ): Promise<UserEntity> {
     const realm = this.realmProvider.getRealm(userRealmName);
     const settings = await realm.getSettings();
-    const username = await this.generateUniqueUsername(
-      { email: account.email } as OAuth2Profile,
-      userRealmName,
-    );
+    const username =
+      account.username ??
+      (await this.generateUniqueUsername(
+        { email: account.email } as OAuth2Profile,
+        userRealmName,
+      ));
     return this.users(userRealmName).create({
       realm: realm.name,
       username,

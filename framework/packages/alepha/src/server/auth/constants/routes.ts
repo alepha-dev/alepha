@@ -14,4 +14,5 @@ export const alephaServerAuthRoutes = {
   code: "/_auth/code",
   codeVerify: "/_auth/code/verify",
   codeResend: "/_auth/code/resend",
+  codeComplete: "/_auth/code/complete",
 };

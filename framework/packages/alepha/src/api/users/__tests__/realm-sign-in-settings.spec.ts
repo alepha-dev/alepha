@@ -121,23 +121,31 @@ describe("alepha/api/users - settings.signIn", () => {
       ).toThrow(/settings\.email is "none"/);
     });
 
-    for (const field of [
-      "username",
-      "phoneNumber",
-      "firstNameLastName",
-    ] as const) {
-      it(`refuses code with registration open and ${field} required`, async ({
-        expect,
-      }) => {
-        const realms = await provider();
+    it("refuses code with registration open and phoneNumber required", async ({
+      expect,
+    }) => {
+      const realms = await provider();
+      expect(() =>
+        realms.register("req-phone", {
+          features: { notifications: true },
+          settings: { signIn: ["code"], phoneNumber: "required" },
+        }),
+      ).toThrow(/requires phoneNumber/);
+    });
+
+    it("accepts code with registration open and a required username or names: the profile step asks them", async ({
+      expect,
+    }) => {
+      const realms = await provider();
+      for (const field of ["username", "firstNameLastName"] as const) {
         expect(() =>
           realms.register(`req-${field}`, {
             features: { notifications: true },
             settings: { signIn: ["code"], [field]: "required" },
           }),
-        ).toThrow(new RegExp(`requires ${field}`));
-      });
-    }
+        ).not.toThrow();
+      }
+    });
 
     it("accepts code with a required field once registration is closed, and username email", async ({
       expect,
