@@ -273,7 +273,9 @@ conversation loads it again (`session/load`): Copilot first replays it into
 the log, then answers the new prompt. A conversation lives in the jobs user's
 `~/.copilot`, so it continues on the bay that started it: a run asked to
 continue one this bay never recorded starts a new conversation, and its log
-says so.
+says so. A conversation nobody continued for 30 days is removed when the next
+Copilot job starts: its record, and its directory in
+`~/.copilot/session-state`. Continuing one restarts its 30 days.
 
 Copilot also loads the MCP servers its jobs user declares in
 `~/.copilot/mcp-config.json`: no option keeps them out of a run. The host is
