@@ -22,15 +22,32 @@ export const frontDoorDnsRecords = $entity({
     zoneId: z.string().min(1).max(64),
     recordId: z.string().min(1).max(64),
     /**
-     * The record the hostname had before (type, content, proxied, ttl),
-     * restored on release. Absent for a hostname that had none.
+     * What the hostname had before Lore wrote its CNAME, restored on
+     * release (#Q4873). Absent for a hostname that had nothing.
      */
     previous: z
       .object({
-        type: z.string().max(10),
-        content: z.string().max(1024),
-        proxied: z.boolean().optional(),
-        ttl: z.integer().optional(),
+        /** Every record the name had (an A and an AAAA, say). */
+        records: z
+          .array(
+            z.object({
+              type: z.string().max(10),
+              content: z.string().max(1024),
+              proxied: z.boolean().optional(),
+              ttl: z.integer().optional(),
+            }),
+          )
+          .max(10),
+        /**
+         * The Worker custom domain bound to the name (#Q4873): Cloudflare
+         * removes its record with the binding, and release binds it again.
+         */
+        worker: z
+          .object({
+            service: z.string().max(255),
+            environment: z.string().max(255).optional(),
+          })
+          .optional(),
       })
       .optional(),
   }),

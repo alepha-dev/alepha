@@ -1,6 +1,11 @@
-import { HostInventoryService } from "@lore/core/api";
+import {
+  HostCommandTransport,
+  HostInventoryService,
+  HostService,
+} from "@lore/core/api";
 import { type Host, hosts } from "@lore/core/schemas";
 import { $hook, $inject } from "alepha";
+import { CryptoProvider } from "alepha/crypto";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError } from "alepha/server";
@@ -8,8 +13,10 @@ import { BadRequestError, ConflictError } from "alepha/server";
 import { frontDoorDnsRecords } from "../entities/frontDoorDnsRecords.ts";
 import {
   CloudflareApiError,
+  type CloudflareDnsRecord,
   CloudflareTunnelApi,
 } from "./CloudflareTunnelApi.ts";
+import { FrontDoorProber } from "./FrontDoorProber.ts";
 import {
   type FrontDoorAccount,
   HostFrontDoorService,
@@ -48,6 +55,10 @@ export class HostFrontDoorSync {
   protected readonly api = $inject(CloudflareTunnelApi);
   protected readonly frontDoors = $inject(HostFrontDoorService);
   protected readonly inventories = $inject(HostInventoryService);
+  protected readonly prober = $inject(FrontDoorProber);
+  protected readonly transport = $inject(HostCommandTransport);
+  protected readonly service = $inject(HostService);
+  protected readonly crypto = $inject(CryptoProvider);
 
   /** The write in flight per tunnel, in this process. */
   protected readonly chains = new Map<string, Promise<unknown>>();
@@ -79,11 +90,19 @@ export class HostFrontDoorSync {
    * adopted domain whose record is missing. Serialized per tunnel.
    */
   async sync(host: Host): Promise<{ domains: string[] }> {
+    return this.serialized(host, () => this.syncNow(host.id));
+  }
+
+  /**
+   * Runs `work` after every write already chained for the host's tunnel.
+   */
+  protected async serialized<T>(
+    host: Host,
+    work: () => Promise<T>,
+  ): Promise<T> {
     const key = host.tunnelId ?? host.id;
     const previous = this.chains.get(key) ?? Promise.resolve();
-    const run = previous
-      .catch(() => undefined)
-      .then(() => this.syncNow(host.id));
+    const run = previous.catch(() => undefined).then(work);
     this.chains.set(key, run);
     try {
       return await run;
@@ -177,6 +196,265 @@ export class HostFrontDoorSync {
       zoneId: zone.id,
       recordId: record.id,
     });
+  }
+
+  /**
+   * Moves a live domain to the tunnel (#Q4873). In order, and nothing
+   * changes until the third step:
+   *
+   * 1. The domain is one Lore intends the host to serve, the tunnel has a
+   *    connected replica, its zone is in the account and the token may edit
+   *    DNS there.
+   * 2. The origin is probed through the tunnel before DNS moves: a
+   *    throwaway proxied name, routed by the ingress to the front-door
+   *    listener with the domain as its Host header, must be answered by the
+   *    app. Name and rule are removed again either way.
+   * 3. What the name has now is recorded (its records, and a Worker custom
+   *    domain binding), then replaced by the owned CNAME.
+   * 4. The domain must answer through Cloudflare. If it does not, the
+   *    recorded state is put back, by Lore, at once.
+   *
+   * Once adopted, the machine is told: it stops renewing the domain's
+   * certificate (#Q4874).
+   */
+  async adopt(host: Host, hostname: string): Promise<Host> {
+    const name = hostname.trim().toLowerCase();
+    return this.serialized(host, async () => {
+      const current = await this.hosts.getById(host.id);
+      const { account, tunnelId } = await this.frontDoors.frontDoorOf(current);
+      if ((current.frontDoorDomains ?? []).includes(name)) {
+        return current;
+      }
+      const desired = await this.frontDoors.desiredDomains(current);
+      if (!desired.includes(name)) {
+        throw new BadRequestError(
+          `${name} is not a domain Lore deploys to ${current.slug}: give it to an app or a stack route on this host first`,
+        );
+      }
+      if (!(await this.connected(current))) {
+        throw new ConflictError(
+          `The tunnel of ${current.slug} has no connected replica: ${name} stays where it is until the machine runs it`,
+        );
+      }
+      try {
+        const zone = await this.api.zoneOf(
+          account.token,
+          account.accountId,
+          name,
+        );
+        if (!zone) {
+          throw new BadRequestError(
+            `${name} is in no zone of this Cloudflare account: add its zone to the account, or pick the Cloudflare host whose account holds it`,
+          );
+        }
+        if (!(await this.api.canEditDns(account.token, zone.id))) {
+          throw new BadRequestError(
+            `The token cannot edit DNS in ${zone.name}: add "DNS: Edit" for that zone to it, then adopt again`,
+          );
+        }
+
+        await this.probeThroughTunnel(current, account, tunnelId, desired, {
+          zone,
+          hostname: name,
+        });
+
+        const existing = await this.api.dnsRecords(
+          account.token,
+          zone.id,
+          name,
+        );
+        const [worker] = await this.api.workerDomains(
+          account.token,
+          account.accountId,
+          name,
+        );
+        // A Worker custom domain's record is Cloudflare's: it goes with the
+        // binding and comes back with it, so it is not recorded twice.
+        const plain = existing.filter(
+          (record) => !this.isWorkerRecord(record, worker),
+        );
+        const previous = {
+          records: plain.map((record) => ({
+            type: record.type,
+            content: record.content,
+            ...(record.proxied !== undefined
+              ? { proxied: record.proxied }
+              : {}),
+            ...(record.ttl !== undefined ? { ttl: record.ttl } : {}),
+          })),
+          ...(worker
+            ? {
+                worker: {
+                  service: worker.service,
+                  ...(worker.environment
+                    ? { environment: worker.environment }
+                    : {}),
+                },
+              }
+            : {}),
+        };
+        if (worker) {
+          await this.api.deleteWorkerDomain(
+            account.token,
+            account.accountId,
+            worker.id,
+          );
+        }
+        for (const record of plain) {
+          await this.api.deleteDnsRecord(account.token, zone.id, record.id);
+        }
+        const written = await this.api.createDnsRecord(account.token, zone.id, {
+          type: "CNAME",
+          name,
+          content: `${tunnelId}.cfargotunnel.com`,
+          proxied: true,
+          comment: HostFrontDoorSync.commentFor(current),
+        });
+        const row = {
+          hostname: name,
+          zoneId: zone.id,
+          recordId: written.id,
+          previous,
+        };
+
+        const after = await this.prober.status(`https://${name}/`);
+        if (!FrontDoorProber.answered(after)) {
+          await this.frontDoors.restore(account, row);
+          throw new ConflictError(
+            `${name} did not answer through the tunnel once its DNS moved (${after || "no answer"}): its previous records were put back`,
+          );
+        }
+
+        await this.records.create({ hostId: current.id, ...row });
+        await this.hosts.updateById(current.id, {
+          frontDoorDomains: [...(current.frontDoorDomains ?? []), name].sort(),
+          frontDoorError: null,
+        });
+        const adopted = await this.hosts.getById(current.id);
+        await this.transport.push(
+          adopted,
+          this.service.welcomeFrame(adopted, "config"),
+        );
+        return adopted;
+      } catch (error) {
+        throw await this.failed(current, error);
+      }
+    });
+  }
+
+  /**
+   * The way back (#Q4873): the domain's recorded records and Worker binding
+   * put back, Lore's CNAME and its ownership dropped, and the machine told,
+   * so its certificate is managed again while public ports are open.
+   */
+  async release(host: Host, hostname: string): Promise<Host> {
+    const name = hostname.trim().toLowerCase();
+    return this.serialized(host, async () => {
+      const current = await this.hosts.getById(host.id);
+      const row = await this.records.findOne({
+        where: { hostId: { eq: current.id }, hostname: { eq: name } },
+      });
+      if (!row) {
+        throw new BadRequestError(`${name} is not adopted by ${current.slug}`);
+      }
+      const { account } = await this.frontDoors.frontDoorOf(current);
+      try {
+        await this.frontDoors.restore(account, row);
+      } catch (error) {
+        throw await this.failed(current, error);
+      }
+      await this.records.deleteById(row.id);
+      await this.hosts.updateById(current.id, {
+        frontDoorDomains: (current.frontDoorDomains ?? []).filter(
+          (domain) => domain !== name,
+        ),
+      });
+      const released = await this.hosts.getById(current.id);
+      await this.transport.push(
+        released,
+        this.service.welcomeFrame(released, "config"),
+      );
+      return released;
+    });
+  }
+
+  /**
+   * Step 2 of {@link adopt}: a throwaway proxied name in the domain's zone,
+   * an ingress rule sending it to the front-door listener with the domain
+   * as Host, one request, then both removed, whatever it answered.
+   */
+  protected async probeThroughTunnel(
+    host: Host,
+    account: FrontDoorAccount,
+    tunnelId: string,
+    desired: string[],
+    target: { zone: { id: string; name: string }; hostname: string },
+  ): Promise<void> {
+    const probe = `lore-probe-${this.crypto.randomUUID().slice(0, 8)}.${target.zone.name}`;
+    await this.api.putIngress(account.token, account.accountId, tunnelId, [
+      ...this.rulesFor(desired),
+      {
+        hostname: probe,
+        service: HostFrontDoorSync.ORIGIN,
+        httpHostHeader: target.hostname,
+      },
+    ]);
+    let record: CloudflareDnsRecord | undefined;
+    let status = 0;
+    try {
+      record = await this.api.createDnsRecord(account.token, target.zone.id, {
+        type: "CNAME",
+        name: probe,
+        content: `${tunnelId}.cfargotunnel.com`,
+        proxied: true,
+        comment: `${HostFrontDoorSync.commentFor(host)}, adopt probe`,
+      });
+      status = await this.prober.status(`https://${probe}/`);
+    } finally {
+      if (record) {
+        await this.api.deleteDnsRecord(
+          account.token,
+          target.zone.id,
+          record.id,
+        );
+      }
+      await this.api.putIngress(
+        account.token,
+        account.accountId,
+        tunnelId,
+        this.rulesFor(desired),
+      );
+    }
+    if (!FrontDoorProber.answered(status)) {
+      throw new ConflictError(
+        `${target.hostname} does not answer through the tunnel yet (${status || "no answer"}): its DNS was not touched. Check the app is running on ${host.slug}, then adopt again.`,
+      );
+    }
+  }
+
+  /**
+   * The record Cloudflare writes for a Worker custom domain: a proxied
+   * AAAA to `100::`, which belongs to the binding.
+   */
+  protected isWorkerRecord(
+    record: CloudflareDnsRecord,
+    worker: { id: string } | undefined,
+  ): boolean {
+    return !!worker && record.type === "AAAA" && record.content === "100::";
+  }
+
+  /**
+   * Keeps the failure on the host and answers what to throw: Cloudflare's
+   * refusal as a 400, anything else as it is.
+   */
+  protected async failed(host: Host, error: unknown): Promise<unknown> {
+    const message = error instanceof Error ? error.message : String(error);
+    await this.hosts.updateById(host.id, {
+      frontDoorError: message.slice(0, 1024),
+    });
+    return error instanceof CloudflareApiError
+      ? new BadRequestError(message)
+      : error;
   }
 
   /** The comment on a record Lore owns, so a person reading DNS knows. */

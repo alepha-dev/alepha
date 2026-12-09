@@ -9,6 +9,7 @@ import { type Host, type HostServerFrame, hosts } from "@lore/core/schemas";
 import { createTestHost } from "@lore/core/testing/hosts";
 import {
   CloudflareProbeService,
+  FrontDoorProber,
   HostFrontDoorController,
   HostFrontDoorService,
   HostFrontDoorSync,
@@ -42,6 +43,23 @@ class RecordingTransport extends HostCommandTransport {
   override async push(_host: Host, frame: HostServerFrame): Promise<boolean> {
     this.pushed.push(frame);
     return true;
+  }
+}
+
+/** Lore's requests through Cloudflare, answered by script, by URL prefix. */
+class ScriptedProber extends FrontDoorProber {
+  public readonly asked: string[] = [];
+  public readonly answers = new Map<string, number>();
+  public fallback = 200;
+
+  override async status(url: string): Promise<number> {
+    this.asked.push(url);
+    for (const [prefix, status] of this.answers) {
+      if (url.startsWith(prefix)) {
+        return status;
+      }
+    }
+    return this.fallback;
   }
 }
 
@@ -79,6 +97,7 @@ const setup = async (): Promise<TestContext> => {
   });
   // Substituted BEFORE the modules that register the real ones.
   alepha.with({ provide: HostCommandTransport, use: RecordingTransport });
+  alepha.with({ provide: FrontDoorProber, use: ScriptedProber });
   alepha.with({
     provide: CloudflareProbeService,
     use: MemoryCloudflareProbeService,
@@ -349,7 +368,9 @@ describe("a host's front door", () => {
       hostname: "app.example.app",
       zoneId: "zone-1",
       recordId: "rec-1",
-      previous: { type: "A", content: "203.0.113.10", proxied: false },
+      previous: {
+        records: [{ type: "A", content: "203.0.113.10", proxied: false }],
+      },
     });
     ctx.cf.reply("POST", "/dns_records", { result: { id: "rec-restored" } });
     ctx.cf.requests.length = 0;
@@ -755,5 +776,258 @@ describe("a front door's ingress and DNS", () => {
     await expect(sync.sync(await host())).rejects.toThrow(
       /shop\.elsewhere\.example is in no zone of this Cloudflare account/,
     );
+  });
+});
+
+describe("adopting a live domain into the tunnel", () => {
+  let ctx: TestContext;
+  let sync: HostFrontDoorSync;
+  let prober: ScriptedProber;
+
+  const host = () => ctx.repos.hosts.getById(ctx.bay.id);
+  const adopt = () =>
+    ctx.api.adoptHostFrontDoorDomain(
+      {
+        params: { hostId: ctx.bay.id },
+        body: { hostname: "Shop.example.app" },
+      },
+      { user: ctx.owner },
+    );
+  const writes = () =>
+    ctx.cf.requests
+      .filter((it) => it.method !== "GET")
+      // The DNS permission check's no-op writes (canEditDns).
+      .filter((it) => it.method !== "PATCH")
+      .filter(
+        (it) => (it.body as { type?: string } | undefined)?.type !== "TXT",
+      )
+      .map(
+        (it) => `${it.method} ${it.path.replace(`/accounts/${ACCOUNT}`, "")}`,
+      );
+
+  beforeEach(async () => {
+    ctx = await setup();
+    sync = ctx.alepha.inject(HostFrontDoorSync);
+    prober = ctx.alepha.inject(ScriptedProber);
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    await ctx.repos.instances.create({
+      projectId: ctx.bay.projectId,
+      app: "shop",
+      env: "production",
+      hostId: ctx.bay.id,
+      domains: ["shop.example.app"],
+    });
+    await report(ctx, { supported: true, tunnelId: TUNNEL, connections: 2 });
+    ctx.cf
+      .reply("GET", "/zones", { data: [{ id: "zone-1", name: "example.app" }] })
+      .reply("GET", "/zones/zone-1/dns_records", {
+        data: [
+          {
+            id: "a-1",
+            type: "A",
+            name: "shop.example.app",
+            content: "203.0.113.10",
+            proxied: false,
+            ttl: 300,
+          },
+        ],
+      })
+      .reply("GET", "/workers/domains", { data: [] })
+      .reply("POST", "/zones/zone-1/dns_records", {
+        result: { id: "cname-1" },
+      });
+    ctx.cf.requests.length = 0;
+    ctx.transport.pushed.length = 0;
+  });
+
+  afterEach(async () => {
+    await ctx.alepha.stop();
+  });
+
+  it("probes through the tunnel first, then records the A record and writes its own CNAME", async ({
+    expect,
+  }) => {
+    const adopted = await adopt();
+
+    expect(adopted.frontDoorDomains).toEqual(["shop.example.app"]);
+    // The probe: a throwaway name routed to the listener with the real Host.
+    const probeIngress = ctx.cf.requests.find(
+      (it) =>
+        it.method === "PUT" &&
+        JSON.stringify(it.body).includes("httpHostHeader"),
+    );
+    expect(JSON.stringify(probeIngress?.body)).toContain(
+      '"originRequest":{"httpHostHeader":"shop.example.app"}',
+    );
+    expect(prober.asked[0]).toMatch(
+      /^https:\/\/lore-probe-[0-9a-f]{8}\.example\.app\/$/,
+    );
+    expect(prober.asked[1]).toBe("https://shop.example.app/");
+    expect(writes()).toEqual([
+      `PUT /cfd_tunnel/${TUNNEL}/configurations`,
+      "POST /zones/zone-1/dns_records",
+      "DELETE /zones/zone-1/dns_records/cname-1",
+      `PUT /cfd_tunnel/${TUNNEL}/configurations`,
+      "DELETE /zones/zone-1/dns_records/a-1",
+      "POST /zones/zone-1/dns_records",
+    ]);
+    expect(ctx.cf.requests.at(-1)?.body).toMatchObject({
+      type: "CNAME",
+      name: "shop.example.app",
+      content: `${TUNNEL}.cfargotunnel.com`,
+      proxied: true,
+      comment: "managed by Lore, host home-1",
+    });
+    expect(await ctx.repos.records.findMany({})).toEqual([
+      expect.objectContaining({
+        hostname: "shop.example.app",
+        recordId: "cname-1",
+        previous: {
+          records: [
+            { type: "A", content: "203.0.113.10", proxied: false, ttl: 300 },
+          ],
+        },
+      }),
+    ]);
+    // The machine stops renewing the domain's certificate.
+    expect(ctx.transport.pushed).toEqual([
+      expect.objectContaining({
+        type: "config",
+        frontDoor: expect.objectContaining({ domains: ["shop.example.app"] }),
+      }),
+    ]);
+  });
+
+  it("changes nothing when the app does not answer through the tunnel", async ({
+    expect,
+  }) => {
+    prober.answers.set("https://lore-probe-", 530);
+
+    await expect(adopt()).rejects.toThrow(
+      /does not answer through the tunnel yet \(530\): its DNS was not touched/,
+    );
+
+    expect(writes()).not.toContain("DELETE /zones/zone-1/dns_records/a-1");
+    expect(await ctx.repos.records.findMany({})).toEqual([]);
+    expect((await host()).frontDoorDomains ?? []).toEqual([]);
+    expect((await host()).frontDoorError).toMatch(/530/);
+  });
+
+  it("puts the A record back by itself when the domain does not answer once moved", async ({
+    expect,
+  }) => {
+    prober.answers.set("https://shop.example.app/", 502);
+
+    await expect(adopt()).rejects.toThrow(/previous records were put back/);
+
+    expect(writes().slice(-3)).toEqual([
+      "POST /zones/zone-1/dns_records",
+      "DELETE /zones/zone-1/dns_records/cname-1",
+      "POST /zones/zone-1/dns_records",
+    ]);
+    expect(ctx.cf.requests.at(-1)?.body).toEqual({
+      type: "A",
+      name: "shop.example.app",
+      content: "203.0.113.10",
+      proxied: false,
+      ttl: 300,
+    });
+    expect(await ctx.repos.records.findMany({})).toEqual([]);
+  });
+
+  it("moves a Worker custom domain: the binding recorded, removed, and bound again on release", async ({
+    expect,
+  }) => {
+    ctx.cf
+      .reply("GET", "/zones/zone-1/dns_records", {
+        data: [
+          {
+            id: "worker-rec",
+            type: "AAAA",
+            name: "shop.example.app",
+            content: "100::",
+            proxied: true,
+          },
+        ],
+      })
+      .reply("GET", "/workers/domains", {
+        data: [
+          {
+            id: "wd-1",
+            hostname: "shop.example.app",
+            service: "lore",
+            environment: "production",
+            zone_id: "zone-1",
+          },
+        ],
+      });
+
+    await adopt();
+
+    expect(writes()).toContain("DELETE /workers/domains/wd-1");
+    // Cloudflare's own record for the binding goes with it.
+    expect(writes()).not.toContain(
+      "DELETE /zones/zone-1/dns_records/worker-rec",
+    );
+    const [row] = await ctx.repos.records.findMany({});
+    expect(row?.previous).toEqual({
+      records: [],
+      worker: { service: "lore", environment: "production" },
+    });
+
+    ctx.cf.requests.length = 0;
+    await ctx.api.releaseHostFrontDoorDomain(
+      { params: { hostId: ctx.bay.id, hostname: "shop.example.app" } },
+      { user: ctx.owner },
+    );
+
+    expect(writes()).toEqual([
+      "DELETE /zones/zone-1/dns_records/cname-1",
+      "PUT /workers/domains",
+    ]);
+    expect(ctx.cf.requests.at(-1)?.body).toEqual({
+      hostname: "shop.example.app",
+      service: "lore",
+      environment: "production",
+      zone_id: "zone-1",
+    });
+  });
+
+  it("releases: the A record back, ownership dropped, the machine told", async ({
+    expect,
+  }) => {
+    await adopt();
+    ctx.cf.requests.length = 0;
+    ctx.transport.pushed.length = 0;
+
+    const released = await ctx.api.releaseHostFrontDoorDomain(
+      { params: { hostId: ctx.bay.id, hostname: "shop.example.app" } },
+      { user: ctx.owner },
+    );
+
+    expect(writes()).toEqual([
+      "DELETE /zones/zone-1/dns_records/cname-1",
+      "POST /zones/zone-1/dns_records",
+    ]);
+    expect(released.frontDoorDomains ?? []).toEqual([]);
+    expect(await ctx.repos.records.findMany({})).toEqual([]);
+    expect(ctx.transport.pushed[0]).toMatchObject({ type: "config" });
+    expect(
+      (ctx.transport.pushed[0] as { frontDoor: { domains?: string[] } })
+        .frontDoor.domains,
+    ).toBeUndefined();
+  });
+
+  it("refuses a domain Lore does not deploy to the host, and a tunnel with no replica", async ({
+    expect,
+  }) => {
+    await expect(sync.adopt(await host(), "other.example.app")).rejects.toThrow(
+      /not a domain Lore deploys to home-1/,
+    );
+    await report(ctx, { supported: true, tunnelId: TUNNEL, connections: 0 });
+    await expect(adopt()).rejects.toThrow(/no connected replica/);
+    expect(writes()).toEqual([]);
   });
 });
