@@ -2822,8 +2822,8 @@ export default {
   "app.settings.personas.description":
     "Who may sign in as this copy's personas, with no password: Lore's agents, Open as and the Playwright fixture through a short-lived ticket, or anyone from a card on the login page.",
   "app.settings.personas.label": "Access",
-  "app.settings.personas.nextDeploy":
-    "Takes effect at the next deploy: the key and the mode travel with the copy's environment.",
+  "app.settings.personas.redeploys":
+    "Lore redeploys the copy on its own about a minute after a change: the key and the mode travel with the copy's environment. A copy never deployed carries them on its first deploy.",
   "app.settings.personas.mode.off": "Off",
   "app.settings.personas.mode.agents": "Agents only",
   "app.settings.personas.mode.public": "Public demo",
@@ -2870,6 +2870,12 @@ export default {
   "app.settings.protect.reveal.copyPassword": "Copy the password",
   "app.settings.protect.reveal.done": "Done",
   "app.settings.protect.reveal.copied": "Copied",
+  "app.settings.redeployBlocked.title": "Lore could not redeploy this copy",
+  "app.settings.redeployBlocked.description":
+    "A change to its environment (protection, persona sign-in or personas) is not live yet. Fix what is said below, or try again.",
+  "app.settings.redeployBlocked.retry": "Try again",
+  "app.settings.redeployBlocked.queued":
+    "Redeploy queued: the change goes live with it",
   "app.settings.protect.cloudflare":
     "On Cloudflare the gate covers what the worker serves: the files of the build's public folder (bundles, images and prerendered pages) stay public.",
   "app.settings.host.title": "Host",

@@ -142,7 +142,7 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .enum(["off", "agents", "public"])
     .optional()
     .describe(
-      "Who may sign in as this copy's personas: `off` (nobody, the default), `agents` (Lore's tickets: Open as, agents, the Playwright fixture) or `public` (tickets, and a card per persona on the copy's login page). Takes effect at the next deploy. `off` deletes the copy's persona key; turning it on again mints a new one.",
+      "Who may sign in as this copy's personas: `off` (nobody, the default), `agents` (Lore's tickets: Open as, agents, the Playwright fixture) or `public` (tickets, and a card per persona on the copy's login page). Lore redeploys a copy that has deployed on its own about a minute later; a copy never deployed carries it on its first deploy. `off` deletes the copy's persona key; turning it on again mints a new one.",
     ),
   confirmProduction: z
     .boolean()

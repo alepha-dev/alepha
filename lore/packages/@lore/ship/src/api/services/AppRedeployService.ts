@@ -24,7 +24,8 @@ import { DeployService } from "./DeployService.ts";
  *   when it is queued.
  * - **Blocked, with the reason**: a refusal (a snapshot over its cap, a
  *   persona whose role the copy does not run) is kept on the copy and shown
- *   on its personas, until the next change.
+ *   on its personas and its Settings (Protect the app), until the next change
+ *   or a redeploy from there ({@link redeployNow}, #Q4796).
  */
 export class AppRedeployService {
   protected readonly alepha = $inject(Alepha);
@@ -132,6 +133,27 @@ export class AppRedeployService {
       } as never);
       return false;
     }
+  }
+
+  /**
+   * Redeploy the copy now, by hand: what Settings' "Try again" on a blocked
+   * redeploy calls (#Q4796). A refusal is the caller's to show, and the
+   * owed redeploy stays blocked with its reason; once queued, nothing is
+   * owed any more.
+   */
+  public async redeployNow(
+    instance: AppInstance,
+    reason: string,
+    createdBy?: string,
+  ): Promise<{ id: string }> {
+    const row = await this.redeployer().redeploy({
+      projectId: instance.projectId,
+      instanceId: instance.id,
+      reason,
+      createdBy,
+    });
+    await this.settle(instance);
+    return row;
   }
 
   /**

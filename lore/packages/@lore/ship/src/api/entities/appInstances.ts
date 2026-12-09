@@ -259,9 +259,10 @@ export const appInstances = $entity({
      * `off`. Optional and without a `db.default`, so the column goes in with
      * a plain `ALTER TABLE ... ADD COLUMN` on a table with children.
      *
-     * Taking effect at the next deploy: the key and the mode travel as
-     * Lore-managed rows of the copy's secret set, and each deployment records
-     * the mode it shipped with (`deployments.personaMode`).
+     * Live once the copy redeploys, on its own about a minute after the
+     * change (#Q4603): the key and the mode travel as Lore-managed rows of
+     * the copy's secret set, and each deployment records the mode it shipped
+     * with (`deployments.personaMode`).
      */
     personaMode: personaModeSchema.optional(),
     /**
@@ -281,7 +282,8 @@ export const appInstances = $entity({
     /**
      * Why the last owed redeploy could not be queued (a snapshot over its
      * cap, a persona whose role the copy does not run), shown on the copy's
-     * personas. Cleared by the next redeploy that queues.
+     * personas and its Settings (#Q4796). Cleared by the next redeploy that
+     * queues.
      */
     redeployError: z.string().max(1_000).optional(),
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id),

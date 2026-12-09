@@ -382,6 +382,10 @@ its production not, and it is independent of
 - A change deploys on its own: Lore redeploys the copy about a minute
   later, with the build it already runs. A copy never deployed yet gets it
   with its first deploy.
+- When that redeploy cannot go out (a persona whose role the copy does not
+  run, personas past what fits), the section says **Lore could not redeploy
+  this copy**, with the reason. Fix it, or press **Try again**. The same goes
+  for a change to persona sign-in or to the personas.
 - A browser asks for the password once, then remembers it for 30 days. A
   script sends it in a header, `x-site-gate: <username>:<password>`, beside
   its own `Authorization`.

@@ -22,7 +22,8 @@ import { PersonaSnapshotService } from "./PersonaSnapshotService.ts";
  * Refused, saying why:
  * - when the copy's mode is `off`;
  * - when its live deployment did not ship with a mode (the key is not on
- *   the copy yet: it takes effect at the next deploy);
+ *   the copy yet: Lore redeploys it on its own about a minute after the
+ *   change, and a copy never deployed gets it with its first deploy);
  * - on a `production` copy whose owner did not confirm the mode.
  *
  * Every ticket is recorded (persona, copy, caller, `jti`) and audited, so it
@@ -104,7 +105,7 @@ export class PersonaTicketService {
       return {
         ready: false,
         reason: "not_deployed",
-        message: `${app}/${env} has not been deployed since persona sign-in was turned on, so it does not hold its key yet. Deploy it (or Redeploy now on its Settings tab).`,
+        message: `${app}/${env} has not been deployed since persona sign-in was turned on, so it does not hold its key yet. A copy that has deployed is redeployed on its own about a minute after the change (its Settings tab says why if that was blocked, and offers Try again); one never deployed gets it with its first deploy.`,
       };
     }
     // A key minted after that deploy (the mode turned off and on again) is
@@ -121,7 +122,7 @@ export class PersonaTicketService {
       return {
         ready: false,
         reason: "not_deployed",
-        message: `${app}/${env} has not been deployed since its persona key was renewed, so it does not hold it yet. Deploy it (or Redeploy now on its Settings tab).`,
+        message: `${app}/${env} has not been deployed since its persona key was renewed, so it does not hold it yet. A copy that has deployed is redeployed on its own about a minute after the change (its Settings tab says why if that was blocked, and offers Try again); one never deployed gets it with its first deploy.`,
       };
     }
     if (!copy.url) {

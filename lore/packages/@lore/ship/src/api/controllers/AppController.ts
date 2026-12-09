@@ -27,6 +27,7 @@ import {
 import { personaModeSchema } from "../schemas/personaModeSchema.ts";
 import { AppPersonaModeService } from "../services/AppPersonaModeService.ts";
 import { AppProtectionService } from "../services/AppProtectionService.ts";
+import { AppRedeployService } from "../services/AppRedeployService.ts";
 import { AppService } from "../services/AppService.ts";
 import { ArtifactService } from "../services/ArtifactService.ts";
 import { BayRemovalService } from "../services/BayRemovalService.ts";
@@ -34,7 +35,6 @@ import {
   type DeployedBuild,
   DeployedBuildService,
 } from "../services/DeployedBuildService.ts";
-import { DeployService } from "../services/DeployService.ts";
 import { LiveQuestService } from "../services/LiveQuestService.ts";
 import { TeardownService } from "../services/TeardownService.ts";
 import { UptimeMonitorOwners } from "../services/UptimeMonitorOwners.ts";
@@ -71,7 +71,7 @@ export class AppController {
   protected secretRows = $repository(appSecrets);
   protected personaModes = $inject(AppPersonaModeService);
   protected protection = $inject(AppProtectionService);
-  protected deploys = $inject(DeployService);
+  protected redeploys = $inject(AppRedeployService);
   protected projectRows = $repository(projects);
   protected security = $inject(ProjectSecurityService);
   protected service = $inject(AppService);
@@ -309,8 +309,9 @@ export class AppController {
          */
         domains: z.array(z.string().max(253)).max(20).nullable().optional(),
         /**
-         * Who may sign in as this copy's personas (#Q4596). Takes effect at
-         * the next deploy.
+         * Who may sign in as this copy's personas (#Q4596). A copy that has
+         * deployed is redeployed on its own about a minute later (#Q4603); a
+         * copy that never did carries it on its first deploy.
          */
         personaMode: personaModeSchema.optional(),
         /**
@@ -506,6 +507,9 @@ export class AppController {
   /**
    * Deploy again the build the copy runs, so a change to its environment
    * (protection, persona mode, personas) takes effect now (#Q4615, #Q4603).
+   * A change redeploys the copy on its own a minute later; this is the
+   * "Try again" Settings offers when that redeploy was blocked (#Q4796), and
+   * it clears what the copy was owed once it queues.
    */
   redeployApp = $action({
     use: [
@@ -532,12 +536,11 @@ export class AppController {
         params.app,
         params.env,
       );
-      const row = await this.deploys.redeploy({
-        projectId: params.projectId,
-        instanceId: instance.id,
-        reason: body.reason ?? "Redeployed from Lore",
-        createdBy: user?.id,
-      });
+      const row = await this.redeploys.redeployNow(
+        instance,
+        body.reason ?? "Redeployed from Lore",
+        user?.id,
+      );
       return { deploymentId: row.id };
     },
   });
@@ -1055,6 +1058,16 @@ export class AppController {
       resourceName: instance.resourceName,
       personaMode: AppPersonaModeService.modeOf(instance),
       ...(instance.personaModeConfirmed ? { personaModeConfirmed: true } : {}),
+      // A redeploy Lore owes the copy and could not queue, with its reason:
+      // shown on Settings, which offers Try again (#Q4796).
+      ...(instance.redeployError
+        ? {
+            redeployError: instance.redeployError,
+            ...(instance.redeployReason
+              ? { redeployReason: instance.redeployReason }
+              : {}),
+          }
+        : {}),
       ...(sigil
         ? {
             sigil: {
