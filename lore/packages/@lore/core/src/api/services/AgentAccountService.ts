@@ -180,7 +180,7 @@ export class AgentAccountService {
     throw new NotFoundError(
       isId
         ? "Agent account not found"
-        : `No agent account "${ref}" in this project: it was renamed, deleted or is no longer lent here. Pick another one, or add one in Settings > Agent accounts`,
+        : `No agent account "${ref}" in this project: it was renamed, deleted or is no longer lent here. Pick another one, or add one in Settings > Accounts`,
     );
   }
 
@@ -509,10 +509,10 @@ export class AgentAccountService {
   ): Promise<string | undefined> {
     const account = await this.accounts.findById(ref.id);
     if (!account) {
-      return `The agent account "${ref.name}" was deleted: pick another one, or add one in Settings > Agent accounts`;
+      return `The agent account "${ref.name}" was deleted: pick another one, or add one in Settings > Accounts`;
     }
     if (account.revokedAt) {
-      return `The agent account "${account.name}" is revoked: pick another one, or add one in Settings > Agent accounts`;
+      return `The agent account "${account.name}" is revoked: pick another one, or add one in Settings > Accounts`;
     }
     if (account.projectId !== projectId) {
       const loan = await this.loans.findOne({

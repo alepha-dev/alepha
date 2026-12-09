@@ -513,7 +513,7 @@ export class HostJobService {
     const others = rest.length
       ? ` (or ${rest.map((flag) => `\`${flag}\``).join(", ")})`
       : "";
-    return `No agent account selected: add one in Settings > Agent accounts, or run \`lore agent account add <name> ${first}\`${others}`;
+    return `No agent account selected: add one in Settings > Accounts, or run \`lore agent account add <name> ${first}\`${others}`;
   })();
 
   /**

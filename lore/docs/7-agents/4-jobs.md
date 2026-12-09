@@ -237,7 +237,7 @@ Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only; a job never takes
 `GH_HOST` from the machine. The account's token is then one made on your
 tenant. `bay config jobs --copilot-host-reset` goes back to github.com.
 
-Add one in **Settings ▸ General ▸ Agent accounts**, with **Add an account**,
+Add one in **Settings ▸ General ▸ Accounts**, with **Add an account**,
 or from a terminal, which reads the secret without printing it:
 
 ```bash
@@ -292,7 +292,7 @@ lent to it, and `lore agent account rename` renames one.
 with none fails at start:
 
 ```
-No agent account selected: add one in Settings > Agent accounts, or run `lore agent account add <name> --claude` (or `--copilot`)
+No agent account selected: add one in Settings > Accounts, or run `lore agent account add <name> --claude` (or `--copilot`)
 ```
 
 A host whose Bay is older still runs jobs with its own sign-in: upgrade it to

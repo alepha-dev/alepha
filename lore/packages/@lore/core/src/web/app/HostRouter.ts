@@ -154,7 +154,7 @@ export class HostRouter {
     name: "projectSettingsAgentAccounts",
     path: "/agent-accounts",
     head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Agent accounts`,
+      title: `${previous?.title ?? ""} › Accounts`,
     }),
     lazy: () =>
       import("./components/project/settings/ProjectSettingsAgentAccountsPage.tsx"),

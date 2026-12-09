@@ -5948,7 +5948,7 @@ export default {
   "prompts.pinned.settings": "Manage prompts",
   "prompts.spotlight.copy": "Copy prompt: $1",
   "prompts.spotlight.run": "Run prompt: $1",
-  "project.settings.nav.agentAccounts": "Agent accounts",
+  "project.settings.nav.agentAccounts": "Accounts",
   "agentAccounts.table.name": "Name",
   "agentAccounts.table.kind": "Kind",
   "agentAccounts.table.secret": "Secret",
@@ -5965,7 +5965,7 @@ export default {
   "agentAccounts.lentTo": "lent to $1",
   "agentAccounts.neverUsed": "never used",
   "agentAccounts.add": "Add an account",
-  "agentAccounts.empty": "No agent account yet",
+  "agentAccounts.empty": "No account yet",
   "agentAccounts.notAllowed":
     "Your rank does not allow adding an agent account.",
   "agentAccounts.notReadable":

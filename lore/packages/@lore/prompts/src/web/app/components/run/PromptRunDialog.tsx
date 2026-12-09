@@ -64,7 +64,7 @@ export interface PromptRunDialogProps {
  * account open on the project's defaults (#Q4637), or the prompt's own
  * when it stores one; the account is sent by name. With no agent account
  * in the project, a run cannot sign in: the dialog says so, links to
- * Settings > Agent accounts and offers no Run. Empty, the model is the
+ * Settings > Accounts and offers no Run. Empty, the model is the
  * agent's default. The source is the prompt's. `review-pr` adds its fix
  * and trust options. Shared with the pinned button and the spotlight
  * (#Q4284).
