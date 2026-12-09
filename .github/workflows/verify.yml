@@ -672,8 +672,15 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      # It sometimes hung until the job's timeout, which keeps no step log
+      # (#Q4789): past 5 minutes (2 is usual) the step fails on its own,
+      # printing the process tree and every Node process's JavaScript stack
+      # and open handles, from a report each writes on SIGUSR2.
       - name: Build Project
-        run: yarn build
+        run: bash scripts/with-hang-dump.sh 300 yarn build
+        env:
+          NODE_OPTIONS: --report-on-signal --report-directory=${{ runner.temp }}/node-reports
+          HANG_REPORT_DIR: ${{ runner.temp }}/node-reports
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
