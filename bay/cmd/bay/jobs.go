@@ -1304,10 +1304,12 @@ func (a *actions) jobRun(ctx context.Context, cmd connector.Command) (status, st
 	runCtx, stopDeadline := context.WithTimeoutCause(jobCtx, time.Duration(spec.TimeoutSeconds)*jobSecond, context.DeadlineExceeded)
 	defer stopDeadline()
 	streamed := make(chan struct{})
-	go func() {
+	// The streamer takes its context as an argument: runCtx is reassigned
+	// just below, and a closure reading it raced that write (#Q4719).
+	go func(ctx context.Context) {
 		defer close(streamed)
-		a.streamJobLog(runCtx, log)
-	}()
+		a.streamJobLog(ctx, log)
+	}(runCtx)
 
 	// Asked when the job's GitHub token nears its end (#Q4361).
 	runCtx = withTokenRenewer(runCtx, func(ctx context.Context) (jobGitHub, error) {
