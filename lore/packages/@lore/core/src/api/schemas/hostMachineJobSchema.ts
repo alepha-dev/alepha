@@ -51,7 +51,14 @@ export const hostMachineJobSchema = z.object({
   subjectType: z.string().optional(),
   subjectId: z.string().optional(),
   startedByName: z.string().optional(),
-  /** The agent account it ran with, by name (#Q4636). */
+  /**
+   * The agent CLI it ran (#Q4878), for displaying `<Agent> (host)` when no
+   * project account was used.
+   */
+  agent: z.string().optional(),
+  /**
+   * The agent account it ran with, by name (#Q4636).
+   */
   agentAccount: z.string().optional(),
   reason: z.string().optional(),
 });

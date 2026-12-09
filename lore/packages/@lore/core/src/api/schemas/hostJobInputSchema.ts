@@ -59,6 +59,12 @@ export const hostJobInputSchema = z.object({
     .string()
     .regex(/^[a-z0-9][a-z0-9_-]{0,31}$/)
     .optional(),
+  /**
+   * True when the job explicitly chose the host's own sign-in for its agent
+   * (`<Agent> (host)` / `--agent <id>`, #E201): Lore's record only, never
+   * sent to Bay.
+   */
+  hostLogin: z.boolean().optional(),
   model: z
     .string()
     .regex(/^[a-z0-9][a-z0-9.-]{0,79}(?:\[1m\])?$/)

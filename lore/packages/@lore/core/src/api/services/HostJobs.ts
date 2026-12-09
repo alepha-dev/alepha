@@ -2,6 +2,10 @@ import { AlephaError } from "alepha";
 
 import type { Host } from "../entities/hosts.ts";
 import { AgentJobsUnavailableError } from "../errors/AgentJobsUnavailableError.ts";
+import type {
+  HostJobToolModel,
+  HostJobToolQuota,
+} from "../schemas/hostInventoryJobsSchema.ts";
 import type { HostJobSource } from "../schemas/hostJobInputSchema.ts";
 import type { HostJobKind, HostJobStatus } from "../schemas/hostJobValues.ts";
 import type { PromptJobArg } from "../schemas/promptJobArgSchema.ts";
@@ -67,6 +71,11 @@ export interface HostJobInput {
    * CLI's own default.
    */
   agent?: string;
+  /**
+   * True when the job explicitly chose the host's own sign-in for its agent
+   * (`<Agent> (host)` / `--agent <id>`, #E201). Lore's record only.
+   */
+  hostLogin?: boolean;
   model?: string;
   /**
    * The agent account the job signs its agent in with (#Q4636), by id and
@@ -225,6 +234,26 @@ export interface AgentHostRef {
    * adapter name. Undefined when it reported none yet.
    */
   agents?: string[];
+  /**
+   * Registered agents the host reports installed, healthy, and explicitly
+   * signed in on the host (`signedIn === true`, #E201): used by UI pickers
+   * and zero-account project fallback.
+   */
+  hostAgents?: string[];
+  /**
+   * Registered agents the host reports installed and explicitly signed out
+   * (`signedIn === false`, #E201): refused before dispatch, while unknown
+   * (`signedIn === undefined`) still reaches Bay's fresh probe.
+   */
+  signedOutAgents?: string[];
+  /**
+   * Optional per-agent quota buckets reported by the host (#E201).
+   */
+  hostAgentQuotas?: Record<string, HostJobToolQuota[]>;
+  /**
+   * Optional per-agent live model lists reported by the host (#E201).
+   */
+  hostAgentModels?: Record<string, HostJobToolModel[]>;
   /**
    * When the host came to the project: created there, or lent to it. The
    * oldest is the default when none was set (#Q4636).

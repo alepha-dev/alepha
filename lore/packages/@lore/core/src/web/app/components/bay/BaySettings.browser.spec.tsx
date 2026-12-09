@@ -17,13 +17,19 @@ import { I18n } from "../../services/I18n.ts";
 import BayAgent from "./BayAgent.tsx";
 import BaySettings from "./BaySettings.tsx";
 
+let inventoryResponse: Record<string, unknown> = {};
+
 class QuietLinks extends LinkProvider {
   override client(): any {
     return new Proxy(
       {},
       {
-        get: () =>
-          Object.assign(async () => ({ items: [] }), { can: () => true }),
+        get: (_target, prop) =>
+          Object.assign(
+            async () =>
+              prop === "getHostInventory" ? inventoryResponse : { items: [] },
+            { can: () => true },
+          ),
       },
     );
   }
@@ -80,6 +86,7 @@ describe("BaySettings", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
+    inventoryResponse = {};
     await alepha?.stop();
     alepha = undefined;
   });
@@ -242,13 +249,14 @@ describe("BaySettings", () => {
       },
       BayAgent,
     );
-    // An agent CLI signs in with each job's agent account (#E187): no
-    // sign-in state of the host's, whatever an older Bay reported.
-    for (const agent of ["claude", "copilot"]) {
-      const row = screen.getByTestId(`bay-job-tool-${agent}`).textContent;
-      expect(row).toContain("Signs in with each job's agent account");
-      expect(row).not.toContain("signed in as");
-    }
+    // Dual agents show a host sign-in when signed in (#E201), and "Signs in
+    // with each job's agent account" otherwise (#E187).
+    const claudeRow = screen.getByTestId("bay-job-tool-claude").textContent;
+    expect(claudeRow).toContain("signed in as ops@example.com");
+    expect(claudeRow).toContain("project accounts override when selected");
+    const copilotRow = screen.getByTestId("bay-job-tool-copilot").textContent;
+    expect(copilotRow).toContain("Signs in with each job's agent account");
+    expect(copilotRow).not.toContain("signed in as");
     expect(screen.getByTestId("bay-job-tool-git").textContent).not.toContain(
       "sign",
     );
@@ -341,6 +349,114 @@ describe("BaySettings", () => {
     expect(screen.queryByTestId("bay-job-tools")).toBeNull();
     expect(screen.queryByTestId("spec-agent-panel")).toBeNull();
     expect(screen.getByTestId("bay-settings-deploys")).toBeTruthy();
+  });
+
+  it("shows host-only and dual agent sign-ins, compact quota bar, and respects jobsAsSelf (#Q4878)", async ({
+    expect,
+  }) => {
+    await show(
+      ["host:read"],
+      {
+        jobsUser: "alice",
+        jobsTools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: true,
+            quota: [
+              {
+                label: "5h",
+                group: "Gemini Models",
+                usedPercent: 36,
+              },
+              {
+                label: "weekly",
+                group: "Gemini Models",
+                usedPercent: 9,
+              },
+            ],
+          },
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2.1.332",
+            signedIn: true,
+            account: "alice@example.com",
+          },
+          {
+            name: "copilot",
+            kind: "agent",
+            found: true,
+            version: "1.0.117",
+            signedIn: false,
+          },
+        ],
+      },
+      BayAgent,
+    );
+    const agyRow = screen.getByTestId("bay-job-tool-antigravity");
+    expect(agyRow.textContent).toContain("signed in");
+    expect(agyRow.textContent).toContain("5h");
+    expect(agyRow.textContent).toContain("36%");
+    expect(agyRow.textContent).toContain("weekly");
+    expect(agyRow.textContent).toContain("9%");
+
+    const claudeRow = screen.getByTestId("bay-job-tool-claude");
+    expect(claudeRow.textContent).toContain("signed in as alice@example.com");
+    expect(claudeRow.textContent).toContain(
+      "(project accounts override when selected)",
+    );
+
+    const copilotRow = screen.getByTestId("bay-job-tool-copilot");
+    expect(copilotRow.textContent).toContain(
+      "Signs in with each job's agent account",
+    );
+
+    // Host-only signed out shows login hint
+    await show(
+      ["host:read"],
+      {
+        jobsUser: "bay-agent",
+        jobsTools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: false,
+          },
+        ],
+      },
+      BayAgent,
+    );
+    expect(
+      screen.getByTestId("bay-job-tool-antigravity").textContent,
+    ).toContain("sudo -iu bay-agent agy acp --login");
+
+    // When Bay runs as the user itself (machine.mode === "user"), omit sudo -iu
+    inventoryResponse = { inventory: { machine: { mode: "user" } } };
+    await show(
+      ["host:read"],
+      {
+        jobsUser: "alice",
+        jobsTools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: false,
+          },
+        ],
+      },
+      BayAgent,
+    );
+    const asSelfText = (await screen.findByText(/signed out: agy acp --login/))
+      .textContent;
+    expect(asSelfText).not.toContain("sudo -iu");
   });
 
   it("lists the Agent tab between Commands and Settings (#Q4414)", ({

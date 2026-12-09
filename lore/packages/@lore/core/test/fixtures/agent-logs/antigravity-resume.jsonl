@@ -1,0 +1,11 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"bay","version":"dev"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true}},"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.27"}}}
+{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","cwd":"/home/bay-agent/bay-jobs/acme/triage","mcpServers":[]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"My code word is ALBATROSS. Reply OK only."}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"OK"}}}}
+{"jsonrpc":"2.0","id":2,"result":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","models":{"availableModels":[{"modelId":"gemini-4-neon-low","name":"Gemini 4 Neon (Low)"}],"currentModelId":"gemini-4-neon-high"}}}
+{"jsonrpc":"2.0","id":3,"method":"session/set_model","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","modelId":"gemini-4-neon-low"}}
+{"jsonrpc":"2.0","id":3,"result":{}}
+{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","prompt":[{"type":"text","text":"What was my code word? Reply with just the word."}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"71c174a2-b291-4c61-93f7-a089c9ebf602","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ALBATROSS"}}}}
+{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":2447,"outputTokens":40,"cachedReadTokens":8550,"cachedWriteTokens":0,"thoughtTokens":36,"totalTokens":11037}}}

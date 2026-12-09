@@ -35,14 +35,14 @@ export type AgentPokeSemantics = "waits" | "interrupts";
 /**
  * The transcript format `AgentTranscript` dispatches on for an agent CLI.
  */
-export type AgentTranscriptParser = "claude" | "copilot";
+export type AgentTranscriptParser = "claude" | "acp";
 
 /**
  * Pure per-agent facts shared by Lore's server and web UI.
  */
 export interface AgentSpec<TAgent extends string = string> {
   /**
-   * Bay's adapter name (`claude`, `copilot`).
+   * Bay's adapter name (`claude`, `copilot`, `antigravity`).
    */
   readonly id: TAgent;
   /**
@@ -50,11 +50,23 @@ export interface AgentSpec<TAgent extends string = string> {
    */
   readonly name: string;
   /**
-   * Primary `lore agent account add` flag named in generic help and refusals.
+   * True when this CLI signs in exclusively on the host and takes no Lore
+   * agent account (e.g. `antigravity`).
    */
-  readonly cliFlag: string;
+  readonly hostOnly?: boolean;
   /**
-   * The model families offered in the run dialog and resolved by the server.
+   * Primary `lore agent account add` flag named in generic help and refusals;
+   * present only on agents that support project Agent Accounts.
+   */
+  readonly cliFlag?: string;
+  /**
+   * Command the host operator runs to sign this CLI in on the host
+   * (`agy acp --login`, `claude auth login`).
+   */
+  readonly signInCommand?: string;
+  /**
+   * The model families offered in the run dialog and resolved by the server
+   * (static fallback when the host does not report live `tool.models`).
    */
   readonly models: readonly AgentModelChoice[];
   /**
@@ -100,6 +112,7 @@ export const AGENT_SPECS = {
     id: "claude",
     name: "Claude",
     cliFlag: "--claude",
+    signInCommand: "claude auth login",
     models: [
       { alias: "claude-haiku", model: "claude-haiku-5-5" },
       { alias: "claude-sonnet", model: "claude-sonnet-5-5" },
@@ -130,20 +143,57 @@ export const AGENT_SPECS = {
     // Lore's (#Q4649).
     sessions: true,
     poke: "interrupts",
-    transcript: "copilot",
+    transcript: "acp",
+  },
+  antigravity: {
+    id: "antigravity",
+    name: "Antigravity",
+    hostOnly: true,
+    signInCommand: "agy acp --login",
+    // Static fallback used only when a host does not report live `agy models`.
+    models: [
+      { alias: "gemini-4-neon", model: "gemini-4-neon-high" },
+      { alias: "gemini-4-neon-xhigh", model: "gemini-4-neon-xhigh" },
+      { alias: "gemini-4-neon-medium", model: "gemini-4-neon-medium" },
+      { alias: "gemini-4-neon-low", model: "gemini-4-neon-low" },
+      { alias: "gemini-4-carbon", model: "gemini-4-carbon-high" },
+      { alias: "gemini-4-hydrogen", model: "gemini-4-hydrogen-high" },
+      {
+        alias: "gemini-pro-orchestrator-neon",
+        model: "gemini-pro-orchestrator-neon",
+      },
+      { alias: "claude-opus-5-5-high", model: "claude-opus-5-5-high" },
+      { alias: "claude-sonnet-5-5-high", model: "claude-sonnet-5-5-high" },
+    ],
+    modelPattern: /^(?:gemini-|claude-(?:opus|sonnet)-)/,
+    sessions: true,
+    // Verified live on `agy 1.5.27` (#Q4877): a mid-turn `session/prompt`
+    // lets the active tool call finish and folds the poke into the reply.
+    poke: "waits",
+    transcript: "acp",
   },
 } as const satisfies Record<string, AgentSpec>;
 
-export type AgentAccountAgent = keyof typeof AGENT_SPECS;
+export type AgentId = keyof typeof AGENT_SPECS;
 
 /**
- * The agent CLIs an account signs in (#E187): Claude Code, and GitHub
- * Copilot CLI since #E188.
+ * Every agent CLI Lore supports, by Bay's adapter name (#E201).
  */
-export const AGENT_ACCOUNT_AGENTS = Object.keys(AGENT_SPECS) as [
-  AgentAccountAgent,
-  ...AgentAccountAgent[],
-];
+export const AGENT_IDS = Object.keys(AGENT_SPECS) as [AgentId, ...AgentId[]];
+
+export type AgentAccountAgent = {
+  [K in AgentId]: (typeof AGENT_SPECS)[K] extends { cliFlag: string }
+    ? K
+    : never;
+}[AgentId];
+
+/**
+ * The agent CLIs an account signs in (#E187): Claude Code and GitHub Copilot
+ * CLI. Host-only agents (`antigravity`) stay out of this list.
+ */
+export const AGENT_ACCOUNT_AGENTS = AGENT_IDS.filter(
+  (id) => "cliFlag" in AGENT_SPECS[id],
+) as [AgentAccountAgent, ...AgentAccountAgent[]];
 
 /**
  * The agent CLI a job runs when none is named (or when a project has no
@@ -200,18 +250,16 @@ export const AGENT_ACCOUNT_KINDS = Object.keys(AGENT_ACCOUNT_KIND_SPECS) as [
  * from {@link AGENT_SPECS}.
  */
 export const AGENT_MODELS: Record<string, readonly AgentModelChoice[]> =
-  Object.fromEntries(
-    AGENT_ACCOUNT_AGENTS.map((id) => [id, AGENT_SPECS[id].models]),
-  );
+  Object.fromEntries(AGENT_IDS.map((id) => [id, AGENT_SPECS[id].models]));
 
 /**
  * Looks up an agent spec by name without falling through to prototype keys.
  */
 export const agentSpecOf = (
   agent: string | undefined,
-): AgentSpec<AgentAccountAgent> | undefined =>
+): AgentSpec<AgentId> | undefined =>
   agent && Object.hasOwn(AGENT_SPECS, agent)
-    ? AGENT_SPECS[agent as AgentAccountAgent]
+    ? AGENT_SPECS[agent as AgentId]
     : undefined;
 
 /**
@@ -241,13 +289,18 @@ export const agentPokeSemantics = (
 ): AgentPokeSemantics => agentSpecOf(agent || DEFAULT_AGENT)?.poke ?? "waits";
 
 /**
- * Whether a model belongs to an agent CLI (#Q4636): a run's model is the
- * account's agent's, and a stored model of another agent fails the job at
- * start rather than reaching a CLI that would refuse it.
+ * Whether a model belongs to an agent CLI (#Q4636, #Q4878): accepts any model
+ * reported live by that host's inventory (`hostModels`), or any model in the
+ * agent's static fallback list or pattern.
  */
-export const modelBelongsTo = (agent: string, model: string): boolean => {
+export const modelBelongsTo = (
+  agent: string,
+  model: string,
+  hostModels?: ReadonlyArray<{ id: string }>,
+): boolean => {
   const spec = agentSpecOf(agent);
   if (!spec) return false;
+  if (hostModels?.some((it) => it.id === model)) return true;
   return (
     spec.models.some((it) => it.alias === model || it.model === model) ||
     (spec.modelPattern?.test(model) ?? false)

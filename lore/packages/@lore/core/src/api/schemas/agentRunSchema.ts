@@ -9,6 +9,7 @@ import { type Infer, z } from "alepha";
  */
 export const agentRunSchema = z.object({
   host: z.text({ maxLength: 64 }).optional(),
+  agent: z.text({ maxLength: 32 }).optional(),
   agentAccount: z.text({ maxLength: 64 }).optional(),
   model: z
     .string()

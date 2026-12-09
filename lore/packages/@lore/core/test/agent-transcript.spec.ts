@@ -545,6 +545,115 @@ describe("AgentTranscript", () => {
     ]);
   });
 
+  it("reads recorded Antigravity ACP streams: model from session/set_model, cached token folding, mid-turn poke, resume replay, zero unknown (#Q4878)", ({
+    expect,
+  }) => {
+    const reply = AgentTranscript.parse(
+      log("antigravity-reply.jsonl"),
+      "antigravity",
+    );
+    expect(reply.parsed).toBe(true);
+    expect(reply.unknown).toBeUndefined();
+    expect(reply.entries).toEqual([
+      {
+        kind: "session",
+        cwd: "/home/bay-agent/bay-jobs/acme/triage",
+        model: "gemini-4-neon-low",
+      },
+      { kind: "text", text: "OK" },
+    ]);
+    // 2561 input + 8192 cachedRead = 10753; output 29 (thoughtTokens already inside).
+    expect(reply.totals).toEqual({ inputTokens: 10753, outputTokens: 29 });
+    expect(
+      AgentTranscript.sessionModel(
+        log("antigravity-reply.jsonl"),
+        "antigravity",
+      ),
+    ).toBe("gemini-4-neon-low");
+
+    const midturn = AgentTranscript.parse(
+      log("antigravity-midturn.jsonl"),
+      "antigravity",
+    );
+    expect(midturn.unknown).toBeUndefined();
+    expect(midturn.entries.map((it) => it.kind)).toEqual([
+      "session",
+      "tools",
+      "message",
+      "text",
+    ]);
+    const toolEntry = midturn.entries[1];
+    expect(toolEntry?.kind === "tools" && toolEntry.tools[0]).toMatchObject({
+      name: "sleep 8 && echo first-done",
+      state: "done",
+      result: expect.stringContaining("first-done"),
+    });
+    expect(midturn.entries[2]).toEqual({
+      kind: "message",
+      text: "End your reply with the single word BANANA.",
+    });
+    expect(midturn.totals).toEqual({ inputTokens: 10980, outputTokens: 64 });
+
+    const resumed = AgentTranscript.parse(
+      log("antigravity-resume.jsonl"),
+      "antigravity",
+    );
+    expect(resumed.unknown).toBeUndefined();
+    expect(resumed.entries).toEqual([
+      {
+        kind: "session",
+        cwd: "/home/bay-agent/bay-jobs/acme/triage",
+        model: "gemini-4-neon-low",
+      },
+      { kind: "text", text: "ALBATROSS" },
+    ]);
+    expect(resumed.totals).toEqual({ inputTokens: 10997, outputTokens: 40 });
+
+    // A tool interrupted at turn 1's end that finishes later with no output
+    // clears the synthetic "Interrupted" result instead of keeping it on a
+    // completed tool (#Q4878).
+    const emptyComplete = AgentTranscript.parse(
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call",
+              toolCallId: "tc-1",
+              title: "touch done",
+              status: "in_progress",
+            },
+          },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: { stopReason: "end_turn" },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call_update",
+              toolCallId: "tc-1",
+              status: "completed",
+            },
+          },
+        }),
+      ].join("\n"),
+      "antigravity",
+    );
+    const tcEntry = emptyComplete.entries[0];
+    expect(tcEntry?.kind === "tools" && tcEntry.tools[0]).toEqual({
+      id: "tc-1",
+      name: "touch done",
+      input: "{}",
+      state: "done",
+    });
+  });
+
   it("reads the model the agent CLI reported at its start, for a run that named none (#Q4304)", ({
     expect,
   }) => {

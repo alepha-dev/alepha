@@ -64,7 +64,7 @@ const BayJobTools = () => {
                   className="flex gap-2"
                   data-testid={`bay-job-tool-${tool.name}`}
                 >
-                  <span className="text-foreground min-w-14 shrink-0 font-mono">
+                  <span className="text-foreground min-w-28 shrink-0 font-mono">
                     {tool.name}
                   </span>
                   {!tool.found ? (
@@ -85,6 +85,7 @@ const BayJobTools = () => {
                       <BayJobToolSignIn
                         tool={tool}
                         user={host.jobsUser ?? ""}
+                        asSelf={data?.inventory?.machine?.mode === "user"}
                         githubTokens={host.jobsGitHubTokens}
                       />
                     </>

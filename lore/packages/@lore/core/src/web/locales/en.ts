@@ -3715,6 +3715,11 @@ export default {
   "hosts.tools.ghOptional":
     "signed out: only needed for projects not connected to GitHub",
   "hosts.tools.agentAccount": "Signs in with each job's agent account",
+  "hosts.tools.agentAccountOverride":
+    "(project accounts override when selected)",
+  "hosts.tools.quotaUsed": "$1% used",
+  "hosts.tools.quotaResets": "resets in $1",
+  "hosts.tools.quotaResetSoon": "resets soon",
   "hosts.tools.signInUnknown": "sign-in unknown",
   "hosts.tools.loreSignedIn":
     "signed in: a job would reach past its key's pins ($1)",

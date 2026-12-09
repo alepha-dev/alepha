@@ -3737,6 +3737,11 @@ export default {
     "déconnecté : utile seulement aux projets non connectés à GitHub",
   "hosts.tools.agentAccount":
     "Se connecte avec le compte d'agent de chaque tâche",
+  "hosts.tools.agentAccountOverride":
+    "(les comptes projet prennent le dessus si sélectionnés)",
+  "hosts.tools.quotaUsed": "$1 % utilisé",
+  "hosts.tools.quotaResets": "réinitialisé dans $1",
+  "hosts.tools.quotaResetSoon": "réinitialisé bientôt",
   "hosts.tools.signInUnknown": "connexion inconnue",
   "hosts.tools.loreSignedIn":
     "connecté : une tâche dépasserait les limites de sa clé ($1)",

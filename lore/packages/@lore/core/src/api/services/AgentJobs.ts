@@ -21,6 +21,11 @@ export interface AgentJobRequest {
    */
   host?: string;
   /**
+   * Explicit host-login agent (`antigravity`, `claude`, ...; #E201),
+   * mutually exclusive with `agentAccount`.
+   */
+  agent?: string;
+  /**
    * The agent account, by name or id (#Q4636): absent, the project's
    * default one. The account decides the agent CLI the job runs; `model`
    * is that agent's, or absent for its own default.
@@ -126,22 +131,25 @@ export interface AgentJobRunner {
 }
 
 /**
- * What a run names (#Q4636): its host and its agent account, each optional.
+ * What a run names (#Q4636, #E201): its host, its explicit host-login agent
+ * (`agent`) or its project agent account (`agentAccount`), mutually exclusive.
  */
 export interface AgentRunPick {
   host?: string;
+  agent?: string;
   agentAccount?: string;
 }
 
 /**
- * What a run resolves to (#Q4636): its host, its agent account (absent on a
- * project with none, which only a host that does not announce accounts
- * runs), and the agent CLI that account signs in.
+ * What a run resolves to (#Q4636, #E201): its host, its agent account (absent
+ * on a host-login run or on an older Bay that does not announce accounts), the
+ * agent CLI it runs, and whether it explicitly runs on the host's own login.
  */
 export interface AgentRunResolved {
   host: AgentHostRef;
   account?: { id: string; name: string };
   agent: string;
+  hostLogin?: boolean;
 }
 
 /**

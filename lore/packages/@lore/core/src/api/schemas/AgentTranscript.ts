@@ -116,7 +116,7 @@ export class AgentTranscript {
     (log: string) => AgentTranscriptResult
   > = {
     claude: (log) => AgentTranscript.claude(log),
-    copilot: (log) => AgentTranscript.copilot(log),
+    acp: (log) => AgentTranscript.acp(log),
   };
 
   public static parse(log: string, agent?: string): AgentTranscriptResult {
@@ -135,29 +135,60 @@ export class AgentTranscript {
   }
 
   /**
-   * The model the agent CLI reported at its start (#Q4304): Claude Code's
-   * `system` / `init` event. Reads lines only until it, which is the first
-   * event of a run, so a long log costs one line.
+   * The model the agent CLI reported at its start (#Q4304, #Q4878): Claude
+   * Code's `system` / `init` event, or an ACP agent's `session/set_model`
+   * (`params.modelId`) falling back to `session/new` / `session/load`'s
+   * `result.models.currentModelId`. Stops once the first turn begins so a long
+   * log costs only a few lines.
    */
   public static sessionModel(log: string, agent?: string): string | undefined {
     const spec = agentSpecOf(agent || DEFAULT_AGENT);
-    if (spec?.transcript !== "claude") return undefined;
-    for (const line of AgentTranscript.lines(log)) {
-      let event: unknown;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        continue;
+    if (spec?.transcript === "claude") {
+      for (const line of AgentTranscript.lines(log)) {
+        let event: unknown;
+        try {
+          event = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (!event || typeof event !== "object" || Array.isArray(event)) {
+          continue;
+        }
+        const record = event as Record<string, unknown>;
+        if (record.type === "system" && record.subtype === "init") {
+          return typeof record.model === "string" && record.model
+            ? record.model
+            : undefined;
+        }
       }
-      if (!event || typeof event !== "object" || Array.isArray(event)) {
-        continue;
+      return undefined;
+    }
+    if (spec?.transcript === "acp") {
+      let currentModel: string | undefined;
+      for (const line of AgentTranscript.lines(log)) {
+        let event: unknown;
+        try {
+          event = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (!event || typeof event !== "object" || Array.isArray(event)) {
+          continue;
+        }
+        const record = event as Record<string, any>;
+        if (record.method === "session/set_model") {
+          const id = record.params?.modelId;
+          if (typeof id === "string" && id) return id;
+        }
+        if (record.method === "session/prompt") {
+          return currentModel;
+        }
+        const reported = record.result?.models?.currentModelId;
+        if (typeof reported === "string" && reported) {
+          currentModel = reported;
+        }
       }
-      const record = event as Record<string, unknown>;
-      if (record.type === "system" && record.subtype === "init") {
-        return typeof record.model === "string" && record.model
-          ? record.model
-          : undefined;
-      }
+      return currentModel;
     }
     return undefined;
   }
@@ -330,11 +361,11 @@ export class AgentTranscript {
   }
 
   /**
-   * Copilot's `session/update` kinds left out of the transcript: the
-   * session's bookkeeping, its reasoning (no readable text) and a resumed
-   * session's replay of what it already drew.
+   * ACP `session/update` kinds left out of the transcript: the session's
+   * bookkeeping, its reasoning (no readable text) and a resumed session's
+   * replay of what it already drew.
    */
-  public static readonly COPILOT_HIDDEN = new Set([
+  public static readonly ACP_HIDDEN = new Set([
     "agent_thought_chunk",
     "usage_update",
     "available_commands_update",
@@ -346,20 +377,21 @@ export class AgentTranscript {
   ]);
 
   /**
-   * GitHub Copilot CLI driven over ACP (#Q4648): the JSON-RPC stream Bay
-   * logs both ways, one message per line (`bay/cmd/bay/jobacp.go`). Bay's
-   * `session/new` is the session, or its `session/load` when the run resumes
-   * one (#Q4649), whose replay of the earlier turns is left out up to its
-   * answer; its first `session/prompt` is the prompt
-   * (the Prompt tab shows it) and every later one a member's poke. The
+   * An agent driven over ACP (Copilot CLI, Antigravity CLI; #Q4648, #Q4878):
+   * the JSON-RPC stream Bay logs both ways, one message per line
+   * (`bay/cmd/bay/jobacp.go`). Bay's `session/new` is the session, or its
+   * `session/load` when the run resumes one (#Q4649), whose replay of the
+   * earlier turns is left out up to its answer; `session/set_model` records
+   * the chosen model on the session entry; its first `session/prompt` is the
+   * prompt (the Prompt tab shows it) and every later one a member's poke. The
    * agent's `agent_message_chunk`s join into one text until a tool call;
    * `tool_call` and `tool_call_update` are a tool and its result; a
-   * `session/prompt` response carries the turn's usage. A turn Copilot
-   * could not run answers one chunk `Error: <message>` and no usage: that
-   * is the run's error. Responses to the handshake and the agent's own
-   * requests (a permission Bay granted) are bookkeeping.
+   * `session/prompt` response carries the turn's usage. A turn the agent could
+   * not run answers one chunk `Error: <message>` and no usage (or a JSON-RPC
+   * error): that is the run's error. Responses to the handshake and the
+   * agent's own requests (a permission Bay granted) are bookkeeping.
    */
-  protected static copilot(log: string): AgentTranscriptResult {
+  protected static acp(log: string): AgentTranscriptResult {
     const entries: AgentTranscriptEntry[] = [];
     const byId = new Map<string, AgentTranscriptTool>();
     let hidden = 0;
@@ -385,6 +417,9 @@ export class AgentTranscript {
     };
     // The text the agent is writing now: chunks join until a tool call.
     let writing: { kind: "text"; text: string } | undefined;
+    let sessionEntry:
+      | { kind: "session"; model?: string; cwd?: string }
+      | undefined;
     let prompted = false;
     // The id of a `session/load` whose replay is still arriving.
     let replaying: unknown;
@@ -410,6 +445,15 @@ export class AgentTranscript {
         // job drew already, up to `session/load`'s answer.
         if (method === undefined && message.id === replaying) {
           replaying = undefined;
+          const reported = message.result?.models?.currentModelId;
+          if (
+            sessionEntry &&
+            !sessionEntry.model &&
+            typeof reported === "string" &&
+            reported
+          ) {
+            sessionEntry.model = reported;
+          }
           continue;
         }
         if (method === "session/update") {
@@ -420,15 +464,24 @@ export class AgentTranscript {
       if (method === "session/new" || method === "session/load") {
         if (method === "session/load") replaying = message.id;
         const cwd = message.params?.cwd;
-        entries.push({
+        sessionEntry = {
           kind: "session",
           ...(typeof cwd === "string" && cwd ? { cwd } : {}),
-        });
+        };
+        entries.push(sessionEntry);
         writing = undefined;
         continue;
       }
+      if (method === "session/set_model") {
+        const modelId = message.params?.modelId;
+        if (typeof modelId === "string" && modelId && sessionEntry) {
+          sessionEntry.model = modelId;
+        }
+        hidden++;
+        continue;
+      }
       if (method === "session/prompt") {
-        const said = AgentTranscript.copilotPrompt(message.params?.prompt);
+        const said = AgentTranscript.acpPrompt(message.params?.prompt);
         if (prompted && said !== undefined) {
           entries.push({ kind: "message", text: said });
         }
@@ -469,7 +522,7 @@ export class AgentTranscript {
             id,
             name: String(update.title ?? update.kind ?? "tool"),
             input: JSON.stringify(raw, null, 2),
-            state: AgentTranscript.copilotState(update.status),
+            state: AgentTranscript.acpState(update.status),
           };
           const detail = AgentTranscript.detailOf(raw);
           if (detail && detail !== tool.name) tool.detail = detail;
@@ -488,20 +541,31 @@ export class AgentTranscript {
             hidden++;
             continue;
           }
+          let updatedResult = false;
           if (Array.isArray(update.content)) {
             const result = update.content
               .map((it: any) =>
                 AgentTranscript.textOf(it?.content ? [it.content] : it),
               )
               .join("\n");
-            if (result) tool.result = result;
+            if (result) {
+              tool.result = result;
+              updatedResult = true;
+            }
           }
           if (update.status) {
-            tool.state = AgentTranscript.copilotState(update.status);
+            tool.state = AgentTranscript.acpState(update.status);
+            if (
+              !updatedResult &&
+              tool.state === "done" &&
+              tool.result === "Interrupted"
+            ) {
+              delete tool.result;
+            }
           }
           continue;
         }
-        if (AgentTranscript.COPILOT_HIDDEN.has(kind)) {
+        if (AgentTranscript.ACP_HIDDEN.has(kind)) {
           hidden++;
           continue;
         }
@@ -528,15 +592,12 @@ export class AgentTranscript {
         const said = last?.kind === "text" ? last.text.trim() : "";
         const usage = result.usage;
         totals = {
-          ...(typeof usage?.inputTokens === "number"
-            ? { inputTokens: usage.inputTokens }
-            : {}),
-          ...(typeof usage?.outputTokens === "number"
-            ? { outputTokens: usage.outputTokens }
-            : {}),
+          ...AgentTranscript.acpUsage(usage),
           ...(said.startsWith("Error: ") &&
           (!usage ||
-            /^Error: (Execution failed:|.*(quota|\b402\b))/i.test(said))
+            /^Error: (Execution failed:|.*(quota|\b402\b|resource_exhausted))/i.test(
+              said,
+            ))
             ? { error: said.slice("Error: ".length) }
             : {}),
           ...(result.stopReason === "refusal"
@@ -545,6 +606,15 @@ export class AgentTranscript {
         };
         writing = undefined;
         continue;
+      }
+      const reported = result?.models?.currentModelId;
+      if (
+        sessionEntry &&
+        !sessionEntry.model &&
+        typeof reported === "string" &&
+        reported
+      ) {
+        sessionEntry.model = reported;
       }
       if (
         message.error &&
@@ -569,9 +639,74 @@ export class AgentTranscript {
   }
 
   /**
+   * Maps ACP `usage` into `{ inputTokens, outputTokens }`, mirroring Bay's
+   * `acpUsageTotals` (`bay/cmd/bay/jobacp.go`): folds `cachedReadTokens` /
+   * `cachedWriteTokens` into `inputTokens` and `thoughtTokens` into
+   * `outputTokens` only when `totalTokens` shows they are not already included.
+   */
+  protected static acpUsage(usage: unknown): {
+    inputTokens?: number;
+    outputTokens?: number;
+  } {
+    if (!usage || typeof usage !== "object") return {};
+    const u = usage as Record<string, unknown>;
+    const num = (key: string) =>
+      typeof u[key] === "number" ? (u[key] as number) : undefined;
+    const rawIn = num("inputTokens");
+    const rawOut = num("outputTokens");
+    const cachedRead = num("cachedReadTokens");
+    const cachedWrite = num("cachedWriteTokens");
+    const thought = num("thoughtTokens");
+    const total = num("totalTokens");
+    if (
+      rawIn === undefined &&
+      rawOut === undefined &&
+      cachedRead === undefined &&
+      cachedWrite === undefined &&
+      thought === undefined
+    ) {
+      return {};
+    }
+    let inputTokens = rawIn ?? 0;
+    let outputTokens = rawOut ?? 0;
+    const cached = (cachedRead ?? 0) + (cachedWrite ?? 0);
+    const thoughtVal = thought ?? 0;
+    if (total !== undefined && total > 0) {
+      if (inputTokens + outputTokens === total) {
+        // Already folded into inputTokens / outputTokens (Copilot).
+      } else if (cached > 0 && inputTokens + cached + outputTokens === total) {
+        // Cached separate from inputTokens; thoughtTokens already in outputTokens (Antigravity).
+        inputTokens += cached;
+      } else if (
+        thoughtVal > 0 &&
+        inputTokens + outputTokens + thoughtVal === total
+      ) {
+        outputTokens += thoughtVal;
+      } else if (
+        cached > 0 &&
+        thoughtVal > 0 &&
+        inputTokens + cached + outputTokens + thoughtVal === total
+      ) {
+        inputTokens += cached;
+        outputTokens += thoughtVal;
+      }
+    }
+    return {
+      ...(rawIn !== undefined ||
+      (inputTokens > 0 &&
+        (cachedRead !== undefined || cachedWrite !== undefined))
+        ? { inputTokens }
+        : {}),
+      ...(rawOut !== undefined || (outputTokens > 0 && thought !== undefined)
+        ? { outputTokens }
+        : {}),
+    };
+  }
+
+  /**
    * A `session/prompt`'s words: its text blocks.
    */
-  protected static copilotPrompt(prompt: unknown): string | undefined {
+  protected static acpPrompt(prompt: unknown): string | undefined {
     if (!Array.isArray(prompt)) return undefined;
     const text = prompt
       .filter((it) => it?.type === "text")
@@ -583,7 +718,7 @@ export class AgentTranscript {
   /**
    * An ACP tool call's status as the transcript draws it.
    */
-  protected static copilotState(status: unknown): AgentTranscriptTool["state"] {
+  protected static acpState(status: unknown): AgentTranscriptTool["state"] {
     if (status === "completed") return "done";
     if (status === "failed") return "failed";
     return "running";
