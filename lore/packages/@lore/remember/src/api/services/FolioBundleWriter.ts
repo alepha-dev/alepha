@@ -22,16 +22,14 @@ export interface FolioExportInput {
    */
   protected: boolean;
   /**
-   * A text folio's Markdown.
+   * A text folio's Markdown, or how to read it when the archive reaches it.
    */
-  content: string;
+  content: string | (() => Promise<string>);
   /**
-   * A table or calendar folio's columns and rows.
+   * A table or calendar folio's columns and rows, or how to read them when
+   * the archive reaches them.
    */
-  table?: {
-    columns: FolioCsvColumn[];
-    rows: Array<{ cells: Record<string, unknown> }>;
-  };
+  table?: FolioExportTable | (() => Promise<FolioExportTable>);
   attachments: Array<{
     name: string;
     mimeType: string;
@@ -40,6 +38,14 @@ export interface FolioExportInput {
      */
     open: () => ReadableStream<Uint8Array<ArrayBuffer>>;
   }>;
+}
+
+/**
+ * A table or calendar folio's columns and rows, for its CSV.
+ */
+export interface FolioExportTable {
+  columns: FolioCsvColumn[];
+  rows: Array<{ cells: Record<string, unknown> }>;
 }
 
 /**
@@ -81,23 +87,34 @@ export class FolioBundleWriter {
 
     const files: ExportFile[] = [];
     if (folio.type === "text") {
+      const render = (content: string) =>
+        folioMarkdownExport({
+          shortId: folio.shortId,
+          title: folio.title,
+          summary: folio.summary ?? "",
+          pinned: folio.pinned,
+          createdAt: folio.createdAt,
+          updatedAt: folio.updatedAt,
+          content: this.pointAssets(content, ref),
+        });
+      const content = folio.content;
       files.push(
-        this.bundle.text(`folios/${ref}.md`, () =>
-          folioMarkdownExport({
-            shortId: folio.shortId,
-            title: folio.title,
-            summary: folio.summary ?? "",
-            pinned: folio.pinned,
-            createdAt: folio.createdAt,
-            updatedAt: folio.updatedAt,
-            content: this.pointAssets(folio.content, ref),
-          }),
-        ),
+        typeof content === "function"
+          ? this.bundle.lazyText(`folios/${ref}.md`, async () =>
+              render(await content()),
+            )
+          : this.bundle.text(`folios/${ref}.md`, () => render(content)),
       );
     } else {
       const table = folio.table ?? { columns: [], rows: [] };
       files.push(
-        this.bundle.text(`folios/${ref}.csv`, () => this.csv.fromTable(table)),
+        typeof table === "function"
+          ? this.bundle.lazyText(`folios/${ref}.csv`, async () =>
+              this.csv.fromTable(await table()),
+            )
+          : this.bundle.text(`folios/${ref}.csv`, () =>
+              this.csv.fromTable(table),
+            ),
       );
     }
 

@@ -61,4 +61,20 @@ export class CoreBuckets {
     maxSize: 10,
     mimeTypes: ["application/gzip", "application/json"],
   });
+
+  /**
+   * Project exports (#E198): the bundle a member asked for, kept a day. Read
+   * only by its requester (the framework's creator-only default, since no
+   * rule widens it), through `ProjectExportController.downloadProjectExport`.
+   */
+  public readonly projectExports = $storage({
+    name: "project-exports",
+    description: "Exported quests, epics and folios, kept a day",
+    ttl: [1, "day"],
+    // Megabytes: a project's text and its attachments.
+    maxSize: 512,
+    mimeTypes: ["application/zip", "text/csv"],
+    // The project's own data, not the member's uploads.
+    userQuota: false,
+  });
 }

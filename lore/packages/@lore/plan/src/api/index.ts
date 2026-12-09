@@ -45,6 +45,7 @@ import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
 import { OpenQuestScope } from "./services/OpenQuestScope.ts";
 import { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
 import { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
+import { PlanExportSources } from "./services/PlanExportSources.ts";
 import { PlanGitHubTrail } from "./services/PlanGitHubTrail.ts";
 import { PlanLiveQuestCommits } from "./services/PlanLiveQuestCommits.ts";
 import { PlanLiveQuests } from "./services/PlanLiveQuests.ts";
@@ -130,6 +131,8 @@ export const LorePlanApi = $module({
     // Registers Plan's subjects on core's `comments` (#E185); nothing
     // injects it.
     PlanCommentSubjects,
+    // Quests and epics in a project export (#E198).
+    PlanExportSources,
     // Keeps the retired comment tables declared until their drop (#E185);
     // nothing injects it.
     RetiredCommentTables,

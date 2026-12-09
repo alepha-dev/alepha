@@ -260,6 +260,19 @@ export {
   exportManifestSchema,
 } from "../api/schemas/exportManifestSchema.ts";
 
+export {
+  type ProjectExportResource,
+  projectExportSchema,
+} from "../api/schemas/projectExportSchema.ts";
+export {
+  type ProjectExportStart,
+  projectExportStartSchema,
+} from "../api/schemas/projectExportStartSchema.ts";
+export {
+  type ProjectExport,
+  projectExports,
+} from "../api/entities/projectExports.ts";
+
 // ---- hosts (#E166) ----
 export { hostsCardFiltersSchema } from "../api/schemas/hostsCardFiltersSchema.ts";
 export { hostStatsCardFiltersSchema } from "../api/schemas/hostStatsCardFiltersSchema.ts";
