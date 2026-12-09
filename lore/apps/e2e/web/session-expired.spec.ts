@@ -12,8 +12,9 @@ import { createProjectViaWizard, registerAndVerify } from "./_helpers.ts";
  * The 401 is served by the test. The browser holds its token beyond its
  * cookies, so clearing them ends nothing, and a spec should not wait out a
  * token's lifetime. A page's own loader runs on the server, so the call that
- * meets the 401 has to be one the browser makes itself: opening the quest
- * form reads through `$client`, in one batch. Both shapes are covered: the
+ * meets the 401 has to be one the browser makes itself: focusing the quest
+ * form's description reads the picker's lists through `$client`, in one
+ * batch. Both shapes are covered: the
  * batch request refused whole, and a 200 batch whose entries are refused
  * (#Q3400 made those report themselves too).
  */
@@ -76,6 +77,9 @@ test.describe("an expired session", () => {
 
       await page.getByTestId("project-create-menu").click();
       await page.getByRole("menuitem", { name: "New quest" }).click();
+      // The description's `[[` picker reads its lists on the editor's first
+      // focus (#Q4817), not when the form opens: that is the batch to refuse.
+      await page.locator(".lore-md-edit .cm-content").first().click();
 
       await page.waitForURL((url) => url.pathname === "/auth/login", {
         timeout: 15_000,

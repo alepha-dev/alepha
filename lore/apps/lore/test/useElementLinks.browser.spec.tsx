@@ -25,18 +25,15 @@ interface FakeQuest {
  * `LinkProvider.client()` is the documented Alepha service-substitution seam
  * (`AGENTS.md`: never `vi.mock` / `vi.spyOn`).
  *
- * `getQuests` mirrors the real list's scope (`QuestController.getQuests`,
- * #E178): with no `status` a draft and a shelved quest are dropped, and a
- * `status` list returns the statuses it names. A link to a draft must still
- * be offered — this fake is what proves the hook actually names `draft`
- * rather than merely compiling.
+ * `listQuestRefs` without `shortIds` mirrors the picker's page
+ * (`QuestController.listQuestRefs`, #Q4817): every quest but a shelved one,
+ * drafts included (#E178), since a link to a draft must still be offered.
  */
 class FakeLinkProvider extends LinkProvider {
   quests: FakeQuest[] = [];
   epics: Array<{ id: number; number: number; title: string }> = [];
   /**
-   * How many quests `getQuests` answers, like the page size the hook asks
-   * for. Only the first `page` of `quests` come back, so a quest past it is
+   * How many quests the picker's page answers, like the real one's cap. Only the first `page` of `quests` come back, so a quest past it is
    * one the picker's list does not hold.
    */
   page = Number.POSITIVE_INFINITY;
@@ -51,6 +48,10 @@ class FakeLinkProvider extends LinkProvider {
    * names the body's references and nothing more.
    */
   questRefCalls: string[] = [];
+  /**
+   * How many times the picker's page of quests was read.
+   */
+  questPageCalls = 0;
   folioRefCalls: string[] = [];
 
   /**
@@ -71,7 +72,14 @@ class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return {
       list: async () => this.pagedFolios,
-      listQuestRefs: async (config: { query: { shortIds: string } }) => {
+      listQuestRefs: async (config: { query: { shortIds?: string } }) => {
+        if (config.query.shortIds === undefined) {
+          this.questPageCalls += 1;
+          return this.quests
+            .filter((q) => q.status !== "shelved")
+            .slice(0, this.page)
+            .map((q) => ({ shortId: q.shortId, title: q.title }));
+        }
         this.questRefCalls.push(config.query.shortIds);
         return this.byShortIds(this.quests, config.query.shortIds);
       },
@@ -81,16 +89,6 @@ class FakeLinkProvider extends LinkProvider {
       },
       listAttachments: async () => [],
       getEpicRefs: async () => this.epics,
-      getQuests: async (config: { query?: { status?: string } }) => {
-        const named = config?.query?.status?.split(",");
-        const visible = this.quests.filter((q) => {
-          const status = q.status ?? "todo";
-          return named
-            ? named.includes(status)
-            : status !== "draft" && status !== "shelved";
-        });
-        return { content: visible.slice(0, this.page) };
-      },
     };
   }
 }
@@ -174,6 +172,8 @@ describe("useElementLinks — a draft is direct addressing", () => {
         useElementLinks(
           { kind: "quest", projectId: 1, projectSlug: "acme" },
           "",
+          "title",
+          true,
         ),
       { wrapper },
     );
@@ -199,6 +199,8 @@ describe("useElementLinks — a draft is direct addressing", () => {
         useElementLinks(
           { kind: "quest", projectId: 1, projectSlug: "acme" },
           content,
+          "title",
+          true,
         ),
       { wrapper, initialProps: "" },
     );
@@ -261,6 +263,8 @@ describe("useElementLinks — a reference resolves outside the picker's page", (
         useElementLinks(
           { kind: "folio", projectId: 1, projectSlug: "acme" },
           "See [[#Q2165]] and [[#Q2300]], then [[#Q2165]] again.",
+          "title",
+          true,
         ),
       { wrapper },
     );
@@ -312,6 +316,8 @@ describe("useElementLinks — a reference resolves outside the picker's page", (
         useElementLinks(
           { kind: "quest", projectId: 1, projectSlug: "acme" },
           "Plain prose, with a [[#E3]] that is not a quest.",
+          "title",
+          true,
         ),
       { wrapper },
     );
@@ -321,5 +327,37 @@ describe("useElementLinks — a reference resolves outside the picker's page", (
     });
     expect(fake.questRefCalls).toEqual([]);
     expect(fake.folioRefCalls).toEqual([]);
+  });
+});
+
+/**
+ * #Q4817: a viewer reads the references its body names and no picker list.
+ * Every quest page mounts one, and the lists it used to read weighed about
+ * 1.2 MB of JSON on a real project.
+ */
+describe("useElementLinks — a viewer reads no picker list", () => {
+  it("resolves its references without reading the picker's page", async ({
+    expect,
+  }) => {
+    const { fake, wrapper } = setup();
+    fake.quests = [{ id: 1, shortId: 7, title: "Deploy pipeline" }];
+
+    const { result } = renderHook(
+      () =>
+        useElementLinks(
+          { kind: "quest", projectId: 1, projectSlug: "acme" },
+          "See [[#Q7]].",
+        ),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.rendered).toContain(
+        "[Deploy pipeline](/acme/quests/7)",
+      );
+    });
+    expect(fake.questRefCalls).toEqual(["7"]);
+    expect(fake.questPageCalls).toBe(0);
+    expect(result.current.suggestions).toEqual([]);
   });
 });
