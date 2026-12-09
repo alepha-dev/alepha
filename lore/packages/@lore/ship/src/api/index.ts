@@ -67,6 +67,7 @@ import { DeployRunner } from "./services/DeployRunner.ts";
 import { DeployService } from "./services/DeployService.ts";
 import { ErrorThreshold } from "./services/ErrorThreshold.ts";
 import { ErrorTrendMetric } from "./services/ErrorTrendMetric.ts";
+import { FrontDoorProber } from "./services/FrontDoorProber.ts";
 import { HostCloudflareService } from "./services/HostCloudflareService.ts";
 import { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
 import { HostFrontDoorSync } from "./services/HostFrontDoorSync.ts";
@@ -258,6 +259,7 @@ export const LoreShipApi = $module({
     // front-door registry; the controller turns it on, off and rotates it.
     CloudflareTunnelApi,
     HostFrontDoorService,
+    FrontDoorProber,
     HostFrontDoorSync,
     HostFrontDoorController,
     // The command and job queues are core's since #E166 (`HostCommandService`,
@@ -312,6 +314,7 @@ export {
   CloudflareTunnelApi,
 } from "./services/CloudflareTunnelApi.ts";
 export { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
+export { FrontDoorProber } from "./services/FrontDoorProber.ts";
 export { HostFrontDoorSync } from "./services/HostFrontDoorSync.ts";
 export { StackDeployController } from "./controllers/StackDeployController.ts";
 export { RegistryCredentialController } from "./controllers/RegistryCredentialController.ts";

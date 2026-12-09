@@ -33,6 +33,11 @@ export class CloudflareApiError extends Error {
 export interface TunnelIngressRule {
   hostname: string;
   service: string;
+  /**
+   * The Host header the origin receives, when it is not `hostname`: the
+   * adopt probe (#Q4873) reaches an app through a throwaway name.
+   */
+  httpHostHeader?: string;
 }
 
 /** A DNS record, as much of it as the front door reads and restores. */
@@ -206,6 +211,9 @@ export class CloudflareTunnelApi {
             ...rules.map((rule) => ({
               hostname: rule.hostname,
               service: rule.service,
+              ...(rule.httpHostHeader
+                ? { originRequest: { httpHostHeader: rule.httpHostHeader } }
+                : {}),
             })),
             { service: "http_status:404" },
           ],

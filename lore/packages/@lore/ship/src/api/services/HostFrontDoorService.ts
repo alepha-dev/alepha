@@ -14,7 +14,10 @@ import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError } from "alepha/server";
 
 import { appInstances } from "../entities/appInstances.ts";
-import { frontDoorDnsRecords } from "../entities/frontDoorDnsRecords.ts";
+import {
+  type FrontDoorDnsRecord,
+  frontDoorDnsRecords,
+} from "../entities/frontDoorDnsRecords.ts";
 import { stackEnvironmentRoutes } from "../entities/stackEnvironmentRoutes.ts";
 import { stackEnvironments } from "../entities/stackEnvironments.ts";
 import { stacks } from "../entities/stacks.ts";
@@ -361,18 +364,7 @@ export class HostFrontDoorService {
       where: { hostId: { eq: host.id } },
     });
     for (const row of rows) {
-      await this.api.deleteDnsRecord(account.token, row.zoneId, row.recordId);
-      if (row.previous) {
-        await this.api.createDnsRecord(account.token, row.zoneId, {
-          type: row.previous.type,
-          name: row.hostname,
-          content: row.previous.content,
-          ...(row.previous.proxied !== undefined
-            ? { proxied: row.previous.proxied }
-            : {}),
-          ...(row.previous.ttl !== undefined ? { ttl: row.previous.ttl } : {}),
-        });
-      }
+      await this.restore(account, row);
       await this.records.deleteById(row.id);
     }
     if (host.tunnelId) {
@@ -535,6 +527,39 @@ export class HostFrontDoorService {
       }
     }
     return cloudflare;
+  }
+
+  /**
+   * Puts a hostname back as it was before Lore wrote its CNAME (#Q4873):
+   * the CNAME deleted, each recorded record written again, and a Worker
+   * custom domain bound again (Cloudflare writes its record itself).
+   */
+  async restore(
+    account: FrontDoorAccount,
+    row: Pick<
+      FrontDoorDnsRecord,
+      "hostname" | "zoneId" | "recordId" | "previous"
+    >,
+  ): Promise<void> {
+    await this.api.deleteDnsRecord(account.token, row.zoneId, row.recordId);
+    for (const record of row.previous?.records ?? []) {
+      await this.api.createDnsRecord(account.token, row.zoneId, {
+        type: record.type,
+        name: row.hostname,
+        content: record.content,
+        ...(record.proxied !== undefined ? { proxied: record.proxied } : {}),
+        ...(record.ttl !== undefined ? { ttl: record.ttl } : {}),
+      });
+    }
+    const worker = row.previous?.worker;
+    if (worker) {
+      await this.api.putWorkerDomain(account.token, account.accountId, {
+        hostname: row.hostname,
+        service: worker.service,
+        zone_id: row.zoneId,
+        ...(worker.environment ? { environment: worker.environment } : {}),
+      });
+    }
   }
 
   /**

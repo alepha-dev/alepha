@@ -133,6 +133,42 @@ export class HostFrontDoorController {
     handler: async () => this.syncer.sync(this.host()),
   });
 
+  adoptHostFrontDoorDomain = $action({
+    use: [this.ownsHost()],
+    method: "POST",
+    path: "/hosts/:hostId/front-door/domains",
+    description:
+      "Move a live domain to the host's tunnel: Lore probes the app through the tunnel first, records the domain's DNS records and Worker binding, writes its own CNAME, and puts the recorded state back by itself if the domain then does not answer.",
+    schema: {
+      params: z.object({ hostId: z.uuid() }),
+      body: z.object({ hostname: z.string().min(1).max(253) }),
+      response: hostResourceSchema,
+    },
+    handler: async ({ body, user }) => {
+      const host = await this.syncer.adopt(this.host(), body.hostname);
+      return (await this.service.present([host], user!))[0]!;
+    },
+  });
+
+  releaseHostFrontDoorDomain = $action({
+    use: [this.ownsHost()],
+    method: "DELETE",
+    path: "/hosts/:hostId/front-door/domains/:hostname",
+    description:
+      "Give an adopted domain back: its recorded DNS records and Worker binding are put back, and Lore's CNAME removed.",
+    schema: {
+      params: z.object({
+        hostId: z.uuid(),
+        hostname: z.string().min(1).max(253),
+      }),
+      response: hostResourceSchema,
+    },
+    handler: async ({ params, user }) => {
+      const host = await this.syncer.release(this.host(), params.hostname);
+      return (await this.service.present([host], user!))[0]!;
+    },
+  });
+
   rotateHostFrontDoor = $action({
     use: [this.ownsHost()],
     method: "POST",
