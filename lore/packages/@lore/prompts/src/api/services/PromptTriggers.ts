@@ -647,6 +647,7 @@ export class PromptTriggers {
       ...(entry.args ? { args: entry.args } : {}),
       ...(entry.host ? { host: entry.host } : {}),
       ...(entry.agentAccount ? { agentAccount: entry.agentAccount } : {}),
+      ...(entry.agent ? { agent: entry.agent } : {}),
       ...(entry.model ? { model: entry.model } : {}),
     };
     if (entry.cause.kind === "hand") {
@@ -819,6 +820,7 @@ export class PromptTriggers {
       const { host } = await this.agents.resolve(row.projectId, {
         ...(row.host ? { host: row.host } : {}),
         ...(row.agentAccount ? { agentAccount: row.agentAccount } : {}),
+        ...(row.agent ? { agent: row.agent } : {}),
       });
       if (host.offline) return { skipped: `Host "${host.slug}" is offline` };
       if (host.status && host.status !== "available") {

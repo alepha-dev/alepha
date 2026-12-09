@@ -1,3 +1,4 @@
+import { ProjectAgentAccountController } from "@lore/core/api";
 import { createTestQuest } from "@lore/plan/testing";
 import { PromptController } from "@lore/prompts/api";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -166,5 +167,67 @@ describe("prompt runs that continue a job", () => {
     await expect(run("security-check", { continue: first.id })).rejects.toThrow(
       "is not a run of security-check",
     );
+  });
+
+  it("keeps a host-login job's agent on --continue without falling through to the prompt's saved agentAccount (#Q4879)", async ({
+    expect,
+  }) => {
+    await w.stop();
+    w = await automationWorld({
+      APP_SECRET: "a-strong-unique-secret-for-host-login-continue",
+    });
+    prompts = w.alepha.inject(PromptController);
+    const accounts = w.alepha.inject(ProjectAgentAccountController);
+    await accounts.createAgentAccount.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "team-claude",
+          kind: "subscription",
+          secret: "sk-ant-oat01-0123456789abcdef0123456789abcdef",
+        },
+      },
+      { user: w.owner },
+    );
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsAgentAccounts: true,
+      jobsUser: "bay-agent",
+      jobsTools: [
+        {
+          name: "antigravity",
+          kind: "agent",
+          found: true,
+          version: "1.5.27",
+          signedIn: true,
+        },
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2.1.332",
+          signedIn: true,
+        },
+      ],
+    });
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "work-loose-quests" },
+        body: { agentAccount: "team-claude" },
+      },
+      { user: w.owner },
+    );
+    const first = await job(
+      (await run("work-loose-quests", { agent: "antigravity" })).jobId,
+    );
+    expect(first.input.agent).toBe("antigravity");
+    expect(first.input.hostLogin).toBe(true);
+    await w.repos.jobs.updateById(first.id, { status: "timed_out" });
+
+    const next = await job(
+      (await run("work-loose-quests", { continue: first.id })).jobId,
+    );
+    expect(next.input.agent).toBe("antigravity");
+    expect(next.input.hostLogin).toBe(true);
+    expect(next.input.agentAccount).toBeUndefined();
   });
 });

@@ -47,6 +47,7 @@ const JOBS: HostMachineJob[] = [
     project: { id: 1, title: "Acme", slug: "acme" },
     readable: true,
     prompt: "work-quest",
+    agent: "antigravity",
     args: [
       {
         name: "quest",
@@ -174,6 +175,7 @@ describe("BayJobs", () => {
     );
     expect(row.textContent).toContain("work-quest");
     expect(row.textContent).toContain("#Q12 Fix the cart");
+    expect(row.textContent).toContain("Antigravity (host)");
     expect(row.textContent).toContain("1 min 12 s");
   });
 

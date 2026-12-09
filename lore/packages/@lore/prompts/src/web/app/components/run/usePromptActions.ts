@@ -59,8 +59,10 @@ export const usePromptActions = (
       body: {
         args: Record<string, string>;
         host?: string;
-        // The agent account (#Q4636) and the Model select's pick (#Q4504).
+        // The agent account (#Q4636), explicit host agent (#Q4879), and the
+        // Model select's pick (#Q4504).
         agentAccount?: string;
+        agent?: string;
         model?: string;
         fix?: boolean;
         trust?: boolean;

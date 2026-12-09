@@ -414,7 +414,13 @@ export class AgentCommand {
       "agent-account": z
         .text({
           description:
-            "The agent account, by name; absent, the project's default",
+            "The agent account, by name; absent, the project's default. Mutually exclusive with --agent.",
+        })
+        .optional(),
+      agent: z
+        .text({
+          description:
+            "Explicit host-login agent id (e.g. antigravity, claude). Mutually exclusive with --agent-account.",
         })
         .optional(),
       model: z
@@ -464,6 +470,7 @@ export class AgentCommand {
             ...(flags["agent-account"]
               ? { agentAccount: flags["agent-account"] }
               : {}),
+            ...(flags.agent ? { agent: flags.agent } : {}),
             ...(flags.model ? { model: flags.model } : {}),
             ...(flags.ref ? { ref: flags.ref } : {}),
             ...(flags.timeout ? { timeout: flags.timeout } : {}),
@@ -591,21 +598,45 @@ export class AgentCommand {
         }
         this.render.list(
           print,
-          items.map((host) => ({
-            handle: host.slug,
-            title: `${host.status ?? "unknown"}${host.default ? ", default" : ""}`,
-            fields: [
-              host.agents.length
-                ? `agents: ${host.agents.join(", ")}`
-                : "no agent CLI",
-              ...host.tools.map((tool) =>
-                tool.found
-                  ? `${tool.name} ${tool.error ? `(${tool.error})` : (tool.version ?? "")}`.trim()
-                  : `${tool.name} missing`,
-              ),
-              ...(host.error ? [host.error] : []),
-            ],
-          })),
+          items.map((host) => {
+            const tools = host.tools
+              .map((tool) => {
+                if (!tool.found) return `${tool.name} missing`;
+                const parts = [
+                  tool.name,
+                  tool.error ? `(${tool.error})` : (tool.version ?? ""),
+                ].filter(Boolean);
+                if (tool.kind === "agent" && !tool.error) {
+                  if (tool.signedIn === true) {
+                    parts.push(
+                      tool.account
+                        ? `signed in as ${tool.account}`
+                        : "signed in",
+                    );
+                    if (tool.quota?.length) {
+                      const primary = tool.quota.slice(0, 2);
+                      parts.push(
+                        `quota: ${primary.map((q) => `${q.label} ${Math.round(q.usedPercent)}%`).join(", ")}`,
+                      );
+                    }
+                  } else if (tool.signedIn === false) {
+                    parts.push("signed out");
+                  }
+                }
+                return parts.join(" ");
+              })
+              .join("; ");
+            return {
+              handle: host.slug,
+              title: `${host.status ?? "unknown"}${host.default ? ", default" : ""}`,
+              fields: [
+                host.agents.length
+                  ? `agents: ${host.agents.join(", ")}`
+                  : "no agent CLI",
+                [tools, host.error].filter(Boolean).join(" · "),
+              ],
+            };
+          }),
           undefined,
           "This project has no Agent host.",
         );

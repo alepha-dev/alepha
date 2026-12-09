@@ -14,7 +14,7 @@ import {
   JobKeyService,
 } from "@lore/core/api";
 import {
-  AGENT_ACCOUNT_AGENTS,
+  AGENT_IDS,
   AGENT_JOB_MAX_TIMEOUT_SECONDS,
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
   AGENT_JOB_TIMEOUT_SECONDS,
@@ -98,10 +98,14 @@ export class AgentJobService {
    * Starts an agent job on the project's Agent host.
    */
   public async start(request: AgentJobRequest): Promise<HostJobSummary> {
-    const { host, agent, account } = await this.resolve(request.projectId, {
-      ...(request.host ? { host: request.host } : {}),
-      ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
-    });
+    const { host, agent, account, hostLogin } = await this.resolve(
+      request.projectId,
+      {
+        ...(request.host ? { host: request.host } : {}),
+        ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
+        ...(request.agent ? { agent: request.agent } : {}),
+      },
+    );
     // Some agents run stream jobs only (#Q4648, #Q4666): no chat agent's
     // JSON run, no session to resume.
     if (
@@ -228,6 +232,7 @@ export class AgentJobService {
         : {}),
       input: {
         agent,
+        ...(hostLogin ? { hostLogin: true } : {}),
         ...(account ? { agentAccount: account } : {}),
         ...(request.model ? { model: request.model } : {}),
         workspace,
@@ -363,6 +368,11 @@ export class AgentJobService {
     projectId: number,
     run: AgentRunPick,
   ): Promise<AgentRunResolved> {
+    if (run.agent && run.agentAccount) {
+      throw new BadRequestError(
+        "Choose either an agent account or a host agent, not both",
+      );
+    }
     const hosts = await this.port.agentHosts(projectId);
     if (!hosts.length) {
       throw new ForbiddenError(
@@ -387,6 +397,27 @@ export class AgentJobService {
       );
     }
     if (!host) throw new BadRequestError("No Agent host");
+    // Explicit host-login run (#Q4879): any registered agent on the host's own
+    // sign-in, with no project agent account.
+    if (run.agent) {
+      const spec = agentSpecOf(run.agent);
+      if (!spec) {
+        throw new BadRequestError(
+          `Unknown agent "${run.agent}": expected one of ${AGENT_IDS.join(", ")}`,
+        );
+      }
+      if (host.agents && !host.agents.includes(run.agent)) {
+        throw new BadRequestError(
+          `Host "${host.slug}" reports no ${run.agent} agent: it has ${host.agents.length ? host.agents.join(", ") : "none"}`,
+        );
+      }
+      if (host.signedOutAgents?.includes(run.agent)) {
+        throw new BadRequestError(
+          `${spec.name} is signed out on "${host.slug}"${spec.signInCommand ? `: run ${spec.signInCommand}` : ""}`,
+        );
+      }
+      return { host, agent: run.agent, hostLogin: true };
+    }
     let account: AgentAccount | undefined;
     if (run.agentAccount) {
       account = await this.accounts.find(projectId, run.agentAccount);
@@ -397,6 +428,18 @@ export class AgentJobService {
       }
     } else {
       account = await this.accounts.defaultFor(projectId);
+    }
+    // Zero-account project fallback (#Q4879): when neither an account nor a
+    // host agent was named and the project genuinely has no agent accounts
+    // (never silently bypassing a revoked or deleted default account), use the
+    // host's first signed-in host agent if any.
+    if (
+      !account &&
+      !run.agentAccount &&
+      host.hostAgents?.length &&
+      (await this.hasZeroAccounts(projectId))
+    ) {
+      return { host, agent: host.hostAgents[0]!, hostLogin: true };
     }
     const agent = account?.agent ?? AgentJobService.DEFAULT_AGENT;
     if (host.agents && !host.agents.includes(agent)) {
@@ -412,14 +455,26 @@ export class AgentJobService {
   }
 
   /**
+   * True only when the project has no agent accounts at all (including
+   * revoked ones) and no saved default account id (#Q4879). A revoked or
+   * deleted default account must never silently fall back to `<Agent> (host)`.
+   */
+  protected async hasZeroAccounts(projectId: number): Promise<boolean> {
+    const existing = await this.accounts.list(projectId);
+    if (existing.length > 0) return false;
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return !project?.defaultAgentAccountId;
+  }
+
+  /**
    * What a chat agent's JSON or session run says on an agent that runs
    * stream jobs only (#Q4648, #Q4666).
    */
   public static noChatFor(agent: string): string {
     const name = agentSpecOf(agent)?.name ?? agent;
-    const supported = AGENT_ACCOUNT_AGENTS.filter(
-      (id) => AGENT_SPECS[id].sessions,
-    )
+    const supported = AGENT_IDS.filter((id) => AGENT_SPECS[id].sessions)
       .map((id) => AGENT_SPECS[id].name)
       .join(" or ");
     return `This account runs ${name}; chat agents need ${supported || "an agent with sessions"} for now`;
@@ -433,16 +488,23 @@ export class AgentJobService {
 
   /**
    * What a run may pick from (#Q4223): each available Agent host of the
-   * project, with the agent its default account runs.
+   * project, with the agent its default account runs, or the host's first
+   * signed-in host agent when the project has no account (#Q4879).
    */
   public async choices(projectId: number): Promise<AgentRunOption[]> {
     const hosts = await this.port.agentHosts(projectId);
-    const agent =
-      (await this.accounts.defaultFor(projectId))?.agent ??
-      AgentJobService.DEFAULT_AGENT;
+    const defaultAccount = await this.accounts.defaultFor(projectId);
+    const fallbackToHost =
+      !defaultAccount && (await this.hasZeroAccounts(projectId));
     return hosts
       .filter((host) => host.status === "available")
-      .map((host) => ({ host: host.slug, agent }));
+      .map((host) => ({
+        host: host.slug,
+        agent:
+          defaultAccount?.agent ??
+          (fallbackToHost ? host.hostAgents?.[0] : undefined) ??
+          AgentJobService.DEFAULT_AGENT,
+      }));
   }
 
   /**

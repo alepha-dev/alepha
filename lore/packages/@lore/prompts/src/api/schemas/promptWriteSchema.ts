@@ -28,6 +28,7 @@ export const promptWriteSchema = z.object({
     .unwrap()
     .nullable()
     .optional(),
+  agent: agentRunSchema.shape.agent.unwrap().nullable().optional(),
   model: agentRunSchema.shape.model.unwrap().nullable().optional(),
   enabled: z.boolean().optional(),
   /**

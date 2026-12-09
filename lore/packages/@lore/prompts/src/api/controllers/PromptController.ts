@@ -356,6 +356,7 @@ export class PromptController {
           .optional(),
         host: agentRunSchema.shape.host,
         agentAccount: agentRunSchema.shape.agentAccount,
+        agent: agentRunSchema.shape.agent,
         model: agentRunSchema.shape.model,
         fix: z.boolean().optional(),
         trust: z.boolean().optional(),

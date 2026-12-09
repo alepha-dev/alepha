@@ -3720,6 +3720,7 @@ export default {
   "hosts.tools.quotaUsed": "$1% used",
   "hosts.tools.quotaResets": "resets in $1",
   "hosts.tools.quotaResetSoon": "resets soon",
+  "agents.hostOption": "$1 (host)",
   "hosts.tools.signInUnknown": "sign-in unknown",
   "hosts.tools.loreSignedIn":
     "signed in: a job would reach past its key's pins ($1)",

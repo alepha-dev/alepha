@@ -1036,4 +1036,29 @@ describe("ProjectJob", () => {
     expect(await screen.findByTestId("job-transcript")).toBeTruthy();
     window.history.replaceState({}, "", "/");
   });
+
+  it("displays <Agent> (host) in job facts when a job ran on a host sign-in (#Q4879)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "succeeded",
+        exitCode: 0,
+        startedAt: "2026-11-23T10:01:00.000Z",
+        endedAt: "2026-11-23T10:02:00.000Z",
+        input: {
+          agent: "antigravity",
+          hostLogin: true,
+          model: "gemini-4-neon-high",
+          prompt: "Check",
+        } as never,
+      }),
+    ];
+    world.logs = { [DONE]: { stdout: "", stderr: "", live: false } };
+    await show(DONE);
+    const header = await screen.findByTestId("job-header");
+    expect(header.textContent).toContain("Antigravity (host)");
+    expect(header.textContent).toContain("gemini-4-neon-high");
+  });
 });

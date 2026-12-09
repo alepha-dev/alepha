@@ -41,7 +41,10 @@ export const agentRunParamsSchema = projectParamsSchema.extend({
     "The Agent host, by slug; absent, the project's default (agent_hosts).",
   ),
   agentAccount: agentRunSchema.shape.agentAccount.describe(
-    "The agent account, by name; absent, the project's default (agent_account_list). The account decides the agent.",
+    "The agent account, by name; absent, the project's default (agent_account_list). The account decides the agent. Mutually exclusive with agent.",
+  ),
+  agent: agentRunSchema.shape.agent.describe(
+    "Explicit host-login agent id (e.g. antigravity, claude): runs on the host's own sign-in with no project agent account. Mutually exclusive with agentAccount.",
   ),
   model: agentRunSchema.shape.model.describe(
     "The model; absent, the agent CLI's default.",

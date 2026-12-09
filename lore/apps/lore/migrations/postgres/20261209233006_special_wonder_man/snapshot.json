@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6f83299c-5b01-415e-86a1-851696d7439a",
+  "prevIds": ["2066a54d-f7bb-4655-a8ca-cf02641bd1d2"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "prompt_queue", "agent"],
+      "writes": [
+        "s|col|public.prompt_queue.agent",
+        "n|col|public.prompt_queue.agent",
+        "e|col|public.prompt_queue.agent"
+      ],
+      "reads": ["n|tbl|public.prompt_queue", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "prompts", "agent"],
+      "writes": [
+        "s|col|public.prompts.agent",
+        "n|col|public.prompts.agent",
+        "e|col|public.prompts.agent"
+      ],
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "prompt_queue",
+        "name": "agent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "prompts",
+        "name": "agent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

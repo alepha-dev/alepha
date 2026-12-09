@@ -30,6 +30,7 @@ export const promptQueue = $entity({
     args: z.record(z.string().max(32), z.string().max(120)).optional(),
     host: z.string().max(64).optional(),
     agentAccount: z.string().max(64).optional(),
+    agent: z.string().max(32).optional(),
     model: z.string().max(96).optional(),
     /**
      * Who asked: the member by hand, the prompt's owner for a trigger.

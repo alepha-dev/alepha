@@ -152,4 +152,56 @@ describe("agent runs", () => {
       "is not a free-text run",
     );
   });
+
+  it("runs and continues explicit host-login agents and refuses agent + agentAccount together (#Q4879)", async ({
+    expect,
+  }) => {
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsAgentAccounts: true,
+      jobsUser: "bay-agent",
+      jobsTools: [
+        {
+          name: "antigravity",
+          kind: "agent",
+          found: true,
+          version: "1.5.27",
+          signedIn: true,
+          models: [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        },
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2.1.332",
+          signedIn: true,
+        },
+      ],
+    });
+    await expect(
+      run({ text: "Check", agent: "antigravity", agentAccount: "team" }),
+    ).rejects.toThrow("not both");
+
+    const first = await job(
+      (
+        await run({
+          text: "Start check",
+          agent: "antigravity",
+          model: "gemini-4-neon-high",
+        })
+      ).jobId,
+    );
+    expect(first.input.agent).toBe("antigravity");
+    expect(first.input.hostLogin).toBe(true);
+    expect(first.input.agentAccount).toBeUndefined();
+    expect(first.input.model).toBe("gemini-4-neon-high");
+    expect(first.input.session?.id).toBeTruthy();
+
+    await w.repos.jobs.updateById(first.id, { status: "failed" });
+    const continued = await job(
+      (await run({ text: "Finish it", continue: first.id })).jobId,
+    );
+    expect(continued.input.agent).toBe("antigravity");
+    expect(continued.input.hostLogin).toBe(true);
+    expect(continued.input.agentAccount).toBeUndefined();
+  });
 });

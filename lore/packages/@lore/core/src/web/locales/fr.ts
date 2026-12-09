@@ -3742,6 +3742,7 @@ export default {
   "hosts.tools.quotaUsed": "$1 % utilisé",
   "hosts.tools.quotaResets": "réinitialisé dans $1",
   "hosts.tools.quotaResetSoon": "réinitialisé bientôt",
+  "agents.hostOption": "$1 (hôte)",
   "hosts.tools.signInUnknown": "connexion inconnue",
   "hosts.tools.loreSignedIn":
     "connecté : une tâche dépasserait les limites de sa clé ($1)",

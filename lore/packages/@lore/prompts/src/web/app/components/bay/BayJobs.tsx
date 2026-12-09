@@ -3,6 +3,7 @@ import { AccountPage } from "@alepha/ui/account";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
 import {
+  agentSpecOf,
   HOST_JOB_SAFETY_POLL_MS,
   type HostMachineJob,
 } from "@lore/core/schemas";
@@ -186,12 +187,19 @@ const BayJobs = () => {
                       (job.subjectType && job.subjectType !== "host"
                         ? `${job.subjectType} ${job.subjectId ?? ""}`
                         : "")}
-                    {/* The agent account it ran with (#Q4636). */}
-                    {job.agentAccount && (
+                    {/* The agent account it ran with (#Q4636), or `<Agent> (host)` (#Q4879). */}
+                    {(job.agentAccount || job.agent) && (
                       <span data-testid="host-job-account">
                         {" "}
                         {tr("jobs.field.accountInline", {
-                          args: [job.agentAccount],
+                          args: [
+                            job.agentAccount ??
+                              tr("agents.hostOption", {
+                                args: [
+                                  agentSpecOf(job.agent!)?.name ?? job.agent!,
+                                ],
+                              }),
+                          ],
                         })}
                       </span>
                     )}

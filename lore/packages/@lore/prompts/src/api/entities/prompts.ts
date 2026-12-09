@@ -69,9 +69,15 @@ export const prompts = $entity({
     /**
      * The agent account its runs use, by name (#Q4636), as `host` names its
      * host by slug: absent, the project's default. The account decides the
-     * agent CLI.
+     * agent CLI. Mutually exclusive with `agent`.
      */
     agentAccount: z.string().max(64).optional(),
+    /**
+     * Explicit host-login agent id (#Q4879, e.g. `antigravity`, `claude`):
+     * runs on the host's own sign-in with no project agent account. Mutually
+     * exclusive with `agentAccount`.
+     */
+    agent: z.string().max(32).optional(),
     model: z.string().max(96).optional(),
     /**
      * The project events it listens to, catalog keys.

@@ -8,9 +8,11 @@ import {
 import {
   AGENT_MODELS,
   AgentTranscript,
+  agentSpecOf,
   agentSupportsSessions,
   DEFAULT_AGENT,
   type HostJob,
+  type HostJobToolModel,
   type PromptJobArg,
   type PromptJobCause,
   hostJobs,
@@ -85,6 +87,11 @@ export class PromptRunService {
           `A run of ${name} needs the ${permission} permission`,
         );
       }
+    }
+    if (body.agent && body.agentAccount) {
+      throw new BadRequestError(
+        "Choose either an agent account or a host agent, not both",
+      );
     }
     if ((body.fix || body.trust) && name !== "review-pr") {
       throw new BadRequestError("Only review-pr takes fix and trust");
@@ -179,19 +186,41 @@ export class PromptRunService {
       })) ?? {};
     const { after, skipped, ...changes } = plan;
     const host = previous?.hostId ?? body.host ?? prompt.host;
-    // The account a run names, else the job it continues ran with, else
-    // the prompt's; absent, the project's default (#Q4636). The account
-    // decides the agent, so the model is resolved for it.
-    const agentAccount =
-      body.agentAccount ??
-      previous?.input.agentAccount?.name ??
-      prompt.agentAccount;
-    const { agent } = await this.agents.resolve(projectId, {
+    // `(agentAccount, agent)` resolves as one pair per precedence layer
+    // (#Q4879): body > previous on --continue > saved prompt > project default.
+    const previousHostAgent =
+      previous &&
+      !previous.input.agentAccount &&
+      (previous.input.hostLogin || agentSpecOf(previous.input.agent)?.hostOnly)
+        ? previous.input.agent
+        : undefined;
+    let agentAccount: string | undefined;
+    let runAgent: string | undefined;
+    if (body.agentAccount) {
+      agentAccount = body.agentAccount;
+    } else if (body.agent) {
+      runAgent = body.agent;
+    } else if (previous?.input.agentAccount?.name) {
+      agentAccount = previous.input.agentAccount.name;
+    } else if (previousHostAgent) {
+      runAgent = previousHostAgent;
+    } else if (prompt.agentAccount) {
+      agentAccount = prompt.agentAccount;
+    } else if (prompt.agent) {
+      runAgent = prompt.agent;
+    }
+    const { host: resolvedHost, agent } = await this.agents.resolve(projectId, {
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
+      ...(runAgent ? { agent: runAgent } : {}),
     });
-    // A family alias (`claude-opus`) is its latest model id (#Q4504).
-    const model = PromptRunService.modelOf(agent, body.model ?? prompt.model);
+    // Live host models take precedence; otherwise a family alias resolves to
+    // its latest model id (#Q4504, #Q4879).
+    const model = PromptRunService.modelOf(
+      agent,
+      body.model ?? prompt.model,
+      resolvedHost.hostAgentModels?.[agent],
+    );
     const timeoutSet = await this.prompts.timeoutSet(projectId, name);
     const resumed = previous
       ? await this.resumeOf(previous, changes.source ?? source)
@@ -211,6 +240,7 @@ export class PromptRunService {
       prompt: [AgentRunPreamble.MARKER, "", text].join("\n"),
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
+      ...(runAgent ? { agent: runAgent } : {}),
       ...(model ? { model } : {}),
       source,
       timeoutSeconds: prompt.timeoutSeconds,
@@ -323,8 +353,10 @@ export class PromptRunService {
   public static modelOf(
     agent: string | undefined,
     model: string | undefined,
+    hostModels?: HostJobToolModel[],
   ): string | undefined {
     if (!model) return undefined;
+    if (hostModels?.some((it) => it.id === model)) return model;
     const lists = agent
       ? [AGENT_MODELS[agent] ?? []]
       : Object.values(AGENT_MODELS);
@@ -393,6 +425,7 @@ export class PromptRunService {
         ...(body.args ? { args: body.args } : {}),
         ...(body.host ? { host: body.host } : {}),
         ...(body.agentAccount ? { agentAccount: body.agentAccount } : {}),
+        ...(body.agent ? { agent: body.agent } : {}),
         ...(body.model ? { model: body.model } : {}),
         userId: user.id,
         cause,
@@ -432,8 +465,15 @@ export class PromptRunService {
 export interface PromptRunBody {
   args?: Record<string, string>;
   host?: string;
-  /** The agent account, by name (#Q4636): absent, the prompt's or the default. */
+  /**
+   * The agent account, by name (#Q4636): absent, the prompt's or the default.
+   */
   agentAccount?: string;
+  /**
+   * Explicit host-login agent id (#Q4879): mutually exclusive with
+   * `agentAccount`.
+   */
+  agent?: string;
   model?: string;
   /**
    * `review-pr` only, by hand only: a write job at the pull request's head,

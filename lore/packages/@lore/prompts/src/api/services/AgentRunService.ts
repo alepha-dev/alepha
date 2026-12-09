@@ -7,6 +7,7 @@ import {
   PromptRegistry,
 } from "@lore/core/api";
 import {
+  agentSpecOf,
   agentSupportsSessions,
   DEFAULT_AGENT,
   type HostJob,
@@ -77,19 +78,42 @@ export class AgentRunService {
         );
       }
     }
+    if (body.agent && body.agentAccount) {
+      throw new BadRequestError(
+        "Choose either an agent account or a host agent, not both",
+      );
+    }
     const previous = body.continue
       ? await this.continuable(projectId, body.continue)
       : undefined;
     const host = previous?.hostId ?? body.host;
-    const agentAccount =
-      body.agentAccount ?? previous?.input.agentAccount?.name;
-    const { agent } = await this.agents.resolve(projectId, {
+    // Pair-level precedence (#Q4879): body > previous on --continue > project default.
+    const previousHostAgent =
+      previous &&
+      !previous.input.agentAccount &&
+      (previous.input.hostLogin || agentSpecOf(previous.input.agent)?.hostOnly)
+        ? previous.input.agent
+        : undefined;
+    let agentAccount: string | undefined;
+    let runAgent: string | undefined;
+    if (body.agentAccount) {
+      agentAccount = body.agentAccount;
+    } else if (body.agent) {
+      runAgent = body.agent;
+    } else if (previous?.input.agentAccount?.name) {
+      agentAccount = previous.input.agentAccount.name;
+    } else if (previousHostAgent) {
+      runAgent = previousHostAgent;
+    }
+    const { host: resolvedHost, agent } = await this.agents.resolve(projectId, {
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
+      ...(runAgent ? { agent: runAgent } : {}),
     });
     const model = PromptRunService.modelOf(
       agent,
       body.model ?? previous?.input.model,
+      resolvedHost.hostAgentModels?.[agent],
     );
     // The code the job it continues read, unless the run names a ref.
     const kept = previous?.input.source;
@@ -115,6 +139,7 @@ export class AgentRunService {
       prompt: [AgentRunPreamble.MARKER, "", body.text].join("\n"),
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
+      ...(runAgent ? { agent: runAgent } : {}),
       ...(model ? { model } : {}),
       ...(source ? { source } : { defaultSource: "read" as const }),
       lane: "read",
