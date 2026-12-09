@@ -386,8 +386,8 @@ describe("Project capabilities", () => {
       expect(apps.enabled).toBe(true);
       expect(apps.options).toEqual(
         expect.arrayContaining([
-          { key: "deploy", enabled: true },
-          { key: "track", enabled: false },
+          { key: "deploy", enabled: true, preselected: false },
+          { key: "track", enabled: false, preselected: true },
         ]),
       );
       expect(items.map((it) => it.key)).not.toContain("support");
@@ -395,6 +395,7 @@ describe("Project capabilities", () => {
       expect(items.find((it) => it.key === "plan")!.options).toContainEqual({
         key: "feedback",
         enabled: false,
+        preselected: false,
       });
     });
 

@@ -128,7 +128,9 @@ lore project capability disable remember -p acme
 ```
 
 `enable` also changes the options of a capability that is already on; options
-you do not name keep their value. See
+you do not name keep their value. On a capability that is off, it starts from
+the options the settings switch turns on by default (Ship comes on with
+`track`), then applies the ones you name. See
 [The lore CLI](/lore/docs/reference-cli).
 
 An agent does the same with the MCP tools `project_capability_list` and

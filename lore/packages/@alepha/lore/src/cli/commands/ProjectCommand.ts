@@ -144,7 +144,7 @@ export class ProjectCommand {
   public readonly capabilityEnable = $command({
     name: "enable",
     description:
-      "Turn a capability on, or change its options; options not named keep their value",
+      "Turn a capability on, or change its options; options not named keep their value, and an off capability starts from its default ones",
     args: z.text({ title: "key", description: "The capability, such as apps" }),
     flags: z.object({
       project: this.capabilityProjectFlag,
@@ -170,9 +170,14 @@ export class ProjectCommand {
           );
         }
         // `setCapability` takes the options WHOLE: start from what is on now,
-        // or enabling `track` would turn `deploy` off as a side effect.
+        // or enabling `track` would turn `deploy` off as a side effect. Off to
+        // on starts from the options Settings preselects on a first enable,
+        // so `enable ship` turns Ship on with `track` (#Q4728).
         const options: Record<string, boolean> = Object.fromEntries(
-          capability.options.map((option) => [option.key, option.enabled]),
+          capability.options.map((option) => [
+            option.key,
+            capability.enabled ? option.enabled : option.preselected === true,
+          ]),
         );
         for (const raw of flags.option ?? []) {
           const [name, value, ...rest] = raw.split("=");
