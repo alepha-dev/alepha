@@ -266,12 +266,16 @@ export const AuthLogin = (props: AuthLoginProps) => {
   const [passkeyError, setPasskeyError] = useState<string>();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
 
-  // The captcha of the email step, when the realm asks for one: its token
-  // goes with Continue, which may send the code. Unspent when the server
-  // answered the password step, it is kept for the switch to a code.
+  // The captcha guarding what sends a mail, when the realm asks for one:
+  // Continue, which may send the code, and the password step's switch to a
+  // code. One widget serves both, out of sight unless Cloudflare asks
+  // something; a token the server checked is spent, so it is reset after.
   const captchaSiteKey = props.realmConfig.captchaSiteKey;
-  const [captchaToken, setCaptchaToken] = useState<string>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+  // The widget's token, or the next one once Turnstile is done: the button
+  // shows its loading state meanwhile.
+  const captchaToken = async () =>
+    captchaSiteKey ? await captchaRef.current?.token() : undefined;
 
   const afterSignIn = async () => {
     // `force: true` recreates the whole page state so every parent-layout
@@ -422,10 +426,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
     onError: () => {},
     handler: async (data) => {
       const identifier = data.identifier.trim();
-      let sent = false;
       try {
         const started = await auth.startSignIn(identifier, {
-          captchaToken: captchaSiteKey ? captchaToken : undefined,
+          captchaToken: await captchaToken(),
           realm,
         });
         if (started.next === "unknown") {
@@ -445,7 +448,6 @@ export const AuthLogin = (props: AuthLoginProps) => {
           setStep({ kind: "password", identifier, available });
           return;
         }
-        sent = true;
         setStep({
           kind: "code",
           identifier,
@@ -454,7 +456,6 @@ export const AuthLogin = (props: AuthLoginProps) => {
           available,
         });
       } catch (err) {
-        sent = true;
         if (err instanceof FormValidationError) {
           throw err;
         }
@@ -474,11 +475,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
           path: "/identifier",
         });
       } finally {
-        // A token the server checked is spent: a new one for the next try.
-        if (sent && captchaSiteKey) {
-          setCaptchaToken(undefined);
-          captchaRef.current?.reset();
-        }
+        // A token is single-use: a fresh one for whatever sends next (a
+        // retry, the password step's switch to a code).
+        captchaRef.current?.reset();
       }
     },
   });
@@ -505,7 +504,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
     setSwitching("code");
     try {
       const sent = await auth.sendSignInCode(step.identifier, {
-        captchaToken: captchaSiteKey ? captchaToken : undefined,
+        captchaToken: await captchaToken(),
         realm,
       });
       setStep({
@@ -528,10 +527,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
       }
     } finally {
       setSwitching(undefined);
-      if (captchaSiteKey) {
-        setCaptchaToken(undefined);
-        captchaRef.current?.reset();
-      }
+      captchaRef.current?.reset();
     }
   };
 
@@ -669,19 +665,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
                   // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
                   autoFocus={autoFocusIdentifier}
                 />
-                {captchaSiteKey && (
-                  <TurnstileWidget
-                    ref={captchaRef}
-                    siteKey={captchaSiteKey}
-                    onToken={setCaptchaToken}
-                    className="flex justify-center"
-                  />
-                )}
-                <Button
-                  type="submit"
-                  loading={startState.loading}
-                  disabled={!!captchaSiteKey && !captchaToken}
-                >
+                <Button type="submit" loading={startState.loading}>
                   {tr("auth.login.continue", { default: "Continue" })}
                 </Button>
                 {passkeyButton}
@@ -701,6 +685,20 @@ export const AuthLogin = (props: AuthLoginProps) => {
                 {otherMethods}
               </AuthLoginPasswordStep>
             )}
+
+            {/* Step 1 and the password step send mail (Continue, the switch
+              to a code): one widget, mounted across both so the token is
+              ready when asked. */}
+            {captchaSiteKey &&
+              emailFirst &&
+              !challenge &&
+              step.kind !== "code" && (
+                <TurnstileWidget
+                  ref={captchaRef}
+                  siteKey={captchaSiteKey}
+                  className="flex justify-center"
+                />
+              )}
 
             {/* Email-first, step 2: the code, already sent. */}
             {!challenge && step.kind === "code" && (

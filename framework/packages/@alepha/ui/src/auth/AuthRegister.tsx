@@ -128,14 +128,7 @@ export const AuthRegister = (props: AuthRegisterProps) => {
   const [submitting, setSubmitting] = useState(false);
 
   const captchaSiteKey = props.realmConfig.captchaSiteKey;
-  const [captchaToken, setCaptchaToken] = useState<string | undefined>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
-  // The handler reads the token the widget issued last through a ref, so a
-  // submit never posts a token captured by an earlier render.
-  const captchaTokenRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    captchaTokenRef.current = captchaToken;
-  }, [captchaToken]);
 
   const credentialsProvider = props.realmConfig.authenticationMethods.find(
     (it) => it.type === "CREDENTIALS",
@@ -210,7 +203,10 @@ export const AuthRegister = (props: AuthRegisterProps) => {
             email: props.lockedEmail ?? data.email,
             phoneNumber: data.phoneNumber,
             password: data.password,
-            captchaToken: captchaSiteKey ? captchaTokenRef.current : undefined,
+            // The widget's token, or the next one once Turnstile is done.
+            captchaToken: captchaSiteKey
+              ? await captchaRef.current?.token()
+              : undefined,
             preAuthToken: props.preAuthToken,
           },
         });
@@ -488,9 +484,7 @@ export const AuthRegister = (props: AuthRegisterProps) => {
                     realmQuery={realmQuery}
                     auth={auth}
                     captchaSiteKey={captchaSiteKey}
-                    captchaToken={captchaToken}
                     captchaRef={captchaRef}
-                    onCaptchaToken={setCaptchaToken}
                     message={props.message}
                     lockedEmail={props.lockedEmail}
                   />

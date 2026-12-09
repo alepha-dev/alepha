@@ -15,7 +15,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { isHttpError } from "alepha/server";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { Button } from "../core/Button.tsx";
@@ -99,27 +99,22 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
    * satisfy that gate at all and every reset answered 400.
    */
   const captchaSiteKey = props.realmConfig.captchaSiteKey;
-  const [captchaToken, setCaptchaToken] = useState<string | undefined>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
-  /*
-   * The handler reads the token the widget issued last through a ref, so a
-   * submit never posts a token captured by an earlier render. Same shape as
-   * `AuthRegister.tsx`.
+
+  /**
+   * The token for a send: the widget's current one, or the next once
+   * Turnstile is done (the button shows its loading state meanwhile).
    */
-  const captchaTokenRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    captchaTokenRef.current = captchaToken;
-  }, [captchaToken]);
+  const captchaToken = async () =>
+    captchaSiteKey ? await captchaRef.current?.token() : undefined;
 
   /**
    * Turnstile tokens are single-use, and both the first send and every resend
-   * hit the same gated endpoint. Drop the spent token and re-arm the widget
-   * so the next request carries a fresh one rather than a replay the server
-   * will refuse.
+   * hit the same gated endpoint. Re-arm the widget so the next request
+   * carries a fresh one rather than a replay the server will refuse.
    */
   const consumeCaptcha = () => {
     if (!captchaSiteKey) return;
-    setCaptchaToken(undefined);
     captchaRef.current?.reset();
   };
 
@@ -136,7 +131,7 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
           query: { userRealmName: props.realmConfig.realmName },
           body: {
             email: data.email,
-            captchaToken: captchaSiteKey ? captchaTokenRef.current : undefined,
+            captchaToken: await captchaToken(),
           },
         });
         setState({ step: "code", intent, email: data.email });
@@ -227,22 +222,11 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
   const handleCodeSubmit = () => {
     if (code.length === 6) {
       setError(null);
-      // A resend asked for and not solved ends with the step: coming back
-      // to it must not send one the user no longer asked for.
-      setResendAsked(false);
       setState((s) => ({ ...s, step: "password", code }));
     }
   };
 
-  /**
-   * The code step asks for a captcha only once a resend is asked for: the
-   * first send spent its token, and only a resend needs a new one. Entering
-   * the code meets no challenge. Asked, the widget appears, and the resend
-   * goes as soon as it yields a token.
-   */
-  const [resendAsked, setResendAsked] = useState(false);
-
-  const handleResend = async (token?: string) => {
+  const handleResend = async () => {
     if (!state.email) return;
     setSubmitting(true);
     setError(null);
@@ -251,9 +235,7 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
         query: { userRealmName: props.realmConfig.realmName },
         body: {
           email: state.email,
-          captchaToken: captchaSiteKey
-            ? (token ?? captchaTokenRef.current)
-            : undefined,
+          captchaToken: await captchaToken(),
         },
       });
       setState((s) => ({ ...s, intent }));
@@ -267,23 +249,8 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
       );
     } finally {
       setSubmitting(false);
-      setResendAsked(false);
       consumeCaptcha();
     }
-  };
-
-  const askResend = () => {
-    if (captchaSiteKey) {
-      setResendAsked(true);
-      return;
-    }
-    void handleResend();
-  };
-
-  /** The resend widget's token: kept, and the asked-for resend goes with it. */
-  const onResendToken = (token: string | undefined) => {
-    setCaptchaToken(token);
-    if (token && !submitting) void handleResend(token);
   };
 
   return (
@@ -350,15 +317,10 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
                     <TurnstileWidget
                       ref={captchaRef}
                       siteKey={captchaSiteKey}
-                      onToken={setCaptchaToken}
                       className="flex justify-center"
                     />
                   )}
-                  <Button
-                    type="submit"
-                    loading={emailSubmitting}
-                    disabled={!!captchaSiteKey && !captchaToken}
-                  >
+                  <Button type="submit" loading={emailSubmitting}>
                     {tr("auth.reset.sendCode", {
                       default: "Send verification code",
                     })}
@@ -409,21 +371,19 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
                   </Button>
                   {/* Resend calls the same gated endpoint as the first send,
                     and the token that got us here is already spent, so a
-                    resend needs its own challenge. It appears only once a
-                    resend is asked for, and the resend goes once solved. */}
-                  {captchaSiteKey && resendAsked && (
+                    resend needs its own: the widget stays out of sight
+                    unless Cloudflare asks something. */}
+                  {captchaSiteKey && (
                     <TurnstileWidget
                       ref={captchaRef}
                       siteKey={captchaSiteKey}
-                      onToken={onResendToken}
                       className="flex justify-center"
                     />
                   )}
                   <Button
                     variant="minimal"
-                    onClick={askResend}
+                    onClick={() => void handleResend()}
                     loading={submitting}
-                    disabled={resendAsked}
                   >
                     {tr("auth.reset.resend", { default: "Resend code" })}
                   </Button>

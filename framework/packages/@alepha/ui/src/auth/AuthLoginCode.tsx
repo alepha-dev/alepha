@@ -84,7 +84,6 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   const [error, setError] = useState<string>();
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
 
   // One tick a second while a resend has to wait.
@@ -123,7 +122,10 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
       setError(undefined);
       try {
         const sent = await auth.sendSignInCode(data.email.trim(), {
-          captchaToken: props.captchaSiteKey ? captchaToken : undefined,
+          // The widget's token, or the next one once Turnstile is done.
+          captchaToken: props.captchaSiteKey
+            ? await captchaRef.current?.token()
+            : undefined,
           realm: props.realm,
         });
         setSentTo(sent.sentTo);
@@ -205,15 +207,10 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
           <TurnstileWidget
             ref={captchaRef}
             siteKey={props.captchaSiteKey}
-            onToken={setCaptchaToken}
             className="flex justify-center"
           />
         )}
-        <Button
-          type="submit"
-          loading={emailState.loading}
-          disabled={!!props.captchaSiteKey && !captchaToken}
-        >
+        <Button type="submit" loading={emailState.loading}>
           {tr("auth.login.codeSend", { default: "Send me a code" })}
         </Button>
       </form>
@@ -289,7 +286,6 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
             setSentTo(undefined);
             setCode("");
             setError(undefined);
-            setCaptchaToken(undefined);
           }}
         >
           {tr("auth.login.codeOtherEmail", { default: "Use another email" })}

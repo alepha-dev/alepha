@@ -39,9 +39,7 @@ export interface AuthRegisterFormPhaseProps {
   realmQuery: string;
   auth: ReturnType<typeof useAuth>;
   captchaSiteKey?: string;
-  captchaToken?: string;
   captchaRef: React.RefObject<TurnstileWidgetHandle | null>;
-  onCaptchaToken: (token: string | undefined) => void;
   message?: ReactNode;
   lockedEmail?: string;
 }
@@ -201,15 +199,10 @@ export const AuthRegisterFormPhase = (props: AuthRegisterFormPhaseProps) => {
                 <TurnstileWidget
                   ref={props.captchaRef}
                   siteKey={props.captchaSiteKey}
-                  onToken={props.onCaptchaToken}
                   className="flex justify-center"
                 />
               )}
-              <Button
-                type="submit"
-                loading={props.loading}
-                disabled={!!props.captchaSiteKey && !props.captchaToken}
-              >
+              <Button type="submit" loading={props.loading}>
                 {tr("auth.register.submit", { default: "Create account" })}
               </Button>
             </form>
