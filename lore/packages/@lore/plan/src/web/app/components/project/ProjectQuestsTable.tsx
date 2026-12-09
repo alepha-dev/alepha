@@ -50,6 +50,7 @@ import {
   useQuery,
   useStore,
 } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
@@ -138,6 +139,7 @@ const ProjectQuestsTable = () => {
   // `["project-users", projectId]` (#E59, #Q2331), rather than a second copy
   // of the same read in an effect.
   const users = useProjectUsers();
+  const auth = useAuth();
   // The table's filters, columns and sort live in the reader's preferences
   // on the server (#Q4417), not in this browser, so they follow them to
   // another device. Read before the table mounts: `ready` gates it below.
@@ -713,8 +715,10 @@ const ProjectQuestsTable = () => {
     // The preset bar's filters (`questPresets.ts`). Each is offered under
     // the "+" too, so a chip a preset set reads like any other filter and
     // can be changed or removed the same way.
+    // A member's value is their user id (#Q4820): the server filters on
+    // who took the quest, and ignores an id that is not a member.
     assignee: {
-      schema: z.enum(["me", "none", "agent"]),
+      schema: z.string(),
       label: tr("board.filter.assignee"),
       icon: UserRound,
       items: [
@@ -722,6 +726,16 @@ const ProjectQuestsTable = () => {
         { value: "none", label: tr("board.filter.assignee.none") },
         // The quests an agent job is working now (#Q4350, #Q4353).
         { value: "agent", label: tr("board.filter.assignee.agent") },
+        // Then every other member, by name, with their avatar: "You" is
+        // already the reader.
+        ...users
+          .filter((user) => user.id !== auth.user?.id)
+          .map((user) => ({
+            value: user.id,
+            label: String(displayName(user, user.id)),
+            icon: <UserAvatar public user={user} className="size-5" alt="" />,
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
       ],
     },
     priority: {

@@ -109,6 +109,12 @@ interface QuestListQuery {
 }
 
 export class QuestController {
+  /**
+   * A user id, as the assignee filter takes one (#Q4820).
+   */
+  protected static readonly UUID =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   protected readonly editAccess = $inject(QuestEditAccess);
 
   protected readonly eventSources = $inject(WorkEventSources);
@@ -221,8 +227,9 @@ export class QuestController {
   owned = $inject(OwnedResourceProvider);
   /**
    * Kept for {@link isMemberById} alone - the assignee check in
-   * `assignQuest`, which asks about somebody other than the caller and so is
-   * not a gate. Every gate on this class is `$ownsProject`.
+   * `assignQuest` and the member filter of `getQuests` (#Q4820), which ask
+   * about somebody other than the caller and so are not gates. Every gate on
+   * this class is `$ownsProject`.
    */
   security = $inject(ProjectSecurityService);
   /**
@@ -1521,6 +1528,15 @@ export class QuestController {
       // The quests an agent job is working now (#Q4350, #Q4353): the job's
       // end clears the stamp, so a stamp is a running job.
       groups.push({ agentJobId: { isNotNull: true } });
+    } else if (
+      query.assignee &&
+      QuestController.UUID.test(query.assignee) &&
+      (await this.security.isMemberById(projectId, query.assignee))
+    ) {
+      // One member's quests (#Q4820). An id that is not a member of this
+      // project filters nothing, as any other unknown value does: the list
+      // never says whom a stranger's id took quests for.
+      groups.push({ acceptedBy: { eq: query.assignee } });
     }
     const knownPriorities: string[] = z.schema.enumOptions(prioritySchema);
     const priorities = this.parseList(query.priority).filter((value) =>

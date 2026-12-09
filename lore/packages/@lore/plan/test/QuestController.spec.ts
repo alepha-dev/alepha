@@ -1,4 +1,5 @@
 import { comments } from "@lore/core/schemas";
+import { CoreTestEntities } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -14,6 +15,7 @@ import { LorePlanApi } from "../src/api/index.ts";
 import { questPresetQuery } from "../src/api/schemas/questPresets.ts";
 import {
   createTestEpic,
+  createTestMember,
   createTestProject,
   createTestQuest,
   WorkTestEntities,
@@ -613,6 +615,41 @@ describe("QuestController hold", () => {
         (await list(project, { assignee: "someone", priority: "urgent" }))
           .length,
       ).toBe(5);
+    });
+
+    it("filters by a member's user id, and ignores an id outside the project (#Q4820)", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(ctx.alepha);
+      const users = CoreTestEntities.of(ctx.alepha).users;
+      const member = (await users.create({})).id;
+      await createTestMember(ctx.alepha, project, member);
+      // A user of the instance, not of this project.
+      const stranger = (await users.create({})).id;
+      const theirs = await createTestQuest(ctx.alepha, project, {
+        acceptedBy: member,
+        acceptedAt: daysAgo(1),
+      });
+      const mine = await createTestQuest(ctx.alepha, project, {
+        acceptedBy: project.createdBy,
+        acceptedAt: daysAgo(1),
+      });
+      const strangers = await createTestQuest(ctx.alepha, project, {
+        acceptedBy: stranger,
+        acceptedAt: daysAgo(1),
+      });
+      const free = await createTestQuest(ctx.alepha, project, {});
+      const all = [theirs.id, mine.id, strangers.id, free.id].sort(
+        (a, b) => a - b,
+      );
+
+      expect(await list(project, { assignee: member })).toEqual([theirs.id]);
+      expect(await list(project, { assignee: project.createdBy })).toEqual([
+        mine.id,
+      ]);
+      // Not a member: filters nothing, as any unknown value.
+      expect(await list(project, { assignee: stranger })).toEqual(all);
+      expect(await list(project, { assignee: "not-a-uuid" })).toEqual(all);
     });
 
     it("counts each preset as the list it opens", async ({ expect }) => {
