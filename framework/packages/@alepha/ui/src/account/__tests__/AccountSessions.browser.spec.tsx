@@ -154,15 +154,19 @@ describe("AccountSessions", () => {
     expect(mark.closest("tr")?.textContent).toContain("Firefox on Linux");
     expect(screen.getAllByTestId("account-session-current")).toHaveLength(1);
 
-    // Hovering it says what it marks.
+    // Hovering it says what it marks. The tooltip opens after its 600 ms
+    // delay, which left waitFor's default 1 s 400 ms of margin: on a busy
+    // CI worker that was not enough, and the read found no tooltip (#Q4633).
     fireEvent.pointerEnter(mark, { pointerType: "mouse" });
     fireEvent.mouseEnter(mark);
     fireEvent.pointerMove(mark, { pointerType: "mouse" });
     fireEvent.mouseMove(mark);
-    await waitFor(() =>
-      expect(
-        document.querySelector('[data-slot="tooltip-content"]')?.textContent,
-      ).toBe("Current session"),
+    await waitFor(
+      () =>
+        expect(
+          document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+        ).toBe("Current session"),
+      { timeout: 5000 },
     );
     // Two row menus, for the two other sessions: the current row has none.
     expect(
