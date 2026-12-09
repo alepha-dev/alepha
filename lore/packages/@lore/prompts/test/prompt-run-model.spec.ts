@@ -16,6 +16,14 @@ describe("PromptRunService.modelOf", () => {
     expect(PromptRunService.modelOf(undefined, "claude-opus")).toBe(opus.model);
   });
 
+  it("resolves a Copilot run's Claude family to Copilot's dotted id (#Q4882)", ({
+    expect,
+  }) => {
+    expect(PromptRunService.modelOf("copilot", "claude-opus")).toBe(
+      "claude-opus-5.5",
+    );
+  });
+
   it("keeps an id, a name it does not know and an absent model as given", ({
     expect,
   }) => {
@@ -23,9 +31,7 @@ describe("PromptRunService.modelOf", () => {
       "claude-opus-5-5",
     );
     expect(PromptRunService.modelOf("claude", "sonnet")).toBe("sonnet");
-    expect(PromptRunService.modelOf("copilot", "claude-opus")).toBe(
-      "claude-opus",
-    );
+    expect(PromptRunService.modelOf("copilot", "flash")).toBe("flash");
     expect(PromptRunService.modelOf("claude", undefined)).toBeUndefined();
   });
 });
@@ -51,12 +57,20 @@ describe("modelBelongsTo", () => {
     expect(Object.keys(AGENT_MODELS)).toEqual(["claude", "copilot"]);
   });
 
-  it("takes Copilot's auto and the ids its run showed, and no Claude alias (#Q4648)", ({
+  it("takes Copilot's auto, its own ids for Claude, GPT and Gemini, and no Claude Code alias or id (#Q4648, #Q4882)", ({
     expect,
   }) => {
-    for (const model of ["auto", "mai-code-2-flash"])
+    for (const model of [
+      "auto",
+      "mai-code-2-flash",
+      "claude-opus",
+      "claude-opus-5.5",
+      "claude-sonnet-4.8",
+      "gpt-5.6-sol",
+      "gemini-3-pro",
+    ])
       expect(modelBelongsTo("copilot", model)).toBe(true);
-    for (const model of ["claude-opus-5-5", "opus", "gpt-5"])
+    for (const model of ["claude-opus-5-5", "opus", "sonnet", "flash"])
       expect(modelBelongsTo("copilot", model)).toBe(false);
     expect(modelBelongsTo("claude", "auto")).toBe(false);
   });

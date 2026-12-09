@@ -117,8 +117,15 @@ export const AGENT_SPECS = {
     cliFlag: "--copilot",
     models: [
       { alias: "auto", model: "auto" },
+      // Copilot's own ids for Claude: dotted, never Claude Code's dashed
+      // ones (#Q4882).
+      { alias: "claude-opus", model: "claude-opus-5.5" },
+      { alias: "claude-sonnet", model: "claude-sonnet-5.5" },
+      { alias: "claude-haiku", model: "claude-haiku-5.5" },
       { alias: "mai-code-2-flash", model: "mai-code-2-flash" },
     ],
+    // Any other model Copilot runs: a dotted Claude id, GPT, Gemini, MAI.
+    modelPattern: /^(?:claude-[a-z]+-\d+(?:\.\d+)*$|gpt-|gemini-|mai-)/,
     // Over ACP's `session/load`, Bay keeping Copilot's own session id for
     // Lore's (#Q4649).
     sessions: true,
