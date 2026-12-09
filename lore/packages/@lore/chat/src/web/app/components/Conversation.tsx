@@ -143,6 +143,7 @@ const Conversation = (props: ConversationProps) => {
     ],
     [props.users, props.candidates],
   );
+  const mentionHandles = useMemo(() => handles.map((it) => it.name), [handles]);
 
   // Stay at the bottom while the reader is there; keep the reader's place
   // when an older page is put above.
@@ -407,6 +408,7 @@ const Conversation = (props: ConversationProps) => {
           <ChatComposer
             room={room}
             candidates={props.candidates}
+            mentionHandles={mentionHandles}
             onSend={props.onSend}
             onUpload={props.onUpload}
             onTyping={props.onTyping}

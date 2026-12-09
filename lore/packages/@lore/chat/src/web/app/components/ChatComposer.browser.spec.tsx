@@ -192,4 +192,82 @@ describe("ChatComposer", () => {
     await act(async () => answer(true));
     expect(input.value).toBe("");
   });
+
+  /**
+   * #Q4867: a mention being typed is drawn on the pill's blue, behind the
+   * text, before it is sent.
+   */
+  describe("the mention highlight", () => {
+    const highlight = () => screen.getByTestId("chat-composer-highlight");
+    const marked = () =>
+      screen
+        .queryAllByTestId("chat-composer-mention")
+        .map((it) => it.textContent);
+
+    it("marks a handle that names a member or an agent, and keeps the text as typed", async ({
+      expect,
+    }) => {
+      const input = await mount();
+
+      type(input, "hi @ada and @Jarvis, then @lore.");
+      expect(marked()).toEqual(["@ada", "@Jarvis", "@lore"]);
+      // The backdrop holds the very text, so it wraps as the textarea does,
+      // hidden from a screen reader, which reads the textarea.
+      expect(highlight().textContent).toBe("hi @ada and @Jarvis, then @lore.");
+      expect(highlight().getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("leaves plain what names nobody: an email, a stray @, an unknown handle, code", async ({
+      expect,
+    }) => {
+      const input = await mount();
+
+      type(input, "mail ada@example.com or @ or @bob, not `@ada`");
+      expect(marked()).toEqual([]);
+    });
+
+    it("marks the handles a sent message would, when the room gives them", async ({
+      expect,
+    }) => {
+      alepha = Alepha.create()
+        .with(AlephaLogger)
+        .with(AlephaDateTime)
+        .with(AlephaReact)
+        .with(AlephaReactI18n);
+      alepha.inject(I18n);
+      await alepha.start();
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <ChatComposer
+            room={ROOM}
+            candidates={CANDIDATES}
+            mentionHandles={["me", "ada"]}
+            onUpload={async () => undefined}
+            onSend={async () => true}
+          />
+        </AlephaContext.Provider>,
+      );
+      const input = screen.getByRole("combobox") as HTMLTextAreaElement;
+
+      // The writer is no popup candidate, yet their handle is a pill once
+      // sent; a candidate missing from the list is not.
+      type(input, "@me and @ada, not @grace");
+      expect(marked()).toEqual(["@me", "@ada"]);
+    });
+
+    it("follows the text as it changes, a mention inserted from the popup included", async ({
+      expect,
+    }) => {
+      const input = await mount();
+
+      type(input, "ping @gr");
+      expect(marked()).toEqual([]);
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(input.value).toBe("ping @grace ");
+      expect(marked()).toEqual(["@grace"]);
+
+      type(input, "");
+      expect(highlight().textContent).toBe("");
+    });
+  });
 });
