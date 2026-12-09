@@ -904,4 +904,13 @@ export interface WithSecondFactorFn {
     method: SecondFactorMethod,
     code: string,
   ) => Async<boolean>;
+
+  /**
+   * Whether a password sign-in from a device this user has not confirmed
+   * must clear an email code first (device trust), asked once the password
+   * passed and no second factor is owed. Answers how long, in days, the
+   * device stays trusted once confirmed, or `undefined` when nothing is
+   * asked (the realm does not ask, or the account has no email).
+   */
+  deviceTrust?: (user: UserAccount) => Async<number | undefined>;
 }

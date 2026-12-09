@@ -43,7 +43,10 @@ describe("AuthMfaStep - recovery code", () => {
     alepha = undefined;
   });
 
-  const mount = async (methods: Array<"totp" | "emailCode">) => {
+  const mount = async (
+    methods: Array<"totp" | "emailCode">,
+    extra: { deviceTrust?: boolean; sentTo?: string } = {},
+  ) => {
     alepha = Alepha.create()
       .with({ provide: ReactAuth, use: RecordingReactAuth })
       .with(AlephaReactI18n)
@@ -55,7 +58,7 @@ describe("AuthMfaStep - recovery code", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <AuthMfaStep
-          challenge={{ challenge: "c", methods, passkey: false }}
+          challenge={{ challenge: "c", methods, passkey: false, ...extra }}
           onVerified={() => {
             verified.push(1);
           }}
@@ -111,5 +114,21 @@ describe("AuthMfaStep - recovery code", () => {
     await mount(["emailCode"]);
 
     expect(screen.queryByText("Use a recovery code")).toBeNull();
+  });
+
+  it("words a new device's confirmation as such, not as a second factor", async () => {
+    await mount(["emailCode"], {
+      deviceTrust: true,
+      sentTo: "a**@example.test",
+    });
+
+    expect(screen.getByText("Confirm it's you")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You are signing in from a new device. Enter the code we sent to a**@example.test.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Two-step verification")).toBeNull();
+    expect(screen.getByText("Send a new code")).toBeTruthy();
   });
 });

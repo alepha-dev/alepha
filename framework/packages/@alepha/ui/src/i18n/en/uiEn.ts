@@ -273,6 +273,11 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "auth.login.username": "Username",
   "auth.login.usernameRequired": "Enter your username",
   "auth.mfa.back": "Back to sign in",
+  "auth.mfa.confirmHint":
+    "You are signing in from a new device. Enter the code we sent to $1.",
+  "auth.mfa.confirmHintGeneric":
+    "You are signing in from a new device. Enter the code we sent to your email address.",
+  "auth.mfa.confirmTitle": "Confirm it's you",
   "auth.mfa.emailHint": "Enter the code we sent to $1.",
   "auth.mfa.emailHintGeneric": "Enter the code we sent to your email address.",
   "auth.mfa.error": "Something went wrong. Please try again.",

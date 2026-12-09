@@ -461,6 +461,30 @@ export class MfaService {
   }
 
   /**
+   * How long a device stays trusted once confirmed, in days, when the realm
+   * asks a new device for an email code (`deviceTrust`); `undefined` when it
+   * does not, or when the account has no email to send one to: that account
+   * is let through, and the skip is logged.
+   */
+  public async deviceTrustDays(
+    user: { id: string; email?: string | null },
+    realm?: string,
+  ): Promise<number | undefined> {
+    const settings = await this.realmProvider.getRealm(realm).getSettings();
+    if (!settings.deviceTrust) {
+      return undefined;
+    }
+    if (!user.email) {
+      this.log.warn("Device trust skipped, the account has no email", {
+        userId: user.id,
+        realm,
+      });
+      return undefined;
+    }
+    return settings.deviceTrustDays ?? 90;
+  }
+
+  /**
    * Hide most of an address while leaving it recognisable to its owner.
    */
   public maskEmail(email: string): string {

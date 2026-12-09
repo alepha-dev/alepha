@@ -53,6 +53,9 @@ export const AuthMfaStep = (props: AuthMfaStepProps) => {
   const [sentTo, setSentTo] = useState(props.challenge.sentTo);
 
   const isEmail = props.challenge.methods.includes("emailCode");
+  // A new device confirmed by email code (the realm's device trust), not a
+  // second factor: worded as a confirmation.
+  const confirm = props.challenge.deviceTrust === true;
   const [recovery, setRecovery] = useState(false);
 
   /**
@@ -153,29 +156,41 @@ export const AuthMfaStep = (props: AuthMfaStepProps) => {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 className="text-center text-lg font-semibold">
-          {tr("auth.mfa.title", { default: "Two-step verification" })}
+          {confirm
+            ? tr("auth.mfa.confirmTitle", { default: "Confirm it's you" })
+            : tr("auth.mfa.title", { default: "Two-step verification" })}
         </h2>
         <p className="text-muted-foreground text-center text-sm">
-          {isEmail
-            ? // Two keys rather than one interpolated with a possibly-empty
-              // address: a translation reading "sent to ." is worse than a
-              // sentence written for the case where we have nothing to show.
-              sentTo
-              ? tr("auth.mfa.emailHint", {
-                  default: `Enter the code we sent to ${sentTo}.`,
+          {confirm
+            ? sentTo
+              ? tr("auth.mfa.confirmHint", {
+                  default: `You are signing in from a new device. Enter the code we sent to ${sentTo}.`,
                   args: [sentTo],
                 })
-              : tr("auth.mfa.emailHintGeneric", {
-                  default: "Enter the code we sent to your email address.",
-                })
-            : recovery
-              ? tr("auth.mfa.recoveryHint", {
+              : tr("auth.mfa.confirmHintGeneric", {
                   default:
-                    "Enter one of the recovery codes you saved when you turned two-step verification on. Each works once.",
+                    "You are signing in from a new device. Enter the code we sent to your email address.",
                 })
-              : tr("auth.mfa.totpHint", {
-                  default: "Enter the code from your authenticator app.",
-                })}
+            : isEmail
+              ? // Two keys rather than one interpolated with a possibly-empty
+                // address: a translation reading "sent to ." is worse than a
+                // sentence written for the case where we have nothing to show.
+                sentTo
+                ? tr("auth.mfa.emailHint", {
+                    default: `Enter the code we sent to ${sentTo}.`,
+                    args: [sentTo],
+                  })
+                : tr("auth.mfa.emailHintGeneric", {
+                    default: "Enter the code we sent to your email address.",
+                  })
+              : recovery
+                ? tr("auth.mfa.recoveryHint", {
+                    default:
+                      "Enter one of the recovery codes you saved when you turned two-step verification on. Each works once.",
+                  })
+                : tr("auth.mfa.totpHint", {
+                    default: "Enter the code from your authenticator app.",
+                  })}
         </p>
       </div>
 

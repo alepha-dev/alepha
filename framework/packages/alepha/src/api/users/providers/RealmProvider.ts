@@ -365,6 +365,9 @@ export class RealmProvider {
    * And `["passkey"]` alone is refused unless an OAuth provider can create
    * the account (`oauth`): nothing else could make the first one, and the
    * email-first page has no step to start from.
+   *
+   * `deviceTrust` needs what `"code"` needs, `features.notifications` and an
+   * `email` other than `"none"`: the new device is confirmed by mail.
    */
   public assertSignInSettings(
     realmName: string,
@@ -378,6 +381,21 @@ export class RealmProvider {
         `Realm "${realmName}" lists only "passkey" in settings.signIn, and no OAuth provider could create an account: ` +
           `nobody could sign in for the first time. Add "code" or "password", or an OAuth identity.`,
       );
+    }
+
+    if (settings.deviceTrust) {
+      if (!features.notifications) {
+        throw new AlephaError(
+          `Realm "${realmName}" sets settings.deviceTrust but features.notifications is off, ` +
+            `so no code could confirm a new device. Set features: { notifications: true } on the realm, or turn deviceTrust off.`,
+        );
+      }
+      if (settings.email === "none") {
+        throw new AlephaError(
+          `Realm "${realmName}" sets settings.deviceTrust but settings.email is "none": ` +
+            `a new device is confirmed by a code sent to the account's email. Set email to "optional" or "required", or turn deviceTrust off.`,
+        );
+      }
     }
 
     if (!this.offersSignIn(settings, "code")) {
