@@ -771,7 +771,7 @@ export const docsCorpus: DocsSection[] = [
     guide: "Export",
     section: "From Settings",
     url: "https://alepha.dev/lore/docs/project-export#from-settings",
-    text: "In **Settings ▸ Plan**, the **Data** section holds the **Export** card.\n\n1. Tick what to take: **Quests**, **Epics** and **Folios**. A kind you cannot\n   read in this project is not offered.\n2. Pick the **Format**: **Markdown** for a zip of files, or **CSV** for the\n   quests alone as one table.\n3. Narrow it if you want: **Quest status** keeps only the quests in the\n   statuses you pick, and **Updated since** only what changed after a date.\n4. Press **Export**. The button reads **Exporting…** while the file is built,\n   then your browser saves it. The file's name stays beside the button, to\n   download it again while it lasts.",
+    text: "In **Settings ▸ General**, the **Export** card sits under the **Data**\nheading, above the danger zone, in every project: one with Remember alone\nexports its folios.\n\n1. Tick what to take: **Quests**, **Epics** and **Folios**. A kind you cannot\n   read in this project is not offered.\n2. Pick the **Format**: **Markdown** for a zip of files, or **CSV** for the\n   quests alone as one table.\n3. Narrow it if you want: **Quest status** keeps only the quests in the\n   statuses you pick, and **Updated since** only what changed after a date.\n4. Press **Export**. The button reads **Exporting…** while the file is built,\n   then your browser saves it. The file's name stays beside the button, to\n   download it again while it lasts.",
   },
   {
     guide: "Export",

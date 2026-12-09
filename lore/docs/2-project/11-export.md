@@ -12,7 +12,9 @@ until the first is done.
 
 ## From Settings
 
-In **Settings ▸ Plan**, the **Data** section holds the **Export** card.
+In **Settings ▸ General**, the **Export** card sits under the **Data**
+heading, above the danger zone, in every project: one with Remember alone
+exports its folios.
 
 1. Tick what to take: **Quests**, **Epics** and **Folios**. A kind you cannot
    read in this project is not offered.
