@@ -124,6 +124,16 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // The project AI budget for agents is removed (#Q4828): two leaves,
+  // referenced by nothing.
+  "20261209162630_drop_chat_agent_budgets": [
+    "chat_agent_budgets",
+    "chat_agent_charges",
+  ],
+  "20261209162736_drop_chat_agent_budgets": [
+    "chat_agent_budgets",
+    "chat_agent_charges",
+  ],
   // The daily uniques table goes with analytics v2 (#Q4397): a leaf, a
   // cascade child of sigils with no child of its own.
   "20261128143734_drop_sigil_uniques_daily": ["sigil_uniques_daily"],

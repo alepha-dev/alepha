@@ -30,7 +30,6 @@ import { useState } from "react";
 import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
 import ChatAgentAvatar from "../ChatAgentAvatar.tsx";
-import ChatAgentBudgetCard from "./ChatAgentBudgetCard.tsx";
 import ChatAgentDialog from "./ChatAgentDialog.tsx";
 
 /**
@@ -242,8 +241,6 @@ const ChatAgentsSettingsPage = () => {
           )}
         </CardContent>
       </Card>
-      {/* What the agents may spend, and spent (#Q4237). */}
-      <ChatAgentBudgetCard />
     </div>
   );
 };

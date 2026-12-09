@@ -29,8 +29,7 @@ import { LoreAiSwitch } from "./LoreAiSwitch.ts";
  * that runs with no card must not reach another project because the model
  * named one. A tool that resolves any other project is refused,
  * `feedback_submit` excepted, which waits on its card. The caller's own
- * budget pays for it (`memberPays`), never the project's, which is for its
- * chat agents.
+ * budget pays for it.
  */
 export class LoreAiController extends AiController {
   protected override guard(_endpoint: AiEndpoint): SecureMiddleware {
@@ -72,9 +71,7 @@ export class LoreAiController extends AiController {
     const middleware = (<H extends (...args: any[]) => any>(handler: H): H => {
       const gated = gate(((...args: any[]) => {
         const projectId = pages.projectIdOf(args[0]?.body?.context);
-        return scope.pinned(projectId!, () => handler(...args), {
-          memberPays: true,
-        });
+        return scope.pinned(projectId!, () => handler(...args));
       }) as H);
       return (async (...args: any[]) => {
         const projectId = pages.projectIdOf(args[0]?.body?.context);

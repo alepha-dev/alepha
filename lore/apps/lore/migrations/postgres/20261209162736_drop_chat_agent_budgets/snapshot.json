@@ -1,0 +1,119 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d44ecce3-3973-465d-a1c3-c6d3830d42c9",
+  "prevIds": ["eb200be8-dcee-4c3c-a192-9df62738418e"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "chat_agent_budgets"],
+      "writes": [
+        "s|tbl|public.chat_agent_budgets",
+        "n|tbl|public.chat_agent_budgets",
+        "e|tbl|public.chat_agent_budgets",
+        "n|rel|public.chat_agent_budgets",
+        "n|type|public.chat_agent_budgets"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "chat_agent_charges"],
+      "writes": [
+        "s|tbl|public.chat_agent_charges",
+        "n|tbl|public.chat_agent_charges",
+        "e|tbl|public.chat_agent_charges",
+        "n|rel|public.chat_agent_charges",
+        "n|type|public.chat_agent_charges"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"chat_agent_budgets\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"chat_agent_charges\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_budgets\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_budgets\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_budgets\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_budgets\",\"tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_budgets\",\"updated_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_charges\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_charges\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_charges\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_charges\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_charges\",\"conversation_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_agent_charges\",\"tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"chat_agent_budgets_project_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"chat_agent_charges_project_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"chat_agent_charges_user_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"chat_agent_budgets\",\"chat_agent_budgets_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"chat_agent_budgets\",\"chat_agent_budgets_updated_by_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"chat_agent_charges\",\"chat_agent_charges_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"chat_agent_budgets\",\"chat_agent_budgets_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"chat_agent_charges\",\"chat_agent_charges_pkey\"]"
+    }
+  ]
+}
