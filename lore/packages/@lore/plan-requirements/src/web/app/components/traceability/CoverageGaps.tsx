@@ -20,6 +20,7 @@ import {
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Bot, Wrench } from "lucide-react";
+import { useState } from "react";
 
 import type { RequirementCoverageController } from "../../../../api/controllers/RequirementCoverageController.ts";
 import type { RequirementCoverage } from "../../../../api/schemas/requirementCoverageSchema.ts";
@@ -38,6 +39,10 @@ export interface CoverageGapsProps {
  * cases, through the prompts pinned on the requirement's or the epic's
  * view on each of its rows (#Q4752, `draft-use-cases` and
  * `draft-epic-use-cases` by default), or marking an epic technical.
+ *
+ * A long section shows its first {@link GAP_PREVIEW} items and a Show all
+ * toggle (#Q4833): its count is what reads at a glance, the whole list is
+ * the drill-down, and 80 chips pushed every section below off the pane.
  */
 const CoverageGaps = (props: CoverageGapsProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -46,6 +51,15 @@ const CoverageGaps = (props: CoverageGapsProps) => {
   const pins = usePinnedPrompts();
   const { gaps } = props.coverage;
   const canWrite = props.canWrite;
+  // The sections the reader expanded past their preview.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const technical = useAction<[epicNumber: number], void>(
     {
@@ -152,51 +166,78 @@ const CoverageGaps = (props: CoverageGapsProps) => {
     <Card data-testid="coverage-gaps">
       <CardContent className="flex flex-col gap-3 text-sm">
         <h3 className="font-semibold">{tr("requirements.trace.gaps")}</h3>
-        {sections.map((section) => (
-          <section
-            key={section.key}
-            className="flex flex-col gap-1 border-t pt-2"
-            data-testid={`gap-${section.key}`}
-          >
-            <div className="flex justify-between font-medium">
-              <span>{section.title}</span>
-              <span>{section.items.length}</span>
-            </div>
-            {section.items.length ? (
-              <>
-                <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
-                  {section.items.map((item) => (
-                    <li
-                      key={item.number}
-                      className="inline-flex items-center gap-0.5"
+        {sections.map((section) => {
+          const long = section.items.length > GAP_PREVIEW;
+          const open = expanded.has(section.key);
+          const shown =
+            long && !open ? section.items.slice(0, GAP_PREVIEW) : section.items;
+          return (
+            <section
+              key={section.key}
+              className="flex flex-col gap-1 border-t pt-2"
+              data-testid={`gap-${section.key}`}
+            >
+              <div className="flex justify-between font-medium">
+                <span>{section.title}</span>
+                <span>{section.items.length}</span>
+              </div>
+              {section.items.length ? (
+                <>
+                  <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                    {shown.map((item) => (
+                      <li
+                        key={item.number}
+                        className="inline-flex items-center gap-0.5"
+                      >
+                        <ReferenceLink kind={item.kind} number={item.number}>
+                          {item.title}
+                        </ReferenceLink>
+                        {item.pins ? (
+                          <GapPromptsMenu
+                            label={tr("requirements.trace.gap.prompts", {
+                              args: [formatReference(item.kind, item.number)],
+                            })}
+                            entries={pins.rowGroup<void>(
+                              item.pins.page,
+                              item.pins.item,
+                            )}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                  {long ? (
+                    <Button
+                      variant="minimal"
+                      size="sm"
+                      className="self-start px-0 text-xs"
+                      aria-expanded={open}
+                      data-testid={`gap-${section.key}-toggle`}
+                      onClick={() => toggle(section.key)}
                     >
-                      <ReferenceLink kind={item.kind} number={item.number}>
-                        {item.title}
-                      </ReferenceLink>
-                      {item.pins ? (
-                        <GapPromptsMenu
-                          label={tr("requirements.trace.gap.prompts", {
-                            args: [formatReference(item.kind, item.number)],
+                      {open
+                        ? tr("requirements.trace.gap.showLess")
+                        : tr("requirements.trace.gap.showAll", {
+                            args: [String(section.items.length)],
                           })}
-                          entries={pins.rowGroup<void>(
-                            item.pins.page,
-                            item.pins.item,
-                          )}
-                        />
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-                {section.action ?? null}
-              </>
-            ) : null}
-          </section>
-        ))}
+                    </Button>
+                  ) : null}
+                  {section.action ?? null}
+                </>
+              ) : null}
+            </section>
+          );
+        })}
       </CardContent>
       {pins.dialog}
     </Card>
   );
 };
+
+/**
+ * How many items a gap section lists before its Show all toggle (#Q4833).
+ */
+const GAP_PREVIEW = 10;
 
 /**
  * A gap row's pins (#Q4752): the robot menu of the row's item, its prompts

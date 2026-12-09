@@ -236,6 +236,51 @@ describe("Traceability", () => {
     await waitFor(() => expect(marked).toHaveLength(1));
   });
 
+  it("previews a long gap list and shows all of it on the toggle (#Q4833)", async ({
+    expect,
+  }) => {
+    const app = await boot();
+    const long: RequirementCoverage = {
+      ...COVERAGE,
+      gaps: {
+        ...COVERAGE.gaps,
+        requirementsNotVerified: Array.from({ length: 81 }, (_, i) => ({
+          number: i + 1,
+          statement: `Requirement ${i + 1}`,
+          status: "not_covered" as const,
+        })),
+      },
+    };
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <CoverageGaps projectId={1} canWrite coverage={long} />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const section = await screen.findByTestId("gap-requirements");
+    const items = () => section.querySelectorAll("li");
+    // The count is whole, the list a preview.
+    expect(section.firstElementChild?.textContent).toBe(
+      "Requirements not verified81",
+    );
+    expect(items()).toHaveLength(10);
+    expect(section.textContent).not.toContain("#S11");
+    const toggle = screen.getByTestId("gap-requirements-toggle");
+    expect(toggle.textContent).toBe("Show all (81)");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(items()).toHaveLength(81));
+    expect(section.textContent).toContain("#S81");
+    expect(toggle.textContent).toBe("Show less");
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(items()).toHaveLength(10));
+    // A short section has no toggle.
+    expect(screen.queryByTestId("gap-usecases-toggle")).toBeNull();
+  });
+
   it("offers each requirement and epic gap the prompts pinned on its view, and none without Prompts (#Q4752)", async ({
     expect,
   }) => {
