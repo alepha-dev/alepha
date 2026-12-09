@@ -160,13 +160,18 @@ export class QuestCommentController {
       return stats;
     }
 
-    const rows = await this.comments.findMany({
-      where: {
-        subjectType: { eq: PlanCommentSubjects.QUEST },
-        subjectId: { inArray: [...questIds] },
-      },
-      columns: ["subjectId", "createdAt"],
-    });
+    // Chunked (#Q4634): `quest_list` pages up to 100 quests, and 100 ids
+    // plus the subject filter is 101 bound parameters, one more than D1
+    // accepts.
+    const rows = await this.bound.collect(questIds, (batch) =>
+      this.comments.findMany({
+        where: {
+          subjectType: { eq: PlanCommentSubjects.QUEST },
+          subjectId: { inArray: batch },
+        },
+        columns: ["subjectId", "createdAt"],
+      }),
+    );
 
     for (const row of rows) {
       const current = stats.get(row.subjectId);
