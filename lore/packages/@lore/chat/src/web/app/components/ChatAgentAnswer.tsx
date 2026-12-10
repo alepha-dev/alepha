@@ -3,8 +3,8 @@ import {
   AiChatConfirmCard,
   type AiChatToolLabel,
 } from "@alepha/ui/ai";
-import type { I18n } from "@lore/core/web";
-import { useInject } from "alepha/react";
+import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Loader2 } from "lucide-react";
 
@@ -42,6 +42,7 @@ export interface ChatAgentAnswerProps {
  */
 const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
   const { tr } = useI18n<I18n, "en">();
+  const [project] = useStore(currentProjectAtom);
   const registry = useInject(ChatAgentUiRegistry);
   const useToolLabel = registry.toolLabelHook();
   const labelOf = useToolLabel();
@@ -94,6 +95,15 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
             </p>
           )}
         </div>
+      )}
+      {run.status === "failed" && run.jobId && project?.slug && (
+        <a
+          href={`/${project.slug}/jobs/${run.jobId}`}
+          className="text-muted-foreground hover:text-foreground mt-1 inline-block text-xs underline underline-offset-2"
+          data-testid="chat-agent-job-link"
+        >
+          {tr("chat.agent.viewJob")}
+        </a>
       )}
     </>
   );

@@ -1,0 +1,94 @@
+import { type Infer, z } from "alepha";
+import { users } from "alepha/api/users";
+import { $entity, db } from "alepha/orm";
+
+import { chatRooms } from "./chatRooms.ts";
+
+/**
+ * Persistent host-backed chat session (#E202, #Q4893): one row per
+ * `(roomId, userId, agentKey)`, mapping a member's conversation with an agent
+ * in a room to a resumable Claude Code or Copilot CLI session on an Agent host.
+ *
+ * Leaf table (no children): `chat_sessions` owns the `sessionId` UUID, its
+ * isolated workspace (`chat-<sessionId>`), the currently running `jobId` (null
+ * while idle between turns), the in-flight `activeAnswerId`, the last room
+ * message seen (`lastMessageId` for #Q4895 deltas), the consumed stdout byte
+ * offset (`logOffset`), and pending `job-message` state for async fallback to
+ * `--resume` when Bay rejects a turn on a finishing job.
+ */
+export const chatSessions = $entity({
+  name: "chat_sessions",
+  schema: z.object({
+    id: db.primaryKey(z.uuid()),
+    createdAt: db.createdAt(),
+    updatedAt: db.updatedAt(),
+    projectId: z.integer(),
+    roomId: db.ref(z.uuid(), () => chatRooms.cols.id, {
+      onDelete: "cascade",
+    }),
+    userId: db.ref(z.uuid(), () => users.cols.id, {
+      onDelete: "cascade",
+    }),
+    /**
+     * `"lore"` for the built-in agent, or `chat_agents.id` for a project agent.
+     */
+    agentKey: z.text({ maxLength: 64 }),
+    /**
+     * UUID handed to Bay as `--session-id` / `--resume` (or ACP `session/load`).
+     */
+    sessionId: z.uuid(),
+    /**
+     * True once at least one job has started with `sessionId`, so later turns
+     * resume it instead of starting fresh.
+     */
+    started: db.default(z.boolean(), false),
+    /**
+     * The Agent host that owns `sessionId` on disk; changing hosts resets the
+     * session.
+     */
+    hostId: z.uuid(),
+    /**
+     * The agent CLI (`claude` or `copilot`); changing CLIs resets the session.
+     */
+    agentCli: z.text({ maxLength: 32 }),
+    /**
+     * Isolated Bay workspace (`chat-<sessionId>` by default; preserved for
+     * prompt-run continuations in #Q4900).
+     */
+    workspace: z.text({ maxLength: 64 }),
+    /**
+     * Currently live `host_jobs.id`, absent when idle between turns.
+     */
+    jobId: z.uuid().optional(),
+    /**
+     * Currently active in-flight answer `chat_messages.id`, absent between turns.
+     */
+    activeAnswerId: z.uuid().optional(),
+    /**
+     * Last room `chat_messages.id` included in a turn prompt (#Q4895).
+     */
+    lastMessageId: z.uuid().optional(),
+    /**
+     * Bytes of stdout already consumed from `jobId`.
+     */
+    logOffset: db.default(z.integer(), 0),
+    /**
+     * Command id of an in-flight `job-message` sent to `jobId`, used to match
+     * async finishing-job refusals on `host:command:progressed`.
+     */
+    pendingCommandId: z.uuid().optional(),
+    /**
+     * Turn prompt held until the `job-message` succeeds or falls back to `--resume`.
+     */
+    pendingMessage: z.text({ size: "rich" }).optional(),
+    lastSpokeAt: z.datetime().optional(),
+  }),
+  indexes: [
+    { columns: ["roomId", "userId", "agentKey"], unique: true },
+    { columns: ["jobId"] },
+    { columns: ["sessionId"] },
+    { columns: ["pendingCommandId"] },
+  ],
+});
+
+export type ChatSession = Infer<typeof chatSessions.schema>;

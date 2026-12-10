@@ -28,6 +28,7 @@ import {
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
+import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
 import { HostService } from "../services/HostService.ts";
 import { JobPullRequestLander } from "../services/JobPullRequestLander.ts";
@@ -46,6 +47,7 @@ export type { HostJobLogResource, HostJobResource, HostMachineJob };
  */
 export class HostJobController {
   protected readonly service = $inject(HostJobService);
+  protected readonly jobsPort = $inject(HostJobs);
   protected readonly rows = $repository(hostJobs);
   protected readonly hostRows = $repository(hosts);
   protected readonly users = $repository(users);
@@ -93,14 +95,20 @@ export class HostJobController {
       }),
       response: z.object({ items: z.array(hostJobResourceSchema) }),
     },
-    handler: async ({ params, query }) => {
+    handler: async ({ params, query, user }) => {
       const rows = await this.service.listFor(
         params.projectId,
         query.limit ?? 100,
         query.kind,
         query.endedSince,
       );
-      const items = await this.present(rows);
+      const visible: HostJob[] = [];
+      for (const row of rows) {
+        if (await this.jobsPort.canReadJob(row, user?.id)) {
+          visible.push(row);
+        }
+      }
+      const items = await this.present(visible);
       if (!query.brief) return { items };
       return {
         items: items.map(({ result: _result, input, ...job }) => {
@@ -119,8 +127,11 @@ export class HostJobController {
       params: z.object({ jobId: z.uuid() }),
       response: hostJobResourceSchema,
     },
-    handler: async () => {
+    handler: async ({ user }) => {
       const row = this.owned.get<HostJob>();
+      if (!(await this.jobsPort.canReadJob(row, user?.id))) {
+        throw new NotFoundError("No such job");
+      }
       const [job] = await this.present([row]);
       const model = await this.service.modelOf(row);
       const pokes = await this.pokesOf(row);
@@ -169,8 +180,11 @@ export class HostJobController {
       }),
       response: hostJobLogSchema,
     },
-    handler: async ({ params, query }) => {
+    handler: async ({ params, query, user }) => {
       const job = await this.service.getRow(params.jobId);
+      if (!(await this.jobsPort.canReadJob(job, user?.id))) {
+        throw new NotFoundError("No such job");
+      }
       const log =
         query.tail !== undefined
           ? await this.service.readTail(params.jobId, query.tail)
@@ -188,6 +202,10 @@ export class HostJobController {
       response: hostJobResourceSchema,
     },
     handler: async ({ params, user }) => {
+      const row = this.owned.get<HostJob>();
+      if (!(await this.jobsPort.canReadJob(row, user?.id))) {
+        throw new NotFoundError("No such job");
+      }
       const job = await this.service.cancel(params.jobId, user?.id);
       const [resource] = await this.present([job]);
       return resource;
@@ -211,6 +229,10 @@ export class HostJobController {
       response: hostJobResourceSchema,
     },
     handler: async ({ params, body, user }) => {
+      const row = this.owned.get<HostJob>();
+      if (!(await this.jobsPort.canReadJob(row, user?.id))) {
+        throw new NotFoundError("No such job");
+      }
       const job = await this.service.poke(
         params.jobId,
         body.message?.trim() || HOST_JOB_WAKE_UP,
@@ -331,10 +353,17 @@ export class HostJobController {
         readable.add(projectId);
       }
     }
+    const rowOpen = new Map<string, boolean>();
+    for (const row of rows) {
+      const open =
+        readable.has(row.projectId) &&
+        (await this.jobsPort.canReadJob(row, user.id));
+      rowOpen.set(row.id, open);
+    }
     const starterIds = [
       ...new Set(
         rows.flatMap((row) =>
-          row.startedBy && readable.has(row.projectId) ? [row.startedBy] : [],
+          row.startedBy && rowOpen.get(row.id) ? [row.startedBy] : [],
         ),
       ),
     ];
@@ -346,7 +375,7 @@ export class HostJobController {
       : [];
     return rows.map((row) => {
       const project = projectList.find((it) => it.id === row.projectId);
-      const open = readable.has(row.projectId);
+      const open = rowOpen.get(row.id) === true;
       const starter = people.find((it) => it.id === row.startedBy)?.username;
       return {
         id: row.id,

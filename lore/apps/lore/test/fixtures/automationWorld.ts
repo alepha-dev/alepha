@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { chatMentions, chatMessages, chatSessions } from "@lore/chat/api";
 import {
   HostCommandService,
   HostCommandTransport,
@@ -87,6 +88,9 @@ export class AutomationRepos {
   inbox = $repository(notificationInboxEntity);
   subscriptions = $repository(eventSubscriptions);
   audits = $repository(audits);
+  chatSessions = $repository(chatSessions);
+  chatMessages = $repository(chatMessages);
+  chatMentions = $repository(chatMentions);
 }
 
 export const automationWorld = async (env: Record<string, unknown> = {}) => {

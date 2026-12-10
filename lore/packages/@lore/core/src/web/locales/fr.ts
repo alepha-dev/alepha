@@ -720,6 +720,7 @@ export default {
   "chat.agent.trace.other.other": "$1 outils",
   "chat.agent.thinking": "Réflexion en cours…",
   "chat.agent.waitingFor": "En attente de la décision de $1.",
+  "chat.agent.viewJob": "Voir le journal de la tâche",
   "chat.room.typing.one": "$1 est en train d'écrire…",
   "chat.room.typing.many": "$1 personnes sont en train d'écrire…",
   "chat.message.files": "Fichiers",

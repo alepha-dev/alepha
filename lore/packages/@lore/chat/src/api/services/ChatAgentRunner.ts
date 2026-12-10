@@ -16,6 +16,7 @@ import {
 import type { ChatRoom } from "../entities/chatRooms.ts";
 import { ChatAgentService } from "./ChatAgentService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import {
@@ -77,9 +78,12 @@ export class ChatAgentRunner {
   protected readonly scope = $inject(McpProjectScope);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly hostSessions = $inject(ChatHostSessions);
 
   /**
-   * Answer `trigger`, a member's message naming `handle`.
+   * Answer `trigger`, a member's message naming `handle`. Prefers the Agent
+   * host session engine (#Q4893); falls back to a registered legacy responder
+   * only when the project has no host engine yet (removed in #Q4899).
    */
   public async start(
     room: ChatRoom,
@@ -87,6 +91,30 @@ export class ChatAgentRunner {
     user: UserAccountToken,
     handle: string,
   ): Promise<void> {
+    const normalized = handle.toLowerCase();
+    const agentRow =
+      normalized === "lore"
+        ? undefined
+        : await this.agents.findOne({
+            where: {
+              projectId: { eq: room.projectId },
+              handle: { eq: normalized },
+              deletedAt: { isNull: true },
+            },
+          });
+    if (normalized === "lore" || agentRow) {
+      const hostResult = await this.hostSessions.startTurn(
+        room,
+        trigger,
+        user,
+        {
+          handle: agentRow?.handle ?? "lore",
+          agent: agentRow,
+        },
+      );
+      if (hostResult.handled) return;
+    }
+
     const match = await this.registry.get(room.projectId, handle);
     if (!match) return;
     const { responder } = match;
@@ -222,6 +250,7 @@ export class ChatAgentRunner {
    */
   public async settled(): Promise<void> {
     await this.background.flush();
+    await this.hostSessions.settled();
   }
 
   /**

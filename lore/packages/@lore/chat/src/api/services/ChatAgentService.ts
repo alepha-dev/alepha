@@ -70,21 +70,24 @@ export class ChatAgentService {
   protected readonly files = $inject(FileService);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly memory = $inject(ChatAgentMemory);
+  protected readonly engine = $inject(ChatAgentEngine);
   protected readonly log = $logger();
 
   /**
-   * Whether any agent answers: AI is on, so the engine is registered.
+   * Whether any agent answers in this project: either a host engine resolves
+   * (#Q4893) or a legacy responder engine is registered.
    */
-  public enabled(): boolean {
-    return !!this.registry.engine();
+  public async enabled(projectId: number): Promise<boolean> {
+    if (this.registry.engine()) return true;
+    return (await this.engine.of(projectId)).ok;
   }
 
   /**
-   * `lore` (when AI is on) then the project's live agents: the one list,
+   * `lore` (when enabled) then the project's live agents: the one list,
    * read by the composer and the settings page alike.
    */
   public async list(projectId: number): Promise<ChatAgentResource[]> {
-    const [project, own, hosts, accounts] = await Promise.all([
+    const [project, own, hosts, accounts, hostEngine] = await Promise.all([
       this.projects.findOne({ where: { id: { eq: projectId } } }),
       this.agents.findMany({
         where: { projectId: { eq: projectId }, deletedAt: { isNull: true } },
@@ -92,6 +95,7 @@ export class ChatAgentService {
       }),
       this.hostJobs.agentHosts(projectId),
       this.agentAccounts.list(projectId),
+      this.engine.of(projectId),
     ]);
     const defaultSource = ChatAgentEngine.defaultSource(project?.repositoryUrl);
     const hostSlugs = new Map(hosts.map((host) => [host.id, host.slug]));
@@ -105,6 +109,15 @@ export class ChatAgentService {
         builtin: true,
         source: defaultSource,
       }));
+    if (hostEngine.ok && !builtins.some((it) => it.handle === "lore")) {
+      builtins.unshift({
+        id: "lore",
+        handle: "lore",
+        name: "Lore",
+        builtin: true,
+        source: defaultSource,
+      });
+    }
     const shortIds = await this.memoryShortIds(projectId, own);
     return [
       ...builtins,

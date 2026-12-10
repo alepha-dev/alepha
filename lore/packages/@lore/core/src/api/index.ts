@@ -868,6 +868,8 @@ export type {
   HostJobQueue,
   HostJobRequest,
   HostJobSummary,
+  HostJobVisibilityGuard,
+  HostJobVisibilityRef,
 } from "./services/HostJobs.ts";
 export {
   type LiveQuestInstance,

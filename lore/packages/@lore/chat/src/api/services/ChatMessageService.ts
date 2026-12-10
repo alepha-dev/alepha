@@ -1,4 +1,8 @@
-import { ProjectRoster, ProjectSecurityService } from "@lore/core/api";
+import {
+  AgentJobs,
+  ProjectRoster,
+  ProjectSecurityService,
+} from "@lore/core/api";
 import { $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BackgroundTaskProvider } from "alepha/background";
@@ -21,9 +25,11 @@ import { chatReactions } from "../entities/chatReactions.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
+import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentRunner } from "./ChatAgentRunner.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
+import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionNotifier } from "./ChatMentionNotifier.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
@@ -76,6 +82,9 @@ export class ChatMessageService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly registry = $inject(ChatResponderRegistry);
+  protected readonly engine = $inject(ChatAgentEngine);
+  protected readonly agentJobs = $inject(AgentJobs);
+  protected readonly hostSessions = $inject(ChatHostSessions);
 
   /**
    * A person's sends, counted per member: 30 a minute. A conversation never
@@ -106,22 +115,79 @@ export class ChatMessageService {
 
     // Read at once (#Q4112): on Workers each await is a round trip to D1
     // or to a Durable Object, and the sender waits for every one of them.
-    const [limited, membership, audience, roster, agents] = await Promise.all([
-      this.sendLimit.consume(userId),
-      this.rooms.membershipOf(room.id, userId),
-      this.audience.of(room),
-      this.roster.of(room.projectId),
-      this.registry.list(room.projectId),
-    ]);
+    const [limited, membership, audience, roster, legacyAgents, ownAgents] =
+      await Promise.all([
+        this.sendLimit.consume(userId),
+        this.rooms.membershipOf(room.id, userId),
+        this.audience.of(room),
+        this.roster.of(room.projectId),
+        this.registry.list(room.projectId),
+        this.agents.findMany({
+          where: {
+            projectId: { eq: room.projectId },
+            deletedAt: { isNull: true },
+          },
+        }),
+      ]);
     if (!limited.allowed) {
       throw new TooManyRequestsError(
         "Too many messages: at most 30 a minute. Wait a moment and send again.",
       );
     }
 
-    const parsed = this.parseFor(body, audience, roster, agents);
+    const ownByHandle = new Map(
+      ownAgents
+        .filter((it) => it.handle)
+        .map((it) => [it.handle!.toLowerCase(), it]),
+    );
+    const legacyHandles = new Set(legacyAgents.map((it) => it.handle));
+    const candidateHandles = [
+      ...new Set(["lore", ...ownByHandle.keys(), ...legacyHandles]),
+    ];
+    const allowedSet = new Set(audience);
+    const parsedAll = this.parser.parse(
+      body,
+      roster.filter((it) => allowedSet.has(it.userId)),
+      candidateHandles,
+    );
+    const activeAgents: string[] = [];
+    const refusedAgents: Array<{
+      handle: string;
+      agent?: (typeof ownAgents)[number];
+      reason: string;
+    }> = [];
+    for (const handle of parsedAll.agents) {
+      const agentRow = handle === "lore" ? undefined : ownByHandle.get(handle);
+      if (handle === "lore" || agentRow) {
+        const resolved = await this.engine.of(room.projectId, agentRow);
+        if (resolved.ok) {
+          activeAgents.push(handle);
+          continue;
+        }
+        if (legacyHandles.has(handle)) {
+          activeAgents.push(handle);
+          continue;
+        }
+        if (this.agentJobs.available) {
+          refusedAgents.push({
+            handle,
+            agent: agentRow,
+            reason: resolved.reason,
+          });
+        }
+      } else if (legacyHandles.has(handle)) {
+        activeAgents.push(handle);
+      }
+    }
+    const parsed = {
+      userIds: parsedAll.userIds,
+      agents: activeAgents,
+      references: parsedAll.references,
+    };
     const agentIds = new Map(
-      agents.flatMap((it) => (it.agent ? [[it.handle, it.agent.id]] : [])),
+      ownAgents
+        .filter((it) => it.handle)
+        .map((it) => [it.handle!.toLowerCase(), it.id]),
     );
     const message = await this.messages.create({
       roomId: room.id,
@@ -191,6 +257,14 @@ export class ChatMessageService {
             await this.alepha
               .inject(ChatAgentRunner)
               .start(room, message, user, parsed.agents[0]!);
+          } else if (user && refusedAgents.length > 0) {
+            const first = refusedAgents[0]!;
+            await this.hostSessions.reportNoEngine(
+              room,
+              { handle: first.handle, agent: first.agent },
+              user.id,
+              first.reason,
+            );
           }
         },
         { signal: AbortSignal.timeout(ChatMessageService.AFTER_SEND_MS) },
@@ -573,6 +647,9 @@ export class ChatMessageService {
             agentRun: {
               status: message.agentRun.status,
               mentionerId: message.agentRun.mentionerId,
+              ...(message.agentRun.jobId
+                ? { jobId: message.agentRun.jobId }
+                : {}),
               ...(message.agentRun.tool ? { tool: message.agentRun.tool } : {}),
               ...(message.agentRun.input
                 ? { input: message.agentRun.input }

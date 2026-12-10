@@ -1,0 +1,595 @@
+import {
+  ChatAgentController,
+  ChatAgentRunner,
+  ChatHostSessions,
+  ChatMessageController,
+  ChatRoomController,
+} from "@lore/chat/api";
+import {
+  AgentAccountService,
+  HostCommandService,
+  HostJobController,
+  HostJobService,
+  ProjectCapabilityController,
+  ProjectSecurityService,
+} from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
+import { createTestHost } from "@lore/core/testing/hosts";
+import { ApiKeyController } from "alepha/api/keys";
+import type { UserAccountToken } from "alepha/security";
+import { HttpError } from "alepha/server";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
+
+/**
+ * Host-backed chat sessions (#E202, #Q4893): `chat_sessions` lifecycle,
+ * `chat-<sessionId>` workspace isolation, live `job-message` delivery, async
+ * finishing-job fallback to `--resume`, turn completion via `host:job:log`
+ * while keeping the job live, `host:job:ended` cleanup and failure links,
+ * host/CLI reset, concurrent members, private-room job privacy, non-pokeable
+ * chat lane, and no-engine notice.
+ */
+describe("host-backed chat sessions (#Q4893)", () => {
+  let w: AutomationWorld;
+  let generalRoomId: string;
+
+  beforeEach(async () => {
+    w = await automationWorld({
+      APP_SECRET: "test-secret-for-sealing-chat-host-sessions-0123456789",
+    });
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "chat" },
+        body: { enabled: true },
+      },
+      { user: w.owner },
+    );
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsMaxChatJobs: 4,
+      jobsSources: true,
+      jobsAgentAccounts: true,
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2",
+          messages: true,
+        },
+        {
+          name: "copilot",
+          kind: "agent",
+          found: true,
+          version: "1",
+          messages: true,
+        },
+      ],
+    });
+    const rooms = await w.alepha
+      .inject(ChatRoomController)
+      .listChatRooms.fetch(
+        { params: { projectId: w.projectId } },
+        { user: w.owner },
+      );
+    generalRoomId = rooms.data.items.find((it) => it.name === "general")!.id;
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const addAccount = (
+    name: string,
+    kind: "subscription" | "api_key" | "github_token" = "subscription",
+  ) =>
+    w.alepha.inject(AgentAccountService).create(
+      w.projectId,
+      {
+        name,
+        kind,
+        secret: "secret-token-value-1234",
+      },
+      w.owner,
+    );
+
+  const sendMessage = async (
+    roomId: string,
+    user: UserAccountToken,
+    body: string,
+  ) => {
+    const res = await w.alepha
+      .inject(ChatMessageController)
+      .sendChatMessage.fetch(
+        {
+          params: { projectId: w.projectId, roomId },
+          body: { body },
+        },
+        { user },
+      );
+    await w.alepha.inject(ChatAgentRunner).settled();
+    return res.data;
+  };
+
+  const pushStdout = async (
+    jobId: string,
+    lines: unknown[],
+    offsetStart = 0,
+  ): Promise<number> => {
+    const job = await w.repos.jobs.getById(jobId);
+    const host = await w.repos.hosts.getById(job.hostId);
+    const chunk = `${lines.map((it) => JSON.stringify(it)).join("\n")}\n`;
+    await w.alepha.inject(HostJobService).appendLog(host, {
+      type: "log",
+      id: job.commandId!,
+      stream: "stdout",
+      offset: offsetStart,
+      data: chunk,
+    });
+    await w.alepha.inject(ChatHostSessions).settled();
+    return offsetStart + Buffer.byteLength(chunk, "utf8");
+  };
+
+  const endJob = async (
+    jobId: string,
+    status: "done" | "failed" = "done",
+    reason?: string,
+  ) => {
+    const job = await w.repos.jobs.getById(jobId);
+    await w.alepha.inject(HostCommandService).ack(job.hostId, {
+      id: job.commandId!,
+      status,
+      ...(reason ? { reason } : {}),
+    });
+    await w.alepha.inject(ChatHostSessions).settled();
+  };
+
+  it("starts a chat-lane job, finalizes turns from stdout while keeping jobId live, reuses it via job-message, and falls back to --resume on finishing-job refusal", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+
+    // Turn 1: fresh session -> starts chat-lane job with --session-id (no resume).
+    await sendMessage(generalRoomId, w.owner, "@lore first question");
+
+    const sessions1 = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: generalRoomId } },
+    });
+    expect(sessions1).toHaveLength(1);
+    const s1 = sessions1[0]!;
+    expect(s1.agentKey).toBe("lore");
+    expect(s1.workspace).toBe(`chat-${s1.sessionId}`);
+    expect(s1.workspace.length).toBeLessThanOrEqual(63);
+    expect(s1.started).toBe(true);
+    expect(s1.jobId).toBeTruthy();
+    expect(s1.activeAnswerId).toBeTruthy();
+
+    const job1 = await w.repos.jobs.getById(s1.jobId!);
+    expect(job1.input.lane).toBe("chat");
+    expect(job1.input.workspace).toBe(`chat-${s1.sessionId}`);
+    expect(job1.input.source?.mode).toBe("none");
+    expect(job1.input.session).toEqual({ id: s1.sessionId });
+    expect(job1.startedBy).toBe(w.owner.id);
+    expect(job1.status).toBe("running");
+
+    // Busy guard: a second message from the same member while Turn 1 is in flight is refused.
+    await sendMessage(generalRoomId, w.owner, "@lore too fast");
+    const busyNotes = (
+      await w.repos.chatMessages.findMany({
+        where: { roomId: { eq: generalRoomId }, agent: { eq: "lore" } },
+      })
+    ).filter((it) => it.body.includes("still answering"));
+    expect(busyNotes).toHaveLength(1);
+
+    // Stream Turn 1 result via `host:job:log` -> answer finalizes `done`, job stays live!
+    let offset = await pushStdout(job1.id, [
+      { type: "system", subtype: "init", model: "claude-sonnet-5-5" },
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: "First reply from Bay.",
+      },
+    ]);
+
+    const answer1 = await w.repos.chatMessages.getById(s1.activeAnswerId!);
+    expect(answer1.body).toBe("First reply from Bay.");
+    expect(answer1.agentRun).toMatchObject({
+      status: "done",
+      mentionerId: w.owner.id,
+      jobId: job1.id,
+    });
+
+    const afterTurn1 = await w.repos.chatSessions.getById(s1.id);
+    expect(afterTurn1.jobId).toBe(job1.id);
+    expect(afterTurn1.activeAnswerId ?? undefined).toBeUndefined();
+    expect(afterTurn1.logOffset).toBe(offset);
+
+    // Turn 2: live job still running -> sends `job-message` instead of starting a new job!
+    await sendMessage(generalRoomId, w.owner, "@lore follow up");
+    const allJobsAfterTurn2 = await w.repos.jobs.findMany({
+      where: { projectId: { eq: w.projectId } },
+    });
+    expect(allJobsAfterTurn2).toHaveLength(1);
+
+    const duringTurn2 = await w.repos.chatSessions.getById(s1.id);
+    expect(duringTurn2.jobId).toBe(job1.id);
+    expect(duringTurn2.pendingCommandId).toBeTruthy();
+    expect(duringTurn2.activeAnswerId).toBeTruthy();
+
+    // Stream Turn 2 result past `offset` -> second answer completes on the same live job.
+    offset = await pushStdout(
+      job1.id,
+      [
+        {
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          result: "Second reply on same live session.",
+        },
+      ],
+      offset,
+    );
+    const answer2 = await w.repos.chatMessages.getById(
+      duringTurn2.activeAnswerId!,
+    );
+    expect(answer2.body).toBe("Second reply on same live session.");
+    expect(answer2.agentRun?.status).toBe("done");
+
+    // Turn 3: live job is finishing -> Bay acks `job-message` as `failed` -> automatic fallback to `--resume`!
+    await sendMessage(generalRoomId, w.owner, "@lore third question");
+    const duringTurn3 = await w.repos.chatSessions.getById(s1.id);
+    expect(duringTurn3.pendingCommandId).toBeTruthy();
+    await w.alepha.inject(HostCommandService).ack(w.hostId, {
+      id: duringTurn3.pendingCommandId!,
+      status: "failed",
+      reason: "the job is finishing",
+    });
+    await w.alepha.inject(ChatHostSessions).settled();
+
+    const resumedSession = await w.repos.chatSessions.getById(s1.id);
+    expect(resumedSession.jobId).toBeTruthy();
+    expect(resumedSession.jobId).not.toBe(job1.id);
+    const job2 = await w.repos.jobs.getById(resumedSession.jobId!);
+    expect(job2.input.lane).toBe("chat");
+    expect(job2.input.workspace).toBe(`chat-${s1.sessionId}`);
+    expect(job2.input.session).toEqual({ id: s1.sessionId, resume: true });
+    expect(job2.input.prompt).toContain("third question");
+
+    await pushStdout(job2.id, [
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: "Resumed reply after finishing-job fallback.",
+      },
+    ]);
+    const answer3 = await w.repos.chatMessages.getById(
+      duringTurn3.activeAnswerId!,
+    );
+    expect(answer3.body).toBe("Resumed reply after finishing-job fallback.");
+    expect(answer3.agentRun).toMatchObject({ status: "done", jobId: job2.id });
+
+    // Clean idle exit between turns clears `jobId`, and Turn 4 resumes seamlessly.
+    await endJob(job2.id, "done");
+    const afterIdleClose = await w.repos.chatSessions.getById(s1.id);
+    expect(afterIdleClose.jobId ?? undefined).toBeUndefined();
+
+    await sendMessage(generalRoomId, w.owner, "@lore after idle");
+    const turn4Session = await w.repos.chatSessions.getById(s1.id);
+    expect(turn4Session.jobId).toBeTruthy();
+    const job3 = await w.repos.jobs.getById(turn4Session.jobId!);
+    expect(job3.input.session).toEqual({ id: s1.sessionId, resume: true });
+
+    // Crash mid-turn -> `host:job:ended` marks activeAnswerId failed with jobId link!
+    await endJob(job3.id, "failed", "process crashed");
+    const answer4 = await w.repos.chatMessages.getById(
+      turn4Session.activeAnswerId!,
+    );
+    expect(answer4.agentRun).toMatchObject({
+      status: "failed",
+      jobId: job3.id,
+    });
+    expect(answer4.body).toContain("process crashed");
+    const afterCrash = await w.repos.chatSessions.getById(s1.id);
+    expect(afterCrash.jobId ?? undefined).toBeUndefined();
+    expect(afterCrash.activeAnswerId ?? undefined).toBeUndefined();
+  });
+
+  it("supports Copilot ACP turns and resets session when host or CLI changes", async ({
+    expect,
+  }) => {
+    const copilot = await addAccount("copilot-main", "github_token");
+    const claude = await addAccount("claude-main", "subscription");
+
+    const { data: bot } = await w.alepha
+      .inject(ChatAgentController)
+      .createChatAgent.fetch(
+        {
+          params: { projectId: w.projectId },
+          body: {
+            handle: "copi",
+            name: "Copi",
+            agentAccount: copilot.name,
+          },
+        },
+        { user: w.owner },
+      );
+
+    await sendMessage(generalRoomId, w.owner, "@copi hello acp");
+    const s1 = (
+      await w.repos.chatSessions.findMany({
+        where: { agentKey: { eq: bot.id } },
+      })
+    )[0]!;
+    expect(s1.agentCli).toBe("copilot");
+
+    // Stream ACP chunks across two frames, then stopReason to finalize.
+    const offset = await pushStdout(s1.jobId!, [
+      {
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Hello from " },
+          },
+        },
+      },
+    ]);
+    await pushStdout(
+      s1.jobId!,
+      [
+        {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "Copilot!" },
+            },
+          },
+        },
+        { jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } },
+      ],
+      offset,
+    );
+    const ans = await w.repos.chatMessages.getById(s1.activeAnswerId!);
+    expect(ans.body).toBe("Hello from Copilot!");
+    expect(ans.agentRun?.status).toBe("done");
+
+    // Switch agent from Copilot to Claude -> sessionId and workspace reset!
+    await w.alepha.inject(ChatAgentController).updateChatAgent.fetch(
+      {
+        params: { projectId: w.projectId, agentId: bot.id },
+        body: { agentAccount: claude.name },
+      },
+      { user: w.owner },
+    );
+    await sendMessage(generalRoomId, w.owner, "@copi now on claude");
+    const s2 = await w.repos.chatSessions.getById(s1.id);
+    expect(s2.agentCli).toBe("claude");
+    expect(s2.sessionId).not.toBe(s1.sessionId);
+    expect(s2.workspace).toBe(`chat-${s2.sessionId}`);
+    const newJob = await w.repos.jobs.getById(s2.jobId!);
+    expect(newJob.input.session).toEqual({ id: s2.sessionId });
+
+    // Switch host -> sessionId resets again!
+    const host2 = await createTestHost(
+      w.alepha,
+      w.owner,
+      { slug: "agent-2" },
+      { projectId: w.projectId },
+    );
+    await w.repos.hosts.updateById(host2.id, {
+      jobsAllowed: true,
+      agentHost: true,
+      jobsMaxChatJobs: 4,
+      jobsSources: true,
+      jobsAgentAccounts: true,
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2",
+          messages: true,
+        },
+      ],
+    });
+    await pushStdout(s2.jobId!, [
+      { type: "result", is_error: false, result: "done" },
+    ]);
+    await w.alepha.inject(ChatAgentController).updateChatAgent.fetch(
+      {
+        params: { projectId: w.projectId, agentId: bot.id },
+        body: { host: "agent-2" },
+      },
+      { user: w.owner },
+    );
+    await sendMessage(generalRoomId, w.owner, "@copi now on host 2");
+    const s3 = await w.repos.chatSessions.getById(s1.id);
+    expect(s3.hostId).toBe(host2.id);
+    expect(s3.sessionId).not.toBe(s2.sessionId);
+    expect(s3.workspace).toBe(`chat-${s3.sessionId}`);
+  });
+
+  it("gives concurrent members separate sessions and isolates private room chat jobs from unauthorized host:read viewers and external pokes", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+
+    // Add two members who hold `host:read` and `chat:read` / `chat:write`.
+    const memberAUser = await w.entities.users.create({ roles: ["user"] });
+    const memberBUser = await w.entities.users.create({ roles: ["user"] });
+    const memberA = { id: memberAUser.id, roles: ["user"] };
+    const memberB = { id: memberBUser.id, roles: ["user"] };
+    await createTestMemberByProjectId(w.alepha, w.projectId, memberA.id, {
+      rank: "admin",
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, memberB.id, {
+      rank: "admin",
+    });
+
+    // Two members mention @lore concurrently in #general -> two independent sessions & workspaces.
+    await sendMessage(generalRoomId, memberA, "@lore from A");
+    await sendMessage(generalRoomId, memberB, "@lore from B");
+
+    const generalSessions = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: generalRoomId } },
+    });
+    expect(generalSessions).toHaveLength(2);
+    expect(generalSessions[0]!.sessionId).not.toBe(
+      generalSessions[1]!.sessionId,
+    );
+    expect(generalSessions[0]!.workspace).not.toBe(
+      generalSessions[1]!.workspace,
+    );
+
+    // Owner creates a private room (memberA and memberB are NOT invited).
+    const { data: secretRoom } = await w.alepha
+      .inject(ChatRoomController)
+      .createChatRoom.fetch(
+        {
+          params: { projectId: w.projectId },
+          body: { name: "secret-board", private: true },
+        },
+        { user: w.owner },
+      );
+
+    await sendMessage(secretRoom.id, w.owner, "@lore confidential plan");
+    const secretSession = await w.repos.chatSessions.findOne({
+      where: { roomId: { eq: secretRoom.id } },
+    });
+    const secretJobId = secretSession!.jobId!;
+    await pushStdout(secretJobId, [
+      { type: "result", is_error: false, result: "Top secret answer." },
+    ]);
+
+    const jobController = w.alepha.inject(HostJobController);
+    const jobService = w.alepha.inject(HostJobService);
+    const secretJobRow = await w.repos.jobs.getById(secretJobId);
+    const hostRow = await w.repos.hosts.getById(w.hostId);
+
+    // Chat jobs are NEVER externally pokeable.
+    expect(jobService.pokeable(secretJobRow, hostRow)).toBe(false);
+    await expect(
+      jobController.pokeJob.fetch(
+        { params: { jobId: secretJobId }, body: { message: "inject" } },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow();
+
+    // Starter (owner) CAN read the private chat job and its logs.
+    const ownerList = await jobController.listProjectJobs.fetch(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(ownerList.data.items.some((it) => it.id === secretJobId)).toBe(true);
+    const ownerGet = await jobController.getJob.fetch(
+      { params: { jobId: secretJobId } },
+      { user: w.owner },
+    );
+    expect(ownerGet.data.id).toBe(secretJobId);
+    const ownerLog = await jobController.getJobLog.fetch(
+      { params: { jobId: secretJobId }, query: {} },
+      { user: w.owner },
+    );
+    expect(ownerLog.data.stdout).toContain("Top secret answer.");
+
+    // Unauthorized `host:read` admin (memberA, not in `secret-board`) CANNOT see the job or its logs.
+    const outsiderList = await jobController.listProjectJobs.fetch(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: memberA },
+    );
+    expect(outsiderList.data.items.some((it) => it.id === secretJobId)).toBe(
+      false,
+    );
+
+    const statusOf = async (call: Promise<unknown>) =>
+      call.then(
+        () => 200,
+        (err) => (err instanceof HttpError ? err.status : 500),
+      );
+    expect(
+      await statusOf(
+        jobController.getJob.fetch(
+          { params: { jobId: secretJobId } },
+          { user: memberA },
+        ),
+      ),
+    ).toBe(404);
+    expect(
+      await statusOf(
+        jobController.getJobLog.fetch(
+          { params: { jobId: secretJobId }, query: {} },
+          { user: memberA },
+        ),
+      ),
+    ).toBe(404);
+
+    // On `listHostJobs` (machine console), the private chat job is redacted (`readable: false`).
+    const hostJobsList = await jobController.listHostJobs.fetch(
+      { params: { hostId: w.hostId }, query: {} },
+      { user: memberA },
+    );
+    const machineRow = hostJobsList.data.items.find(
+      (it) => it.id === secretJobId,
+    );
+    expect(machineRow?.readable).toBe(false);
+    expect(machineRow?.prompt).toBeUndefined();
+    expect(machineRow?.startedByName).toBeUndefined();
+
+    // MCP `job_list` and `job_get` enforce the exact same isolation.
+    const outsiderKey = (
+      await w.alepha
+        .inject(ApiKeyController)
+        .createApiKey.fetch({ body: { name: "memberA" } }, { user: memberA })
+    ).data.token;
+    const mcpList = await w.mcp(outsiderKey, "job_list", {
+      project: w.projectId,
+    });
+    expect(mcpList.result?.content?.[0]?.text ?? "").not.toContain(secretJobId);
+    const mcpGet = await w.mcp(outsiderKey, "job_get", {
+      id: secretJobId,
+      log: true,
+    });
+    expect(mcpGet.result?.isError).toBe(true);
+    expect(w.alepha.inject(ProjectSecurityService)).toBeDefined();
+  });
+
+  it("leaves a mention as plain text and posts the refusal reason once when no engine is configured", async ({
+    expect,
+  }) => {
+    // No agent account added -> `ChatAgentEngine.of` returns `no_account`.
+    const msg1 = await sendMessage(
+      generalRoomId,
+      w.owner,
+      "@lore are you there?",
+    );
+
+    // Mention is NOT recorded in `chat_mentions` (stays plain text).
+    const mentions = await w.repos.chatMentions.findMany({
+      where: { messageId: { eq: msg1.id } },
+    });
+    expect(mentions).toEqual([]);
+
+    // The room received one note explaining why.
+    const notesAfterFirst = await w.repos.chatMessages.findMany({
+      where: { roomId: { eq: generalRoomId }, agent: { eq: "lore" } },
+    });
+    expect(notesAfterFirst).toHaveLength(1);
+    expect(notesAfterFirst[0]!.agentRun?.status).toBe("failed");
+    expect(notesAfterFirst[0]!.body).toContain("no default agent account");
+
+    // Second mention with the same refusal does not spam another identical note.
+    await sendMessage(generalRoomId, w.owner, "@lore still there?");
+    const notesAfterSecond = await w.repos.chatMessages.findMany({
+      where: { roomId: { eq: generalRoomId }, agent: { eq: "lore" } },
+    });
+    expect(notesAfterSecond).toHaveLength(1);
+  });
+});

@@ -132,6 +132,8 @@ export class HostJobService {
     this.port.registerQueue({
       start: (request) => this.start(request),
       text: (id, stream) => this.text(id, stream),
+      readLog: (id, after) => this.readLog(id, after),
+      sendMessage: (id, message, by) => this.sendChatMessage(id, message, by),
       get: async (id) => {
         const job = await this.jobs.findOne({ where: { id: { eq: id } } });
         return job ? this.summary(job) : undefined;
@@ -802,13 +804,16 @@ export class HostJobService {
 
   /**
    * Whether a member can poke the job now (#Q4456): an agent job running
-   * a stream run (never a chat agent's JSON run) on a host whose Bay says
-   * its agent reads messages while it runs.
+   * a stream run (never a chat-lane session or a JSON run) on a host whose
+   * Bay says its agent reads messages while it runs. Chat-lane jobs are never
+   * externally pokeable (#Q4893): only the chat session owner's turns write
+   * to their stdin.
    */
   public pokeable(job: HostJob, host?: Pick<Host, "jobsTools">): boolean {
     if (job.kind !== "agent" || job.status !== "running" || !job.commandId) {
       return false;
     }
+    if (this.lane(job) === "chat") return false;
     if (job.input.output === "json") return false;
     const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     return (
@@ -816,6 +821,47 @@ export class HostJobService {
         (tool) => tool.kind === "agent" && tool.name === agent && tool.messages,
       ) ?? false
     );
+  }
+
+  /**
+   * Enqueues a `job-message` for a running `chat`-lane job (#Q4893),
+   * returning the command id so the chat session can detect async
+   * finishing-job refusals and fall back to `--resume`.
+   */
+  public async sendChatMessage(
+    jobId: string,
+    message: string,
+    by?: string,
+  ): Promise<string> {
+    const job = await this.getRow(jobId);
+    if (
+      job.kind !== "agent" ||
+      this.lane(job) !== "chat" ||
+      job.status !== "running" ||
+      !job.commandId
+    ) {
+      throw new BadRequestError("Chat session job is no longer running");
+    }
+    const host = await this.hosts.findOne({
+      where: { id: { eq: job.hostId } },
+    });
+    if (!host) {
+      throw new NotFoundError("No such host");
+    }
+    const command = await this.commands.enqueue(
+      host,
+      {
+        kind: "job-message",
+        payload: {
+          app: "",
+          environment: "",
+          jobCommandId: job.commandId,
+          message,
+        },
+      },
+      by,
+    );
+    return command.id;
   }
 
   /**
@@ -938,6 +984,21 @@ export class HostJobService {
     if (!(await this.keepFrame(job.jobId, frame))) {
       // Nothing written: a frame the row already holds, or a job that ended.
       return;
+    }
+    if (frame.data) {
+      try {
+        await this.alepha.events.emit("host:job:log", {
+          jobId: job.jobId,
+          stream: frame.stream,
+          offset: frame.offset,
+          chunk: frame.data,
+        });
+      } catch (error) {
+        this.log.warn("host:job:log handler failed", {
+          jobId: job.jobId,
+          error,
+        });
+      }
     }
     // When the stream last spoke (#Q4718), written at most every
     // LAST_EVENT_EVERY_MS: the job page and job_get tell a silent job by it.
@@ -1324,7 +1385,18 @@ export class HostJobService {
    * written only while its status is one of those. Answers whether it was.
    */
   protected async transition(
-    job: Pick<HostJob, "id" | "projectId" | "hostId" | "status">,
+    job: Pick<
+      HostJob,
+      | "id"
+      | "projectId"
+      | "hostId"
+      | "status"
+      | "kind"
+      | "input"
+      | "startedBy"
+      | "subjectType"
+      | "subjectId"
+    >,
     values: { [K in keyof HostJob]?: HostJob[K] | null },
     from?: HostJob["status"][],
   ): Promise<boolean> {
@@ -1348,7 +1420,17 @@ export class HostJobService {
    * every reconnection, and keep a slow safety poll.
    */
   protected announce(
-    job: Pick<HostJob, "id" | "projectId" | "hostId">,
+    job: Pick<
+      HostJob,
+      | "id"
+      | "projectId"
+      | "hostId"
+      | "kind"
+      | "input"
+      | "startedBy"
+      | "subjectType"
+      | "subjectId"
+    >,
     status: HostJob["status"],
   ): void {
     this.background.defer(async () => {
@@ -1367,7 +1449,15 @@ export class HostJobService {
             recipients.add(id);
           }
         }
-        await this.feed.emit([...recipients], {
+        const allowed: string[] = [];
+        const isChat = job.kind === "agent" && job.input.lane === "chat";
+        for (const id of recipients) {
+          if (!isChat || (await this.port.canReadJob(job, id))) {
+            allowed.push(id);
+          }
+        }
+        if (allowed.length === 0) return;
+        await this.feed.emit(allowed, {
           kind: HOST_JOB_CHANGED,
           data: {
             projectId: job.projectId,
