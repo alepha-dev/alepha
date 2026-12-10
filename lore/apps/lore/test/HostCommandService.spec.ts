@@ -767,12 +767,6 @@ describe("HostCommandService, core and Ship commands", () => {
   }) => {
     const owner = await createOwner(ctx);
     const created = await createHost(ctx, owner, "both");
-    // An upgrade replaces what the machine runs, so it takes the deploy
-    // switch like a deploy does.
-    await ctx.hostApi.updateHost(
-      { params: { hostId: created.id }, body: { deployAllowed: true } },
-      { user: owner },
-    );
     const host = await ctx.repos.hosts.getOne({
       where: { id: { eq: created.id } },
     });

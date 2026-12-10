@@ -33,7 +33,10 @@ runs as root, so everything it could be told is taken away from the wire:
   - No way back. A version older than this Bay's is refused, always: a Lore
     that was taken over could otherwise put a host back on a release with a
     known flaw. Going back is install.sh, run on the machine.
-  - Held to the deploy switch, like every verb that changes what runs here.
+  - Built-in for every connected Bay (#Q4934): not gated on `deployAllowed`
+    or `jobsAllowed`, since a connected Bay already trusts Lore's host
+    owners to keep it current and the wire only ever names a newer release
+    from the hardcoded repository above.
 
 What is trusted is what install.sh trusts: the checksum is read from the same
 release as the binary, so it catches a corrupt download, not a release that
@@ -108,15 +111,6 @@ there is no exit in here.
 */
 func (a *actions) upgrade(ctx context.Context, cmd connector.Command, send func(connector.Ack) error) (status, step, reason string) {
 	s := a.s
-	if s.upgradeMode == upgradeSupervised {
-		// `bay agent` runs no deploy: its upgrade is held to the jobs switch
-		// instead, the one thing it runs (#Q4640).
-		if !a.latestWelcome().JobsAllowed {
-			return "failed", "", "this host does not run jobs, and so takes no upgrade of Bay from Lore either: its owner has not allowed them"
-		}
-	} else if !a.latestWelcome().DeployAllowed {
-		return "failed", "", "this host does not accept deploys, and so no upgrade of Bay either: its owner has not allowed them, and the welcome frame said so"
-	}
 	want, ok := parseVersion(cmd.Version)
 	if !ok {
 		return "failed", "", fmt.Sprintf("%q is not a version: an upgrade names a release as x.y.z, and nothing else", cmd.Version)

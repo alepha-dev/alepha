@@ -118,6 +118,7 @@ const hostOf = async (
     bayVersion?: string;
     upgradeMode?: string;
     deployAllowed?: boolean;
+    jobsAllowed?: boolean;
     online?: boolean;
     reported?: boolean;
   } = {},
@@ -127,6 +128,7 @@ const hostOf = async (
   const minted = await createTestHost(ctx.alepha, owner, { slug: "ovh-1" });
   await ctx.repos.hosts.updateById(minted.id, {
     deployAllowed: options.deployAllowed ?? true,
+    jobsAllowed: options.jobsAllowed ?? false,
     ...(options.online === false
       ? {}
       : { connectedAt: ctx.now(), lastSeenAt: ctx.now() }),
@@ -300,32 +302,27 @@ describe("Upgrading a Bay host from Lore", () => {
     expect(command.payload.version).toBe("0.39.5");
   });
 
-  it("refuses, before any row, a host whose deploys are off", async ({
+  it("upgrades a host even when deploys and jobs are both off (#Q4934)", async ({
     expect,
   }) => {
-    const { owner, host } = await hostOf(ctx, { deployAllowed: false });
-    await expect(upgrade(ctx, host, owner)).rejects.toThrow(ForbiddenError);
-    await expect(upgrade(ctx, host, owner)).rejects.toThrow(
-      /does not accept deploys/,
-    );
-    expect(await rowsOf(ctx, host)).toEqual([]);
+    const { owner, host } = await hostOf(ctx, {
+      deployAllowed: false,
+      jobsAllowed: false,
+    });
+    const command = await upgrade(ctx, host, owner);
+    expect(command.kind).toBe("upgrade");
+    expect(command.payload.version).toBe("0.40.0");
   });
 
-  it("upgrades a Bay running as a user under its jobs switch, not the deploy one (#Q4640)", async ({
+  it("upgrades a Bay running as a user even when deploys and jobs are both off (#Q4640, #Q4934)", async ({
     expect,
   }) => {
     const { owner, host } = await hostOf(ctx, {
       upgradeMode: "supervised",
       deployAllowed: false,
+      jobsAllowed: false,
     });
-    await expect(upgrade(ctx, host, owner)).rejects.toThrow(
-      /does not run jobs/,
-    );
-    await ctx.repos.hosts.updateById(host.id, { jobsAllowed: true });
-    const fresh = await ctx.repos.hosts.getOne({
-      where: { id: { eq: host.id } },
-    });
-    const command = await upgrade(ctx, fresh, owner);
+    const command = await upgrade(ctx, host, owner);
     expect(command.kind).toBe("upgrade");
     expect(
       BayUpgrade.status({

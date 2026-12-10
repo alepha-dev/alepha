@@ -29,11 +29,12 @@ does none of it:
     under their home;
   - it runs the job commands (`job-run`, `job-cancel`, `job-message`,
     `job-workspace-remove`, `jobs-limits`) while the welcome frame's
-    `jobsAllowed` is on, exactly as the root daemon does, and `upgrade`,
-    which replaces its binary and exits for its supervisor to start it
-    again; every other command (a deploy, anything that needs root) is
-    refused here, on the machine, whatever its kind. The inventory says
-    `mode: user`. With jobs off it behaves as a monitor.
+    `jobsAllowed` is on, exactly as the root daemon does, and `upgrade`
+    always (built-in for every connected Bay, #Q4934), which replaces its
+    binary and exits for its supervisor to start it again; every other
+    command (a deploy, anything that needs root) is refused here, on the
+    machine, whatever its kind. The inventory says `mode: user`. With jobs
+    off it reports stats and watched units and still accepts upgrades.
 
 Enrol it with `bay connector set --root <the same root> <lore> <secret>`, run
 before or while it runs: the client re-reads the connector file on every

@@ -3407,8 +3407,6 @@ export default {
   "bay.overview.versionUnknown": "Version de Bay non communiquée",
   "bay.version.behind": "Bay $1 → $2",
   "bay.version.upgrade": "Mettre Bay à jour",
-  "bay.version.blocked.deploysOff":
-    "Son projet d'attache doit d'abord autoriser les déploiements.",
   "bay.version.blocked.offline": "L'hôte est hors ligne.",
   "bay.version.confirm.title": "Mettre Bay à jour de $1 vers $2 ?",
   "bay.version.confirm.description":

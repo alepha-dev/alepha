@@ -372,13 +372,10 @@ gave. Nothing is interrupted while it runs:
   containers, in which case each restarts once;
 - if the new version fails to start, the current one keeps serving.
 
-The button is shown but cannot be pressed, with the reason under it, in two
-cases:
-
-- **the home project has not allowed deploys on the host.** An upgrade is
-  held to **Allow deploys**, like a deploy;
-- **the host is offline.** An upgrade is never kept waiting for a server to
-  come back.
+Upgrading is built-in for every connected Bay, whether deploys, jobs, or stats
+are enabled or not. The button is shown but cannot be pressed, with the reason
+under it, while **the host is offline**: an upgrade is never kept waiting for a
+server to come back.
 
 Some hosts are upgraded by hand instead. The Overview then shows no button,
 says why, and gives one command to copy and run on the server:
