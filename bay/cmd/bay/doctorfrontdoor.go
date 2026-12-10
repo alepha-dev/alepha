@@ -50,9 +50,11 @@ func frontDoorChecks(root string) []check {
 	ctx := context.Background()
 	var checks []check
 	ready := 0
-	for i := 0; i < frontdoor.ReplicaCount; i++ {
+	// Replicas are numbered from 1, as ReadyProbe and ReplicaAddress take
+	// them: from 0, the first probe hit the network's gateway (#Q4905).
+	for i := 1; i <= frontdoor.ReplicaCount; i++ {
 		r := frontdoor.ReadyProbe(ctx, i)
-		c := check{Name: "cloudflared " + strconv.Itoa(i+1)}
+		c := check{Name: "cloudflared " + strconv.Itoa(i)}
 		switch {
 		case r.Ready:
 			ready++

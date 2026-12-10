@@ -20,7 +20,15 @@ func stubFrontDoorDoctor(t *testing.T, ready []frontdoor.Readiness, installed bo
 		frontdoor.ReadyProbe, frontDoorInstalled, edgeDial, publicAddrs, frontDoorGOOS = probe, inst, dial, pub, goos
 	})
 	frontDoorGOOS = "linux"
-	frontdoor.ReadyProbe = func(_ context.Context, i int) frontdoor.Readiness { return ready[i] }
+	// Keyed by replica number, 1-based like the real probe: a probe of
+	// replica 0 (the gateway's address) fails the test.
+	frontdoor.ReadyProbe = func(_ context.Context, i int) frontdoor.Readiness {
+		if i < 1 || i > len(ready) {
+			t.Errorf("doctor probed replica %d, which does not exist", i)
+			return frontdoor.Readiness{}
+		}
+		return ready[i-1]
+	}
 	frontDoorInstalled = func(context.Context) (bool, error) { return installed, nil }
 	edgeDial = func(_, addr string) (net.Conn, error) {
 		if answering[addr] {
