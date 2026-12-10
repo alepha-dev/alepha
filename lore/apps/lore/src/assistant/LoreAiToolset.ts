@@ -1,5 +1,9 @@
 import { SearchController } from "@lore/core/api";
 import { DashboardTools, JobTools, ProjectTools } from "@lore/core/mcp";
+import {
+  CHAT_TOOL_REFERENCES,
+  summarizeChatToolCall,
+} from "@lore/core/schemas";
 import { EpicController } from "@lore/plan/api";
 import {
   EpicTools,
@@ -519,58 +523,14 @@ export class LoreAiToolset {
     input: Record<string, unknown>;
     content: string;
   }): string | undefined {
-    const prefix = LoreAiToolset.REFERENCES[call.name];
-    if (!prefix) return undefined;
-    let result: Record<string, unknown> = {};
-    try {
-      const parsed = JSON.parse(call.content);
-      if (parsed && typeof parsed === "object") result = parsed;
-    } catch {
-      // A cut or plain-text result: the input may still name it.
-    }
-    const key = prefix === "#E" ? "number" : "shortId";
-    const value = [result[key], call.input[key]].find(
-      (it): it is number =>
-        typeof it === "number" && Number.isInteger(it) && it > 0,
-    );
-    return value === undefined ? undefined : `${prefix}${String(value)}`;
+    return summarizeChatToolCall(call);
   }
 
   /**
    * The reference prefix of what each write that runs at once wrote.
    */
-  public static readonly REFERENCES: Record<string, string> = {
-    quest_create: "#Q",
-    quest_comment_add: "#Q",
-    quest_update: "#Q",
-    quest_complete: "#Q",
-    quest_accept: "#Q",
-    quest_shelve: "#Q",
-    // Beyond the short list (#Q4631), on a large-toolset vendor.
-    quest_unshelve: "#Q",
-    quest_hold: "#Q",
-    quest_unhold: "#Q",
-    quest_ready: "#Q",
-    quest_draft: "#Q",
-    quest_assign: "#Q",
-    quest_unassign: "#Q",
-    quest_reminder_set: "#Q",
-    quest_objective_set: "#Q",
-    quest_commit_add: "#Q",
-    quest_pull_request_add: "#Q",
-    epic_create: "#E",
-    epic_update: "#E",
-    epic_set_status: "#E",
-    epic_shelve: "#E",
-    epic_unshelve: "#E",
-    epic_pull_request_add: "#E",
-    folio_create: "#F",
-    folio_update: "#F",
-    folio_revert: "#F",
-    feedback_accept: "#P",
-    feedback_reject: "#P",
-    memory_update: "#F",
-  };
+  public static readonly REFERENCES: Record<string, string> =
+    CHAT_TOOL_REFERENCES;
 
   /**
    * A tool's name as the model sees it.

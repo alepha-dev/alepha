@@ -1,3 +1,5 @@
+import { normalizeChatToolName } from "@lore/core/schemas";
+
 /**
  * The kind of thing a tool works on, as its name says.
  */
@@ -9,6 +11,8 @@ export type ToolKind =
   | "feedback"
   | "project"
   | "search"
+  | "file"
+  | "command"
   | "other";
 
 export interface ToolTraceSummary {
@@ -37,8 +41,14 @@ export class ToolTrace {
    * `getEpicRefs`, `folio_search`. The first match wins, so `folio_search`
    * is a folio and not a search.
    */
-  public kind(name: string): ToolKind {
-    const lower = name.toLowerCase();
+  public kind(rawName: string): ToolKind {
+    const normalized = normalizeChatToolName(rawName);
+    const lower = normalized.toLowerCase();
+    if (lower === "host_read" || lower === "host_glob" || lower === "host_ls") {
+      return "file";
+    }
+    if (lower === "host_bash") return "command";
+    if (lower === "host_grep" || lower === "host_web_search") return "search";
     if (lower.includes("quest")) return "quest";
     if (lower.includes("epic")) return "epic";
     if (lower.includes("folio")) return "folio";

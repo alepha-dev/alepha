@@ -68,12 +68,17 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
 
   return (
     <>
-      {run.status === "running" && !props.message.body && (
-        <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-          {tr("chat.agent.thinking")}
-        </p>
-      )}
+      {run.status === "running" &&
+        !props.message.body &&
+        tools.length === 0 && (
+          <p
+            className="text-muted-foreground flex items-center gap-1.5 text-sm"
+            data-testid="chat-agent-thinking"
+          >
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            {tr("chat.agent.thinking")}
+          </p>
+        )}
       {run.status === "paused" && Card && (
         <div className="mt-2 max-w-md" data-testid="chat-agent-card">
           <fieldset disabled={!mine || props.deciding} className="contents">

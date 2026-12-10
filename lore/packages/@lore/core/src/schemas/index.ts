@@ -313,6 +313,13 @@ export {
   promptArgSchema,
 } from "../api/schemas/promptArgSchema.ts";
 export {
+  CHAT_TOOL_REFERENCES,
+  HOST_TOOL_ALIASES,
+  normalizeChatToolName,
+  stripMcpLorePrefix,
+  summarizeChatToolCall,
+} from "../api/schemas/chatToolSummary.ts";
+export {
   AGENT_ACCOUNT_AGENTS,
   AGENT_ACCOUNT_KIND_SPECS,
   AGENT_ACCOUNT_KINDS,

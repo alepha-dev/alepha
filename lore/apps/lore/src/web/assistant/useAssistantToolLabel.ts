@@ -1,4 +1,5 @@
 import type { AiChatToolLabel } from "@alepha/ui/ai";
+import { normalizeChatToolName } from "@lore/core/schemas";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useCallback } from "react";
@@ -42,6 +43,14 @@ const LABELLED = new Set([
   "dashboard_card_update",
   // A project agent's own memory (#Q4612).
   "memory_update",
+  // Host-local tools used by host-backed chat sessions (#Q4894).
+  "host_read",
+  "host_grep",
+  "host_glob",
+  "host_ls",
+  "host_bash",
+  "host_web_fetch",
+  "host_web_search",
 ]);
 
 /**
@@ -54,7 +63,8 @@ const LABELLED = new Set([
 export const useAssistantToolLabel = (): AiChatToolLabel => {
   const { tr } = useI18n<I18n, "en">();
   return useCallback<AiChatToolLabel>(
-    (name, state) => {
+    (rawName, state) => {
+      const name = normalizeChatToolName(rawName);
       const label = (suffix: "running" | "done") =>
         LABELLED.has(name)
           ? tr(`assistant.tool.${name}.${suffix}` as Parameters<typeof tr>[0])

@@ -739,7 +739,7 @@ export class AgentTranscript {
    * The short of a tool's input: its command, its path, or its first short
    * string argument.
    */
-  protected static detailOf(input: unknown): string | undefined {
+  public static detailOf(input: unknown): string | undefined {
     if (!input || typeof input !== "object") return undefined;
     const record = input as Record<string, unknown>;
     for (const key of [
