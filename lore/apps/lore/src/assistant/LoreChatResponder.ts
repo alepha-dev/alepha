@@ -104,6 +104,10 @@ export class LoreChatResponder {
       message: this.message(request),
       context,
       assistant: LoreChatResponder.NAME,
+      // The agent a room's run log is with, recorded on the conversation
+      // (#Q4884); none for `@lore`. No scope: a room's log is not the
+      // panel's, and its history never lists it.
+      ...(request.agent ? { persona: request.agent.id } : {}),
     };
     const overrides = await this.overrides(
       request.agent,

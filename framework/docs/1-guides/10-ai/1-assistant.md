@@ -392,6 +392,15 @@ const InvoicePage = (props: InvoicePageProps) => {
   carries it. A new `persona` starts a new conversation in the same panel, the running turn
   cancelled: no `key` to remount, so a floating card stays where it was dragged, and full screen
   stays full screen.
+- `scope` says what the conversation belongs to in your app (a project's id, say). A new
+  conversation records it, with its persona, and the history then lists only that scope's
+  conversations with the current persona (or with none). A new `scope` starts a new conversation,
+  as a new `persona` does. The server records the body's `scope` unless the controller's
+  `scopeOf()` names one from what it checked, and `listConversations` takes `scope`, `persona` and
+  `noPersona` as filters. A conversation started before the column, or with no scope, is never in a
+  scoped list.
+- `emptyCentered` centres the empty state (the hero and the suggestions) in the thread, as a
+  welcome, instead of resting it above the composer.
 - The composer takes the focus when the panel opens or comes back from the pill, so the reader
   types at once. Not on a touch screen, where it would open the keyboard; `focusOnOpen={false}`
   turns it off everywhere.

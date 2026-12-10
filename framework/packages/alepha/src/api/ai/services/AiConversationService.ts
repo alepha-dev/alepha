@@ -19,6 +19,7 @@ import {
   type AiMessageEntity,
   aiMessageEntity,
 } from "../entities/aiMessageEntity.ts";
+import type { AiConversationListQuery } from "../schemas/aiConversationListQuerySchema.ts";
 import type { AiConversationResource } from "../schemas/aiConversationResourceSchema.ts";
 import type { AiMessageResource } from "../schemas/aiMessageResourceSchema.ts";
 
@@ -38,13 +39,20 @@ export class AiConversationService {
    */
   protected readonly titleLength = 100;
 
+  /**
+   * A new conversation of `userId`, titled after its first message, with
+   * the persona and the scope it was started with, if any.
+   */
   public async create(
     userId: string,
     firstMessage: string,
+    tags: { persona?: string; scope?: string } = {},
   ): Promise<AiConversationEntity> {
     const title = firstMessage.trim().replace(/\s+/g, " ");
     return this.conversations.create({
       userId,
+      persona: tags.persona ?? null,
+      scope: tags.scope ?? null,
       title:
         title.length > this.titleLength
           ? `${title.slice(0, this.titleLength - 3)}...`
@@ -70,12 +78,25 @@ export class AiConversationService {
     return found;
   }
 
+  /**
+   * The caller's conversations, newest first, narrowed by `filter`: a
+   * scope, and a persona or none.
+   */
   public async list(
     userId: string,
+    filter: AiConversationListQuery = {},
     limit = 50,
   ): Promise<AiConversationEntity[]> {
     return this.conversations.findMany({
-      where: { userId: { eq: userId } },
+      where: {
+        userId: { eq: userId },
+        ...(filter.scope !== undefined ? { scope: { eq: filter.scope } } : {}),
+        ...(filter.persona !== undefined
+          ? { persona: { eq: filter.persona } }
+          : filter.noPersona
+            ? { persona: { isNull: true } }
+            : {}),
+      },
       orderBy: [
         { column: "updatedAt", direction: "desc" },
         { column: "id", direction: "desc" },
@@ -247,6 +268,8 @@ export class AiConversationService {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       title: row.title ?? undefined,
+      persona: row.persona ?? undefined,
+      scope: row.scope ?? undefined,
       pendingCall:
         (row.pendingCall as AiConversationResource["pendingCall"]) ?? undefined,
     };

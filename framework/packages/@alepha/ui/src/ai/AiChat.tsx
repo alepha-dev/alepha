@@ -168,12 +168,14 @@ export const AiChat = (props: AiChatProps) => {
     }
   }
 
-  // Another persona is a new conversation (`useAiChat` starts it): a fresh
+  // Another persona (or scope) is a new conversation (`useAiChat` starts it): a fresh
   // panel too, its composer and history closed, in the same card, which
   // keeps where it was dragged and whether it was full screen.
   const [persona, setPersona] = useState(props.persona);
-  if (persona !== props.persona) {
+  const [scope, setScope] = useState(props.scope);
+  if (persona !== props.persona || scope !== props.scope) {
     setPersona(props.persona);
+    setScope(props.scope);
     setPanelKey((key) => key + 1);
   }
 

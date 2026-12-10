@@ -4,6 +4,7 @@ import { $module } from "alepha";
 
 export * from "./schemas/aiChatBodySchema.ts";
 export * from "./schemas/aiConversationDetailSchema.ts";
+export * from "./schemas/aiConversationListQuerySchema.ts";
 export * from "./schemas/aiConversationResourceSchema.ts";
 export * from "./schemas/aiMessageResourceSchema.ts";
 export * from "./schemas/aiPageContextSchema.ts";

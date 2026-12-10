@@ -322,6 +322,51 @@ describe("AiChat", () => {
     );
   });
 
+  it("sends its scope with a new turn and lists only that scope's conversations with its persona", async () => {
+    const { links, view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "Hi." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      { scope: "7", persona: "agent-1" },
+    );
+
+    await say("hello");
+    await view.findByText("Hi.");
+    expect(links.bodies("chat")[0]).toMatchObject({
+      scope: "7",
+      persona: "agent-1",
+    });
+
+    fireEvent.click(view.getByRole("button", { name: "History" }));
+    await waitFor(() =>
+      expect(
+        links.calls.filter((c) => c.name === "listConversations").length,
+      ).toBeGreaterThan(0),
+    );
+    const lists = links.calls.filter((c) => c.name === "listConversations");
+    expect(lists.at(-1)?.input).toEqual({
+      query: { scope: "7", persona: "agent-1" },
+    });
+  });
+
+  it("lists the conversations with no persona in its scope when it has none", async () => {
+    const { links, view } = await mount(() => {}, { scope: "7" });
+    fireEvent.click(view.getByRole("button", { name: "History" }));
+    await waitFor(() =>
+      expect(
+        links.calls.filter((c) => c.name === "listConversations").length,
+      ).toBeGreaterThan(0),
+    );
+    const lists = links.calls.filter((c) => c.name === "listConversations");
+    expect(lists.at(-1)?.input).toEqual({
+      query: { scope: "7", noPersona: true },
+    });
+  });
+
   it("continues the conversation it is in and keeps the history", async () => {
     const { links, view, say } = await mount((l) => {
       l.conversations = [

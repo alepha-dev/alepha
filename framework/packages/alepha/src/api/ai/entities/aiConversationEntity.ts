@@ -23,12 +23,25 @@ export const aiConversationEntity = $entity({
     updatedAt: db.updatedAt(),
     userId: z.text({ maxLength: 128 }),
     title: z.text().nullable().optional(),
+    /**
+     * The persona the conversation was started with (an agent's id, as the
+     * chat body named it), `null` for the assistant itself.
+     */
+    persona: z.text({ maxLength: 64 }).nullable().optional(),
+    /**
+     * What the conversation belongs to in the app (a project's id, say), as
+     * the controller's `scopeOf` gave it on the first turn; `null` for an
+     * unscoped one, and for every conversation started before the column.
+     */
+    scope: z.text({ maxLength: 128 }).nullable().optional(),
     pendingCallId: z.text({ maxLength: 128 }).nullable().optional(),
     pendingCall: z.record(z.text(), z.any()).nullable().optional(),
   }),
   indexes: [
     // The caller's list, newest first.
     { columns: ["userId", "updatedAt"] },
+    // The caller's list in one scope.
+    { columns: ["userId", "scope", "updatedAt"] },
     // The retention sweep.
     { columns: ["updatedAt"] },
   ],

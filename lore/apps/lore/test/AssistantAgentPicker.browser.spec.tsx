@@ -118,6 +118,7 @@ let agentsGate: Promise<void> = Promise.resolve();
  */
 class PanelLinks extends LinkProvider {
   public chats: any[] = [];
+  public lists: any[] = [];
 
   override client(): any {
     return new Proxy(
@@ -139,7 +140,10 @@ class PanelLinks extends LinkProvider {
                 await agentsGate;
                 return { enabled: true, items: [MIMI] };
               }
-              if (action === "listConversations") return [];
+              if (action === "listConversations") {
+                this.lists.push(input);
+                return [];
+              }
               return {};
             },
             { can: () => true },
@@ -188,6 +192,34 @@ describe("AssistantPanel", () => {
     );
     return alepha;
   };
+
+  it("closes when the reader moves to another project, and starts afresh there (#Q4884)", async ({
+    expect,
+  }) => {
+    const app = await boot();
+    app.store.set(assistantOpenAtom, true);
+    await screen.findByTestId("ai-chat-float");
+
+    app.store.set(currentProjectAtom, projectFixture({ id: 8 }));
+    await waitFor(() => expect(app.store.get(assistantOpenAtom)).toBe(false));
+    await waitFor(() =>
+      expect(screen.queryByTestId("ai-chat-float")).toBeNull(),
+    );
+
+    // Opened again in the new project: an empty conversation, scoped to it.
+    app.store.set(assistantOpenAtom, true);
+    await screen.findByTestId("assistant-lore-welcome");
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    await waitFor(() =>
+      expect(app.inject(PanelLinks).lists.at(-1)).toEqual({
+        query: { scope: "8", noPersona: true },
+      }),
+    );
+
+    // The same project again (a page within it) leaves it open.
+    app.store.set(currentProjectAtom, projectFixture({ id: 8 }));
+    expect(app.store.get(assistantOpenAtom)).toBe(true);
+  });
 
   it("sends a page's request as Lore, in the panel it opens, then forgets it (#Q4845)", async ({
     expect,

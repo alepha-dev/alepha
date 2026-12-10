@@ -591,6 +591,130 @@ class ForgetfulParameterProvider extends ParameterProvider {
   }
 }
 
+describe("alepha/api/ai conversation scope and persona", () => {
+  it("records a new conversation's persona and scope, and lists one scope and persona at a time", async ({
+    expect,
+  }) => {
+    const { chat, read, controller, member } = await boot();
+    const start = async (body: Record<string, unknown>) =>
+      (await read(await chat("u1", body)))[0].conversationId!;
+    const loreA = await start({ message: "lore in a", scope: "1" });
+    const agentA = await start({
+      message: "agent in a",
+      scope: "1",
+      persona: "agent-7",
+    });
+    const loreB = await start({ message: "lore in b", scope: "2" });
+    const unscoped = await start({ message: "from before" });
+    // A later turn of a conversation keeps what its first one recorded.
+    await read(
+      await chat("u1", { conversationId: loreA, message: "again", scope: "2" }),
+    );
+
+    const list = async (query: Record<string, unknown>) =>
+      (
+        await controller.listConversations.run({ query } as never, {
+          user: member("u1"),
+        })
+      ).map((c) => c.id);
+
+    expect(await list({ scope: "1", noPersona: true })).toEqual([loreA]);
+    expect(await list({ scope: "1", persona: "agent-7" })).toEqual([agentA]);
+    expect(await list({ scope: "2", noPersona: true })).toEqual([loreB]);
+    expect(await list({ scope: "2", persona: "agent-7" })).toEqual([]);
+    // Unfiltered, every conversation, the unscoped one included.
+    expect((await list({})).sort()).toEqual(
+      [loreA, agentA, loreB, unscoped].sort(),
+    );
+
+    const [resource] = await controller.listConversations.run(
+      { query: { scope: "1", persona: "agent-7" } } as never,
+      { user: member("u1") },
+    );
+    expect(resource?.persona).toBe("agent-7");
+    expect(resource?.scope).toBe("1");
+  });
+
+  it("runs a conversation as the persona it was started with: another one is a 400, on a turn and on a resume", async ({
+    expect,
+  }) => {
+    const { chat, read, resume, ai } = await boot();
+    const lore = (
+      await read(await chat("u1", { message: "hi", scope: "1" }))
+    )[0].conversationId!;
+    expect(
+      (
+        await chat("u1", {
+          conversationId: lore,
+          message: "as an agent now",
+          persona: "agent-7",
+        })
+      ).status,
+    ).toBe(400);
+
+    ai.script([
+      {
+        type: "tool_call",
+        id: "c-1",
+        name: "create",
+        input: { body: { amount: 5 } },
+      },
+    ]);
+    const paused = (
+      await read(
+        await chat("u1", {
+          message: "bill 5",
+          scope: "1",
+          persona: "agent-7",
+        }),
+      )
+    )[0].conversationId!;
+    expect(
+      (await resume("u1", paused, { callId: "c-1", decision: "deny" })).status,
+    ).toBe(400);
+    ai.script([{ type: "text", text: "Ok." }]);
+    const answered = await resume("u1", paused, {
+      callId: "c-1",
+      decision: "deny",
+      persona: "agent-7",
+    });
+    expect(answered.status).toBe(200);
+    await read(answered);
+
+    // A conversation from before the column (no persona, no scope) is not
+    // checked.
+    const legacy = (await read(await chat("u1", { message: "old" })))[0]
+      .conversationId!;
+    expect(
+      (
+        await chat("u1", {
+          conversationId: legacy,
+          message: "x",
+          persona: "agent-7",
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it("records the scope scopeOf() names, over the body's", async ({
+    expect,
+  }) => {
+    class ScopedAiController extends AiController {
+      protected override async scopeOf() {
+        return "server-side";
+      }
+    }
+    const { chat, read, rows } = await boot("sqlite", (alepha) =>
+      alepha.with({ provide: AiController, use: ScopedAiController }),
+    );
+    const id = (
+      await read(await chat("u1", { message: "hi", scope: "client-side" }))
+    )[0].conversationId!;
+    const row = await rows.conversations.getById(id);
+    expect(row.scope).toBe("server-side");
+  });
+});
+
 describe("alepha/api/ai settings saved by another isolate", () => {
   const fresh = async () => {
     const booted = await boot("sqlite", (alepha) =>

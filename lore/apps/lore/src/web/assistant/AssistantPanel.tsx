@@ -11,7 +11,7 @@ import {
 import { useAlepha, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouterState } from "alepha/react/router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
@@ -94,6 +94,19 @@ const AssistantPanel = () => {
     setOpen(true);
   }, [request?.id, available]);
 
+  // A conversation belongs to its project (#Q4884): another project closes
+  // the panel, and the chat's `scope` below starts the next one afresh.
+  const projectId = project?.id;
+  const shownProject = useRef(projectId);
+  useEffect(() => {
+    // The last project it was shown in, kept across a page outside any
+    // project (where it renders nothing), so A, then Home, then B closes.
+    if (projectId === undefined) return;
+    const previous = shownProject.current;
+    shownProject.current = projectId;
+    if (previous !== undefined && previous !== projectId) setOpen(false);
+  }, [projectId]);
+
   // One panel on the right at a time (#Q4515): a job watched from the
   // header's jobs list takes it, and the assistant gives it up.
   useEffect(() => {
@@ -130,6 +143,9 @@ const AssistantPanel = () => {
       mode="floating"
       assistant="lore"
       persona={agent?.id}
+      // The project the conversation belongs to: the history lists this
+      // project's conversations with the picked agent (or Lore) only.
+      scope={String(project.id)}
       open={open}
       onOpenChange={setOpen}
       minimizable={false}
