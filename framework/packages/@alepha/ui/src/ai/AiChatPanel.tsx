@@ -63,6 +63,12 @@ export interface AiChatViewProps {
    */
   emptyHero?: ReactNode;
   /**
+   * Centre a new conversation's hero and suggestions in the thread, as a
+   * welcome, rather than resting them at its bottom, above the composer.
+   * Defaults to `false`.
+   */
+  emptyCentered?: boolean;
+  /**
    * The composer's placeholder. Defaults to "Ask the assistant".
    */
   placeholder?: string;
@@ -280,6 +286,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         {empty ? (
           <AiChatEmpty
             hero={props.emptyHero}
+            centered={props.emptyCentered}
             suggestions={props.suggestions}
             disabled={chat.loading}
             onPick={(prompt) => chat.send(prompt)}

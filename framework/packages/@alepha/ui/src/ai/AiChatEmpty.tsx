@@ -2,6 +2,8 @@ import { useI18n } from "alepha/react/i18n";
 import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { cn } from "../core/utils.ts";
+
 /**
  * A question the empty drawer offers, sent as is on click.
  */
@@ -23,6 +25,10 @@ export interface AiChatEmptyProps {
    * suggestions.
    */
   hero?: ReactNode;
+  /**
+   * Centre the block in the thread instead of resting it at the bottom.
+   */
+  centered?: boolean;
   suggestions?: AiChatSuggestion[];
   disabled?: boolean;
   onPick: (prompt: string) => void;
@@ -38,7 +44,11 @@ export const AiChatEmpty = (props: AiChatEmptyProps) => {
   return (
     <div
       data-testid="ai-chat-empty"
-      className="mt-auto flex flex-col gap-3 pb-2"
+      data-centered={props.centered || undefined}
+      className={cn(
+        "flex flex-col gap-3 pb-2",
+        props.centered ? "my-auto" : "mt-auto",
+      )}
     >
       {props.hero ?? (
         <>

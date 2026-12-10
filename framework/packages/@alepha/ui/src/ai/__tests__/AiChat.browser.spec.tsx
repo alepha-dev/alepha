@@ -1039,6 +1039,26 @@ describe("AiChat", () => {
     expect(within(pill).getByTestId("app-mark")).toBeTruthy();
   });
 
+  it("centres a new conversation's hero as a welcome with emptyCentered, and rests it at the bottom without", async () => {
+    const { view } = await mount(
+      () => {},
+      { emptyHero: <span data-testid="app-hero" />, emptyCentered: true },
+      FloatLayout,
+    );
+    const empty = await view.findByTestId("ai-chat-empty");
+    expect(within(empty).getByTestId("app-hero")).toBeTruthy();
+    expect(empty.className).toContain("my-auto");
+    expect(empty.className).not.toContain("mt-auto");
+    expect(empty.getAttribute("data-centered")).toBe("true");
+  });
+
+  it("rests a new conversation's block at the bottom by default", async () => {
+    const { view } = await mount(() => {}, {}, FloatLayout);
+    const empty = await view.findByTestId("ai-chat-empty");
+    expect(empty.className).toContain("mt-auto");
+    expect(empty.getAttribute("data-centered")).toBeNull();
+  });
+
   it("keeps the generic sparkle, sentences and placeholder for an app that passes none", async () => {
     const { view } = await mount(() => {}, {}, FloatLayout);
 
