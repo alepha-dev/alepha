@@ -10,7 +10,7 @@ import { visualCheckRule } from "./visualCheckRule.ts";
 /**
  * How many quests one run of `work-loose-quests` takes at most (#Q4406).
  */
-export const LOOSE_QUESTS_PER_RUN = 10;
+export const LOOSE_QUESTS_PER_RUN = 6;
 
 /**
  * `work-loose-quests` (#E174): the quests under no epic, one pull request

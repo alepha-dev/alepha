@@ -399,17 +399,17 @@ describe("prompts", () => {
     expect(weekly).toContain("`assignedAt`");
   });
 
-  it("has a run of loose quests take its list once, at most 10, accepted before the first commit (#Q4406)", async ({
+  it("has a run of loose quests take its list once, at most 6, accepted before the first commit (#Q4406)", async ({
     expect,
   }) => {
     const byName = Object.fromEntries(
       (await list()).map((it) => [it.name, it]),
     );
     const loose = byName["work-loose-quests"]!.text;
-    expect(loose).toContain("at most 10, one at a time");
+    expect(loose).toContain("at most 6, one at a time");
     expect(loose).toContain("It is read once and never again");
     expect(loose).toContain(
-      "keep the first 10. The rest wait for the next run.",
+      "keep the first 6. The rest wait for the next run.",
     );
     expect(loose).toContain(
       "`quest_accept` every quest on the list now, before the first commit",
