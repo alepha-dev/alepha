@@ -133,6 +133,16 @@ export interface ControlProps {
   /** Last selectable month of a date picker. */
   endMonth?: Date;
   /**
+   * Earliest value of a date picker: the days before it are disabled. See
+   * {@link ControlDateProps.min}.
+   */
+  min?: ControlDateProps["min"];
+  /**
+   * Latest value of a date picker: the days after it are disabled. See
+   * {@link ControlDateProps.max}.
+   */
+  max?: ControlDateProps["max"];
+  /**
    * Date-of-birth shorthand: a year dropdown covering the last 120 years.
    * See {@link ControlDateProps.birthdate}.
    */
@@ -724,6 +734,8 @@ export const Control = (props: ControlProps) => {
         captionLayout={merged.captionLayout}
         startMonth={merged.startMonth}
         endMonth={merged.endMonth}
+        min={merged.min}
+        max={merged.max}
         birthdate={merged.birthdate}
       />,
     );

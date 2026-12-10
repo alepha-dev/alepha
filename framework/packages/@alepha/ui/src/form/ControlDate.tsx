@@ -17,6 +17,7 @@ import type { DayPickerProps } from "react-day-picker";
 import { Input } from "../core/Input.tsx";
 import { ControlDatePopover } from "./ControlDatePopover.tsx";
 import { ControlMonthPopover } from "./ControlMonthPopover.tsx";
+import { DATE_ONLY, parseDateOnly } from "./dateOnly.ts";
 import { FormField } from "./FormField.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
@@ -75,6 +76,19 @@ export interface ControlDateProps {
   startMonth?: Date;
   /** Last selectable month. */
   endMonth?: Date;
+  /**
+   * The earliest value the field takes, a `Date` or an ISO string: the days
+   * before it are disabled in the calendar, and with a time, a time before it
+   * on its day is raised to it. Also the first month shown, unless
+   * {@link startMonth} says otherwise. A date-only field compares days.
+   */
+  min?: Date | string;
+  /**
+   * The latest value the field takes, a `Date` or an ISO string: the days
+   * after it are disabled, and a time after it on its day is lowered to it.
+   * Also the last month shown, unless {@link endMonth} says otherwise.
+   */
+  max?: Date | string;
   /**
    * Shorthand for a date of birth: a year dropdown covering the last
    * {@link BIRTHDATE_YEARS} years, ending this year.
@@ -194,10 +208,28 @@ export const ControlDate = (props: ControlDateProps) => {
           props.endMonth ??
           (props.birthdate ? new Date(thisYear, 11, 31) : undefined)
         }
+        min={toBound(props.min)}
+        max={toBound(props.max)}
         onChange={(v) => setValue(v)}
       />
     </FormField>
   );
+};
+
+/**
+ * A bound as a `Date`. A date-only string (`YYYY-MM-DD`) is that day in local
+ * time, as the field's own values are (see `dateOnly.ts`); an unreadable one
+ * is no bound.
+ */
+const toBound = (value: Date | string | undefined): Date | undefined => {
+  if (value === undefined || value === "") return undefined;
+  const date =
+    typeof value === "string"
+      ? DATE_ONLY.test(value)
+        ? parseDateOnly(value)
+        : new Date(value)
+      : value;
+  return Number.isNaN(date.getTime()) ? undefined : date;
 };
 
 /** How many years back a `birthdate` picker offers. Covers every living
