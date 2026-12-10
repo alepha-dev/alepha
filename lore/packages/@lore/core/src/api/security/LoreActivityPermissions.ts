@@ -34,6 +34,7 @@ export class LoreActivityPermissions {
     persona: "persona:read",
     usecase: "usecase:read",
     requirement: "requirement:read",
+    assistant: "ai:chat",
   };
 
   /**

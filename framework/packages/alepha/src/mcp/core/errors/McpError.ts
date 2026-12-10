@@ -268,3 +268,21 @@ export const McpInputRequiredSignal = $error({
 export type McpInputRequiredSignal = InstanceType<
   typeof McpInputRequiredSignal
 >;
+
+/**
+ * Not an error: thrown by a `mcp:tool:call:begin` subscriber to stop a tool
+ * call from executing and return a normal (`isError: false`) tool result
+ * instead — for example, holding a risky write for member approval on a
+ * confirmation card while telling the agent to wait.
+ */
+export const McpToolShortCircuitSignal = $error({
+  name: "MCP_TOOL_SHORT_CIRCUIT",
+  schema: z.object({
+    result: z.any(),
+  }),
+  message: "Tool call short-circuited",
+});
+
+export type McpToolShortCircuitSignal = InstanceType<
+  typeof McpToolShortCircuitSignal
+>;

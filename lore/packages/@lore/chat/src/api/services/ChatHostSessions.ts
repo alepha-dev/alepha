@@ -53,6 +53,7 @@ interface TurnStreamState {
   text: string;
   assistantFallback: string;
   sawStreamDelta: boolean;
+  needsParagraphBreak?: boolean;
   tools: TurnToolStep[];
   lastTextFlushedAt: number;
 }
@@ -405,6 +406,157 @@ export class ChatHostSessions {
   }
 
   /**
+   * Sends a member's confirmation-card decision (`Approved by ...` / `Denied by ...`)
+   * back to the chat session's live job, or restarts the session with `--resume`
+   * if the live job already ended (#Q4896).
+   */
+  public async sendDecisionNote(
+    sessionRow: ChatSession,
+    answer: ChatMessage,
+    room: ChatRoom,
+    user: UserAccountToken,
+    note: string,
+  ): Promise<void> {
+    await this.serialize(sessionRow.id, async () => {
+      const session = await this.sessions.findOne({
+        where: { id: { eq: sessionRow.id } },
+      });
+      if (!session) return;
+
+      const agentRow = await this.agentRowOf(session);
+      const agentName = agentRow?.name ?? "Lore";
+      const now = this.dateTime.nowISOString();
+
+      // Prepare streaming buffer so post-decision text continues cleanly after any pre-card text.
+      this.turns.set(answer.id, {
+        text: answer.body ?? "",
+        assistantFallback: "",
+        sawStreamDelta: false,
+        needsParagraphBreak: Boolean(answer.body?.trim()),
+        tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
+          id: `restored-${index}`,
+          name: stripMcpLorePrefix(tool.name),
+          state: tool.state,
+          ...(tool.summary ? { summary: tool.summary } : {}),
+        })),
+        lastTextFlushedAt: 0,
+      });
+
+      const runningRun: NonNullable<ChatMessage["agentRun"]> = {
+        status: "running",
+        mentionerId: user.id,
+        ...(answer.agentRun?.jobId ? { jobId: answer.agentRun.jobId } : {}),
+        ...(answer.agentRun?.tools?.length
+          ? { tools: answer.agentRun.tools }
+          : {}),
+      };
+      const resumedAnswer = await this.messages.updateById(answer.id, {
+        agentRun: runningRun,
+      });
+      await this.publish(room, resumedAnswer, "message.updated");
+
+      await this.sessions.updateById(session.id, {
+        activeAnswerId: answer.id,
+        lastSpokeAt: now,
+      });
+
+      // Case 1: live running job -> deliver over stdin via `job-message` with async fallback.
+      if (session.jobId) {
+        const liveJob = await this.hostJobs.get(session.jobId);
+        if (liveJob && liveJob.status === "running") {
+          try {
+            const cmdId = await this.hostJobs.sendMessage(
+              liveJob.id,
+              note,
+              user.id,
+            );
+            await this.sessions.updateById(session.id, {
+              pendingCommandId: cmdId,
+              pendingMessage: note,
+              lastSpokeAt: now,
+            });
+            return;
+          } catch (error) {
+            this.log.info(
+              "Live chat job rejected decision sendMessage; falling back to --resume",
+              { sessionId: session.sessionId, jobId: liveJob.id, error },
+            );
+          }
+        }
+      }
+
+      // Case 2: live job ended -> resume the same sessionId with `--resume` so
+      // the one-shot grant keyed on `(sessionId, userId, tool, argumentsHash)` still matches.
+      const resolved = await this.engine.of(session.projectId, agentRow);
+      if (!resolved.ok) {
+        await this.failAnswer(
+          room,
+          resumedAnswer,
+          agentName,
+          user.id,
+          resolved.reason,
+          session.jobId,
+        );
+        await this.sessions.updateById(session.id, {
+          jobId: null as never,
+          activeAnswerId: null as never,
+          logOffset: 0,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+        });
+        return;
+      }
+
+      try {
+        const job = await this.launchJob(
+          session,
+          resolved,
+          note,
+          user.id,
+          session.started,
+          agentRow,
+        );
+        await this.sessions.updateById(session.id, {
+          started: true,
+          jobId: job.id,
+          activeAnswerId: answer.id,
+          logOffset: 0,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+          lastSpokeAt: now,
+        });
+        const linked = await this.messages.updateById(answer.id, {
+          agentRun: {
+            ...runningRun,
+            jobId: job.id,
+          },
+        });
+        await this.publish(room, linked, "message.updated");
+      } catch (error) {
+        const reason =
+          error instanceof Error
+            ? error.message
+            : "could not resume the chat session";
+        await this.failAnswer(
+          room,
+          resumedAnswer,
+          agentName,
+          user.id,
+          reason,
+          session.jobId,
+        );
+        await this.sessions.updateById(session.id, {
+          jobId: null as never,
+          activeAnswerId: null as never,
+          logOffset: 0,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+        });
+      }
+    });
+  }
+
+  /**
    * Waits for all in-flight per-session log/event handlers to settle (for specs).
    */
   public async settled(): Promise<void> {
@@ -545,21 +697,36 @@ export class ChatHostSessions {
     if (parsed.finished) {
       this.turns.delete(answer.id);
       const now = this.dateTime.nowISOString();
+      // Re-read the answer fresh so a confirmation card paused by MCP during
+      // this turn is preserved instead of overwritten with `done` (#Q4896).
+      const latestAnswer =
+        (await this.messages.findOne({ where: { id: { eq: answer.id } } })) ??
+        answer;
       if (parsed.failed) {
         await this.failAnswer(
           room,
-          answer,
+          latestAnswer,
           agentName,
           session.userId,
           parsed.error ?? "the turn failed",
           jobId,
           storedTools,
         );
+      } else if (latestAnswer.agentRun?.status === "paused") {
+        const stored = await this.messages.updateById(answer.id, {
+          body: state.text,
+          agentRun: {
+            ...latestAnswer.agentRun,
+            jobId,
+            ...(storedTools.length ? { tools: storedTools } : {}),
+          },
+        });
+        await this.publish(room, stored, "message.updated");
       } else {
         const stored = await this.messages.updateById(answer.id, {
           body: state.text,
           agentRun: {
-            ...(answer.agentRun ?? {
+            ...(latestAnswer.agentRun ?? {
               status: "done",
               mentionerId: session.userId,
             }),
@@ -594,14 +761,18 @@ export class ChatHostSessions {
           nowMs - state.lastTextFlushedAt >= ChatHostSessions.FLUSH_MS));
     if (shouldFlush) {
       if (parsed.textChanged) state.lastTextFlushedAt = nowMs;
+      const latestAnswer =
+        (await this.messages.findOne({ where: { id: { eq: answer.id } } })) ??
+        answer;
+      const isPaused = latestAnswer.agentRun?.status === "paused";
       const stored = await this.messages.updateById(answer.id, {
         body: state.text,
         agentRun: {
-          ...(answer.agentRun ?? {
+          ...(latestAnswer.agentRun ?? {
             status: "running",
             mentionerId: session.userId,
           }),
-          status: "running",
+          status: isPaused ? "paused" : "running",
           mentionerId: session.userId,
           jobId,
           ...(storedTools.length ? { tools: storedTools } : {}),
@@ -664,6 +835,17 @@ export class ChatHostSessions {
     let failed = false;
     let error: string | undefined;
 
+    const appendText = (chunk: string) => {
+      if (!chunk) return;
+      if (state.needsParagraphBreak) {
+        state.text = `${state.text.trimEnd()}\n\n${chunk}`;
+        state.needsParagraphBreak = false;
+      } else {
+        state.text += chunk;
+      }
+      textChanged = true;
+    };
+
     const upsertTool = (
       id: string,
       name: string,
@@ -724,8 +906,7 @@ export class ChatHostSessions {
               delta.text.length > 0
             ) {
               state.sawStreamDelta = true;
-              state.text += delta.text;
-              textChanged = true;
+              appendText(delta.text);
             }
           } else if (inner?.type === "content_block_start") {
             const block = inner.content_block as
@@ -756,8 +937,7 @@ export class ChatHostSessions {
               if (block.type === "text" && typeof block.text === "string") {
                 state.assistantFallback += block.text;
                 if (!state.sawStreamDelta && block.text.length > 0) {
-                  state.text += block.text;
-                  textChanged = true;
+                  appendText(block.text);
                 }
               } else if (
                 block.type === "tool_use" &&
@@ -826,11 +1006,14 @@ export class ChatHostSessions {
                 : Array.isArray(rec.errors) && rec.errors.length
                   ? rec.errors.map(String).join("; ")
                   : "the agent returned an error";
+          } else if (typeof rec.result === "string" && rec.result.length > 0) {
+            if (state.needsParagraphBreak) {
+              appendText(rec.result);
+            } else if (!state.sawStreamDelta) {
+              state.text = rec.result;
+            }
           } else {
-            state.text =
-              typeof rec.result === "string" && rec.result.length > 0
-                ? rec.result
-                : state.text || state.assistantFallback;
+            state.text = state.text || state.assistantFallback;
           }
           for (const tool of state.tools) {
             if (tool.state === "running") {
@@ -859,8 +1042,7 @@ export class ChatHostSessions {
               typeof content.text === "string" &&
               content.text.length > 0
             ) {
-              state.text += content.text;
-              textChanged = true;
+              appendText(content.text);
             }
           } else if (kind === "tool_call" || kind === "tool_call_update") {
             const id =
@@ -1117,7 +1299,7 @@ export class ChatHostSessions {
         room &&
         answer &&
         (answer.agentRun?.status === "running" ||
-          answer.agentRun?.status === "paused")
+          (answer.agentRun?.status === "paused" && job.status !== "succeeded"))
       ) {
         const agentName = await this.agentNameOf(session);
         const reason =

@@ -47,14 +47,27 @@ export class PromptTools {
   }
 
   /**
-   * A job key may read prompts, never change or run one.
+   * A job key may read prompts, never change or run one — except a chat job
+   * key holding an active one-shot member approval grant for that exact call
+   * (#Q4896, #Q4901).
    */
-  protected async refuseJobKey(): Promise<void> {
-    if (await this.keys.current()) {
-      throw new ForbiddenError(
-        "An agent job cannot manage or run prompts: a job never starts a job",
-      );
+  protected async refuseJobKey(allowedTool?: string): Promise<void> {
+    const key = await this.keys.current();
+    if (!key) return;
+    const grant = this.keys.approvedCall();
+    if (
+      allowedTool &&
+      key.chatSessionId &&
+      grant &&
+      grant.sessionId === key.chatSessionId &&
+      grant.approvedBy === key.userId &&
+      grant.tool === allowedTool
+    ) {
+      return;
     }
+    throw new ForbiddenError(
+      "An agent job cannot manage or run prompts: a job never starts a job",
+    );
   }
 
   /**
@@ -118,7 +131,7 @@ export class PromptTools {
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptCreateParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) => {
-      await this.refuseJobKey();
+      await this.refuseJobKey("prompt_create");
       return this.controller.createPrompt({
         params: { projectId: await this.project(params) },
         body: {
@@ -238,7 +251,7 @@ export class PromptTools {
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptRunParamsSchema, result: promptRunResultSchema },
     handler: async ({ params }) => {
-      await this.refuseJobKey();
+      await this.refuseJobKey("prompt_run");
       return this.controller.runPrompt({
         params: { projectId: await this.project(params), name: params.name },
         body: {

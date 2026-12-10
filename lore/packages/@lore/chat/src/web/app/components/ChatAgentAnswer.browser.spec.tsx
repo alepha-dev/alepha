@@ -199,4 +199,43 @@ describe("ChatAgentAnswer", () => {
     );
     expect(screen.queryByTestId("chat-agent-thinking")).toBeNull();
   });
+
+  it("renders AssistantWriteCard titled by assistantConfirmTitle by default (#Q4896)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    alepha.inject(ToolTrace);
+    alepha.inject(ChatAgentUiRegistry);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <ChatAgentAnswer
+          message={{
+            ...paused,
+            agentRun: {
+              status: "paused",
+              mentionerId: MENTIONER,
+              tool: "quest_delete",
+              input: { project: 1, shortId: 12 },
+            },
+          }}
+          me={MENTIONER}
+          mentioner="Ada"
+          deciding={false}
+          onDecide={() => {}}
+          part="after"
+        />
+      </AlephaContext.Provider>,
+    );
+
+    const card = screen.getByTestId("assistant-confirm");
+    expect(card.textContent).toContain("Deletes quest 12");
+  });
 });

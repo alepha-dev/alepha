@@ -1,6 +1,5 @@
 import {
   type AiChatContentRenderer,
-  AiChatConfirmCard,
   type AiChatToolLabel,
 } from "@alepha/ui/ai";
 import { currentProjectAtom, type I18n } from "@lore/core/web";
@@ -10,6 +9,7 @@ import { Loader2 } from "lucide-react";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
 import { ChatAgentUiRegistry } from "../services/ChatAgentUiRegistry.ts";
+import AssistantWriteCard from "./AssistantWriteCard.tsx";
 import ChatAgentTrace from "./ChatAgentTrace.tsx";
 
 export interface ChatAgentAnswerProps {
@@ -53,7 +53,7 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
   const tools = run.tools ?? [];
   const mine = !!props.me && run.mentionerId === props.me;
   const Card = run.tool
-    ? (registry.card(run.tool) ?? AiChatConfirmCard)
+    ? (registry.card(run.tool) ?? AssistantWriteCard)
     : undefined;
 
   if (props.part === "trace") {

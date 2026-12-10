@@ -8,6 +8,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { chatAgents } from "../entities/chatAgents.ts";
+import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 
@@ -35,6 +36,7 @@ export class ChatRoomMerge {
     },
     { kind: "chat agent", entity: chatAgents },
     { kind: "chat session", entity: chatSessions },
+    { kind: "chat pending call", entity: chatPendingCalls },
   ];
 
   protected readonly agents = $repository(chatAgents);
@@ -47,7 +49,12 @@ export class ChatRoomMerge {
     this.merge.registerStep({
       order: 40,
       name: "chat",
-      tables: ["chat_rooms", "chat_agents", "chat_sessions"],
+      tables: [
+        "chat_rooms",
+        "chat_agents",
+        "chat_sessions",
+        "chat_pending_calls",
+      ],
       plan: async (context) => {
         const result = await this.tables.move(context, ChatRoomMerge.moved[0]!);
         const agents = await this.tables.move(context, ChatRoomMerge.moved[1]!);
@@ -55,11 +62,16 @@ export class ChatRoomMerge {
           context,
           ChatRoomMerge.moved[2]!,
         );
+        const pendingCalls = await this.tables.move(
+          context,
+          ChatRoomMerge.moved[3]!,
+        );
         return {
           moved: {
             chat_rooms: result.moved,
             chat_agents: agents.moved,
             chat_sessions: sessions.moved,
+            chat_pending_calls: pendingCalls.moved,
           },
           renumbered: [],
           joined: [],
@@ -75,6 +87,7 @@ export class ChatRoomMerge {
             ...result.statements,
             ...agents.statements,
             ...sessions.statements,
+            ...pendingCalls.statements,
           ],
         };
       },

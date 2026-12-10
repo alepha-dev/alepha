@@ -98,6 +98,62 @@ export class ChatToolPolicy {
   };
 
   /**
+   * Non-destructive MCP tools that still require a member's explicit approval
+   * on a confirmation card before a chat session may run them (#Q4631, #Q4896):
+   * release publishes, cross-project feedback, prompt runs, deploys, rollbacks
+   * and workflow runs.
+   */
+  public static readonly CARDED: ReadonlySet<string> = new Set([
+    "release_publish",
+    "feedback_submit",
+    "prompt_run",
+    "deploy_start",
+    "deploy_rollback",
+    "stack_deploy",
+    "stack_rollback",
+    "workflow_run",
+    "workflow_rerun",
+    "workflow_cancel",
+  ]);
+
+  /**
+   * Whether a chat job key's call to `name` must be held for member approval
+   * on a confirmation card before executing (#Q4896): every MCP tool declaring
+   * `destructiveHint: true` plus {@link CARDED}.
+   */
+  public static needsConfirmation(
+    name: string,
+    annotations?: { destructiveHint?: boolean },
+  ): boolean {
+    return (
+      annotations?.destructiveHint === true || ChatToolPolicy.CARDED.has(name)
+    );
+  }
+
+  /**
+   * Deterministic JSON serialization (sorted object keys, undefined fields
+   * omitted) used to hash tool call arguments for one-shot confirmation grants
+   * (#Q4896).
+   */
+  public static canonicalJson(value: unknown): string {
+    if (Array.isArray(value)) {
+      return `[${value.map((it) => ChatToolPolicy.canonicalJson(it)).join(",")}]`;
+    }
+    if (value && typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      return `{${Object.keys(obj)
+        .sort()
+        .filter((key) => obj[key] !== undefined)
+        .map(
+          (key) =>
+            `${JSON.stringify(key)}:${ChatToolPolicy.canonicalJson(obj[key])}`,
+        )
+        .join(",")}}`;
+    }
+    return JSON.stringify(value) ?? "null";
+  }
+
+  /**
    * Whether `name` is excluded from all chat sessions.
    */
   public static isExcluded(name: string): boolean {

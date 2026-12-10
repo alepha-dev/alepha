@@ -542,13 +542,25 @@ export class AgentJobService {
    * The chain rule (#Q4277): a chain holds at most two agent jobs, whatever
    * started the first, a member by hand or a trigger. The second is always
    * started by a trigger (an event the first job's output raised), and its
-   * own events start nothing. A job key never starts a job by hand: an
-   * agent calling Lore to run a prompt is refused.
+   * own events start nothing. A job key never starts a job by hand, except a
+   * chat job key carrying an active one-shot member approval grant for
+   * `prompt_run` (#Q4896).
    */
   public async chainAllows(
     parentId: string,
     request: Pick<AgentJobRequest, "record">,
   ): Promise<boolean> {
+    const grant = this.keys.approvedCall();
+    if (grant && grant.tool === "prompt_run") {
+      const key = await this.keys.current();
+      if (
+        key?.chatSessionId &&
+        key.chatSessionId === grant.sessionId &&
+        key.userId === grant.approvedBy
+      ) {
+        return true;
+      }
+    }
     if (!(await this.port.chainHolds(parentId, "agent"))) return true;
     if (!request.record || request.record.cause.kind === "hand") return false;
     const parent = await this.port.get(parentId);

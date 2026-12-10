@@ -853,6 +853,8 @@ export type {
 export { AgentJobsUnavailableError } from "./errors/AgentJobsUnavailableError.ts";
 export { HostJobs } from "./services/HostJobs.ts";
 export {
+  type ChatToolApprovalGate,
+  type ChatToolApprovalGrant,
   type EpicMembership,
   type OutsideText,
   type OutsideTextSource,

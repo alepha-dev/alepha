@@ -415,6 +415,16 @@ export class LoreAudits {
   });
 
   /**
+   * A member's answer to a chat agent's confirmation card (#Q3210, #Q4896):
+   * approve or deny, recorded under the user and scoped to the project.
+   */
+  readonly assistant = $audit({
+    type: "assistant",
+    description: "A member's answer to an assistant's confirmation card",
+    actions: ["approve", "deny"],
+  });
+
+  /**
    * Every `(type, action)` pair the project layer can write, for the Activity
    * page's two dropdowns.
    *
@@ -445,6 +455,7 @@ export class LoreAudits {
       this.host,
       this.monitor,
       this.github,
+      this.assistant,
       this.project,
     ].flatMap((audit) =>
       audit.actions.map((action) => ({ type: audit.type, action })),
