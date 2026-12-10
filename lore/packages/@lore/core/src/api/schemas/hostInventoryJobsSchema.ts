@@ -92,6 +92,11 @@ export const hostInventoryJobsSchema = z.object({
    */
   maxReadJobs: z.integer().min(1).max(64).optional(),
   /**
+   * How many chat sessions it runs beside read and write jobs, its
+   * `--max-chat-jobs` (#Q4892): absent on an older Bay without a chat lane.
+   */
+  maxChatJobs: z.integer().min(1).max(64).optional(),
+  /**
    * The machine's terminal ack of a job carries the agent's final reply
    * (#Q4288): a host that does not say so leaves its jobs without one.
    */

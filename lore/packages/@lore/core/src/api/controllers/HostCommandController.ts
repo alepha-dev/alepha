@@ -175,12 +175,17 @@ export class HostCommandController {
           kind: z.literal("upgrade"),
           version: z.string().max(20).regex(BayUpgrade.VERSION).optional(),
         }),
-        // An Agent host's two lane widths, written into Bay's `jobs.json`
-        // (#Q4543), within the bounds of `bay config jobs`. One or both.
+        // An Agent host's lane widths, written into Bay's `jobs.json`
+        // (#Q4543, #Q4892), within the bounds of `bay config jobs`.
         z.object({
           kind: z.literal("jobs-limits"),
           maxJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING).optional(),
           maxReadJobs: z
+            .integer()
+            .min(1)
+            .max(HOST_JOBS_LIMIT_CEILING)
+            .optional(),
+          maxChatJobs: z
             .integer()
             .min(1)
             .max(HOST_JOBS_LIMIT_CEILING)
@@ -196,8 +201,12 @@ export class HostCommandController {
         // Home project only, by this action's own gate, like the Agent
         // tab's Check. Lore stores nothing: the host's columns move with the
         // inventory Bay sends once it wrote the file.
-        if (body.maxJobs === undefined && body.maxReadJobs === undefined) {
-          throw new BadRequestError("Name maxJobs, maxReadJobs or both");
+        if (
+          body.maxJobs === undefined &&
+          body.maxReadJobs === undefined &&
+          body.maxChatJobs === undefined
+        ) {
+          throw new BadRequestError("Name maxJobs, maxReadJobs or maxChatJobs");
         }
         if (!this.hosts.isOnline(host)) {
           throw new BadRequestError(
@@ -214,6 +223,9 @@ export class HostCommandController {
               ...(body.maxJobs !== undefined ? { maxJobs: body.maxJobs } : {}),
               ...(body.maxReadJobs !== undefined
                 ? { maxReadJobs: body.maxReadJobs }
+                : {}),
+              ...(body.maxChatJobs !== undefined
+                ? { maxChatJobs: body.maxChatJobs }
                 : {}),
             },
           },

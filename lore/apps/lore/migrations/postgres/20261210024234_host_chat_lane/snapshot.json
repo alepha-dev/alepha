@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "65490f60-c1dd-4567-ae57-2bfd3e194947",
+  "prevIds": ["1e4aa5da-d302-4e75-bb23-6e3fca6de5ff"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "hosts", "jobs_max_chat_jobs"],
+      "writes": [
+        "s|col|public.hosts.jobs_max_chat_jobs",
+        "n|col|public.hosts.jobs_max_chat_jobs",
+        "e|col|public.hosts.jobs_max_chat_jobs"
+      ],
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "hosts",
+        "name": "jobs_max_chat_jobs",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

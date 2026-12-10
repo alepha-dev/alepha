@@ -314,6 +314,91 @@ describe("HostJobService", () => {
     expect(await statusOf(secondWrite.id)).toBe("running");
   });
 
+  it("pumps the chat lane independently against jobsMaxChatJobs and refuses outdated Bays (#Q4892)", async ({
+    expect,
+  }) => {
+    const session = { id: "11111111-1111-4111-8111-111111111111" };
+    // Without jobsMaxChatJobs reported, queuing a chat job is refused with an upgrade hint.
+    await expect(
+      w.service.start({
+        projectId: w.projectId,
+        hostId: w.host.id,
+        kind: "agent",
+        input: {
+          ...input,
+          workspace: "chat-11111111-1111-4111-8111-111111111111",
+          lane: "chat",
+          session,
+        },
+        startedBy: w.ownerId,
+      }),
+    ).rejects.toThrow(`upgrade Bay on ${w.host.slug}`);
+
+    await w.repos.hosts.updateById(w.host.id, {
+      jobsMaxJobs: 1,
+      jobsMaxReadJobs: 1,
+      jobsMaxChatJobs: 2,
+      jobsLanes: true,
+    });
+    const startWith = (extra: Record<string, unknown>) =>
+      w.service.start({
+        projectId: w.projectId,
+        hostId: w.host.id,
+        kind: "agent",
+        input: { ...input, ...extra },
+        startedBy: w.ownerId,
+      });
+    const statusOf = async (id: string) =>
+      (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).status;
+    const end = async (id: string) =>
+      w.commands.ack(w.host.id, {
+        id: (await commandOf(w, id)).id,
+        status: "done",
+        exitCode: 0,
+      });
+
+    // Fill write and read lanes completely.
+    const write = await startWith({
+      workspace: "q1",
+      source: { mode: "write", branch: "lore/q1" },
+    });
+    const read = await startWith({
+      workspace: "triage",
+      source: { mode: "read" },
+    });
+    expect(write.status).toBe("running");
+    expect(read.status).toBe("running");
+
+    // Two chat jobs still start immediately; the third queues until one ends.
+    const chat1 = await startWith({
+      workspace: "chat-11111111-1111-4111-8111-111111111111",
+      lane: "chat",
+      session: { id: "11111111-1111-4111-8111-111111111111" },
+    });
+    const chat2 = await startWith({
+      workspace: "chat-22222222-2222-4222-8222-222222222222",
+      lane: "chat",
+      session: { id: "22222222-2222-4222-8222-222222222222" },
+    });
+    const chat3 = await startWith({
+      workspace: "chat-33333333-3333-4333-8333-333333333333",
+      lane: "chat",
+      session: { id: "33333333-3333-4333-8333-333333333333" },
+    });
+    expect(chat1.status).toBe("running");
+    expect(chat2.status).toBe("running");
+    expect(chat3.status).toBe("queued");
+
+    const pulled = await w.service.spec(
+      await w.repos.jobs.getOne({ where: { id: { eq: chat1.id } } }),
+      "https://lore.example.com",
+    );
+    expect(pulled.lane).toBe("chat");
+
+    await end(chat1.id);
+    expect(await statusOf(chat3.id)).toBe("running");
+  });
+
   it("runs a job that changes code in the write lane with no source, and names its lane only to a Bay that claims by it (#Q4586)", async ({
     expect,
   }) => {

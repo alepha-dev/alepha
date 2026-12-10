@@ -1,0 +1,1 @@
+ALTER TABLE "hosts" ADD COLUMN "jobs_max_chat_jobs" integer;

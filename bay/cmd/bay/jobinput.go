@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 /*
@@ -34,6 +36,9 @@ type jobInput struct {
 	// acp is the protocol client of an agent driven over ACP (#Q4647): a
 	// message is one more prompt, and the client closes the input.
 	acp *acpClient
+	// onSend runs under mu when a stream-json message is accepted on stdin,
+	// cancelling a persistent chat session's between-turn idle timer (#Q4892).
+	onSend func()
 }
 
 var (
@@ -74,32 +79,64 @@ func (in *jobInput) openACP(c *acpClient) {
 	in.acp = c
 }
 
+// setOnSend registers a hook run atomically under mu before a stream-json
+// message is written (#Q4892).
+func (in *jobInput) setOnSend(fn func()) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.onSend = fn
+}
+
 // send writes one user message to the running agent.
 func (in *jobInput) send(text string) error {
 	if in == nil {
 		return errJobInputNone
 	}
 	in.mu.Lock()
-	w, closed, acp := in.w, in.closed, in.acp
-	in.mu.Unlock()
+	w, closed, acp, onSend := in.w, in.closed, in.acp, in.onSend
 	if acp != nil {
+		in.mu.Unlock()
 		if closed {
 			return errJobInputClosed
 		}
 		return acp.poke(text)
 	}
 	if w == nil {
+		in.mu.Unlock()
 		return errJobInputNone
 	}
 	if closed {
+		in.mu.Unlock()
 		return errJobInputClosed
 	}
+	if onSend != nil {
+		onSend()
+	}
+	in.mu.Unlock()
 	in.wmu.Lock()
 	defer in.wmu.Unlock()
 	if _, err := w.Write(userLine(text)); err != nil {
 		return errJobInputClosed
 	}
 	return nil
+}
+
+// closeIf closes the agent's input only when shouldClose returns true while
+// holding in.mu, so an idle close and an arriving message never race (#Q4892).
+func (in *jobInput) closeIf(shouldClose func() bool) bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.closed || !shouldClose() {
+		return false
+	}
+	if in.acp != nil {
+		in.acp.close()
+	}
+	if in.w != nil {
+		_ = in.w.Close()
+	}
+	in.closed = true
+	return true
 }
 
 // close ends the agent's input, once. A write blocked on it fails.
@@ -130,6 +167,96 @@ type inputCloser struct {
 	// idle is a turn ended (a result) with no user line read since: a task
 	// list going empty then closes the input, as no turn may follow.
 	idle bool
+	// keepOpen keeps stdin open between turns in the chat lane (#Q4892),
+	// delegating clean close to the between-turn idle timer instead.
+	keepOpen    bool
+	onTurnEnd   func()
+	onTurnStart func()
+}
+
+/*
+chatTurnIdle tracks the between-turn idle window of a persistent stream-json
+chat session (#Q4892): after a turn finishes, the hang guard pauses and a
+timer closes stdin cleanly once the window passes with no new message.
+*/
+type chatTurnIdle struct {
+	mu           sync.Mutex
+	betweenTurns bool
+	stopped      bool
+	gen          uint64
+	timer        *time.Timer
+	wait         time.Duration
+	in           *jobInput
+	guard        *idleGuard
+	log          *jobLog
+}
+
+func newChatTurnIdle(wait time.Duration, in *jobInput, guard *idleGuard, log *jobLog) *chatTurnIdle {
+	return &chatTurnIdle{wait: wait, in: in, guard: guard, log: log}
+}
+
+func (c *chatTurnIdle) turnEnded() {
+	c.mu.Lock()
+	if c.stopped {
+		c.mu.Unlock()
+		return
+	}
+	c.betweenTurns = true
+	c.gen++
+	gen := c.gen
+	if c.timer != nil {
+		c.timer.Stop()
+	}
+	if c.guard != nil {
+		c.guard.pause()
+	}
+	wait := c.wait
+	secs := int(wait / jobSecond)
+	if secs <= 0 {
+		secs = defaultChatIdleSeconds
+	}
+	c.timer = time.AfterFunc(wait, func() {
+		closed := c.in.closeIf(func() bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if !c.betweenTurns || c.stopped || c.gen != gen {
+				return false
+			}
+			c.stopped = true
+			c.timer = nil
+			return true
+		})
+		if closed && c.log != nil {
+			c.log.Note(fmt.Sprintf("chat session idle for %s: closing input", spanOf(secs)))
+		}
+	})
+	c.mu.Unlock()
+}
+
+func (c *chatTurnIdle) turnStarted() {
+	c.mu.Lock()
+	wasBetween := c.betweenTurns
+	c.betweenTurns = false
+	c.gen++
+	if c.timer != nil {
+		c.timer.Stop()
+		c.timer = nil
+	}
+	if wasBetween && c.guard != nil {
+		c.guard.resume()
+	}
+	c.mu.Unlock()
+}
+
+func (c *chatTurnIdle) stop() {
+	c.mu.Lock()
+	c.stopped = true
+	c.gen++
+	if c.timer != nil {
+		c.timer.Stop()
+		c.timer = nil
+	}
+	c.mu.Unlock()
 }
 
 func (c *inputCloser) Write(p []byte) (int, error) {
@@ -176,15 +303,30 @@ func (c *inputCloser) line(raw []byte) {
 	case event.Type == "system" && event.Subtype == "background_tasks_changed":
 		c.tasks = len(event.Tasks)
 		if c.tasks == 0 && c.idle {
-			c.in.close()
+			if c.keepOpen {
+				if c.onTurnEnd != nil {
+					c.onTurnEnd()
+				}
+			} else {
+				c.in.close()
+			}
 		}
 	case event.Type == "user":
 		// A message read, or a tool's result: a turn is running.
 		c.idle = false
+		if c.keepOpen && c.onTurnStart != nil {
+			c.onTurnStart()
+		}
 	case event.Type == "result":
 		c.idle = true
 		if c.tasks == 0 {
-			c.in.close()
+			if c.keepOpen {
+				if c.onTurnEnd != nil {
+					c.onTurnEnd()
+				}
+			} else {
+				c.in.close()
+			}
 		}
 	}
 }

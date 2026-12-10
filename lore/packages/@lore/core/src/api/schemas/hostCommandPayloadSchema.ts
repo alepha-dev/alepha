@@ -148,12 +148,13 @@ export const hostCommandPayloadSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9_-]{0,62}$/)
     .optional(),
   /**
-   * The lane widths a `jobs-limits` writes into Bay's `jobs.json` (#Q4543):
-   * the jobs that change code, and the others. Absent leaves that one as it
-   * is on the machine.
+   * The lane widths a `jobs-limits` writes into Bay's `jobs.json` (#Q4543,
+   * #Q4892): write jobs, read jobs, and chat sessions. Absent leaves that one
+   * as it is on the machine.
    */
   maxJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING).optional(),
   maxReadJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING).optional(),
+  maxChatJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING).optional(),
   /**
    * The `host_jobs` row a `job-run` carries. Lore's own, never sent to the
    * machine: it is how the spec pull and the log frames find the job.

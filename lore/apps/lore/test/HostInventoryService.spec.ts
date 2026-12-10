@@ -205,6 +205,7 @@ describe("HostInventoryService", () => {
         sources: true,
         maxJobs: 3,
         maxReadJobs: 8,
+        maxChatJobs: 4,
         running,
       },
     });
@@ -215,6 +216,7 @@ describe("HostInventoryService", () => {
       jobsSources: true,
       jobsMaxJobs: 3,
       jobsMaxReadJobs: 8,
+      jobsMaxChatJobs: 4,
       jobsRunning: 2,
     });
     expect(slots.jobsResult).toBe(false);
@@ -228,8 +230,9 @@ describe("HostInventoryService", () => {
       where: { id: { eq: host.id } },
     });
     expect(replies.jobsResult).toBe(true);
-    // That frame named no read lane: the host is back to one lane (#Q4525).
+    // That frame named no read or chat lane: the host is back to one lane (#Q4525, #Q4892).
     expect(replies.jobsMaxReadJobs ?? undefined).toBeUndefined();
+    expect(replies.jobsMaxChatJobs ?? undefined).toBeUndefined();
   });
 
   it("answers nothing for a machine that has never reported", async ({

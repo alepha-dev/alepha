@@ -103,7 +103,7 @@ describe("Setting an Agent host's job limits from Lore", () => {
   const send = (
     host: Host,
     user: UserAccountToken,
-    body: { maxJobs?: number; maxReadJobs?: number },
+    body: { maxJobs?: number; maxReadJobs?: number; maxChatJobs?: number },
   ) =>
     api.enqueueHostCommand(
       { params: { hostId: host.id }, body: { kind: "jobs-limits", ...body } },
@@ -155,6 +155,36 @@ describe("Setting an Agent host's job limits from Lore", () => {
     const frame = transport.pushed.at(-1);
     expect(frame?.maxReadJobs).toBe(3);
     expect(frame && "maxJobs" in frame).toBe(false);
+  });
+
+  it("sends maxChatJobs alone and records it from inventory (#Q4892)", async ({
+    expect,
+  }) => {
+    const { owner, host } = await hostOf();
+    await send(host, owner, { maxChatJobs: 6 });
+    const frame = transport.pushed.at(-1);
+    expect(frame?.maxChatJobs).toBe(6);
+    expect(frame && "maxJobs" in frame).toBe(false);
+    const current = await repos.hosts.getOne({
+      where: { id: { eq: host.id } },
+    });
+    await inventories.record(current, {
+      type: "inventory",
+      at: now(),
+      host: {},
+      apps: [],
+      jobs: {
+        user: "bay-agent",
+        running: "",
+        maxJobs: 1,
+        maxReadJobs: 8,
+        maxChatJobs: 6,
+      },
+    });
+    const reported = await repos.hosts.getOne({
+      where: { id: { eq: host.id } },
+    });
+    expect(reported.jobsMaxChatJobs).toBe(6);
   });
 
   it("refuses a width out of 1 to 16, or none, before any row", async ({

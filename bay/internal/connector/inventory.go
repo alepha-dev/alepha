@@ -57,6 +57,10 @@ type InventoryJobs struct {
 	// them, its `--max-read-jobs` (#Q4525). A bay that reports none has one
 	// limit for every job, MaxJobs.
 	MaxReadJobs int `json:"maxReadJobs,omitempty"`
+	// MaxChatJobs is how many chat sessions it runs beside read and write
+	// jobs, its `--max-chat-jobs` (#Q4892). Absent on an older bay that has
+	// no chat lane.
+	MaxChatJobs int `json:"maxChatJobs,omitempty"`
 	// Result is true on a bay whose job-run terminal ack carries the agent's
 	// final reply (#Q4288), so Lore can tell a host that returns none.
 	Result bool `json:"result,omitempty"`

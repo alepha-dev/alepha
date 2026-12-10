@@ -99,11 +99,12 @@ type Command struct {
 	// Workspace names the job workspace a `job-workspace-remove` deletes,
 	// under Project (#Q4218). Empty deletes every workspace of the project.
 	Workspace string `json:"workspace,omitempty"`
-	// MaxJobs and MaxReadJobs are the lane widths a `jobs-limits` writes
-	// into jobs.json (#Q4543), as `bay config jobs --max-jobs` and
-	// `--max-read-jobs` do. Zero leaves that one as it is.
+	// MaxJobs, MaxReadJobs and MaxChatJobs are the lane widths a `jobs-limits`
+	// writes into jobs.json (#Q4543, #Q4892), as `bay config jobs --max-jobs`,
+	// `--max-read-jobs` and `--max-chat-jobs` do. Zero leaves that one as it is.
 	MaxJobs     int `json:"maxJobs,omitempty"`
 	MaxReadJobs int `json:"maxReadJobs,omitempty"`
+	MaxChatJobs int `json:"maxChatJobs,omitempty"`
 }
 
 /*
@@ -319,6 +320,7 @@ type serverFrame struct {
 	Workspace   string          `json:"workspace,omitempty"`
 	MaxJobs     int             `json:"maxJobs,omitempty"`
 	MaxReadJobs int             `json:"maxReadJobs,omitempty"`
+	MaxChatJobs int             `json:"maxChatJobs,omitempty"`
 }
 
 // Handler receives what the connection delivers. The executor (#1621) is the
@@ -770,7 +772,7 @@ func (c *Client) dispatch(ctx context.Context, frame serverFrame) {
 			Stack: frame.Stack, Revision: frame.Revision, Routes: frame.Routes, Domains: frame.Domains, BaseDomain: frame.BaseDomain, Service: frame.Service,
 			Tag: frame.Tag, Policy: frame.Policy, Restore: frame.Restore, Version: frame.Version,
 			JobCommandID: frame.JobCommand, Message: frame.Message, Workspace: frame.Workspace,
-			MaxJobs: frame.MaxJobs, MaxReadJobs: frame.MaxReadJobs}
+			MaxJobs: frame.MaxJobs, MaxReadJobs: frame.MaxReadJobs, MaxChatJobs: frame.MaxChatJobs}
 		if c.Handler == nil {
 			// Refused with a reason rather than left to Lore's sweep: an
 			// unacknowledged command reads as a dead machine, and this one
