@@ -102,9 +102,9 @@ test.describe("Quest CSV export", () => {
     await expect(
       page.getByRole("option", { name: "Folios (Markdown)" }),
     ).toBeVisible();
-    await expect(page.getByRole("option", { name: "Quests (CSV)" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("option", { name: "Quests (CSV)" }),
+    ).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.goto(`/${projectSlug}/settings/work`);
