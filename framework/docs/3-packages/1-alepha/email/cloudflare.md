@@ -11,7 +11,8 @@ npm install alepha
 ## Overview
 
 Plugin for Alepha Email that sends through Cloudflare's Email Sending API
-via a Workers binding.
+via a Workers binding or, off Workers, the REST API when
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set.
 
 ## API Reference
 

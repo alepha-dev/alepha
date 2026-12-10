@@ -52,25 +52,27 @@ export class AppSecurityProvider {
   /**
    * Whether mail can actually leave this instance.
    *
-   * Two transports satisfy it, and neither looks like the other: SMTP, which
-   * announces itself with `EMAIL_HOST`, and the Cloudflare `send_email`
-   * binding, which `AlephaEmailCloudflare` substitutes on Workers and which
-   * carries no environment variable at all. Reading `EMAIL_HOST` alone would
-   * have declared the DEPLOYED instance mail-less.
+   * Three transports satisfy it: SMTP (`EMAIL_HOST`), the Cloudflare
+   * `send_email` binding (`isServerless()`, which carries no environment
+   * variable), and Cloudflare Email Sending over REST (`CLOUDFLARE_ACCOUNT_ID`
+   * + `CLOUDFLARE_API_TOKEN`, owned by `CloudflareEmailProvider`).
    *
-   * `EMAIL_ENABLED` overrides both. It exists for a transport neither test
-   * can see - a sidecar relay, a provider substituted in code - and it is
-   * what the e2e suite sets: mail there is delivered to
+   * `EMAIL_ENABLED` overrides all of them. It exists for a transport this
+   * class cannot see - a sidecar relay, a provider substituted in code - and
+   * it is what the e2e suite sets: mail there is delivered to
    * `${DATA_DIR}/emails`, which the suite reads, so the instance genuinely
-   * can deliver even though no SMTP host exists.
+   * can deliver even though no external transport exists.
    *
    * Everything gated on this is frozen into the settings row on first read,
    * like the rest of the block below.
    */
   protected get emailEnabled(): boolean {
+    const hasCloudflareRest =
+      Boolean(this.alepha.env.CLOUDFLARE_ACCOUNT_ID) &&
+      Boolean(this.alepha.env.CLOUDFLARE_API_TOKEN);
     return (
       this.env.EMAIL_ENABLED ??
-      (!!this.env.EMAIL_HOST || this.alepha.isServerless())
+      (!!this.env.EMAIL_HOST || this.alepha.isServerless() || hasCloudflareRest)
     );
   }
 

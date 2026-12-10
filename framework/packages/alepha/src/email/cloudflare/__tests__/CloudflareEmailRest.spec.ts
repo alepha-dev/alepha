@@ -1,7 +1,13 @@
 import { Alepha } from "alepha";
+import {
+  EmailProvider,
+  EmailRecipientRejectedError,
+  LocalEmailProvider,
+  MemoryEmailProvider,
+} from "alepha/email";
 import { describe, expect, it } from "vitest";
 
-import { EmailRecipientRejectedError } from "../../core/errors/EmailError.ts";
+import { AlephaEmailCloudflare } from "../index.ts";
 import {
   type CloudflareEmailBinding,
   CloudflareEmailProvider,
@@ -270,5 +276,68 @@ describe("CloudflareEmailProvider — REST fallback", () => {
         body: "<p>x</p>",
       }),
     ).rejects.toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+  });
+});
+
+describe("AlephaEmailCloudflare — module registration", () => {
+  it("activates CloudflareEmailProvider off Workers when REST credentials are set", () => {
+    const alepha = Alepha.create({
+      env: {
+        NODE_ENV: "production",
+        CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
+        CLOUDFLARE_API_TOKEN: API_TOKEN,
+      },
+    }).with(AlephaEmailCloudflare);
+
+    expect(alepha.inject(EmailProvider)).toBeInstanceOf(
+      CloudflareEmailProvider,
+    );
+  });
+
+  it("falls back to LocalEmailProvider off Workers when REST credentials are incomplete", () => {
+    const missingToken = Alepha.create({
+      env: {
+        NODE_ENV: "production",
+        CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
+      },
+    }).with(AlephaEmailCloudflare);
+    expect(missingToken.inject(EmailProvider)).toBeInstanceOf(
+      LocalEmailProvider,
+    );
+
+    const missingAccount = Alepha.create({
+      env: {
+        NODE_ENV: "production",
+        CLOUDFLARE_API_TOKEN: API_TOKEN,
+      },
+    }).with(AlephaEmailCloudflare);
+    expect(missingAccount.inject(EmailProvider)).toBeInstanceOf(
+      LocalEmailProvider,
+    );
+  });
+
+  it("keeps MemoryEmailProvider in test mode even when REST credentials are present", () => {
+    const alepha = Alepha.create({
+      env: {
+        NODE_ENV: "test",
+        CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
+        CLOUDFLARE_API_TOKEN: API_TOKEN,
+      },
+    }).with(AlephaEmailCloudflare);
+
+    expect(alepha.inject(EmailProvider)).toBeInstanceOf(MemoryEmailProvider);
+  });
+
+  it("still activates CloudflareEmailProvider on Workers with no REST credentials", () => {
+    const alepha = Alepha.create({
+      env: {
+        NODE_ENV: "production",
+        ALEPHA_SERVERLESS: "true",
+      },
+    }).with(AlephaEmailCloudflare);
+
+    expect(alepha.inject(EmailProvider)).toBeInstanceOf(
+      CloudflareEmailProvider,
+    );
   });
 });

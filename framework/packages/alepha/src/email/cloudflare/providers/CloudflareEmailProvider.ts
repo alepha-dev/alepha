@@ -167,6 +167,10 @@ export class CloudflareEmailProvider implements EmailProvider {
         | Record<string, unknown>
         | undefined;
       if (!cloudflareEnv) {
+        if (this.env.CLOUDFLARE_ACCOUNT_ID && this.env.CLOUDFLARE_API_TOKEN) {
+          this.log.info("Cloudflare Email Sending OK (REST API)");
+          return;
+        }
         this.log.warn(
           "Cloudflare Email Sending inert: 'cloudflare.env' not set (not running on Workers).",
         );
