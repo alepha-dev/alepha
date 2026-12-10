@@ -108,6 +108,14 @@ export interface AgentJobRequest {
    * One error of the inbox (#Q4471), by id: the key is pinned to it.
    */
   errorId?: number;
+  /**
+   * A chat session's key scope (#Q4895): room, session, optional project
+   * agent, and optional declared tool allowlist (`agent.tools`).
+   */
+  chatRoomId?: string;
+  chatSessionId?: string;
+  chatAgentId?: string;
+  allowedTools?: string[];
   startedBy?: string;
   /**
    * The job whose output started this one. Set on its own when a job key

@@ -224,8 +224,9 @@ export class McpServerProvider {
    * caller gets the same list. Five minutes bounds how long a client keeps a
    * list from before a deploy: there is no `listChanged` notification to
    * invalidate it sooner. A server that filters a list per caller (by
-   * overriding a list handler) must switch this to `"private"`, or a shared
-   * cache may hand one user's list to another.
+   * overriding a list handler or subscribing to `mcp:tool:list:before`) must
+   * switch this to `"private"`, or a shared cache may hand one user's
+   * list to another.
    */
   public listCache: McpCacheHints = { ttlMs: 300_000, cacheScope: "public" };
 
@@ -1459,7 +1460,7 @@ export class McpServerProvider {
       case "ping":
         return this.handlePing();
       case "tools/list":
-        return this.handleToolsList(params);
+        return this.handleToolsList(params, context);
       case "tools/call":
         return this.handleToolsCall(params, context);
       case "resources/list":
@@ -1653,16 +1654,24 @@ export class McpServerProvider {
     return value;
   }
 
-  protected handleToolsList(params: Record<string, unknown>): {
+  protected async handleToolsList(
+    params: Record<string, unknown>,
+    context?: McpContext,
+  ): Promise<{
     tools: McpToolDescriptor[];
     nextCursor?: string;
-  } {
-    const { page, nextCursor } = this.paginateList(
-      "tools",
-      [
+  }> {
+    const payload = {
+      tools: [
         ...Array.from(this.tools.values(), (t) => t.toDescriptor()),
         ...Array.from(this.actionTools.values(), (t) => t.descriptor),
       ],
+      context,
+    };
+    await this.alepha.events.emit("mcp:tool:list:before", payload);
+    const { page, nextCursor } = this.paginateList(
+      "tools",
+      payload.tools,
       params,
     );
     return { tools: page, nextCursor };

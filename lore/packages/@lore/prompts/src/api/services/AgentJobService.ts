@@ -286,6 +286,18 @@ export class AgentJobService {
           ...(request.errorId === undefined
             ? {}
             : { errorId: request.errorId }),
+          ...(request.chatRoomId === undefined
+            ? {}
+            : { chatRoomId: request.chatRoomId }),
+          ...(request.chatSessionId === undefined
+            ? {}
+            : { chatSessionId: request.chatSessionId }),
+          ...(request.chatAgentId === undefined
+            ? {}
+            : { chatAgentId: request.chatAgentId }),
+          ...(request.allowedTools?.length
+            ? { allowedTools: request.allowedTools }
+            : {}),
         },
       },
     });

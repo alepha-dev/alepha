@@ -9,6 +9,7 @@ import { ForbiddenError } from "alepha/server";
 
 import { type JobKey, jobKeys } from "../entities/jobKeys.ts";
 import { projects } from "../entities/projects.ts";
+import { ChatToolPolicy } from "../schemas/ChatToolPolicy.ts";
 import {
   HostJobs,
   type HostJobKeyScope,
@@ -221,6 +222,10 @@ export class JobKeyService {
       feedbackNumbers: scope.feedbackIds,
       epicNumber: scope.epicId,
       errorId: scope.errorId,
+      chatRoomId: scope.chatRoomId,
+      chatSessionId: scope.chatSessionId,
+      chatAgentId: scope.chatAgentId,
+      allowedTools: scope.allowedTools?.length ? scope.allowedTools : undefined,
       expiresAt: expiresAt.toISOString(),
     });
     return token;
@@ -286,16 +291,49 @@ export class JobKeyService {
   });
 
   /**
+   * Filters `tools/list` per caller (#Q4895): a chat job key sees only the
+   * tools permitted by `ChatToolPolicy` and `allowedTools` (plus
+   * `memory_update` for project agents); non-chat callers never see
+   * `memory_update` (#Q4897). `onToolCall` remains the authoritative guard.
+   */
+  protected readonly onToolsList = $hook({
+    on: "mcp:tool:list:before",
+    handler: async (payload) => {
+      const request = this.alepha.store.get("alepha.http.request") as
+        | { user?: UserAccountToken }
+        | undefined;
+      const user =
+        request?.user ??
+        (payload.context?.data as UserAccountToken | undefined);
+      const key = await this.scopeOf(user);
+      if (key?.chatSessionId) {
+        payload.tools = payload.tools.filter((tool) =>
+          ChatToolPolicy.isAllowed(tool.name, {
+            allowedTools: key.allowedTools,
+            hasAgentMemory: !!key.chatAgentId,
+          }),
+        );
+        return;
+      }
+      payload.tools = payload.tools.filter(
+        (tool) => tool.name !== ChatToolPolicy.MEMORY_TOOL,
+      );
+    },
+  });
+
+  /**
    * Every MCP call made with a job key: the run pinned to the key's project,
    * a pinned quest, feedback item, epic or error the only one named.
    */
   protected readonly onToolCall = $hook({
     on: "mcp:tool:call:begin",
-    handler: async ({ name, args }) => {
+    handler: async ({ name, args, context }) => {
       const request = this.alepha.store.get("alepha.http.request") as
         | { user?: UserAccountToken }
         | undefined;
-      const key = await this.scopeOf(request?.user);
+      const user =
+        request?.user ?? (context?.data as UserAccountToken | undefined);
+      const key = await this.scopeOf(user);
       if (!key) return;
       this.check(key, name, args);
       await this.checkEpicQuest(key, name, args);
@@ -310,6 +348,27 @@ export class JobKeyService {
   public check(key: JobKey, name: string, args: Record<string, unknown>) {
     if (key.revokedAt) {
       throw new ForbiddenError("This job key is revoked");
+    }
+    if (key.chatSessionId) {
+      if (ChatToolPolicy.isExcluded(name)) {
+        throw new ForbiddenError(
+          `Tool '${name}' is not available in chat sessions`,
+        );
+      }
+      if (name === ChatToolPolicy.MEMORY_TOOL && !key.chatAgentId) {
+        throw new ForbiddenError(
+          "memory_update is only available to a project chat agent",
+        );
+      }
+      if (
+        key.allowedTools?.length &&
+        name !== ChatToolPolicy.MEMORY_TOOL &&
+        !key.allowedTools.includes(name)
+      ) {
+        throw new ForbiddenError(
+          `Tool '${name}' is not enabled for this chat agent`,
+        );
+      }
     }
     const named = this.numberOf(args);
     if (

@@ -115,6 +115,10 @@ export const hostJobInputSchema = z.object({
       feedbackIds: z.array(z.integer()).max(50).optional(),
       epicId: z.integer().optional(),
       errorId: z.integer().optional(),
+      chatRoomId: z.uuid().optional(),
+      chatSessionId: z.uuid().optional(),
+      chatAgentId: z.uuid().optional(),
+      allowedTools: z.array(z.text()).optional(),
     })
     .optional(),
 });

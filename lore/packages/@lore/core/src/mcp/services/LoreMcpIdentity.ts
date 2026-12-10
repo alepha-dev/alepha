@@ -69,6 +69,8 @@ export class LoreMcpIdentity {
           : {}),
       };
       this.mcpServer.instructions = this.instructions;
+      // Lore filters `tools/list` per caller (chat job keys vs members, #Q4895).
+      this.mcpServer.listCache = { ttlMs: 300_000, cacheScope: "private" };
     },
   });
 }

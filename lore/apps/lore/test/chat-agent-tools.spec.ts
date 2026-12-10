@@ -251,7 +251,7 @@ describe("the tools a chat agent declares", () => {
         },
         { user: ctx.owner.user },
       ),
-    ).rejects.toThrow("An agent may declare: project_info, quest_list");
+    ).rejects.toThrow("An agent may declare: project_info");
 
     // The names an agent may declare are read with the agents.
     const page = (

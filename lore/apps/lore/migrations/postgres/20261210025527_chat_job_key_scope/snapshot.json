@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c659f546-6d10-4b16-8286-3295630f9911",
+  "prevIds": ["5af3cd8c-d51f-4088-9e28-268f6c6dcb0e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "job_keys", "chat_room_id"],
+      "writes": [
+        "s|col|public.job_keys.chat_room_id",
+        "n|col|public.job_keys.chat_room_id",
+        "e|col|public.job_keys.chat_room_id"
+      ],
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "job_keys", "chat_session_id"],
+      "writes": [
+        "s|col|public.job_keys.chat_session_id",
+        "n|col|public.job_keys.chat_session_id",
+        "e|col|public.job_keys.chat_session_id"
+      ],
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "job_keys", "chat_agent_id"],
+      "writes": [
+        "s|col|public.job_keys.chat_agent_id",
+        "n|col|public.job_keys.chat_agent_id",
+        "e|col|public.job_keys.chat_agent_id"
+      ],
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "job_keys", "allowed_tools"],
+      "writes": [
+        "s|col|public.job_keys.allowed_tools",
+        "n|col|public.job_keys.allowed_tools",
+        "e|col|public.job_keys.allowed_tools"
+      ],
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_keys",
+        "name": "chat_room_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_keys",
+        "name": "chat_session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_keys",
+        "name": "chat_agent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_keys",
+        "name": "allowed_tools",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

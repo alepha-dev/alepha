@@ -156,6 +156,14 @@ export interface HostJobKeyScope {
    * reach it only.
    */
   errorId?: number;
+  /**
+   * A chat session's scope (#Q4895): room, session, optional project agent,
+   * and optional declared tool allowlist (`agent.tools`).
+   */
+  chatRoomId?: string;
+  chatSessionId?: string;
+  chatAgentId?: string;
+  allowedTools?: string[];
 }
 
 export interface HostJobSummary {

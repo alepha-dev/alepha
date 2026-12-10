@@ -30,4 +30,13 @@ export class ChatAgentMemory {
     projectId: number,
     folioIds: string[],
   ) => Promise<Record<string, number>>;
+
+  /**
+   * Reads a single agent's memory folio text and shortId for its session
+   * preamble (#Q4895). Replaced by core's `AgentMemoryFolioPort` in #Q4897.
+   */
+  public read?: (
+    projectId: number,
+    folioId: string,
+  ) => Promise<{ shortId: number; content: string } | undefined>;
 }
