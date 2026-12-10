@@ -1,18 +1,18 @@
 import {
   ChatAgentController,
+  ChatAgentMemoryService,
   ChatAgentRunner,
   chatAgents,
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
+import { ChatMemoryTools } from "@lore/chat/mcp";
 import { createTestProject } from "@lore/core/testing";
 import { FolioDirectoryService } from "@lore/remember/api";
 import { folioRevisions, folios } from "@lore/remember/schemas";
 import { $repository } from "alepha/orm";
 import { describe, it } from "vitest";
 
-import { LoreAgentMemory } from "../src/assistant/LoreAgentMemory.ts";
-import { LoreAgentMemoryController } from "../src/assistant/LoreAgentMemoryController.ts";
 import { bootAssistant } from "./fixtures/bootAssistant.ts";
 
 class Rows {
@@ -89,7 +89,7 @@ describe("a chat agent's memory", () => {
           type: "tool_call",
           id: `m-${content.length}`,
           name: "memory_update",
-          input: { body: { content } },
+          input: { content },
         },
       ]);
     return {
@@ -217,12 +217,9 @@ describe("a chat agent's memory", () => {
         id: "m-1",
         name: "memory_update",
         input: {
-          body: {
-            content: "- Noted by Jarvis.",
-            id: other.id,
-            shortId: other.shortId,
-          },
-          params: { id: other.id },
+          content: "- Noted by Jarvis.",
+          id: other.id,
+          shortId: other.shortId,
         },
       },
     ]);
@@ -248,7 +245,7 @@ describe("a chat agent's memory", () => {
     const ctx = await boot();
     const jarvis = await ctx.create("jarvis", "Jarvis");
 
-    ctx.remember("x".repeat(LoreAgentMemory.CAP + 1));
+    ctx.remember("x".repeat(ChatAgentMemoryService.CAP + 1));
     ctx.ai.script([{ type: "text", text: "Too long." }]);
     await ctx.ask("@jarvis remember everything");
 
@@ -268,10 +265,10 @@ describe("a chat agent's memory", () => {
     const before = await ctx.rows.folios.findMany({});
 
     const refused = await ctx.alepha
-      .inject(LoreAgentMemoryController)
-      .memory_update.run(
-        { body: { content: "Not a run." } },
-        { user: ctx.owner.user },
+      .inject(ChatMemoryTools)
+      .memory_update.execute(
+        { content: "Not a run." },
+        { data: ctx.owner.user },
       )
       .catch((error: Error) => error);
     expect(refused).toBeInstanceOf(Error);

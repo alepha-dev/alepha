@@ -98,6 +98,7 @@ import { AgentAccountService } from "./services/AgentAccountService.ts";
 import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobs } from "./services/AgentJobs.ts";
 import { AgentJobSteps } from "./services/AgentJobSteps.ts";
+import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { CommentService } from "./services/CommentService.ts";
@@ -481,6 +482,8 @@ export const LoreCoreApi = $module({
     // The port a job's steps are read through (#Q4433): Plan registers its
     // reader over the quests.
     AgentJobSteps,
+    // The port chat agent memory reads/writes Remember folios through (#Q4897).
+    AgentMemoryFolioPort,
     // Prompts (#E174): the built-ins Plan registers. The engine is
     // `@lore/prompts`' (#E175).
     PromptRegistry,
@@ -851,6 +854,10 @@ export type {
   AgentJobStepsReader,
 } from "./services/AgentJobSteps.ts";
 export { AgentJobsUnavailableError } from "./errors/AgentJobsUnavailableError.ts";
+export {
+  AgentMemoryFolioPort,
+  type AgentMemoryFolioStore,
+} from "./services/AgentMemoryFolioPort.ts";
 export { HostJobs } from "./services/HostJobs.ts";
 export {
   type ChatToolApprovalGate,

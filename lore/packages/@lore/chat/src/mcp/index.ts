@@ -1,6 +1,7 @@
 import { LoreCoreMcp } from "@lore/core/mcp";
 import { $module } from "alepha";
 
+import { ChatMemoryTools } from "./tools/ChatMemoryTools.ts";
 import { ChatTools } from "./tools/ChatTools.ts";
 
 /**
@@ -14,8 +15,9 @@ export const LoreChatMcp = $module({
   name: "lore.chat.mcp",
   // Core first: booting this module alone boots what it depends on.
   imports: [LoreCoreMcp],
-  // `chat_*`, each paired with a `lore chat ...` command (#Q3933).
-  services: [ChatTools],
+  // `chat_*` (#Q3933) and `memory_update` (#Q4897).
+  services: [ChatTools, ChatMemoryTools],
 });
 
+export { ChatMemoryTools } from "./tools/ChatMemoryTools.ts";
 export { ChatTools } from "./tools/ChatTools.ts";

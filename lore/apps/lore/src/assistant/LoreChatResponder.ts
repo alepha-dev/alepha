@@ -1,6 +1,7 @@
 import {
   type ChatAgentDecision,
   type ChatAgentEvent,
+  ChatAgentMemoryService,
   type ChatAgentPersona,
   type ChatAgentRequest,
   ChatResponderRegistry,
@@ -20,7 +21,6 @@ import {
 import { $rateLimit } from "alepha/rate-limit";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 
-import { LoreAgentMemory } from "./LoreAgentMemory.ts";
 import { LoreAiSwitch } from "./LoreAiSwitch.ts";
 import { LoreAiToolAccess } from "./LoreAiToolAccess.ts";
 import { LoreAiToolset } from "./LoreAiToolset.ts";
@@ -53,7 +53,7 @@ export class LoreChatResponder {
   protected readonly registry = $inject(ChatResponderRegistry);
   protected readonly toolset = $inject(LoreAiToolset);
   protected readonly access = $inject(LoreAiToolAccess);
-  protected readonly memory = $inject(LoreAgentMemory);
+  protected readonly memory = $inject(ChatAgentMemoryService);
   protected readonly security = $inject(SecurityProvider);
   protected readonly members = $inject(ProjectSecurityService);
 
@@ -235,7 +235,7 @@ export class LoreChatResponder {
         : "You have noted nothing yet.",
       ...(writable
         ? [
-            `When the member asks you to remember something, states a preference, or tells you a fact that will matter next time, call \`memory_update\` with your whole memory rewritten: what you keep and what you add. Keep it under ${LoreAgentMemory.CAP} characters: when it grows past that, compact it, never append. Never note a secret or a password.`,
+            `When the member asks you to remember something, states a preference, or tells you a fact that will matter next time, call \`memory_update\` with your whole memory rewritten: what you keep and what you add. Keep it under ${ChatAgentMemoryService.CAP} characters: when it grows past that, compact it, never append. Never note a secret or a password.`,
           ]
         : []),
     ];

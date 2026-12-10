@@ -38,6 +38,7 @@ import { KnowledgeReportsSummary } from "./services/KnowledgeReportsSummary.ts";
 import { PinnedFolioMetric } from "./services/PinnedFolioMetric.ts";
 import { ProjectKnowledgeReportService } from "./services/ProjectKnowledgeReportService.ts";
 import { RecentFoliosMetric } from "./services/RecentFoliosMetric.ts";
+import { RememberAgentMemoryFolios } from "./services/RememberAgentMemoryFolios.ts";
 import { RememberExportSource } from "./services/RememberExportSource.ts";
 import { RememberPrompts } from "./services/RememberPrompts.ts";
 
@@ -73,6 +74,8 @@ export const LoreRememberApi = $module({
     KnowledgeProjectMerge,
     // The folio arg of the prompts registry (#Q4343); nothing injects it.
     RememberPrompts,
+    // Remember's backing store for core's `AgentMemoryFolioPort` (#Q4897).
+    RememberAgentMemoryFolios,
     FolioController,
     FolioTableController,
     DirectoryController,

@@ -74,6 +74,16 @@ const ALIASES: Record<string, string> = {
 const GAPS: string[] = [];
 
 /**
+ * MCP tools that only accept a scoped agent job key and refuse member tokens
+ * by design (#Q4897): no CLI command exists because members manage the
+ * underlying resource directly. Each entry states its reason.
+ */
+const JOB_KEY_ONLY: Record<string, string> = {
+  memory_update:
+    "Chat-agent job-key only; members edit an agent's memory folio directly via `lore folio update`.",
+};
+
+/**
  * The params a command takes as its positional argument: the reference it
  * acts on.
  */
@@ -230,7 +240,10 @@ describe("MCP and the CLI", () => {
     expect(tools.length).toBeGreaterThan(90);
 
     const missing = tools.filter(
-      (tool) => !GAPS.includes(tool) && !hasCommand(tool, all),
+      (tool) =>
+        !GAPS.includes(tool) &&
+        !(tool in JOB_KEY_ONLY) &&
+        !hasCommand(tool, all),
     );
 
     expect(missing).toEqual([]);
@@ -241,6 +254,7 @@ describe("MCP and the CLI", () => {
     const missing: string[] = [];
 
     for (const tool of tools()) {
+      if (tool.name in JOB_KEY_ONLY) continue;
       if (ALIASES[tool.name]?.startsWith("attachments")) continue;
       const command = commandOf(tool.name, all);
       const flags = new Set(Object.keys(command?.flags.shape ?? {}).map(stem));
@@ -265,5 +279,9 @@ describe("MCP and the CLI", () => {
 
     expect(GAPS.filter((tool) => hasCommand(tool, all))).toEqual([]);
     expect(GAPS.filter((tool) => !tools.includes(tool))).toEqual([]);
+    for (const [tool, reason] of Object.entries(JOB_KEY_ONLY)) {
+      expect(tools).toContain(tool);
+      expect(reason.length).toBeGreaterThan(20);
+    }
   });
 });

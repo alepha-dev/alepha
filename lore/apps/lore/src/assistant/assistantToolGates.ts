@@ -116,6 +116,7 @@ export const assistantToolGates: Record<string, string[][]> = {
   job_get: [["host:read"]],
   job_list: [["host:read"]],
   job_poke: [["host:read"]],
+  memory_update: [],
   monitor_create: [["app:manage"]],
   monitor_delete: [["app:manage"]],
   monitor_get: [["app:read"]],

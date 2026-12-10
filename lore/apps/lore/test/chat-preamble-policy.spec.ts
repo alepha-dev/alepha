@@ -1,6 +1,5 @@
 import {
   ChatAgentController,
-  ChatAgentMemory,
   ChatAgentRunner,
   ChatAgentService,
   ChatHostSessions,
@@ -82,24 +81,6 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
         { user: w.owner },
       );
     generalRoomId = rooms.data.items.find((it) => it.name === "general")!.id;
-
-    // Wire ChatAgentMemory hooks (supplied by LoreAgentMemory in full app, moved to core port in #Q4897).
-    const memory = w.alepha.inject(ChatAgentMemory);
-    memory.create = async ({ projectId, name, user }) => {
-      const created = await w.alepha
-        .inject(FolioController)
-        .create.run(
-          { body: { projectId, title: name, content: "" } },
-          { user },
-        );
-      return created.id;
-    };
-    memory.read = async (_projectId, folioId) => {
-      const folio = await w.alepha
-        .inject(FolioController)
-        .get.run({ params: { id: folioId } }, { user: w.owner });
-      return { shortId: folio.shortId, content: folio.content ?? "" };
-    };
   });
 
   const addMember = async (rank: "member" | "viewer" = "member") => {
@@ -428,9 +409,14 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     });
     const agentToken = await w.keyOf(agentJob!.id);
 
-    // tools/list for the scoped agent job key shows ONLY its allowed tools.
+    // tools/list for the scoped agent job key shows ONLY its allowed tools
+    // (plus project-agent memory_update, #Q4897).
     const agentListed = await listTools(agentToken);
-    expect(agentListed.sort()).toEqual(["agent_account_list", "quest_list"]);
+    expect(agentListed.sort()).toEqual([
+      "agent_account_list",
+      "memory_update",
+      "quest_list",
+    ]);
 
     // Allowed tools succeed on tools/call.
     const okQuest = await w.mcp(agentToken, "quest_list", {
