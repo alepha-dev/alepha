@@ -88,7 +88,7 @@ const ChatPage = () => {
 
   const roomsKey = ["chat-rooms", projectId];
   const unreadKey = ["chat-unread", projectId];
-  const { data: roomPage } = useQuery(
+  const { data: roomPage, error: roomsError } = useQuery(
     {
       key: roomsKey,
       enabled: projectId > 0,
@@ -110,6 +110,10 @@ const ChatPage = () => {
     [messagesApi, projectId],
   );
   const rooms = roomPage?.items ?? [];
+  // Nothing read yet (#Q4912): the list draws skeleton rows and the pane
+  // says nothing, rather than "No rooms yet." for the first second. A
+  // failed read is not loading.
+  const roomsLoading = projectId > 0 && !roomPage && !roomsError;
   const unread = useMemo(
     () =>
       new Map(
@@ -569,6 +573,7 @@ const ChatPage = () => {
       rooms={rooms}
       unread={unread}
       selectedId={room?.id}
+      loading={roomsLoading}
       now={now}
       onOpen={open}
       actionsFor={actionsFor}
@@ -623,6 +628,9 @@ const ChatPage = () => {
       typing={typing.map((it) => it.userId)}
       onTyping={onTyping}
     />
+  ) : roomsLoading ? (
+    // The rooms are still read: no "pick a room" nor "not found" yet.
+    <div className="bg-card h-full" data-testid="chat-pane-loading" />
   ) : (
     // Content, on `bg-card` as the conversation it stands in for, not the
     // page's dotted background.

@@ -62,6 +62,7 @@ describe("RoomList", () => {
     rooms: ChatRoomResource[],
     unread: Record<string, number> = {},
     selected?: string,
+    loading?: boolean,
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -86,6 +87,7 @@ describe("RoomList", () => {
           now={NOW}
           selectedId={selected ? byName.get(selected)!.id : undefined}
           onOpen={() => {}}
+          loading={loading}
         />
       </AlephaContext.Provider>,
     );
@@ -165,5 +167,19 @@ describe("RoomList", () => {
     );
 
     expect(shown()).toEqual(["general", "old", "older"]);
+  });
+
+  it("draws skeleton rows while the rooms load, never No rooms yet., and says it once they came back empty (#Q4912)", async ({
+    expect,
+  }) => {
+    const loading = await mount([], {}, undefined, true);
+    expect(loading.getAllByTestId("chat-room-skeleton")).toHaveLength(4);
+    expect(loading.queryByText("No rooms yet.")).toBeNull();
+    loading.unmount();
+    await alepha?.stop();
+
+    const empty = await mount([]);
+    expect(empty.queryAllByTestId("chat-room-skeleton")).toHaveLength(0);
+    expect(empty.getByText("No rooms yet.")).toBeTruthy();
   });
 });
