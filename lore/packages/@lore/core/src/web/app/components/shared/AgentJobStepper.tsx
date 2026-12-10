@@ -4,7 +4,10 @@ import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { TriangleAlert } from "lucide-react";
 
-import type { AgentJobPaceValue } from "../../../../api/schemas/agentJobPaceSchema.ts";
+import type {
+  AgentJobOverrunValue,
+  AgentJobPaceValue,
+} from "../../../../api/schemas/agentJobPaceSchema.ts";
 import type { AgentJobStepsValue } from "../../../../api/schemas/agentJobStepsSchema.ts";
 import type { I18n } from "../../services/I18n.ts";
 
@@ -15,6 +18,11 @@ export interface AgentJobStepperProps {
    * when they may not fit before the timeout. Shown while it runs.
    */
   pace?: AgentJobPaceValue;
+  /**
+   * Every step done an hour ago or more, and the job still runs (#Q4910):
+   * flagged while it runs.
+   */
+  overrun?: AgentJobOverrunValue;
   /**
    * The job still runs: the current quest, the time since the last step,
    * the elapsed time and the wrapping up line show only then. An ended job
@@ -169,13 +177,20 @@ const AgentJobStepper = (props: AgentJobStepperProps) => {
     </div>
   );
 
+  const overrun = props.running ? props.overrun : undefined;
+  const overrunText = overrun
+    ? tr("jobs.overrun.warning", {
+        args: [shortDuration(overrun.minutes * 60)],
+      })
+    : undefined;
   const warning = props.running && props.pace?.warning;
-  const warningIcon = warning ? (
-    <TriangleAlert
-      className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500"
-      aria-hidden
-    />
-  ) : null;
+  const warningIcon =
+    warning || overrun ? (
+      <TriangleAlert
+        className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500"
+        aria-hidden
+      />
+    ) : null;
 
   if (props.compact) {
     return (
@@ -192,6 +207,15 @@ const AgentJobStepper = (props: AgentJobStepperProps) => {
             title={tr("jobs.pace.warning")}
             aria-label={tr("jobs.pace.warning")}
             data-testid="job-pace-warning"
+          >
+            {warningIcon}
+          </span>
+        )}
+        {overrunText && (
+          <span
+            title={overrunText}
+            aria-label={overrunText}
+            data-testid="job-overrun"
           >
             {warningIcon}
           </span>
@@ -296,6 +320,15 @@ const AgentJobStepper = (props: AgentJobStepperProps) => {
         >
           <span className="mt-0.5">{warningIcon}</span>
           <span>{tr("jobs.pace.warning")}</span>
+        </p>
+      )}
+      {overrunText && (
+        <p
+          className="text-foreground flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs"
+          data-testid="job-overrun"
+        >
+          <span className="mt-0.5">{warningIcon}</span>
+          <span>{overrunText}</span>
         </p>
       )}
       {(sinceLast !== undefined || elapsed !== undefined) && (

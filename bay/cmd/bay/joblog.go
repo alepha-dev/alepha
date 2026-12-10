@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -28,16 +29,27 @@ Each stream is one file under `<root>/jobs/<id>/`, and `sent.json` records how
 far each was sent, so a Bay restarted after the job ended still replays the
 tail before it re-acks the job.
 
-Bounded: a job's spool stops growing at jobLogCap, and the frame that crosses
-it says so.
+Bounded: a job's spool stops growing at jobLogCap, both streams together,
+and the first frame sent past it says so. What the job prints after that is
+not dropped (#Q4910): each stream keeps its latest jobTailKeep bytes or more
+in memory, its tail, and the streamer sends them on at their true offsets,
+with `head` naming where the stream's spooled part ends, so Lore holds a
+whole run's start and its latest part, and a frame keeps arriving (and
+`lastEventAt` moving) for as long as the job writes. A stretch of the tail
+the streamer could not send before it was trimmed (the socket was down) is
+skipped: the next frame starts later than the last one ended. The tail is
+memory only: a Bay restarted mid-job replays the spool, not the tail.
 */
 type jobLog struct {
 	id  string
 	dir string
 
 	mu sync.Mutex
-	// written and sent are byte counts per stream.
-	written   map[string]int64
+	// written and sent are byte counts per stream, the tail included.
+	written map[string]int64
+	// head is what each stream holds on disk: written, until the cap.
+	head      map[string]int64
+	tails     map[string]*logTail
 	sent      map[string]int64
 	truncated bool
 	noted     bool
@@ -56,6 +68,9 @@ var jobStreams = []string{"stdout", "stderr"}
 const (
 	// jobLogCap is what one job may spool, both streams together.
 	jobLogCap = 8 << 20
+	// jobTailKeep is the least of a stream's latest output kept past the cap;
+	// the tail is trimmed back to it once it holds twice as much.
+	jobTailKeep = 1 << 20
 	// jobFrameBytes is the most a frame carries.
 	jobFrameBytes = 16 << 10
 	// jobFlushEvery is how often the streamer sends what is pending.
@@ -73,13 +88,15 @@ func jobLogDir(root, id string) string { return filepath.Join(root, "jobs", id) 
 // stream was written and sent.
 func openJobLog(root, id string) (*jobLog, error) {
 	l := &jobLog{id: id, dir: jobLogDir(root, id),
-		written: map[string]int64{}, sent: map[string]int64{}, recent: map[string][]int64{}}
+		written: map[string]int64{}, head: map[string]int64{}, tails: map[string]*logTail{},
+		sent: map[string]int64{}, recent: map[string][]int64{}}
 	if err := os.MkdirAll(l.dir, 0o700); err != nil {
 		return nil, err
 	}
 	for _, stream := range jobStreams {
 		if info, err := os.Stat(l.path(stream)); err == nil {
 			l.written[stream] = info.Size()
+			l.head[stream] = info.Size()
 		}
 	}
 	if raw, err := os.ReadFile(filepath.Join(l.dir, "sent.json")); err == nil {
@@ -144,22 +161,73 @@ func (l *jobLog) spool(stream string, p []byte) {
 	if len(p) == 0 {
 		return
 	}
-	total := l.written["stdout"] + l.written["stderr"]
-	if total >= jobLogCap {
-		l.truncated = true
-		return
-	}
+	total := l.head["stdout"] + l.head["stderr"]
+	var past []byte
 	if room := int64(jobLogCap) - total; int64(len(p)) > room {
-		p = p[:room]
+		// Cut on a character: the spool's last frame must not end inside
+		// one the tail completes.
+		cut := len(completeRunes(p[:max(room, 0)]))
+		past = p[cut:]
+		p = p[:cut]
 		l.truncated = true
 	}
-	f, err := os.OpenFile(l.path(stream), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
+	if len(p) > 0 && l.tails[stream] == nil {
+		f, err := os.OpenFile(l.path(stream), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		n, _ := f.Write(p)
+		f.Close()
+		l.written[stream] += int64(n)
+		l.head[stream] += int64(n)
+		if n < len(p) {
+			return
+		}
+	} else if len(p) > 0 {
+		// A stream already in its tail stays there: its file never grows
+		// again, or its offsets would no longer be its bytes.
+		past = append(p[:len(p):len(p)], past...)
+	}
+	if len(past) == 0 {
 		return
 	}
-	n, _ := f.Write(p)
-	f.Close()
-	l.written[stream] += int64(n)
+	t := l.tails[stream]
+	if t == nil {
+		t = &logTail{start: l.written[stream]}
+		l.tails[stream] = t
+	}
+	t.buf = append(t.buf, past...)
+	l.written[stream] += int64(len(past))
+	t.trim(jobTailKeep)
+}
+
+/*
+logTail is a stream's latest output past the spool's cap (#Q4910): `buf`
+holds the stream's bytes from offset `start` on.
+*/
+type logTail struct {
+	start int64
+	buf   []byte
+}
+
+// trim keeps the last `keep` bytes or a little more once the tail holds
+// twice that, from the start of a line when one begins within them, so
+// Lore's copy of the tail starts on a whole line.
+func (t *logTail) trim(keep int) {
+	if len(t.buf) <= 2*keep {
+		return
+	}
+	cut := len(t.buf) - keep
+	if i := bytes.IndexByte(t.buf[cut:], '\n'); i >= 0 && i < keep-1 {
+		cut += i + 1
+	} else {
+		// No line starts in it: at least never inside a character.
+		for cut < len(t.buf) && !utf8.RuneStart(t.buf[cut]) {
+			cut++
+		}
+	}
+	t.buf = append([]byte(nil), t.buf[cut:]...)
+	t.start += int64(cut)
 }
 
 // Note appends a line of Bay's own to stderr: what happened to the job that
@@ -194,19 +262,31 @@ func (l *jobLog) flush(send func(any) error, gen uint64, final bool) (pending bo
 	frames := 0
 	for _, stream := range jobStreams {
 		for l.sent[stream] < l.written[stream] && frames < jobFramesPerFlush {
+			if t := l.tails[stream]; t != nil && l.sent[stream] >= l.head[stream] && l.sent[stream] < t.start {
+				// Trimmed before it was sent: the frame after the gap
+				// starts where the tail does.
+				l.sent[stream] = t.start
+			}
 			chunk, err := l.read(stream, l.sent[stream], jobFrameBytes)
 			if err != nil || len(chunk) == 0 {
 				break
 			}
-			if !final || int64(len(chunk)) < l.written[stream]-l.sent[stream] {
+			// The spool's end, once a tail follows it, never completes:
+			// it is sent as it is.
+			headEnd := l.tails[stream] != nil && l.sent[stream]+int64(len(chunk)) == l.head[stream]
+			if !headEnd && (!final || int64(len(chunk)) < l.written[stream]-l.sent[stream]) {
 				chunk = completeRunes(chunk)
 				if len(chunk) == 0 {
 					break
 				}
 			}
 			frame := connector.NewLogFrame(l.id, stream, l.sent[stream], string(chunk))
-			if l.truncated && !l.noted && l.sent[stream]+int64(len(chunk)) >= l.written[stream] {
+			if l.truncated && !l.noted {
 				frame.Truncated = true
+			}
+			if l.tails[stream] != nil && l.sent[stream] >= l.head[stream] {
+				head := l.head[stream]
+				frame.Head = &head
 			}
 			if err := send(frame); err != nil {
 				l.persist()
@@ -232,7 +312,23 @@ func (l *jobLog) flush(send func(any) error, gen uint64, final bool) (pending bo
 	return false
 }
 
+// read is up to n bytes of a stream from `at`: from the spool below its head,
+// from the tail past it, never across the two. Called with mu held, or on a
+// stream that no longer moves.
 func (l *jobLog) read(stream string, at int64, n int) ([]byte, error) {
+	head := l.head[stream]
+	if at >= head {
+		t := l.tails[stream]
+		if t == nil || at < t.start || at >= t.start+int64(len(t.buf)) {
+			return nil, nil
+		}
+		from := at - t.start
+		end := min(from+int64(n), int64(len(t.buf)))
+		return append([]byte(nil), t.buf[from:end]...), nil
+	}
+	if at+int64(n) > head {
+		n = int(head - at)
+	}
 	f, err := os.Open(l.path(stream))
 	if err != nil {
 		return nil, err
@@ -255,8 +351,11 @@ func (l *jobLog) persist() {
 // a failed ack.
 func (l *jobLog) stderrTail(n int) string {
 	l.mu.Lock()
+	defer l.mu.Unlock()
+	if t := l.tails["stderr"]; t != nil {
+		return string(completeRunes(t.buf[max(len(t.buf)-n, 0):]))
+	}
 	size := l.written["stderr"]
-	l.mu.Unlock()
 	from := max(size-int64(n), 0)
 	chunk, err := l.read("stderr", from, n)
 	if err != nil {

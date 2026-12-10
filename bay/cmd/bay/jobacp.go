@@ -769,15 +769,68 @@ func (s *lineSplitter) hold(b []byte) {
 }
 
 /*
-lineMerger is the job's stdout log on an ACP run: the agent's bytes as they
-come, and Bay's own lines written only between two of the agent's, so a line
-Bay sends never lands inside one the pipe delivered in pieces.
+lineMerger is the job's stdout log on an ACP run: the agent's lines, and Bay's
+own lines written only between two of the agent's, so a line Bay sends never
+lands inside one the pipe delivered in pieces.
+
+A message's streamed chunks are one log line (#Q4910): an ACP agent sends its
+reply and its thinking a few words per `session/update`
+(`agent_message_chunk`, `agent_thought_chunk`), so a run of a few hundred
+tool calls wrote thousands of lines of a few words each, and filled the log's
+cap in two hours. Consecutive chunks of one kind, one session and one
+`messageId` are held and written as one `session/update` carrying their
+joined text, when the next other line comes, when Bay writes a line of its
+own, after chunkGroupAge or past chunkGroupBytes, and at the end. A chunk
+starting with acpCancelled is never merged with its neighbours: Lore shows it
+as a line of its own. The reply and the cost are read from the stream before
+it is merged (acpResult), so they do not depend on this.
+
+A line longer than partialLineMax is not held whole: what came is written as
+it came, and Bay's lines wait for its end, as before the merging. A chat
+session's log is not merged (passChunks): chat streams its reply from it.
 */
 type lineMerger struct {
-	mu   sync.Mutex
-	w    io.Writer
+	mu sync.Mutex
+	w  io.Writer
+	// passChunks writes every chunk as it comes, unmerged: a chat session
+	// streams its reply from the log, a few words at a time (#Q4910).
+	passChunks bool
+	// part is the agent's line still being received.
+	part []byte
+	// mid is set while a line too long to hold is passed through as it comes.
 	mid  bool
 	held [][]byte
+	// group is the chunks held for one line.
+	group *chunkGroup
+	// now is the clock, swapped by tests.
+	now func() time.Time
+}
+
+// chunkGroup is consecutive chunks of one message.
+type chunkGroup struct {
+	key   string
+	first []byte
+	count int
+	text  strings.Builder
+	since time.Time
+}
+
+const (
+	// partialLineMax is the longest agent line the merger holds before
+	// passing it through as it comes.
+	partialLineMax = 256 << 10
+	// chunkGroupBytes is the most text one merged line carries.
+	chunkGroupBytes = 32 << 10
+	// chunkGroupAge is how long a message's chunks are held before what came
+	// is written, so a long message still shows while it is written.
+	chunkGroupAge = 2 * time.Second
+)
+
+func (m *lineMerger) clock() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
 }
 
 func (m *lineMerger) Write(p []byte) (int, error) {
@@ -786,17 +839,132 @@ func (m *lineMerger) Write(p []byte) (int, error) {
 	n := len(p)
 	for len(p) > 0 {
 		i := bytes.IndexByte(p, '\n')
+		if m.mid {
+			// A line too long to hold: passed through to its end.
+			if i < 0 {
+				_, _ = m.w.Write(p)
+				break
+			}
+			_, _ = m.w.Write(p[:i+1])
+			p = p[i+1:]
+			m.mid = false
+			m.flushHeld()
+			continue
+		}
 		if i < 0 {
-			_, _ = m.w.Write(p)
-			m.mid = true
+			if len(m.part)+len(p) > partialLineMax {
+				m.flushGroup()
+				_, _ = m.w.Write(m.part)
+				_, _ = m.w.Write(p)
+				m.part = m.part[:0]
+				m.mid = true
+				break
+			}
+			m.part = append(m.part, p...)
 			break
 		}
-		_, _ = m.w.Write(p[:i+1])
+		line := p[:i+1]
+		if len(m.part) > 0 {
+			line = append(append([]byte{}, m.part...), line...)
+			m.part = m.part[:0]
+		}
 		p = p[i+1:]
-		m.mid = false
-		m.flushHeld()
+		m.line(line)
 	}
 	return n, nil
+}
+
+// line takes one whole line of the agent's: a chunk joins its group, any
+// other line ends it.
+func (m *lineMerger) line(line []byte) {
+	key, text, ok := chunkOf(line)
+	if !ok || m.passChunks {
+		m.flushGroup()
+		_, _ = m.w.Write(line)
+		m.flushHeld()
+		return
+	}
+	g := m.group
+	if g != nil && (g.key != key || g.text.Len()+len(text) > chunkGroupBytes ||
+		m.clock().Sub(g.since) >= chunkGroupAge) {
+		m.flushGroup()
+		g = nil
+	}
+	if strings.HasPrefix(text, acpCancelled) {
+		// Its own line, never the start of the next turn's reply.
+		m.flushGroup()
+		_, _ = m.w.Write(line)
+		m.flushHeld()
+		return
+	}
+	if g == nil {
+		g = &chunkGroup{key: key, first: append([]byte{}, line...), since: m.clock()}
+		m.group = g
+	}
+	g.count++
+	g.text.WriteString(text)
+}
+
+// flushGroup writes the held chunks as one line: the first chunk as it came
+// when it is alone, else the first chunk carrying the joined text.
+func (m *lineMerger) flushGroup() {
+	g := m.group
+	if g == nil {
+		return
+	}
+	m.group = nil
+	if g.count == 1 {
+		_, _ = m.w.Write(g.first)
+		return
+	}
+	var msg map[string]any
+	if json.Unmarshal(g.first, &msg) != nil {
+		_, _ = m.w.Write(g.first)
+		return
+	}
+	params, _ := msg["params"].(map[string]any)
+	update, _ := params["update"].(map[string]any)
+	content, _ := update["content"].(map[string]any)
+	if content == nil {
+		_, _ = m.w.Write(g.first)
+		return
+	}
+	content["text"] = g.text.String()
+	_, _ = m.w.Write(acpLine(msg))
+	m.flushHeld()
+}
+
+// chunkOf reads a line as a message chunk: its group key (kind, session and
+// message id) and its text. Only a text chunk is one.
+func chunkOf(line []byte) (key, text string, ok bool) {
+	if !bytes.Contains(line, []byte(`_chunk"`)) {
+		return "", "", false
+	}
+	var m struct {
+		Method string `json:"method"`
+		Params struct {
+			SessionID string `json:"sessionId"`
+			Update    struct {
+				SessionUpdate string `json:"sessionUpdate"`
+				MessageID     string `json:"messageId"`
+				Content       struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"update"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.Method != "session/update" {
+		return "", "", false
+	}
+	u := m.Params.Update
+	if u.SessionUpdate != "agent_message_chunk" && u.SessionUpdate != "agent_thought_chunk" {
+		return "", "", false
+	}
+	if u.Content.Type != "text" {
+		return "", "", false
+	}
+	return u.SessionUpdate + "\x00" + m.Params.SessionID + "\x00" + u.MessageID, u.Content.Text, true
 }
 
 // own writes one of Bay's lines, now or once the agent's line ends.
@@ -807,6 +975,7 @@ func (m *lineMerger) own(line []byte) {
 		m.held = append(m.held, line)
 		return
 	}
+	m.flushGroup()
 	_, _ = m.w.Write(line)
 }
 
@@ -814,6 +983,12 @@ func (m *lineMerger) own(line []byte) {
 func (m *lineMerger) end() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.flushGroup()
+	if len(m.part) > 0 {
+		_, _ = m.w.Write(m.part)
+		m.part = m.part[:0]
+		m.mid = true
+	}
 	if m.mid {
 		_, _ = m.w.Write([]byte("\n"))
 		m.mid = false

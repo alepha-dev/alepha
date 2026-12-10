@@ -15,3 +15,16 @@ export const agentJobPaceSchema = z.object({
 });
 
 export type AgentJobPaceValue = Infer<typeof agentJobPaceSchema>;
+
+/**
+ * A running job whose steps are all done and that still runs long after
+ * the last one (#Q4910), from `AgentJobPace.overrun`: when the last step
+ * was, and how many minutes ago. A run that did its work and goes on for
+ * hours (chasing a red check, looping) is worth a look.
+ */
+export const agentJobOverrunSchema = z.object({
+  lastStepAt: z.string(),
+  minutes: z.integer().min(0),
+});
+
+export type AgentJobOverrunValue = Infer<typeof agentJobOverrunSchema>;

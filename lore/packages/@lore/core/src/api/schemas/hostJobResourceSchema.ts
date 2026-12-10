@@ -1,6 +1,9 @@
 import { type Infer, z } from "alepha";
 
-import { agentJobPaceSchema } from "./agentJobPaceSchema.ts";
+import {
+  agentJobOverrunSchema,
+  agentJobPaceSchema,
+} from "./agentJobPaceSchema.ts";
 import { agentJobStepsSchema } from "./agentJobStepsSchema.ts";
 import { hostJobInputSchema } from "./hostJobInputSchema.ts";
 import { hostJobPokeSchema } from "./hostJobPokeSchema.ts";
@@ -107,6 +110,12 @@ export const hostJobResourceSchema = z.object({
    * fit before its timeout. Absent before that, and once it ended.
    */
   pace: agentJobPaceSchema.optional(),
+  /**
+   * A running job whose steps are all done and that still runs an hour or
+   * more after the last one (#Q4910): when that step was, and how long ago.
+   * Lore pokes such a job once.
+   */
+  overrun: agentJobOverrunSchema.optional(),
   /**
    * How long the job's prompt usually takes (#Q4435): for a running job
    * with no steps whose prompt text has 5 succeeded runs or more. Answered

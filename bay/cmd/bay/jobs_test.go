@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -977,7 +978,7 @@ func TestJobLogReplay(t *testing.T) {
 		}
 	})
 
-	t.Run("the spool stops at its cap and says so once", func(t *testing.T) {
+	t.Run("the spool stops at its cap and says so once, and the tail goes on past it (#Q4910)", func(t *testing.T) {
 		log, _ := openJobLog(t.TempDir(), "job-big")
 		rec := &frameRecorder{}
 		chunk := []byte(strings.Repeat("x", 1<<20))
@@ -986,17 +987,96 @@ func TestJobLogReplay(t *testing.T) {
 		}
 		for log.flush(rec.send, 1, true) {
 		}
-		if got := len(rec.text("stdout")); got != jobLogCap {
-			t.Fatalf("spooled %d bytes, want the %d cap", got, jobLogCap)
+		if got := len(rec.text("stdout")); got != 9<<20 {
+			t.Fatalf("Lore holds %d bytes, want the %d written", got, 9<<20)
 		}
-		marked := 0
+		if info, _ := os.Stat(log.path("stdout")); info.Size() != jobLogCap {
+			t.Fatalf("spooled %d bytes, want the %d cap", info.Size(), jobLogCap)
+		}
+		marked, tail := 0, 0
 		for _, f := range rec.frames {
 			if f.Truncated {
 				marked++
 			}
+			if f.Head != nil {
+				if *f.Head != jobLogCap || f.Offset < jobLogCap {
+					t.Fatalf("tail frame at %d says head %d", f.Offset, *f.Head)
+				}
+				tail++
+			} else if f.Offset >= jobLogCap {
+				t.Fatalf("a frame past the cap names no head: %d", f.Offset)
+			}
 		}
-		if marked != 1 {
-			t.Fatalf("%d frames said truncated, want 1", marked)
+		if marked != 1 || tail == 0 {
+			t.Fatalf("%d frames said truncated (want 1), %d were tail", marked, tail)
+		}
+	})
+
+	t.Run("past the cap, Lore gets the head and the latest part, the middle skipped (#Q4910)", func(t *testing.T) {
+		log, _ := openJobLog(t.TempDir(), "job-long")
+		rec := &frameRecorder{}
+		line := func(i int) []byte { return []byte(fmt.Sprintf("line %07d %s\n", i, strings.Repeat("y", 1000))) }
+		// The head fills with the socket up, then the socket goes down
+		// while 6 MB more are written, then comes back.
+		i := 0
+		for log.written["stdout"] < jobLogCap {
+			_, _ = log.writer("stdout").Write(line(i))
+			i++
+		}
+		for log.flush(rec.send, 1, false) {
+		}
+		rec.mu.Lock()
+		rec.down = true
+		rec.mu.Unlock()
+		for log.written["stdout"] < jobLogCap+6<<20 {
+			_, _ = log.writer("stdout").Write(line(i))
+			i++
+		}
+		log.flush(rec.send, 1, false)
+		rec.mu.Lock()
+		rec.down = false
+		rec.mu.Unlock()
+		last := i - 1
+		for log.flush(rec.send, 2, true) {
+		}
+		var tailFrames []connector.LogFrame
+		for _, f := range rec.frames {
+			if f.Offset > jobLogCap+1<<20 {
+				tailFrames = append(tailFrames, f)
+			}
+		}
+		if len(tailFrames) == 0 {
+			t.Fatalf("no frame past the gap")
+		}
+		first := tailFrames[0]
+		if !strings.HasPrefix(first.Data, "line ") || first.Head == nil || *first.Head != log.head["stdout"] {
+			t.Fatalf("the tail starts %q (head %v)", first.Data[:min(20, len(first.Data))], first.Head)
+		}
+		end := tailFrames[len(tailFrames)-1]
+		if !strings.HasSuffix(end.Data, string(line(last))) || end.Offset+int64(len(end.Data)) != log.written["stdout"] {
+			t.Fatalf("the tail does not end with the last line")
+		}
+		var held int64
+		for _, f := range tailFrames {
+			held += int64(len(f.Data))
+		}
+		if held < jobTailKeep || held > 2*jobTailKeep {
+			t.Fatalf("the tail sent %d bytes", held)
+		}
+		if got := log.stderrTail(10); got != "" {
+			t.Fatalf("stderr tail = %q", got)
+		}
+	})
+
+	t.Run("a character cut by the cap is not held back for ever", func(t *testing.T) {
+		log, _ := openJobLog(t.TempDir(), "job-rune")
+		rec := &frameRecorder{}
+		_, _ = log.writer("stdout").Write([]byte(strings.Repeat("x", jobLogCap-1)))
+		_, _ = log.writer("stdout").Write([]byte("€€ and on"))
+		for log.flush(rec.send, 1, false) {
+		}
+		if got := rec.text("stdout"); !strings.HasSuffix(got, "€€ and on") {
+			t.Fatalf("Lore holds ...%q", got[len(got)-12:])
 		}
 	})
 

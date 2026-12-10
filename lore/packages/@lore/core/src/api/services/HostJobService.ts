@@ -18,6 +18,7 @@ import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import { hostProjects } from "../entities/hostProjects.ts";
 import { type Host, hosts } from "../entities/hosts.ts";
 import { projects } from "../entities/projects.ts";
+import { AgentJobPace } from "../schemas/AgentJobPace.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import {
   AGENT_ACCOUNT_AGENTS,
@@ -1044,6 +1045,7 @@ export class HostJobService {
       // Nothing written: a frame the row already holds, or a job that ended.
       return;
     }
+    await this.trimTail(job.jobId, frame);
     if (frame.data) {
       try {
         await this.alepha.events.emit("host:job:log", {
@@ -1076,6 +1078,39 @@ export class HostJobService {
       );
       if (stale) job.lastEventAt = lastEventAt;
     }
+  }
+
+  /**
+   * How much of a stream's tail, past Bay's cap, Lore keeps (#Q4910): the
+   * job's latest output, beside its start.
+   */
+  public static readonly TAIL_KEEP_BYTES = 2 * 1024 * 1024;
+
+  /**
+   * How far a tail moves between two trims: one delete per this many bytes
+   * of a long run's output, not one per frame.
+   */
+  public static readonly TAIL_TRIM_EVERY = 256 * 1024;
+
+  /**
+   * Drops a stream's tail rows older than {@link TAIL_KEEP_BYTES} behind a
+   * tail frame (#Q4910), so a run that writes for hours past the cap keeps
+   * its start and its latest part, never its whole middle. Only rows past
+   * the frame's `head`, which a head row never is; once per
+   * {@link TAIL_TRIM_EVERY} bytes.
+   */
+  protected async trimTail(jobId: string, frame: HostLogFrame): Promise<void> {
+    if (frame.head === undefined || frame.offset < frame.head) return;
+    const end = frame.offset + this.bytes(frame.data);
+    const every = HostJobService.TAIL_TRIM_EVERY;
+    if (Math.floor(end / every) === Math.floor(frame.offset / every)) return;
+    const below = end - HostJobService.TAIL_KEEP_BYTES;
+    if (below <= frame.head) return;
+    await this.logs.deleteMany({
+      jobId: { eq: jobId },
+      stream: { eq: frame.stream },
+      offset: { gte: frame.head, lt: below },
+    });
   }
 
   /**
@@ -1128,8 +1163,12 @@ export class HostJobService {
       where: { jobId: { eq: jobId } },
       orderBy: [{ column: "offset", direction: "asc" }],
     });
-    const out = this.assemble(rows, "stdout", after.stdout ?? 0);
-    const err = this.assemble(rows, "stderr", after.stderr ?? 0);
+    const out = this.assemble(rows, "stdout", after.stdout ?? 0, {
+      gaps: this.saysGaps(job),
+    });
+    const err = this.assemble(rows, "stderr", after.stderr ?? 0, {
+      gaps: this.saysGaps(job),
+    });
     return {
       stdout: out.text,
       stderr: err.text,
@@ -1236,11 +1275,13 @@ export class HostJobService {
    * One stream of the log rows, past `from` bytes, in offset order: each
    * byte once, whatever the rows overlap (a replay, a longer frame at the
    * same offset), and the bytes past what the stream holds as `next`.
+   * `gaps`, for a log past Bay's cap, says where its middle was left out.
    */
   protected assemble(
     rows: Array<{ stream: string; offset: number; data: string }>,
     stream: "stdout" | "stderr",
     from: number,
+    options: { gaps?: boolean } = {},
   ): { text: string; next: number } {
     let text = "";
     let next = from;
@@ -1248,6 +1289,11 @@ export class HostJobService {
       if (row.stream !== stream) continue;
       const end = row.offset + this.bytes(row.data);
       if (end <= next) continue;
+      if (options.gaps && row.offset > next && next > 0) {
+        // The middle of a run past Bay's cap (#Q4910): its start and its
+        // latest part are kept, what lay between is said, not hidden.
+        text += `${text.endsWith("\n") || !text ? "" : "\n"}${HostJobService.gapLine(row.offset - next)}\n`;
+      }
       const encoded = new TextEncoder().encode(row.data);
       text += new TextDecoder().decode(
         encoded.subarray(Math.max(next - row.offset, 0)),
@@ -1255,6 +1301,23 @@ export class HostJobService {
       next = end;
     }
     return { text, next };
+  }
+
+  /**
+   * Whether a job's log reads says where its middle was left out: past
+   * Bay's cap, and never in the chat lane, whose reader moves its offset by
+   * the text it got back and would read the gap line, then the tail, again.
+   */
+  protected saysGaps(job: HostJob): boolean {
+    return !!job.logTruncated && this.lane(job) !== "chat";
+  }
+
+  /**
+   * The line a log reads where Bay's cap left out the middle of a run.
+   */
+  public static gapLine(bytes: number): string {
+    const mb = (bytes / (1024 * 1024)).toFixed(1);
+    return `[lore] ${mb} MB left out: past its cap, the log keeps a run's start and its latest part`;
   }
 
   /**
@@ -1354,6 +1417,85 @@ export class HostJobService {
     for (const hostId of new Set(queued.map((row) => row.hostId))) {
       await this.pump(hostId);
     }
+    await this.bestEffort.run("poke the jobs past their last step", () =>
+      this.pokeOverruns(),
+    );
+  }
+
+  /**
+   * Pokes one job past its last step, unless it had that poke: looked for
+   * among its host's messages since the step plus the hour, a window that
+   * holds the poke whatever else the host was sent before. Answers whether
+   * it sent one.
+   */
+  protected async pokeOverrun(
+    job: HostJob,
+    lastStepAt: string,
+  ): Promise<boolean> {
+    const host = await this.hosts.findOne({
+      where: { id: { eq: job.hostId } },
+    });
+    if (!host || !this.pokeable(job, host)) return false;
+    const from = new Date(
+      Date.parse(lastStepAt) + AgentJobPace.OVERRUN_MINUTES * 60_000,
+    ).toISOString();
+    const rows = await this.commandRows.findMany({
+      where: {
+        hostId: { eq: job.hostId },
+        kind: { eq: "job-message" },
+        createdAt: { gte: from },
+      },
+      // The poke is sent by the first sweep past the hour: oldest first.
+      orderBy: { column: "createdAt", direction: "asc" },
+      limit: 500,
+    });
+    const prefix = HostJobService.OVERRUN_POKE.slice(0, 40);
+    if (
+      rows.some(
+        (row) =>
+          row.payload.jobCommandId === job.commandId &&
+          (row.payload.message ?? "").startsWith(prefix),
+      )
+    ) {
+      return false;
+    }
+    await this.poke(job.id, HostJobService.OVERRUN_POKE);
+    return true;
+  }
+
+  /**
+   * The poke a job past its last step is sent, once (#Q4910). Its start is
+   * how the sweep knows the job had it.
+   */
+  public static readonly OVERRUN_POKE =
+    "Lore: every step of this run was done more than an hour ago, and the job still runs. If its work is finished, end the run now: write your summary and exit. If something is still under way (a CI run, a merge), finish it within your instructions' bounds, or file what is left as a quest and end.";
+
+  /**
+   * Pokes once each running agent job whose steps are all done and that
+   * still runs {@link AgentJobPace.OVERRUN_MINUTES} after the last one
+   * (#Q4910): a run that finished its quests and went on for hours was
+   * seen by nobody, since it kept writing and never went idle. A job whose
+   * agent takes no message is only flagged, on its page and in job_list.
+   */
+  public async pokeOverruns(): Promise<number> {
+    if (!this.stepsPort.available) return 0;
+    const running = await this.jobs.findMany({
+      where: { status: { eq: "running" }, kind: { eq: "agent" } },
+    });
+    if (running.length === 0) return 0;
+    const steps = await this.stepsOf(running);
+    const now = this.dateTime.nowMillis();
+    let poked = 0;
+    for (const job of running) {
+      const overrun = AgentJobPace.overrun({ steps: steps.get(job.id), now });
+      if (!overrun) continue;
+      // One job's failure (it ended meanwhile) never skips the others.
+      const sent = await this.bestEffort.run("poke a job past its steps", () =>
+        this.pokeOverrun(job, overrun.lastStepAt),
+      );
+      if (sent) poked++;
+    }
+    return poked;
   }
 
   /**
@@ -1785,8 +1927,10 @@ export class HostJobService {
       orderBy: [{ column: "offset", direction: "asc" }],
     });
     const whole = {
-      stdout: this.assemble(rows, "stdout", 0).text,
-      stderr: this.assemble(rows, "stderr", 0).text,
+      stdout: this.assemble(rows, "stdout", 0, { gaps: this.saysGaps(job) })
+        .text,
+      stderr: this.assemble(rows, "stderr", 0, { gaps: this.saysGaps(job) })
+        .text,
     };
     this.reportTranscript(job, whole.stdout);
     try {

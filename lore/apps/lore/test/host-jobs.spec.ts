@@ -1,4 +1,5 @@
 import {
+  AgentJobSteps,
   HostJobs,
   HostCommandTransport,
   HostCommandService,
@@ -1274,5 +1275,124 @@ describe("HostJobService", () => {
       model: "claude-sonnet-5-5",
       timeoutSeconds: 900,
     });
+  });
+
+  it("keeps a run's start and its latest part past Bay's cap, says where the middle went, and moves lastEventAt with the tail (#Q4910)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const frame = (offset: number, data: string, head?: number) => ({
+      type: "log" as const,
+      id: command.id,
+      stream: "stdout" as const,
+      offset,
+      data,
+      ...(head !== undefined ? { head } : {}),
+    });
+    await w.service.appendLog(w.host, frame(0, "start\n"));
+    // The first frame past the cap says so; every tail frame names the head.
+    const head = 6;
+    const line = "x".repeat(16 * 1024 - 1) + "\n";
+    const keep = HostJobService.TAIL_KEEP_BYTES;
+    const frames = Math.ceil((keep * 2) / line.length);
+    const first = head + 10 * 1024 * 1024;
+    for (let i = 0; i < frames; i++) {
+      await w.service.appendLog(w.host, {
+        ...frame(first + i * line.length, line, head),
+        ...(i === 0 ? { truncated: true } : {}),
+      });
+    }
+    const end = first + frames * line.length;
+    await w.service.appendLog(w.host, frame(end, "last\n", head));
+    const rows = await w.repos.logs.findMany({
+      where: { jobId: { eq: job.id } },
+    });
+    // The head row stays; the tail holds about TAIL_KEEP_BYTES, not all.
+    expect(rows.some((row) => row.offset === 0)).toBe(true);
+    const tailBytes = rows
+      .filter((row) => row.offset >= head)
+      .reduce((sum, row) => sum + row.data.length, 0);
+    expect(tailBytes).toBeGreaterThanOrEqual(keep - line.length);
+    expect(tailBytes).toBeLessThanOrEqual(
+      keep + HostJobService.TAIL_TRIM_EVERY,
+    );
+    const log = await w.service.readLog(job.id);
+    expect(log.stdout.startsWith("start\n[lore] ")).toBe(true);
+    expect(log.stdout).toContain("MB left out");
+    expect(log.stdout.endsWith("x\nlast\n")).toBe(true);
+    expect(log.next.stdout).toBe(end + 5);
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(row.logTruncated).toBe(true);
+    // A frame of the tail moves lastEventAt like any other.
+    const old = new Date(Date.now() - 60_000).toISOString();
+    await w.repos.jobs.updateById(job.id, { lastEventAt: old });
+    await w.service.appendLog(w.host, frame(end + 5, "later\n", head));
+    const moved = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(moved.lastEventAt! > old).toBe(true);
+  });
+
+  it("flags a job still running an hour after its last step and pokes it once (#Q4910)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    await w.repos.hosts.updateById(w.host.id, {
+      jobsTools: [
+        { name: "claude", kind: "agent", found: true, messages: true },
+      ],
+    });
+    let lastStepAt = new Date(Date.now() - 20 * 60_000).toISOString();
+    let done = 2;
+    w.alepha.inject(AgentJobSteps).register({
+      read: async (jobs) =>
+        new Map(
+          jobs.map((it) => [
+            it.id,
+            {
+              unit: "quest" as const,
+              total: 2,
+              done,
+              quests: [],
+              pending: [],
+              lastStepAt,
+              stepTimes: [lastStepAt],
+            },
+          ]),
+        ),
+    });
+    // What job_list and the pages are given: the rows as resources.
+    const listed = async () =>
+      (
+        await w.alepha
+          .inject(HostJobController)
+          .present([
+            await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }),
+          ])
+      )[0];
+
+    // Twenty minutes after the last step: nothing yet.
+    expect(await w.service.pokeOverruns()).toBe(0);
+    expect((await listed())?.overrun).toBeUndefined();
+
+    // Steps left: never flagged, however long.
+    lastStepAt = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    done = 1;
+    expect(await w.service.pokeOverruns()).toBe(0);
+    expect((await listed())?.overrun).toBeUndefined();
+
+    // Every step done three hours ago: flagged, and poked once.
+    done = 2;
+    expect((await listed())?.overrun).toMatchObject({ lastStepAt });
+    expect((await listed())?.overrun?.minutes).toBeGreaterThanOrEqual(179);
+    expect(await w.service.pokeOverruns()).toBe(1);
+    await w.service.sweep();
+    expect(await w.service.pokeOverruns()).toBe(0);
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    const pokes = await w.service.pokesOf(row);
+    expect(pokes.map((it) => it.message)).toEqual([
+      HostJobService.OVERRUN_POKE,
+    ]);
   });
 });

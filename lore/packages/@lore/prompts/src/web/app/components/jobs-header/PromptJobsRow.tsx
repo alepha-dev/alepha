@@ -85,6 +85,7 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
               compact
               steps={job.steps}
               {...(job.pace ? { pace: job.pace } : {})}
+              {...(job.overrun ? { overrun: job.overrun } : {})}
               running
               className="w-40"
             />

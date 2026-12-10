@@ -815,7 +815,8 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	var acp *acpClient
 	var merger *lineMerger
 	if spec.Kind == jobKindAgent && adapter.ACP {
-		merger = &lineMerger{w: stripper}
+		// A chat turn streams its reply from the log: unmerged (#Q4910).
+		merger = &lineMerger{w: stripper, passChunks: isChat}
 		acpModel := ""
 		if adapter.ACPModel {
 			acpModel = run.Model

@@ -212,6 +212,13 @@ export class JobCommand {
                 ? "the steps left may not fit before the job's timeout"
                 : undefined,
             ],
+            // Every step done long ago, and still running (#Q4910).
+            [
+              "Past its steps",
+              job.overrun
+                ? `every step done ${job.overrun.minutes} min ago, and still running`
+                : undefined,
+            ],
           ],
           sections: [
             ...(job.steps && job.steps.quests.length + job.steps.pending.length

@@ -222,6 +222,27 @@ describe("AgentJobStepper", () => {
     expect(screen.queryByTestId("job-pace-range")).toBeNull();
   });
 
+  it("flags a job still running long after its last step, on its page and on a table row, and not once it ended (#Q4910)", async ({
+    expect,
+  }) => {
+    const overrun = { lastStepAt: "2026-11-26T09:00:00.000Z", minutes: 180 };
+    const allDone = steps({ done: 3, total: 3 });
+    await show({ steps: allDone, overrun, running: true });
+    expect(screen.getByTestId("job-overrun").textContent).toContain(
+      "Every step was done 3 h ago, and the job still runs",
+    );
+    cleanup();
+    await alepha?.stop();
+    await show({ steps: allDone, overrun, running: true, compact: true });
+    expect(screen.getByTestId("job-overrun").getAttribute("title")).toContain(
+      "3 h ago",
+    );
+    cleanup();
+    await alepha?.stop();
+    await show({ steps: allDone, overrun, running: false });
+    expect(screen.queryByTestId("job-overrun")).toBeNull();
+  });
+
   it("adds a work-epic job's pending quests as empty segments", async ({
     expect,
   }) => {

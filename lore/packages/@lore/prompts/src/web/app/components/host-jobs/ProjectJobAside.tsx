@@ -200,6 +200,7 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
               <AgentJobStepper
                 steps={job.steps}
                 {...(job.pace ? { pace: job.pace } : {})}
+                {...(job.overrun ? { overrun: job.overrun } : {})}
                 running={job.status === "running"}
                 {...(job.startedAt ? { startedAt: job.startedAt } : {})}
                 timeoutSeconds={job.input.timeoutSeconds}

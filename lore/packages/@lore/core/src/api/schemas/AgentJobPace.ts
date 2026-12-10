@@ -1,4 +1,7 @@
-import type { AgentJobPaceValue } from "./agentJobPaceSchema.ts";
+import type {
+  AgentJobOverrunValue,
+  AgentJobPaceValue,
+} from "./agentJobPaceSchema.ts";
 
 /**
  * What a running job's own pace says of the rest of its steps (#Q4436,
@@ -82,5 +85,36 @@ export class AgentJobPace {
       high: Math.round(high),
       warning,
     };
+  }
+
+  /**
+   * How long after its last step a job whose steps are all done may run
+   * before it is flagged (#Q4910): an hour. The time after the last quest
+   * (review, checks, merge) took up to 56 minutes in the sample of
+   * {@link ALLOWANCE_MINUTES}.
+   */
+  public static readonly OVERRUN_MINUTES = 60;
+
+  /**
+   * A running job past {@link OVERRUN_MINUTES} since its last step, with
+   * every step done: when that step was and how long ago. Nothing for a job
+   * with no steps, steps left, or no step time.
+   */
+  public static overrun(input: {
+    steps: { total: number; done: number; lastStepAt?: string } | undefined;
+    now: number;
+    afterMinutes?: number;
+  }): AgentJobOverrunValue | undefined {
+    const steps = input.steps;
+    if (!steps || steps.total <= 0 || steps.done < steps.total) {
+      return undefined;
+    }
+    if (!steps.lastStepAt) return undefined;
+    const last = Date.parse(steps.lastStepAt);
+    if (!Number.isFinite(last)) return undefined;
+    const minutes = Math.floor(Math.max(0, input.now - last) / 60_000);
+    const after = input.afterMinutes ?? AgentJobPace.OVERRUN_MINUTES;
+    if (minutes < after) return undefined;
+    return { lastStepAt: steps.lastStepAt, minutes };
   }
 }
