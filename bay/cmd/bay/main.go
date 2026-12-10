@@ -366,11 +366,11 @@ func usageText() string {
                 # a pull-through mirror for Docker Hub images (rate limits,
                 # company policy): postgres:17 is pulled as HOST/library/postgres:17
   bay config jobs [--user NAME|--clear] [--path PATH|--path-reset]
-                  [--max-jobs N] [--max-read-jobs N]
+                  [--max-jobs N] [--max-read-jobs N] [--max-chat-jobs N]
                 # one-shot jobs from Lore (agent jobs: an agent CLI run on a
                 # prompt in a workspace kept under ~/bay-jobs), and how many
-                # run at once: those changing code (1 by default), and the
-                # others beside them (8). As root, they run as the Unix user
+                # run at once: those changing code (1 by default), the
+                # others beside them (8), and chat sessions (4). As root, they run as the Unix user
                 # --user names, never root nor bay's own; as a normal user
                 # (bay agent), as that user. --path sets their PATH (the
                 # installer records its shell's, before the agent CLIs' own

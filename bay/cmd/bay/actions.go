@@ -132,11 +132,11 @@ const (
 	// them (#Q4218, workspaces.go): asked by Lore when a project is deleted
 	// or a quest's build is done with. Refused while a job runs in it.
 	actionJobWorkspaceRemove actionKind = "job-workspace-remove"
-	// actionJobsLimits sets this host's two lane widths in jobs.json, the
-	// way `bay config jobs --max-jobs N --max-read-jobs N` does (#Q4543,
-	// jobs.go): `maxJobs` and/or `maxReadJobs`, each from 1 to
-	// maxJobsCeiling, and nothing else. Held to no switch: it runs nothing,
-	// and the next job reads the file again.
+	// actionJobsLimits sets this host's lane widths in jobs.json, the
+	// way `bay config jobs --max-jobs N --max-read-jobs N --max-chat-jobs N`
+	// does (#Q4543, #Q4892, jobs.go): `maxJobs`, `maxReadJobs` and/or
+	// `maxChatJobs`, each from 1 to maxJobsCeiling, and nothing else.
+	// Held to no switch: it runs nothing, and the next job reads the file again.
 	actionJobsLimits actionKind = "jobs-limits"
 	// actionUpgrade replaces Bay's own binary with a released version and
 	// hands over to it. The most powerful verb here; what bounds it is in

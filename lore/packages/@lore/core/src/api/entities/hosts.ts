@@ -287,6 +287,12 @@ export const hosts = $entity({
      */
     jobsMaxReadJobs: z.integer().optional(),
     /**
+     * How many persistent chat sessions the machine runs beside read and write
+     * jobs (`--max-chat-jobs`, #Q4892): the chat lane's width. Absent on an
+     * older Bay that has no chat lane.
+     */
+    jobsMaxChatJobs: z.integer().optional(),
+    /**
      * How often the connector pushes its gauge, in seconds. Reaches the
      * machine in the `welcome` frame (#1782). A UX choice, not a cost one.
      */

@@ -203,6 +203,15 @@ export class HostJobService {
       throw new NotFoundError("No such host");
     }
     await this.assertRuns(host, request.projectId);
+    if (
+      request.kind === "agent" &&
+      request.input.lane === "chat" &&
+      host.jobsMaxChatJobs == null
+    ) {
+      throw new BadRequestError(
+        `Host "${host.slug}" does not support chat sessions yet: upgrade Bay on ${host.slug}`,
+      );
+    }
     const created = await this.jobs.create({
       ...(request.id ? { id: request.id } : {}),
       projectId: request.projectId,
@@ -227,24 +236,22 @@ export class HostJobService {
   }
 
   /**
-   * The lane a job runs in (#Q4525): `write` for an agent job that changes
-   * code, which runs the project's checks, `read` for every other one (an
-   * agent job that reads the code or takes none, a capability check), which
-   * is an agent CLI waiting on its model. Bay sorts a job the same way, from
-   * the spec it pulls.
+   * The lane a job runs in (#Q4525, #Q4892): `write` for an agent job that
+   * changes code, `chat` for a persistent chat session, and `read` for every
+   * other one. Bay sorts a job the same way, from the spec it pulls.
    */
-  public lane(job: Pick<HostJob, "kind" | "input">): "read" | "write" {
+  public lane(job: Pick<HostJob, "kind" | "input">): "read" | "write" | "chat" {
     if (job.kind !== "agent") return "read";
-    // Named on the job since #Q4586: a work job with no repository behind
-    // it (source `none`) still changes code and runs the checks.
+    // Named on the job since #Q4586 (`chat` added in #Q4892).
     if (job.input.lane) return job.input.lane;
     return job.input.source?.mode === "write" ? "write" : "read";
   }
 
   /**
    * Dispatches the host's oldest queued jobs, up to its free slots, lane
-   * by lane (#Q4525): its `--max-jobs` (#Q4249) less the write jobs that
-   * run, and its `--max-read-jobs` less the others. A host that reports no
+   * by lane (#Q4525, #Q4892): its `--max-jobs` (#Q4249) less the write jobs
+   * that run, its `--max-read-jobs` less the read jobs, and its
+   * `--max-chat-jobs` less the chat jobs. A host that reports no
    * `--max-read-jobs` has one lane, of `--max-jobs`: its Bay acks any job
    * past that busy. A job the host acked busy waits for a job of that host
    * to end ({@link end} clears it), and a job whose workspace a running
@@ -260,19 +267,29 @@ export class HostJobService {
     });
     const maxJobs = Math.max(1, host.jobsMaxJobs ?? 1);
     const lanes = host.jobsMaxReadJobs != null;
+    const hasChatLane = host.jobsMaxChatJobs != null;
     const runningWrites = running.filter(
       (job) => this.lane(job) === "write",
     ).length;
-    // One lane: both names count the same slots.
+    const runningChats = running.filter(
+      (job) => this.lane(job) === "chat",
+    ).length;
+    const runningReads = running.length - runningWrites - runningChats;
+    // One lane when no maxReadJobs: write and read share maxJobs; chat has
+    // its own independent width when supported.
     const free = {
-      write: maxJobs - (lanes ? runningWrites : running.length),
-      read: lanes
-        ? Math.max(1, host.jobsMaxReadJobs ?? 1) -
-          (running.length - runningWrites)
+      write: maxJobs - (lanes ? runningWrites : running.length - runningChats),
+      read: lanes ? Math.max(1, host.jobsMaxReadJobs ?? 1) - runningReads : 0,
+      chat: hasChatLane
+        ? Math.max(1, host.jobsMaxChatJobs ?? 1) - runningChats
         : 0,
     };
-    const laneOf = (job: HostJob) => (lanes ? this.lane(job) : "write");
-    if (free.write <= 0 && free.read <= 0) {
+    const laneOf = (job: HostJob): "write" | "read" | "chat" => {
+      const l = this.lane(job);
+      if (l === "chat") return "chat";
+      return lanes ? l : "write";
+    };
+    if (free.write <= 0 && free.read <= 0 && free.chat <= 0) {
       return;
     }
     const queued = await this.jobs.findMany({
@@ -289,7 +306,7 @@ export class HostJobService {
         .map((job) => `${job.projectId}/${job.input.workspace ?? ""}`),
     );
     for (const next of queued) {
-      if (free.write <= 0 && free.read <= 0) break;
+      if (free.write <= 0 && free.read <= 0 && free.chat <= 0) break;
       if (next.busyAt) continue;
       // A full lane holds its own jobs back, never the other lane's.
       const lane = laneOf(next);
@@ -425,9 +442,11 @@ export class HostJobService {
         ? { idleSeconds: input.idleSeconds }
         : {}),
       ...(github ? { github } : {}),
-      // Only to a Bay that claims by it (#Q4586): an older one refuses the
-      // field, and sorts the job by its source.
-      ...(flags.lanes ? { lane: this.lane(job) } : {}),
+      // Only to a Bay that claims by it (#Q4586); chat jobs always carry
+      // `lane: "chat"` (#Q4892).
+      ...(flags.lanes || this.lane(job) === "chat"
+        ? { lane: this.lane(job) }
+        : {}),
     };
   }
 
@@ -479,10 +498,20 @@ export class HostJobService {
    *   reported by that host's inventory).
    */
   protected async refusalOf(
-    host: Pick<Host, "jobsAgentAccounts" | "jobsTools" | "jobsUser">,
+    host: Pick<
+      Host,
+      | "slug"
+      | "jobsAgentAccounts"
+      | "jobsMaxChatJobs"
+      | "jobsTools"
+      | "jobsUser"
+    >,
     job: HostJob,
   ): Promise<string | undefined> {
     if (job.kind !== "agent") return undefined;
+    if (this.lane(job) === "chat" && host.jobsMaxChatJobs == null) {
+      return `Host "${host.slug}" does not support chat sessions yet: upgrade Bay on ${host.slug}`;
+    }
     const ref = job.input.agentAccount;
     const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     const spec = agentSpecOf(agent);

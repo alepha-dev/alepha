@@ -37,7 +37,11 @@ const BayAgentLimits = (props: BayAgentLimitsProps) => {
   const [following, setFollowing] = useState<
     | {
         commandId: string;
-        wanted: { maxJobs?: number; maxReadJobs?: number };
+        wanted: {
+          maxJobs?: number;
+          maxReadJobs?: number;
+          maxChatJobs?: number;
+        };
         acked: boolean;
       }
     | undefined
@@ -93,7 +97,9 @@ const BayAgentLimits = (props: BayAgentLimitsProps) => {
           (wanted.maxJobs === undefined ||
             fresh.jobsMaxJobs === wanted.maxJobs) &&
           (wanted.maxReadJobs === undefined ||
-            fresh.jobsMaxReadJobs === wanted.maxReadJobs)
+            fresh.jobsMaxReadJobs === wanted.maxReadJobs) &&
+          (wanted.maxChatJobs === undefined ||
+            fresh.jobsMaxChatJobs === wanted.maxChatJobs)
         ) {
           setFollowing(undefined);
           setState({ kind: "done" });
@@ -112,6 +118,7 @@ const BayAgentLimits = (props: BayAgentLimitsProps) => {
   if (!host) return null;
   const maxJobs = host.jobsMaxJobs ?? 1;
   const maxReadJobs = host.jobsMaxReadJobs ?? undefined;
+  const maxChatJobs = host.jobsMaxChatJobs ?? undefined;
 
   return (
     <div
@@ -124,6 +131,7 @@ const BayAgentLimits = (props: BayAgentLimitsProps) => {
             hostId={host.id}
             maxJobs={maxJobs}
             {...(maxReadJobs !== undefined ? { maxReadJobs } : {})}
+            {...(maxChatJobs !== undefined ? { maxChatJobs } : {})}
             onSent={(commandId, wanted) => {
               reads.current = 0;
               setState({ kind: "pending" });
@@ -159,6 +167,19 @@ const BayAgentLimits = (props: BayAgentLimitsProps) => {
                 data-testid="bay-agent-limits-max-read-jobs-value"
               >
                 {maxReadJobs}
+              </span>
+            </span>
+          )}
+          {maxChatJobs !== undefined && (
+            <span className="flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">
+                {tr("hosts.agent.limits.maxChatJobs")}
+              </span>
+              <span
+                className="font-medium tabular-nums"
+                data-testid="bay-agent-limits-max-chat-jobs-value"
+              >
+                {maxChatJobs}
               </span>
             </span>
           )}

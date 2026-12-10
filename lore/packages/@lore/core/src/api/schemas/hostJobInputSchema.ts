@@ -77,12 +77,11 @@ export const hostJobInputSchema = z.object({
   /** Absent is `none`: a job queued before sources (#E173). */
   source: hostJobSourceSchema.optional(),
   /**
-   * The lane the job runs in (#Q4586), set by Lore from what the job does:
-   * `write` for a prompt that changes code, whatever its source (a project
-   * with no repository runs its work jobs with source `none`), `read` for
-   * one that does not. Absent, the source decides: a job queued before it.
+   * The lane the job runs in (#Q4586, #Q4892), set by Lore from what the job
+   * does: `write` for a prompt that changes code, `read` for one that does
+   * not, and `chat` for a persistent chat session. Absent, the source decides.
    */
-  lane: z.enum(["read", "write"]).optional(),
+  lane: z.enum(["read", "write", "chat"]).optional(),
   /**
    * The GitHub credential the job ran with (#Q4365), set when its host
    * pulled the spec: `app`, an installation token of the instance's App for

@@ -51,6 +51,9 @@ timeout bounds it.
 const (
 	// defaultJobIdleSeconds is the idle window of a spec that names none.
 	defaultJobIdleSeconds = 20 * 60
+	// defaultChatIdleSeconds is how long a persistent chat session waits
+	// between turns before closing stdin cleanly (#Q4892).
+	defaultChatIdleSeconds = 3 * 60
 	// minJobIdleSeconds bounds a spec's window from below: under a minute
 	// is a model thinking, not a hang.
 	minJobIdleSeconds = 60
@@ -109,6 +112,24 @@ type idleGuard struct {
 	poke          func(string) error
 	// last is when the agent last wrote, in UnixNano.
 	last atomic.Int64
+	// paused is true between turns of a persistent chat session (#Q4892):
+	// waiting for the next user message is not a hang.
+	paused atomic.Bool
+	// turnSeq increments when a new turn begins, resetting poke state.
+	turnSeq atomic.Uint64
+}
+
+// pause suspends the hang guard while a persistent chat session waits between
+// turns (#Q4892).
+func (g *idleGuard) pause() {
+	g.paused.Store(true)
+}
+
+// resume restarts the hang guard for a newly started turn (#Q4892).
+func (g *idleGuard) resume() {
+	g.last.Store(time.Now().UnixNano())
+	g.turnSeq.Add(1)
+	g.paused.Store(false)
 }
 
 func newIdleGuard(idleSeconds int, log *jobLog, poke func(string) error) *idleGuard {
@@ -146,11 +167,23 @@ func (g *idleGuard) run(ctx context.Context, stop context.CancelCauseFunc) {
 	var poked bool
 	var pokeErr string
 	var pokeMu sync.Mutex
+	seenTurn := g.turnSeq.Load()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+		if g.paused.Load() {
+			continue
+		}
+		if cur := g.turnSeq.Load(); cur != seenTurn {
+			seenTurn = cur
+			pokedAt = 0
+			poked = false
+			pokeMu.Lock()
+			pokeErr = ""
+			pokeMu.Unlock()
 		}
 		last := g.last.Load()
 		if pokedAt != 0 && last != pokedAt {

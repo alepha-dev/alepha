@@ -200,7 +200,7 @@ func TestWireServerFramesDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lim.Kind != "jobs-limits" || lim.MaxJobs != 2 || lim.MaxReadJobs != 6 || lim.App != "" {
+	if lim.Kind != "jobs-limits" || lim.MaxJobs != 2 || lim.MaxReadJobs != 6 || lim.MaxChatJobs != 4 || lim.App != "" {
 		t.Fatalf("jobs-limits decoded wrong: %+v", lim)
 	}
 }
@@ -388,7 +388,7 @@ func sampleInventoryFrame() Inventory {
 		Jobs: &InventoryJobs{User: "bay-agent",
 			Running: "5a7c9e1b-3d2f-4a6b-8c1e-9f0a2b3c4d5e",
 			Sources: true,
-			MaxJobs: 2, MaxReadJobs: 8, AgentAccounts: true, GitRemotes: true, IdleGuard: true,
+			MaxJobs: 2, MaxReadJobs: 8, MaxChatJobs: 4, AgentAccounts: true, GitRemotes: true, IdleGuard: true,
 			Tools: []InventoryTool{
 				{Name: "claude", Kind: "agent", Found: true, Version: "2.1.7"},
 				{Name: "node", Kind: "tool", Error: "node is not on the jobs user's PATH"},

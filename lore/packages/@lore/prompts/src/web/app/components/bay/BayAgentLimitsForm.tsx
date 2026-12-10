@@ -19,11 +19,15 @@ export interface BayAgentLimitsFormProps {
    */
   maxReadJobs?: number;
   /**
+   * Absent on a host whose Bay has no chat lane: no field for it then.
+   */
+  maxChatJobs?: number;
+  /**
    * The command was queued, carrying what changed.
    */
   onSent: (
     commandId: string,
-    wanted: { maxJobs?: number; maxReadJobs?: number },
+    wanted: { maxJobs?: number; maxReadJobs?: number; maxChatJobs?: number },
   ) => void;
   /**
    * The server refused it before any command: its words, said on the
@@ -46,11 +50,15 @@ const BayAgentLimitsForm = (props: BayAgentLimitsFormProps) => {
     schema: z.object({
       maxJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING),
       maxReadJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING).optional(),
+      maxChatJobs: z.integer().min(1).max(HOST_JOBS_LIMIT_CEILING).optional(),
     }),
     initialValues: {
       maxJobs: props.maxJobs,
       ...(props.maxReadJobs !== undefined
         ? { maxReadJobs: props.maxReadJobs }
+        : {}),
+      ...(props.maxChatJobs !== undefined
+        ? { maxChatJobs: props.maxChatJobs }
         : {}),
     },
     handler: async (input) => {
@@ -61,8 +69,17 @@ const BayAgentLimitsForm = (props: BayAgentLimitsFormProps) => {
         input.maxReadJobs !== props.maxReadJobs
           ? { maxReadJobs: input.maxReadJobs }
           : {}),
+        ...(props.maxChatJobs !== undefined &&
+        input.maxChatJobs !== undefined &&
+        input.maxChatJobs !== props.maxChatJobs
+          ? { maxChatJobs: input.maxChatJobs }
+          : {}),
       };
-      if (wanted.maxJobs === undefined && wanted.maxReadJobs === undefined) {
+      if (
+        wanted.maxJobs === undefined &&
+        wanted.maxReadJobs === undefined &&
+        wanted.maxChatJobs === undefined
+      ) {
         props.onCancel();
         return;
       }
@@ -99,6 +116,14 @@ const BayAgentLimitsForm = (props: BayAgentLimitsFormProps) => {
           <Control
             input={form.input.maxReadJobs}
             label={tr("hosts.agent.limits.maxReadJobs")}
+          />
+        </div>
+      )}
+      {props.maxChatJobs !== undefined && (
+        <div data-testid="bay-agent-limits-max-chat-jobs">
+          <Control
+            input={form.input.maxChatJobs}
+            label={tr("hosts.agent.limits.maxChatJobs")}
           />
         </div>
       )}

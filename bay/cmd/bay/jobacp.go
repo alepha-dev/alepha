@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/alepha-dev/bay/internal/connector"
 )
@@ -95,6 +97,15 @@ type acpClient struct {
 	// failed is a protocol step that failed (initialize, session/new,
 	// session/load, session/set_model): the run ends on it.
 	failed string
+	// keepOpen keeps stdin open across turns in the chat lane (#Q4892)
+	// until idleWait passes with no new prompt.
+	keepOpen    bool
+	idleWait    time.Duration
+	idleGen     uint64
+	idleTimer   *time.Timer
+	onTurnEnd   func()
+	onTurnStart func()
+	logNote     func(string)
 }
 
 // acpQueue is how many lines Bay may queue for the agent: a handful of
@@ -215,9 +226,65 @@ func (c *acpClient) close() {
 }
 
 func (c *acpClient) closeLocked() {
+	c.idleGen++
+	if c.idleTimer != nil {
+		c.idleTimer.Stop()
+		c.idleTimer = nil
+	}
 	if !c.closed {
 		c.closed = true
 		close(c.out)
+	}
+}
+
+// armIdleLocked pauses the hang guard and starts the between-turn idle timer
+// for a persistent chat session (#Q4892). Called with mu held.
+func (c *acpClient) armIdleLocked() {
+	if c.closed || c.prompts > 0 || len(c.queued) > 0 {
+		return
+	}
+	if c.onTurnEnd != nil {
+		c.onTurnEnd()
+	}
+	c.idleGen++
+	gen := c.idleGen
+	if c.idleTimer != nil {
+		c.idleTimer.Stop()
+	}
+	wait := c.idleWait
+	if wait <= 0 {
+		wait = time.Duration(defaultChatIdleSeconds) * jobSecond
+	}
+	secs := int(wait / jobSecond)
+	if secs <= 0 {
+		secs = defaultChatIdleSeconds
+	}
+	c.idleTimer = time.AfterFunc(wait, func() {
+		c.mu.Lock()
+		if c.closed || c.prompts > 0 || len(c.queued) > 0 || c.idleGen != gen {
+			c.mu.Unlock()
+			return
+		}
+		c.closeLocked()
+		note := c.logNote
+		c.mu.Unlock()
+		if note != nil {
+			note(fmt.Sprintf("chat session idle for %s: closing input", spanOf(secs)))
+		}
+	})
+}
+
+// disarmIdleLocked cancels any between-turn idle timer and resumes the hang
+// guard when transitioning out of between-turn idle (#Q4892). Called with mu held.
+func (c *acpClient) disarmIdleLocked() {
+	c.idleGen++
+	if c.idleTimer == nil {
+		return
+	}
+	c.idleTimer.Stop()
+	c.idleTimer = nil
+	if c.onTurnStart != nil {
+		c.onTurnStart()
 	}
 }
 
@@ -228,6 +295,9 @@ func (c *acpClient) poke(text string) error {
 	defer c.mu.Unlock()
 	if c.closed {
 		return errJobInputClosed
+	}
+	if c.keepOpen {
+		c.disarmIdleLocked()
 	}
 	if c.sessionID == "" {
 		c.queued = append(c.queued, text)
@@ -409,8 +479,13 @@ func (c *acpClient) line(raw []byte) {
 	case "session/prompt":
 		c.prompts--
 		if c.prompts <= 0 {
-			// Every prompt answered and none waiting: the run is over.
-			c.closeLocked()
+			c.prompts = 0
+			if c.keepOpen {
+				c.armIdleLocked()
+			} else {
+				// Every prompt answered and none waiting: the run is over.
+				c.closeLocked()
+			}
 		}
 	}
 }

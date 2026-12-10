@@ -3776,6 +3776,7 @@ export default {
     "$1 jobs running, of $2 that change code and $3 others at once",
   "hosts.agent.limits.maxJobs": "Jobs that change code at once",
   "hosts.agent.limits.maxReadJobs": "Other jobs at once",
+  "hosts.agent.limits.maxChatJobs": "Chat sessions at once",
   "hosts.agent.limits.edit": "Edit limits",
   "hosts.agent.limits.save": "Save",
   "hosts.agent.limits.cancel": "Cancel",

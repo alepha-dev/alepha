@@ -93,6 +93,8 @@ export class HostInventoryService {
     const maxJobs = frame.jobs?.maxJobs ?? null;
     // How many of the jobs that change no code it runs beside them (#Q4525).
     const maxReadJobs = frame.jobs?.maxReadJobs ?? null;
+    // How many chat sessions it runs beside read and write jobs (#Q4892).
+    const maxChatJobs = frame.jobs?.maxChatJobs ?? null;
     const running = frame.jobs
       ? (frame.jobs.running ?? "").split(",").filter(Boolean).length
       : null;
@@ -109,6 +111,7 @@ export class HostInventoryService {
       (host.jobsIdleGuard ?? false) !== idleGuard ||
       (host.jobsMaxJobs ?? null) !== maxJobs ||
       (host.jobsMaxReadJobs ?? null) !== maxReadJobs ||
+      (host.jobsMaxChatJobs ?? null) !== maxChatJobs ||
       (host.jobsRunning ?? null) !== running ||
       host.jobsUser !== user
     ) {
@@ -122,6 +125,7 @@ export class HostInventoryService {
         jobsIdleGuard: idleGuard,
         jobsMaxJobs: maxJobs,
         jobsMaxReadJobs: maxReadJobs,
+        jobsMaxChatJobs: maxChatJobs,
         jobsRunning: running,
         jobsUser: user,
       });

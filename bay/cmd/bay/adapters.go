@@ -104,6 +104,9 @@ type agentRun struct {
 	// message rather than on the command line (#Q4456), on a CLI whose
 	// adapter has Messages: never a JSON run, never a check.
 	Input bool
+	// PartialMessages enables incremental text streaming (`--include-partial-messages`
+	// on Claude Code) for persistent chat sessions (#Q4892, #Q4894).
+	PartialMessages bool
 }
 
 // jobKeyEnv is the variable the job key travels in, which the adapters'
@@ -158,6 +161,9 @@ var agentAdapters = map[string]agentAdapter{
 				// member sends is replayed on stdout as it is read.
 				args = []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json",
 					"--verbose", "--replay-user-messages", "--permission-mode", "bypassPermissions"}
+				if run.PartialMessages {
+					args = append(args, "--include-partial-messages")
+				}
 			}
 			if run.JSON {
 				// One JSON object at the end, its `result` the answer.

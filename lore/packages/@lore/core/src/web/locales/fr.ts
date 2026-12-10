@@ -3799,6 +3799,7 @@ export default {
     "$1 tâche(s) en cours, sur $2 qui modifient le code et $3 autres à la fois",
   "hosts.agent.limits.maxJobs": "Tâches qui modifient le code en même temps",
   "hosts.agent.limits.maxReadJobs": "Autres tâches en même temps",
+  "hosts.agent.limits.maxChatJobs": "Sessions de chat en même temps",
   "hosts.agent.limits.edit": "Modifier les limites",
   "hosts.agent.limits.save": "Enregistrer",
   "hosts.agent.limits.cancel": "Annuler",

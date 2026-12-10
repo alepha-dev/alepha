@@ -83,6 +83,9 @@ type jobsConfig struct {
 	// MaxReadJobs is how many jobs that change no code this machine runs at
 	// once, beside the MaxJobs that do (#Q4525); zero is defaultMaxReadJobs.
 	MaxReadJobs int `json:"maxReadJobs,omitempty"`
+	// MaxChatJobs is how many chat sessions this machine runs at once, beside
+	// read and write jobs (#Q4892); zero is defaultMaxChatJobs.
+	MaxChatJobs int `json:"maxChatJobs,omitempty"`
 	// FetchTTLSeconds is how long a fetch of a project's mirror is good for
 	// (#Q4245); absent is 30 s, zero fetches before every job.
 	FetchTTLSeconds *int `json:"fetchTTLSeconds,omitempty"`
@@ -102,6 +105,9 @@ const maxJobsCeiling = 16
 // a job is an agent CLI waiting on its model, and costs the machine little.
 const defaultMaxReadJobs = 8
 
+// defaultMaxChatJobs is the chat lane's width on a host that set none (#Q4892).
+const defaultMaxChatJobs = 4
+
 // jobsLimit is the number of jobs changing code this machine may run at once:
 // the write lane's width.
 func (c jobsConfig) jobsLimit() int {
@@ -118,6 +124,15 @@ func (c jobsConfig) readJobsLimit() int {
 		return defaultMaxReadJobs
 	}
 	return c.MaxReadJobs
+}
+
+// chatJobsLimit is the number of chat sessions it may run beside read and
+// write jobs: the chat lane's width (#Q4892).
+func (c jobsConfig) chatJobsLimit() int {
+	if c.MaxChatJobs < 1 {
+		return defaultMaxChatJobs
+	}
+	return c.MaxChatJobs
 }
 
 func loadJobsConfig(root string) (jobsConfig, error) {
@@ -147,7 +162,7 @@ func saveJobsConfig(root string, cfg jobsConfig) error {
 	return os.Rename(tmp, filepath.Join(root, jobsConfigFile))
 }
 
-const jobsUsage = "usage: bay config jobs [--user NAME (root only) | --clear] [--path PATH | --path-reset] [--max-jobs N] [--max-read-jobs N] [--fetch-ttl DURATION] [--copilot-host HOST | --copilot-host-reset] [--root DIR]"
+const jobsUsage = "usage: bay config jobs [--user NAME (root only) | --clear] [--path PATH | --path-reset] [--max-jobs N] [--max-read-jobs N] [--max-chat-jobs N] [--fetch-ttl DURATION] [--copilot-host HOST | --copilot-host-reset] [--root DIR]"
 
 // jobsDefaultRoot is where a job's config lives when nothing names a root:
 // the daemon's root under root, the user's own state otherwise, where `bay
@@ -220,6 +235,16 @@ func cmdConfigJobs(args []string) error {
 				return fmt.Errorf("--max-read-jobs is a number from 1 to %d", maxJobsCeiling)
 			}
 			cfg.MaxReadJobs, changed = n, true
+		case "--max-chat-jobs":
+			raw, err := value()
+			if err != nil {
+				return err
+			}
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 || n > maxJobsCeiling {
+				return fmt.Errorf("--max-chat-jobs is a number from 1 to %d", maxJobsCeiling)
+			}
+			cfg.MaxChatJobs, changed = n, true
 		case "--fetch-ttl":
 			raw, err := value()
 			if err != nil {
@@ -290,7 +315,7 @@ func cmdConfigJobs(args []string) error {
 			who = me.Username
 		}
 	}
-	fmt.Printf("jobs run as %s, %d changing code and %d others at a time, in workspaces under ~%s/bay-jobs; a mirror fetch is good for %s\n", who, cfg.jobsLimit(), cfg.readJobsLimit(), who, cfg.fetchTTL())
+	fmt.Printf("jobs run as %s, %d changing code, %d others and %d chat at a time, in workspaces under ~%s/bay-jobs; a mirror fetch is good for %s\n", who, cfg.jobsLimit(), cfg.readJobsLimit(), cfg.chatJobsLimit(), who, cfg.fetchTTL())
 	if cfg.Path != "" {
 		fmt.Printf("  their PATH: %s, then the agent CLIs' own directories\n", cfg.Path)
 	} else {
@@ -359,16 +384,19 @@ func cleanJobPath(raw string) (string, error) {
 // reads the file again, so nothing restarts.
 func (a *actions) jobsLimits(cmd connector.Command) (status, step, reason string) {
 	if cmd.App != "" || cmd.Environment != "" {
-		return "failed", "", "a jobs-limits names maxJobs or maxReadJobs, and no app or environment"
+		return "failed", "", "a jobs-limits names maxJobs, maxReadJobs or maxChatJobs, and no app or environment"
 	}
-	if cmd.MaxJobs == 0 && cmd.MaxReadJobs == 0 {
-		return "failed", "", "a jobs-limits names maxJobs, maxReadJobs or both"
+	if cmd.MaxJobs == 0 && cmd.MaxReadJobs == 0 && cmd.MaxChatJobs == 0 {
+		return "failed", "", "a jobs-limits names maxJobs, maxReadJobs or maxChatJobs"
 	}
 	if cmd.MaxJobs != 0 && (cmd.MaxJobs < 1 || cmd.MaxJobs > maxJobsCeiling) {
 		return "failed", "", fmt.Sprintf("maxJobs is a number from 1 to %d", maxJobsCeiling)
 	}
 	if cmd.MaxReadJobs != 0 && (cmd.MaxReadJobs < 1 || cmd.MaxReadJobs > maxJobsCeiling) {
 		return "failed", "", fmt.Sprintf("maxReadJobs is a number from 1 to %d", maxJobsCeiling)
+	}
+	if cmd.MaxChatJobs != 0 && (cmd.MaxChatJobs < 1 || cmd.MaxChatJobs > maxJobsCeiling) {
+		return "failed", "", fmt.Sprintf("maxChatJobs is a number from 1 to %d", maxJobsCeiling)
 	}
 	jobsConfigMu.Lock()
 	defer jobsConfigMu.Unlock()
@@ -387,10 +415,13 @@ func (a *actions) jobsLimits(cmd connector.Command) (status, step, reason string
 	if cmd.MaxReadJobs != 0 {
 		cfg.MaxReadJobs = cmd.MaxReadJobs
 	}
+	if cmd.MaxChatJobs != 0 {
+		cfg.MaxChatJobs = cmd.MaxChatJobs
+	}
 	if err := saveJobsConfig(a.s.root, cfg); err != nil {
 		return "failed", "", "could not write jobs.json: " + err.Error()
 	}
-	return "done", "", fmt.Sprintf("%d changing code and %d others at a time", cfg.jobsLimit(), cfg.readJobsLimit())
+	return "done", "", fmt.Sprintf("%d changing code and %d others, %d chat at a time", cfg.jobsLimit(), cfg.readJobsLimit(), cfg.chatJobsLimit())
 }
 
 // jobsConfigMu serialises the jobs-limits commands' read-modify-write of
@@ -772,6 +803,13 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		scanner = newResultScanner(adapter.Result())
 		cmd.Stdout = teeWriter{stripper, scanner}
 	}
+	// The idle guard (#Q4718): created before the chat session hooks so they
+	// can pause it between turns (#Q4892) and resume it on each new turn.
+	isChat := spec.Kind == jobKindAgent && spec.lane() == jobLaneChat
+	var guard *idleGuard
+	if spec.Kind == jobKindAgent && (spec.Output != "json" || adapter.ACP) {
+		guard = newIdleGuard(spec.idleSeconds(), log, input.send)
+	}
 	// An agent driven over ACP (#Q4647): Bay is its client on its stdin and
 	// stdout, and its own lines join the log between the agent's.
 	var acp *acpClient
@@ -783,6 +821,15 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 			acpModel = run.Model
 		}
 		acp = newACPClient(merger, dir, run.Prompt, run.MCPURL, spec.Key, acpModel)
+		if isChat {
+			acp.keepOpen = true
+			acp.idleWait = time.Duration(defaultChatIdleSeconds) * jobSecond
+			acp.logNote = log.Note
+			if guard != nil {
+				acp.onTurnEnd = guard.pause
+				acp.onTurnStart = guard.resume
+			}
+		}
 		keep := ""
 		if run.SessionID != "" {
 			keep = acpSessions(r.root, spec.Project, run.SessionID)
@@ -840,7 +887,16 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 			return nil, out, err
 		}
 		defer input.close()
-		cmd.Stdout = teeWriter{cmd.Stdout, &inputCloser{in: input}}
+		closer := &inputCloser{in: input}
+		if isChat {
+			turnIdle := newChatTurnIdle(time.Duration(defaultChatIdleSeconds)*jobSecond, input, guard, log)
+			defer turnIdle.stop()
+			input.setOnSend(turnIdle.turnStarted)
+			closer.keepOpen = true
+			closer.onTurnEnd = turnIdle.turnEnded
+			closer.onTurnStart = turnIdle.turnStarted
+		}
+		cmd.Stdout = teeWriter{cmd.Stdout, closer}
 	}
 	if spec.Kind == jobKindCheck {
 		// The check is the version first, then the one-line prompt.
@@ -856,9 +912,8 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	// its end and nothing before: its silence says nothing. An ACP agent's
 	// JSON run is its stream (#Q4649), and is guarded like one.
 	waitCtx := ctx
-	var guard *idleGuard
-	if spec.Kind == jobKindAgent && (spec.Output != "json" || adapter.ACP) {
-		guard = newIdleGuard(spec.idleSeconds(), log, input.send)
+	if guard != nil {
+		guard.last.Store(time.Now().UnixNano())
 		cmd.Stdout = guard.watch(cmd.Stdout)
 		cmd.Stderr = guard.watch(cmd.Stderr)
 		var stopGuard context.CancelCauseFunc
@@ -1150,6 +1205,7 @@ waits behind a job that changes code.
 const (
 	jobLaneWrite = "write"
 	jobLaneRead  = "read"
+	jobLaneChat  = "chat"
 )
 
 // lane is the lane a spec's job runs in: the one Lore names (#Q4586), so a
@@ -1168,10 +1224,14 @@ func (s jobSpec) lane() string {
 // laneLimit is how many jobs of a lane this machine runs at once, and the
 // flag that says so.
 func (c jobsConfig) laneLimit(lane string) (int, string) {
-	if lane == jobLaneWrite {
+	switch lane {
+	case jobLaneWrite:
 		return c.jobsLimit(), "--max-jobs"
+	case jobLaneChat:
+		return c.chatJobsLimit(), "--max-chat-jobs"
+	default:
+		return c.readJobsLimit(), "--max-read-jobs"
 	}
-	return c.readJobsLimit(), "--max-read-jobs"
 }
 
 // claim takes one of a lane's job slots, of which there are `limit`.
@@ -1265,7 +1325,7 @@ func (j *jobs) inventory(ctx context.Context) *connector.InventoryJobs {
 	// Sources says this bay prepares a job's source (#Q4245): Lore sends a
 	// read or write job to no bay that does not say so.
 	out := &connector.InventoryJobs{User: who, AsSelf: !j.runner.switchUser, Running: j.runningIDs(), Sources: true, Result: true, GitHubTokens: true, Lanes: true, AgentAccounts: true, GitRemotes: true, IdleGuard: true,
-		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit()}
+		MaxJobs: cfg.jobsLimit(), MaxReadJobs: cfg.readJobsLimit(), MaxChatJobs: cfg.chatJobsLimit()}
 	// What the jobs user has, read again when older than ten minutes: a
 	// version command per tool is cheap, but not on every inventory.
 	j.toolsMu.Lock()
@@ -1319,8 +1379,11 @@ func (a *actions) jobRun(ctx context.Context, cmd connector.Command) (status, st
 		// Busy, not refused (#Q4249): Lore queues it again when a job of
 		// this host ends.
 		what := "that change no code"
-		if lane == jobLaneWrite {
+		switch lane {
+		case jobLaneWrite:
 			what = "changing code"
+		case jobLaneChat:
+			what = "for chat"
 		}
 		return "failed", stepBusy, fmt.Sprintf("this bay already runs %d job(s) %s (%s), its limit: bay config jobs %s raises it", limit, what, a.jobs.laneIDs(lane), flag), extra
 	}

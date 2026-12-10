@@ -241,11 +241,25 @@ func (spec jobSpec) validate(sink string) error {
 		if spec.GitHub != nil && spec.Source.mode() == sourceNone {
 			return errors.New("a job with no source carries no GitHub token")
 		}
-		if spec.Lane != "" && spec.Lane != jobLaneWrite && spec.Lane != jobLaneRead {
-			return fmt.Errorf("unknown lane %q: this bay runs %s and %s jobs", spec.Lane, jobLaneWrite, jobLaneRead)
+		if spec.Lane != "" && spec.Lane != jobLaneWrite && spec.Lane != jobLaneRead && spec.Lane != jobLaneChat {
+			return fmt.Errorf("unknown lane %q: this bay runs %s, %s and %s jobs", spec.Lane, jobLaneWrite, jobLaneRead, jobLaneChat)
 		}
 		if spec.Lane == jobLaneRead && spec.Source.mode() == sourceWrite {
 			return errors.New("a job with a write source runs in the write lane")
+		}
+		if spec.Lane == jobLaneChat {
+			if spec.Source.mode() == sourceWrite {
+				return errors.New("a chat job cannot take a write source")
+			}
+			if spec.Output == "json" {
+				return errors.New("a chat job runs as a stream, not json")
+			}
+			if spec.Session == nil {
+				return errors.New("a chat job carries a session")
+			}
+			if !adapter.Messages || !adapter.Sessions {
+				return fmt.Errorf("%s cannot run a chat job: it needs sessions and stdin messages", adapter.Name)
+			}
 		}
 	case jobKindCheck:
 		if adapter.ACP {
@@ -294,5 +308,6 @@ func agentRunOf(spec jobSpec) agentRun {
 		run.SessionID, run.Resume = spec.Session.ID, spec.Session.Resume
 	}
 	run.Input = err == nil && a.Messages && !a.ACP && !run.JSON
+	run.PartialMessages = spec.lane() == jobLaneChat
 	return run
 }

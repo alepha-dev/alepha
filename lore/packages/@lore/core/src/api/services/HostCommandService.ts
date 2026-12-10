@@ -241,10 +241,12 @@ export class HostCommandService {
         payload &&
         (payload.app ||
           payload.environment ||
-          (payload.maxJobs === undefined && payload.maxReadJobs === undefined))
+          (payload.maxJobs === undefined &&
+            payload.maxReadJobs === undefined &&
+            payload.maxChatJobs === undefined))
       ) {
         throw new BadRequestError(
-          "A jobs-limits names maxJobs, maxReadJobs or both, and no app or environment",
+          "A jobs-limits names maxJobs, maxReadJobs or maxChatJobs, and no app or environment",
         );
       }
       return;
@@ -666,12 +668,15 @@ export class HostCommandService {
       command.payload.jobCommandId
         ? { jobCommandId: command.payload.jobCommandId }
         : {}),
-      // The lane widths, on a jobs-limits only (#Q4543).
+      // The lane widths, on a jobs-limits only (#Q4543, #Q4892).
       ...(command.kind === "jobs-limits" && command.payload.maxJobs
         ? { maxJobs: command.payload.maxJobs }
         : {}),
       ...(command.kind === "jobs-limits" && command.payload.maxReadJobs
         ? { maxReadJobs: command.payload.maxReadJobs }
+        : {}),
+      ...(command.kind === "jobs-limits" && command.payload.maxChatJobs
+        ? { maxChatJobs: command.payload.maxChatJobs }
         : {}),
       // The member's words, on a job-message only (#Q4456).
       ...(command.kind === "job-message" && command.payload.message

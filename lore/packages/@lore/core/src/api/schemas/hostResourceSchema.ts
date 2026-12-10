@@ -61,6 +61,7 @@ export const hostResourceSchema = hosts.schema
     jobsUser: true,
     jobsMaxJobs: true,
     jobsMaxReadJobs: true,
+    jobsMaxChatJobs: true,
     jobsRunning: true,
     statsIntervalSeconds: true,
     watchUnits: true,

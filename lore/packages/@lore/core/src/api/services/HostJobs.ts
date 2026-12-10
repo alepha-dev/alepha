@@ -95,10 +95,11 @@ export interface HostJobInput {
    */
   source?: HostJobSource;
   /**
-   * The lane it runs in (#Q4586): `write` for a job that changes code,
-   * whatever its source. Absent, the source decides.
+   * The lane it runs in (#Q4586, #Q4892): `write` for a job that changes
+   * code, `read` for one that does not, `chat` for a persistent chat session.
+   * Absent, the source decides.
    */
-  lane?: "read" | "write";
+  lane?: "read" | "write" | "chat";
   /**
    * `json` for a job whose answer is read when it ends (#Q4250): the CLI
    * prints one JSON result instead of its stream.
@@ -287,6 +288,11 @@ export interface AgentHostRef {
    * sign-in there.
    */
   githubTokens?: boolean;
+  /**
+   * The host's chat lane width (`--max-chat-jobs`, #Q4892): absent on an
+   * older Bay that has no chat lane yet.
+   */
+  maxChatJobs?: number;
 }
 
 /**
