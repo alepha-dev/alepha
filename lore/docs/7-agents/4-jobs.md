@@ -481,7 +481,8 @@ or Escape; opening the assistant closes it, and the reverse.
 **Settings ▸ Prompts ▸ Jobs** lists every job of the project, newest first:
 its prompt and the items it was given, what started it (you, an event, the
 schedule), its host, status, duration and tokens. Filter by prompt, status or
-host. A job belongs to the project. The **Jobs** tab of a
+host. A queued or running job has **Cancel** in its row's **Actions**, asked
+first, as on its page. A job belongs to the project. The **Jobs** tab of a
 [host's console](/lore/docs/project-hosts#the-console-of-a-bay-host) lists
 what ran on that server for every project, and shows of another project's job
 only its status, times and tokens.

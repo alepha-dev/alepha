@@ -5,7 +5,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  useDialog,
   useToast,
 } from "@alepha/ui";
 import { DetailLayout, type DetailTab, useDetailTab } from "@alepha/ui/shell";
@@ -35,6 +34,7 @@ import ProjectJobAside from "./ProjectJobAside.tsx";
 import ProjectJobHeader from "./ProjectJobHeader.tsx";
 import ProjectJobPokeDialog from "./ProjectJobPokeDialog.tsx";
 import ProjectJobTranscript from "./ProjectJobTranscript.tsx";
+import { useCancelJob } from "./useCancelJob.ts";
 import { useJobReader } from "./useJobReader.ts";
 
 export interface ProjectJobProps {
@@ -64,7 +64,6 @@ const ProjectJob = (props: ProjectJobProps) => {
   const api = useClient<HostJobController>();
   const promptApi = useClient<PromptController>();
   const toaster = useToast();
-  const dialog = useDialog();
   // A page name another router declares: the Jobs tab is core's own.
   const router = useRouter<any>();
   const [project] = useStore(currentProjectAtom);
@@ -105,24 +104,9 @@ const ProjectJob = (props: ProjectJobProps) => {
     row ? prompt?.title || row.prompt || row.id.slice(0, 8) : undefined,
   );
   // Asked first (#Q4493): a cancel kills the agent mid-run, and the menu
-  // item sits one row under harmless ones.
-  const cancel = useAction<[], void>(
-    {
-      handler: async () => {
-        const ok = await dialog.confirm({
-          title: tr("jobs.cancel.title"),
-          description: tr("jobs.cancel.confirm"),
-          confirmLabel: tr("jobs.cancel.yes"),
-          cancelLabel: tr("jobs.cancel.no"),
-          destructive: true,
-        });
-        if (!ok) return;
-        await api.cancelJob({ params: { jobId } });
-        await job.refetch();
-      },
-    },
-    [jobId],
-  );
+  // item sits one row under harmless ones. The table and the side panel
+  // share it (#Q4916).
+  const cancel = useCancelJob(() => job.refetch());
 
   // Poke (#Q4456): offered only while the server says the job's agent and
   // its host's Bay read messages.
@@ -276,7 +260,7 @@ const ProjectJob = (props: ProjectJobProps) => {
             <DropdownMenuItem
               variant="destructive"
               disabled={cancel.loading}
-              onClick={() => void cancel.run()}
+              onClick={() => void cancel.run(jobId)}
               data-testid="job-cancel"
             >
               <Square className="size-4" />

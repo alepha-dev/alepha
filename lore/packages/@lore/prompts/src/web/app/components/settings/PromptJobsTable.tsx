@@ -1,4 +1,5 @@
 import {
+  Button,
   cn,
   textLinkUnderlineClassName,
   TimeAgo,
@@ -21,12 +22,22 @@ import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { CircleDot, Play, Server, Snowflake, Sparkles } from "lucide-react";
+import {
+  CircleDot,
+  Play,
+  Server,
+  Snowflake,
+  Sparkles,
+  Square,
+} from "lucide-react";
+import { useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import JobPullRequestState from "../host-jobs/JobPullRequestState.tsx";
 import JobStatusBadge from "../host-jobs/JobStatusBadge.tsx";
+import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import { argsText, durationText } from "../host-jobs/jobText.ts";
+import { useCancelJob } from "../host-jobs/useCancelJob.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
 
 export interface PromptJobsTableProps {
@@ -56,6 +67,10 @@ export interface PromptJobsTableProps {
  * cancels the queued ones, once confirmed, and starts nothing but a run by
  * hand until Unfreeze jobs; while frozen, a line above the table says since
  * when. `prompt:manage` only, the rank that runs and triggers prompts.
+ *
+ * Its last column, Actions (#Q4916), cancels a queued or running job from
+ * its row, asked first as on the job page: `host:read`, which `cancelJob`
+ * asks beside the read the list already did for each row.
  */
 const PromptJobsTable = (props: PromptJobsTableProps) => {
   const { tr, l } = useI18n<I18n, "en">();
@@ -91,6 +106,12 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
     if (!project || (frame && frame.projectId !== project.id)) return;
     hub.refresh(["host-jobs", project.id]);
   });
+  // The confirm-and-cancel the job page and the side panel share; the row
+  // turns Cancelled from the member feed, and the read here catches a lost
+  // frame.
+  const cancel = useCancelJob(() => refetch());
+  // The row whose Cancel was pressed: that one spins.
+  const [cancelling, setCancelling] = useState<string>();
   const list = useQuery(
     {
       enabled: Boolean(project),
@@ -422,6 +443,32 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
                 {job.costUsd === undefined ? "" : `$${job.costUsd.toFixed(2)}`}
               </span>
             ),
+          },
+          actions: {
+            label: tr("jobs.col.actions"),
+            // Last and narrow: a control only on a job in flight.
+            className: "w-0 whitespace-nowrap",
+            align: "right",
+            cell: (job) =>
+              jobInFlight(job.status) && can("host:read") ? (
+                <Button
+                  size="sm"
+                  variant="minimal"
+                  intent="danger"
+                  loading={cancel.loading && cancelling === job.id}
+                  onClick={(event) => {
+                    // The row's link is not followed.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setCancelling(job.id);
+                    void cancel.run(job.id);
+                  }}
+                  data-testid="job-row-cancel"
+                >
+                  <Square className="size-3.5" />
+                  {tr("jobs.cancel")}
+                </Button>
+              ) : null,
           },
         }}
       />

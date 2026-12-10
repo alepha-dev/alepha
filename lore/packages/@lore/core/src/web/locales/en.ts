@@ -3665,6 +3665,7 @@ export default {
   "jobs.panel.close": "Close",
   "jobs.panel.open": "Open job",
   "jobs.col.cost": "Cost",
+  "jobs.col.actions": "Actions",
   "jobs.col.tokens": "Tokens",
   "jobs.tokens.title": "$1 tokens in, $2 out",
   "jobs.filter.allPrompts": "All prompts",
