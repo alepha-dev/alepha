@@ -7510,16 +7510,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"lore-uptime@workspace:lore/apps/uptime":
-  version: 0.0.0-use.local
-  resolution: "lore-uptime@workspace:lore/apps/uptime"
-  dependencies:
-    "@types/bun": "npm:^1.4.5"
-    alepha: "workspace:*"
-    wrangler: "npm:^4.169.1"
-  languageName: unknown
-  linkType: soft
-
 "lore@workspace:lore/apps/lore":
   version: 0.0.0-use.local
   resolution: "lore@workspace:lore/apps/lore"

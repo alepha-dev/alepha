@@ -7,8 +7,7 @@ permissions:
 # ────────────────────────────────────────────────────────────────────────
 # Every production deploy but Release's:
 #
-# - `lore`: lore.alepha.app (`lore-production`), and the uptime Worker
-#   that watches it from outside (job `uptime`, never after `lore`).
+# - `lore`: lore.alepha.app (`lore-production`).
 # - `framework`: the showcase at ui.alepha.dev and the shop demo at
 #   shop.alepha.dev.
 # - `docs`: alepha.dev, every section from `main`.
@@ -213,44 +212,6 @@ jobs:
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
-
-  # ──────────────────────────────────────────────────────────────────────
-  # The uptime Worker (#Q4863): it watches lore.alepha.app from outside, so
-  # it never deploys through Lore and never waits for the `lore` job. Straight
-  # onto Cloudflare with Lore's own credential, as the Worker
-  # `lore-uptime-production`, with a cron trigger and no route. Its
-  # recipients are the repository secret UPTIME_EMAILS.
-  # ──────────────────────────────────────────────────────────────────────
-  uptime:
-    needs: verified
-    if: >-
-      needs.verified.result == 'success'
-      && github.ref == 'refs/heads/main'
-      && contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name)
-      && contains(fromJSON('["all", "lore"]'), inputs.target || 'all')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    concurrency:
-      group: deploy-uptime
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: lore/apps/uptime
-
-    steps:
-      - name: Git Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup
-        uses: ./.github/actions/setup
-
-      - name: Deploy
-        run: yarn alepha deploy --env production
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-          UPTIME_EMAILS: ${{ secrets.UPTIME_EMAILS }}
 
   # ──────────────────────────────────────────────────────────────────────
   # The framework's apps, deployed with `alepha deploy` through Lore
