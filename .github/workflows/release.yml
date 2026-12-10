@@ -1,5 +1,5 @@
 name: Release
-run-name: Release${{ inputs.dry_run && ' (dry run)' || '' }}
+run-name: Release${{ inputs.resume_tag && format(' (resume {0})', inputs.resume_tag) || '' }}${{ inputs.dry_run && ' (dry run)' || '' }}
 
 # ONE release for the whole repository (#Q2776): the framework's packages,
 # `@alepha/lore` with the Lore image, and Bay's binaries, all under one bare
@@ -72,19 +72,25 @@ on:
         default: false
       # Finishes a release that tore AFTER its push: the tag exists and npm
       # has the version, but a later step failed. 0.30.0 died at the image
-      # build this way (#Q2492). "Re-run failed jobs" cannot finish one: it
-      # replays the workflow file of the dispatching commit, the broken one,
-      # and bumps again onto a tag that already exists.
+      # build this way (#Q2492), and 1.1.0 died at Deploy docs (#Q4933).
+      # "Re-run failed jobs" cannot finish one: it replays the workflow file
+      # of the dispatching commit, the broken one, and bumps again onto a tag
+      # that already exists.
       #
       # With a tag here the job checks that tag out, takes its version from
-      # the tag, skips the Lore release check, npm and the tag push, reads the
-      # release notes from the Lore release as Lore holds it, and runs every
-      # other step as usual. Each of those is safe to repeat (see the comment
-      # above the Lore publish), and the workflow file is the one on the
-      # dispatched branch, so the fix that unblocks the release is the one
-      # that runs.
+      # the tag, skips the Lore release check, npm and the tag push, and
+      # probes every published output upfront (GHCR image, GitHub Release and
+      # its Bay assets, Lore `lore` archive & image artifacts, Lore release,
+      # and Lore `docs` archive). Any build and publish step whose output is
+      # already there is skipped without overwriting it; a partial GitHub
+      # Release gets only its missing Bay assets uploaded; a Lore artifact
+      # already held under that tag for a DIFFERENT commit fails the run.
+      # The workflow file is the one on the dispatched branch, so the fix
+      # that unblocks the release is the one that runs. Combined with
+      # `dry_run: true`, it runs the same read-only probes and reports what
+      # would be skipped vs published.
       resume_tag:
-        description: "Resume an existing release tag (skips bump, npm and push); version_bump is ignored"
+        description: "Resume an existing release tag (skips bump, npm, push and already-published steps); version_bump is ignored"
         required: false
         type: string
         default: ""
@@ -163,6 +169,138 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Released version: $VERSION"
 
+      # On a resume (real or dry run), probe every published output upfront so
+      # nothing already published is rebuilt or overwritten (#Q4933). All
+      # probes are read-only. A transient error on any probe fails loudly
+      # rather than pretending the output is absent, and a Lore artifact held
+      # under this tag for a DIFFERENT commit fails immediately.
+      - name: Check what is already published (resume)
+        id: resume_state
+        if: inputs.resume_tag != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
+        run: |
+          HEAD_SHA=$(git rev-parse HEAD)
+          echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Resuming tag ${VERSION} at commit ${HEAD_SHA}"
+
+          # 1. GHCR image: ghcr.io/alepha-dev/lore:<version>
+          if INSPECT_OUT=$(docker buildx imagetools inspect "ghcr.io/alepha-dev/lore:${VERSION}" 2>&1); then
+            GHCR_IMAGE_EXISTS="true"
+            GHCR_IMAGE_DIGEST=$(printf '%s\n' "$INSPECT_OUT" | awk '/^Digest:/ { print $2; exit }')
+            echo "GHCR image ghcr.io/alepha-dev/lore:${VERSION}: already exists (${GHCR_IMAGE_DIGEST}) — skipping build and push"
+          elif printf '%s\n' "$INSPECT_OUT" | grep -qiE 'not found|manifest unknown|name unknown'; then
+            GHCR_IMAGE_EXISTS="false"
+            GHCR_IMAGE_DIGEST=""
+            echo "GHCR image ghcr.io/alepha-dev/lore:${VERSION}: not found — will build and push"
+          else
+            echo "::error::Failed to inspect ghcr.io/alepha-dev/lore:${VERSION}: ${INSPECT_OUT}"
+            exit 1
+          fi
+          echo "ghcr_image_exists=${GHCR_IMAGE_EXISTS}" >> "$GITHUB_OUTPUT"
+          echo "ghcr_image_digest=${GHCR_IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+          # 2. GitHub Release and its 5 Bay assets
+          EXPECTED_BAY_ASSETS=(bay-linux-amd64 bay-linux-arm64 bay-darwin-amd64 bay-darwin-arm64 SHA256SUMS)
+          if RELEASE_JSON=$(gh release view "$VERSION" --json assets 2>&1); then
+            GH_RELEASE_EXISTS="true"
+            printf '%s\n' "$RELEASE_JSON" > "$RUNNER_TEMP/gh-release.json"
+            EXISTING_ASSETS=$(printf '%s' "$RELEASE_JSON" | node -e '
+              const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              for (const asset of data.assets ?? []) console.log(asset.name);
+            ')
+            MISSING=()
+            for asset in "${EXPECTED_BAY_ASSETS[@]}"; do
+              if ! printf '%s\n' "$EXISTING_ASSETS" | grep -Fxq "$asset"; then
+                MISSING+=("$asset")
+              fi
+            done
+            BAY_MISSING_ASSETS="${MISSING[*]}"
+            if [ -z "$BAY_MISSING_ASSETS" ]; then
+              echo "GitHub Release ${VERSION}: already exists with all 5 Bay assets — skipping build and upload"
+            else
+              echo "GitHub Release ${VERSION}: already exists; missing assets (${BAY_MISSING_ASSETS}) — will build and upload only missing"
+            fi
+          elif printf '%s\n' "$RELEASE_JSON" | grep -qi 'release not found'; then
+            GH_RELEASE_EXISTS="false"
+            BAY_MISSING_ASSETS="${EXPECTED_BAY_ASSETS[*]}"
+            echo "GitHub Release ${VERSION}: not found — will build Bay and create release"
+          else
+            echo "::error::Failed to query GitHub Release ${VERSION}: ${RELEASE_JSON}"
+            exit 1
+          fi
+          echo "gh_release_exists=${GH_RELEASE_EXISTS}" >> "$GITHUB_OUTPUT"
+          echo "bay_missing_assets=${BAY_MISSING_ASSETS}" >> "$GITHUB_OUTPUT"
+
+          # 3. Lore artifacts (lore archive, lore image, docs archive)
+          # Skip a variant Lore already holds for this exact commit; fail if
+          # Lore holds the tag for any other commit. Write payloads to files
+          # rather than env vars: `releases list` can exceed Linux's env limit.
+          LOG_LEVEL=error yarn lore artifacts list --app lore --tag "$VERSION" --output json > "$RUNNER_TEMP/lore-artifacts.json"
+          LOG_LEVEL=error yarn lore artifacts list --app docs --tag "$VERSION" --output json > "$RUNNER_TEMP/docs-artifacts.json"
+          LOG_LEVEL=error yarn lore releases list --output json > "$RUNNER_TEMP/lore-releases.json"
+
+          VERSION="$VERSION" \
+          HEAD_SHA="$HEAD_SHA" \
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const tmp = process.env.RUNNER_TEMP;
+            const version = process.env.VERSION;
+            const head = process.env.HEAD_SHA;
+            const out = process.env.GITHUB_OUTPUT;
+
+            function checkArtifact(file, app, format) {
+              const data = JSON.parse(fs.readFileSync(path.join(tmp, file), "utf8"));
+              const group = (data.groups ?? []).find((g) => g.app === app && g.tag === version);
+              const variants = (group?.variants ?? []).filter((v) => v.format === format);
+              if (variants.length === 0) {
+                console.log(`Lore artifact ${app}@${version} (${format}): not found — will push`);
+                return false;
+              }
+              for (const v of variants) {
+                if (!v.commitSha || v.commitSha !== head) {
+                  console.error(
+                    `::error::Lore already holds ${app}@${version} (${format}) for commit ${v.commitSha ?? "unknown"}, not ${head}`,
+                  );
+                  process.exit(1);
+                }
+              }
+              console.log(`Lore artifact ${app}@${version} (${format}): already exists for commit ${head} — skipping`);
+              return true;
+            }
+
+            const loreArchive = checkArtifact("lore-artifacts.json", "lore", "archive");
+            const loreImage = checkArtifact("lore-artifacts.json", "lore", "image");
+            const docsArchive = checkArtifact("docs-artifacts.json", "docs", "archive");
+
+            const releases = JSON.parse(fs.readFileSync(path.join(tmp, "lore-releases.json"), "utf8"));
+            const release = (Array.isArray(releases) ? releases : []).find((r) => r.tag === version);
+            const releasePublished = Boolean(release?.releasedAt);
+            const releaseAt = release?.releasedAt ?? "";
+            if (releasePublished) {
+              console.log(`Lore release ${version}: already published (${releaseAt}) — skipping`);
+            } else if (release) {
+              console.log(`Lore release ${version}: open — will publish`);
+            } else {
+              console.log(`Lore release ${version}: not found in Lore — publish will be a no-op`);
+            }
+
+            fs.appendFileSync(
+              out,
+              [
+                `lore_archive_exists=${loreArchive}`,
+                `lore_image_exists=${loreImage}`,
+                `docs_archive_exists=${docsArchive}`,
+                `lore_release_published=${releasePublished}`,
+                `lore_release_at=${releaseAt}`,
+              ].join("\n") + "\n",
+            );
+          '
+
       # On the runner only: these edits are never committed (#Q3640). They are
       # what `npm publish` packs, and what `workspace:*` resolves to inside
       # each published tarball, so every package names its siblings at this
@@ -225,8 +363,8 @@ jobs:
           LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
 
-      # The file IS the release body  -  `action-gh-release` reads it through
-      # `body_path` further down. It used to be piped into `$GITHUB_OUTPUT`
+      # The file IS the release body  -  `gh release create` reads it through
+      # `--notes-file` further down. It used to be piped into `$GITHUB_OUTPUT`
       # under an `EOF` delimiter, which put a commit message in charge of where
       # the value ended.
       #
@@ -266,11 +404,13 @@ jobs:
           fi
 
       - name: Clean
+        if: inputs.resume_tag == ''
         run: yarn clean
 
       # `yarn gen` runs the docs' `gen:tree`, which builds alepha.dev's
       # changelog page from the published Lore releases (#Q3638).
       - name: Generate Docs
+        if: inputs.resume_tag == ''
         run: yarn gen
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
@@ -282,6 +422,7 @@ jobs:
       # release die in this step on `bun: not found`; it has since left the
       # repository.
       - name: Build
+        if: inputs.resume_tag == ''
         run: yarn build
 
       # A file that ships inside the npm tarball but is not tracked in the
@@ -289,28 +430,43 @@ jobs:
       # carries no CHANGELOG.md any more (#E150): the release notes are the
       # Lore release, on alepha.dev/changelog and the GitHub release.
       - name: Copy package docs
+        if: inputs.resume_tag == ''
         run: |
           cp packages/alepha/assets/agents-template.md packages/alepha/AGENTS.md
 
       # Lore's own build: `@alepha/lore` (its `bin`, sigil and client) for npm,
-      # and `apps/lore` for the image below.
+      # and `apps/lore` for the image and Lore artifact below. On a resume,
+      # `@alepha/lore` is already on npm, so only `apps/lore` is built — and
+      # only when the GHCR image or the Lore archive is still missing.
       - name: Build Lore
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.ghcr_image_exists != 'true' || steps.resume_state.outputs.lore_archive_exists != 'true'
         working-directory: lore
-        run: yarn build
+        env:
+          RESUME_TAG: ${{ inputs.resume_tag }}
+        run: |
+          if [ -n "$RESUME_TAG" ]; then
+            yarn workspace lore build
+          else
+            yarn build
+          fi
 
       # Bay, built and tested before anything ships: the binaries go onto the
-      # GitHub release below, with their checksums.
+      # GitHub release below, with their checksums. Skipped on a resume when
+      # all 5 Bay assets are already on the GitHub release.
       - name: Setup Go
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.bay_missing_assets != ''
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: bay/go.mod
           cache-dependency-path: bay/go.sum
 
       - name: Test Bay
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.bay_missing_assets != ''
         working-directory: bay
         run: go test ./...
 
       - name: Build Bay binaries
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.bay_missing_assets != ''
         working-directory: bay
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -326,7 +482,31 @@ jobs:
                 ./cmd/bay
             done
           done
-          cd "$RUNNER_TEMP/bay" && sha256sum bay-linux-amd64 bay-linux-arm64 bay-darwin-amd64 bay-darwin-arm64 > SHA256SUMS && cat SHA256SUMS
+          cd "$RUNNER_TEMP/bay"
+          if [ -f "$RUNNER_TEMP/gh-release.json" ]; then
+            # Resuming a partial GitHub Release: keep the sha256 of any binary
+            # already uploaded so SHA256SUMS matches what the release serves.
+            RELEASE_JSON_PATH="$RUNNER_TEMP/gh-release.json" node -e '
+              const fs = require("fs");
+              const crypto = require("crypto");
+              const release = JSON.parse(fs.readFileSync(process.env.RELEASE_JSON_PATH, "utf8"));
+              const digests = new Map();
+              for (const asset of release.assets ?? []) {
+                if (typeof asset.digest === "string" && asset.digest.startsWith("sha256:")) {
+                  digests.set(asset.name, asset.digest.slice("sha256:".length));
+                }
+              }
+              const names = ["bay-linux-amd64", "bay-linux-arm64", "bay-darwin-amd64", "bay-darwin-arm64"];
+              const lines = names.map((name) => {
+                const hash = digests.get(name) ?? crypto.createHash("sha256").update(fs.readFileSync(name)).digest("hex");
+                return `${hash}  ${name}`;
+              });
+              fs.writeFileSync("SHA256SUMS", `${lines.join("\n")}\n`);
+            '
+          else
+            sha256sum bay-linux-amd64 bay-linux-arm64 bay-darwin-amd64 bay-darwin-arm64 > SHA256SUMS
+          fi
+          cat SHA256SUMS
 
       # The image is built here, before anything is public, and published
       # after the tag: an image that does not build stops the release while
@@ -337,24 +517,29 @@ jobs:
       # is built, to a registry on this runner, and the publish step below
       # copies that one index to ghcr. A dry run therefore exercises the whole
       # attested path, and the build Verify's `lore-docker` runs on every change is this
-      # one (`image:release`, then `docker-attestations.ts`).
+      # one (`image:release`, then `docker-attestations.ts`). Skipped on a
+      # resume when `ghcr.io/alepha-dev/lore:<version>` already exists.
       - name: Start a registry on the runner
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.ghcr_image_exists != 'true'
         run: docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
 
       # amd64 and arm64 (`image.platforms`, #Q3858): the arm64 `RUN` line
       # needs the binfmt handlers. Runner setup, not a second build (#F1338).
       - name: Set up QEMU
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.ghcr_image_exists != 'true'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
 
       - name: Build the Lore image
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.ghcr_image_exists != 'true'
         working-directory: lore/apps/lore
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: yarn image:release --tag "127.0.0.1:5000/alepha-dev/lore:${VERSION}"
 
       - name: Check the Lore image's attestations
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.ghcr_image_exists != 'true'
         working-directory: lore
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -368,7 +553,7 @@ jobs:
       # What npm would receive, package by package, in place of the publish.
       # ──────────────────────────────────────────────────────────────────
       - name: List what npm would receive (dry run)
-        if: inputs.dry_run
+        if: inputs.resume_tag == '' && inputs.dry_run
         run: |
           yarn workspaces foreach --no-private -Wpt pack --dry-run
           yarn workspace @alepha/lore pack --dry-run
@@ -412,7 +597,7 @@ jobs:
       # working pipeline. The reorder happened, so the split has no reason left
       #  -  and a release that is born complete never exists in a half state.
       - name: Log in to GitHub Container Registry
-        if: inputs.dry_run != true
+        if: inputs.dry_run != true && steps.resume_state.outputs.ghcr_image_exists != 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -423,13 +608,21 @@ jobs:
       # second build: `<version>` and `latest` are ONE digest, attestations
       # included, from one command. Measured: `imagetools create` from a
       # plain-HTTP loopback registry keeps the index digest unchanged.
-      # Safe to repeat on a resume: the gate rebuilt the index, and both tags
-      # are written again.
+      #
+      # On a resume, if `ghcr.io/alepha-dev/lore:<version>` already exists,
+      # the build and push are skipped so the tag is never moved to a new
+      # digest (#Q4933).
       - name: Push the Lore image
         if: inputs.dry_run != true
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GHCR_IMAGE_EXISTS: ${{ steps.resume_state.outputs.ghcr_image_exists }}
+          GHCR_IMAGE_DIGEST: ${{ steps.resume_state.outputs.ghcr_image_digest }}
         run: |
+          if [ "$GHCR_IMAGE_EXISTS" = "true" ]; then
+            echo "ghcr.io/alepha-dev/lore:${VERSION} already exists (${GHCR_IMAGE_DIGEST}): skipping image push"
+            exit 0
+          fi
           docker buildx imagetools create \
             --tag "ghcr.io/alepha-dev/lore:${VERSION}" \
             --tag "ghcr.io/alepha-dev/lore:latest" \
@@ -438,21 +631,40 @@ jobs:
 
       # Bay's binaries ride on the one release: `bay/install.sh` takes the
       # newest release that carries one.
+      #
+      # On a resume, an existing GitHub Release is never recreated and its
+      # existing assets are left untouched: only missing assets are uploaded
+      # via `gh release upload` without `--clobber` (#Q4933).
       - name: Create GitHub Release
         if: inputs.dry_run != true
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: ${{ steps.version.outputs.version }}
-          body_path: /tmp/release_notes.txt
-          draft: false
-          prerelease: false
-          files: |
-            ${{ runner.temp }}/bay/bay-linux-amd64
-            ${{ runner.temp }}/bay/bay-linux-arm64
-            ${{ runner.temp }}/bay/bay-darwin-amd64
-            ${{ runner.temp }}/bay/bay-darwin-arm64
-            ${{ runner.temp }}/bay/SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_RELEASE_EXISTS: ${{ steps.resume_state.outputs.gh_release_exists }}
+          BAY_MISSING_ASSETS: ${{ steps.resume_state.outputs.bay_missing_assets }}
+        run: |
+          if [ "$GH_RELEASE_EXISTS" = "true" ]; then
+            if [ -z "$BAY_MISSING_ASSETS" ]; then
+              echo "GitHub Release ${VERSION} and all 5 Bay assets already exist: skipping"
+              exit 0
+            fi
+            echo "GitHub Release ${VERSION} already exists; uploading missing assets: ${BAY_MISSING_ASSETS}"
+            FILES=()
+            for name in $BAY_MISSING_ASSETS; do
+              FILES+=("$RUNNER_TEMP/bay/${name}")
+            done
+            gh release upload "$VERSION" "${FILES[@]}"
+            exit 0
+          fi
+          gh release create "$VERSION" \
+            --verify-tag \
+            --title "$VERSION" \
+            --notes-file /tmp/release_notes.txt \
+            "$RUNNER_TEMP/bay/bay-linux-amd64" \
+            "$RUNNER_TEMP/bay/bay-linux-arm64" \
+            "$RUNNER_TEMP/bay/bay-darwin-amd64" \
+            "$RUNNER_TEMP/bay/bay-darwin-arm64" \
+            "$RUNNER_TEMP/bay/SHA256SUMS"
 
       # ──────────────────────────────────────────────────────────────
       # The docs rebuild and the Lore release, last.
@@ -483,8 +695,41 @@ jobs:
       # someone went looking months later. A failure here reddens the release
       # run, which is honest rather than dangerous BECAUSE of where these
       # steps sit: npm, the tag and the GitHub Release are all done above.
-      # Nothing is torn by going red, and re-running the job publishes again
-      # cleanly: the publish exits 0 on an already-published release.
+      #
+      # ## How to recover from a failure at each step (#Q4933)
+      #
+      # Never use GitHub's "Re-run failed jobs": it replays the dispatching
+      # commit's workflow and bumps again onto a version that already exists.
+      #
+      # - **Before `Publish to NPM`** (version, Lore release check, notes,
+      #   builds, Bay tests, Lore image build or attestation check): nothing
+      #   was published. Fix the cause on `main` and dispatch `release.yml`
+      #   normally with `version_bump` (no `resume_tag`).
+      # - **During `Publish to NPM`** (some packages published, tag not yet
+      #   pushed): fix the cause; if nothing reached npm, re-dispatch normally.
+      #   If some packages are on npm, finish publishing the remaining ones
+      #   (`--tolerate-republish` skips what is already on npm), push the
+      #   annotated tag `x.y.z` on that commit, then resume with
+      #   `gh workflow run release.yml --ref main -f resume_tag=x.y.z`.
+      # - **At `Push the tag`** (npm has `x.y.z`, tag not pushed): push the
+      #   annotated tag `x.y.z` onto the published commit, then dispatch
+      #   `gh workflow run release.yml --ref main -f resume_tag=x.y.z`.
+      # - **At or after `Push the Lore image`** (`Push the Lore image`,
+      #   `Create GitHub Release`, `Push the Lore artifact to Lore`,
+      #   `Publish the Lore release`, `Rebuild docs for workerd`,
+      #   `Deploy docs`, `Archive docs as a versioned artifact`): fix any
+      #   transient or workflow issue on `main`, then dispatch
+      #   `gh workflow run release.yml --ref main -f resume_tag=x.y.z` (test
+      #   first with `-f dry_run=true`). The resume probes every published
+      #   output upfront and skips what is already there — never moving
+      #   `ghcr.io/alepha-dev/lore:x.y.z`, never overwriting existing GitHub
+      #   Release assets (uploading only missing ones), and skipping Lore
+      #   artifacts already recorded for the tag's commit — running only the
+      #   remaining steps.
+      # - **Wrong commit tagged or corrupted output** (e.g. Lore already holds
+      #   `x.y.z` for a different commit): `resume_tag` refuses to overwrite
+      #   write-once outputs and exits red; repair by hand or cut a patch
+      #   release.
       #
       # The publish runs once, in project `alepha` (`LORE_PROJECT` at the top
       # of this file), which holds the framework's, Lore's and Bay's work since
@@ -496,21 +741,39 @@ jobs:
       - name: Push the Lore artifact to Lore
         if: inputs.dry_run != true
         working-directory: lore/apps/lore
-        run: |
-          yarn lore artifacts push --tag "$VERSION"
-          yarn lore artifacts push-image --tag "$VERSION" --image "ghcr.io/alepha-dev/lore:$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
+          HEAD_SHA: ${{ steps.resume_state.outputs.head_sha }}
+          LORE_ARCHIVE_EXISTS: ${{ steps.resume_state.outputs.lore_archive_exists }}
+          LORE_IMAGE_EXISTS: ${{ steps.resume_state.outputs.lore_image_exists }}
+        run: |
+          if [ "$LORE_ARCHIVE_EXISTS" = "true" ]; then
+            echo "Lore artifact lore@${VERSION} (archive) already exists for commit ${HEAD_SHA}: skipping"
+          else
+            yarn lore artifacts push --tag "$VERSION"
+          fi
+          if [ "$LORE_IMAGE_EXISTS" = "true" ]; then
+            echo "Lore artifact lore@${VERSION} (image) already exists for commit ${HEAD_SHA}: skipping"
+          else
+            yarn lore artifacts push-image --tag "$VERSION" --image "ghcr.io/alepha-dev/lore:$VERSION"
+          fi
 
       - name: Publish the Lore release
         if: inputs.dry_run != true
-        run: yarn lore releases publish --tag "$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
+          LORE_RELEASE_PUBLISHED: ${{ steps.resume_state.outputs.lore_release_published }}
+          LORE_RELEASE_AT: ${{ steps.resume_state.outputs.lore_release_at }}
+        run: |
+          if [ "$LORE_RELEASE_PUBLISHED" = "true" ]; then
+            echo "Lore release ${VERSION} is already published (${LORE_RELEASE_AT}): skipping"
+            exit 0
+          fi
+          yarn lore releases publish --tag "$VERSION"
 
       # After the publish, and it runs `gen:tree` again first (#Q3784): the
       # changelog page lists only PUBLISHED Lore releases, and the one `yarn
@@ -518,7 +781,10 @@ jobs:
       # it, the alepha.dev a release deploys shows every version but its own
       # until the next Deploy of the docs. A dry run publishes nothing, so its
       # rebuild lists the previous release, as the deployed site does today.
+      # Skipped on a resume when `docs@<version>` is already archived for this
+      # commit (Deploy docs ran right before it).
       - name: Rebuild docs for workerd
+        if: inputs.resume_tag == '' || steps.resume_state.outputs.docs_archive_exists != 'true'
         working-directory: docs
         run: yarn alepha gen:tree && yarn alepha build --runtime=workerd && yarn alepha gen:llms
         env:
@@ -531,7 +797,8 @@ jobs:
       # site documents `main`, not the latest tag.
       #
       # Last, after every push and the publish: a red deploy then tears
-      # nothing, and re-running the job redeploys the same build.
+      # nothing, and resuming with `resume_tag` rebuilds and deploys docs
+      # without touching any earlier published artifact.
       # ──────────────────────────────────────────────────────────────
       # Through Lore Deploy (#Q2701): `lore()` pushes `dist/` as `latest` to
       # the `docs/production` copy of project `alepha` and Lore deploys it
@@ -543,10 +810,18 @@ jobs:
       - name: Deploy docs
         if: inputs.dry_run != true
         working-directory: docs
-        run: yarn alepha deploy --env production --prebuilt
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
+          VERSION: ${{ steps.version.outputs.version }}
+          HEAD_SHA: ${{ steps.resume_state.outputs.head_sha }}
+          DOCS_ARCHIVE_EXISTS: ${{ steps.resume_state.outputs.docs_archive_exists }}
+        run: |
+          if [ "$DOCS_ARCHIVE_EXISTS" = "true" ]; then
+            echo "Lore artifact docs@${VERSION} already exists for commit ${HEAD_SHA}: skipping docs deploy"
+            exit 0
+          fi
+          yarn alepha deploy --env production --prebuilt
 
       # The same build under the release's own tag, so every version of
       # alepha.dev stays in Lore as an artifact to roll back to; `latest` is
@@ -554,11 +829,18 @@ jobs:
       - name: Archive docs as a versioned artifact
         if: inputs.dry_run != true
         working-directory: docs
-        run: yarn lore artifacts push --app docs --tag "$VERSION"
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
           VERSION: ${{ steps.version.outputs.version }}
+          HEAD_SHA: ${{ steps.resume_state.outputs.head_sha }}
+          DOCS_ARCHIVE_EXISTS: ${{ steps.resume_state.outputs.docs_archive_exists }}
+        run: |
+          if [ "$DOCS_ARCHIVE_EXISTS" = "true" ]; then
+            echo "Lore artifact docs@${VERSION} already exists for commit ${HEAD_SHA}: skipping"
+            exit 0
+          fi
+          yarn lore artifacts push --app docs --tag "$VERSION"
 
       # What a real run would have shipped, on the run page. Last, so it only
       # appears once every build above has passed.
@@ -566,24 +848,80 @@ jobs:
         if: inputs.dry_run
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          RESUME_TAG: ${{ inputs.resume_tag }}
+          HEAD_SHA: ${{ steps.resume_state.outputs.head_sha }}
+          GHCR_IMAGE_EXISTS: ${{ steps.resume_state.outputs.ghcr_image_exists }}
+          GHCR_IMAGE_DIGEST: ${{ steps.resume_state.outputs.ghcr_image_digest }}
+          GH_RELEASE_EXISTS: ${{ steps.resume_state.outputs.gh_release_exists }}
+          BAY_MISSING_ASSETS: ${{ steps.resume_state.outputs.bay_missing_assets }}
+          LORE_ARCHIVE_EXISTS: ${{ steps.resume_state.outputs.lore_archive_exists }}
+          LORE_IMAGE_EXISTS: ${{ steps.resume_state.outputs.lore_image_exists }}
+          LORE_RELEASE_PUBLISHED: ${{ steps.resume_state.outputs.lore_release_published }}
+          LORE_RELEASE_AT: ${{ steps.resume_state.outputs.lore_release_at }}
+          DOCS_ARCHIVE_EXISTS: ${{ steps.resume_state.outputs.docs_archive_exists }}
         run: |
           {
-            echo "### Dry run: would have released ${VERSION}"
-            echo ""
-            echo "Nothing was published. A real run would have:"
-            echo ""
-            echo "- published the framework's packages and \`@alepha/lore\` ${VERSION} to npm"
-            echo "- pushed the tag \`${VERSION}\` on the commit it built, and nothing to \`main\`"
-            echo "- copied the attested index (SBOM and provenance) to \`ghcr.io/alepha-dev/lore:${VERSION}\` and \`:latest\`, one digest"
-            echo "- created the GitHub release with Bay's binaries"
-            echo "- pushed the Lore artifacts, published Lore release ${VERSION} and deployed alepha.dev"
-            echo ""
-            echo "#### Bay binaries"
-            echo '```'
-            cat "$RUNNER_TEMP/bay/SHA256SUMS"
-            echo '```'
+            if [ -n "$RESUME_TAG" ]; then
+              echo "### Dry run: resume ${VERSION} (commit \`${HEAD_SHA}\`)"
+              echo ""
+              echo "Nothing was published. On a real resume:"
+              echo ""
+              echo "- **Publish to NPM**: skipped (resume)"
+              echo "- **Push the tag**: skipped (resume)"
+              if [ "$GHCR_IMAGE_EXISTS" = "true" ]; then
+                echo "- **Push the Lore image**: already there (\`ghcr.io/alepha-dev/lore:${VERSION}\`, \`${GHCR_IMAGE_DIGEST}\`), skipped"
+              else
+                echo "- **Push the Lore image**: would push \`ghcr.io/alepha-dev/lore:${VERSION}\` and \`:latest\`"
+              fi
+              if [ "$GH_RELEASE_EXISTS" = "true" ] && [ -z "$BAY_MISSING_ASSETS" ]; then
+                echo "- **Create GitHub Release**: already there with all 5 Bay assets, skipped"
+              elif [ "$GH_RELEASE_EXISTS" = "true" ]; then
+                echo "- **Create GitHub Release**: already there; would upload missing Bay assets (\`${BAY_MISSING_ASSETS}\`)"
+              else
+                echo "- **Create GitHub Release**: would create release \`${VERSION}\` with all 5 Bay assets"
+              fi
+              if [ "$LORE_ARCHIVE_EXISTS" = "true" ]; then
+                echo "- **Push the Lore artifact to Lore (archive)**: already there for \`${HEAD_SHA}\`, skipped"
+              else
+                echo "- **Push the Lore artifact to Lore (archive)**: would push \`lore@${VERSION}\`"
+              fi
+              if [ "$LORE_IMAGE_EXISTS" = "true" ]; then
+                echo "- **Push the Lore artifact to Lore (image)**: already there for \`${HEAD_SHA}\`, skipped"
+              else
+                echo "- **Push the Lore artifact to Lore (image)**: would record \`ghcr.io/alepha-dev/lore:${VERSION}\`"
+              fi
+              if [ "$LORE_RELEASE_PUBLISHED" = "true" ]; then
+                echo "- **Publish the Lore release**: already published (\`${LORE_RELEASE_AT}\`), skipped"
+              else
+                echo "- **Publish the Lore release**: would publish Lore release \`${VERSION}\`"
+              fi
+              if [ "$DOCS_ARCHIVE_EXISTS" = "true" ]; then
+                echo "- **Deploy docs**: skipped (\`docs@${VERSION}\` already archived for \`${HEAD_SHA}\`)"
+                echo "- **Archive docs as a versioned artifact**: already there for \`${HEAD_SHA}\`, skipped"
+              else
+                echo "- **Deploy docs**: would deploy \`alepha.dev\`"
+                echo "- **Archive docs as a versioned artifact**: would archive \`docs@${VERSION}\`"
+              fi
+            else
+              echo "### Dry run: would have released ${VERSION}"
+              echo ""
+              echo "Nothing was published. A real run would have:"
+              echo ""
+              echo "- published the framework's packages and \`@alepha/lore\` ${VERSION} to npm"
+              echo "- pushed the tag \`${VERSION}\` on the commit it built, and nothing to \`main\`"
+              echo "- copied the attested index (SBOM and provenance) to \`ghcr.io/alepha-dev/lore:${VERSION}\` and \`:latest\`, one digest"
+              echo "- created the GitHub release with Bay's binaries"
+              echo "- pushed the Lore artifacts, published Lore release ${VERSION} and deployed alepha.dev"
+            fi
+            if [ -f "$RUNNER_TEMP/bay/SHA256SUMS" ]; then
+              echo ""
+              echo "#### Bay binaries"
+              echo '```'
+              cat "$RUNNER_TEMP/bay/SHA256SUMS"
+              echo '```'
+            fi
             echo ""
             echo "#### Release notes"
             echo ""
             cat /tmp/release_notes.txt
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
