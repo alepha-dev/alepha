@@ -4013,6 +4013,15 @@ export default {
     "Tell us what happened or what you'd like, and be as specific as you can.",
   "feedback.request.pasteHint":
     "Paste a screenshot (Ctrl/⌘+V) or drag files anywhere here.",
+  "feedback.request.dictate": "Dictate",
+  "feedback.request.stopDictation": "Stop dictation",
+  "feedback.request.dictationListening": "Listening…",
+  "feedback.request.dictationErrorPermission":
+    "Microphone access was denied. Allow microphone permission in your browser to dictate.",
+  "feedback.request.dictationErrorNoMic":
+    "No microphone was found on this device.",
+  "feedback.request.dictationErrorNetwork":
+    "Voice dictation failed due to a network error.",
   "feedback.trail.errors": "Errors",
   "feedback.trail.pages": "Pages visited",
   "feedback.trail.actions": "Actions",
