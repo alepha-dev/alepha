@@ -4,7 +4,12 @@ import { BackgroundTaskProvider } from "alepha/background";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, DatabaseProvider, sql } from "alepha/orm";
+import {
+  $repository,
+  DatabaseProvider,
+  type PgQueryWhere,
+  sql,
+} from "alepha/orm";
 import {
   BadRequestError,
   ConflictError,
@@ -1339,24 +1344,43 @@ export class HostJobService {
     limit = 100,
     kind?: HostJobKind,
     endedSince?: string,
+    options?: { excludeChat?: boolean },
   ): Promise<HostJob[]> {
-    return this.jobs.findMany({
-      where: {
-        projectId: { eq: projectId },
-        ...(kind ? { kind: { eq: kind } } : {}),
-        // In flight, or ended since then (#Q4817): what the header lists.
-        ...(endedSince
-          ? {
-              or: [
-                { status: { inArray: ["queued", "running"] } },
-                { endedAt: { gte: endedSince } },
-              ],
-            }
-          : {}),
-      },
+    const excludeChat = options?.excludeChat === true;
+    const conditions: PgQueryWhere<typeof hostJobs.schema>[] = [
+      { projectId: { eq: projectId } },
+    ];
+    if (kind) {
+      conditions.push({ kind: { eq: kind } });
+    }
+    // In flight, or ended since then (#Q4817): what the header lists.
+    if (endedSince) {
+      conditions.push({
+        or: [
+          { status: { inArray: ["queued", "running"] } },
+          { endedAt: { gte: endedSince } },
+        ],
+      });
+    }
+    // Hide warm/recent chat-session jobs from the header query (#Q4925) so
+    // they do not consume its `limit` rows; keep NULL subjectType rows.
+    if (excludeChat) {
+      conditions.push({
+        or: [
+          { subjectType: { isNull: true } },
+          { subjectType: { ne: "chat_session" } },
+        ],
+      });
+    }
+    const rows = await this.jobs.findMany({
+      where: { and: conditions },
       orderBy: [{ column: "queuedAt", direction: "desc" }],
       limit,
     });
+    if (!excludeChat) return rows;
+    return rows.filter(
+      (row) => row.subjectType !== "chat_session" && row.input.lane !== "chat",
+    );
   }
 
   /**

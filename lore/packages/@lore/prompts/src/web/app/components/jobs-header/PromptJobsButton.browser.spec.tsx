@@ -351,6 +351,7 @@ describe("PromptJobsButton", () => {
       kind: "agent",
       endedSince: new Date(clock.now - 15 * 60_000).toISOString(),
       brief: true,
+      excludeChat: true,
     });
     fireEvent.click(screen.getByTestId("jobs-header-button"));
     await waitFor(() =>
@@ -359,6 +360,76 @@ describe("PromptJobsButton", () => {
       ),
     );
     expect(world.wholePrompts).toBe(0);
+  });
+
+  it("hides chat-session jobs from the header badge, ring and popover (#Q4925)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [
+      job(1, {
+        status: "running",
+        subjectType: "chat_session",
+        subjectId: "room-1",
+        input: { agent: "claude", lane: "chat", timeoutSeconds: 900 },
+        startedAt: ago(15),
+      }),
+      job(2, {
+        status: "queued",
+        input: { agent: "claude", lane: "chat", timeoutSeconds: 900 },
+        queuedAt: ago(5),
+      }),
+      job(3, {
+        status: "succeeded",
+        subjectType: "chat_session",
+        input: { agent: "claude", lane: "chat", timeoutSeconds: 900 },
+        queuedAt: ago(120),
+        endedAt: ago(30),
+      }),
+    ];
+    await show();
+    const button = await screen.findByTestId("jobs-header-button");
+    await waitFor(() => expect(world.asked.length).toBeGreaterThan(0));
+    expect(button.getAttribute("data-in-flight")).toBe("0");
+    expect(screen.queryByTestId("jobs-header-count")).toBeNull();
+    expect(screen.queryByTestId("jobs-header-ring")).toBeNull();
+
+    fireEvent.click(button);
+    const popover = await screen.findByTestId("jobs-header-popover");
+    expect(popover.textContent).toContain("None in flight");
+    expect(within(popover).queryAllByTestId("jobs-header-row")).toHaveLength(0);
+    expect(within(popover).getByTestId("jobs-header-empty")).toBeTruthy();
+  });
+
+  it("keeps non-chat jobs visible while excluding chat-session jobs beside them (#Q4925)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [
+      job(1, {
+        status: "running",
+        subjectType: "chat_session",
+        input: { agent: "claude", lane: "chat", timeoutSeconds: 900 },
+        startedAt: ago(10),
+      }),
+      job(2, {
+        status: "queued",
+        prompt: "triage",
+        queuedAt: ago(5),
+      }),
+    ];
+    await show();
+
+    expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
+      "1",
+    );
+    // Only the chat session is running; the non-chat job is queued, so no spin ring.
+    expect(screen.queryByTestId("jobs-header-ring")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    expect(popover.textContent).toContain("1 queued");
+    const rows = await within(popover).findAllByTestId("jobs-header-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain("Triage feedback");
   });
 
   it("is absent with Prompts off", async ({ expect }) => {

@@ -1260,6 +1260,78 @@ describe("HostJobService", () => {
     expect(whole.items).toHaveLength(4);
   });
 
+  it("excludes chat-session jobs when excludeChat is set, without dropping rows whose subjectType is null (#Q4925)", async ({
+    expect,
+  }) => {
+    const plain = await start(w);
+    const quest = await w.service.start({
+      projectId: w.projectId,
+      hostId: w.host.id,
+      kind: "agent",
+      subjectType: "quest",
+      subjectId: "42",
+      input: { prompt: "Work #Q42", timeoutSeconds: 900 },
+      startedBy: w.ownerId,
+    });
+    // A chat-lane job needs `jobsMaxChatJobs` on the host.
+    await w.repos.hosts.updateById(w.host.id, { jobsMaxChatJobs: 2 });
+    const chat = await w.service.start({
+      projectId: w.projectId,
+      hostId: w.host.id,
+      kind: "agent",
+      subjectType: "chat_session",
+      subjectId: "room-1",
+      input: { prompt: "Chat session", lane: "chat", timeoutSeconds: 900 },
+      startedBy: w.ownerId,
+    });
+
+    const filtered = await w.service.listFor(
+      w.projectId,
+      2,
+      "agent",
+      undefined,
+      { excludeChat: true },
+    );
+    // Limit 2 still returns both non-chat jobs: chat_session is filtered in SQL.
+    expect(filtered.map((it) => it.id).sort()).toEqual(
+      [plain.id, quest.id].sort(),
+    );
+
+    // Combine endedSince (OR #1) with excludeChat (OR #2) inside AND.
+    const withWindow = await w.service.listFor(
+      w.projectId,
+      50,
+      "agent",
+      "2026-12-10T10:00:00.000Z",
+      { excludeChat: true },
+    );
+    expect(withWindow.map((it) => it.id).sort()).toEqual(
+      [plain.id, quest.id].sort(),
+    );
+
+    const owner = { id: w.ownerId, roles: ["user"] };
+    const list = w.alepha.inject(HostJobController).listProjectJobs;
+    const header = await list.run(
+      {
+        params: { projectId: w.projectId },
+        query: { kind: "agent", excludeChat: true },
+      },
+      { user: owner },
+    );
+    expect(header.items.map((it) => it.id).sort()).toEqual(
+      [plain.id, quest.id].sort(),
+    );
+
+    // Without excludeChat (Settings > Prompts > Jobs), chat-session jobs stay visible.
+    const all = await list.run(
+      { params: { projectId: w.projectId }, query: { kind: "agent" } },
+      { user: owner },
+    );
+    expect(all.items.map((it) => it.id).sort()).toEqual(
+      [plain.id, quest.id, chat.id].sort(),
+    );
+  });
+
   it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {
     const job = await w.service.start({
       projectId: w.projectId,
