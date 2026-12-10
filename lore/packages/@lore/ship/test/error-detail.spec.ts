@@ -199,6 +199,24 @@ describe("getProjectError", () => {
     });
   });
 
+  it("keeps safe slug route params in server error context and drops secrets on the sink (#Q4942)", async ({
+    expect,
+  }) => {
+    await report(w, w.api, "Page loader has failed", {
+      origin: "server",
+      sourceUrl: "log:alepha.react.router /:projectSlug",
+      context: {
+        projectSlug: "myapp",
+        token: "secret-should-not-persist",
+      },
+    });
+    const server = await group(w, "Page loader has failed");
+
+    const detail = await read(w, server.id);
+
+    expect(detail.error.context).toEqual({ projectSlug: "myapp" });
+  });
+
   it("answers an uptime error as its own kind, with its monitor and no app", async ({
     expect,
   }) => {

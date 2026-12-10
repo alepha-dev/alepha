@@ -476,6 +476,8 @@ describe("SigilServerErrors — what explains an error (#Q3760)", () => {
       expect(reported.sourceUrl).toMatch(/ \/api\/projects\/:slug\/request$/);
       expect(reported.sourceUrl).not.toContain("acme");
       expect(reported.sourceUrl).toMatch(/^log:/);
+      // Safe route params travel in context beside the pattern (#Q4942).
+      expect(reported.context).toEqual({ slug: "acme" });
 
       // The fingerprint keys on the first frame, before the chain: the
       // cause does not move an existing group.
@@ -504,5 +506,185 @@ describe("SigilServerErrors — what explains an error (#Q3760)", () => {
     expect(report.stack.match(/Caused by:/g)).toHaveLength(1);
     expect(report.stack).toContain("Caused by: Error: b");
     expect(report.stack.length).toBeLessThanOrEqual(4096);
+  });
+});
+
+describe("SigilServerErrors — route param context (#Q4942)", () => {
+  it("attaches scrubbed route params on server:request:error while keeping sourceUrl as the pattern and fingerprints stable", async () => {
+    class App {
+      crash = $action({
+        method: "GET",
+        path: "/projects/:projectSlug/items/:id",
+        schema: {
+          params: z.object({ projectSlug: z.text(), id: z.text() }),
+          response: z.text(),
+        },
+        handler: () => {
+          throw new AlephaError("loader boom");
+        },
+      });
+    }
+
+    const alepha = make().with(App);
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    try {
+      const host = alepha.inject(ServerProvider).hostname;
+      const first = await fetch(`${host}/api/projects/myapp/items/12`);
+      const second = await fetch(`${host}/api/projects/acme/items/99`);
+      expect(first.status).toBe(500);
+      expect(second.status).toBe(500);
+
+      const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+      const errors = () => sink.ingested.flatMap((it) => it.errors);
+      await expect.poll(() => errors().length).toBe(2);
+      const [a, b] = errors();
+
+      expect(a.sourceUrl).toBe("/api/projects/:projectSlug/items/:id");
+      expect(a.sourceUrl).not.toContain("myapp");
+      expect(a.context).toEqual({ projectSlug: "myapp", id: "12" });
+      expect(b.context).toEqual({ projectSlug: "acme", id: "99" });
+      expect(sigilFingerprintSource(String(a.name), String(a.stack))).toBe(
+        sigilFingerprintSource(String(b.name), String(b.stack)),
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("merges route params on in-request log:entry with explicit entry.data taking precedence", async () => {
+    class App {
+      protected readonly log = $logger();
+
+      override = $action({
+        method: "GET",
+        path: "/spaces/:projectSlug/jobs/:id",
+        schema: {
+          params: z.object({ projectSlug: z.text(), id: z.text() }),
+          response: z.text(),
+        },
+        handler: () => {
+          this.log.error("loader failed", {
+            projectSlug: "explicit-slug",
+            step: "load",
+          });
+          return "ok";
+        },
+      });
+    }
+
+    const alepha = make().with(App);
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    try {
+      const host = alepha.inject(ServerProvider).hostname;
+      const res = await fetch(`${host}/api/spaces/myapp/jobs/42`);
+      expect(res.status).toBe(200);
+
+      const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+      const errors = () => sink.ingested.flatMap((it) => it.errors);
+      await expect.poll(() => errors().length).toBe(1);
+      const [reported] = errors();
+
+      expect(reported.sourceUrl).toMatch(
+        / \/api\/spaces\/:projectSlug\/jobs\/:id$/,
+      );
+      expect(reported.sourceUrl).not.toContain("myapp");
+      expect(reported.context).toEqual({
+        projectSlug: "explicit-slug",
+        step: "load",
+        id: "42",
+      });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("drops secret route params like :token and :code on both request errors and logged errors", async () => {
+    class App {
+      protected readonly log = $logger();
+
+      push = $action({
+        method: "GET",
+        path: "/uptime/push/:token",
+        schema: { params: z.object({ token: z.text() }), response: z.text() },
+        handler: () => {
+          throw new AlephaError("push crash");
+        },
+      });
+
+      invite = $action({
+        method: "GET",
+        path: "/invite/:code",
+        schema: { params: z.object({ code: z.text() }), response: z.text() },
+        handler: () => {
+          this.log.error("invite lookup failed", new Error("db timeout"));
+          return "ok";
+        },
+      });
+    }
+
+    const alepha = make().with(App);
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    try {
+      const host = alepha.inject(ServerProvider).hostname;
+      await fetch(`${host}/api/uptime/push/secret-token-value`);
+      await fetch(`${host}/api/invite/secret-invite-code`);
+
+      const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+      const errors = () => sink.ingested.flatMap((it) => it.errors);
+      await expect.poll(() => errors().length).toBe(2);
+
+      for (const reported of errors()) {
+        expect(reported.context).toBeUndefined();
+        expect(JSON.stringify(reported)).not.toContain("secret-token-value");
+        expect(JSON.stringify(reported)).not.toContain("secret-invite-code");
+      }
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("reads alepha.http.request via getUntracked so an error log never marks a page render personal (#E78)", async () => {
+    const alepha = make();
+    class Probe {
+      protected readonly log = $logger();
+      public fail() {
+        this.log.error("Page loader has failed", new Error("db ceiling"));
+      }
+    }
+    const probe = alepha.inject(Probe);
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    try {
+      alepha.store.markPersonal("alepha.http.request");
+      let personalCount = -1;
+      let firstPersonal: unknown;
+
+      await alepha.context.run(async () => {
+        alepha.context.set("alepha.server.route", "/:projectSlug");
+        alepha.context.set("alepha.http.request", {
+          params: { projectSlug: "myapp", token: "secret-should-drop" },
+        });
+        const recorder = alepha.store.startRecording();
+        probe.fail();
+        const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+        await expect
+          .poll(() => sink.ingested.flatMap((it) => it.errors).length)
+          .toBe(1);
+        personalCount = recorder.personalCount;
+        firstPersonal = recorder.first;
+      });
+
+      const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+      const [reported] = sink.ingested.flatMap((it) => it.errors);
+      expect(reported.sourceUrl).toMatch(/ \/:projectSlug$/);
+      expect(reported.context).toEqual({ projectSlug: "myapp" });
+      expect(personalCount).toBe(0);
+      expect(firstPersonal).toBeUndefined();
+    } finally {
+      await alepha.stop();
+    }
   });
 });

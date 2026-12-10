@@ -67,12 +67,12 @@ other side of the same request, the quest it was forwarded to, the ignore
 rules its message matches, and the use case or the monitor behind it when it
 has one.
 
-**Logged with** lists what the newest report of a server error was logged
-with, when the code logged identifiers beside its message: a job id, a project
-id, a status. Only ids travel (see
-[What an app sends](/lore/docs/ship-telemetry#what-an-app-sends)), and they
-never split the
-error: two runs of one failure stay one error, and the panel shows the newest.
+**Context** lists safe identifiers from the newest report of a server error,
+from either its matched route parameters or what the code logged beside its
+message: a slug, a job id, a project id, a status. Only safe identifiers travel
+(see [What an app sends](/lore/docs/ship-telemetry#what-an-app-sends)), and they
+never split the error: two runs of one failure stay one error, and the panel
+shows the newest.
 When they name an agent job, **Agent job** links it, with its status and why
 it ended, if you may open that job in its own project. An instance's own
 errors can name a job of a project you are no member of: you then see the ids

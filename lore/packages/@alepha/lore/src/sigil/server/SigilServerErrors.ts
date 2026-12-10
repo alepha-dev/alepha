@@ -4,7 +4,10 @@ import { $hook, $inject, Alepha } from "alepha";
 // none. The hook simply never fires there.
 import type {} from "alepha/api/jobs";
 
-import { sigilErrorContext } from "../shared/sigilErrorContext.ts";
+import {
+  SIGIL_CONTEXT_MAX_KEYS,
+  sigilErrorContext,
+} from "../shared/sigilErrorContext.ts";
 import { sigilScrubUrl } from "../shared/sigilScrubUrl.ts";
 import { SigilSinkProvider } from "./SigilSinkProvider.ts";
 
@@ -48,6 +51,13 @@ export class SigilServerErrors {
   protected static readonly ROUTE_KEY = "alepha.server.route";
 
   /**
+   * Where the server keeps the active `ServerRequest` (`alepha.http.request`).
+   * Read via `alepha.store.getUntracked` so reading route params during an
+   * error log never marks an SSR page render personal (#E78, #Q4942).
+   */
+  protected static readonly REQUEST_KEY = "alepha.http.request";
+
+  /**
    * How many causes deep a report follows `error.cause`, and how much of the
    * stack the chain may take: a cause chain is short in practice, and a
    * cyclic or runaway one must not crowd the frames out.
@@ -70,6 +80,7 @@ export class SigilServerErrors {
       await this.ingest({
         ...this.toError(error, route?.path ?? ""),
         ...this.requestIdOf(request?.requestId),
+        ...this.contextOf(undefined, request?.params),
       });
     },
   });
@@ -105,10 +116,14 @@ export class SigilServerErrors {
         route ? this.alepha.context.get<string>("context") : undefined,
       );
       const error = this.errorOf(entry.data);
-      // What it was logged with, beside the message rather than in it
-      // (#Q4748): `Agent job work-quest failed` stays one group, and its
-      // newest report still names the job and its project.
-      const context = this.contextOf(entry.data);
+      // What it was logged with and safe matched route params, beside the
+      // message rather than in it (#Q4748, #Q4942): `Agent job work-quest
+      // failed` and `Page loader has failed` stay one group, and the newest
+      // report still names the job, project, or slug.
+      const context = this.contextOf(
+        entry.data,
+        route ? this.requestParamsOf() : undefined,
+      );
       if (!error) {
         const message = String(entry.message ?? "").slice(0, 2000);
         await this.ingest({
@@ -179,14 +194,49 @@ export class SigilServerErrors {
   }
 
   /**
-   * `{ context }` when the log's data holds identifiers to report
-   * (`sigilErrorContext`), and nothing otherwise. Never part of the
-   * fingerprint: the name and the stack (or the message standing in for
-   * it) are.
+   * Matched route params of the request currently being served, read without
+   * tracking so an error logged during SSR never marks the page render
+   * personal (#E78, #Q4942). Tolerates older `alepha` hosts that lack
+   * `getUntracked` by falling back to `context.get`.
    */
-  protected contextOf(data: unknown): { context?: Record<string, string> } {
-    const context = sigilErrorContext(data);
-    return context ? { context } : {};
+  protected requestParamsOf(): unknown {
+    const store = this.alepha.store as
+      | { getUntracked?: (key: string) => unknown }
+      | undefined;
+    const request =
+      typeof store?.getUntracked === "function"
+        ? store.getUntracked(SigilServerErrors.REQUEST_KEY)
+        : this.alepha.context.get(SigilServerErrors.REQUEST_KEY);
+    return (request as { params?: unknown } | undefined)?.params;
+  }
+
+  /**
+   * `{ context }` when the log's data or the request's route params hold safe
+   * identifiers to report (`sigilErrorContext`), and nothing otherwise.
+   * Explicit `data` entries take precedence over colliding route params, and
+   * the merged record stays capped at {@link SIGIL_CONTEXT_MAX_KEYS}. Never
+   * part of the fingerprint: the name and the stack (or the message standing
+   * in for it) are.
+   */
+  protected contextOf(
+    data: unknown,
+    routeParams?: unknown,
+  ): { context?: Record<string, string> } {
+    const fromData = sigilErrorContext(data);
+    const fromParams = sigilErrorContext(routeParams);
+    if (!fromData && !fromParams) return {};
+    if (!fromParams) return { context: fromData };
+    if (!fromData) return { context: fromParams };
+
+    const merged: Record<string, string> = { ...fromData };
+    let count = Object.keys(merged).length;
+    for (const [key, value] of Object.entries(fromParams)) {
+      if (count >= SIGIL_CONTEXT_MAX_KEYS) break;
+      if (Object.hasOwn(merged, key)) continue;
+      merged[key] = value;
+      count += 1;
+    }
+    return { context: merged };
   }
 
   /**

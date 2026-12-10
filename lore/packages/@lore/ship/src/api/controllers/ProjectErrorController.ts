@@ -720,6 +720,9 @@ export class ProjectErrorController {
         0,
         9_000,
       );
+      const contextEntries = projectError.context
+        ? Object.entries(projectError.context)
+        : [];
       const description = [
         `Forwarded from error #${projectError.id} (${projectError.fingerprint.slice(0, 12)}…).`,
         "",
@@ -728,6 +731,13 @@ export class ProjectErrorController {
         projectError.sourceUrl
           ? `Source: ${this.codeSpan(projectError.sourceUrl.slice(0, 500))}`
           : "",
+        ...(contextEntries.length > 0
+          ? [
+              `Context: ${contextEntries
+                .map(([key, value]) => this.codeSpan(`${key}=${value}`))
+                .join(", ")}`,
+            ]
+          : []),
         "",
         "Stack:",
         this.codeFence(stack),

@@ -6,37 +6,53 @@ import {
 } from "../sigilErrorContext.ts";
 
 describe("sigilErrorContext", () => {
-  it("keeps identifiers under an id's key or a state's: ids, uuids, slugs, statuses", () => {
+  it("keeps identifiers under an id's, slug's or state's key: ids, uuids, slugs, statuses", () => {
     expect(
       sigilErrorContext({
         jobId: "7f1c2a9e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
         projectId: 74,
         organization_id: "org-1",
         id: 3,
+        slug: "acme",
+        projectSlug: "myapp",
+        project_slug: "my-app",
         prompt: "work-quest",
         status: "timed_out",
         kind: "agent",
-        step: "clone",
       }),
     ).toEqual({
       jobId: "7f1c2a9e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
       projectId: "74",
       organization_id: "org-1",
       id: "3",
+      slug: "acme",
+      projectSlug: "myapp",
+      project_slug: "my-app",
       prompt: "work-quest",
       status: "timed_out",
       kind: "agent",
-      step: "clone",
     });
+    expect(sigilErrorContext({ step: "clone", dashboardSlug: "main" })).toEqual(
+      {
+        step: "clone",
+        dashboardSlug: "main",
+      },
+    );
   });
 
-  it("drops every other key, and free text, emails, paths, URLs and nested values under an id's key", () => {
+  it("drops secret/other keys, and free text, emails, paths, URLs and nested values under an allowed key", () => {
     expect(
       sigilErrorContext({
         reason: "It ran past its timeout",
         code: "ECONNRESET",
+        token: "tok_secret_123",
+        secret: "s3cr3t",
+        key: "k_123",
+        password: "hunter2",
+        email: "someone@example.app",
         ip: "203.0.113.7",
         phone: "+33612345678",
+        phoneNumber: "+33612345678",
         pass: "hunter2",
         csrf: "Zm9vYmFy",
         host: "7f1c2a9e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
@@ -53,6 +69,11 @@ describe("sigilErrorContext", () => {
         emptyId: "",
         longId: "a".repeat(129),
         "bad Id": "x",
+        badSlugSpace: "not a slug",
+        badSlugPath: "myapp/secret",
+        badSlugEmail: "a@b.app",
+        _slug: "leading-underscore",
+        slugs: "plural-not-allowed",
       }),
     ).toBeUndefined();
   });

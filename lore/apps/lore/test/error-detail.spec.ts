@@ -130,6 +130,27 @@ describe("getProjectError and the quest an error was forwarded to", () => {
     expect(detail.nextId).toBeUndefined();
   });
 
+  it("includes error context pairs in the forwarded quest description (#Q4942)", async ({
+    expect,
+  }) => {
+    await w.probe.projectErrors.updateById(w.errorId, {
+      context: { projectSlug: "myapp", id: "42" },
+    });
+
+    const forwarded = await w.errors.forwardProjectErrorToQuest.run(
+      {
+        params: { projectId: w.projectId, errorId: w.errorId },
+        body: {},
+      },
+      { user: w.owner },
+    );
+    const quest = await w.probe.quests.getById(forwarded.questId);
+
+    expect(quest.description).toContain(
+      "Context: ` projectSlug=myapp `, ` id=42 `",
+    );
+  });
+
   it("leaves the quest out once Plan is off, and keeps the rest of the read", async ({
     expect,
   }) => {

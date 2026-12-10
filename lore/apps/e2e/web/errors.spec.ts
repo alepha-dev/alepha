@@ -114,9 +114,13 @@ test.describe("Errors", () => {
               name: "TypeError",
               message,
               stack: `TypeError: ${message}\n    at checkout (/app/checkout.js:42:10)`,
-              sourceUrl: "/api/checkout",
+              sourceUrl: "log:alepha.react.router /:projectSlug",
               origin: "server",
               count: 3,
+              context: {
+                projectSlug: "myapp",
+                token: "secret-should-drop",
+              },
             },
           ],
         },
@@ -142,6 +146,19 @@ test.describe("Errors", () => {
       // A server error reported by an app is trusted on arrival.
       await expect(page.getByTestId("error-rail-trust")).toContainText(
         "Trusted on arrival",
+      );
+      // Safe route param context is shown under Context; secrets are dropped (#Q4942).
+      await expect(page.getByTestId("error-rail-context")).toContainText(
+        "Context",
+      );
+      await expect(page.getByTestId("error-rail-context")).toContainText(
+        "projectSlug",
+      );
+      await expect(page.getByTestId("error-rail-context")).toContainText(
+        "myapp",
+      );
+      await expect(page.getByTestId("error-rail-context")).not.toContainText(
+        "secret-should-drop",
       );
     });
 
