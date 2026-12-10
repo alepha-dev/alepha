@@ -113,7 +113,9 @@ describe("Requirements built-in prompts", () => {
       )
     ).items;
     const names = items.map((it) => it.name);
-    expect(names.slice(-NAMES.length)).toEqual(NAMES);
+    const start = names.indexOf(NAMES[0]!);
+    expect(start).toBeGreaterThan(0);
+    expect(names.slice(start, start + NAMES.length)).toEqual(NAMES);
     const byName = Object.fromEntries(items.map((it) => [it.name, it]));
     expect(byName["test-use-case"]!.args).toEqual([
       {

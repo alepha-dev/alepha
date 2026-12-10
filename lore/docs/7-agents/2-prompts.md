@@ -75,6 +75,18 @@ With **Ship** on, one more:
 | --------------------- | --------------- | --------- | -------------------------------------------------------------------------------- |
 | **Investigate error** | a trusted error | read-only | reads one error against the code, answers on its thread, and forwards a real fix |
 
+With **Chat** on, one more:
+
+| Prompt          | Takes                  | Code | What it does                                                                                      |
+| --------------- | ---------------------- | ---- | ------------------------------------------------------------------------------------------------- |
+| **Daily brief** | a room (or `personal`) | none | summarizes what moved since yesterday, what waits on a person, and what is overdue, into the room |
+
+Any prompt with a `room` arg posts its succeeded reply into that room as the
+prompt's configured **Chat agent** (`@lore` by default), verifying room access
+at post time. Answering that message in chat resumes the prompt run's session in
+its original workspace. Set `room=personal` to post into your private personal
+conversation with the agent.
+
 **Investigate error** answers with a comment on the error's page: the likely
 cause, the evidence and a proposed fix. When a fix is needed it files a quest
 carrying that finding and forwards the error to it, but only if the member who
@@ -533,6 +545,10 @@ lore prompt run triage --wait
 
 ```bash
 lore prompt trigger weekly-status --on weekly@mon@7 --set member=<your id>
+```
+
+```bash
+lore prompt update daily-brief --on daily@8 --set room=personal --chat-agent ops
 ```
 
 ```bash

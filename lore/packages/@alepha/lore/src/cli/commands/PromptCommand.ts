@@ -87,6 +87,12 @@ export class PromptCommand {
     error: z
       .text({ description: "The error arg, by its id: B42 or 42." })
       .optional(),
+    room: z
+      .text({
+        description:
+          "The room arg, by room name, id, or 'personal' for your personal chat.",
+      })
+      .optional(),
     set: z
       .array(z.text())
       .describe("A value by the arg's name, arg=reference; repeat it.")
@@ -107,7 +113,7 @@ export class PromptCommand {
     arg: z
       .array(z.text())
       .describe(
-        "An arg, name:type or name:type:status|status (the statuses it accepts); repeat it. Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, choice. A choice lists its options instead, name:choice:a|b, read as {{name.value}}; a triggered run takes the first.",
+        "An arg, name:type or name:type:status|status (the statuses it accepts); repeat it. Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, choice, room. A choice lists its options instead, name:choice:a|b, read as {{name.value}}; a triggered run takes the first.",
       )
       .optional(),
     source: z
@@ -233,6 +239,7 @@ export class PromptCommand {
       requirement?: string;
       folio?: string;
       error?: string;
+      room?: string;
       set?: string[];
     },
   ): Promise<Record<string, string>> {
@@ -247,6 +254,7 @@ export class PromptCommand {
       ["requirement", flags.requirement],
       ["folio", flags.folio],
       ["error", flags.error],
+      ["room", flags.room],
     ];
     const values = this.setOf(flags.set);
     if (typed.some(([, value]) => value)) {
@@ -355,6 +363,9 @@ export class PromptCommand {
             ...(it.model ? [["Model", it.model] as [string, string]] : []),
             ["Trigger", it.on],
             ["Pinned", it.pins.join(", ")],
+            ...(it.chatAgent
+              ? [["Chat agent", `@${it.chatAgent}`] as [string, string]]
+              : []),
             ["Enabled", it.enabled ? "yes" : "no"],
           ],
           body: it.text,
@@ -446,6 +457,12 @@ export class PromptCommand {
           "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, errors, and with Requirements use-cases, use-case, persona, requirement; repeat it.",
         )
         .optional(),
+      chatAgent: z
+        .text({
+          description:
+            "The chat agent handle that posts this prompt's reply into a room arg; empty clears it back to lore.",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
@@ -490,6 +507,9 @@ export class PromptCommand {
             ...(flags.idleSeconds === undefined
               ? {}
               : { idleSeconds: flags.idleSeconds || null }),
+            ...(flags.chatAgent === undefined
+              ? {}
+              : { chatAgent: flags.chatAgent || null }),
           },
         });
         this.render.written(print, flags.output, it, `Updated ${it.name}`);

@@ -1,4 +1,9 @@
-import { $ownsProject, AgentJobs, PromptRegistry } from "@lore/core/api";
+import {
+  $ownsProject,
+  AgentJobs,
+  ChatRoomPosts,
+  PromptRegistry,
+} from "@lore/core/api";
 import {
   PROMPT_ARG_TYPES,
   PROMPT_NAME_PATTERN,
@@ -26,6 +31,7 @@ export class PromptController {
   protected readonly runs = $inject(PromptRunService);
   protected readonly triggers = $inject(PromptTriggers);
   protected readonly agents = $inject(AgentJobs);
+  protected readonly chatRoomPosts = $inject(ChatRoomPosts);
   protected readonly registry = $inject(PromptRegistry);
 
   protected readonly nameParams = z.object({
@@ -298,6 +304,36 @@ export class PromptController {
         ),
       };
     },
+  });
+
+  /**
+   * The project's live chat agents (#Q4900), for picking which agent handle
+   * posts a prompt's reply into a `room` arg.
+   */
+  listPromptChatAgents = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        capability: "prompts",
+        requires: "project:read",
+      }),
+    ],
+    method: "GET",
+    path: "/projects/:projectId/prompt-chat-agents",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.object({
+        items: z.array(
+          z.object({
+            handle: z.text({ maxLength: 40 }),
+            name: z.text({ maxLength: 80 }),
+          }),
+        ),
+      }),
+    },
+    handler: async ({ params }) => ({
+      items: await this.chatRoomPosts.listAgents(params.projectId),
+    }),
   });
 
   /**

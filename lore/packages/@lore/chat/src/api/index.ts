@@ -24,6 +24,7 @@ import { ChatMentionParser } from "./services/ChatMentionParser.ts";
 import { ChatMessageService } from "./services/ChatMessageService.ts";
 import { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
 import { ChatPersonalRoomService } from "./services/ChatPersonalRoomService.ts";
+import { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
@@ -73,6 +74,8 @@ export const LoreChatApi = $module({
     ChatAssistantController,
     // Room channels (#Q4052): registered on core's registry at boot.
     ChatChannelRooms,
+    // Prompt `room` arg, `daily-brief` built-in, and prompt-reply posting (#Q4900).
+    ChatPromptBridge,
   ],
 });
 
@@ -117,6 +120,7 @@ export {
   type AssistantStatusResource,
   ChatPersonalRoomService,
 } from "./services/ChatPersonalRoomService.ts";
+export { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
 export { ChatAgentService } from "./services/ChatAgentService.ts";
 export {
   type ChatMessageResource,

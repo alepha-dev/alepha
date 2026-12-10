@@ -67,6 +67,9 @@ class FakeLinks extends LinkProvider {
         pages: [{ key: "quest", label: "Quest view" }],
       }),
       listPromptHosts: () => ({ hosts: world.hosts }),
+      listPromptChatAgents: () => ({
+        items: [{ handle: "ops", name: "Ops Bot" }],
+      }),
       listPromptArgOptions: () => ({ items: [] }),
       // The project's defaults (#Q4637, #Q4879).
       listProjectAgentHosts: () => ({
@@ -642,6 +645,35 @@ describe("ProjectPrompt", () => {
       expect(world.updates).toContainEqual({
         name: "nightly",
         body: { agent: "antigravity", model: null },
+      }),
+    );
+  });
+
+  it("shows and saves Chat agent on the Settings tab for prompts with a room arg (#Q4900)", async ({
+    expect,
+  }) => {
+    world.items = [
+      prompt({
+        name: "daily-brief",
+        builtin: true,
+        title: "Daily brief",
+        args: [{ name: "room", type: "room" }],
+        source: "none",
+        on: "manual",
+      }),
+    ];
+    await show("daily-brief");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const settings = await screen.findByTestId("prompt-page-settings");
+    const select = within(settings).getByTestId("prompt-settings-chat-agent");
+    fireEvent.click(select);
+    fireEvent.click(
+      await screen.findByRole("option", { name: "@ops — Ops Bot" }),
+    );
+    await waitFor(() =>
+      expect(world.updates).toContainEqual({
+        name: "daily-brief",
+        body: { chatAgent: "ops" },
       }),
     );
   });

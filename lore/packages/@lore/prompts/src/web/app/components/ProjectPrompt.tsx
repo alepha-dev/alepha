@@ -114,6 +114,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
         agentAccount?: string | null;
         agent?: string | null;
         model?: string | null;
+        chatAgent?: string | null;
       },
     ],
     void
@@ -248,6 +249,9 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             onSwitch={(enabled) => void update.run({ enabled })}
             onSource={async (source) => (await update.run({ source })).ok}
             onWhere={async (where) => (await update.run(where)).ok}
+            onChatAgent={async (chatAgent) =>
+              (await update.run({ chatAgent })).ok
+            }
           />
         )}
         {prompt && tab === "text" && (

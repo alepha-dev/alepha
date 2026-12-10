@@ -1,0 +1,1 @@
+ALTER TABLE `prompts` ADD `chat_agent` text;

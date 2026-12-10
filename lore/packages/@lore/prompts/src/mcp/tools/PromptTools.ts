@@ -193,6 +193,9 @@ export class PromptTools {
         ...(params.idle_seconds === undefined
           ? {}
           : { idleSeconds: params.idle_seconds || null }),
+        ...(params.chat_agent === undefined
+          ? {}
+          : { chatAgent: params.chat_agent || null }),
       };
       return this.controller.updatePrompt({
         params: { projectId: await this.project(params), name: params.name },
