@@ -1,3 +1,5 @@
+import { SIGIL_FEEDBACK_CONTEXT_MAX_LEN } from "@alepha/lore/sigil";
+
 import type { FeedbackSource } from "../../../../../api/schemas/feedbackSourceSchema.ts";
 
 const MAX_TAGS = 20;
@@ -13,6 +15,12 @@ export type DraftContext = {
    * Page-context provenance captured by the sigil button (see source schema).
    */
   source?: FeedbackSource;
+  /**
+   * The message, pre-filled by the host page (the sigil's `text` key): a
+   * passage the reporter selected. It only seeds the field; the reporter
+   * still sends the form.
+   */
+  text?: string;
 };
 
 /**
@@ -67,6 +75,10 @@ export const readDraftFromQuery = (query: URLSearchParams): DraftContext => {
     if (timezone) source.timezone = timezone;
     draft.source = source;
   }
+
+  const text = query.get("text")?.trim();
+  // Held to the sigil's own cap, so a URL typed by hand gets no further.
+  if (text) draft.text = text.slice(0, SIGIL_FEEDBACK_CONTEXT_MAX_LEN);
 
   return draft;
 };

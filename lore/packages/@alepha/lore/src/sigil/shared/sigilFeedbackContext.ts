@@ -59,6 +59,12 @@ export const SIGIL_FEEDBACK_CONTEXT_PARAMS = [
    * → source.timezone  (Intl resolved timeZone)
    */
   "tz",
+  /**
+   * → the message field, pre-filled (a passage the host page hands over, see
+   *   `openSigilFeedback`). The reporter still sends it by hand: nothing is
+   *   submitted on its own.
+   */
+  "text",
 ] as const;
 
 export type SigilFeedbackContextParam =

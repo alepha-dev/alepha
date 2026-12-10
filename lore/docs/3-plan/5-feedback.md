@@ -185,6 +185,20 @@ alone.
 
 To place the link yourself, hide the button and read `useFeedbackUrl()`.
 
+To open the form from a control of your own, such as an action on a selected
+passage, call the function `useOpenFeedback()` returns (it is `undefined` when
+there is no feedback link). Pass `{ text }` to pre-fill the message: the
+reporter reads it, edits it and sends it, since the form is never submitted on
+its own. Call it from a click, or the browser blocks the popup.
+
+```tsx
+import { useOpenFeedback } from "@alepha/lore/sigil";
+
+const openFeedback = useOpenFeedback();
+// in a click handler:
+openFeedback?.({ text: selectedText });
+```
+
 ⚠️ **Renaming a project breaks the feedback link of every app using an old
 key.** The address is built from the project slug inside `SIGIL_KEY`, so the
 link stays broken until you rotate each key. Reporting itself is not affected.

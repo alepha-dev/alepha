@@ -106,37 +106,7 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
   }, []);
 
   const openFeedback = () => {
-    const width = 480;
-    const height = 720;
-    // Center on the CURRENT monitor (screenLeft/Top + innerWidth/Height),
-    // not just the primary screen — matters on multi-monitor setups.
-    const dualLeft = window.screenLeft ?? window.screenX;
-    const dualTop = window.screenTop ?? window.screenY;
-    const viewportWidth =
-      window.innerWidth ?? document.documentElement.clientWidth ?? screen.width;
-    const viewportHeight =
-      window.innerHeight ??
-      document.documentElement.clientHeight ??
-      screen.height;
-    const left = Math.max(0, dualLeft + (viewportWidth - width) / 2);
-    const top = Math.max(0, dualTop + (viewportHeight - height) / 2);
-
-    const features = `width=${width},height=${height},left=${left},top=${top}`;
-    // Carry the host page's context to the feedback form via the popup URL.
-    // The Lore feedback page (`@alepha/lore`) reads this same
-    // whitelist back off the query string.
-    const context = collectPageContext();
-    const separator = feedbackUrl.includes("?") ? "&" : "?";
-    const target = context
-      ? `${feedbackUrl}${separator}${context}`
-      : feedbackUrl;
-    const popup = window.open(target, "lore-feedback", features);
-    if (!popup) {
-      // No popup, no opener: the `_blank` fallback gets no trail.
-      window.open(target, "_blank");
-      return;
-    }
-    answerTrail(popup, feedbackUrl, props.trail);
+    openSigilFeedback(feedbackUrl, { trail: props.trail });
   };
 
   return (
@@ -203,6 +173,66 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
 };
 
 /**
+ * What {@link openSigilFeedback} can hand the feedback form besides the page
+ * context.
+ */
+export interface OpenSigilFeedbackOptions {
+  /**
+   * Pre-fills the message (a passage the user selected, for instance). The
+   * reporter reads it, edits it and sends it: it is never submitted on its
+   * own. Cut to `SIGIL_FEEDBACK_CONTEXT_MAX_LEN` characters.
+   */
+  text?: string;
+  /**
+   * The feedback trail, handed to the popup when it asks for it.
+   */
+  trail?: () => SigilFeedbackTrail;
+}
+
+/**
+ * Open the feedback form in a popup, with the host page's context (see
+ * {@link collectPageContext}) and an optional pre-filled `text` appended to
+ * `feedbackUrl` as a query string. What the floating button does on click; a
+ * host page that opens the form from its own control calls it too, usually
+ * through `useOpenFeedback()`. Call it from a user gesture, or the browser
+ * blocks the popup.
+ */
+export const openSigilFeedback = (
+  feedbackUrl: string,
+  options: OpenSigilFeedbackOptions = {},
+): void => {
+  const width = 480;
+  const height = 720;
+  // Center on the CURRENT monitor (screenLeft/Top + innerWidth/Height),
+  // not just the primary screen - matters on multi-monitor setups.
+  const dualLeft = window.screenLeft ?? window.screenX;
+  const dualTop = window.screenTop ?? window.screenY;
+  const viewportWidth =
+    window.innerWidth ?? document.documentElement.clientWidth ?? screen.width;
+  const viewportHeight =
+    window.innerHeight ??
+    document.documentElement.clientHeight ??
+    screen.height;
+  const left = Math.max(0, dualLeft + (viewportWidth - width) / 2);
+  const top = Math.max(0, dualTop + (viewportHeight - height) / 2);
+
+  const features = `width=${width},height=${height},left=${left},top=${top}`;
+  // Carry the host page's context to the feedback form via the popup URL.
+  // The Lore feedback page (`@alepha/lore`) reads this same
+  // whitelist back off the query string.
+  const context = collectPageContext(options.text);
+  const separator = feedbackUrl.includes("?") ? "&" : "?";
+  const target = context ? `${feedbackUrl}${separator}${context}` : feedbackUrl;
+  const popup = window.open(target, "lore-feedback", features);
+  if (!popup) {
+    // No popup, no opener: the `_blank` fallback gets no trail.
+    window.open(target, "_blank");
+    return;
+  }
+  answerTrail(popup, feedbackUrl, options.trail);
+};
+
+/**
  * Snapshot the host page's context (URL, title, referrer, UA, locale, viewport)
  * as a query string the popup carries to the feedback form. Best-effort: any
  * field that throws or is unavailable is simply omitted. Each value is capped
@@ -225,7 +255,7 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
  *   of the highest-entropy identifiers a browser hands out; the browser family,
  *   its major version and the OS are what a bug report is read for.
  */
-const collectPageContext = (): string => {
+const collectPageContext = (text?: string): string => {
   const params = new URLSearchParams();
   const put = (
     key: SigilFeedbackContextParam,
@@ -246,6 +276,7 @@ const collectPageContext = (): string => {
   } catch {
     // Best-effort — a missing global just means fewer context fields.
   }
+  put("text", text?.trim());
   return params.toString();
 };
 

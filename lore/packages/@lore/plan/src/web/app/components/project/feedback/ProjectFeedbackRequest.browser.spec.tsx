@@ -40,6 +40,24 @@ describe("readDraftFromQuery", () => {
 
     expect(readDraftFromQuery(query).tags).toEqual(["feature"]);
   });
+
+  /**
+   * A host page hands a passage over as `text` (#Q4890): it seeds the
+   * message, held to the sigil's cap.
+   */
+  it("reads the pre-filled message from `text`, trimmed and capped", ({
+    expect,
+  }) => {
+    expect(
+      readDraftFromQuery(new URLSearchParams({ text: "  a passage  " })).text,
+    ).toBe("a passage");
+    expect(
+      readDraftFromQuery(new URLSearchParams({ text: "x".repeat(5000) })).text,
+    ).toHaveLength(2000);
+    expect(readDraftFromQuery(new URLSearchParams("text=")).text).toBe(
+      undefined,
+    );
+  });
 });
 
 /**

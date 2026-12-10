@@ -398,6 +398,16 @@ const ProjectFeedbackRequest = () => {
   });
   const { loading: submitting } = useFormState(form, ["loading"]);
 
+  // A passage the host page handed over (the sigil's `text`) seeds the
+  // message once the draft is read. It is only the starting point: the
+  // reporter edits it and sends the form, which never submits on its own.
+  // `keepDirty` leaves alone anything already typed.
+  const draftText = draft.text;
+  useEffect(() => {
+    if (draftText)
+      form.setInitialValues({ message: draftText }, { keepDirty: true });
+  }, [form, draftText]);
+
   /**
    * Upload the picked, dropped or pasted files, one after another.
    *
