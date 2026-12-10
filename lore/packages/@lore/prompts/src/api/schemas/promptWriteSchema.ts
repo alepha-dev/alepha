@@ -84,6 +84,11 @@ export const promptWriteSchema = z.object({
    * The pages it is pinned to (#Q4284), by key; writable on a built-in.
    */
   pins: z.array(z.string().max(32)).max(16).optional(),
+  /**
+   * The chat agent handle that posts this prompt's reply into a `room` arg
+   * (#Q4900); `null` or empty clears it back to `lore`. Writable on a built-in.
+   */
+  chatAgent: z.string().max(40).nullable().optional(),
 });
 
 export type PromptWrite = Infer<typeof promptWriteSchema>;

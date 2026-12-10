@@ -4,10 +4,12 @@ import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
 import { AgentQuotaBar, type I18n, useAgentRunDefaults } from "@lore/core/web";
 import { z } from "alepha";
+import { useClient, useQuery } from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRef } from "react";
 
+import type { PromptController } from "../../../api/controllers/PromptController.ts";
 import {
   accountPickValue,
   hostPickValue,
@@ -48,6 +50,11 @@ export interface ProjectPromptSettingsProps {
     agent?: string | null;
     model?: string | null;
   }) => Promise<boolean>;
+  /**
+   * Saves the chat agent handle that posts this prompt's reply into a `room`
+   * arg (#Q4900), returning whether the server took the change.
+   */
+  onChatAgent?: (chatAgent: string | null) => Promise<boolean>;
 }
 
 /**
@@ -65,6 +72,18 @@ export interface ProjectPromptSettingsProps {
 const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
   const { tr } = useI18n<I18n, "en">();
   const { prompt } = props;
+  const api = useClient<PromptController>();
+  const hasRoomArg = prompt.args.some((arg) => arg.type === "room");
+  const chatAgents = useQuery(
+    {
+      enabled: hasRoomArg,
+      key: ["prompt-chat-agents", props.projectId],
+      handler: () =>
+        api.listPromptChatAgents({ params: { projectId: props.projectId } }),
+      onError: () => {},
+    },
+    [api, props.projectId, hasRoomArg],
+  );
   const defaults = useAgentRunDefaults(props.projectId, true);
   // `known` is false while the defaults are read, or when the reader may
   // not read the accounts: no name then, rather than a wrong "none".
@@ -341,6 +360,41 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
       : []),
   ];
 
+  const initialChatAgent = prompt.chatAgent ?? "";
+  const takenChatAgent = useRef(initialChatAgent);
+  const seenChatAgent = useRef(initialChatAgent);
+  if (seenChatAgent.current !== initialChatAgent) {
+    seenChatAgent.current = initialChatAgent;
+    takenChatAgent.current = initialChatAgent;
+  }
+  const chatAgentForm = useForm(
+    {
+      schema: z.object({ chatAgent: z.text({ maxLength: 40 }).optional() }),
+      initialValues: { chatAgent: initialChatAgent },
+      keepDirty: false,
+      handler: async () => {},
+      onChange: (_key, value) => {
+        const next = (value as string | undefined) || "";
+        if (next === takenChatAgent.current || !props.onChatAgent) return;
+        void props.onChatAgent(next || null).then((saved) => {
+          if (saved) takenChatAgent.current = next;
+          else chatAgentForm.input.chatAgent.set(takenChatAgent.current);
+        });
+      },
+    },
+    [prompt.name, initialChatAgent],
+  );
+  const chatAgentItems = [
+    ...(chatAgents.data?.items ?? []).map((agent) => ({
+      value: agent.handle,
+      label: `@${agent.handle} — ${agent.name}`,
+    })),
+    ...(prompt.chatAgent &&
+    !chatAgents.data?.items.some((a) => a.handle === prompt.chatAgent)
+      ? [{ value: prompt.chatAgent, label: `@${prompt.chatAgent}` }]
+      : []),
+  ];
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-4"
@@ -450,6 +504,27 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
             }}
           />
         </SettingsRow>
+        {hasRoomArg && (
+          <SettingsRow
+            label={tr("prompts.settings.chatAgent")}
+            description={tr("prompts.settings.chatAgent.description")}
+          >
+            <Control
+              select
+              clearable
+              input={chatAgentForm.input.chatAgent}
+              label=""
+              disabled={props.busy}
+              triggerClassName="w-full sm:w-64"
+              clearLabel={tr("prompts.settings.chatAgent.default")}
+              items={chatAgentItems}
+              inputProps={{
+                "aria-label": tr("prompts.settings.chatAgent"),
+                "data-testid": "prompt-settings-chat-agent",
+              }}
+            />
+          </SettingsRow>
+        )}
       </SettingsSection>
       <SettingsSection
         title={tr("prompts.table.trigger")}

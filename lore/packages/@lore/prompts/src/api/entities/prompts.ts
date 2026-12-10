@@ -131,6 +131,11 @@ export const prompts = $entity({
      */
     pins: z.array(z.string().max(32)).max(16).optional(),
     /**
+     * The chat agent handle that posts this prompt's reply into a `room` arg
+     * (#Q4900); absent means `lore`.
+     */
+    chatAgent: z.string().max(40).optional(),
+    /**
      * A run's time, set by `prompt_update` (#Q4344): absent, 4 h, or the
      * 12 h of a built-in that works a whole set (#Q4439). Clamped again at
      * the run.

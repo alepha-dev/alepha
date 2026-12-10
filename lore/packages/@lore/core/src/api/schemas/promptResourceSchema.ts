@@ -73,6 +73,11 @@ export const promptResourceSchema = z.object({
    * The pages it is pinned to (#Q4284), by key.
    */
   pins: z.array(z.text({ maxLength: 32 })),
+  /**
+   * The chat agent handle that posts this prompt's reply into a `room` arg
+   * (#Q4900); absent means `lore`.
+   */
+  chatAgent: z.text({ maxLength: 40 }).optional(),
 });
 
 export type PromptResource = Infer<typeof promptResourceSchema>;

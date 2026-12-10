@@ -5930,6 +5930,7 @@ export default {
   "prompts.arg.folio": "Folio",
   "prompts.arg.error": "Error",
   "prompts.arg.choice": "Choice",
+  "prompts.arg.room": "Room",
   "prompts.args.none": "None",
   "prompts.accepts": "accepts $1",
   "prompts.cancel": "Cancel",
@@ -5959,6 +5960,10 @@ export default {
   "prompts.source.none": "No repository",
   "prompts.source.read": "Read-only",
   "prompts.source.write": "Read-write",
+  "prompts.settings.chatAgent": "Chat agent",
+  "prompts.settings.chatAgent.description":
+    "The chat agent that posts this prompt's reply into its room.",
+  "prompts.settings.chatAgent.default": "@lore (default)",
   "prompts.editor.create": "New prompt",
   "prompts.editor.duplicate": "Duplicate $1",
   "prompts.editor.edit": "Edit $1",

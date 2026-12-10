@@ -10,6 +10,7 @@ import { AgentRunService } from "./services/AgentRunService.ts";
 import { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
 import { PromptHostPins } from "./services/PromptHostPins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
+import { PromptReplyChat } from "./services/PromptReplyChat.ts";
 import { PromptReplyMail } from "./services/PromptReplyMail.ts";
 import { PromptRunService } from "./services/PromptRunService.ts";
 import { PromptsDashboardMetrics } from "./services/PromptsDashboardMetrics.ts";
@@ -52,6 +53,8 @@ export const LorePromptsApi = $module({
     PromptTriggers,
     // A member arg emails the run's reply (#Q4278).
     PromptReplyMail,
+    // A room arg posts the run's reply into chat (#Q4900).
+    PromptReplyChat,
     // Prompts move with a merged project (#Q4274); nothing injects it.
     PromptMerge,
     // A host the project lost unpins its prompts (#Q4652); nothing injects it.
@@ -75,6 +78,7 @@ export { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 export { AgentRunService } from "./services/AgentRunService.ts";
 export { PromptHostPins } from "./services/PromptHostPins.ts";
 export { PromptMerge } from "./services/PromptMerge.ts";
+export { PromptReplyChat } from "./services/PromptReplyChat.ts";
 export { PromptReplyMail } from "./services/PromptReplyMail.ts";
 export {
   type PromptRunBody,

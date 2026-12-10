@@ -5998,6 +5998,7 @@ export default {
   "prompts.arg.folio": "Folio",
   "prompts.arg.error": "Erreur",
   "prompts.arg.choice": "Choix",
+  "prompts.arg.room": "Salon",
   "prompts.args.none": "Aucun",
   "prompts.accepts": "accepte $1",
   "prompts.cancel": "Annuler",
@@ -6028,6 +6029,10 @@ export default {
   "prompts.source.none": "Aucun dépôt",
   "prompts.source.read": "Lecture seule",
   "prompts.source.write": "Lecture et écriture",
+  "prompts.settings.chatAgent": "Agent de discussion",
+  "prompts.settings.chatAgent.description":
+    "L'agent qui publie la réponse de cette invite dans son salon.",
+  "prompts.settings.chatAgent.default": "@lore (par défaut)",
   "prompts.editor.create": "Nouvelle invite",
   "prompts.editor.duplicate": "Dupliquer $1",
   "prompts.editor.edit": "Modifier $1",

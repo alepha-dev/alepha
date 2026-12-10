@@ -132,7 +132,11 @@ export class PromptService {
       return [];
     }
     return (
-      (await this.registry.options(arg.type)?.(projectId, arg.accepts)) ?? []
+      (await this.registry.options(arg.type)?.(
+        projectId,
+        arg.accepts,
+        user.id,
+      )) ?? []
     );
   }
 
@@ -212,6 +216,9 @@ export class PromptService {
       ...(typeof body.settleSeconds === "number"
         ? { settleSeconds: body.settleSeconds }
         : {}),
+      ...(body.chatAgent
+        ? { chatAgent: this.normalizeChatAgent(body.chatAgent) }
+        : {}),
     });
     return this.toResource(undefined, row);
   }
@@ -258,6 +265,13 @@ export class PromptService {
       ...(body.idleSeconds === undefined
         ? {}
         : { idleSeconds: body.idleSeconds ?? null }),
+      ...(body.chatAgent === undefined
+        ? {}
+        : {
+            chatAgent: body.chatAgent
+              ? this.normalizeChatAgent(body.chatAgent)
+              : null,
+          }),
       // Its trigger (#Q4277), checked against its args. Resolved here: the
       // triggers read this service.
       ...this.alepha
@@ -334,6 +348,7 @@ export class PromptService {
       ...(from.ref ? { ref: from.ref } : {}),
       timeoutSeconds: from.timeoutSeconds,
       ...(from.idleSeconds ? { idleSeconds: from.idleSeconds } : {}),
+      ...(from.chatAgent ? { chatAgent: from.chatAgent } : {}),
       concurrency: from.concurrency,
     });
   }
@@ -437,7 +452,12 @@ export class PromptService {
           `The arg '${arg.name}' needs ${resolver.permission} to read a ${arg.type}`,
         );
       }
-      const item = await resolver.resolve({ project, projectUrl, value });
+      const item = await resolver.resolve({
+        project,
+        projectUrl,
+        value,
+        userId: user.id,
+      });
       if (!item) {
         throw new BadRequestError(
           `The arg '${arg.name}': no ${arg.type} ${value} in this project`,
@@ -707,6 +727,20 @@ export class PromptService {
     return patch;
   }
 
+  /**
+   * Normalizes and validates a `chatAgent` handle (#Q4900): strips optional
+   * leading `@`, lowercases, and enforces handle characters.
+   */
+  protected normalizeChatAgent(raw: string): string {
+    const normalized = raw.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9-]{2,32}$/.test(normalized)) {
+      throw new BadRequestError(
+        `Chat agent handle '${raw}' must be 2 to 32 lowercase letters, digits or hyphens`,
+      );
+    }
+    return normalized;
+  }
+
   public toResource(
     builtin: BuiltinPrompt | undefined,
     row: Prompt | undefined,
@@ -756,6 +790,7 @@ export class PromptService {
       // A row that never set its pins takes the built-in's (#Q4339); a
       // stored `[]` is a project's unpin, kept.
       pins: row?.pins ?? builtin?.pins ?? [],
+      ...(row?.chatAgent ? { chatAgent: row.chatAgent } : {}),
     };
   }
 }

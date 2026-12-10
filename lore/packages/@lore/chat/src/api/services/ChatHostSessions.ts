@@ -559,6 +559,74 @@ export class ChatHostSessions {
   }
 
   /**
+   * Seeds or updates `(roomId, userId, agentKey)` so replying to a posted
+   * prompt reply resumes the prompt job's exact agent session inside its
+   * original Bay workspace (#Q4900).
+   */
+  public async seedPromptSession(input: {
+    projectId: number;
+    roomId: string;
+    userId: string;
+    agentKey: string;
+    sessionId: string;
+    hostId: string;
+    agentCli: string;
+    workspace: string;
+    lastMessageId: string;
+  }): Promise<void> {
+    const existing = await this.sessions.findOne({
+      where: {
+        roomId: { eq: input.roomId },
+        userId: { eq: input.userId },
+        agentKey: { eq: input.agentKey },
+      },
+    });
+    if (existing?.activeAnswerId) {
+      const active = await this.messages.findOne({
+        where: { id: { eq: existing.activeAnswerId } },
+      });
+      if (
+        active?.agentRun?.status === "running" ||
+        active?.agentRun?.status === "paused"
+      ) {
+        return;
+      }
+    }
+    const now = this.dateTime.nowISOString();
+    if (existing) {
+      await this.sessions.updateById(existing.id, {
+        sessionId: input.sessionId,
+        started: true,
+        hostId: input.hostId,
+        agentCli: input.agentCli,
+        workspace: input.workspace,
+        jobId: null as never,
+        activeAnswerId: null as never,
+        lastMessageId: input.lastMessageId,
+        logOffset: 0,
+        pendingCommandId: null as never,
+        pendingMessage: null as never,
+        lastSpokeAt: now,
+      });
+    } else {
+      await this.sessions.create({
+        projectId: input.projectId,
+        roomId: input.roomId,
+        userId: input.userId,
+        agentKey: input.agentKey,
+        sessionId: input.sessionId,
+        started: true,
+        hostId: input.hostId,
+        agentCli: input.agentCli,
+        workspace: input.workspace,
+        lastMessageId: input.lastMessageId,
+        logOffset: 0,
+        lastSpokeAt: now,
+      });
+    }
+  }
+
+  /**
    * Waits for all in-flight per-session log/event handlers to settle (for specs).
    */
   public async settled(): Promise<void> {

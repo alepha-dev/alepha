@@ -24,6 +24,7 @@ export const PROMPT_ARG_TYPES = [
   "folio",
   "error",
   "choice",
+  "room",
 ] as const;
 
 export type PromptArgType = (typeof PROMPT_ARG_TYPES)[number];
@@ -48,6 +49,7 @@ export const PROMPT_ARG_STATUSES: Record<PromptArgType, readonly string[]> = {
   error: ["open", "resolved", "forwarded"],
   // A choice's list is its options, not statuses: see `PROMPT_CHOICE_OPTION`.
   choice: [],
+  room: [],
 };
 
 /**
@@ -109,6 +111,7 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
   // `title` is the error's kind ("Server error"), never its own text.
   error: ["reference", "title", "url", "number", "id"],
   choice: ["value"],
+  room: ["name", "id", "reference"],
 };
 
 /**

@@ -255,9 +255,14 @@ export interface PromptArgContext {
   projectUrl: string;
   /**
    * The value as given: a number, a reference (`#Q12`), a member's name or
-   * id.
+   * id, or a room name / `"personal"`.
    */
   value: string;
+  /**
+   * The caller or trigger owner's user id when known, so resolvers such as
+   * `room` can filter private rooms and resolve `"personal"` (#Q4900).
+   */
+  userId?: string;
 }
 
 /**
@@ -344,4 +349,5 @@ export type PromptRunPlan = Partial<
 export type PromptArgOptions = (
   projectId: number,
   accepts: string[] | undefined,
+  userId?: string,
 ) => Promise<Array<{ value: string; label: string }>>;
