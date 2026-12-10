@@ -482,6 +482,19 @@ export class HostJobController {
   }
 
   /**
+   * A running job past its last step (#Q4910): `{ overrun }`, else nothing.
+   */
+  protected overrunOf(
+    row: HostJob,
+    steps: HostJobResource["steps"],
+    now: number,
+  ): { overrun?: HostJobResource["overrun"] } {
+    if (row.status !== "running") return {};
+    const overrun = AgentJobPace.overrun({ steps, now });
+    return overrun ? { overrun } : {};
+  }
+
+  /**
    * Rows as resources, the host slugs and starter names in one query each.
    */
   public async present(rows: HostJob[]): Promise<HostJobResource[]> {
@@ -515,6 +528,8 @@ export class HostJobController {
       ...(steps.has(row.id) ? { steps: steps.get(row.id) } : {}),
       // The pace of a running job's steps, and its ceiling warning (#Q4436).
       ...this.paceOf(row, steps.get(row.id), now),
+      // Every step done, and still running an hour on (#Q4910).
+      ...this.overrunOf(row, steps.get(row.id), now),
       id: row.id,
       projectId: row.projectId,
       hostId: row.hostId,

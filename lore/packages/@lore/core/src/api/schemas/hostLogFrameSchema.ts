@@ -9,8 +9,11 @@ import { type Infer, z } from "alepha";
  * first one. It is what makes a replay safe: after a reconnect Bay sends
  * again from a little before where it stopped, since a frame written into a
  * dying socket may never have been read, and Lore keeps only the bytes past
- * what it already holds. `truncated` is set once, on the frame that reaches
- * Bay's per-job cap.
+ * what it already holds. `truncated` is set once, on the first frame past
+ * Bay's per-job cap. Past the cap Bay keeps each stream's latest part only,
+ * its tail (#Q4910): a tail frame carries `head`, where the stream's
+ * spooled part ends, and Lore keeps the bytes before it and only the latest
+ * `HostJobService.TAIL_KEEP_BYTES` after.
  *
  * `id` is the `job-run` command's id; a machine can only speak for its own
  * host's commands, whatever id it names.
@@ -22,6 +25,7 @@ export const hostLogFrameSchema = z.object({
   offset: z.integer().min(0),
   data: z.string().max(65_536),
   truncated: z.boolean().optional(),
+  head: z.integer().min(0).optional(),
 });
 
 export type HostLogFrame = Infer<typeof hostLogFrameSchema>;

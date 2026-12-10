@@ -3766,6 +3766,8 @@ export default {
     "Environ $1 à $2 pour les $3 objectifs restants, sans la revue, les vérifications et la fusion",
   "jobs.pace.warning":
     "Les étapes restantes risquent de ne pas tenir avant le délai du job, en comptant la revue, les vérifications et la fusion qui suivent",
+  "jobs.overrun.warning":
+    "Toutes les étapes sont faites depuis $1, et le job tourne encore : vérifiez qu'il n'est pas bloqué après son travail. Lore le relance une fois si son agent lit les messages.",
   "jobs.field.code": "Code",
   "jobs.field.usage": "Consommation",
   "jobs.field.details": "Détails",

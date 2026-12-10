@@ -185,6 +185,7 @@ const JobSidePanel = () => {
             <AgentJobStepper
               steps={row.steps}
               {...(row.pace ? { pace: row.pace } : {})}
+              {...(row.overrun ? { overrun: row.overrun } : {})}
               running={running}
               {...(row.startedAt ? { startedAt: row.startedAt } : {})}
               timeoutSeconds={row.input.timeoutSeconds}

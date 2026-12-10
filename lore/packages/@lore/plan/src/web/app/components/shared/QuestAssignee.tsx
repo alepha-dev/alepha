@@ -203,6 +203,9 @@ const QuestAssignee = (props: QuestAssigneeProps) => {
             <AgentJobStepper
               steps={jobQuery.data.steps}
               {...(jobQuery.data.pace ? { pace: jobQuery.data.pace } : {})}
+              {...(jobQuery.data.overrun
+                ? { overrun: jobQuery.data.overrun }
+                : {})}
               running={status === "running"}
               {...(props.quest.shortId === undefined
                 ? {}

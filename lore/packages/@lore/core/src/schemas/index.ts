@@ -456,8 +456,14 @@ export { hostJobResourceSchema } from "../api/schemas/hostJobResourceSchema.ts";
 export { hostJobUsualSchema } from "../api/schemas/hostJobUsualSchema.ts";
 export type { HostJobUsual } from "../api/schemas/hostJobUsualSchema.ts";
 export { agentJobStepsSchema } from "../api/schemas/agentJobStepsSchema.ts";
-export { agentJobPaceSchema } from "../api/schemas/agentJobPaceSchema.ts";
-export type { AgentJobPaceValue } from "../api/schemas/agentJobPaceSchema.ts";
+export {
+  agentJobOverrunSchema,
+  agentJobPaceSchema,
+} from "../api/schemas/agentJobPaceSchema.ts";
+export type {
+  AgentJobOverrunValue,
+  AgentJobPaceValue,
+} from "../api/schemas/agentJobPaceSchema.ts";
 export { AgentJobPace } from "../api/schemas/AgentJobPace.ts";
 export type { AgentJobStepsValue } from "../api/schemas/agentJobStepsSchema.ts";
 export type { HostJobResource } from "../api/schemas/hostJobResourceSchema.ts";

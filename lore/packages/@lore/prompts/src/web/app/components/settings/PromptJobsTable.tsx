@@ -345,6 +345,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
                     compact
                     steps={job.steps}
                     {...(job.pace ? { pace: job.pace } : {})}
+                    {...(job.overrun ? { overrun: job.overrun } : {})}
                     running={job.status === "running"}
                   />
                 )}

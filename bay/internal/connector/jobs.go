@@ -42,9 +42,14 @@ type LogFrame struct {
 	Stream string `json:"stream"`
 	Offset int64  `json:"offset"`
 	Data   string `json:"data"`
-	// Truncated is set once on the frame that reaches the per-job cap: what
-	// the job printed past it was dropped on this host.
+	// Truncated is set once, on the first frame sent after the job's output
+	// reached the per-job cap (whichever stream it is of): from there on the
+	// host keeps only each stream's latest part.
 	Truncated bool `json:"truncated,omitempty"`
+	// Head is set on a frame of a stream's tail, past the cap (#Q4910):
+	// where the stream's spooled part ends. Lore keeps the stream's bytes
+	// before it, and only the latest of those after.
+	Head *int64 `json:"head,omitempty"`
 }
 
 // NewLogFrame builds a log frame; the type is always "log".

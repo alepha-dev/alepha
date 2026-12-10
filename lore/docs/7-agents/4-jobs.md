@@ -526,6 +526,13 @@ and half an hour for that last part pass the job's time limit, the job page
 and its row in the list warn that the steps left may not fit. The warning
 stops nothing: the job runs on until it ends or reaches its limit.
 
+A job still running an hour after its last quest was done is flagged too, on
+its page, in its row and in `job_list`: **Every step was done 3 h ago, and the
+job still runs**. A run that did its work and goes on for hours (chasing a red
+check, looping on a command) keeps writing, so it never looks idle. Lore pokes
+such a job once, asking it to end if its work is finished; an agent that takes
+no poke is only flagged.
+
 A job that works no quest (a triage, a feedback run, an epic review) is timed
 instead against the last runs of the same prompt: once the prompt's words have
 run 5 times, its page shows a bar that fills toward the time most of those runs
@@ -777,3 +784,5 @@ agent reads it until a member trusts it.**
   never shows it again.
 
 What Lore does keep: the prompt it sent and the job's log, up to a size cap.
+Past the cap, the log keeps the run's start and its latest part, and says how
+much it left out between them: the page still follows a long run to its end.

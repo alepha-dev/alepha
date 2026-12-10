@@ -3745,6 +3745,8 @@ export default {
     "About $1 to $2 for the $3 objectives left, not counting review, checks and merge",
   "jobs.pace.warning":
     "The steps left may not fit before the job's timeout, with time for review, checks and merge after them",
+  "jobs.overrun.warning":
+    "Every step was done $1 ago, and the job still runs: check it is not stuck past its work. Lore pokes it once when its agent reads messages.",
   "jobs.field.code": "Code",
   "jobs.field.usage": "Usage",
   "jobs.field.details": "Details",
