@@ -125,6 +125,22 @@ describe("ProjectExportCard", () => {
     return await screen.findByTestId("project-export-dialog");
   };
 
+  /**
+   * The kinds field is a `Control` multi-select (#P2641): its trigger is the
+   * dialog's one button with `role="combobox"`, and each kind is an option in
+   * its popup.
+   */
+  const kindsTrigger = () =>
+    screen.getAllByRole("combobox").find((el) => el.tagName === "BUTTON")!;
+  const openKinds = async () => {
+    fireEvent.keyDown(kindsTrigger(), { key: "ArrowDown" });
+    await screen.findAllByRole("option");
+  };
+  const kindNames = () =>
+    screen.getAllByRole("option").map((el) => el.textContent?.trim());
+  const kindOption = (name: string) =>
+    screen.getByRole("option", { name: new RegExp(name.replace(/[()]/g, "\\$&")) });
+
   it("shows an Export button that opens the form in a dialog, with no Format or Quest status field (#Q4889)", async ({
     expect,
   }) => {
@@ -137,23 +153,22 @@ describe("ProjectExportCard", () => {
     expect(dialog.textContent).not.toContain("Format");
     expect(dialog.textContent).not.toContain("Quest status");
     expect(screen.queryByRole("radio", { name: "CSV" })).toBeNull();
+    // A multi-select, not a list of checkboxes (#P2641).
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(kindsTrigger().tagName).toBe("BUTTON");
     // Every kind offered starts picked.
+    await openKinds();
     for (const name of ["Quests (CSV)", "Epics (CSV)", "Folios (Markdown)"]) {
-      expect(
-        screen.getByRole("checkbox", { name }).getAttribute("aria-checked"),
-      ).toBe("true");
+      expect(kindOption(name).getAttribute("aria-selected")).toBe("true");
     }
   });
 
   it("offers each kind its capability allows", async ({ expect }) => {
     await mount(projectFixture({ capabilities: ["remember"] }));
     await openDialog();
+    await openKinds();
 
-    expect(
-      await screen.findByRole("checkbox", { name: "Folios (Markdown)" }),
-    ).toBeDefined();
-    expect(screen.queryByRole("checkbox", { name: "Quests (CSV)" })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Epics (CSV)" })).toBeNull();
+    expect(kindNames()).toEqual(["Folios (Markdown)"]);
   });
 
   it("offers only the kinds the reader's rank may read", async ({ expect }) => {
@@ -163,13 +178,10 @@ describe("ProjectExportCard", () => {
       }),
     );
     await openDialog();
+    await openKinds();
 
-    expect(
-      await screen.findByRole("checkbox", { name: "Quests (CSV)" }),
-    ).toBeDefined();
-    expect(
-      screen.queryByRole("checkbox", { name: "Folios (Markdown)" }),
-    ).toBeNull();
+    expect(kindNames()).toContain("Quests (CSV)");
+    expect(kindNames()).not.toContain("Folios (Markdown)");
   });
 
   it("exports the picked kinds each in its own format, then downloads the file, closes and offers it again", async ({
@@ -178,7 +190,16 @@ describe("ProjectExportCard", () => {
     const { fake, saved } = await mount();
     await openDialog();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Epics (CSV)" }));
+    await openKinds();
+    fireEvent.click(kindOption("Epics (CSV)"));
+    await waitFor(() =>
+      expect(kindOption("Epics (CSV)").getAttribute("aria-selected")).toBe(
+        "false",
+      ),
+    );
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
     fireEvent.click(screen.getByTestId("project-export-start"));
 
     await waitFor(() => expect(saved).toEqual(["acme-2026-12-09.zip"]), {
@@ -204,9 +225,8 @@ describe("ProjectExportCard", () => {
     await mount(projectFixture({ capabilities: ["remember"] }));
     await openDialog();
 
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: "Folios (Markdown)" }),
-    );
+    await openKinds();
+    fireEvent.click(kindOption("Folios (Markdown)"));
     await waitFor(() =>
       expect(
         (screen.getByTestId("project-export-start") as HTMLButtonElement)

@@ -64,14 +64,19 @@ test.describe("Quest CSV export", () => {
 
     // The quests alone, as CSV, then the export job builds it and the
     // browser downloads it.
-    // Every kind offered starts picked: untick the others the project has.
+    // The kinds are a multi-select (#P2641), every kind offered picked to
+    // start with: open it and deselect the others the project has.
+    const kinds = dialog.locator("button[role=combobox]");
+    await kinds.click();
     await expect(
-      dialog.getByRole("checkbox", { name: "Quests (CSV)" }),
+      page.getByRole("option", { name: "Quests (CSV)" }),
     ).toBeVisible();
     for (const name of ["Epics (CSV)", "Folios (Markdown)"]) {
-      const other = dialog.getByRole("checkbox", { name });
+      const other = page.getByRole("option", { name });
       if ((await other.count()) > 0) await other.click();
     }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByTestId("project-export-start").click();
     const download = await downloadPromise;
@@ -93,12 +98,14 @@ test.describe("Quest CSV export", () => {
     await page.goto(`/${projectSlug}/settings/`);
     await expect(openBtn).toBeVisible({ timeout: 10_000 });
     await openBtn.click();
+    await kinds.click();
     await expect(
-      dialog.getByRole("checkbox", { name: "Folios (Markdown)" }),
+      page.getByRole("option", { name: "Folios (Markdown)" }),
     ).toBeVisible();
-    await expect(
-      dialog.getByRole("checkbox", { name: "Quests (CSV)" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Quests (CSV)" })).toHaveCount(
+      0,
+    );
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.goto(`/${projectSlug}/settings/work`);
     await page.waitForLoadState("networkidle");
