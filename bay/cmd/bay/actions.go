@@ -171,6 +171,9 @@ type actions struct {
 
 	// jobs holds the one job this machine may run at a time (jobs.go).
 	jobs *jobs
+	// lost is the jobs a restart killed, found at start and reported to Lore
+	// on every welcome (joblost.go, #Q4915). Read-only once set.
+	lost []string
 	// sendFrame writes any frame on the connection, and generation counts
 	// its connections: a job's log streamer needs both, and neither exists
 	// on a CLI path with no connection.
@@ -195,7 +198,9 @@ func newActions(s *server) *actions {
 		// action running again, the cost of refusing is a machine off the air.
 		s.log.Warn("connector outcomes unreadable, starting empty", "err", err)
 	}
-	return &actions{s: s, outcomes: outcomes, jobs: newJobs(s.root)}
+	a := &actions{s: s, outcomes: outcomes, jobs: newJobs(s.root)}
+	a.lost = a.recordLostJobs()
+	return a
 }
 
 // Welcome keeps the latest switches Lore sent, for the actions that consult
@@ -209,6 +214,11 @@ func (a *actions) Welcome(w connector.Welcome) {
 	a.s.frontDoorChanged(w.FrontDoor)
 	if a.s.replicas != nil {
 		a.s.replicas.Apply(w.FrontDoor)
+	}
+	// A welcome opens every connection: the jobs a restart killed are told
+	// on each, until Lore has heard (#Q4915).
+	if len(a.lost) > 0 && a.sendFrame != nil {
+		go a.reportLostJobs(context.Background())
 	}
 }
 
@@ -258,14 +268,8 @@ func (a *actions) Command(ctx context.Context, cmd connector.Command, send func(
 			// tail goes first, then the ack that closes it.
 			a.replayJobLog(ctx, cmd.ID)
 		}
-		ack := connector.NewAck(cmd.ID, prior.Status, prior.Step, prior.Reason)
-		ack.ExitCode = prior.ExitCode
-		ack.Commit = prior.Commit
-		ack.Result, ack.ResultTruncated = prior.Result, prior.ResultTruncated
-		ack.Totals = prior.Totals
-		ack.URL = prior.URL
-		ack.AppSecretSource = prior.AppSecretSource
-		ack.Warning = connector.CutWarning(prior.Warning)
+		ack := outcomeAck(prior)
+		ack.ID = cmd.ID
 		_ = send(ack)
 		return
 	}
@@ -323,7 +327,7 @@ func (a *actions) Command(ctx context.Context, cmd connector.Command, send func(
 			a.extras.Store(cmd.ID, extra)
 		}
 	case actionJobCancel:
-		status, step, reason = a.jobCancel(cmd)
+		status, step, reason = a.jobCancel(cmd, send)
 	case actionJobMessage:
 		status, step, reason = a.jobMessage(cmd)
 	case actionJobWorkspaceRemove:
