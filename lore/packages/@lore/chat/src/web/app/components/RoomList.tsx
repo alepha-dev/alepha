@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { Button, Skeleton } from "@alepha/ui";
 import { DndContext, useSortableList } from "@alepha/ui/sortable";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -29,6 +29,12 @@ export interface RoomListProps {
    * saved with this.
    */
   onReorder?: (roomIds: string[]) => void;
+  /**
+   * The rooms are not read yet (#Q4912): skeleton rows in place of the
+   * list, never "No rooms yet.", which is said only once they came back
+   * empty.
+   */
+  loading?: boolean;
 }
 
 /**
@@ -123,7 +129,24 @@ const RoomList = (props: RoomListProps) => {
               describedBy={hintId}
             />
           ))}
-          {active.length === 0 && quiet.length === 0 && (
+          {props.loading &&
+            SKELETON_WIDTHS.map((width) => (
+              <li
+                key={width}
+                className="flex h-8 items-center gap-2 px-2"
+                aria-hidden="true"
+                data-testid="chat-room-skeleton"
+              >
+                {/* A wash of the text colour: the skeleton's own `muted`
+                    is the list's chrome, and vanished on it. */}
+                <Skeleton className="bg-hover size-3.5 shrink-0 rounded" />
+                <Skeleton
+                  className="bg-hover h-3.5"
+                  style={{ width: `${width}%` }}
+                />
+              </li>
+            ))}
+          {!props.loading && active.length === 0 && quiet.length === 0 && (
             <li className="text-muted-foreground px-2 py-2.5 text-sm">
               {tr("chat.rooms.none.all")}
             </li>
@@ -160,5 +183,10 @@ const RoomList = (props: RoomListProps) => {
     </nav>
   );
 };
+
+/**
+ * The name widths of the skeleton rows, in percent: a list, not a block.
+ */
+const SKELETON_WIDTHS = [46, 62, 38, 54];
 
 export default RoomList;
