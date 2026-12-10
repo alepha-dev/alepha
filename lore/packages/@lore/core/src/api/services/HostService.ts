@@ -173,10 +173,32 @@ export class HostService {
     );
     return {
       type: "frontdoor-token",
-      id: crypto.randomUUID(),
+      id: await this.frontDoorTokenFrameId(host),
       tunnelId: host.tunnelId,
       token,
     };
+  }
+
+  /**
+   * The id of a host's token frame, derived from its sealed token: every
+   * frame of one token has the same id, and a rotation gives a new one. Bay
+   * echoes it in its ack, so an ack of a token the host no longer holds (an
+   * answer to a welcome that raced a rotation) is told apart and ignored.
+   * A UUID of version 8, the one RFC 9562 leaves to the application.
+   */
+  async frontDoorTokenFrameId(host: Host): Promise<string> {
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(`frontdoor-token:${host.tunnelToken ?? ""}`),
+      ),
+    );
+    digest[6] = (digest[6]! & 0x0f) | 0x80;
+    digest[8] = (digest[8]! & 0x3f) | 0x80;
+    const hex = [...digest.slice(0, 16)]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
   }
 
   /**

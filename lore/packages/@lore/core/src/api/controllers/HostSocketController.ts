@@ -216,6 +216,11 @@ export class HostSocketController {
         if (message.tunnelId && message.tunnelId !== host.tunnelId) {
           return;
         }
+        // A rotation keeps the tunnel id: the frame id says which token was
+        // answered, and only the one the host holds now counts.
+        if (message.id !== (await this.service.frontDoorTokenFrameId(host))) {
+          return;
+        }
         if (message.status === "failed") {
           this.log.warn("A host refused its tunnel token", {
             hostId: host.id,

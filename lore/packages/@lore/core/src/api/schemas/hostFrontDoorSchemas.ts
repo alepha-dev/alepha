@@ -93,7 +93,9 @@ export const hostInventoryFrontDoorSchema = z.object({
   unsupported: z.string().max(200).optional(),
   mode: z.string().max(20).optional(),
   tunnelId: z.string().max(64).optional(),
-  /** A token file is in place for `tunnelId`; never the token. */
+  /**
+   * A token file is in place for `tunnelId`; never the token.
+   */
   token: z.boolean().optional(),
   replicas: z.integer().min(0).max(16).optional(),
   replicasReady: z.integer().min(0).max(16).optional(),
