@@ -70,7 +70,7 @@ sudo bay config jobs --user bay-agent
 
 Bay running as root never runs a job as root or as its own user. The jobs user
 guards against accidents, a job writing over Bay's files or running as root;
-it is not a security boundary. A host runs its jobs in two lanes, each with
+it is not a security boundary. A host runs its jobs in three lanes, each with
 its own limit, and Lore sends it up to that many of each:
 
 - the jobs that **change code**, one at a time unless `--max-jobs` says more
@@ -78,16 +78,21 @@ its own limit, and Lore sends it up to that many of each:
   machine's cores decide how many it takes. A prompt whose source is write
   is one, even in a project with no repository, where its job finds no code
   prepared and clones it as the project says.
-- **every other job**, one that reads the code or takes none: 8 at a time, or
-  what `--max-read-jobs` says (16 at most). Such a job mostly waits on its
-  model.
+- **read and no-code jobs**, one-shot prompts that read the code or take none:
+  8 at a time, or what `--max-read-jobs` says (16 at most). Such a job mostly
+  waits on its model.
+- **chat sessions**, persistent interactive turns from rooms, the assistant
+  panel and Telegram: 4 at a time by default, or what `--max-chat-jobs` says
+  (1 to 16). A chat session stays warm for 3 minutes of idle time between turns
+  and never blocks one-shot read or write jobs.
 
-Both limits are also on the host's **Agent** tab, under **Jobs that change code
-at once** and **Other jobs at once**. A member who may update the host clicks
-**Edit limits**, sets each from 1 to 16 and saves. Lore sends the values to Bay,
-which writes them into the same file as `bay config jobs`, and the tab shows the
-new values once the host answers. A Bay too old to take them says so there:
-upgrade it, or run `bay config jobs` on the machine.
+All three limits are also on the host's **Agent** tab, under **Jobs that change
+code at once**, **Other jobs at once** and **Chat sessions at once**. A member
+who may update the host clicks **Edit limits**, sets each from 1 to 16 and
+saves. Lore sends the values to Bay, which writes them into the same file as
+`bay config jobs`, and the tab shows the new values once the host answers. A
+Bay too old to take them says so there: upgrade it, or run `bay config jobs` on
+the machine.
 
 So a triage or a review never waits behind a job that works a quest. Jobs that
 only read the code share a workspace; a job that changes code has its
@@ -676,9 +681,10 @@ No tool adds one: a secret given to a tool would land in the agent's
 transcript, so adding stays with Settings and `lore agent account add`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, and `job_poke` pokes a running one. Called
 with an agent job's own key, `prompt_run`, `agent_run` and `job_poke` are
-refused: a job never drives a job. `prompt_run`, `agent_run` and `agent_hosts`
+refused: a job never drives a job. `prompt_run` and `agent_run`
 need Prompts on in the
-project; the `job_*` tools do not, so a job's history stays readable.
+project; `agent_hosts` and the `job_*` tools do not, so hosts stay readable for
+chat-only projects and a job's history stays readable.
 
 ## Text from outside the team
 

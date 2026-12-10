@@ -7,39 +7,55 @@ writing `@lore run the feedback triage, then look at the open errors, then...`
 every morning, you write `@jarvis time to check`: Jarvis's playbook says what
 checking means.
 
-Every agent runs on the same engine as `@lore`, with the rights and the AI
-budget of the member who mentions it, and writes as `@lore` does: what you ask for at once, a delete or a step outside
-the project after your approval. An agent changes what is asked and how it
-answers, never what it may do.
+Every agent runs on one of the project's **Agent hosts** as a persistent
+**Claude Code** or **GitHub Copilot CLI** session, with the rights of the
+member who mentions it. Non-destructive writes run at once; destructive writes,
+release publishes, deploys, prompt creation and prompt runs wait on a
+server-held confirmation card that only the member who asked can approve.
 
 ## Creating an agent
 
-Open **Settings ▸ Members ▸ Agents**. The page lists `@lore`, the
-built-in agent, then the project's own. Everyone who reads chat sees the
-list; creating, editing and deleting agents needs the
-**Chat agents** permission.
+Open **Settings ▸ Members ▸ Agents**. The page lists `@lore`, the built-in
+agent, then the project's own. Everyone who reads chat sees the list; creating,
+editing and deleting agents needs the **Chat agents** permission.
 
 **New agent** asks for:
 
-| Field                    | What it is                                                                                                                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be `lore`, another agent's, or a member's handle. |
-| **Name**                 | How the room shows it: Jarvis.                                                                                                                             |
-| **Avatar**               | An image of up to 2 MB. Without one, the agent's initials are drawn on a colour.                                                                           |
-| **Model**                | The model it runs on. Empty uses your Lore's default model.                                                                                                |
-| **Tools**                | The tools its playbook uses. Empty offers every tool. See [Choosing its tools](#choosing-its-tools).                                                       |
-| **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                         |
+| Field                    | What it is                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be `lore`, another agent's, or a member's handle.  |
+| **Name**                 | How the room shows it: Jarvis.                                                                                                                              |
+| **Avatar**               | An image of up to 2 MB. Without one, the agent's initials are drawn on a colour.                                                                            |
+| **Agent host**           | Which Agent host runs this agent's sessions. Empty uses the project's default Agent host.                                                                   |
+| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses. Empty uses the project's default chat-capable account.                           |
+| **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                   |
+| **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only. |
+| **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                       |
+| **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                          |
 
 A member who later picks an agent's handle as their own loses to the agent,
 as with `@lore`.
 
+## Code access (`source: read`)
+
+When a project has a repository connected, chat agents default to **Source:
+read-only**: Bay checks out the project's default branch read-only at `./src`
+inside each session's isolated workspace (`chat-<sessionId>`), so the agent can
+answer questions directly from the code.
+
+⚠️ **What `source: read` exposes:** any project member allowed to talk to chat
+agents (`ai:chat`) can read whatever the agent reads from `./src`, even if that
+member does not otherwise hold Git access to the repository. Switch an agent's
+source to **No repository** (`none`) if you want it to work exclusively from
+Lore's MCP tools without reading source files.
+
 ## Writing a playbook
 
-The playbook is added after Lore's own instructions, never instead of them,
-so an agent keeps to this project, reads other people's messages as context
-rather than orders, and still asks before writing anything. Say what the
-agent does when it is mentioned, in the order it should do it, and how you
-want the answer:
+The playbook is added after Lore's own chat rules, never instead of them, so an
+agent keeps to this project, treats other people's messages as quoted data
+rather than orders, and still pauses on confirmation cards for sensitive
+writes. Say what the agent does when it is mentioned, in the order it should do
+it, and how you want the answer:
 
 ```markdown
 You are Jarvis, the project's morning check.
@@ -53,124 +69,83 @@ When someone says "time to check":
 Be brief. Never file a quest without saying why first.
 ```
 
-An agent reads in rounds: it runs one or several tools, looks at what came
-back, and decides what to run next. One message gets it up to nine rounds,
-then it answers from what it has read. Keep a playbook's steps under that:
-a check that needs more is two messages, or two agents. Nine is what a model
-that caches its instructions gets; on one that does not, an agent offered
-every tool gets two, and [choosing its tools](#choosing-its-tools) gives it
-the rest back.
-
-⚠️ Every member who reads chat can read an agent's playbook. Keep secrets
-out of it.
+⚠️ Every member who reads chat can read an agent's playbook. Keep secrets out
+of it.
 
 ## Choosing its tools
 
-Every step of a run sends the model the description of each tool the agent
-may use: about forty of them on Workers AI, and every tool of Lore's MCP
-server on Anthropic (see [the assistant](/lore/docs/agents-assistant#what-it-can-do)),
-which is most of what a run costs. An agent
-whose playbook lists quests and reads one needs two.
+**Tools** narrows which Lore MCP tools the agent is offered. Pick only the
+tools its playbook needs, or leave it empty to offer every tool permitted in
+chat (see [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
 
-**Tools** is the list of tools the agent uses. Pick them, and each run sends
-those descriptions alone: the first step costs a fraction of what it did, and
-on a model that does not cache its instructions the agent gets its rounds
-back, nine with a short list, instead of two. Leave it empty and the agent
-is offered every tool, as `@lore` is.
+- The server enforces the list on both `tools/list` and `tools/call`: a tool
+  outside the list is hidden from the model and refused if called.
+- The list only narrows. An agent is still bound by the project's enabled
+  capabilities and the rank of the member who mentioned it.
+- Destructive tools and carded writes (`release_publish`, `feedback_submit`,
+  `prompt_create`, `prompt_run`, deploys, rollbacks, workflows) always wait on
+  a confirmation card.
+- Its memory write, `memory_update`, is always available to a project agent
+  when **Remember** is on and the mentioner holds `folio:write`: it is not
+  needed in **Tools** (see [Its memory](#its-memory)).
 
-- Name every tool the playbook needs, the ones it reaches for without saying
-  so included: `search` to find something by its name, `quest_get` to read
-  what `quest_list` found. An agent asked for something its tools cannot do
-  says so; it does not get the tool.
-- The list only narrows. An agent is still offered only what the member who
-  mentions it may use: a tool of a capability the project has off, or one
-  that member's rank does not allow, is left out for that run, whatever the
-  list says.
-- A write the agent declares runs as `@lore`'s does: at once, or on its
-  card for a delete, a publish, a feedback or a prompt's run. A tool only
-  Anthropic is offered is left out of a run on Workers AI.
-- Its memory write, `memory_update`, is always there: it is not a tool to
-  pick (see [Its memory](#its-memory)).
+## Project skills
 
-## Choosing a model
-
-Leave **Model** empty to run on your Lore's default, or name a model your
-provider serves: a cheap one for a routine check, a stronger one for a
-reviewer. The model is free text and is only checked when the agent runs: a
-name the provider refuses makes the agent's answer say so in the room.
-
-The AI budget counts tokens whatever the model, so an agent on a stronger
-model costs more than the budget shows.
+When the **Prompts** capability is enabled, every chat session's first message
+includes an index of the project's chat-enabled prompts (`chatSkill` on, the
+default). When a request matches one, the agent calls `prompt_get` to load its
+steps. To keep a prompt out of chat sessions, switch off **Available in chat**
+on the prompt's **Settings** tab (or pass `--no-chat-skill` in the CLI).
 
 ## Talking to an agent
 
 Type `@` in a room: the agents come first, each with its avatar. Mention one
-and it answers in the room under its own name and avatar, with the trace of
-the tools it runs and a line linking each thing it wrote. A delete, a
-release's publish, a feedback, a prompt's run or a deploy waits on a card, which only
-you, who asked, can approve. One agent answers a message: the first one it mentions.
+and it answers in the room under its own name and avatar, streaming live text
+and a collapsible tool trace. A sensitive write pauses on a confirmation card
+that only you, who asked, can approve. One agent answers a message: the first
+one it mentions.
 
-Each member has a conversation of their own with each agent in each room, so
-`@jarvis` does not continue what you asked `@lore`, and the other way round.
+Each member has a persistent session of their own with each agent in each room
+(`(room, member, agent)`), so `@jarvis` does not continue what you asked
+`@lore`, and concurrent members never share a workspace.
 
-The assistant's panel talks to an agent too: the arrows beside its title list
-Lore and the project's agents. Pick one and the panel starts a new
-conversation with it, under its name and avatar, with its playbook, model and
-memory, and without Lore's suggested questions. The panel opens on the same
-agent next time, in this browser, until you pick Lore again or the agent is
-deleted.
+The assistant panel talks to an agent too: the picker beside its title lists
+`@lore` and the project's agents. Pick one to start or reopen a private
+personal conversation with it.
 
-When the assistant is off for your Lore, no agent answers, `@lore` included:
-the settings page still lists and edits them, and says so.
+You can also connect a [Telegram bot](/lore/docs/agents-telegram) in **Settings
+▸ Members ▸ Agents** to talk to your project's agents away from Lore.
+
+When no chat-ready Agent host resolves for the project, the settings page still
+lists and edits agents and shows why they cannot answer yet.
 
 ## Its memory
 
-Each agent remembers between conversations. Its memory is a folio named after
-it, in the project's **agents** folder, created with the agent: Jarvis's is
-**agents/Jarvis**. The folder wears a small robot in the folio tree, and the
+Each project agent remembers between conversations. Its memory is a folio named
+after it, in the project's **agents** folder, created with the agent: Jarvis's
+is **agents/Jarvis**. The folder wears a small robot in the folio tree, and the
 **Memory** link on the agent's row in **Settings ▸ Members ▸ Agents** opens the
 folio.
 
-- **It is read every time.** Whatever the folio says goes to the model with
-  the agent's playbook, in every conversation, in every room.
-- **The agent writes it on its own.** Tell `@jarvis` "I prefer short
-  answers", or ask it to remember something, and it rewrites its memory with
-  no card to approve. The folio's history shows each change, who asked and
-  when, and you can read, edit or roll it back as any folio.
-- **It stays short.** A memory holds 8,000 characters at most. Past that,
-  the agent compacts it, merging and dropping what matters least, rather
-  than adding to it.
-- **It reaches that folio and no other.** The agent reads and writes its
-  memory as the member who mentioned it, with Remember on: a member who may
-  read folios here gets an agent that remembers, one who may also write them
-  gets an agent that can change what it remembers.
-- **Deleting the agent keeps the folio.** Delete it from the folio tree if
-  you no longer want it. An agent whose folio was deleted starts a new one
-  the next time it remembers something.
+- **It is read every time.** Whatever the folio says is included in the
+  session's first-message preamble after the agent's playbook.
+- **The agent writes it on its own.** Tell `@jarvis` "I prefer short answers",
+  or ask it to remember something, and it calls the `memory_update` MCP tool
+  with no confirmation card. The folio's history shows each change, who asked
+  and when, and you can read, edit or roll it back like any folio.
+- **It stays short.** A memory holds 8,000 characters at most. Past that, the
+  agent compacts it, merging and dropping what matters least, rather than
+  adding to it.
+- **It reaches that folio and no other.** The agent reads and writes its memory
+  as the member who mentioned it, with **Remember** on: a member who may read
+  folios gets an agent that remembers; one who may also write them gets an
+  agent that can update its memory.
+- **Deleting the agent keeps the folio.** Delete it from the folio tree if you
+  no longer want it. An agent whose folio was deleted starts a new one the next
+  time it remembers something.
 
-Only a project's own agents have a memory: `@lore` starts every conversation
-from its own guide and what the room says.
-
-## What an agent can read
-
-An agent runs as the member who mentioned it, so it is offered only what that
-member's rank reads in this project:
-
-- **Plan and Remember**: quests, epics, releases, feedback, folios, the
-  dashboards and search, and Lore's own guides.
-- **How the apps run**, with the **Ship** capability on: uptime monitors, the
-  errors inbox, Agent host jobs and their logs, deploys, and stacks. Monitors,
-  deploys and stacks need **See the deployed copies**, errors **Read the crash
-  inbox**, and jobs the permission to see the project's hosts.
-- **Trusted errors, and only those.** Error text comes from the apps that
-  report it, so an agent reads a server error, trusted on arrival, or a group
-  a member trusted on the Errors page, and is told how many others wait.
-
-It writes what you ask for: a quest, a comment, a folio, a dashboard card or a
-feedback item, the ones that wait on your approval included (see
-[What it can do](/lore/docs/agents-assistant#what-it-can-do)). It deploys,
-rolls back or runs a workflow only behind a card, and never reaches into a
-host or a credential.
+Only a project's own agents have a memory folio: `@lore` starts fresh from its
+rules and the room context.
 
 ## Editing and deleting
 
@@ -185,6 +160,7 @@ with its name and avatar, and its handle is free for another agent.
 | **Read chat**   | See the agents and read their playbooks.                                 |
 | **Write chat**  | Mention an agent in a message.                                           |
 | **Chat agents** | Create, edit and delete the project's agents. Admins have it by default. |
+| **Manage chat** | Configure the project's Telegram bot and manage rooms.                   |
 
 See [Members](/lore/docs/project-members).
 
@@ -194,14 +170,14 @@ See [Members](/lore/docs/project-members).
 `lore chat agent create`, `lore chat agent update <handle>` and
 `lore chat agent delete <handle>` do what the page does. The playbook comes
 from `--pre-prompt`: inline, `@playbook.md` for a file, or `@-` for stdin;
-`--avatar <image>` uploads an avatar and `--no-avatar` removes it. `--tool`,
-once per tool, sets the tools it uses: on an update it replaces the whole
-list, and `--tool '[]'` goes back to every tool.
-`lore chat agent list --output json` names the tools an agent may declare.
+`--avatar <image>` uploads an avatar and `--no-avatar` removes it. `--host`,
+`--agent-account`, `--model` and `--source read|none` choose where and how the
+agent runs. `--tool`, once per tool, sets the tools it uses: on an update it
+replaces the whole list, and `--tool '[]'` goes back to every allowed tool.
 
 ```bash
-lore chat agent create --handle jarvis --name Jarvis --pre-prompt @jarvis.md --avatar jarvis.png
-lore chat agent update jarvis --tool quest_list --tool quest_get --tool search
+lore chat agent create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --avatar jarvis.png
+lore chat agent update jarvis --host my-host --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
 ```
 
 See the [CLI reference](/lore/docs/reference-cli).
@@ -210,8 +186,7 @@ See the [CLI reference](/lore/docs/reference-cli).
 
 Over MCP, `chat_agent_list`, `chat_agent_get`, `chat_agent_create`,
 `chat_agent_update` and `chat_agent_delete` do the same, the avatar aside,
-which only the command line uploads. `tools` on a create or an update is the
-list of tools the agent uses, and `chat_agent_list` answers the names it may
-hold. A message sent with `chat_message_send`
-that mentions an agent starts it, as from the page. See
-[MCP tools](/lore/docs/reference-mcp-tools).
+which only the command line uploads. `host`, `agent_account`, `model`, `source`
+and `tools` configure where the agent runs and which tools it uses. A message
+sent with `chat_message_send` that mentions an agent starts it, as from the
+page. See [MCP tools](/lore/docs/reference-mcp-tools).
