@@ -115,6 +115,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
         agent?: string | null;
         model?: string | null;
         chatAgent?: string | null;
+        chatSkill?: boolean;
       },
     ],
     void
@@ -252,6 +253,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             onChatAgent={async (chatAgent) =>
               (await update.run({ chatAgent })).ok
             }
+            onChatSkill={(chatSkill) => void update.run({ chatSkill })}
           />
         )}
         {prompt && tab === "text" && (

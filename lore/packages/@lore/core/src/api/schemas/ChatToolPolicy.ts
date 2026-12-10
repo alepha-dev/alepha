@@ -78,7 +78,6 @@ export class ChatToolPolicy {
     project_list: ChatToolPolicy.CROSS,
     project_capability_set: ChatToolPolicy.SETTINGS,
     project_merge: ChatToolPolicy.CROSS,
-    prompt_create: ChatToolPolicy.AGENTS,
     prompt_delete: ChatToolPolicy.AGENTS,
     prompt_duplicate: ChatToolPolicy.AGENTS,
     prompt_pause_all: ChatToolPolicy.AGENTS,
@@ -106,6 +105,7 @@ export class ChatToolPolicy {
   public static readonly CARDED: ReadonlySet<string> = new Set([
     "release_publish",
     "feedback_submit",
+    "prompt_create",
     "prompt_run",
     "deploy_start",
     "deploy_rollback",

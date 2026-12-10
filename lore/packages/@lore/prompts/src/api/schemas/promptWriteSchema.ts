@@ -89,6 +89,11 @@ export const promptWriteSchema = z.object({
    * (#Q4900); `null` or empty clears it back to `lore`. Writable on a built-in.
    */
   chatAgent: z.string().max(40).nullable().optional(),
+  /**
+   * Whether this prompt is listed as a skill in chat sessions (#Q4901); true
+   * by default, false hides it from chat. Writable on a built-in.
+   */
+  chatSkill: z.boolean().optional(),
 });
 
 export type PromptWrite = Infer<typeof promptWriteSchema>;

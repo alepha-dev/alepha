@@ -150,6 +150,9 @@ export class PromptTools {
           ...(params.settle_seconds === undefined
             ? {}
             : { settleSeconds: params.settle_seconds }),
+          ...(params.chat_skill === undefined
+            ? {}
+            : { chatSkill: params.chat_skill }),
         },
       });
     },
@@ -196,6 +199,9 @@ export class PromptTools {
         ...(params.chat_agent === undefined
           ? {}
           : { chatAgent: params.chat_agent || null }),
+        ...(params.chat_skill === undefined
+          ? {}
+          : { chatSkill: params.chat_skill }),
       };
       return this.controller.updatePrompt({
         params: { projectId: await this.project(params), name: params.name },

@@ -5924,6 +5924,7 @@ export default {
   "assistant.tool.host_web_search.running": "Recherche sur le web",
   "assistant.tool.host_web_search.done": "A cherché sur le web",
   "assistant.confirm.feedback_submit": "Déposer ce retour ?",
+  "assistant.confirm.prompt_create": "Enregistrer cette invite ?",
   "assistant.confirm.project": "Dans",
   "assistant.confirm.elsewhere": "(pas le projet affiché)",
   "assistant.confirm.generic": "Exécuter $1 ?",
@@ -6033,6 +6034,9 @@ export default {
   "prompts.settings.chatAgent.description":
     "L'agent qui publie la réponse de cette invite dans son salon.",
   "prompts.settings.chatAgent.default": "@lore (par défaut)",
+  "prompts.settings.chatSkill": "Disponible dans la discussion",
+  "prompts.settings.chatSkill.description":
+    "Lister cette invite comme compétence dans les discussions pour que les agents puissent la charger et la suivre.",
   "prompts.editor.create": "Nouvelle invite",
   "prompts.editor.duplicate": "Dupliquer $1",
   "prompts.editor.edit": "Modifier $1",

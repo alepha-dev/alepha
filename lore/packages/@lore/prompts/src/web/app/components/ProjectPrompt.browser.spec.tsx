@@ -676,5 +676,16 @@ describe("ProjectPrompt", () => {
         body: { chatAgent: "ops" },
       }),
     );
+
+    const chatSkillSwitch = within(settings).getByTestId(
+      "prompt-settings-chat-skill",
+    );
+    fireEvent.click(chatSkillSwitch);
+    await waitFor(() =>
+      expect(world.updates).toContainEqual({
+        name: "daily-brief",
+        body: { chatSkill: false },
+      }),
+    );
   });
 });
