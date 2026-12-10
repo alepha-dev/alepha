@@ -88,7 +88,11 @@ func runDoctor(root string, probeKeys bool) []check {
 		}
 		checks = append(checks, composePlugin())
 	}
-	checks = append(checks, portFree(80), portFree(443))
+	if !cachedFrontDoor(root).PublicClosed() {
+		// A front-door host with its public ports closed opens neither.
+		checks = append(checks, portFree(80), portFree(443))
+	}
+	checks = append(checks, frontDoorChecks(root)...)
 	checks = append(checks, diskFree(root))
 	if c, has := handoffCheck(showUnit("bay.service")); has {
 		checks = append(checks, c)
