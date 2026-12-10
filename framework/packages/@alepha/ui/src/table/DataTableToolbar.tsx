@@ -258,13 +258,15 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
                       key={action.label}
                       type="button"
                       size="sm"
-                      className="h-9 px-3"
+                      className={cn("h-9 px-3", action.className)}
                       aria-label={action.label}
                       disabled={action.disabled}
                       loading={action.loading}
                       onClick={action.onClick}
                     >
-                      <ActionIcon className="size-4" />
+                      <ActionIcon
+                        className={cn("size-4", action.iconClassName)}
+                      />
                       <span className="hidden sm:inline">{action.label}</span>
                     </Button>
                   );
@@ -277,7 +279,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
                           type="button"
                           size="sm"
                           variant="minimal"
-                          className="h-9 w-9 p-0"
+                          className={cn("h-9 w-9 p-0", action.className)}
                           aria-label={action.label}
                           disabled={action.disabled}
                           loading={action.loading}
@@ -285,9 +287,13 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
                         />
                       }
                     >
-                      <ActionIcon className="size-4" />
+                      <ActionIcon
+                        className={cn("size-4", action.iconClassName)}
+                      />
                     </TooltipTrigger>
-                    <TooltipContent>{action.label}</TooltipContent>
+                    <TooltipContent>
+                      {action.tooltip ?? action.label}
+                    </TooltipContent>
                   </Tooltip>
                 );
               })}

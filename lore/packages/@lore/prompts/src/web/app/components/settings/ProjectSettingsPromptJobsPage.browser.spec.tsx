@@ -238,7 +238,7 @@ describe("ProjectSettingsPromptJobsPage", () => {
     open();
   });
 
-  it("freezes the jobs from its toolbar once confirmed, says since when, and unfreezes them (#Q4917)", async ({
+  it("freezes the jobs from an icon-only toolbar button with animated frozen state and tooltip, and no banner (#Q4917, #Q4919)", async ({
     expect,
   }) => {
     FakeLinkProvider.jobs = [...JOBS, job(4, { status: "queued" })];
@@ -246,24 +246,50 @@ describe("ProjectSettingsPromptJobsPage", () => {
     await waitFor(() => expect(prompts()).toHaveLength(4));
     expect(screen.queryByTestId("jobs-frozen")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Freeze jobs" }));
+    const freezeBtn = screen.getByRole("button", { name: "Freeze jobs" });
+    // Icon-only toolbar button matching columns / filter / refresh.
+    expect(freezeBtn.textContent?.trim()).toBe("");
+    expect(
+      freezeBtn.querySelector("svg")?.getAttribute("class") ?? "",
+    ).not.toContain("animate-spin");
+
+    fireEvent.click(freezeBtn);
     const confirm = await screen.findByRole("alertdialog");
     expect(confirm.textContent).toContain("1 queued jobs are cancelled");
     const buttons = [...confirm.querySelectorAll("button")];
     fireEvent.click(buttons.find((it) => it.textContent === "Freeze jobs")!);
 
     await waitFor(() => expect(FakeLinkProvider.freezes).toEqual([true]));
-    expect((await screen.findByTestId("jobs-frozen")).textContent).toContain(
-      "Jobs frozen",
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Unfreeze jobs" }),
-    );
+    // No banner above the table while frozen.
+    expect(screen.queryByTestId("jobs-frozen")).toBeNull();
+
+    const unfreezeBtn = await screen.findByRole("button", {
+      name: "Unfreeze jobs",
+    });
+    expect(unfreezeBtn.textContent?.trim()).toBe("");
+    expect(unfreezeBtn.className).toContain("text-sky-500");
+    expect(
+      unfreezeBtn.querySelector("svg")?.getAttribute("class") ?? "",
+    ).toContain("motion-safe:animate-spin");
+
+    // Hovering / focusing shows the tooltip with "Jobs frozen <time ago>".
+    fireEvent.focus(unfreezeBtn);
+    fireEvent.pointerMove(unfreezeBtn);
+    fireEvent.mouseEnter(unfreezeBtn);
+    await waitFor(() => {
+      const tooltip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tooltip?.textContent).toContain("Jobs frozen");
+    });
+
+    fireEvent.click(unfreezeBtn);
     await waitFor(() =>
       expect(FakeLinkProvider.freezes).toEqual([true, false]),
     );
-    await waitFor(() => expect(screen.queryByTestId("jobs-frozen")).toBeNull());
-    expect(screen.getByRole("button", { name: "Freeze jobs" })).toBeTruthy();
+    expect(screen.queryByTestId("jobs-frozen")).toBeNull();
+    const restored = await screen.findByRole("button", { name: "Freeze jobs" });
+    expect(
+      restored.querySelector("svg")?.getAttribute("class") ?? "",
+    ).not.toContain("animate-spin");
   });
 
   it("cancels a queued or running job from its row's Actions, once confirmed, and offers nothing on an ended one (#Q4916)", async ({
