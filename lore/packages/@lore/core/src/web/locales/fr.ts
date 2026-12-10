@@ -3132,6 +3132,11 @@ export default {
   "errors.action.forward": "Convertir en quête",
   "errors.action.delete": "Supprimer",
   "errors.action.deleteSelected": "Supprimer la sélection",
+  "errors.action.trustSelected": "Faire confiance à la sélection",
+  "errors.action.untrustSelected": "Retirer la confiance",
+  "errors.toast.trustedMany":
+    "Erreurs approuvées : $1. Un agent peut maintenant les lire",
+  "errors.toast.untrustedMany": "Erreurs dont la confiance est retirée : $1",
   "errors.toast.resolved": "Fléau résolu",
   "errors.toast.forwarded": "Quête $1 créée depuis le fléau",
   "errors.toast.deleted": "Fléau supprimé",

@@ -1,3 +1,4 @@
+import { projectEvents } from "@lore/core/api";
 import { jobKeys } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -13,13 +14,20 @@ import {
   SigilIngestService,
 } from "../src/api/index.ts";
 import { UptimeErrorService } from "../src/api/services/UptimeErrorService.ts";
-import { projectErrors, type Sigil, sigils } from "../src/schemas/index.ts";
+import {
+  projectErrorEvents,
+  projectErrors,
+  type Sigil,
+  sigils,
+} from "../src/schemas/index.ts";
 import { createTestProject, DeployTestEntities } from "../src/testing/index.ts";
 
 class Repos {
   sigils = $repository(sigils);
   errors = $repository(projectErrors);
   keys = $repository(jobKeys);
+  threadLines = $repository(projectErrorEvents);
+  projectEvents = $repository(projectEvents);
 }
 
 const setup = async () => {
@@ -281,6 +289,108 @@ describe("error group Trust", () => {
       { user: w.owner },
     );
     expect(trusted.trustedBy).toBe(w.owner.id);
+  });
+
+  it("trusts a selection in bulk: only its open untrusted groups, one event and thread line each", async ({
+    expect,
+  }) => {
+    await report(w, "one");
+    await report(w, "two");
+    await report(w, "done");
+    await report(w, "crash", "server");
+    const one = await group(w, "one");
+    const two = await group(w, "two");
+    const done = await group(w, "done");
+    const crash = await group(w, "crash");
+    await w.controller.resolveProjectError.run(
+      { params: { projectId: w.projectId, errorId: done.id } },
+      { user: w.owner },
+    );
+
+    // A key is refused, whatever the selection: a person trusts.
+    const job = await asJob(w);
+    for (const user of [
+      job,
+      {
+        ...w.owner,
+        credential: { type: "oauth", clientId: "mcp-client" },
+      } as UserAccountToken,
+    ]) {
+      await expect(
+        w.controller.trustProjectErrors.run(
+          {
+            params: { projectId: w.projectId },
+            body: { ids: [one.id, two.id] },
+          },
+          { user },
+        ),
+      ).rejects.toThrow(/signed-in session/);
+    }
+    expect((await group(w, "one")).trustedAt).toBeFalsy();
+
+    // A mixed selection: resolved and already trusted groups are skipped.
+    const res = await w.controller.trustProjectErrors.run(
+      {
+        params: { projectId: w.projectId },
+        body: { ids: [one.id, two.id, done.id, crash.id] },
+      },
+      { user: w.owner },
+    );
+    expect(res.trusted).toBe(2);
+    expect((await group(w, "one")).trustedBy).toBe(w.owner.id);
+    expect((await group(w, "two")).trustedBy).toBe(w.owner.id);
+    expect((await group(w, "done")).trustedAt).toBeFalsy();
+    expect((await group(w, "crash")).trustedBy).toBeFalsy();
+
+    const list = await w.controller.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: job },
+    );
+    expect(list.items.map((it) => it.message).sort()).toEqual([
+      "crash",
+      "one",
+      "two",
+    ]);
+
+    // One `error.trusted` and one thread line per group it trusted.
+    for (const row of [one, two]) {
+      const lines = await w.repos.threadLines.findMany({
+        where: { projectErrorId: { eq: row.id } },
+      });
+      expect(lines.map((l) => l.kind)).toEqual(["trusted"]);
+      const events = await w.repos.projectEvents.findMany({
+        where: {
+          name: { eq: "error.trusted" },
+          subjectId: { eq: String(row.id) },
+        },
+      });
+      expect(events).toHaveLength(1);
+    }
+  });
+
+  it("withdraws trust in bulk, from a session only, skipping groups not trusted", async ({
+    expect,
+  }) => {
+    await report(w, "crash", "server");
+    await report(w, "click");
+    const crash = await group(w, "crash");
+    const click = await group(w, "click");
+    const body = { ids: [crash.id, click.id] };
+
+    await expect(
+      w.controller.untrustProjectErrors.run(
+        { params: { projectId: w.projectId }, body },
+        { user: await asJob(w) },
+      ),
+    ).rejects.toThrow(/signed-in session/);
+    expect((await group(w, "crash")).trustedAt).toBeTruthy();
+
+    const res = await w.controller.untrustProjectErrors.run(
+      { params: { projectId: w.projectId }, body },
+      { user: w.owner },
+    );
+    expect(res.untrusted).toBe(1);
+    expect((await group(w, "crash")).trustedAt).toBeFalsy();
   });
 
   it("leaves an uptime outage untrusted: its error text comes from the monitored URL", async ({

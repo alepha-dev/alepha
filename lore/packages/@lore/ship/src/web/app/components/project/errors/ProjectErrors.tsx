@@ -119,6 +119,56 @@ const ProjectErrors = () => {
     [projectErrorApi, project, dialog, toaster, tr],
   );
 
+  // Trust in bulk (#Q4881): the selection's open, untrusted groups, one
+  // `error.trusted` each on the server; the rest are skipped there too.
+  // Session only, like the row's Trust.
+  const trustManyAction = useAction<
+    [selected: ProjectErrorResource[], ctx: BulkActionContext],
+    void
+  >(
+    {
+      handler: async (_ctx, selected, ctx) => {
+        const ids = selected
+          .filter((b) => b.status === "open" && !b.trustedAt)
+          .map((b) => b.id);
+        if (!project || ids.length === 0) return;
+        const res = await projectErrorApi.trustProjectErrors({
+          params: { projectId: project.id },
+          body: { ids },
+        });
+        toaster.success(
+          tr("errors.toast.trustedMany", { args: [String(res.trusted)] }),
+        );
+        ctx.clearSelection();
+        ctx.refresh();
+      },
+    },
+    [projectErrorApi, project, toaster, tr],
+  );
+
+  // The bulk twin of the row's Withdraw trust (#Q4255, #Q4881).
+  const untrustManyAction = useAction<
+    [selected: ProjectErrorResource[], ctx: BulkActionContext],
+    void
+  >(
+    {
+      handler: async (_ctx, selected, ctx) => {
+        const ids = selected.filter((b) => !!b.trustedAt).map((b) => b.id);
+        if (!project || ids.length === 0) return;
+        const res = await projectErrorApi.untrustProjectErrors({
+          params: { projectId: project.id },
+          body: { ids },
+        });
+        toaster.success(
+          tr("errors.toast.untrustedMany", { args: [String(res.untrusted)] }),
+        );
+        ctx.clearSelection();
+        ctx.refresh();
+      },
+    },
+    [projectErrorApi, project, toaster, tr],
+  );
+
   const resolveAction = useAction<
     [projectError: ProjectErrorResource, refresh: () => void],
     void
@@ -230,6 +280,8 @@ const ProjectErrors = () => {
   // drops a call made while its own is in flight.
   const busy =
     deleteManyAction.loading ||
+    trustManyAction.loading ||
+    untrustManyAction.loading ||
     resolveAction.loading ||
     trustAction.loading ||
     untrustAction.loading ||
@@ -400,6 +452,30 @@ const ProjectErrors = () => {
           !canTriage
             ? []
             : [
+                {
+                  icon: ShieldCheck,
+                  label: tr("errors.action.trustSelected"),
+                  // Offered while the selection holds a group it would
+                  // trust (#Q4881), the count saying how many.
+                  count: (selected) =>
+                    selected.filter((b) => b.status === "open" && !b.trustedAt)
+                      .length,
+                  visible: (selected) =>
+                    !busy &&
+                    selected.some((b) => b.status === "open" && !b.trustedAt),
+                  onClick: (selected, ctx) =>
+                    void trustManyAction.run(selected, ctx),
+                },
+                {
+                  icon: ShieldOff,
+                  label: tr("errors.action.untrustSelected"),
+                  count: (selected) =>
+                    selected.filter((b) => !!b.trustedAt).length,
+                  visible: (selected) =>
+                    !busy && selected.some((b) => !!b.trustedAt),
+                  onClick: (selected, ctx) =>
+                    void untrustManyAction.run(selected, ctx),
+                },
                 {
                   icon: Trash2,
                   label: tr("errors.action.deleteSelected"),
