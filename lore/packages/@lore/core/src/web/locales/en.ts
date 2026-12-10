@@ -4246,6 +4246,8 @@ export default {
   "requirements.usecase.col.useCase": "Use case",
   "requirements.usecase.coverage": "Development coverage",
   "requirements.usecase.coverage.done": "All developed",
+  "requirements.usecase.coverage.fold": "Fold this epic's quests",
+  "requirements.usecase.coverage.unfold": "Show this epic's quests",
   "requirements.usecase.coverage.epicProgress": "$1 / $2 done",
   "requirements.usecase.coverage.help":
     "A failed criterion opens an error only once every quest covering the use case is completed. Before that, a failure is expected and shown as in development.",

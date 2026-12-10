@@ -270,7 +270,10 @@ const UseCasePage = (props: UseCasePageProps) => {
             persistenceKey={`lor.activity.${project.id}.usecase.${useCase.number}`}
           />
         ) : (
-          <RequirementsHover className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
+          // Its children keep their height (`*:shrink-0`, #Q4888): a card
+          // clips its own overflow, so a shrunk one cut the coverage list at
+          // the pane's edge and left this scroller nothing to scroll.
+          <RequirementsHover className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 *:shrink-0">
             {useCase.stale && useCase.lastRun ? (
               <WarningNotice data-testid="stale-banner">
                 {tr("requirements.run.staleBanner")}
