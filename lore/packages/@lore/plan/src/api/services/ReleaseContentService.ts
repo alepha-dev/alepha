@@ -1,4 +1,5 @@
-import type { PgQueryWhere } from "alepha/orm";
+import { BoundParameters } from "@lore/core/api";
+import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { type Epic, epics } from "../entities/epics.ts";
@@ -48,10 +49,11 @@ export class ReleaseContentService {
   epics = $repository(epics);
   quests = $repository(quests);
   releases = $repository(releases);
+  protected readonly bound = $inject(BoundParameters);
 
   /**
-   * {@link contentsOf} for a whole list, in TWO queries rather than two per
-   * release.
+   * {@link contentsOf} for a whole list, batched through {@link BoundParameters}
+   * rather than queried per release.
    *
    * The releases page renders every release a project has, and the per-release
    * form would make that 2N round-trips. Neither shape grows with the
@@ -67,11 +69,13 @@ export class ReleaseContentService {
     const result = new Map<number, ReleaseContents>();
     if (releases.length === 0) return result;
 
-    const releaseIds = releases.map((release) => release.id);
-    const allEpics = await this.epics.findMany({
-      where: { releaseId: { inArray: releaseIds } },
-      orderBy: [{ column: "number", direction: "asc" }],
-    });
+    const releaseIds = [...new Set(releases.map((release) => release.id))];
+    const allEpics = await this.bound.collect(releaseIds, (batch) =>
+      this.epics.findMany({
+        where: { releaseId: { inArray: batch } },
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+    );
 
     const epicsByRelease = new Map<number, Epic[]>();
     for (const epic of allEpics) {
@@ -81,23 +85,34 @@ export class ReleaseContentService {
       epicsByRelease.set(epic.releaseId, list);
     }
 
-    const where: PgQueryWhere<typeof quests.schema> = {
-      projectId: { eq: projectId },
-    };
+    // Split direct-release quests and epic-inherited quests into two disjoint
+    // chunked reads through `BoundParameters` so neither statement can exceed
+    // D1's 100-variable ceiling when a project carries >100 open releases or
+    // attached epics (#Q4941).
+    //
+    // The two sets are strictly disjoint because the epic branch requires
+    // `releaseId IS NULL`, while the direct branch requires `releaseId IN (...)`.
+    // When `epicIds` is empty, `bound.collect` returns `[]` without issuing a
+    // query, avoiding SQL's `IN ()` syntax error.
     const epicIds = allEpics.map((epic) => epic.id);
-    // Same `inArray: []` trap as the single-release form, and one branch more
-    // to get wrong: `releaseIds` is never empty here (guarded above), but
-    // `epicIds` routinely is.
-    if (epicIds.length > 0) {
-      where.or = [
-        { releaseId: { inArray: releaseIds } },
-        { epicId: { inArray: epicIds }, releaseId: { isNull: true } },
-      ];
-    } else {
-      where.releaseId = { inArray: releaseIds };
-    }
-
-    const found = await this.quests.findMany({ where });
+    const directQuests = await this.bound.collect(releaseIds, (batch) =>
+      this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          releaseId: { inArray: batch },
+        },
+      }),
+    );
+    const epicQuests = await this.bound.collect(epicIds, (batch) =>
+      this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          epicId: { inArray: batch },
+          releaseId: { isNull: true },
+        },
+      }),
+    );
+    const found = [...directQuests, ...epicQuests];
 
     for (const release of releases) {
       const releaseEpics = epicsByRelease.get(release.id) ?? [];
@@ -125,46 +140,36 @@ export class ReleaseContentService {
     });
     const epicIds = attachedEpics.map((epic) => epic.id);
 
-    const where: PgQueryWhere<typeof quests.schema> = {
-      projectId: { eq: release.projectId },
-    };
-
-    // ONE query, not two and a Set. `FilterOperators` is the per-COLUMN
-    // operator set and has no disjunction, but `PgQueryWhereConditions` gives
-    // every `where` an `and` and an `or` one level up, ANDed with the sibling
-    // keys by `QueryManager.toSQL` - so the `projectId` scoping survives.
+    // Direct-release quests plus chunked epic-inherited quests (#Q4941).
     //
-    // ⚠️ With no epics attached the `epicId` branch is OMITTED ENTIRELY rather
-    // than passed an empty array. `inArray: []` is not an empty match: `IN ()`
-    // is a SQL syntax error and the sibling `notInArray: []` throws. A release
-    // with no epics is the normal case, not an edge case.
+    // ⚠️ `releaseId: { isNull: true }` on the epic read is what makes an
+    // explicit attachment OVERRIDE the epic's: a quest inside one of this
+    // release's epics that names a DIFFERENT release belongs to the one it
+    // names and is absent from this one entirely, and it also makes the two
+    // result sets strictly disjoint so no quest is ever returned twice.
     //
-    // ⚠️ No `deletedAt` filter here on purpose. `Repository.withDeletedAt`
-    // wraps this as `{ and: [callerWhere, { deletedAt: { isNull: true } }] }`,
-    // so the `or` is nested INSIDE that `and` rather than flattened beside it,
-    // and soft-deleted quests are excluded correctly. Hand-writing one would
-    // be both redundant and easy to get wrong.
-    if (epicIds.length > 0) {
-      where.or = [
-        { releaseId: { eq: release.id } },
-        // ⚠️ `releaseId: { isNull: true }` is what makes an explicit
-        // attachment OVERRIDE the epic's. A quest inside one of this
-        // release's epics that names a DIFFERENT release belongs to the one
-        // it names and is absent from this one entirely - otherwise it would
-        // be counted twice across two denominators and "the progress of
-        // 0.28.0" would include work that shipped in 1.0.0.
-        //
-        // A quest that names THIS release and sits in one of its epics is
-        // caught by the first branch, so nothing is lost.
-        { epicId: { inArray: epicIds }, releaseId: { isNull: true } },
-      ];
-    } else {
-      where.releaseId = { eq: release.id };
-    }
+    // ⚠️ No `deletedAt` filter here on purpose: `Repository.withDeletedAt`
+    // scopes each `findMany` call automatically.
+    const directQuests = await this.quests.findMany({
+      where: {
+        projectId: { eq: release.projectId },
+        releaseId: { eq: release.id },
+      },
+    });
+    const epicQuests = await this.bound.collect(epicIds, (batch) =>
+      this.quests.findMany({
+        where: {
+          projectId: { eq: release.projectId },
+          epicId: { inArray: batch },
+          releaseId: { isNull: true },
+        },
+      }),
+    );
 
-    const found = await this.quests.findMany({ where });
-
-    return this.partition(attachedEpics, new Set(epicIds), found);
+    return this.partition(attachedEpics, new Set(epicIds), [
+      ...directQuests,
+      ...epicQuests,
+    ]);
   }
 
   /**
