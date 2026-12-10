@@ -317,9 +317,9 @@ See [Folios](/lore/docs/remember-folios).
 
 ## Exports
 
-| Command       | What it does                                                                                                       | Flags                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `lore export` | Save a project's quests, epics and folios as a zip of Markdown files with a `manifest.json`, or its quests as CSV. | `--quests`, `--epics`, `--folios` (none means all), `--epic`, `--status`, `--area`, `--tag`, `--since`, `--format md\|csv`, `-o` |
+| Command       | What it does                                                                                                                                                                                            | Flags                                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore export` | Save a project's quests, epics and folios as a zip of Markdown files with a `manifest.json`, its quests as CSV, or each kind in its own format (`native`: quests and epics as CSV, folios as Markdown). | `--quests`, `--epics`, `--folios` (none means all), `--epic`, `--status`, `--area`, `--tag`, `--since`, `--format md\|csv\|native`, `-o` |
 
 The export runs on the server; the command waits for it and saves the file,
 by default `<project>-<date>.zip` in the current directory. `--output json`

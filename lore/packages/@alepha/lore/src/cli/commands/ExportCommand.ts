@@ -71,9 +71,9 @@ export class ExportCommand {
         })
         .optional(),
       format: z
-        .enum(["md", "csv"])
+        .enum(["md", "csv", "native"])
         .describe(
-          "md, a zip of Markdown files (the default), or csv, the quests alone as one CSV file.",
+          "md, a zip of Markdown files (the default); csv, the quests alone as one CSV file; or native, each kind in its own format (quests and epics as CSV, folios as Markdown), as the Settings export does.",
         )
         .optional(),
       out: z

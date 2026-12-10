@@ -1,9 +1,9 @@
 # Export
 
 An export takes a project's quests, epics and folios out of Lore as plain
-files: Markdown in a zip, readable in any editor, searchable with `grep`, and
-easy to hand to another tool or keep as an archive. Quests can also leave as a
-single CSV file, for a spreadsheet.
+files, each kind in the one format that suits it: quests and epics as CSV
+tables, for a spreadsheet, and folios as Markdown, readable in any editor and
+searchable with `grep`. Easy to hand to another tool or keep as an archive.
 
 An export is built in the background, so a large project never times out. It
 belongs to the member who asked for it: nobody else can download it, and it
@@ -14,17 +14,20 @@ until the first is done.
 
 In **Settings ▸ General**, the **Export** card sits under the **Data**
 heading, above the danger zone, in every project: one with Remember alone
-exports its folios.
+exports its folios. Press **Export** to open the export form.
 
-1. Tick what to take: **Quests**, **Epics** and **Folios**. A kind you cannot
-   read in this project is not offered.
-2. Pick the **Format**: **Markdown** for a zip of files, or **CSV** for the
-   quests alone as one table.
-3. Narrow it if you want: **Quest status** keeps only the quests in the
-   statuses you pick, and **Updated since** only what changed after a date.
-4. Press **Export**. The button reads **Exporting…** while the file is built,
-   then your browser saves it. The file's name stays beside the button, to
-   download it again while it lasts.
+1. Pick what to take: **Quests (CSV)**, **Epics (CSV)** and
+   **Folios (Markdown)**, all picked to start with. A kind you cannot read in
+   this project is not offered.
+2. Narrow it if you want: **Updated since** keeps only what changed after a
+   date.
+3. Press **Export**. The button reads **Exporting…** while the file is built,
+   then your browser saves it and the form closes. The file's name stays
+   beside the card's button, to download it again while it lasts.
+
+Several kinds come as one zip: `quests.csv`, `epics.csv` and the folios'
+files, with a `manifest.json`. Quests or epics alone come as their CSV file,
+`acme-2026-12-09-quests.csv`; folios alone as a zip of their files.
 
 ## From an epic
 
@@ -37,6 +40,9 @@ Select quests in the list, then press **Export** in the bar at the bottom of
 the page: it saves those quests, and only those, as one zip.
 
 ## What the zip holds
+
+An epic's or a selection's export, and the command line's (below), write
+every kind as Markdown:
 
 ```
 acme-2026-12-09.zip
@@ -52,6 +58,12 @@ acme-2026-12-09.zip
     └── F3/
         └── diagram.png
 ```
+
+From Settings, quests and epics are `quests.csv` and `epics.csv` instead:
+one line per quest (number, title, status, priority, size, area, release, who
+created, accepted and completed it and when, objectives, description), and
+one line per epic (number, title, status, release, the epic it depends on,
+its quests and how many are done, its dates, description).
 
 - **A quest** is `quests/Q<n>.md`: its fields as YAML frontmatter (status,
   priority, area, tags, epic, release, who created, accepted and completed it,
@@ -96,7 +108,9 @@ lore export -p acme --since 2026-11-01 -o backups/
 ```
 
 `--quests`, `--epics` and `--folios` pick the kinds; none of them means every
-kind you may read. `--status` takes a quest's status as Lore spells it:
+kind you may read. Every kind is Markdown there, unless `--format csv` takes
+the quests alone as a table, and `--format native` writes each kind in its own
+format, as Settings does. `--status` takes a quest's status as Lore spells it:
 `draft`, `todo`, `in_progress`, `on_hold`, `completed` or `shelved`. `--epic`, `--status`, `--area`, `--tag` and `--since`
 narrow it, and `-o` names a file or a directory. Two shorter forms export one
 thing:

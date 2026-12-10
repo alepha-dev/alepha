@@ -74,9 +74,10 @@ class MemoryBrowserDownload extends BrowserDownload {
 }
 
 /**
- * The Settings Data card (#E198): the kinds offered by the project's
- * capabilities, the format and filters sent to the export, the download
- * once the job is done, and a failed build said by the root toaster.
+ * The Settings Data card (#E198): its Export button and dialog (#Q4889),
+ * the kinds offered by the project's capabilities, each in its own format,
+ * the download once the job is done, and a failed build said by the root
+ * toaster.
  */
 describe("ProjectExportCard", () => {
   let alepha: Alepha | undefined;
@@ -119,14 +120,40 @@ describe("ProjectExportCard", () => {
     };
   };
 
+  const openDialog = async () => {
+    fireEvent.click(await screen.findByTestId("project-export-open"));
+    return await screen.findByTestId("project-export-dialog");
+  };
+
+  it("shows an Export button that opens the form in a dialog, with no Format or Quest status field (#Q4889)", async ({
+    expect,
+  }) => {
+    await mount();
+
+    expect(screen.queryByTestId("project-export-dialog")).toBeNull();
+    expect(screen.queryByTestId("project-export-start")).toBeNull();
+    const dialog = await openDialog();
+    expect(dialog.textContent).toContain("Updated since");
+    expect(dialog.textContent).not.toContain("Format");
+    expect(dialog.textContent).not.toContain("Quest status");
+    expect(screen.queryByRole("radio", { name: "CSV" })).toBeNull();
+    // Every kind offered starts picked.
+    for (const name of ["Quests (CSV)", "Epics (CSV)", "Folios (Markdown)"]) {
+      expect(
+        screen.getByRole("checkbox", { name }).getAttribute("aria-checked"),
+      ).toBe("true");
+    }
+  });
+
   it("offers each kind its capability allows", async ({ expect }) => {
     await mount(projectFixture({ capabilities: ["remember"] }));
+    await openDialog();
 
     expect(
-      await screen.findByRole("checkbox", { name: "Folios" }),
+      await screen.findByRole("checkbox", { name: "Folios (Markdown)" }),
     ).toBeDefined();
-    expect(screen.queryByRole("checkbox", { name: "Quests" })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Epics" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Quests (CSV)" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Epics (CSV)" })).toBeNull();
   });
 
   it("offers only the kinds the reader's rank may read", async ({ expect }) => {
@@ -135,19 +162,23 @@ describe("ProjectExportCard", () => {
         permissions: ["project:read", "quest:read", "epic:read"],
       }),
     );
+    await openDialog();
 
     expect(
-      await screen.findByRole("checkbox", { name: "Quests" }),
+      await screen.findByRole("checkbox", { name: "Quests (CSV)" }),
     ).toBeDefined();
-    expect(screen.queryByRole("checkbox", { name: "Folios" })).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", { name: "Folios (Markdown)" }),
+    ).toBeNull();
   });
 
-  it("exports the ticked kinds, then downloads the file and offers it again", async ({
+  it("exports the picked kinds each in its own format, then downloads the file, closes and offers it again", async ({
     expect,
   }) => {
     const { fake, saved } = await mount();
+    await openDialog();
 
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Epics" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Epics (CSV)" }));
     fireEvent.click(screen.getByTestId("project-export-start"));
 
     await waitFor(() => expect(saved).toEqual(["acme-2026-12-09.zip"]), {
@@ -156,41 +187,42 @@ describe("ProjectExportCard", () => {
     const start = fake.calls.find((it) => it.name === "startProjectExport");
     expect(start?.args.body).toEqual({
       kinds: ["quests", "folios"],
-      format: "md",
-      filters: {},
+      format: "native",
     });
     expect(fake.calls.some((it) => it.name === "downloadProjectExport")).toBe(
       true,
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("project-export-dialog")).toBeNull(),
     );
     expect(
       (await screen.findByTestId("project-export-again")).textContent,
     ).toContain("acme-2026-12-09.zip");
   });
 
-  it("sends the quests alone as CSV", async ({ expect }) => {
-    const { fake, saved } = await mount();
+  it("refuses to export nothing", async ({ expect }) => {
+    await mount(projectFixture({ capabilities: ["remember"] }));
+    await openDialog();
 
-    fireEvent.click(await screen.findByRole("radio", { name: "CSV" }));
-    expect(
-      screen
-        .getByRole("checkbox", { name: "Folios" })
-        .getAttribute("data-disabled"),
-    ).not.toBeNull();
-    fireEvent.click(screen.getByTestId("project-export-start"));
-
-    await waitFor(() => expect(saved).toEqual(["acme-2026-12-09.zip"]), {
-      timeout: 4_000,
-    });
-    expect(
-      fake.calls.find((it) => it.name === "startProjectExport")?.args.body,
-    ).toEqual({ kinds: ["quests"], format: "csv", filters: {} });
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Folios (Markdown)" }),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("project-export-start") as HTMLButtonElement)
+          .disabled,
+      ).toBe(true),
+    );
   });
 
-  it("says why a build failed, and downloads nothing", async ({ expect }) => {
+  it("says why a build failed, downloads nothing, and keeps the dialog", async ({
+    expect,
+  }) => {
     const { fake, saved } = await mount();
     fake.failWith = "The export failed (spec)";
+    await openDialog();
 
-    fireEvent.click(await screen.findByTestId("project-export-start"));
+    fireEvent.click(screen.getByTestId("project-export-start"));
 
     expect(
       await screen.findByText("The export failed (spec)", undefined, {
@@ -198,5 +230,6 @@ describe("ProjectExportCard", () => {
       }),
     ).toBeDefined();
     expect(saved).toEqual([]);
+    expect(screen.getByTestId("project-export-dialog")).toBeDefined();
   });
 });

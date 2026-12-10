@@ -214,6 +214,64 @@ describe("project export", () => {
     );
   });
 
+  it("writes each kind in its own format with native: quests and epics as CSV, folios as Markdown, in one zip (#Q4889)", async ({
+    expect,
+  }) => {
+    const { status, bytes } = await exportAs(owner, { format: "native" });
+    const files = await new ExportBundleReader().files(bytes);
+
+    expect([...files.keys()].sort()).toEqual([
+      "epics.csv",
+      "folios/F1.md",
+      "manifest.json",
+      "quests.csv",
+    ]);
+    const quests = text(files, "quests.csv").trimEnd().split("\n");
+    expect(quests[0]).toContain('"shortId"');
+    expect(quests).toHaveLength(3);
+    expect(text(files, "quests.csv")).toContain("Cart: pay");
+    const epics = text(files, "epics.csv").trimEnd().split("\n");
+    expect(epics[0]).toBe(
+      '"number","title","status","release","dependsOn","quests","questsCompleted","createdAt","updatedAt","startedAt","completedAt","description"',
+    );
+    expect(epics[1]).toContain('"7","Ship: the cart","in_progress"');
+    // E7 holds Q1, in progress: one quest, none done.
+    expect(epics[1]).toContain('"1","0"');
+    expect(text(files, "folios/F1.md")).toContain("The cart.");
+    expect(status.manifest).toMatchObject({
+      format: "native",
+      kinds: ["quests", "epics", "folios"],
+      counts: { quests: 2, epics: 1, folios: 1 },
+    });
+    expect(status.filename).toMatch(/\.zip$/);
+  });
+
+  it("serves a CSV kind asked alone as its own file with native, and the folios alone as a zip (#Q4889)", async ({
+    expect,
+  }) => {
+    const epics = await exportAs(owner, {
+      kinds: ["epics"],
+      format: "native",
+    });
+    expect(epics.status.filename).toMatch(/-epics\.csv$/);
+    expect(new TextDecoder().decode(epics.bytes)).toContain("Ship: the cart");
+
+    const quests = await exportAs(owner, {
+      kinds: ["quests"],
+      format: "native",
+    });
+    expect(quests.status.filename).toMatch(/-quests\.csv$/);
+    expect(new TextDecoder().decode(quests.bytes)).toContain("Loose one");
+
+    const folios = await exportAs(owner, {
+      kinds: ["folios"],
+      format: "native",
+    });
+    expect(folios.status.filename).toMatch(/\.zip$/);
+    const files = await new ExportBundleReader().files(folios.bytes);
+    expect([...files.keys()].sort()).toEqual(["folios/F1.md", "manifest.json"]);
+  });
+
   it("names people by their public name for a reader without member:read", async ({
     expect,
   }) => {
@@ -294,7 +352,7 @@ describe("project export", () => {
         },
         as(owner),
       ),
-    ).rejects.toThrow(/csv/);
+    ).rejects.toThrow(/only quests export as csv/);
   });
 
   it("exports an assigned quest nobody started as todo, with its assignee (#E196)", async ({

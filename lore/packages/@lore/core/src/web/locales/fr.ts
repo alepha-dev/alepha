@@ -1446,17 +1446,15 @@ export default {
   "project.settings.data.title": "Data",
   "project.settings.data.export.title": "Exporter",
   "project.settings.data.export.subtitle":
-    "Quêtes, épopées et folios en fichiers Markdown dans un zip, ou les quêtes en fichier CSV.",
+    "Téléchargez les données du projet, chaque type dans son format.",
+  "project.settings.data.export.dialog.description":
+    "Chaque type arrive dans son format, indiqué à côté. Plusieurs types arrivent dans un seul zip.",
   "project.settings.data.export.button": "Exporter",
   "project.settings.data.export.running": "Export en cours…",
   "project.settings.data.export.kinds": "Quoi exporter",
-  "project.settings.data.export.kind.quests": "Quêtes",
-  "project.settings.data.export.kind.epics": "Épopées",
-  "project.settings.data.export.kind.folios": "Folios",
-  "project.settings.data.export.format": "Format",
-  "project.settings.data.export.md": "Markdown",
-  "project.settings.data.export.csv": "CSV",
-  "project.settings.data.export.status": "Statut des quêtes",
+  "project.settings.data.export.kind.quests": "Quêtes (CSV)",
+  "project.settings.data.export.kind.epics": "Épopées (CSV)",
+  "project.settings.data.export.kind.folios": "Folios (Markdown)",
   "project.settings.data.export.since": "Modifié depuis",
   // ── Capabilities ────────────────────────────────────────────────────────
   // See the note in en.ts: `.label` is the pillar's word, as on the welcome

@@ -31,6 +31,7 @@ import { DashboardFlowSeries } from "./services/DashboardFlowSeries.ts";
 import { DraftEpicsMetric } from "./services/DraftEpicsMetric.ts";
 import { DueSoonMetric } from "./services/DueSoonMetric.ts";
 import { EpicAgentService } from "./services/EpicAgentService.ts";
+import { EpicCsvFormatter } from "./services/EpicCsvFormatter.ts";
 import { EpicDependencyService } from "./services/EpicDependencyService.ts";
 import { EpicProgressMetric } from "./services/EpicProgressMetric.ts";
 import { EpicProgressService } from "./services/EpicProgressService.ts";
@@ -199,6 +200,7 @@ export const LorePlanApi = $module({
     // feedback comment controllers.
     FeedbackRateLimiter,
     QuestCsvFormatter,
+    EpicCsvFormatter,
     QuestService,
     QuestEventSources,
     // Quest reminders, a check of core's hourly job (#Q3893), and the
@@ -305,6 +307,7 @@ export { EpicDependencyService } from "./services/EpicDependencyService.ts";
 export { EpicProgressService } from "./services/EpicProgressService.ts";
 export { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
 export { OpenQuestScope } from "./services/OpenQuestScope.ts";
+export { EpicCsvFormatter } from "./services/EpicCsvFormatter.ts";
 export { QuestCsvFormatter } from "./services/QuestCsvFormatter.ts";
 export {
   EpicMarkdownWriter,
