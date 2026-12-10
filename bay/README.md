@@ -86,13 +86,14 @@ Lore. See [Connecting to Lore](./docs/1-guides/7-lore-connector.md).
 
 Published at [alepha.dev/bay](https://alepha.dev/bay), from [docs/](./docs/):
 
-| Guides                                            |                                                           |
-| ------------------------------------------------- | --------------------------------------------------------- |
-| [Introduction](./docs/1-guides/1-introduction.md) | [Stacks](./docs/1-guides/6-stacks.md)                     |
-| [Installation](./docs/1-guides/2-installation.md) | [Connecting to Lore](./docs/1-guides/7-lore-connector.md) |
-| [Deploying apps](./docs/1-guides/3-deploying.md)  | [Security model](./docs/1-guides/8-security.md)           |
-| [Operating](./docs/1-guides/4-operating.md)       | [CLI reference](./docs/1-guides/9-cli-reference.md)       |
-| [Backups](./docs/1-guides/5-backups.md)           | [A Mac as an agent host](./docs/1-guides/10-mac-host.md)  |
+| Guides                                                               |                                                           |
+| -------------------------------------------------------------------- | --------------------------------------------------------- |
+| [Introduction](./docs/1-guides/1-introduction.md)                    | [Stacks](./docs/1-guides/6-stacks.md)                     |
+| [Installation](./docs/1-guides/2-installation.md)                    | [Connecting to Lore](./docs/1-guides/7-lore-connector.md) |
+| [Deploying apps](./docs/1-guides/3-deploying.md)                     | [Security model](./docs/1-guides/8-security.md)           |
+| [Operating](./docs/1-guides/4-operating.md)                          | [CLI reference](./docs/1-guides/9-cli-reference.md)       |
+| [Backups](./docs/1-guides/5-backups.md)                              | [A Mac as an agent host](./docs/1-guides/10-mac-host.md)  |
+| [Cloudflare front door](./docs/1-guides/11-cloudflare-front-door.md) |                                                           |
 
 Tutorials: [a first app on a VPS](./docs/2-tutorials/1-first-app-on-a-vps.md),
 [deploying through Lore](./docs/2-tutorials/2-deploy-through-lore.md),
