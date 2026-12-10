@@ -22,6 +22,7 @@ import {
   type ChatAgentEngineRefusal,
 } from "./ChatAgentEngine.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 
@@ -98,6 +99,7 @@ export class ChatHostSessions {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly audience = $inject(ChatAudience);
+  protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly live = $inject(ChatLive);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -172,6 +174,7 @@ export class ChatHostSessions {
     trigger: ChatMessage,
     user: UserAccountToken,
     target: ChatHostTarget,
+    options?: { pageContext?: ChatPageContext },
   ): Promise<ChatHostStartResult> {
     const resolved = await this.engine.of(room.projectId, target.agent);
     if (!resolved.ok) {
@@ -227,6 +230,7 @@ export class ChatHostSessions {
       !existing ||
       existing.hostId !== resolved.host.id ||
       existing.agentCli !== resolved.agent;
+    const prevLastMessageId = needsReset ? undefined : existing?.lastMessageId;
 
     if (!existing) {
       const sessionId = randomUUID();
@@ -270,12 +274,16 @@ export class ChatHostSessions {
       });
     }
 
-    const turnPrompt = this.buildTurnPrompt(
+    const turnPrompt = await this.preamble.buildTurn({
       room,
       trigger,
-      target,
-      !session.started,
-    );
+      user,
+      agent: target.agent,
+      source: resolved.source,
+      firstTurn: !session.started,
+      prevLastMessageId,
+      pageContext: options?.pageContext,
+    });
 
     // Case 1: live running job -> enqueue `job-message` with async fallback.
     if (session.jobId) {
@@ -322,6 +330,7 @@ export class ChatHostSessions {
         turnPrompt,
         user.id,
         session.started,
+        target.agent,
       );
       await this.sessions.updateById(session.id, {
         started: true,
@@ -467,6 +476,7 @@ export class ChatHostSessions {
     prompt: string,
     startedBy: string,
     resume: boolean,
+    agent?: ChatAgent,
   ): Promise<HostJobSummary> {
     return this.agentJobs.start({
       projectId: session.projectId,
@@ -480,27 +490,15 @@ export class ChatHostSessions {
       session: resume
         ? { id: session.sessionId, resume: true }
         : { id: session.sessionId },
+      chatRoomId: session.roomId,
+      chatSessionId: session.sessionId,
+      ...(agent?.id ? { chatAgentId: agent.id } : {}),
+      ...(agent?.tools?.length ? { allowedTools: agent.tools } : {}),
       startedBy,
       subjectType: "chat_session",
       subjectId: session.sessionId,
       timeoutSeconds: ChatHostSessions.SESSION_TIMEOUT_SECONDS,
     });
-  }
-
-  /**
-   * Builds the prompt sent for one turn. Enriched with the full Lore chat
-   * preamble, persona, memory and quoted room delta in #Q4895.
-   */
-  protected buildTurnPrompt(
-    _room: ChatRoom,
-    trigger: ChatMessage,
-    target: ChatHostTarget,
-    firstTurn: boolean,
-  ): string {
-    if (firstTurn && target.agent?.prePrompt?.trim()) {
-      return `${target.agent.prePrompt.trim()}\n\n${trigger.body}`;
-    }
-    return trigger.body;
   }
 
   protected async consumeLogUnlocked(
@@ -1044,6 +1042,7 @@ export class ChatHostSessions {
         prompt,
         session.userId,
         resume,
+        agentRow,
       );
       await this.sessions.updateById(nextSession.id, {
         started: true,

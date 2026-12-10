@@ -1,6 +1,6 @@
 import { $module } from "alepha";
 
-import type { McpContext } from "./interfaces/McpTypes.ts";
+import type { McpContext, McpToolDescriptor } from "./interfaces/McpTypes.ts";
 import { $prompt } from "./primitives/$prompt.ts";
 import { $resource } from "./primitives/$resource.ts";
 import { $resourceTemplate } from "./primitives/$resourceTemplate.ts";
@@ -174,6 +174,22 @@ export {
  */
 declare module "alepha" {
   interface Hooks {
+    /**
+     * A `tools/list` is about to return the server's registered tool
+     * descriptors, before pagination. Subscribers may replace or narrow
+     * `tools` per caller (for example, hiding tools a scoped credential
+     * cannot invoke). Filtering the list is a hint for the model;
+     * `mcp:tool:call:begin` stays the authoritative guard.
+     *
+     * ⚠️ A server that filters `tools/list` per caller must set
+     * `McpServerProvider.listCache.cacheScope = "private"`, so a shared
+     * cache never serves one caller's list to another.
+     */
+    "mcp:tool:list:before": {
+      tools: McpToolDescriptor[];
+      context?: McpContext;
+    };
+
     /**
      * A `tools/call` is about to run a registered tool, its arguments as the
      * client sent them. A gate, unlike `mcp:tool:call:end`: a subscriber that

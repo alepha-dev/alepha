@@ -13,6 +13,7 @@ import { ChatAudience } from "./services/ChatAudience.ts";
 import { ChatBuckets } from "./services/ChatBuckets.ts";
 import { ChatChannelRooms } from "./services/ChatChannelRooms.ts";
 import { ChatFileAccess } from "./services/ChatFileAccess.ts";
+import { ChatHostPreamble } from "./services/ChatHostPreamble.ts";
 import { ChatHostSessions } from "./services/ChatHostSessions.ts";
 import { ChatLifecycle } from "./services/ChatLifecycle.ts";
 import { ChatLive } from "./services/ChatLive.ts";
@@ -58,6 +59,7 @@ export const LoreChatApi = $module({
     ChatResponderRegistry,
     ChatAgentMemory,
     ChatAgentEngine,
+    ChatHostPreamble,
     ChatHostSessions,
     ChatAgentService,
     ChatAgentRunner,
@@ -80,6 +82,10 @@ export { chatRoomMembers } from "./entities/chatRoomMembers.ts";
 export { type ChatRoom, chatRooms } from "./entities/chatRooms.ts";
 export { type ChatSession, chatSessions } from "./entities/chatSessions.ts";
 export { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
+export {
+  ChatHostPreamble,
+  type ChatPageContext,
+} from "./services/ChatHostPreamble.ts";
 export {
   ChatHostSessions,
   type ChatHostStartResult,

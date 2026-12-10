@@ -312,6 +312,7 @@ export {
   type PromptArg,
   promptArgSchema,
 } from "../api/schemas/promptArgSchema.ts";
+export { ChatToolPolicy } from "../api/schemas/ChatToolPolicy.ts";
 export {
   CHAT_TOOL_REFERENCES,
   HOST_TOOL_ALIASES,

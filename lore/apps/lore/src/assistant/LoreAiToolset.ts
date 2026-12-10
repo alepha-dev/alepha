@@ -2,6 +2,7 @@ import { SearchController } from "@lore/core/api";
 import { DashboardTools, JobTools, ProjectTools } from "@lore/core/mcp";
 import {
   CHAT_TOOL_REFERENCES,
+  ChatToolPolicy,
   summarizeChatToolCall,
 } from "@lore/core/schemas";
 import { EpicController } from "@lore/plan/api";
@@ -63,30 +64,19 @@ export class LoreAiToolset {
    * (#Q4297, #Q4631). Each exclusion states its reason, for the owner to
    * revise.
    */
-  public static readonly HOST =
-    "Reaches into a host, a job or a deployed copy's settings, or reads a stack's logs: stays on its page.";
-  public static readonly SECRET =
-    "Mints, rotates or deletes a credential, or lists them: never through a chat.";
+  public static readonly HOST = ChatToolPolicy.HOST;
+  public static readonly SECRET = ChatToolPolicy.SECRET;
   public static readonly TOO_BIG =
     "Returns every epic with its description, with no argument to narrow it: getEpicRefs is offered in its place, and epic_get reads one.";
-  public static readonly CROSS =
-    "Spans projects, or reads the member's own inbox across them, and a run is pinned to its room's project, its answer read by the room.";
-  public static readonly AGENTS =
-    "Changes how agents, prompts and notifications run: kept off the agents themselves, on the settings pages.";
-  public static readonly ROOM =
-    "The agent answers in its room and reads that room already: another room is out of its reach by design.";
-  public static readonly FILES =
-    "Moves a file: a chat turn has no file to hand a tool, and a file's bytes are no answer for a model.";
-  public static readonly REPORTER =
-    "Writes to an outside reporter, and its gate checks no project rank: stays on the Feedback page.";
-  public static readonly REDEPLOYS =
-    "Redeploys every copy of the project's apps that shows its personas: a deploy stays on its page.";
-  public static readonly FORGE =
-    "Connects the project to its forge through an install and a sign-in in the browser: stays on the settings page.";
-  public static readonly SETTINGS =
-    "Turns a project's capabilities on and off, which widens or narrows what every rank may do: stays on Settings > Capabilities (#Q4727).";
-  public static readonly TRUST =
-    "Trusts a pull request's text for agents (#Q4233): a member decides it on the page, never a model reading that text.";
+  public static readonly CROSS = ChatToolPolicy.CROSS;
+  public static readonly AGENTS = ChatToolPolicy.AGENTS;
+  public static readonly ROOM = ChatToolPolicy.ROOM;
+  public static readonly FILES = ChatToolPolicy.FILES;
+  public static readonly REPORTER = ChatToolPolicy.REPORTER;
+  public static readonly REDEPLOYS = ChatToolPolicy.REDEPLOYS;
+  public static readonly FORGE = ChatToolPolicy.FORGE;
+  public static readonly SETTINGS = ChatToolPolicy.SETTINGS;
+  public static readonly TRUST = ChatToolPolicy.TRUST;
 
   /**
    * Every MCP tool a chat agent is never offered, with the reason.
@@ -95,56 +85,8 @@ export class LoreAiToolset {
    * unless it is listed.
    */
   public static readonly EXCLUDED: Record<string, string> = {
-    agent_hosts: LoreAiToolset.HOST,
-    app_instance_create: LoreAiToolset.HOST,
-    app_instance_delete: LoreAiToolset.HOST,
-    app_instance_update: LoreAiToolset.HOST,
-    channel_delete: LoreAiToolset.AGENTS,
-    channel_update: LoreAiToolset.AGENTS,
-    chat_agent_create: LoreAiToolset.AGENTS,
-    chat_agent_delete: LoreAiToolset.AGENTS,
-    chat_agent_update: LoreAiToolset.AGENTS,
-    chat_message_list: LoreAiToolset.ROOM,
-    chat_message_send: LoreAiToolset.ROOM,
-    chat_room_list: LoreAiToolset.ROOM,
+    ...ChatToolPolicy.EXCLUDED,
     epic_list: LoreAiToolset.TOO_BIG,
-    feedback_attachment_get: LoreAiToolset.FILES,
-    feedback_comment_add: LoreAiToolset.REPORTER,
-    folio_attachment_add: LoreAiToolset.FILES,
-    github_connect: LoreAiToolset.FORGE,
-    github_disconnect: LoreAiToolset.FORGE,
-    github_install: LoreAiToolset.FORGE,
-    host_default_deploy: LoreAiToolset.HOST,
-    host_jobs: LoreAiToolset.HOST,
-    host_stats: LoreAiToolset.HOST,
-    inbox_list: LoreAiToolset.CROSS,
-    inbox_read: LoreAiToolset.CROSS,
-    job_cancel: LoreAiToolset.HOST,
-    job_poke: LoreAiToolset.HOST,
-    persona_create: LoreAiToolset.REDEPLOYS,
-    persona_delete: LoreAiToolset.REDEPLOYS,
-    persona_signin_url: LoreAiToolset.SECRET,
-    persona_update: LoreAiToolset.REDEPLOYS,
-    project_list: LoreAiToolset.CROSS,
-    project_capability_set: LoreAiToolset.SETTINGS,
-    project_merge: LoreAiToolset.CROSS,
-    prompt_create: LoreAiToolset.AGENTS,
-    prompt_delete: LoreAiToolset.AGENTS,
-    prompt_duplicate: LoreAiToolset.AGENTS,
-    prompt_pause_all: LoreAiToolset.AGENTS,
-    prompt_resume_all: LoreAiToolset.AGENTS,
-    prompt_update: LoreAiToolset.AGENTS,
-    pull_request_trust: LoreAiToolset.TRUST,
-    quest_attachment_add: LoreAiToolset.FILES,
-    quest_attachment_get: LoreAiToolset.FILES,
-    sigil_create: LoreAiToolset.SECRET,
-    sigil_delete: LoreAiToolset.SECRET,
-    sigil_list: LoreAiToolset.SECRET,
-    sigil_rotate: LoreAiToolset.SECRET,
-    stack_logs: LoreAiToolset.HOST,
-    subscription_set: LoreAiToolset.AGENTS,
-    threshold_set: LoreAiToolset.AGENTS,
-    usecase_run_attachment_add: LoreAiToolset.FILES,
   };
 
   /**

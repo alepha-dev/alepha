@@ -8,15 +8,17 @@ import {
   type AgentAccount,
   agentSpecOf,
   agentSupportsChat,
+  ChatToolPolicy,
   DEFAULT_AGENT,
   jobRepositoryOf,
   modelBelongsTo,
   projects,
 } from "@lore/core/schemas";
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
+import { McpServerProvider } from "alepha/mcp";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { NotFoundError, ValidationError } from "alepha/server";
@@ -61,6 +63,7 @@ export class ChatAgentService {
    */
   public static readonly RESERVED = ["lore"];
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly agents = $repository(chatAgents);
   protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobs);
@@ -174,9 +177,24 @@ export class ChatAgentService {
   }
 
   /**
-   * Every tool name an agent may declare.
+   * Every tool name an agent may declare (#Q4895): derived directly from the
+   * MCP registry minus `ChatToolPolicy.EXCLUDED` (and `memory_update`, which
+   * is attached automatically to project agents), falling back to the legacy
+   * responder registry when MCP tools are not loaded in an isolated test.
    */
   public toolNames(): string[] {
+    if (this.alepha.has(McpServerProvider)) {
+      const mcp = this.alepha
+        .inject(McpServerProvider)
+        .getTools()
+        .map((tool) => tool.name)
+        .filter(
+          (name) =>
+            !ChatToolPolicy.isExcluded(name) &&
+            name !== ChatToolPolicy.MEMORY_TOOL,
+        );
+      if (mcp.length > 0) return mcp;
+    }
     return this.registry.toolNames();
   }
 
@@ -626,7 +644,7 @@ export class ChatAgentService {
   protected assertTools(raw: string[]): string[] {
     const tools = [...new Set(raw.map((name) => name.trim()).filter(Boolean))];
     if (!tools.length) return tools;
-    const known = this.registry.toolNames();
+    const known = this.toolNames();
     const unknown = tools.find((name) => !known.includes(name));
     if (unknown) {
       const message = known.length

@@ -44,6 +44,12 @@ export const jobKeys = $entity({
     // An error investigation's error (#Q4471), by id: the error tools that
     // name one reach this one only.
     errorId: z.integer().optional(),
+    // A chat session's scope (#Q4895): pins the key to one room, session
+    // and optional project agent, and bounds its allowed MCP tools.
+    chatRoomId: z.uuid().optional(),
+    chatSessionId: z.uuid().optional(),
+    chatAgentId: z.uuid().optional(),
+    allowedTools: z.array(z.text()).optional(),
     expiresAt: z.string(),
     revokedAt: z.string().optional(),
   }),

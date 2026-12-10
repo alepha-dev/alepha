@@ -45,6 +45,8 @@ export class LoreAgentMemory {
       this.create(input.projectId, input.name, input.user);
     this.chatMemory.shortIds = (projectId, folioIds) =>
       this.shortIds(projectId, folioIds);
+    this.chatMemory.read = (projectId, folioId) =>
+      this.read(projectId, folioId);
   }
 
   /**
