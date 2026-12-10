@@ -180,7 +180,7 @@ export class DeployGate {
     }
 
     const wanted = accepted[0] ?? "unknown";
-    if (input.available.includes(wanted)) {
+    if (accepted.some((runtime) => input.available.includes(runtime))) {
       throw new BadRequestError(
         `Artifact ${input.app}@${input.tag} carries \`${input.runtimes.join("`, `")}\`; host '${input.host.slug}' (${input.host.type}) runs \`${accepted.join("`, `")}\`.`,
       );

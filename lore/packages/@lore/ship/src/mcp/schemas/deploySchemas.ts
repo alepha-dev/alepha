@@ -53,6 +53,12 @@ export const deployStartParamsSchema = instanceParamsSchema.extend({
     .describe(
       "Which stored build to ship. ⚠️ Omitted, this deploys `latest`, which is the ONE tag whose bytes may be replaced in place - so `latest` today and `latest` yesterday can be different code, and deploying it promotes whatever was pushed last rather than a version anybody chose. Name a real tag to ship a build somebody tested. Nothing here builds: a tag with no stored artifact is refused, never built.",
     ),
+  runtime: z
+    .enum(["node", "bun", "workerd", "static"])
+    .optional()
+    .describe(
+      "Which runtime variant of the tag to ship when a tag holds more than one archive this host can run (for example `bun` alongside `node` on a Bay host). Omitted, the host's default runtime wins.",
+    ),
 });
 
 export const deployStartResultSchema = z.object({

@@ -56,7 +56,7 @@ const ArtifactDeployMenu = (props: ArtifactDeployMenuProps) => {
         if (!project) return;
         await deployApi.startDeploy({
           params: { projectId: project.id, instanceId: copy.id },
-          body: { tag: detail.tag },
+          body: { tag: detail.tag, artifactId: variant.id },
         });
         toaster.success(tr("app.deploy.started", { args: [detail.tag] }));
         queries.invalidate([

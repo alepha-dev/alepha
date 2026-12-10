@@ -510,21 +510,35 @@ export class LoreDeployer {
     root: string;
     run: RunnerMethod;
     instance: { hostId?: string };
+    runtime?: "node" | "bun" | "workerd" | "static";
     alepha?: string;
   }): Promise<void> {
-    const target = await this.targetForInstance(
-      input.projectId,
-      input.app,
-      input.env,
-      input.instance,
-    );
+    if (input.runtime) {
+      const runtime = input.runtime;
+      await input.run({
+        name: `build ${runtime}`,
+        handler: async () => {
+          await this.shell.run(
+            `${input.alepha ?? "npx alepha"} build --runtime ${runtime}`,
+            { root: input.root },
+          );
+        },
+      });
+    } else {
+      const target = await this.targetForInstance(
+        input.projectId,
+        input.app,
+        input.env,
+        input.instance,
+      );
 
-    await input.run({
-      name: `build ${target}`,
-      handler: async () => {
-        await this.buildOnce(input.root, target, input.alepha);
-      },
-    });
+      await input.run({
+        name: `build ${target}`,
+        handler: async () => {
+          await this.buildOnce(input.root, target, input.alepha);
+        },
+      });
+    }
 
     await this.artifacts.push({
       root: input.root,
@@ -550,13 +564,18 @@ export class LoreDeployer {
     instanceId: string,
     tag: string,
     sigil?: boolean,
+    runtime?: "node" | "bun" | "workerd" | "static",
   ): Promise<{ id: string; status: string }> {
     const firstAttemptAt = this.dateTime.nowMillis();
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await this.deploys.startDeploy({
           params: { projectId, instanceId },
-          body: { tag, ...(sigil === undefined ? {} : { sigil }) },
+          body: {
+            tag,
+            ...(sigil === undefined ? {} : { sigil }),
+            ...(runtime === undefined ? {} : { runtime }),
+          },
         });
       } catch (error) {
         // ⚠️ The reason in words, not a status code. Every refusal on this path

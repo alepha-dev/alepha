@@ -509,6 +509,7 @@ describe("lore apps deploy", () => {
       "domain",
       "env",
       "project",
+      "runtime",
       "sigil",
       "tag",
     ]);

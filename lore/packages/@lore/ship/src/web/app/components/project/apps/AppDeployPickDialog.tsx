@@ -4,11 +4,16 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   useToast,
 } from "@alepha/ui";
 import type { I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import type { DeployController } from "../../../../../api/controllers/DeployController.ts";
@@ -61,16 +66,20 @@ const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
 
   // The refusal is the server's own words, shown by the root
   // `ActionErrorToaster` (#E59, #Q2329).
-  const deployAction = useAction<[group: ArtifactGroup], void>(
+  const deployAction = useAction<
+    [group: ArtifactGroup, artifactId?: string],
+    void
+  >(
     {
-      handler: async (_ctx, group) => {
+      handler: async (_ctx, group, artifactId) => {
         await deployApi.startDeploy({
           params: {
             projectId: props.projectId,
             instanceId: props.instance.id,
           },
-          // ⚠️ A tag and nothing else. No host on the wire, ever.
-          body: { tag: group.tag },
+          // ⚠️ A tag (and optional archive variant id when a tag carries
+          // several runnable archives). No host on the wire, ever.
+          body: { tag: group.tag, ...(artifactId ? { artifactId } : {}) },
         });
         toaster.success(tr("app.deploy.started", { args: [group.tag] }));
         props.onOpenChange(false);
@@ -102,15 +111,50 @@ const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
               // image would light this button up and the server would refuse
               // the click. And every slice, not the primary (#Q2462): a
               // `node,workerd` archive is deployable to a Cloudflare host.
-              const usable = group.variants.some(
+              const runnableVariants = group.variants.filter(
                 (variant) =>
                   variant.format === "archive" &&
                   variant.runtimes.some((runtime) =>
                     props.runnable.includes(runtime),
                   ),
               );
+              const usable = runnableVariants.length > 0;
               const imageOnly =
                 !usable && group.variants.every((it) => it.format === "image");
+
+              if (runnableVariants.length > 1) {
+                return (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          size="sm"
+                          variant="solid"
+                          data-testid={`app-deploy-${group.tag}`}
+                        />
+                      }
+                      disabled={deployAction.loading}
+                    >
+                      {tr("app.deploy.action")}
+                      <ChevronDown className="size-3.5" aria-hidden />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {runnableVariants.map((variant) => (
+                        <DropdownMenuItem
+                          key={variant.id}
+                          onClick={() => {
+                            setPicked(group.tag);
+                            void deployAction.run(group, variant.id);
+                          }}
+                        >
+                          {variant.runtimes.join(" + ")}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              }
+
               return (
                 <Button
                   size="sm"
@@ -128,7 +172,7 @@ const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
                   }
                   onClick={() => {
                     setPicked(group.tag);
-                    void deployAction.run(group);
+                    void deployAction.run(group, runnableVariants[0]?.id);
                   }}
                   data-testid={`app-deploy-${group.tag}`}
                 >
