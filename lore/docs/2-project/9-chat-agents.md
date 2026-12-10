@@ -113,9 +113,6 @@ The assistant panel talks to an agent too: the picker beside its title lists
 `@lore` and the project's agents. Pick one to start or reopen a private
 personal conversation with it.
 
-You can also connect a [Telegram bot](/lore/docs/agents-telegram) in **Settings
-▸ Members ▸ Agents** to talk to your project's agents away from Lore.
-
 When no chat-ready Agent host resolves for the project, the settings page still
 lists and edits agents and shows why they cannot answer yet.
 
@@ -160,7 +157,6 @@ with its name and avatar, and its handle is free for another agent.
 | **Read chat**   | See the agents and read their playbooks.                                 |
 | **Write chat**  | Mention an agent in a message.                                           |
 | **Chat agents** | Create, edit and delete the project's agents. Admins have it by default. |
-| **Manage chat** | Configure the project's Telegram bot and manage rooms.                   |
 
 See [Members](/lore/docs/project-members).
 
