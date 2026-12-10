@@ -38,7 +38,7 @@ export interface ChatHostTarget {
  * Result of attempting to handle a room mention via the Agent host engine.
  */
 export type ChatHostStartResult =
-  | { handled: true; sessionId?: string; jobId?: string }
+  | { handled: true; sessionId?: string; jobId?: string; answer?: ChatMessage }
   | { handled: false; refusal: ChatAgentEngineRefusal };
 
 interface TurnToolStep {
@@ -313,6 +313,7 @@ export class ChatHostSessions {
             handled: true,
             sessionId: session.sessionId,
             jobId: liveJob.id,
+            answer: linked,
           };
         } catch (error) {
           this.log.info(
@@ -354,11 +355,12 @@ export class ChatHostSessions {
         handled: true,
         sessionId: session.sessionId,
         jobId: job.id,
+        answer: linked,
       };
     } catch (error) {
       const reason =
         error instanceof Error ? error.message : "the session could not start";
-      await this.failAnswer(
+      const failed = await this.failAnswer(
         room,
         answer,
         agentName,
@@ -371,7 +373,7 @@ export class ChatHostSessions {
         pendingCommandId: null as never,
         pendingMessage: null as never,
       });
-      return { handled: true, sessionId: session.sessionId };
+      return { handled: true, sessionId: session.sessionId, answer: failed };
     }
   }
 
@@ -1324,6 +1326,62 @@ export class ChatHostSessions {
     });
   }
 
+  /**
+   * Cancels any running host job for `(room, userId)` and finishes the active
+   * answer in place, preserving whatever text already streamed (#Q4898).
+   */
+  public async stopTurn(room: ChatRoom, userId: string): Promise<void> {
+    const sessions = await this.sessions.findMany({
+      where: { roomId: { eq: room.id }, userId: { eq: userId } },
+    });
+    for (const session of sessions) {
+      await this.serialize(session.id, async () => {
+        const fresh = await this.sessions.findOne({
+          where: { id: { eq: session.id } },
+        });
+        if (!fresh) return;
+        const jobId = fresh.jobId;
+        const activeAnswerId = fresh.activeAnswerId;
+        await this.sessions.updateById(fresh.id, {
+          jobId: null as never,
+          activeAnswerId: null as never,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+        });
+        if (jobId) {
+          await this.hostJobs.cancel(jobId, userId).catch(() => undefined);
+        }
+        if (!activeAnswerId) return;
+        const answer = await this.messages.findOne({
+          where: { id: { eq: activeAnswerId } },
+        });
+        const state = this.turns.get(activeAnswerId);
+        this.turns.delete(activeAnswerId);
+        if (!answer) return;
+        if (
+          answer.agentRun?.status !== "running" &&
+          answer.agentRun?.status !== "paused"
+        ) {
+          return;
+        }
+        const tools = state
+          ? this.toStoredTools(state.tools)
+          : answer.agentRun?.tools;
+        const body = (state?.text ?? answer.body ?? "").trim();
+        const stored = await this.messages.updateById(answer.id, {
+          body,
+          agentRun: {
+            status: "done",
+            mentionerId: answer.agentRun.mentionerId,
+            ...(answer.agentRun.jobId ? { jobId: answer.agentRun.jobId } : {}),
+            ...(tools?.length ? { tools } : {}),
+          },
+        });
+        await this.publish(room, stored, "message.updated");
+      });
+    }
+  }
+
   protected async failAnswer(
     room: ChatRoom,
     answer: ChatMessage,
@@ -1332,7 +1390,7 @@ export class ChatHostSessions {
     reason: string,
     jobId: string | undefined,
     tools?: NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]>,
-  ): Promise<void> {
+  ): Promise<ChatMessage> {
     const state = this.turns.get(answer.id);
     this.turns.delete(answer.id);
     const resolvedTools =
@@ -1354,6 +1412,7 @@ export class ChatHostSessions {
       },
     });
     await this.publish(room, stored, "message.updated");
+    return stored;
   }
 
   protected async postNote(

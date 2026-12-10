@@ -35,15 +35,16 @@ export const chatRooms = $entity({
       onDelete: "set null",
     }),
     /**
-     * ⚠️ Unused since #Q3972. It marked a member's own room with an agent
-     * (#Q3942), which Ask AI's dock replaced; the rooms it marked were
-     * purged. Kept until its drop ships alone.
+     * Marks a member's hidden personal room with an agent (#Q4898, #Q4900,
+     * #Q4902): excluded from `ChatRoomService.visibleRooms` and Chat unread
+     * counts, visible only to `personalOf`.
      */
     personalOf: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "cascade",
     }),
     /**
-     * ⚠️ Unused since #Q3972, with `personalOf`.
+     * The agent key (`"lore"` or a `chat_agents.id`) paired with a personal
+     * room (`personalOf`).
      */
     agent: z.text({ maxLength: 40 }).optional(),
     /**

@@ -23,6 +23,9 @@ export class ChatAudience {
 
   public async of(room: ChatRoom): Promise<string[]> {
     const readers = await this.readers(room.projectId);
+    if (room.personalOf) {
+      return readers.includes(room.personalOf) ? [room.personalOf] : [];
+    }
     if (!room.private) {
       return readers;
     }

@@ -486,6 +486,7 @@ export class ChatMessageService {
           AND ${mention.userId} = ${member.userId}
         WHERE ${member.userId} = ${userId}
           AND ${room.projectId} = ${projectId}
+          AND ${room.personalOf} IS NULL
           AND ${message.deletedAt} IS NULL
           AND (${message.authorId} IS NULL OR ${message.authorId} <> ${member.userId})
         GROUP BY ${member.roomId}, ${member.notifyLevel}

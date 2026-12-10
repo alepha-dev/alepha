@@ -49,7 +49,7 @@ export const useAssistantAgents = (): UseAssistantAgents => {
   const allowed =
     !!project &&
     hasCapability(project, "chat") &&
-    canInProject(project, "chat:write");
+    canInProject(project, "chat:read");
   const { data } = useQuery(
     {
       // The key chat's own reads use, so a saved agent refreshes both.

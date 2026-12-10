@@ -108,6 +108,32 @@ export class ChatLifecycle {
   }
 
   public async deleteAccount(userId: string): Promise<void> {
+    // Delete personal rooms and their attachment files explicitly rather than
+    // relying on FK cascades alone (#Q4898).
+    const personal = await this.rooms.findMany({
+      where: { personalOf: { eq: userId } },
+      columns: ["id"],
+    });
+    const personalIds = personal.map((room) => room.id);
+    if (personalIds.length > 0) {
+      const carrying = await this.messages.findMany({
+        where: { roomId: { inArray: personalIds } },
+        columns: ["attachments"],
+      });
+      const fileIds = carrying.flatMap((it) => it.attachments ?? []);
+      if (fileIds.length > 0) {
+        await this.files.deleteFiles(fileIds, {
+          bucket: ChatBuckets.ATTACHMENT_BUCKET,
+        });
+      }
+      await this.reactions.deleteMany({ roomId: { inArray: personalIds } });
+      await this.mentions.deleteMany({ roomId: { inArray: personalIds } });
+      await this.pendingCalls.deleteMany({ roomId: { inArray: personalIds } });
+      await this.sessions.deleteMany({ roomId: { inArray: personalIds } });
+      await this.members.deleteMany({ roomId: { inArray: personalIds } });
+      await this.messages.deleteMany({ roomId: { inArray: personalIds } });
+      await this.rooms.deleteMany({ id: { inArray: personalIds } });
+    }
     await this.mentions.deleteMany({ userId: { eq: userId } });
     await this.reactions.deleteMany({ userId: { eq: userId } });
     await this.pendingCalls.deleteMany({ userId: { eq: userId } });
