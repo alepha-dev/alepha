@@ -267,7 +267,7 @@ named `bay` (`~/.config/systemd/user/bay.service`) running `bay agent`, starts
 it and enrols it. `BAY_MONITOR_ONLY=1`, its earlier name, still works. To keep
 it running after you log out, an administrator runs
 `loginctl enable-linger <user>` once. Re-running the line upgrades it, and so
-does Lore's **Upgrade Bay** once jobs are allowed on the host.
+does Lore's **Upgrade Bay** button — whether jobs are allowed on the host or not.
 
 On a Mac the installer takes no flag and refuses `sudo`: see
 [A Mac as an agent host](/bay/docs/guides-mac-host). What a job needs, and the
@@ -299,13 +299,13 @@ release's `SHA256SUMS`, keeps the binary it replaces as `bay.previous` beside
 it, and hands over. Lore is told the upgrade is done once the new version
 serves.
 
-Bay takes that command only when all of this holds:
+Bay takes that command on any connected host (whether deploys, jobs, or stats are enabled or not) when all of this holds:
 
-- the host accepts deploys: with deploys off, Lore cannot replace the binary;
 - the version is newer than the one running. **Bay never goes back to an older
   version from Lore**: that is done on the machine, by hand (below);
-- Bay runs under systemd with the handoff drop-in (below). Otherwise it
-  answers with the command to run on the machine instead.
+- Bay runs under systemd with the handoff drop-in (below), or as a supervised
+  `bay agent` unit. Otherwise it answers with the command to run on the machine
+  instead.
 
 ### By hand
 

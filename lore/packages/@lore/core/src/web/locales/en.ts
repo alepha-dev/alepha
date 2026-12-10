@@ -3391,8 +3391,6 @@ export default {
   "bay.overview.versionUnknown": "Bay version not reported",
   "bay.version.behind": "Bay $1 → $2",
   "bay.version.upgrade": "Upgrade Bay",
-  "bay.version.blocked.deploysOff":
-    "Its home project has to allow deploys first.",
   "bay.version.blocked.offline": "The host is offline.",
   "bay.version.confirm.title": "Upgrade Bay from $1 to $2?",
   "bay.version.confirm.description":

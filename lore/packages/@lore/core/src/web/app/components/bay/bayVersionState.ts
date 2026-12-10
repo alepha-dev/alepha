@@ -15,7 +15,7 @@ export type BayVersionState =
       /**
        * Why the button cannot be pressed right now, when it cannot.
        */
-      blocked?: "deploysOff" | "offline";
+      blocked?: "offline";
     }
   | {
       kind: "byHand";
@@ -36,9 +36,6 @@ export type BayVersionState =
 
 interface HostFacts {
   online: boolean;
-  deployAllowed: boolean;
-  /** The switch a Bay running as a user is upgraded under (#Q4640). */
-  jobsAllowed?: boolean;
   lastSeenAt?: string;
 }
 
@@ -126,12 +123,6 @@ export const bayVersionState = (
     kind: "upgradable",
     from: version,
     to: target,
-    ...(!(inventory.upgradeMode === "supervised"
-      ? host.jobsAllowed
-      : host.deployAllowed)
-      ? { blocked: "deploysOff" as const }
-      : !host.online
-        ? { blocked: "offline" as const }
-        : {}),
+    ...(!host.online ? { blocked: "offline" as const } : {}),
   };
 };

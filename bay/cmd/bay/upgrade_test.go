@@ -141,19 +141,13 @@ func TestUpgrade(t *testing.T) {
 		}
 	})
 
-	t.Run("bay agent installs the release, acks done and asks its supervisor to restart it (#Q4640)", func(t *testing.T) {
+	t.Run("bay agent installs the release, acks done and asks its supervisor to restart it even with deploys and jobs off (#Q4640, #Q4934)", func(t *testing.T) {
 		w := newUpgradeWorld(t, "0.40.0", release(releasedBinary("0.40.0")))
 		w.f.server.upgradeMode = upgradeSupervised
 		restarts := 0
 		w.acts.restartSelf = func() { restarts++ }
-		// Held to the jobs switch, not the deploy one.
+		// Built-in: neither deploys nor jobs need to be enabled.
 		w.acts.Welcome(connector.Welcome{DeployAllowed: false, JobsAllowed: false})
-		off := &ackRecorder{}
-		w.acts.Command(context.Background(), connector.Command{ID: "c-off", Kind: "upgrade", Version: "0.40.0"}, off.send)
-		if ack := off.last(); ack.Status != "failed" || !strings.Contains(ack.Reason, "does not run jobs") {
-			t.Fatalf("with jobs off: %+v", ack)
-		}
-		w.acts.Welcome(connector.Welcome{JobsAllowed: true})
 		ack := w.run("0.40.0")
 		if ack.Status != "done" || restarts != 1 || w.handoffs != 0 {
 			t.Fatalf("ack = %+v, restarts %d, handoffs %d", ack, restarts, w.handoffs)
@@ -188,8 +182,6 @@ func TestUpgrade(t *testing.T) {
 		setup   func(w *upgradeWorld)
 		want    string
 	}{
-		{"a host that does not accept deploys", "0.40.0",
-			func(w *upgradeWorld) { w.acts.Welcome(connector.Welcome{DeployAllowed: false}) }, "does not accept deploys"},
 		{"an older version: no downgrade over the wire", "0.38.0", nil, "does not go back to 0.38.0"},
 		{"a Bay with no release version cannot compare", "0.40.0", func(*upgradeWorld) { version = "dev" }, "no release version (dev)"},
 		{"a unit without the drop-in, with the command to run by hand", "0.40.0",
@@ -389,7 +381,7 @@ func TestIntegrationUpgradeOverTheWire(t *testing.T) {
 	}
 }
 
-func TestIntegrationUpgradeRefusedWhenTheWelcomeSaidNo(t *testing.T) {
+func TestIntegrationUpgradeSucceedsWhenDeploysAndJobsAreOff(t *testing.T) {
 	w := newUpgradeWorld(t, "0.40.0", release(releasedBinary("0.40.0")))
 	lore := newStubLore(t)
 	lore.setDeployAllowed(false)
@@ -398,11 +390,11 @@ func TestIntegrationUpgradeRefusedWhenTheWelcomeSaidNo(t *testing.T) {
 
 	frame := wireFixture(t, "command-upgrade.json")
 	s.push(t, frame)
-	ack := s.ack(t, frame["id"].(string), "failed")
-	if !strings.Contains(ack["reason"].(string), "does not accept deploys") {
-		t.Fatalf("reason %v", ack["reason"])
+	done := s.ack(t, frame["id"].(string), "done")
+	if done["reason"] != nil && done["reason"] != "" {
+		t.Fatalf("done = %v", done)
 	}
-	if w.requests.Load() != 0 || w.handoffs != 0 {
-		t.Fatal("with deploys off, Lore cannot replace the binary: nothing may be fetched")
+	if w.handoffs != 1 || w.installed != releasedBinary("0.40.0") {
+		t.Fatalf("%d handoff(s), on binary %q", w.handoffs, w.installed)
 	}
 }

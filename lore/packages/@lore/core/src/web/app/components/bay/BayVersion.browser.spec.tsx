@@ -183,16 +183,20 @@ describe("BayVersion", () => {
     expect(screen.queryByTestId("bay-version-upgrade")).toBeNull();
   });
 
-  it("disables the button, with the reason, while the home project has deploys off", async ({
+  it("keeps the button enabled when deploys and jobs are both off (#Q4934)", async ({
     expect,
   }) => {
-    await show(host({ deployAllowed: false }), inventory());
-    expect(
-      (screen.getByTestId("bay-version-upgrade") as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(screen.getByTestId("bay-version-blocked").textContent).toBe(
-      "Its home project has to allow deploys first.",
-    );
+    for (const upgradeMode of ["handoff", "supervised"] as const) {
+      await show(
+        host({ deployAllowed: false, jobsAllowed: false }),
+        inventory({ upgradeMode }),
+      );
+      expect(
+        (screen.getByTestId("bay-version-upgrade") as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+      expect(screen.queryByTestId("bay-version-blocked")).toBeNull();
+    }
   });
 
   it("disables the button, with the reason, while the host is offline", async ({

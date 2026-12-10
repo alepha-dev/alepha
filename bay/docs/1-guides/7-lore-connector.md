@@ -112,15 +112,16 @@ pattern, all bounded and validated; `backup-policy` carries a policy checked
 like `bay backup config`'s, and `restore` a backup key or a time, the instance
 to restore from and a reason. Both are held to the same switch as `deploy`,
 and Lore refuses them while the machine is offline rather than queueing them.
-`upgrade` is held to that switch as well, and it is the verb that replaces a
-binary running as root, so it is told as little as possible: a version, as
-`x.y.z`, and nothing else. No address, no path and no checksum come from
-Lore; the release is fetched from the repository the installer uses and
-checked against its `SHA256SUMS`. **A version older than the one running is
-refused**, so a Lore that was taken over cannot put a host back on a release
-with a known flaw: going back is the installer, run on the machine. And Bay
-takes it only when it can hand its sockets over (under systemd, with the
-handoff drop-in), answering with the command to run by hand otherwise.
+`upgrade` is built-in for every connected Bay — it is not held to the deploy or
+jobs switches — and because it replaces Bay's own binary, it is told as little
+as possible: a version, as `x.y.z`, and nothing else. No address, no path and no
+checksum come from Lore; the release is fetched from the repository the
+installer uses and checked against its `SHA256SUMS`. **A version older than the
+one running is refused**, so a Lore that was taken over cannot put a host back
+on a release with a known flaw: going back is the installer, run on the machine.
+And Bay takes it only when it can hand its sockets over (under systemd, with the
+handoff drop-in) or restart under its supervisor (`bay agent`), answering with
+the command to run by hand otherwise.
 `remove` and `stack-remove` are held to that switch too, and ⚠️ **neither can
 delete data**: there is no purge on the wire. Deleting a copy's data is
 `bay remove --purge` or `bay stack destroy --purge`, run on the machine, and it
@@ -522,10 +523,11 @@ port (no proxy, no TLS, no ACME, no control socket), needs no Docker and no
 root, and keeps its data under the user's home.
 
 It takes the job commands (`job-run`, `job-cancel`, `job-message`,
-`job-workspace-remove`, `jobs-limits`) and `upgrade`, and refuses everything
-else on the machine: a deploy, a restart, a backup. An upgrade from Lore is held
-to the jobs switch: Bay replaces its binary and exits, and its supervisor
-(systemd's user instance, or launchd on a Mac) starts the new one.
+`job-workspace-remove`, `jobs-limits`) while jobs are allowed, and `upgrade`
+always (regardless of whether jobs are on or off), refusing everything else on
+the machine: a deploy, a restart, a backup. On an upgrade from Lore, Bay
+replaces its binary and exits, and its supervisor (systemd's user instance, or
+launchd on a Mac) starts the new one.
 
 The installer sets it up for the user who runs it, with no `sudo`:
 

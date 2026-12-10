@@ -36,12 +36,13 @@ never passed through to anything.
 `deploy` is already code execution as the app user, and `stack-deploy` runs
 what a compose file asks for, devices and capabilities included, so on a
 machine that accepts deploys a compromised Lore can reach the host. `upgrade`
-replaces Bay's own binary, which runs as root, with a release it names by
-version and nothing else, and never an older one (upgrade.go). The
-vocabulary bounds the rest: on a machine that does not accept deploys
-(`DeployAllowed`, read from the welcome frame), it can restart, stop, start
-and back up the instances this machine already runs and read their logs, and
-can do nothing else here. In particular it cannot replace the binary.
+is built-in for every connected Bay (#Q4934): it replaces Bay's own binary
+with a newer release from the hardcoded repository, named by strict `x.y.z`
+and nothing else, and never an older one (upgrade.go). The vocabulary bounds
+the rest: on a machine that does not accept deploys (`DeployAllowed`, read
+from the welcome frame), it can restart, stop, start and back up the
+instances this machine already runs and read their logs, and cannot deploy
+or remove apps.
 
 Adding a variant is a decision about what a remote party may make this host
 do. It belongs in this file, beside this comment, and nowhere else.
@@ -139,8 +140,8 @@ const (
 	// Held to no switch: it runs nothing, and the next job reads the file again.
 	actionJobsLimits actionKind = "jobs-limits"
 	// actionUpgrade replaces Bay's own binary with a released version and
-	// hands over to it. The most powerful verb here; what bounds it is in
-	// upgrade.go, and it is refused while deployAllowed is off.
+	// hands over to it. Built-in for every connected Bay (#Q4934): not gated
+	// on deployAllowed or jobsAllowed; what bounds it is in upgrade.go.
 	actionUpgrade actionKind = "upgrade"
 )
 

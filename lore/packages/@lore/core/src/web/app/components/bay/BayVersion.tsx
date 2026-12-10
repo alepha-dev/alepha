@@ -18,9 +18,9 @@ import { useBayInventory } from "./useBayInventory.ts";
  * - **Current**, or a version Lore cannot compare: the version, nothing else.
  * - **Behind, and able to hand over**: "Bay 0.39.0 → 0.40.0" and **Upgrade
  *   Bay**, for whoever holds `host:update` in the home project. Shown but
- *   disabled, with the reason, while the home project has deploys off or the
- *   host is offline: an upgrade is held to the deploy switch, and is never
- *   queued for a machine that is away.
+ *   disabled, with the reason, while the host is offline: an upgrade is
+ *   never queued for a machine that is away. Built-in for every connected
+ *   Bay, regardless of deploy or jobs switches (#Q4934).
  * - **Behind, and upgraded by hand**: no button. Why (a Bay older than the
  *   command, a unit with no handoff drop-in, a Bay outside systemd) and the
  *   one line to run on the machine, which also makes the next upgrade a
@@ -137,14 +137,6 @@ const BayVersion = () => {
               </Button>
             )}
           </div>
-          {state.blocked === "deploysOff" && (
-            <p
-              className="text-muted-foreground text-xs"
-              data-testid="bay-version-blocked"
-            >
-              {tr("bay.version.blocked.deploysOff")}
-            </p>
-          )}
           {state.blocked === "offline" && (
             <p
               className="text-muted-foreground text-xs"
