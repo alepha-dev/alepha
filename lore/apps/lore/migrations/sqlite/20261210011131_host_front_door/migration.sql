@@ -17,5 +17,6 @@ ALTER TABLE `hosts` ADD `tunnel_token_key_version` integer;--> statement-breakpo
 ALTER TABLE `hosts` ADD `tunnel_token_ack_at` text;--> statement-breakpoint
 ALTER TABLE `hosts` ADD `tunnel_stale_connectors` text;--> statement-breakpoint
 ALTER TABLE `hosts` ADD `public_listeners` text DEFAULT 'open' NOT NULL;--> statement-breakpoint
+ALTER TABLE `hosts` ADD `front_door_domains` text;--> statement-breakpoint
 ALTER TABLE `hosts` ADD `front_door_error` text;--> statement-breakpoint
 CREATE UNIQUE INDEX `front_door_dns_records_host_id_hostname_idx` ON `front_door_dns_records` (`host_id`,`hostname`);

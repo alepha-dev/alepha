@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "b02d03ce-fb44-4a22-9e4a-119c7f177325",
-  "prevIds": ["55178cae-496e-44f7-91fd-7c6ce18b9a8f"],
+  "id": "60da63dd-f396-4b94-91ce-06c42ce83ae0",
+  "prevIds": ["5cb6d6e7-b711-4339-86d6-42a436adcd85"],
   "ddl": [
     {
       "name": "agent_account_projects",
@@ -12130,6 +12130,16 @@
     },
     {
       "table": "prompt_queue",
+      "name": "agent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "prompt_queue",
       "name": "model",
       "type": "text",
       "notNull": false,
@@ -12321,6 +12331,16 @@
     {
       "table": "prompts",
       "name": "agent_account",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "prompts",
+      "name": "agent",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

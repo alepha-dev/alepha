@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "f03b915e-d9f6-44ea-a0da-08724a242493",
-  "prevIds": ["2066a54d-f7bb-4655-a8ca-cf02641bd1d2"],
+  "id": "a26ff55f-3e5e-411b-8af4-6338ca32cc89",
+  "prevIds": ["6f83299c-5b01-415e-86a1-851696d7439a"],
   "footprints": [
     {
       "statementType": "create_enum",
@@ -137,6 +137,16 @@
         "n|sch|public",
         "n|enum|public.hosts_public_listeners_enum"
       ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "hosts", "front_door_domains"],
+      "writes": [
+        "s|col|public.hosts.front_door_domains",
+        "n|col|public.hosts.front_door_domains",
+        "e|col|public.hosts.front_door_domains"
+      ],
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
     },
     {
       "statementType": "add_column",
@@ -452,6 +462,22 @@
         "notNull": true,
         "dimensions": 0,
         "default": "'open'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "hosts",
+        "name": "front_door_domains",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
         "generated": null,
         "identity": null,
         "entityType": "columns"
