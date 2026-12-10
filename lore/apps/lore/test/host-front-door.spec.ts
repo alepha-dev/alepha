@@ -21,7 +21,7 @@ import {
   MemoryCloudflareProbeService,
 } from "@lore/ship/testing";
 import { Alepha } from "alepha";
-import { AlephaApiUsers } from "alepha/api/users";
+import { AlephaApiUsers, users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -67,6 +67,7 @@ class Repos {
   hosts = $repository(hosts);
   records = $repository(frontDoorDnsRecords);
   instances = $repository(appInstances);
+  users = $repository(users);
 }
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
@@ -269,6 +270,68 @@ describe("a host's front door", () => {
       tunnelId: TUNNEL,
       token: TUNNEL_TOKEN,
     });
+  });
+
+  it("asks Cloudflare for one Tunnel Health Alert per account, by email to the instance's admins", async ({
+    expect,
+  }) => {
+    await ctx.repos.users.create({
+      email: "ops@example.app",
+      roles: ["admin"],
+    } as never);
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    ctx.cf
+      .reply("GET", "/alerting/v3/policies", { data: [] })
+      .reply("POST", "/alerting/v3/policies", { result: { id: "pol-1" } });
+
+    await enable(ctx);
+
+    const created = ctx.cf.requests.find(
+      (it) => it.method === "POST" && it.path.endsWith("/alerting/v3/policies"),
+    );
+    expect(created?.path).toBe(`/accounts/${ACCOUNT}/alerting/v3/policies`);
+    expect(created?.body).toMatchObject({
+      name: "Lore: Cloudflare Tunnel health",
+      alert_type: "tunnel_health_event",
+      enabled: true,
+      mechanisms: { email: [{ id: "ops@example.app" }] },
+    });
+
+    // The account has it now: a second front door adds none.
+    ctx.cf.requests.length = 0;
+    ctx.cf.reply("GET", "/alerting/v3/policies", {
+      data: [
+        {
+          id: "pol-1",
+          name: "Lore: Cloudflare Tunnel health",
+          alert_type: "tunnel_health_event",
+        },
+      ],
+    });
+    const host = await ctx.repos.hosts.getById(ctx.bay.id);
+    await ctx.frontDoors.ensureHealthAlert(host);
+    expect(calls(ctx)).toEqual([
+      `GET /accounts/${ACCOUNT}/alerting/v3/policies`,
+    ]);
+  });
+
+  it("keeps the front door on when the token may not create the alert, and says why", async ({
+    expect,
+  }) => {
+    await ctx.repos.users.create({
+      email: "ops@example.app",
+      roles: ["admin"],
+    } as never);
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    ctx.cf.refuse("/alerting/v3/policies");
+
+    const answered = await enable(ctx);
+
+    expect(answered).toMatchObject({ frontDoor: "cloudflare" });
+    const row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row.frontDoorError).toMatch(/notification polic/);
   });
 
   it("says the front door on every welcome, none included, and the token after it", async ({

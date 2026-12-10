@@ -1,0 +1,18 @@
+{
+  "name": "lore-uptime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "alepha dev",
+    "typecheck": "tsc --noEmit",
+    "build": "alepha build",
+    "deploy": "alepha deploy -e production"
+  },
+  "dependencies": {
+    "alepha": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "wrangler": "^4.169.1"
+  }
+}
