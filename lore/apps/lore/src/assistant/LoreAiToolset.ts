@@ -1,3 +1,4 @@
+import { ChatMemoryTools } from "@lore/chat/mcp";
 import { SearchController } from "@lore/core/api";
 import { DashboardTools, JobTools, ProjectTools } from "@lore/core/mcp";
 import {
@@ -25,7 +26,6 @@ import { McpServerProvider, type ToolPrimitive } from "alepha/mcp";
 import type { ActionPrimitive } from "alepha/server";
 
 import { assistantToolGates } from "./assistantToolGates.ts";
-import { LoreAgentMemoryController } from "./LoreAgentMemoryController.ts";
 import { LoreAiDocsController } from "./LoreAiDocsController.ts";
 
 /**
@@ -87,6 +87,8 @@ export class LoreAiToolset {
   public static readonly EXCLUDED: Record<string, string> = {
     ...ChatToolPolicy.EXCLUDED,
     epic_list: LoreAiToolset.TOO_BIG,
+    memory_update:
+      "Offered to project chat agents only, never to @lore or declared in agent.tools.",
   };
 
   /**
@@ -407,8 +409,8 @@ export class LoreAiToolset {
    * the tables, so `@lore` is never offered it and no agent declares it.
    * `LoreChatResponder` adds it to an agent's run.
    */
-  public get memory(): ActionPrimitive<any> {
-    return this.alepha.inject(LoreAgentMemoryController).memory_update;
+  public get memory(): ToolPrimitive<any> {
+    return this.alepha.inject(ChatMemoryTools).memory_update;
   }
 
   /**
