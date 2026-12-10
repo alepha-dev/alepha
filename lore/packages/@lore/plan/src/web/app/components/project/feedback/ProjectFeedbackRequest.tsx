@@ -4,18 +4,24 @@ import {
   SIGIL_FEEDBACK_TRAIL_MESSAGE,
 } from "@alepha/lore/sigil";
 import {
-  FileImage,
   Button,
   Card,
   CardContent,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+  FileImage,
+  Textarea,
+  TextLink,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  useToast,
   UserAvatar,
-  TextLink,
+  useToast,
 } from "@alepha/ui";
-import { Control } from "@alepha/ui/form";
 import {
   AttachmentLightbox,
   displayName,
@@ -34,17 +40,17 @@ import {
   useStore,
 } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
-import { useForm, useFormState } from "alepha/react/form";
+import { useFieldValue, useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { isHttpError } from "alepha/server";
 import {
   ArrowLeft,
-  Info,
+  ArrowRight,
   Loader2,
   Mic,
-  MicOff,
   Paperclip,
+  Plus,
   X,
 } from "lucide-react";
 import {
@@ -82,7 +88,6 @@ const DRAFT_STORAGE_KEY = "lor.feedback.draft";
  * the default.
  */
 const DEFAULT_MAX_FILES = 10;
-const DEFAULT_MAX_FILE_SIZE_MB = 10;
 type Attachment = {
   id: string;
   name: string;
@@ -204,6 +209,7 @@ const ProjectFeedbackRequest = () => {
   // are gone, so no draft written under an id key is reachable any more.
   const { draft, clear: clearDraft } = useDraftAutofill(projectSlug);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [uploadingCount, setUploadingCount] = useState(0);
   // The image opened full size from its thumbnail (#Q3604), to check it is
   // the right screenshot before sending.
   const [zoomed, setZoomed] = useState<string | null>(null);
@@ -313,7 +319,6 @@ const ProjectFeedbackRequest = () => {
   // Declared after `liveRef` is rebuilt above, so it has to be set separately.
   liveRef.current.projectId = projectId;
   const maxFiles = project?.maxAttachments ?? DEFAULT_MAX_FILES;
-  const maxFileSizeMb = project?.maxFileSizeMb ?? DEFAULT_MAX_FILE_SIZE_MB;
   // The context fetch is the form's only source of the integer project id, so
   // its failure must not leave the form rendered: every action would funnel
   // into the `projectId === undefined` guards and die silently — Cmd+V, the
@@ -419,6 +424,8 @@ const ProjectFeedbackRequest = () => {
     },
   });
   const { loading: submitting } = useFormState(form, ["loading"]);
+  const [message, setMessage] = useFieldValue(form.input.message);
+  const { error: messageError } = useFormState(form.input.message, ["error"]);
 
   const dictation = useVoiceDictation({
     lang,
@@ -472,6 +479,7 @@ const ProjectFeedbackRequest = () => {
           );
           return;
         }
+        setUploadingCount(files.length);
         try {
           for (const file of files) {
             try {
@@ -485,9 +493,12 @@ const ProjectFeedbackRequest = () => {
                 error instanceof Error ? error.message : String(error),
                 "danger",
               );
+            } finally {
+              setUploadingCount((n) => Math.max(0, n - 1));
             }
           }
         } finally {
+          setUploadingCount(0);
           if (inputRef.current) inputRef.current.value = "";
         }
       },
@@ -692,11 +703,12 @@ const ProjectFeedbackRequest = () => {
                 )}
               </div>
 
-              <form {...form.props} className="flex flex-col gap-4">
-                {/* Single free-text field. It doubles as a paste/drop target
-                  for screenshots — global paste works regardless of focus,
-                  this just makes dragging files discoverable. */}
-                {/* file-attachment drop zone — the textarea inside is the real control, drag handlers are a progressive enhancement */}
+              <form {...form.props} className="flex flex-col gap-3">
+                {/* Unified composer (#Q4957): uploaded thumbnails sit on top,
+                    the borderless message box in the middle, and the `+`
+                    context menu + voice toggle + Send button along the bottom.
+                    Global paste (Ctrl/⌘+V) and drag-and-drop attach files
+                    automatically without extra helper prose. */}
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -708,205 +720,279 @@ const ProjectFeedbackRequest = () => {
                     setDragging(false);
                     onFilePicked(e.dataTransfer.files);
                   }}
-                  className={`flex flex-col gap-1 rounded-md ${
-                    dragging ? "ring-primary ring-2 ring-offset-2" : ""
+                  className={`border-border bg-background dark:bg-input/20 focus-within:border-ring focus-within:ring-ring/30 flex flex-col rounded-2xl border shadow-xs transition-colors focus-within:ring-2 ${
+                    dragging ? "ring-primary border-primary ring-2" : ""
                   }`}
                 >
-                  <Control
-                    input={form.input.message}
-                    label={tr("feedback.request.messageField")}
-                    description={tr("feedback.request.messageHelper")}
-                    area
+                  {(attachments.length > 0 || uploadingCount > 0) && (
+                    <div
+                      role="group"
+                      aria-label={tr("feedback.request.attachments")}
+                      data-testid="feedback-attachments-strip"
+                      className="border-border flex flex-wrap items-center gap-2 border-b px-3.5 py-2.5"
+                    >
+                      {attachments.map((a) => {
+                        const isImage = a.mimeType?.startsWith("image/");
+                        const sizeLabel =
+                          a.size < 1024 * 1024
+                            ? `${Math.max(1, Math.round(a.size / 1024))} KB`
+                            : `${Math.round((a.size / (1024 * 1024)) * 10) / 10} MB`;
+                        return (
+                          <div key={a.id} className="relative">
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  isImage ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setZoomed(a.id)}
+                                      aria-label={tr("attachments.zoom", {
+                                        args: [a.name],
+                                      })}
+                                      className="border-border bg-muted/30 hover:border-foreground/30 block size-12 cursor-zoom-in overflow-hidden rounded-lg border transition-colors"
+                                    />
+                                  ) : (
+                                    <div className="border-border bg-muted/30 flex h-12 max-w-44 items-center gap-2 rounded-lg border px-2.5 text-xs" />
+                                  )
+                                }
+                              >
+                                {isImage ? (
+                                  <FileImage
+                                    id={a.id}
+                                    alt={a.name}
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <>
+                                    <Paperclip className="text-muted-foreground size-3.5 shrink-0" />
+                                    <div className="flex min-w-0 flex-col">
+                                      <span className="truncate font-medium">
+                                        {a.name}
+                                      </span>
+                                      <span className="text-muted-foreground text-[11px]">
+                                        {sizeLabel}
+                                      </span>
+                                    </div>
+                                  </>
+                                )}
+                              </TooltipTrigger>
+                              <TooltipContent>{a.name}</TooltipContent>
+                            </Tooltip>
+                            <button
+                              type="button"
+                              onClick={() => removeAttachment(a.id)}
+                              aria-label={tr("discussion.removeAttachment")}
+                              className="bg-background border-border text-muted-foreground hover:bg-muted hover:text-foreground absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm transition-colors"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {Array.from({ length: uploadingCount }, (_, index) => (
+                        <div
+                          key={`uploading-${index}`}
+                          data-testid="feedback-attachment-uploading"
+                          className="border-border bg-muted/40 text-muted-foreground flex size-12 items-center justify-center rounded-lg border"
+                        >
+                          <Loader2 className="size-4 animate-spin" />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <Textarea
+                    name={form.input.message.props.name}
+                    aria-label={tr("feedback.request.messageField")}
+                    placeholder={tr("feedback.request.messageField")}
+                    aria-invalid={messageError ? true : undefined}
+                    maxLength={10_000}
                     // The reporter types at once (#Q4106): the page exists for
                     // this one field, opened on purpose from a button.
                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only text field, opened to be typed in
                     autoFocus
-                    // No placeholder (#Q4119): the label and the helper ask
-                    // the question already. The height is a class because
-                    // `Textarea` is `field-sizing-content`, which ignores
-                    // `rows`; it still grows with what is typed.
-                    inputProps={{
-                      className: "min-h-32",
-                      // Cmd+Enter on macOS, Ctrl+Enter elsewhere, submits
-                      // (#Q4453).
-                      onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) =>
-                        FeedbackSubmitShortcut.onKeyDown(
-                          event,
-                          submitting || uploading,
-                        ),
-                    }}
+                    value={String(message ?? "")}
+                    onChange={(event) => setMessage(event.target.value)}
+                    onBlur={() => form.blur(form.input.message.path)}
+                    // Cmd+Enter on macOS, Ctrl+Enter elsewhere, submits (#Q4453).
+                    onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) =>
+                      FeedbackSubmitShortcut.onKeyDown(
+                        event,
+                        submitting || uploading,
+                      )
+                    }
+                    className="min-h-24 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-2 text-base shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent"
                   />
+
                   {dictation.listening && (
                     <div
                       role="status"
                       aria-live="polite"
                       data-testid="feedback-dictation-status"
-                      className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+                      className="text-muted-foreground mx-3.5 mb-1 flex items-center gap-2 text-xs italic"
                     >
                       <span
-                        className="bg-danger size-2 shrink-0 animate-pulse rounded-full"
+                        className="bg-danger size-1.5 shrink-0 animate-pulse rounded-full"
                         aria-hidden="true"
                       />
-                      <span className="text-muted-foreground italic">
+                      <span className="truncate">
                         {dictation.interim ||
                           tr("feedback.request.dictationListening")}
                       </span>
                     </div>
                   )}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-muted-foreground text-xs">
-                      {tr("feedback.request.pasteHint")}
-                    </p>
-                    {dictation.supported && (
-                      <Button
-                        type="button"
-                        variant="outlined"
-                        intent={dictation.listening ? "danger" : undefined}
-                        size="sm"
-                        disabled={submitting}
-                        aria-pressed={dictation.listening}
-                        data-testid="feedback-dictate-button"
-                        onClick={dictation.toggle}
-                      >
-                        {dictation.listening ? (
-                          <MicOff className="size-4" />
-                        ) : (
-                          <Mic className="size-4" />
-                        )}
-                        {tr(
-                          dictation.listening
-                            ? "feedback.request.stopDictation"
-                            : "feedback.request.dictate",
-                        )}
-                      </Button>
-                    )}
+
+                  <div className="flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5">
+                    <div>
+                      <input
+                        ref={inputRef}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        disabled={uploading}
+                        onChange={(e) => onFilePicked(e.target.files)}
+                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="minimal"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-foreground rounded-full"
+                              disabled={uploading}
+                              aria-label={tr("feedback.request.addContext")}
+                              data-testid="feedback-add-context"
+                            />
+                          }
+                        >
+                          <Plus className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          side="top"
+                          className="min-w-44"
+                        >
+                          <DropdownMenuGroup>
+                            <DropdownMenuLabel>
+                              {tr("feedback.request.addContext")}
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem
+                              disabled={
+                                attachments.length >= maxFiles || uploading
+                              }
+                              onClick={() => inputRef.current?.click()}
+                              data-testid="feedback-add-files"
+                            >
+                              <Paperclip className="size-4" />
+                              <span className="flex-1">
+                                {tr("feedback.request.addFiles")}
+                              </span>
+                              {attachments.length > 0 && (
+                                <span className="text-muted-foreground text-xs">
+                                  {attachments.length}/{maxFiles}
+                                </span>
+                              )}
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {dictation.supported && (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                type="button"
+                                variant={
+                                  dictation.listening ? "solid" : "minimal"
+                                }
+                                intent={
+                                  dictation.listening ? "danger" : undefined
+                                }
+                                size="icon-sm"
+                                className={
+                                  dictation.listening
+                                    ? "rounded-full"
+                                    : "text-muted-foreground hover:text-foreground rounded-full"
+                                }
+                                disabled={submitting}
+                                aria-pressed={dictation.listening}
+                                aria-label={tr(
+                                  dictation.listening
+                                    ? "feedback.request.stopDictation"
+                                    : "feedback.request.dictate",
+                                )}
+                                data-testid="feedback-dictate-button"
+                                onClick={dictation.toggle}
+                              />
+                            }
+                          >
+                            {dictation.listening ? (
+                              <span
+                                className="flex items-center gap-[3px]"
+                                aria-hidden="true"
+                              >
+                                <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-current" />
+                                <span className="h-3 w-[2.5px] animate-pulse rounded-full bg-current [animation-delay:150ms]" />
+                                <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-current [animation-delay:300ms]" />
+                              </span>
+                            ) : (
+                              <Mic className="size-4" />
+                            )}
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {tr(
+                              dictation.listening
+                                ? "feedback.request.stopDictation"
+                                : "feedback.request.dictate",
+                            )}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              type="submit"
+                              size="icon-sm"
+                              className="rounded-full"
+                              disabled={uploading}
+                              loading={submitting}
+                              aria-label={tr("feedback.request.submit")}
+                              data-testid="feedback-submit-button"
+                            />
+                          }
+                        >
+                          <ArrowRight className="size-4 rtl:-scale-x-100" />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {tr("feedback.request.submit")}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2">
-                  <span className="flex items-center gap-1.5">
-                    <label className="text-sm font-medium">
-                      {tr("feedback.request.attachments")}
-                    </label>
-                    {/* The limits, live values, on hover and focus (#Q4037). */}
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <button
-                            type="button"
-                            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-full outline-none focus-visible:ring-[3px]"
-                            aria-label={tr(
-                              "feedback.request.attachmentsHelper",
-                              {
-                                args: [String(maxFileSizeMb), String(maxFiles)],
-                              },
-                            )}
-                            data-testid="feedback-attachments-limits"
-                          />
-                        }
-                      >
-                        <Info className="size-3.5" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {tr("feedback.request.attachmentsHelper", {
-                          args: [String(maxFileSizeMb), String(maxFiles)],
-                        })}
-                      </TooltipContent>
-                    </Tooltip>
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={inputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      disabled={uploading}
-                      onChange={(e) => onFilePicked(e.target.files)}
-                    />
-                    <Button
-                      type="button"
-                      variant="outlined"
-                      size="sm"
-                      disabled={attachments.length >= maxFiles}
-                      loading={uploading}
-                      onClick={() => inputRef.current?.click()}
-                    >
-                      <Paperclip className="size-4" />
-                      {tr("feedback.request.attach")}
-                    </Button>
-                    <span className="text-muted-foreground text-xs">
-                      {tr("feedback.request.attachmentsCount", {
-                        args: [String(attachments.length), String(maxFiles)],
-                      })}
-                    </span>
-                  </div>
-                  {attachments.length > 0 && (
-                    <ul className="flex flex-col gap-1">
-                      {attachments.map((a) => {
-                        const isImage = a.mimeType?.startsWith("image/");
-                        return (
-                          <li
-                            key={a.id}
-                            className="border-border bg-muted/20 flex items-center gap-2 rounded border px-2 py-1 text-sm"
-                          >
-                            {isImage ? (
-                              <button
-                                type="button"
-                                onClick={() => setZoomed(a.id)}
-                                aria-label={tr("attachments.zoom", {
-                                  args: [a.name],
-                                })}
-                                className="shrink-0 cursor-zoom-in"
-                              >
-                                <FileImage
-                                  id={a.id}
-                                  alt=""
-                                  className="border-border size-10 rounded border object-cover"
-                                />
-                              </button>
-                            ) : (
-                              <Paperclip className="size-3.5 shrink-0" />
-                            )}
-                            <span className="flex-1 truncate">{a.name}</span>
-                            <span className="text-muted-foreground text-xs">
-                              {Math.round(a.size / 1024)} KB
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => removeAttachment(a.id)}
-                              className="hover:text-foreground text-muted-foreground"
-                              aria-label="remove"
-                            >
-                              <X className="size-3.5" />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
+                {messageError && (
+                  <p role="alert" className="text-danger-text text-xs">
+                    {messageError.message}
+                  </p>
+                )}
 
                 {/*
-                  No Cancel button (#174). It sat one edge away from Submit and
-                  threw the report away with no prompt: in the sigil popup —
-                  the primary way this form is reached — it called
-                  `window.close()`, and the draft lives in `sessionStorage`,
-                  which dies with the window. Text and uploaded attachments,
-                  gone, unrecoverable, next to the button you meant to press.
-                  The popup already closes from its own chrome and a normal tab
-                  has the back button, so nothing was lost with it.
-
-                  The link on the left is deliberately at the FAR end of this
-                  row from Submit, for the same reason (#175).
+                  No Cancel button (#174). The link sits quietly below the
+                  composer so leaving never competes with Send (#175).
+                  A plain anchor, not the router's `Link`: inside the popup a
+                  client-side navigation would replace this document — losing
+                  the form — and a full page load would trap the whole app in
+                  a 540×790 chrome-less window. `target="_blank"` opens it in
+                  the parent browser, which is right in a normal tab too.
                 */}
-                <div className="flex items-center justify-between gap-2 pt-2">
-                  {/*
-                    A plain anchor, not the router's `Link`: inside the popup a
-                    client-side navigation would replace this document — losing
-                    the form — and a full page load would trap the whole app in
-                    a 540×790 chrome-less window. `target="_blank"` opens it in
-                    the parent browser, which is right in a normal tab too.
-                  */}
+                <div className="flex items-center justify-start px-1">
                   <TextLink
                     href="/?account=feedback"
                     target="_blank"
@@ -915,13 +1001,6 @@ const ProjectFeedbackRequest = () => {
                   >
                     {tr("feedback.request.myFeedbackLink")}
                   </TextLink>
-                  <Button
-                    type="submit"
-                    disabled={uploading}
-                    loading={submitting}
-                  >
-                    {tr("feedback.request.submit")}
-                  </Button>
                 </div>
               </form>
             </CardContent>

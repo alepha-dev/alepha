@@ -4035,10 +4035,8 @@ export default {
   "feedback.request.description":
     "Signalez un bogue ou demandez une fonctionnalité.",
   "feedback.request.messageField": "Que voulez-vous nous dire ?",
-  "feedback.request.messageHelper":
-    "Dites-nous ce qui s'est passé ou ce que vous aimeriez, et soyez aussi précis que possible.",
-  "feedback.request.pasteHint":
-    "Collez une capture d'écran (Ctrl/⌘+V) ou glissez des fichiers ici.",
+  "feedback.request.addContext": "Ajouter du contexte",
+  "feedback.request.addFiles": "Fichiers",
   "feedback.request.dictate": "Dicter",
   "feedback.request.stopDictation": "Arrêter la dictée",
   "feedback.request.dictationListening": "Écoute en cours…",
@@ -4054,10 +4052,6 @@ export default {
   "feedback.trail.failed": "échouée",
   "feedback.trail.succeeded": "réussie",
   "feedback.request.attachments": "Pièces jointes",
-  "feedback.request.attachmentsHelper":
-    "Captures, CSV, logs (max $1 Mo chacun, jusqu'à $2 fichiers).",
-  "feedback.request.attach": "Joindre un fichier",
-  "feedback.request.attachmentsCount": "$1 / $2 fichiers",
   "feedback.request.tooManyFiles": "Trop de fichiers (max $1)",
   "feedback.request.uploadBusy": "Attendez la fin de l'envoi en cours",
   "feedback.request.success": "Retour envoyé",

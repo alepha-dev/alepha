@@ -208,6 +208,8 @@ class FakeFeedbackLinkProvider extends LinkProvider {
     projectId: number;
     body: Record<string, unknown>;
   }> = [];
+  public uploaded: File[] = [];
+  private nextFileId = 1;
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
@@ -218,6 +220,19 @@ class FakeFeedbackLinkProvider extends LinkProvider {
         maxAttachments: 10,
         maxFileSizeMb: 10,
       }),
+      uploadFeedbackAttachment: async (input: {
+        params: { projectId: number };
+        body: { file: File };
+      }) => {
+        this.uploaded.push(input.body.file);
+        const id = `file-${this.nextFileId++}`;
+        return {
+          id,
+          name: input.body.file.name,
+          size: input.body.file.size,
+          mimeType: input.body.file.type || "application/octet-stream",
+        };
+      },
       submitFeedback: async (input: {
         params: { projectId: number };
         body: Record<string, unknown>;
@@ -559,5 +574,54 @@ describe("ProjectFeedbackRequest - voice dictation", () => {
       const matches = await screen.findAllByText(testCase.expectedText);
       expect(matches.length).toBeGreaterThan(0);
     }
+  });
+
+  it("opens the + Add context menu with Files and shows uploaded thumbnails in the top strip", async ({
+    expect,
+  }) => {
+    const { view, links, textarea } = await mountRequest({ lang: "en" });
+
+    // No attachment strip before any file is added, and no paste-hint prose.
+    expect(view.queryByTestId("feedback-attachments-strip")).toBeNull();
+    expect(view.queryByText(/paste a screenshot/i)).toBeNull();
+
+    // Clicking `+` opens the "Add context" menu with "Files".
+    fireEvent.click(view.getByTestId("feedback-add-context"));
+    expect(await screen.findByText("Add context")).toBeTruthy();
+    expect(screen.getByTestId("feedback-add-files").textContent).toContain(
+      "Files",
+    );
+
+    // Picking an image and a log file uploads both into the top strip.
+    const fileInput = view.container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const png = new File(["png-bytes"], "screenshot.png", {
+      type: "image/png",
+    });
+    const log = new File(["log-bytes"], "trace.log", { type: "text/plain" });
+    fireEvent.change(fileInput, { target: { files: [png, log] } });
+
+    const strip = await view.findByTestId("feedback-attachments-strip");
+    await waitFor(() => expect(links.uploaded).toHaveLength(2));
+    expect(
+      view.getByRole("button", { name: "Open screenshot.png full size" }),
+    ).toBeTruthy();
+    expect(strip.textContent).toContain("trace.log");
+
+    // Removing the non-image file leaves the image attached; submitting sends
+    // only the remaining attachment id.
+    const removeButtons = view.getAllByRole("button", {
+      name: "Remove attachment",
+    });
+    expect(removeButtons).toHaveLength(2);
+    fireEvent.click(removeButtons[1]);
+    expect(strip.textContent).not.toContain("trace.log");
+
+    fireEvent.change(textarea, { target: { value: "Screenshot attached" } });
+    fireEvent.click(view.getByTestId("feedback-submit-button"));
+
+    await waitFor(() => expect(links.submitted).toHaveLength(1));
+    expect(links.submitted[0].body.attachments).toEqual(["file-1"]);
   });
 });
