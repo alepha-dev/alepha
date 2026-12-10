@@ -7,7 +7,7 @@ other projects.
 
 Every project has hosts, whatever its capabilities (see
 [Capabilities](/lore/docs/project-capabilities)). A project's hosts are in
-**Settings ▸ General ▸ Hosts**: the ones it is the home of, and the ones other
+**Settings ▸ Hosts**: the ones it is the home of, and the ones other
 projects lend it. Your account has no hosts page, since a host is never
 yours alone.
 
@@ -42,7 +42,7 @@ Ship, and turning Ship off in a project never touches its hosts.
 
 ## Adding a host
 
-1. Open **Settings ▸ General ▸ Hosts** and click **Add a host**.
+1. Open **Settings ▸ Hosts** and click **Add a host**.
 2. Choose **Create a new one**. (**Use one of mine** lends a host that
    already exists, see [Lending](#lending-a-host-to-another-project).)
 3. Pick the kind, **Bay** or **Cloudflare**, and give the host a **Name**:
@@ -203,7 +203,7 @@ keep managing it.
 A host is lent to its home when it is created. For another project to
 deploy onto it:
 
-1. Open **Settings ▸ General ▸ Hosts** in the project that borrows, and click
+1. Open **Settings ▸ Hosts** in the project that borrows, and click
    **Add a host**.
 2. Under **Use one of mine**, pick the host. The list offers the hosts you
    may lend.

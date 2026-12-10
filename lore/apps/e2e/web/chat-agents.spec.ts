@@ -18,10 +18,10 @@ const PNG = Buffer.from(
 );
 
 /**
- * Chat agents, end to end (#E170, #Q4201): the owner creates `@jarvis` on
- * Settings > Chat agents > Agents with a playbook, a model and an avatar; a
- * Member sees it and its playbook but cannot create one, by the page or by
- * the API.
+ * Chat agents, end to end (#E170, #Q4201, moved to Settings > Hosts > Bots in
+ * #Q4935): the owner creates `@jarvis` on Settings > Hosts > Bots with a
+ * playbook, a model and an avatar; a Member sees it and its playbook but
+ * cannot create one, by the page or by the API.
  *
  * The e2e server runs with no Agent host attached here, so no agent answers in
  * this spec and the composer offers none: that is asserted too. Host-backed
@@ -51,7 +51,7 @@ test.describe("Chat agents", () => {
     try {
       await inviteAndAccept(page, member, slug);
 
-      await page.goto(`/${slug}/settings/members/agents`);
+      await page.goto(`/${slug}/settings/hosts/bots`);
       // AI is off on the e2e server: the page lists and edits, and says so.
       await expect(page.getByTestId("chat-agents-ai-off")).toBeVisible();
       await expect(page.getByTestId("chat-agents-empty")).toBeVisible();
@@ -140,7 +140,7 @@ test.describe("Chat agents", () => {
       await page.emulateMedia({ colorScheme: "light" });
 
       // A Member reads the list and the playbook, and has no write control.
-      await member.page.goto(`/${slug}/settings/members/agents`);
+      await member.page.goto(`/${slug}/settings/hosts/bots`);
       const theirs = member.page.locator(
         '[data-testid="chat-agent-row"][data-handle="jarvis"]',
       );
@@ -173,7 +173,7 @@ test.describe("Chat agents", () => {
       ).toHaveCount(0);
 
       // Deleting asks, then frees the handle.
-      await page.goto(`/${slug}/settings/members/agents`);
+      await page.goto(`/${slug}/settings/hosts/bots`);
       await row.getByTestId("chat-agent-delete").click();
       await confirmDialog(page, "Delete agent");
       await expect(row).toHaveCount(0);
@@ -202,7 +202,7 @@ test.describe("Chat agent dialog", () => {
     const { slug } = await createProjectViaWizard(page, "Long playbook", {
       capabilities: ["chat"],
     });
-    await page.goto(`/${slug}/settings/members/agents`);
+    await page.goto(`/${slug}/settings/hosts/bots`);
     await page.getByTestId("chat-agent-create").click();
     const form = page.getByTestId("chat-agent-form");
     await expect(form).toBeVisible();

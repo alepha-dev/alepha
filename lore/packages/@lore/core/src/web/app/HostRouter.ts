@@ -147,7 +147,7 @@ export class HostRouter {
   });
 
   /**
-   * Settings > General > Agent accounts (#Q4637): what the project's jobs
+   * Settings > Hosts > Accounts (#Q4637, #Q4935): what the project's jobs
    * sign an agent CLI in with, beside the hosts they run on.
    */
   projectSettingsAgentAccounts = $pageProjectSettings({

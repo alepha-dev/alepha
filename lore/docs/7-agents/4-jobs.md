@@ -212,7 +212,7 @@ lore agent hosts
 
 A project uses its own Agent hosts and the ones lent to it. Its **default
 Agent host** is the one set by hand, with **Set as default** in **Settings ▸
-General ▸ Hosts**, else the oldest. A run that names no host goes there, and
+Hosts**, else the oldest. A run that names no host goes there, and
 **Run** opens on it.
 
 ## Agent accounts
@@ -258,7 +258,7 @@ Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only; a job never takes
 `GH_HOST` from the machine. The account's token is then one made on your
 tenant. `bay config jobs --copilot-host-reset` goes back to github.com.
 
-Add one in **Settings ▸ General ▸ Accounts**, with **Add an account**,
+Add one in **Settings ▸ Hosts ▸ Accounts**, with **Add an account**,
 or from a terminal, which reads the secret without printing it:
 
 ```bash

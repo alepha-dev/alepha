@@ -28,7 +28,7 @@ import ProjectSettingsAgentAccountAddDialog from "./ProjectSettingsAgentAccountA
 import ProjectSettingsAgentAccountLendDialog from "./ProjectSettingsAgentAccountLendDialog.tsx";
 
 /**
- * Settings > General > Agent accounts (#Q4637, epic #E187, #Q4921): what the
+ * Settings > Hosts > Accounts (#Q4637, epic #E187, #Q4921, #Q4935): what the
  * project's jobs sign an agent CLI in with — its own accounts, accounts lent
  * from another project, and the `<Agent> (host)` sign-ins on the project's
  * default Agent host (#Q4914) — all in one table with each row carrying its

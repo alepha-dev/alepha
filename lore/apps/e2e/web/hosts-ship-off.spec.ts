@@ -10,8 +10,9 @@ import {
 } from "./_helpers.ts";
 
 /**
- * Hosts with Ship off (#E166, #Q4058): a project with Plan and Remember only
- * finds Hosts under Settings > General, is offered both kinds, adds a Bay
+ * Hosts with Ship off (#E166, #Q4058, moved to Settings > Hosts in #Q4935): a
+ * project with Plan and Remember only finds Hosts under Settings > Hosts, is
+ * offered both kinds, adds a Bay
  * host that connects and reports its stats, reads it offline once it
  * leaves, makes it an Agent host, runs a prompt on it, opens that job, and
  * finds and cancels it on the console's Jobs tab (#Q4524). The offline ALERT waits five minutes of grace, so its proof is
@@ -148,10 +149,10 @@ test.describe("Hosts with Ship off", () => {
       capabilities: ["prompts"],
     });
 
-    // Settings > General > Hosts, and both kinds offered.
+    // Settings > Hosts, and both kinds offered.
     await page.goto(`/${project.slug}/settings/hosts`);
     await expect(
-      page.getByRole("link", { name: "Hosts", exact: true }),
+      page.getByRole("link", { name: "Hosts", exact: true }).first(),
     ).toBeVisible({
       timeout: 15_000,
     });

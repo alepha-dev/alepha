@@ -637,8 +637,8 @@ test.describe("host-backed chat agent", () => {
         )
         .toBe(2);
 
-      // Create `@ops` through Settings > Members > Agents.
-      await page.goto(`/${project.slug}/settings/members/agents`);
+      // Create `@ops` through Settings > Hosts > Bots.
+      await page.goto(`/${project.slug}/settings/hosts/bots`);
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("chat-agents-ai-off")).toHaveCount(0);
       await page.getByTestId("chat-agent-create").click();

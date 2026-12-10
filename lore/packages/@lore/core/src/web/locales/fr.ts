@@ -1392,7 +1392,7 @@ export default {
   "project.settings.nav.members": "Membres",
   "project.settings.nav.plan": "Planifier",
   "project.settings.nav.remember": "Mémoriser",
-  "project.settings.tab.chatAgents": "Agents",
+  "project.settings.tab.chatAgents": "Bots",
   "chat.agents.title": "Agents de discussion",
   "chat.agents.description":
     "Des agents nommés qu'un message mentionne, chacun avec son mode opératoire et son modèle. Ils répondent avec les droits de qui les mentionne.",

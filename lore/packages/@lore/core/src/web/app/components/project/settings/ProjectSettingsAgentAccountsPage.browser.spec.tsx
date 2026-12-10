@@ -112,7 +112,7 @@ class FakeLinkProvider extends LinkProvider {
 }
 
 /**
- * Settings > General > Agent accounts (#Q4637): the project's own accounts
+ * Settings > Hosts > Accounts (#Q4637, #Q4935): the project's own accounts
  * and the ones lent to it, never a secret, the default badged and a revoked
  * one greyed; Add sends the secret once, and the rank decides what is
  * offered.
