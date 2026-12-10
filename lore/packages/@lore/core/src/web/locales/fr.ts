@@ -5771,6 +5771,7 @@ export default {
   "assistant.open": "Parler à Lore",
   "assistant.title": "Lore",
   "assistant.placeholder": "Demandez à Lore",
+  "assistant.welcome": "Demandez à $1 tout ce qui concerne ce projet.",
   "assistant.placeholderAgent": "Demandez à $1",
   "assistant.agent.pick": "Choisir qui répond",
   "assistant.suggest.open": "Qu'est-ce qui reste ouvert dans ce projet ?",

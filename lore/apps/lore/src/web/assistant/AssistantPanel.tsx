@@ -21,6 +21,7 @@ import {
   assistantOpenAtom,
 } from "./assistantOpenAtom.ts";
 import AssistantReply from "./AssistantReply.tsx";
+import AssistantWelcome from "./AssistantWelcome.tsx";
 import { useAssistantAgents } from "./useAssistantAgents.ts";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
@@ -41,7 +42,8 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  * It is Lore talking, as `@lore` is in Chat (#Q4562): the header says
  * "Lore" beside her animated portrait, with no model named (the operator
  * picks it, the reader need not know), and a new conversation opens on her
- * `listening` mood above the page's prompts. Nothing renders
+ * `listening` mood, her name and a short line, centred above the page's
+ * prompts (#Q4883). Nothing renders
  * until the server says the assistant answers, nor outside a project
  * (#Q3235): project pages only, for now.
  *
@@ -51,8 +53,9 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  * header and no suggested prompts. The pick is remembered per project in
  * this browser, and a new pick is a new conversation in the same card.
  * A page may ask Lore something through `assistantAskAtom` (#Q4845): the
- * panel opens, Lore answers, in a new conversation. An
- * agent's picture shows in the header only, never above the conversation.
+ * panel opens, Lore answers, in a new conversation. A new conversation
+ * with an agent opens on the same centred welcome: its avatar, its name
+ * and a short line (#Q4883, after #Q4844 took the large hero away).
  */
 const AssistantPanel = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -187,19 +190,35 @@ const AssistantPanel = () => {
           </span>
         )
       }
-      // Lore listens above an empty conversation; an agent's picture is in
-      // the header only (#Q4844), and nothing stands in for it.
+      // A new conversation opens on a centred welcome (#Q4883): who
+      // answers, their name and a short line, Lore on her listening
+      // portrait and an agent on its avatar, laid out alike.
+      emptyCentered
       emptyHero={
         agent ? (
-          false
+          <AssistantWelcome
+            testId="assistant-agent-welcome"
+            portrait={
+              <ChatAgentAvatar
+                name={agent.name}
+                avatarId={agent.avatarId}
+                className="size-16 rounded-xl text-xl"
+              />
+            }
+            name={agent.name}
+            message={tr("assistant.welcome", { args: [agent.name] })}
+          />
         ) : (
-          <div
-            aria-hidden
-            className="flex justify-center pb-2"
-            data-testid="assistant-listening"
-          >
-            <LoreLogoAnimated mood="listening" className="size-44" />
-          </div>
+          <AssistantWelcome
+            testId="assistant-lore-welcome"
+            portrait={
+              <span className="flex" data-testid="assistant-listening">
+                <LoreLogoAnimated mood="listening" className="size-36" />
+              </span>
+            }
+            name={tr("assistant.title")}
+            message={tr("assistant.welcome", { args: [tr("assistant.title")] })}
+          />
         )
       }
       placeholder={

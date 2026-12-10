@@ -5717,6 +5717,7 @@ export default {
   "assistant.open": "Talk to Lore",
   "assistant.title": "Lore",
   "assistant.placeholder": "Ask Lore",
+  "assistant.welcome": "Ask $1 anything about this project.",
   "assistant.placeholderAgent": "Ask $1",
   "assistant.agent.pick": "Choose who answers",
   "assistant.suggest.open": "What is still open in this project?",

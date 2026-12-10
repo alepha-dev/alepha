@@ -250,7 +250,7 @@ describe("AssistantPanel", () => {
     );
   });
 
-  it("keeps the dragged card where it was when another agent answers, its picture in the header only (#Q4844)", async ({
+  it("keeps the dragged card where it was when another agent answers, on a centred welcome (#Q4844, #Q4883)", async ({
     expect,
   }) => {
     alepha = Alepha.create()
@@ -279,7 +279,17 @@ describe("AssistantPanel", () => {
     );
 
     const card = await screen.findByTestId("ai-chat-float");
+    // Lore's new conversation: her listening portrait, her name and a line,
+    // centred (#Q4883).
     expect(screen.getByTestId("assistant-listening")).toBeTruthy();
+    const loreWelcome = screen.getByTestId("assistant-lore-welcome");
+    expect(loreWelcome.textContent).toContain("Lore");
+    expect(loreWelcome.textContent).toContain(
+      "Ask Lore anything about this project.",
+    );
+    expect(
+      screen.getByTestId("ai-chat-empty").getAttribute("data-centered"),
+    ).toBe("true");
     // jsdom lays nothing out: the card's box is given.
     card.getBoundingClientRect = () =>
       ({ left: 500, top: 300, width: 400, height: 400 }) as DOMRect;
@@ -299,9 +309,17 @@ describe("AssistantPanel", () => {
     expect(screen.getByTestId("ai-chat-float")).toBe(card);
     expect(card.style.transform).toBe("translate(-100px, -50px)");
     expect(screen.getByTestId("ai-chat-header").textContent).toContain("Mimi");
-    // Her picture is the header's; nothing stands above the conversation.
-    expect(screen.queryByTestId("assistant-agent-hero")).toBeNull();
-    expect(screen.getByTestId("ai-chat-empty").children).toHaveLength(0);
+    // Her new conversation opens on the same centred welcome (#Q4883):
+    // her avatar, her name and a line; the header keeps its own picture.
+    const welcome = screen.getByTestId("assistant-agent-welcome");
+    expect(welcome.textContent).toContain("Mimi");
+    expect(welcome.textContent).toContain(
+      "Ask Mimi anything about this project.",
+    );
+    expect(
+      screen.getByTestId("ai-chat-empty").getAttribute("data-centered"),
+    ).toBe("true");
+    expect(screen.queryByTestId("assistant-lore-welcome")).toBeNull();
 
     // A double click on the header still brings it back to its corner.
     fireEvent.doubleClick(screen.getByTestId("ai-chat-header"));
