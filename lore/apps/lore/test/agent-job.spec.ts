@@ -695,6 +695,73 @@ describe("the agent job", () => {
           "Antigravity is signed out on this host: run agy acp --login",
         );
       });
+
+      it("runs the project's host agent default when a run names neither an account nor an agent, an explicit pick still winning (#Q4914)", async ({
+        expect,
+      }) => {
+        await makeAgentHost(w);
+        const tools = (signedIn: boolean) => [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn,
+          },
+          { name: "claude", kind: "agent", found: true, version: "2.1.332" },
+        ];
+        await w.repos.hosts.updateById(w.host.id, {
+          jobsAgentAccounts: true,
+          jobsTools: tools(true),
+        });
+        const projectId = w.host.projectId;
+        const account = await addAccount("Team Max");
+        const service = w.alepha.inject(AgentJobService);
+        const accounts = w.alepha.inject(ProjectAgentAccountController);
+
+        // The account is the default first.
+        expect(await service.resolve(projectId, {})).toMatchObject({
+          agent: "claude",
+          account: { id: account.id },
+        });
+
+        await accounts.setDefaultHostAgent(
+          { params: { projectId }, body: { agent: "antigravity" } },
+          { user: w.owner },
+        );
+        const resolved = await service.resolve(projectId, {});
+        expect(resolved).toMatchObject({
+          agent: "antigravity",
+          hostLogin: true,
+        });
+        expect(resolved.account).toBeUndefined();
+        expect(await service.choices(projectId)).toEqual([
+          { host: "agent-1", agent: "antigravity" },
+        ]);
+        // A run naming an account or an agent keeps it.
+        expect(
+          await service.resolve(projectId, { agentAccount: "Team Max" }),
+        ).toMatchObject({ agent: "claude", account: { id: account.id } });
+        expect(
+          await service.resolve(projectId, { agent: "claude" }),
+        ).toMatchObject({ agent: "claude", hostLogin: true });
+
+        // Signed out on the host: refused, never swapped for the account.
+        await w.repos.hosts.updateById(w.host.id, { jobsTools: tools(false) });
+        await expect(service.resolve(projectId, {})).rejects.toThrow(
+          'Antigravity is signed out on "agent-1"',
+        );
+
+        // The account again, by setting it back.
+        await accounts.setDefaultAgentAccount(
+          { params: { projectId, account: "Team Max" } },
+          { user: w.owner },
+        );
+        expect(await service.resolve(projectId, {})).toMatchObject({
+          agent: "claude",
+          account: { id: account.id },
+        });
+      });
     });
   });
 

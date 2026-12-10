@@ -2,6 +2,7 @@ import { ProjectAgentAccountController } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
+import { BadRequestError } from "alepha/server";
 
 import {
   agentAccountLendParamsSchema,
@@ -13,6 +14,8 @@ import {
   agentAccountOkSchema,
   agentAccountRenameParamsSchema,
   agentAccountResultSchema,
+  agentAccountSetDefaultParamsSchema,
+  agentAccountSetDefaultResultSchema,
 } from "../schemas/agentAccountSchemas.ts";
 
 /**
@@ -46,29 +49,39 @@ export class AgentAccountTools {
       result: agentAccountListResultSchema,
     },
     handler: async ({ params }) => {
-      const { items } = await this.accounts.listAgentAccounts({
+      const { items, defaultAgent } = await this.accounts.listAgentAccounts({
         params: { projectId: await this.projectOf(params) },
       });
-      return { accounts: items };
+      return { accounts: items, ...(defaultAgent ? { defaultAgent } : {}) };
     },
   });
 
   agent_account_set_default = $tool({
     title: "Set the default agent account",
     description:
-      "Make an agent account, own or lent, the project's default: what a run that names none signs in with. Needs agent_account:manage.",
+      "Make an agent account, own or lent, the project's default (`name`): what a run that names none signs in with. Or, with `agent` (claude, copilot, antigravity) instead, make that agent on the Agent host's own sign-in, `<Agent> (host)`, the default: runs that name neither an account nor an agent run it with no project account, and no account is the default until one is set again by `name`. Exactly one of the two. Needs agent_account:manage.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
-      params: agentAccountNameParamsSchema,
-      result: agentAccountResultSchema,
+      params: agentAccountSetDefaultParamsSchema,
+      result: agentAccountSetDefaultResultSchema,
     },
-    handler: async ({ params }) =>
-      this.accounts.setDefaultAgentAccount({
-        params: {
-          projectId: await this.projectOf(params),
-          account: params.name,
-        },
-      }),
+    handler: async ({ params }) => {
+      if (Boolean(params.name) === Boolean(params.agent)) {
+        throw new BadRequestError(
+          "Name either an agent account (`name`) or a host agent (`agent`), exactly one",
+        );
+      }
+      const projectId = await this.projectOf(params);
+      if (params.agent) {
+        return this.accounts.setDefaultHostAgent({
+          params: { projectId },
+          body: { agent: params.agent },
+        });
+      }
+      return this.accounts.setDefaultAgentAccount({
+        params: { projectId, account: params.name! },
+      });
+    },
   });
 
   agent_account_rename = $tool({

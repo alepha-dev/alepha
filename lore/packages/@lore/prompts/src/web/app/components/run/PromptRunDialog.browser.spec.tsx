@@ -47,6 +47,8 @@ const world = {
    * a rank without `agent_account:read`.
    */
   accounts: ONE_ACCOUNT as ReturnType<typeof account>[] | undefined,
+  /** The project's host agent default (#Q4914). */
+  defaultAgent: undefined as string | undefined,
   agentHosts: [] as Array<{
     slug: string;
     default: boolean;
@@ -62,7 +64,10 @@ class FakeLinkProvider extends LinkProvider {
       listPromptArgOptions: async () => ({ items: world.members }),
       listAgentAccounts: async () => {
         if (!world.accounts) throw new Error("Forbidden");
-        return { items: world.accounts };
+        return {
+          items: world.accounts,
+          ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
+        };
       },
       listProjectAgentHosts: async () => ({
         items: world.agentHosts.map((host) => ({
@@ -107,6 +112,7 @@ describe("PromptRunDialog", () => {
     world.members = [];
     world.agents = [];
     world.accounts = ONE_ACCOUNT;
+    world.defaultAgent = undefined;
     world.agentHosts = [];
     cleanup();
     await alepha?.stop();
@@ -297,6 +303,44 @@ describe("PromptRunDialog", () => {
       host: "laptop",
       agentAccount: "team",
     });
+  });
+
+  it("opens on the project's host agent default over its accounts, with its quota, and runs it with no account (#Q4914)", async ({
+    expect,
+  }) => {
+    world.accounts = [account("team")];
+    world.defaultAgent = "antigravity";
+    world.agentHosts = [
+      {
+        slug: "mac-local",
+        default: true,
+        agents: ["antigravity", "claude"],
+        tools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            signedIn: true,
+            quota: [{ label: "5h", usedPercent: 40 }],
+          },
+        ],
+      },
+    ];
+    await show("run", false, { hosts: ["mac-local"] });
+    const picker = await screen.findByRole("combobox", {
+      name: /Agent account/,
+    });
+    await waitFor(() =>
+      expect(picker.textContent).toContain("Antigravity (host)"),
+    );
+    expect(await screen.findByTestId("prompt-run-quota")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({
+      host: "mac-local",
+      agent: "antigravity",
+    });
+    expect(submitted[0]).not.toHaveProperty("agentAccount");
   });
 
   it("opens on the host and the account the prompt stores, over the defaults (#Q4637)", async ({

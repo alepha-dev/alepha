@@ -205,6 +205,14 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
     ) {
       return hostPickValue(props.prompt.agent);
     }
+    // The project's default is a host agent (#Q4914): picked when this
+    // host offers it signed in, else left to the server, which says why
+    // it cannot run, never swapped for an account.
+    if (defaults.defaultAgent) {
+      return signedInHostTools.some((it) => it.name === defaults.defaultAgent)
+        ? hostPickValue(defaults.defaultAgent)
+        : undefined;
+    }
     if (
       defaults.defaultAccount &&
       defaults.accounts?.some((it) => it.name === defaults.defaultAccount)

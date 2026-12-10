@@ -21,7 +21,9 @@ import type {
 } from "../schemas/agentAccountResourceSchema.ts";
 import {
   AGENT_ACCOUNT_KIND_SPECS,
+  AGENT_IDS,
   type AgentAccountKind,
+  agentSpecOf,
 } from "../schemas/agentRegistry.ts";
 import { AgentAccountProjectEvents } from "./AgentAccountProjectEvents.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
@@ -422,6 +424,15 @@ export class AgentAccountService {
       );
     }
     await this.loans.deleteById(loan.id);
+    // A default the borrower no longer holds is no default (#Q4914): its
+    // jobs fall to its next account, never to a stale id.
+    await this.projects.updateMany(
+      {
+        id: { eq: borrowerId },
+        defaultAgentAccountId: { eq: accountId },
+      },
+      { defaultAgentAccountId: null as never },
+    );
   }
 
   /**
@@ -491,11 +502,48 @@ export class AgentAccountService {
     if (account.revokedAt) {
       throw new ConflictError(`"${account.name}" is revoked`);
     }
+    // Exclusive with a host agent default (#Q4914).
     await this.projects.updateById(projectId, {
       defaultAgentAccountId: account.id,
+      defaultAgent: null as never,
     });
     const [resource] = await this.toResources([account], projectId);
     return resource!;
+  }
+
+  /**
+   * The host-signed-in agent the project defaults to (#Q4914), `claude`,
+   * `copilot` or `antigravity`, run on the host's own sign-in; undefined
+   * when its default is an account (or none is set).
+   */
+  public async defaultAgentOf(projectId: number): Promise<string | undefined> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.defaultAgent ?? undefined;
+  }
+
+  /**
+   * Makes a host-signed-in agent, `<Agent> (host)`, the project's default
+   * (#Q4914): runs that name neither an account nor an agent take it on
+   * their Agent host's own sign-in, and no account reads as the default.
+   * The saved default account id is kept: a chat agent, which runs on an
+   * account only, still takes that one rather than whichever is oldest.
+   * `setDefault` on an account ends it.
+   */
+  public async setDefaultAgent(
+    projectId: number,
+    agent: string,
+  ): Promise<string> {
+    if (!agentSpecOf(agent)) {
+      throw new BadRequestError(
+        `Unknown agent "${agent}": expected one of ${AGENT_IDS.join(", ")}`,
+      );
+    }
+    await this.projects.updateById(projectId, {
+      defaultAgent: agent,
+    });
+    return agent;
   }
 
   /**
@@ -626,7 +674,10 @@ export class AgentAccountService {
           columns: ["id", "username", "firstName"],
         })
       : [];
-    const defaultId = (await this.defaultFor(projectId))?.id;
+    // No account is the default while a host agent is (#Q4914).
+    const defaultId = (await this.defaultAgentOf(projectId))
+      ? undefined
+      : (await this.defaultFor(projectId))?.id;
     const ref = (id: number) => {
       const project = known.find((row) => row.id === id);
       return {

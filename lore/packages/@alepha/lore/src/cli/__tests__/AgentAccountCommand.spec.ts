@@ -78,6 +78,9 @@ describe("lore agent account", () => {
         createAgentAccount: record("create"),
         listAgentAccounts: record("list", { items: [account] }),
         setDefaultAgentAccount: record("default"),
+        setDefaultHostAgent: record("default-agent", {
+          defaultAgent: "antigravity",
+        }),
         renameAgentAccount: record("rename"),
         lendAgentAccount: record("lend"),
         moveAgentAccount: record("move", {
@@ -233,5 +236,28 @@ describe("lore agent account", () => {
     const out = printed.join("\n");
     expect(out).toContain("Moved team to other.");
     expect(out).toContain("It was the default account of hello");
+  });
+
+  it("makes a host agent the default with --agent, and wants an account or --agent, not both (#Q4914)", async ({
+    expect,
+  }) => {
+    const { run, calls, printed } = create();
+    await run("accountDefault", "--agent antigravity --project hello");
+    expect(calls).toEqual([
+      {
+        name: "default-agent",
+        request: { params: { projectId: 7 }, body: { agent: "antigravity" } },
+      },
+    ]);
+    expect(printed.join("\n")).toContain(
+      "Antigravity (host) is the project's default",
+    );
+    await expect(
+      run("accountDefault", "team --agent claude --project hello"),
+    ).rejects.toThrow(/exactly one/);
+    await expect(run("accountDefault", "--project hello")).rejects.toThrow(
+      /exactly one/,
+    );
+    expect(calls).toHaveLength(1);
   });
 });

@@ -21,6 +21,7 @@ import type { I18n } from "../../../services/I18n.ts";
 import { useRank } from "../../shared/useRank.ts";
 import ProjectSettingsAgentAccountAddDialog from "./ProjectSettingsAgentAccountAddDialog.tsx";
 import ProjectSettingsAgentAccountLendDialog from "./ProjectSettingsAgentAccountLendDialog.tsx";
+import ProjectSettingsHostAgents from "./ProjectSettingsHostAgents.tsx";
 
 /**
  * Settings > General > Agent accounts (#Q4637, epic #E187): what the
@@ -36,6 +37,10 @@ import ProjectSettingsAgentAccountLendDialog from "./ProjectSettingsAgentAccount
  * controls a rank without it would be refused are disabled or left out, a
  * UX hint, since the server checks every write. The columns are a record, so
  * an Agent column joins them the day a second agent CLI does.
+ *
+ * Under the table, the agents signed in on the project's default Agent host
+ * (#Q4914), `<Agent> (host)`, any of which can be the project's default in
+ * place of an account.
  */
 const ProjectSettingsAgentAccountsPage = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -412,6 +417,13 @@ const ProjectSettingsAgentAccountsPage = () => {
               ),
           },
         }}
+      />
+
+      <ProjectSettingsHostAgents
+        projectId={project.id}
+        defaultAgent={list.data?.defaultAgent}
+        canManage={canManage}
+        accountsKey={key}
       />
 
       {adding && (

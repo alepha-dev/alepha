@@ -159,12 +159,22 @@ export class AgentCommand {
     flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
       await this.inProject(flags.project, async (projectId) => {
-        const { items } = await this.accountsApi.listAgentAccounts({
-          params: { projectId },
-        });
+        const { items, defaultAgent } =
+          await this.accountsApi.listAgentAccounts({
+            params: { projectId },
+          });
         if (flags.output === "json") {
-          this.render.json(print, { accounts: items });
+          this.render.json(print, {
+            accounts: items,
+            ...(defaultAgent ? { defaultAgent } : {}),
+          });
           return;
+        }
+        if (defaultAgent) {
+          // A host agent is the default (#Q4914): no account is.
+          print(
+            `Default: ${AgentCommand.hostAgentLabel(defaultAgent)}, on the Agent host's own sign-in`,
+          );
         }
         this.render.list(
           print,
@@ -194,13 +204,44 @@ export class AgentCommand {
 
   public readonly accountDefault = $command({
     name: "default",
-    description: "Make an agent account, own or lent, the project's default",
-    args: z.text({ title: "name", description: "The account's name" }),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    description:
+      "Make an agent account, own or lent, the project's default, or with --agent a host-signed-in agent, <Agent> (host), run on the Agent host's own sign-in",
+    args: z
+      .text({ title: "name", description: "The account's name" })
+      .optional(),
+    flags: z.object({
+      project: this.projectFlag,
+      agent: z
+        .text({ maxLength: 32 })
+        .describe(
+          "A host-signed-in agent as the default instead of an account: claude, copilot or antigravity",
+        )
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
     handler: async ({ args, flags, print }) => {
+      if (Boolean(args) === Boolean(flags.agent)) {
+        throw new UsageError(
+          "Name an account, or pass --agent <id> for a host agent: exactly one",
+        );
+      }
       await this.inProject(flags.project, async (projectId) => {
+        if (flags.agent) {
+          // A host agent as the default (#Q4914), in place of any account.
+          const set = await this.accountsApi.setDefaultHostAgent({
+            params: { projectId },
+            body: { agent: flags.agent },
+          });
+          this.render.written(
+            print,
+            flags.output,
+            set,
+            `${AgentCommand.hostAgentLabel(set.defaultAgent)} is the project's default: runs that name no account sign in on the Agent host`,
+          );
+          return;
+        }
         const updated = await this.accountsApi.setDefaultAgentAccount({
-          params: { projectId, account: args },
+          params: { projectId, account: args! },
         });
         this.render.written(
           print,
@@ -211,6 +252,18 @@ export class AgentCommand {
       });
     },
   });
+
+  /**
+   * `Claude (host)`: a host-signed-in agent as Lore names it.
+   */
+  protected static hostAgentLabel(agent: string): string {
+    const names: Record<string, string> = {
+      claude: "Claude",
+      copilot: "Copilot",
+      antigravity: "Antigravity",
+    };
+    return `${names[agent] ?? agent} (host)`;
+  }
 
   public readonly accountRename = $command({
     name: "rename",

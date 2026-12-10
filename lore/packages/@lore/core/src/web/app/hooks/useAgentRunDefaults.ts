@@ -51,6 +51,11 @@ export const useAgentRunDefaults = (
     accounts: usable,
     hosts: hosts.data?.items,
     defaultAccount: usable?.find((it) => it.isDefault)?.name,
+    /**
+     * The host-signed-in agent the project defaults to (#Q4914), in place
+     * of a default account.
+     */
+    defaultAgent: accounts.data?.defaultAgent,
     defaultHost: hosts.data?.items?.find((it) => it.default)?.slug,
     loading: accounts.loading || hosts.loading,
   };

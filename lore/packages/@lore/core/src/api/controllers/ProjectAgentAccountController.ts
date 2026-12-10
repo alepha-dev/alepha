@@ -28,11 +28,22 @@ export class ProjectAgentAccountController {
     path: "/projects/:projectId/agent-accounts",
     schema: {
       params: z.object({ projectId: z.integer() }),
-      response: z.object({ items: z.array(agentAccountResourceSchema) }),
+      response: z.object({
+        items: z.array(agentAccountResourceSchema),
+        /**
+         * The host-signed-in agent the project defaults to (#Q4914),
+         * `<Agent> (host)`; absent when an account is its default.
+         */
+        defaultAgent: z.string().optional(),
+      }),
     },
-    handler: async ({ params }) => ({
-      items: await this.service.list(params.projectId),
-    }),
+    handler: async ({ params }) => {
+      const defaultAgent = await this.service.defaultAgentOf(params.projectId);
+      return {
+        items: await this.service.list(params.projectId),
+        ...(defaultAgent ? { defaultAgent } : {}),
+      };
+    },
   });
 
   createAgentAccount = $action({
@@ -94,6 +105,31 @@ export class ProjectAgentAccountController {
     },
     handler: async ({ params }) =>
       this.service.setDefault(params.projectId, params.account),
+  });
+
+  /**
+   * Makes a host-signed-in agent, `<Agent> (host)`, the project's default
+   * (#Q4914), in place of any default account: runs that name neither an
+   * account nor an agent take it on their Agent host's own sign-in.
+   * `setDefaultAgentAccount` switches back to an account.
+   */
+  setDefaultHostAgent = $action({
+    use: [
+      $ownsProject({ requires: "agent_account:manage", param: "projectId" }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/agent-default",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({ agent: z.string().min(1).max(32) }),
+      response: z.object({ defaultAgent: z.string() }),
+    },
+    handler: async ({ params, body }) => ({
+      defaultAgent: await this.service.setDefaultAgent(
+        params.projectId,
+        body.agent,
+      ),
+    }),
   });
 
   deleteAgentAccount = $action({

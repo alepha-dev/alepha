@@ -52,6 +52,8 @@ const world: {
   hosts: string[];
   updates: Array<{ name: string; body: unknown }>;
   refuse: boolean;
+  /** The project's host agent default (#Q4914). */
+  defaultAgent?: string;
 } = {
   items: [],
   hosts: [],
@@ -96,7 +98,10 @@ class FakeLinks extends LinkProvider {
         ],
       }),
       listAgentAccounts: () => ({
-        items: [{ name: "team", agent: "claude", isDefault: true }],
+        items: [
+          { name: "team", agent: "claude", isDefault: !world.defaultAgent },
+        ],
+        ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
       }),
       getProjectEventCatalog: () => ({
         items: [
@@ -166,6 +171,7 @@ describe("ProjectPrompt", () => {
     world.hosts = [];
     world.updates = [];
     world.refuse = false;
+    world.defaultAgent = undefined;
     // The tab is kept in the address, which outlives a case under jsdom.
     window.history.replaceState({}, "", "/");
   });
@@ -321,6 +327,21 @@ describe("ProjectPrompt", () => {
     expect(screen.getByTestId("prompt-settings-account").textContent).toBe(
       "ci",
     );
+  });
+
+  it("names the project's host agent default on the Settings tab, with its quota, when it is the default (#Q4914)", async ({
+    expect,
+  }) => {
+    world.items = [prompt()];
+    world.defaultAgent = "antigravity";
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("prompt-settings-account").textContent).toBe(
+        "Project default (Antigravity (host))",
+      ),
+    );
+    expect(await screen.findByTestId("prompt-settings-quota")).toBeTruthy();
   });
 
   it("saves the source picked on the Settings tab, with no dialog", async ({

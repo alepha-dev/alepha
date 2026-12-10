@@ -6137,6 +6137,11 @@ export default {
     "Jobs of that project using it fail from then on.",
   "agentAccounts.toast.added": "Agent account added",
   "agentAccounts.toast.default": "$1 is the project's default",
+  "agentAccounts.hostAgents.signedOut":
+    "Signed out on $1: runs that take the default are refused until it signs in again",
+  "agentAccounts.hostAgents.title": "Agents signed in on $1",
+  "agentAccounts.hostAgents.description":
+    "They run on the Agent host's own sign-in, with no project account. One of them can be the project's default instead of an account.",
   "agentAccounts.toast.renamed": "Agent account renamed",
   "agentAccounts.toast.revoked": "$1 revoked",
   "agentAccounts.toast.deleted": "$1 deleted",
