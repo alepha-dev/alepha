@@ -148,6 +148,12 @@ export interface RowAction<T> {
    */
   hint?: (item: T) => string | undefined;
   /**
+   * The key that runs this entry from the keyboard, drawn as a `Kbd` keycap
+   * at the end of the entry ("A", "↵"). Only a label: binding the key is the
+   * page's own work, as with `DataTableKeyboard.keys`.
+   */
+  shortcut?: (item: T) => string | undefined;
+  /**
    * Whether this entry is the row's current value, for a group that picks
    * one of several - which release the row ships in, which area it sits in.
    * Declaring it renders the entry as a checkbox item, so the check mark and
