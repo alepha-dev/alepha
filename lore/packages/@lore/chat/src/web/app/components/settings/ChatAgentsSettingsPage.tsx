@@ -31,6 +31,7 @@ import type { ChatAgentController } from "../../../../api/controllers/ChatAgentC
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
 import ChatAgentAvatar from "../ChatAgentAvatar.tsx";
 import ChatAgentDialog from "./ChatAgentDialog.tsx";
+import ChatTelegramSettingsCard from "./ChatTelegramSettingsCard.tsx";
 
 /**
  * Settings > Chat > Agents (#E170, #Q4199): the project's chat agents.
@@ -50,6 +51,7 @@ const ChatAgentsSettingsPage = () => {
   const users = useProjectUsers();
   const projectId = project?.id ?? 0;
   const canWrite = !!project && canInProject(project, "chat:agent");
+  const canManage = !!project && canInProject(project, "chat:manage");
   const [editing, setEditing] = useState<ChatAgentResource | "new" | undefined>(
     undefined,
   );
@@ -248,6 +250,13 @@ const ChatAgentsSettingsPage = () => {
           )}
         </CardContent>
       </Card>
+      {projectId > 0 && (
+        <ChatTelegramSettingsCard
+          projectId={projectId}
+          canManage={canManage}
+          agents={agents}
+        />
+      )}
     </div>
   );
 };

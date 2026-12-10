@@ -215,6 +215,7 @@ export class ChatPersonalRoomService {
       agentId?: string;
       body: string;
       pageContext?: ChatPageContext;
+      beforeStart?: (answerId: string) => Promise<void>;
     },
   ): Promise<AssistantSendResult> {
     this.assertCanChat(user);
@@ -269,7 +270,7 @@ export class ChatPersonalRoomService {
         handle: agentRow?.handle ?? "lore",
         agent: agentRow,
       },
-      { pageContext: input.pageContext },
+      { pageContext: input.pageContext, beforeStart: input.beforeStart },
     );
 
     const decoratedAnswer =

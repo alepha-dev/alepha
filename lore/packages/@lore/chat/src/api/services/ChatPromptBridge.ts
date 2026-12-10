@@ -19,6 +19,7 @@ import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { dailyBriefPromptText } from "../prompts/dailyBriefPrompt.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatGatewayRegistry } from "./ChatGateway.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
@@ -51,6 +52,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
   protected readonly parser = $inject(ChatMentionParser);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
+  protected readonly gateways = $inject(ChatGatewayRegistry);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
@@ -173,6 +175,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
         message: decorated,
       });
     }
+    await this.gateways.notifyPromptPosted(room, message);
 
     if (
       input.sessionId &&

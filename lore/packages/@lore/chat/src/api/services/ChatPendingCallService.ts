@@ -19,6 +19,7 @@ import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatGatewayRegistry } from "./ChatGateway.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -53,6 +54,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
   protected readonly audits = $inject(LoreAudits);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
+  protected readonly gateways = $inject(ChatGatewayRegistry);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(SecurityProvider);
   protected readonly members = $inject(ProjectSecurityService);
@@ -187,6 +189,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
       },
     });
     await this.publish(room, updated);
+    await this.gateways.notifyPendingCard(room, pending);
 
     const memberLabel = await this.memberLabelOf(
       input.key.projectId,
