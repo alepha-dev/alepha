@@ -419,24 +419,12 @@ export class AgentJobService {
     if (!host) throw new BadRequestError("No Agent host");
     // Explicit host-login run (#Q4879): any registered agent on the host's own
     // sign-in, with no project agent account.
-    if (run.agent) {
-      const spec = agentSpecOf(run.agent);
-      if (!spec) {
-        throw new BadRequestError(
-          `Unknown agent "${run.agent}": expected one of ${AGENT_IDS.join(", ")}`,
-        );
-      }
-      if (host.agents && !host.agents.includes(run.agent)) {
-        throw new BadRequestError(
-          `Host "${host.slug}" reports no ${run.agent} agent: it has ${host.agents.length ? host.agents.join(", ") : "none"}`,
-        );
-      }
-      if (host.signedOutAgents?.includes(run.agent)) {
-        throw new BadRequestError(
-          `${spec.name} is signed out on "${host.slug}"${spec.signInCommand ? `: run ${spec.signInCommand}` : ""}`,
-        );
-      }
-      return { host, agent: run.agent, hostLogin: true };
+    if (run.agent) return this.hostLogin(host, run.agent);
+    // The project's default is a host agent (#Q4914): a run that names
+    // neither an account nor an agent takes it, checked like a named one.
+    if (!run.agentAccount) {
+      const defaultAgent = await this.accounts.defaultAgentOf(projectId);
+      if (defaultAgent) return this.hostLogin(host, defaultAgent);
     }
     let account: AgentAccount | undefined;
     if (run.agentAccount) {
@@ -475,6 +463,31 @@ export class AgentJobService {
   }
 
   /**
+   * A run on the host's own sign-in of `agent`, `<Agent> (host)`: refused
+   * for an agent Lore does not know, one the host does not report, or one
+   * signed out there.
+   */
+  protected hostLogin(host: AgentHostRef, agent: string): AgentRunResolved {
+    const spec = agentSpecOf(agent);
+    if (!spec) {
+      throw new BadRequestError(
+        `Unknown agent "${agent}": expected one of ${AGENT_IDS.join(", ")}`,
+      );
+    }
+    if (host.agents && !host.agents.includes(agent)) {
+      throw new BadRequestError(
+        `Host "${host.slug}" reports no ${agent} agent: it has ${host.agents.length ? host.agents.join(", ") : "none"}`,
+      );
+    }
+    if (host.signedOutAgents?.includes(agent)) {
+      throw new BadRequestError(
+        `${spec.name} is signed out on "${host.slug}"${spec.signInCommand ? `: run ${spec.signInCommand}` : ""}`,
+      );
+    }
+    return { host, agent, hostLogin: true };
+  }
+
+  /**
    * True only when the project has no agent accounts at all (including
    * revoked ones) and no saved default account id (#Q4879). A revoked or
    * deleted default account must never silently fall back to `<Agent> (host)`.
@@ -508,11 +521,18 @@ export class AgentJobService {
 
   /**
    * What a run may pick from (#Q4223): each available Agent host of the
-   * project, with the agent its default account runs, or the host's first
-   * signed-in host agent when the project has no account (#Q4879).
+   * project, with the agent the project's default runs: its host agent
+   * (#Q4914), else its default account's, else the host's first signed-in
+   * host agent when the project has no account (#Q4879).
    */
   public async choices(projectId: number): Promise<AgentRunOption[]> {
     const hosts = await this.port.agentHosts(projectId);
+    const defaultAgent = await this.accounts.defaultAgentOf(projectId);
+    if (defaultAgent) {
+      return hosts
+        .filter((host) => host.status === "available")
+        .map((host) => ({ host: host.slug, agent: defaultAgent }));
+    }
     const defaultAccount = await this.accounts.defaultFor(projectId);
     const fallbackToHost =
       !defaultAccount && (await this.hasZeroAccounts(projectId));

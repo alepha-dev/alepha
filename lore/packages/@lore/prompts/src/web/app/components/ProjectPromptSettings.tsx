@@ -208,6 +208,12 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
 
   const zeroAccounts =
     defaults.accounts !== undefined && defaults.accounts.length === 0;
+  // The host agent a run with no account takes (#Q4914): the project's
+  // host agent default, else the host's first signed-in agent when the
+  // project has no account (#Q4879).
+  const hostDefault =
+    defaults.defaultAgent ??
+    (zeroAccounts ? signedInHostTools[0]?.name : undefined);
   const effectiveAgent =
     prompt.agent ??
     (prompt.agentAccount
@@ -215,9 +221,7 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
       : defaults.defaultAccount
         ? defaults.accounts?.find((a) => a.name === defaults.defaultAccount)
             ?.agent
-        : zeroAccounts
-          ? signedInHostTools[0]?.name
-          : undefined);
+        : hostDefault);
 
   const initialAccount = prompt.agentAccount
     ? accountPickValue(prompt.agentAccount)
@@ -244,9 +248,7 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
           ? defaults.defaultAccount
             ? defaults.accounts?.find((a) => a.name === defaults.defaultAccount)
                 ?.agent
-            : zeroAccounts
-              ? signedInHostTools[0]?.name
-              : undefined
+            : hostDefault
           : (parsed.agent ??
             defaults.accounts?.find((a) => a.name === parsed.agentAccount)
               ?.agent);
@@ -310,13 +312,10 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
   ];
   const accountClearLabel = defaults.defaultAccount
     ? projectDefault(defaults.defaultAccount, true)
-    : zeroAccounts && signedInHostTools[0]
+    : hostDefault
       ? projectDefault(
           tr("agents.hostOption", {
-            args: [
-              agentSpecOf(signedInHostTools[0].name)?.name ??
-                signedInHostTools[0].name,
-            ],
+            args: [agentSpecOf(hostDefault)?.name ?? hostDefault],
           }),
           true,
         )
@@ -324,8 +323,8 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
 
   const activeHostTool = prompt.agent
     ? signedInHostTools.find((t) => t.name === prompt.agent)
-    : !prompt.agentAccount && zeroAccounts
-      ? signedInHostTools[0]
+    : !prompt.agentAccount && !defaults.defaultAccount && hostDefault
+      ? signedInHostTools.find((t) => t.name === hostDefault)
       : undefined;
 
   const initialModel = prompt.model ?? "";

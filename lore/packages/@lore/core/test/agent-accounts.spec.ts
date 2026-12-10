@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { ProjectAgentAccountController } from "../src/api/controllers/ProjectAgentAccountController.ts";
 import { agentAccounts } from "../src/api/entities/agentAccounts.ts";
 import { projectEvents } from "../src/api/entities/projectEvents.ts";
+import { projects } from "../src/api/entities/projects.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { AgentAccountService } from "../src/api/services/AgentAccountService.ts";
 import {
@@ -20,6 +21,7 @@ import {
 
 class Rows {
   accounts = $repository(agentAccounts);
+  projects = $repository(projects);
   events = $repository(projectEvents);
 }
 
@@ -381,5 +383,89 @@ describe("agent accounts", () => {
         name: "Copilot",
       }),
     ).toBeUndefined();
+  });
+
+  it("makes a host agent the default in place of an account, either one clearing the other, and an ended loan drops a borrowed default (#Q4914)", async ({
+    expect,
+  }) => {
+    const me = await owner();
+    const home = await createTestProject(alepha, { createdBy: me.id });
+    const borrower = await createTestProject(alepha, { createdBy: me.id });
+    await api.createAgentAccount(
+      {
+        params: { projectId: home.id },
+        body: { name: "Team Max", kind: "subscription", secret: TOKEN },
+      },
+      { user: me },
+    );
+    const list = async (projectId: number) =>
+      api.listAgentAccounts({ params: { projectId } }, { user: me });
+    expect((await list(home.id)).items[0]?.isDefault).toBe(true);
+    expect((await list(home.id)).defaultAgent).toBeUndefined();
+
+    // A host agent as the default: no account is any more.
+    expect(
+      await api.setDefaultHostAgent(
+        { params: { projectId: home.id }, body: { agent: "antigravity" } },
+        { user: me },
+      ),
+    ).toEqual({ defaultAgent: "antigravity" });
+    let listed = await list(home.id);
+    expect(listed.defaultAgent).toBe("antigravity");
+    expect(listed.items[0]?.isDefault).toBe(false);
+    // What runs on an account only (a chat agent) keeps the account chosen.
+    expect(
+      (await alepha.inject(AgentAccountService).defaultFor(home.id))?.name,
+    ).toBe("Team Max");
+    await expect(
+      api.setDefaultHostAgent(
+        { params: { projectId: home.id }, body: { agent: "nope" } },
+        { user: me },
+      ),
+    ).rejects.toThrow(/Unknown agent "nope"/);
+
+    // An account again: the host agent default goes.
+    await api.setDefaultAgentAccount(
+      { params: { projectId: home.id, account: "Team Max" } },
+      { user: me },
+    );
+    listed = await list(home.id);
+    expect(listed.defaultAgent).toBeUndefined();
+    expect(listed.items[0]?.isDefault).toBe(true);
+
+    // Lent and made the borrower's default, then the loan ends: the
+    // borrower keeps no stale default id.
+    await api.lendAgentAccount(
+      {
+        params: { projectId: home.id, account: "Team Max" },
+        body: { projectId: borrower.id },
+      },
+      { user: me },
+    );
+    await api.setDefaultAgentAccount(
+      { params: { projectId: borrower.id, account: "Team Max" } },
+      { user: me },
+    );
+    const projectsRepo = rows.projects;
+    expect(
+      (await projectsRepo.getById(borrower.id)).defaultAgentAccountId,
+    ).toBeDefined();
+    await api.unlendAgentAccount(
+      {
+        params: {
+          projectId: borrower.id,
+          account: "Team Max",
+          borrowerId: borrower.id,
+        },
+      },
+      { user: me },
+    );
+    expect(
+      (await projectsRepo.getById(borrower.id)).defaultAgentAccountId,
+    ).toBeUndefined();
+    // The home's own default is untouched.
+    expect((await projectsRepo.getById(home.id)).defaultAgentAccountId).toBe(
+      (await list(home.id)).items[0]?.id,
+    );
   });
 });

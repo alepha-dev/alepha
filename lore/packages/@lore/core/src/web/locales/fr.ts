@@ -6208,6 +6208,11 @@ export default {
     "Les jobs de ce projet qui l'utilisent échouent dès maintenant.",
   "agentAccounts.toast.added": "Compte d'agent ajouté",
   "agentAccounts.toast.default": "$1 est le compte par défaut du projet",
+  "agentAccounts.hostAgents.signedOut":
+    "Déconnecté sur $1 : les exécutions qui prennent le défaut sont refusées jusqu'à sa reconnexion",
+  "agentAccounts.hostAgents.title": "Agents connectés sur $1",
+  "agentAccounts.hostAgents.description":
+    "Ils tournent avec la connexion de l'hôte Agent lui-même, sans compte du projet. L'un d'eux peut être le défaut du projet à la place d'un compte.",
   "agentAccounts.toast.renamed": "Compte d'agent renommé",
   "agentAccounts.toast.revoked": "$1 révoqué",
   "agentAccounts.toast.deleted": "$1 supprimé",

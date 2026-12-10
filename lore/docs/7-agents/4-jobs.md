@@ -346,6 +346,18 @@ the **Agent account** picker alongside the project's agent accounts as
   on `lore prompt run`, `lore prompt update`, and `lore agent run` (or `agent`
   in `prompt_run`, `prompt_update`, and `agent_run`). `--agent` and
   `--agent-account` are strictly mutually exclusive.
+- **As the project's default**: **Settings ▸ Accounts** lists, under the
+  accounts, the agents signed in on the project's default Agent host, each with
+  its quota. **Set as default** on one (or
+  `lore agent account default --agent antigravity`, or `agent` in
+  `agent_account_set_default`) makes it the project's default in place of any
+  account, even when the project holds or borrows accounts: every run that
+  names neither an account nor an agent, by hand, on a schedule or from an
+  agent, takes it on its host's own sign-in. A prompt that stores its own
+  account or agent keeps it. On a host where that agent is signed out, such a
+  run is refused, never switched to an account. Setting an account as the
+  default again (**Set as default** on it, or
+  `lore agent account default <name>`) ends it.
 
 A host whose Bay is older still runs jobs with its own sign-in: upgrade it to
 use the project's accounts and host sign-in probes.

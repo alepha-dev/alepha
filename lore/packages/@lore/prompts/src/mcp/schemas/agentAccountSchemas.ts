@@ -1,4 +1,5 @@
 import {
+  AGENT_IDS,
   agentAccountMoveResultSchema as agentAccountMoveResultBaseSchema,
   agentAccountResourceSchema,
   projectParamsSchema,
@@ -21,7 +22,34 @@ export const agentAccountListParamsSchema = projectParamsSchema;
 
 export const agentAccountListResultSchema = z.object({
   accounts: z.array(agentAccountResourceSchema),
+  defaultAgent: z
+    .string()
+    .optional()
+    .describe(
+      "The host-signed-in agent the project defaults to, `<Agent> (host)` (#Q4914): set, no account is the default.",
+    ),
 });
+
+/**
+ * agent_account_set_default (#Q4914): an account by `name`, or a
+ * host-signed-in agent by `agent`, exactly one.
+ */
+export const agentAccountSetDefaultParamsSchema = projectParamsSchema.extend({
+  name: name.optional(),
+  agent: z
+    .enum(AGENT_IDS)
+    .optional()
+    .describe(
+      "A host-signed-in agent, `<Agent> (host)`, as the default instead of an account: runs take it on their Agent host's own sign-in.",
+    ),
+});
+
+/**
+ * The account made the default, or `{ defaultAgent }` for a host agent.
+ */
+export const agentAccountSetDefaultResultSchema = agentAccountResourceSchema
+  .partial()
+  .extend({ defaultAgent: z.string().optional() });
 
 export const agentAccountNameParamsSchema = projectParamsSchema.extend({
   name,

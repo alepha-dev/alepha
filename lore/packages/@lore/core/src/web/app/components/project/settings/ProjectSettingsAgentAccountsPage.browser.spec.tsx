@@ -40,6 +40,10 @@ const account = (over: Record<string, unknown>) => ({
 
 const world = {
   calls: [] as Array<{ action: string; request: unknown }>,
+  /** The host agent the list says is the default (#Q4914). */
+  defaultAgent: undefined as string | undefined,
+  /** What the default Agent host reports signed in. */
+  hostTools: [] as unknown[],
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -77,8 +81,28 @@ class FakeLinkProvider extends LinkProvider {
             hint: "0000",
             revokedAt: "2026-11-20T10:00:00.000Z",
           }),
+        ].map((it) => (world.defaultAgent ? { ...it, isDefault: false } : it)),
+        ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
+      }),
+      listProjectAgentHosts: async () => ({
+        items: [
+          {
+            id: "00000000-0000-4000-8000-0000000000d1",
+            slug: "desktop",
+            status: "available",
+            default: true,
+            agents: ["claude", "antigravity"],
+            tools: world.hostTools,
+          },
         ],
       }),
+      setDefaultHostAgent: async (request: {
+        body: { agent: string };
+      }): Promise<unknown> => {
+        world.calls.push({ action: "setDefaultHostAgent", request });
+        world.defaultAgent = request.body.agent;
+        return { defaultAgent: request.body.agent };
+      },
       createAgentAccount: record("createAgentAccount"),
       revokeAgentAccount: record("revokeAgentAccount"),
       setDefaultAgentAccount: record("setDefaultAgentAccount"),
@@ -103,6 +127,8 @@ describe("ProjectSettingsAgentAccountsPage", () => {
   afterEach(async () => {
     cleanup();
     world.calls = [];
+    world.defaultAgent = undefined;
+    world.hostTools = [];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -336,5 +362,69 @@ describe("ProjectSettingsAgentAccountsPage", () => {
         name: "Open row actions",
       }),
     ).toBeNull();
+  });
+
+  it("lists the agents signed in on the default Agent host, with their quota, and makes one the default in place of an account (#Q4914)", async ({
+    expect,
+  }) => {
+    world.hostTools = [
+      {
+        name: "antigravity",
+        kind: "agent",
+        found: true,
+        signedIn: true,
+        quota: [
+          {
+            group: "Gemini",
+            label: "5h",
+            usedPercent: 40,
+            resetsAt: "2026-12-10T18:00:00.000Z",
+          },
+        ],
+      },
+      { name: "claude", kind: "agent", found: true, signedIn: false },
+      { name: "gh", kind: "tool", found: true, signedIn: true },
+    ];
+    await show();
+    const section = await screen.findByTestId("host-agents");
+    expect(section.textContent).toContain("Agents signed in on desktop");
+    // Only a signed-in agent: not the signed-out Claude, not a tool.
+    const rows = within(section).getAllByTestId("host-agent-row");
+    expect(rows.map((it) => it.getAttribute("data-agent"))).toEqual([
+      "antigravity",
+    ]);
+    expect(rows[0]!.textContent).toContain("Antigravity (host)");
+    expect(within(rows[0]!).getByTestId("agent-quota-bar")).toBeTruthy();
+    expect(within(section).queryByTestId("host-agent-default")).toBeNull();
+
+    fireEvent.click(within(section).getByTestId("host-agent-set-default"));
+    await waitFor(() =>
+      expect(world.calls).toContainEqual({
+        action: "setDefaultHostAgent",
+        request: { params: { projectId: 7 }, body: { agent: "antigravity" } },
+      }),
+    );
+    // The account list is read again: the badge moves to the host agent.
+    await waitFor(() =>
+      expect(screen.getByTestId("host-agent-default")).toBeTruthy(),
+    );
+    expect(screen.queryByTestId("agent-account-default")).toBeNull();
+    expect(screen.queryByTestId("host-agent-set-default")).toBeNull();
+  });
+
+  it("still names a host agent default that is signed out on the host (#Q4914)", async ({
+    expect,
+  }) => {
+    world.defaultAgent = "antigravity";
+    world.hostTools = [
+      { name: "antigravity", kind: "agent", found: true, signedIn: false },
+    ];
+    await show();
+    const row = await screen.findByTestId("host-agent-row");
+    expect(row.getAttribute("data-agent")).toBe("antigravity");
+    expect(within(row).getByTestId("host-agent-default")).toBeTruthy();
+    expect(
+      within(row).getByTestId("host-agent-signed-out").textContent,
+    ).toContain("Signed out on desktop");
   });
 });

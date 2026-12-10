@@ -86,6 +86,15 @@ export const projects = $entity({
     defaultHostId: z.uuid().optional(),
     defaultAgentAccountId: z.uuid().optional(),
     /**
+     * A host-signed-in agent as the project's default (#Q4914): an agent id
+     * (`claude`, `copilot`, `antigravity`) a run takes on its host's own
+     * sign-in, `<Agent> (host)`, when it names neither an account nor an
+     * agent. It wins over `defaultAgentAccountId` wherever a host agent can
+     * run; setting an account as the default clears it, while setting it
+     * keeps the account id for what runs on accounts only (chat agents).
+     */
+    defaultAgent: z.string().max(32).optional(),
+    /**
      * The host a copy created with no host named deploys to, when several
      * are lent to the project (#Q4698): `LoreHostChoice.pick` takes the
      * named slug, then this, then the only one lent, and refuses otherwise.
