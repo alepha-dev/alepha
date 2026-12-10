@@ -1273,6 +1273,57 @@ done
 	})
 }
 
+func TestJobFinishingGrace(t *testing.T) {
+	// The CLI writes its final result, Bay closes its input, and it never
+	// exits: something it started still holds it (#Q4918).
+	hang := func(result string, isError bool) string {
+		return `#!/bin/sh
+[ "$1" = auth ] && exit 0
+IFS= read -r line
+echo '{"type":"result","is_error":` + fmt.Sprint(isError) + `,"result":"` + result + `"}'
+exec sleep 600
+`
+	}
+
+	t.Run("a CLI that does not exit after its last turn is stopped after the grace, and the job is done", func(t *testing.T) {
+		w := newJobWorld(t)
+		w.stub(t, "claude", hang("shipped", false))
+		start := time.Now()
+		last := w.run("job-linger", w.agentSpec(map[string]any{"timeoutSeconds": 3600})).last()
+		if last.Status != "done" || last.Result != "shipped" {
+			t.Fatalf("ack = %+v, want done with the result", last)
+		}
+		// 60 s of grace is 3 s here, and the idle guard's 20 min would be 60 s.
+		if took := time.Since(start); took < 2*time.Second || took > 20*time.Second {
+			t.Fatalf("the job ended after %s, want the grace", took)
+		}
+		if stderr := w.frames.text("stderr"); !strings.Contains(stderr, "did not exit within 1 min of its last turn") || strings.Contains(stderr, "poking it") {
+			t.Fatalf("the log = %q", stderr)
+		}
+	})
+
+	t.Run("a lingering CLI whose last turn was an error fails with its words", func(t *testing.T) {
+		w := newJobWorld(t)
+		w.stub(t, "claude", hang("the build broke", true))
+		last := w.run("job-linger-err", w.agentSpec(map[string]any{"timeoutSeconds": 3600})).last()
+		if last.Status != "failed" || !strings.Contains(last.Reason, "the build broke") {
+			t.Fatalf("ack = %+v, want failed with the error result", last)
+		}
+	})
+
+	t.Run("a CLI that exits on its own after its last turn ends as before", func(t *testing.T) {
+		w := newJobWorld(t)
+		w.stub(t, "claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 0\nIFS= read -r line\necho '{\"type\":\"result\",\"is_error\":false,\"result\":\"OK\"}'\ncat >/dev/null\n")
+		last := w.run("job-exits", w.agentSpec(map[string]any{"timeoutSeconds": 3600})).last()
+		if last.Status != "done" || last.Result != "OK" || last.ExitCode == nil || *last.ExitCode != 0 {
+			t.Fatalf("ack = %+v", last)
+		}
+		if strings.Contains(w.frames.text("stderr"), "did not exit") {
+			t.Fatal("a CLI that exited was said to linger")
+		}
+	})
+}
+
 func TestJobIdleGuardSkipsJSONRuns(t *testing.T) {
 	w := newJobWorld(t)
 	// Silent past the window, then its one JSON result: a chat turn.
