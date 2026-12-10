@@ -261,10 +261,12 @@ export class HostFrontDoorService {
     unadopted: string[];
     unknown: string[];
     closeProposed: boolean;
+    replaced: Array<{ hostname: string; was: string }>;
   }> {
-    const [served, inventory] = await Promise.all([
+    const [served, inventory, rows] = await Promise.all([
       this.desiredDomains(host),
       this.inventories.findFor(host.id),
+      this.records.findMany({ where: { hostId: { eq: host.id } } }),
     ]);
     const adopted = (host.frontDoorDomains ?? []).map((d) => d.toLowerCase());
     const unadopted = served.filter((domain) => !adopted.includes(domain));
@@ -290,7 +292,34 @@ export class HostFrontDoorService {
         !!host.tunnelTokenAckAt &&
         unadopted.length === 0 &&
         unknown.length === 0,
+      // What each adopted name had before Lore's CNAME, the break-glass
+      // reference: what to put back by hand while Lore is down.
+      replaced: rows
+        .filter((row) => adopted.includes(row.hostname.toLowerCase()))
+        .map((row) => ({
+          hostname: row.hostname.toLowerCase(),
+          was: this.describePrevious(row),
+        }))
+        .sort((a, b) => a.hostname.localeCompare(b.hostname)),
     };
+  }
+
+  /**
+   * One line for what a name had before Lore took it over: its records as
+   * `TYPE content`, proxied or not, then a Worker custom domain binding.
+   */
+  protected describePrevious(row: FrontDoorDnsRecord): string {
+    const parts = (row.previous?.records ?? []).map(
+      (record) =>
+        `${record.type} ${record.content}${record.proxied ? " (proxied)" : ""}`,
+    );
+    const worker = row.previous?.worker;
+    if (worker) {
+      parts.push(
+        `Worker ${worker.service}${worker.environment ? ` (${worker.environment})` : ""}`,
+      );
+    }
+    return parts.length > 0 ? parts.join(", ") : "nothing";
   }
 
   /**

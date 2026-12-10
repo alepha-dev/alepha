@@ -41,6 +41,11 @@ const frontDoorResult = z.object({
   unadopted: z.array(z.string()),
   unknown: z.array(z.string()),
   closeProposed: z.boolean(),
+  replaced: z
+    .array(z.object({ hostname: z.string(), was: z.string() }))
+    .describe(
+      "What each adopted domain had in DNS before Lore's CNAME: what to put back by hand if Lore is down.",
+    ),
 });
 
 /**
@@ -56,7 +61,7 @@ export class FrontDoorTools {
   host_front_door_status = $tool({
     title: "Read a host's front door",
     description:
-      "A host's Cloudflare front door: its tunnel, whether its public ports are open, each domain Lore deploys there (`served`), the ones its tunnel adopted, the ones only the machine serves (`unknown`), and `closeProposed`, true once every domain is adopted and none is unknown. Needs host:read in its home project.",
+      "A host's Cloudflare front door: its tunnel, whether its public ports are open, each domain Lore deploys there (`served`), the ones its tunnel adopted, the ones only the machine serves (`unknown`), `closeProposed`, true once every domain is adopted and none is unknown, and `replaced`, what each adopted domain had in DNS before Lore's record. Needs host:read in its home project.",
     annotations: { readOnlyHint: true },
     schema: { params: hostParams, result: frontDoorResult },
     handler: async ({ params }) => this.describe(await this.named(params)),
@@ -144,6 +149,7 @@ export class FrontDoorTools {
       unadopted: [],
       unknown: [],
       closeProposed: false,
+      replaced: [],
     };
     const status =
       row.frontDoor === "cloudflare"

@@ -3306,6 +3306,7 @@ export default {
   "bay.frontDoor.domain.adopted": "Via le tunnel",
   "bay.frontDoor.domain.unadopted": "Non adopté",
   "bay.frontDoor.domain.waiting": "En attente du tunnel",
+  "bay.frontDoor.domain.before": "Avant : $1",
   "bay.frontDoor.domain.unknown": "Inconnu de Lore",
   "bay.frontDoor.domain.adopt": "Adopter",
   "bay.frontDoor.domain.adoptedNow": "$1 est servi via le tunnel",

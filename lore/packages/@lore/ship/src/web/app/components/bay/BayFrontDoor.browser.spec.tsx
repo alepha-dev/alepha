@@ -131,6 +131,7 @@ describe("BayFrontDoor", () => {
       unadopted: ["blog.example.app"],
       unknown: ["old.example.app"],
       closeProposed: false,
+      replaced: [{ hostname: "shop.example.app", was: "A 203.0.113.7" }],
     };
 
     await show(["host:read", "host:update"], tunnelled);
@@ -144,6 +145,9 @@ describe("BayFrontDoor", () => {
       ["shop.example.app", expect.stringContaining("Through the tunnel")],
       ["old.example.app", expect.stringContaining("Unknown to Lore")],
     ]);
+    expect(screen.getByTestId("front-door-replaced").textContent).toBe(
+      "Before: A 203.0.113.7",
+    );
     expect(screen.getAllByTestId("front-door-adopt")).toHaveLength(1);
     expect(screen.getAllByTestId("front-door-release")).toHaveLength(1);
     expect(screen.getByTestId("front-door-ports").textContent).toContain(
@@ -164,6 +168,7 @@ describe("BayFrontDoor", () => {
       unadopted: ["shop.example.app"],
       unknown: [],
       closeProposed: false,
+      replaced: [],
     };
 
     await show(["host:read"], tunnelled);

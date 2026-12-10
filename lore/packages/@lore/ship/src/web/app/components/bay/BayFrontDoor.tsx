@@ -348,6 +348,9 @@ const BayFrontDoor = () => {
             <ul className="flex flex-col divide-y text-sm">
               {status.data.served.map((domain) => {
                 const adopted = status.data!.adopted.includes(domain);
+                const was = status.data!.replaced.find(
+                  (row) => row.hostname === domain,
+                );
                 return (
                   <li
                     key={domain}
@@ -373,6 +376,16 @@ const BayFrontDoor = () => {
                             ? tr("bay.frontDoor.domain.unadopted")
                             : tr("bay.frontDoor.domain.waiting")}
                       </Badge>
+                      {adopted && was && (
+                        <span
+                          className="text-muted-foreground text-xs"
+                          data-testid="front-door-replaced"
+                        >
+                          {tr("bay.frontDoor.domain.before", {
+                            args: [was.was],
+                          })}
+                        </span>
+                      )}
                     </span>
                     {canUpdate &&
                       (adopted ? (
