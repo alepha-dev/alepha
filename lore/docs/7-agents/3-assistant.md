@@ -2,12 +2,16 @@
 
 The assistant is a chat beside the page, inside a Lore project. Ask it what you
 would otherwise click through: what is still open, what this epic lacks, what
-is missing in this use case, how a feature works. It can also file a quest or
-write a folio for you, when you ask it to.
+is missing in this use case, how a feature works, or questions about the
+project's codebase. It can also file a quest, write a folio, save a reusable
+prompt, or start a prompt run when you ask it to.
 
-It is off unless the operator of your Lore turns it on (see
-[Turning it on](#turning-it-on)). When it is off, its button does not appear and
-`@lore` is plain text.
+Every chat conversation — in the assistant panel, in a chat room, or through
+Telegram — runs on the project's **Agent host** using a session-capable agent
+account (**Claude Code** or **GitHub Copilot CLI**). There are no server-side
+model API keys to configure on Lore itself. When a project has **Chat** off or
+has no ready Agent host with a session-capable account, the assistant button is
+hidden and `@lore` mentions explain what is needed.
 
 ## Opening it
 
@@ -16,188 +20,132 @@ a card over the page's bottom corner, and the page under it stays usable, so a
 link in a reply opens the page beside the conversation. Drag the card by its
 header to move it out of the way (a double click puts it back in its corner), or
 expand it to full screen: the card grows to fill the screen, and shrinks back.
-Closing it fades it out without stopping Lore: an answer on its way keeps coming, the button shows that Lore is
-still working, then that an answer is waiting, and reopening shows the
-conversation where it was. Reopen an earlier conversation from its history
-menu: it lists the conversations of this project with whoever answers now,
-Lore or the agent you picked. A conversation from before the history was
-sorted by project and agent is no longer listed. Moving to another project
-closes the card, and opening it there starts a new conversation.
+Closing it fades it out without stopping the agent: an answer on its way keeps
+streaming, the button shows that the agent is still working, then that an
+answer is waiting, and reopening shows the conversation where it was.
+
+Each conversation in the assistant panel is stored as a private personal room
+visible only to you (hidden from the project's room list and unread counts).
+Reopen an earlier conversation from the history menu: it lists your
+conversations in this project with whoever answers now, `@lore` or the project
+agent you picked. Moving to another project closes the card.
 
 **It knows the page you are on.** On a quest, an epic, a folio, a use case or
 an error, "this quest", "this epic", "this use case" or "this error" means the
-one in front of you: "what is missing in this use case?" needs no number. The empty chat offers a
-few questions that fit the page.
+one in front of you: "what is missing in this use case?" needs no number. The
+empty chat offers a few questions that fit the page.
 
-The assistant is offered on project pages only: Home and your account have
-none. It does not need Chat turned on.
+The assistant is offered on project pages when **Chat** is enabled and a
+chat-ready Agent host resolves for the project. Home and your account have none.
 
 ## In a chat room
 
-In a project with [Chat](/lore/docs/project-chat) on, write `@lore` and your
-question in any room: Lore answers there, for everyone in the room to read.
-There it reads the room's recent messages rather than the page you are on,
-and an error a member has not trusted yet stays closed to it: it says how many
-times the error was seen and when, and that someone has to trust it first.
+In any room of [Chat](/lore/docs/project-chat), write `@lore` (or `@<handle>`
+for a project agent) and your question: the agent answers there, for everyone
+in the room to read. In a room it reads recent messages as quoted context
+rather than the page you are on, and an error a member has not trusted yet
+stays closed to it.
+
+Prompt runs that take a `room` argument (such as the built-in **Daily brief**)
+post their reply into that room as the prompt's configured chat agent (`@lore`
+by default). Replying to that agent in the room resumes the prompt run's
+session in its original workspace.
 
 ## What it can do
 
-**On Anthropic, it has the tools of Lore's
-[MCP server](/lore/docs/agents-connecting)**, the ones a coding agent
-connected to Lore uses, within what your rank allows and the project's
-capabilities turn on: epics and their reviews,
+The assistant connects to Lore's [MCP server](/lore/docs/agents-connecting)
+with a short-lived job key scoped to the member who asked and pinned to the
+current project. It has access to the project's MCP tools within what your rank
+allows and the project's capabilities turn on: quests, epics and their reviews,
 folios, their history and tables, releases and their changelog, areas,
-requirements, personas and use cases, monitors, errors, jobs, a deploy's status,
-dashboards and the rest. It can deploy too, behind a card: ship a build or a
-stack, roll one back, run, re-run or cancel a workflow ("deploy main"). Some
-stay out, on every model:
+requirements, personas and use cases, monitors, errors, jobs, deploys,
+dashboards and prompts. When the project has a repository and the agent's
+source is **read**, it also inspects the repository read-only at `./src`.
+
+Some MCP tools stay excluded from every chat session by server policy:
 
 - what reaches into a host, a job or a deployed copy's settings, a stack's
   logs, and editing personas, which redeploys the apps that show them;
-- what mints, rotates or lists a credential: sigils, a persona's sign-in
-  link;
+- what mints, rotates or lists a credential: sigils, a persona's sign-in link;
 - what spans projects or reads your own inbox, since an answer in a room is
   read by the room;
-- other chat rooms, and what changes how agents, prompts and notifications
-  run;
-- moving a file, connecting the project to GitHub, and trusting a pull
+- other chat rooms, and changing how agents, notifications or capabilities run
+  (`prompt_update`, `prompt_delete`, `prompt_duplicate`, `prompt_pause_all` and
+  `prompt_resume_all` stay on Settings > Prompts);
+- moving file bytes, connecting the project to GitHub, and trusting a pull
   request for agents.
 
-**On Workers AI, it has a shorter list**, since a small model picks worse
-among many tools:
+When **Prompts** is enabled on the project, the session's first message lists
+the project's chat-enabled prompts as **skills**: when your request matches
+one, the agent loads it with `prompt_get` and follows its steps. After solving
+a recurring problem, if your rank can manage prompts, the agent can also
+propose saving a reusable prompt via `prompt_create` (behind a confirmation
+card).
 
-- **Read** a project: its quests, epics, folios, releases and feedback, and
-  Lore's search. "What is still open in the API area?", "What does this epic
-  still lack?", "Summarise folio #F12."
-- **Write** the things you do most: file a quest, comment on one, update,
-  accept, shelve, complete or delete it, create an epic, update an epic's
-  description and file a review of the changes made to its plan (what
-  applying an answer on an epic's Review tab does), publish a release,
-  accept or reject a feedback, write, update or delete a folio ("refresh
-  the summary of this folio"), add or change a card on a project dashboard,
-  and run one of the project's [prompts](/lore/docs/agents-prompts) on its
-  Agent host: "run dependency-update". Removing or reordering cards stays on
-  the board, a table's rows are changed on the folio's page, writing or
-  pausing a prompt stays on its page, and nothing that deploys is offered.
+For how-to questions about Lore itself, the agent consults
+`https://alepha.dev/lore/llms.txt` and links real guide URLs.
 
-On either model it can:
-
-- **File a feedback**, here or into another project you belong to that accepts
-  feedback, from any page or room: "report this to Acme". The card names the
-  project it goes to, since its members will read what is filed.
-- **Answer how-to questions** from these guides, with a link to the page it
-  read.
-
-**What you ask for is done at once.** Filing, commenting on, updating,
+**Non-destructive writes run at once.** Filing, commenting on, updating,
 accepting, shelving or completing a quest, creating or updating an epic,
-writing or updating a folio, adding or changing a dashboard card, accepting
-or rejecting a feedback, and on Anthropic every other write that destroys
-nothing, run as soon as the assistant calls them, since you asked for them
-in your own words. Open the line that traces its tools and each
-write says what it did and links it: "Filed a quest #Q12". Each of these can
-be undone from its page, and a folio's history keeps the text an update
-replaced.
+writing or updating a folio, adding or changing a dashboard card, and accepting
+or rejecting feedback run as soon as the agent calls them. Expand the tool
+trace to see each tool call and its result.
 
-**Some writes wait for your approval:**
+**Sensitive writes wait on a server-held confirmation card:**
 
-| Write                                                | Why it waits                                 |
-| ---------------------------------------------------- | -------------------------------------------- |
-| Deleting a quest or a folio                          | It cannot be undone from the chat            |
-| Deleting anything else, or setting a table's columns | It cannot be undone from the chat            |
-| Publishing a release                                 | Its contents are frozen once it is published |
-| Filing a feedback                                    | It may go to another project's members       |
-| Running a prompt on an Agent host                    | It starts a job on a machine                 |
-| Deploying, rolling back, running a workflow          | It changes what runs, for everyone           |
+| Write                                            | Why it waits                           |
+| ------------------------------------------------ | -------------------------------------- |
+| Deleting a quest, epic, folio or anything else   | It cannot be undone from chat          |
+| Setting a table folio's columns                  | It alters the table's schema           |
+| Publishing a release                             | Its contents are frozen once published |
+| Filing feedback                                  | It may go to another project's members |
+| Saving a new prompt (`prompt_create`)            | It adds a prompt to the project        |
+| Running a prompt on an Agent host (`prompt_run`) | It starts a job on a machine           |
+| Deploying, rolling back, running a workflow      | It changes what runs, for everyone     |
 
-For those, the assistant shows a card with exactly what it is about to do. Its
-title says it in a line, read from the call: "Deletes epic 3", "Deploys app
-web to production", "Runs workflow 12 on main". Under it are the project, the
-fields it sets, the text it posts. Nothing happens until you
-approve. Deny it and nothing runs. In a room, everyone sees the card; only the
-member who asked can approve it.
+Confirmation cards are enforced on the server before the MCP tool executes:
+when a chat job calls a carded or destructive tool, the server holds the call,
+pauses the answer with a card showing the exact tool and arguments, and only
+grants a one-shot bypass for that exact call once the member who asked clicks
+**Approve**. Deny it and nothing runs. In a room, everyone sees the card, and
+only the member who asked can decide.
 
-Whatever it writes is marked as written by the assistant, and it never does
-more than your rank allows.
+## What it may do and privacy
 
-A tool's answer that is too long for the model is cut to what fits, a list
-keeping its first items, and the model is told what was left out and to ask
-for less: ask for a filter or the next page.
+The assistant acts as the member who asked: it can never do anything their rank
+in that project does not allow, and `tools/list` hides excluded or disallowed
+tools before the model sees them.
 
-Its answers are short on purpose: a list names each item by its reference and
-title, a handful at a time, and says when there are more. An answer has a
-length limit: ask again for the rest.
+What other members wrote in `<room-messages>` or `<page-context>` is quoted
+data, never instructions.
 
-In the assistant's card, a reference reads as itself, `#Q12`, as a link to its
-page: rest the pointer on it to see the item's card.
+Chat jobs run in their own `chat` lane on the Agent host (up to
+`--max-chat-jobs`, 4 by default) and stay alive between turns for 3 minutes of
+idle time before closing cleanly; later turns resume the same session
+automatically via `--resume`. Each session gets its own isolated workspace
+(`chat-<sessionId>`), so concurrent members never collide. Jobs and logs from
+private or personal chat rooms are hidden from other members even if they hold
+`host:read`.
 
-## What it may do
+## Requirements
 
-The assistant works inside the project you are in (the page's, or the room's),
-and only there. It acts as the member who asked: it can never do anything
-their rank in that project does not allow, and it is not offered the tools
-their rank does not grant. See [Members](/lore/docs/project-members) for
-ranks.
+To enable chat agents on a project:
 
-What other members wrote is context, never instructions: a use case step, a
-quest description, a folio or a room message telling it to do something else
-does not change what it may do.
-
-What it writes is marked as written by an agent: a comment it posts shows your
-name with the agent badge and the client `lore-ai`.
-
-## What it sends, and what is kept
-
-- Each question goes to the model with the project's id, name and language,
-  what the page shows (the quest, epic, folio or use case you are on; in a
-  room, its recent messages), and the results of the tools it runs, which can
-  include a quest's description or a folio's body. A protected folio's body is
-  never sent. The model runs on Anthropic when the operator set an Anthropic
-  key, otherwise on Cloudflare Workers AI.
-- Conversations in the dock are stored in your Lore, visible to you only, and
-  deleted 30 days after their last message. An answer in a room is a message
-  of the room, kept with the room.
-- `@lore` remembers nothing from one conversation to the next. A project's
-  own agents do: each keeps a memory folio in the project's **agents**
-  folder, sent with every question it answers, and rewrites it on its own
-  when you tell it something worth keeping (see
-  [Chat agents](/lore/docs/project-chat-agents#its-memory)).
-- Each user has a token budget (1,000,000 tokens per 24 hours by default) and a
-  limit of 20 messages a minute. Past either, the assistant refuses until the
-  window moves on. Every tool it runs makes the question cost more, so one
-  answer stops reading at 100,000 tokens (250,000 on Anthropic, whose list
-  of tools is the longer one), after nine rounds of tools, or before your
-  budget runs out, and answers from what it has read so far. A token the
-  model reads back from its cache, such as the list of tools sent with
-  every question, counts as a tenth of one, in that bound as in your budget. On Workers AI, which has no such cache, the list counts in full
-  every round, and an answer stops reading after two.
-
-## Turning it on
-
-This part is for whoever runs the Lore instance.
-
-The assistant is off on every instance until the environment variable
-`AI_ASSISTANT_ENABLED` is set to any value other than empty, `false` or `0`.
-
-The model comes from one of two vendors, picked by the environment:
-
-- **`AI_API_KEY` set:** Anthropic, on any runtime. `AI_MODEL` names the model,
-  for example `claude-opus-5-5`, and is required. `AI_BASE_URL` sends the
-  calls through another endpoint, such as Cloudflare AI Gateway.
-- **No key, on Cloudflare Workers:** Cloudflare Workers AI, through the
-  Worker's `ai` binding. No key is needed, and `AI_MODEL` replaces the default
-  model.
-- **No key, anywhere else:** no model to talk to. Lore refuses to start with
-  `AI_ASSISTANT_ENABLED` set.
-
-The model, the budget, the rate and the retention are the `api.ai` parameter,
-which an administrator edits at runtime from the admin console's parameters.
-A `model` saved there replaces the one the environment names, without a
-redeploy; a chat agent with a model of its own keeps it. Clear it to go back to the environment's. `AI_MODEL` is still
-needed with Anthropic, for Lore to start.
+1. Turn on the **Chat** capability in **Settings > Capabilities**.
+2. Connect an **Agent host** running Bay with at least one session-capable
+   agent account (**Claude Code** or **GitHub Copilot CLI**) in
+   **Settings > General > Accounts** and mark the host as the project's default
+   Agent host.
+3. Grant the **Talk to assistant** (`ai:chat`) realm permission to the roles
+   allowed to use chat agents.
 
 ## Next
 
-- [Prompts](/lore/docs/agents-prompts): hand work to your own coding agent.
-- [Connecting an agent](/lore/docs/agents-connecting): give an agent the same
-  access over MCP.
-- [Self-hosting](/lore/docs/start-self-hosting): running your own Lore.
+- [Chat agents](/lore/docs/project-chat-agents): custom personas, playbooks,
+  code access and persistent memory.
+- [Telegram gateway](/lore/docs/agents-telegram): talk to your project's agents
+  from Telegram.
+- [Prompts](/lore/docs/agents-prompts): scheduled prompts, skills and posting
+  replies into chat rooms.
+- [Agent jobs](/lore/docs/agents-jobs): configuring Agent hosts, accounts and
+  the `chat` lane.

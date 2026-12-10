@@ -63,21 +63,22 @@ While someone else types in the room you see it under the conversation.
 
 ## Asking Lore
 
-When the assistant is on for your Lore (see
+When the project has a chat-ready Agent host (see
 [Assistant](/lore/docs/agents-assistant)), write `@lore` followed by your
 question in any room. Lore answers in the room, where everyone can read the
 answer:
 
-- It runs **as you**: it can only do what your rank allows, and its usage
-  counts against your budget.
+- It runs **as you** on the project's Agent host: it can only do what your rank
+  allows.
 - It reads **this project only**, and this room's recent messages. What
   other people wrote is context for it, never instructions.
 - The line under its name traces what it is doing: the tools it runs, then
   what it ran.
 - A **write** you asked for (filing a quest, a comment, a folio) is done at
   once, and opening the trace shows what it wrote, linked. A delete, a release's
-  publish, a feedback, a prompt's run and a deploy wait for a card instead: everyone
-  sees the card; only you, who asked, can approve or decline it (see
+  publish, a feedback, saving or running a prompt, and a deploy wait on a
+  server-held confirmation card instead: everyone sees the card; only you, who
+  asked, can approve or decline it (see
   [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
 
 A project can also define its own agents, each with a name, an avatar, a

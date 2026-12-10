@@ -343,5 +343,5 @@ docker buildx imagetools inspect ghcr.io/alepha-dev/lore:latest --format '{{json
 - [Members](/lore/docs/project-members): invite your team.
 - [The lore CLI](/lore/docs/reference-cli): point it at your instance with
   `LORE_URL`.
-- [Assistant](/lore/docs/agents-assistant): why it stays off on a self-hosted
-  instance.
+- [Assistant](/lore/docs/agents-assistant): connecting an Agent host so chat
+  agents and the assistant panel answer on your instance.
