@@ -38,6 +38,9 @@ export const questLogCollapsedAtom = $atom({
      */
     width: z.integer().optional(),
   }),
-  default: { collapsed: false },
+  // Collapsed until the reader opens it (#Q4887): a first visit, a new
+  // browser or cleared cookies show the rail with its count, and the
+  // cookie keeps whichever state the reader picks from then on.
+  default: { collapsed: true },
   persist: "cookie",
 });
