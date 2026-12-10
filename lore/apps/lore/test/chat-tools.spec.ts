@@ -1,13 +1,20 @@
 import { ChatAgentRunner, ChatRoomController } from "@lore/chat/api";
 import { ChatTools } from "@lore/chat/mcp";
 import {
+  AgentAccountService,
+  HostCommandService,
+  HostJobService,
+  ProjectCapabilityController,
+} from "@lore/core/api";
+import {
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";
 import { currentUserAtom } from "alepha/security";
 import { describe, it } from "vitest";
 
-import { bootAssistant } from "./fixtures/bootAssistant.ts";
+import { automationWorld } from "./fixtures/automationWorld.ts";
+import { bootChatApp } from "./fixtures/bootChatApp.ts";
 
 /**
  * Chat over MCP (#E161, #Q3933): the rooms, a room's messages, a message
@@ -15,8 +22,8 @@ import { bootAssistant } from "./fixtures/bootAssistant.ts";
  * the caller is not in does not exist for them.
  */
 describe("chat tools", () => {
-  const boot = async (enabled = "0") => {
-    const ctx = await bootAssistant({ enabled });
+  const boot = async () => {
+    const ctx = await bootChatApp();
     const project = await createTestProject(ctx.alepha, {
       title: "Acme",
       capabilities: [{ key: "plan" }, { key: "chat" }],
@@ -209,38 +216,106 @@ describe("chat tools", () => {
     expect(listed.tools).toContain("quest_get");
   });
 
-  it("starts the agent's run from a message sent over MCP", async ({
+  it("starts the agent's host run from a message sent over MCP", async ({
     expect,
   }) => {
-    const ctx = await boot("1");
-    await ctx.call(ctx.owner.id, () =>
-      ctx.tools.chat_agent_create.execute({
-        project: ctx.project.id,
-        handle: "jarvis",
-        name: "Jarvis",
-        pre_prompt: "Answer as Jarvis.",
-      }),
-    );
-    ctx.ai.script([{ type: "text", text: "At your service." }]);
-
-    await ctx.call(ctx.member.id, () =>
-      ctx.tools.chat_message_send.execute({
-        project: ctx.project.id,
-        room: "general",
-        body: "@jarvis time to check",
-      }),
-    );
-    await ctx.alepha.inject(ChatAgentRunner).settled();
-
-    const page = await ctx.call(ctx.member.id, () =>
-      ctx.tools.chat_message_list.execute({
-        project: ctx.project.id,
-        room: "general",
-      }),
-    );
-    expect(page.messages[0]).toMatchObject({
-      author: "Jarvis",
-      body: "At your service.",
+    const w = await automationWorld({
+      APP_SECRET: "test-secret-for-chat-tools-mcp-0123456789abcdef",
     });
+    try {
+      await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+        {
+          params: { projectId: w.projectId, key: "chat" },
+          body: { enabled: true },
+        },
+        { user: w.owner },
+      );
+      await w.repos.hosts.updateById(w.hostId, {
+        jobsMaxChatJobs: 4,
+        jobsSources: true,
+        jobsAgentAccounts: true,
+        jobsTools: [
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2",
+            messages: true,
+          },
+        ],
+      });
+      await w.alepha.inject(AgentAccountService).create(
+        w.projectId,
+        {
+          name: "claude-main",
+          agent: "claude",
+          kind: "subscription",
+          secret: "sk-ant-oat01-chat-tools-mcp-token-0123456789",
+        },
+        w.owner,
+      );
+      const memberRow = await w.entities.users.create({
+        roles: ["user"],
+        email: "mcp-member@example.app",
+      });
+      await createTestMemberByProjectId(w.alepha, w.projectId, memberRow.id);
+      const tools = w.alepha.inject(ChatTools);
+      const call = <R>(userId: string, fn: () => R): R =>
+        w.alepha.context.run(() => {
+          w.alepha.store.set(currentUserAtom, { id: userId, roles: ["user"] });
+          return fn();
+        });
+
+      await call(w.owner.id, () =>
+        tools.chat_agent_create.execute({
+          project: w.projectId,
+          handle: "jarvis",
+          name: "Jarvis",
+          pre_prompt: "Answer as Jarvis.",
+        }),
+      );
+      await call(memberRow.id, () =>
+        tools.chat_message_send.execute({
+          project: w.projectId,
+          room: "general",
+          body: "@jarvis time to check",
+        }),
+      );
+      await w.alepha.inject(ChatAgentRunner).settled();
+
+      const jobs = await w.repos.jobs.findMany({
+        where: { projectId: { eq: w.projectId } },
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+      });
+      expect(jobs.length).toBeGreaterThanOrEqual(1);
+      await w.alepha.inject(HostJobService).pump(w.hostId);
+      const dispatched = await w.repos.jobs.getById(jobs[0]!.id);
+      if (dispatched.commandId) {
+        await w.alepha
+          .inject(HostCommandService)
+          .ack(w.hostId, { id: dispatched.commandId, status: "running" });
+        const host = await w.repos.hosts.getById(w.hostId);
+        await w.alepha.inject(HostJobService).appendLog(host, {
+          type: "log",
+          id: dispatched.commandId,
+          stream: "stdout",
+          data: `${JSON.stringify({ type: "result", subtype: "success", result: "At your service." })}\n`,
+          offset: 0,
+        });
+      }
+
+      const page = await call(memberRow.id, () =>
+        tools.chat_message_list.execute({
+          project: w.projectId,
+          room: "general",
+        }),
+      );
+      expect(page.messages[0]).toMatchObject({
+        author: "Jarvis",
+        body: "At your service.",
+      });
+    } finally {
+      await w.alepha.stop();
+    }
   });
 });

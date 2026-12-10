@@ -1,0 +1,242 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "929267fd-e5e7-4ee1-9e4d-2f4b3c312675",
+  "prevIds": ["fc6357fa-dd05-4287-9b58-7c5f3fae6df2"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "ai_conversations"],
+      "writes": [
+        "s|tbl|public.ai_conversations",
+        "n|tbl|public.ai_conversations",
+        "e|tbl|public.ai_conversations",
+        "n|rel|public.ai_conversations",
+        "n|type|public.ai_conversations"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "ai_messages"],
+      "writes": [
+        "s|tbl|public.ai_messages",
+        "n|tbl|public.ai_messages",
+        "e|tbl|public.ai_messages",
+        "n|rel|public.ai_messages",
+        "n|type|public.ai_messages"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "chat_messages", "ai_message_id"],
+      "writes": [
+        "s|col|public.chat_messages.ai_message_id",
+        "n|col|public.chat_messages.ai_message_id",
+        "e|col|public.chat_messages.ai_message_id"
+      ],
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_room_members",
+        "ai_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.chat_room_members.ai_conversation_id",
+        "n|col|public.chat_room_members.ai_conversation_id",
+        "e|col|public.chat_room_members.ai_conversation_id"
+      ],
+      "reads": ["n|tbl|public.chat_room_members", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_room_members",
+        "ai_conversations"
+      ],
+      "writes": [
+        "s|col|public.chat_room_members.ai_conversations",
+        "n|col|public.chat_room_members.ai_conversations",
+        "e|col|public.chat_room_members.ai_conversations"
+      ],
+      "reads": ["n|tbl|public.chat_room_members", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": ["enum", "public", "ai_messages_role_enum"],
+      "writes": [
+        "s|enum|public.ai_messages_role_enum",
+        "n|enum|public.ai_messages_role_enum",
+        "e|enum|public.ai_messages_role_enum",
+        "n|type|public.ai_messages_role_enum"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"ai_conversations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"ai_messages\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"ai_messages_role_enum\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"title\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"pending_call_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"pending_call\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"conversation_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"seq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"role\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"content\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"tool_calls\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"call_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"is_error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"vendor\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"input_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"output_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_messages\",\"ai_message_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_room_members\",\"ai_conversation_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chat_room_members\",\"ai_conversations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_messages\",\"cached_input_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"persona\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ai_conversations\",\"scope\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ai_conversations_user_id_updated_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ai_conversations_updated_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ai_messages_user_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ai_messages_conversation_id_seq_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ai_messages_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ai_conversations_user_id_scope_updated_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"ai_conversations\",\"ai_conversations_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"ai_messages\",\"ai_messages_pkey\"]"
+    }
+  ]
+}

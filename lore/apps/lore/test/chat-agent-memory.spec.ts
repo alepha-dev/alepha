@@ -2,108 +2,138 @@ import {
   ChatAgentController,
   ChatAgentMemoryService,
   ChatAgentRunner,
-  chatAgents,
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
 import { ChatMemoryTools } from "@lore/chat/mcp";
-import { createTestProject } from "@lore/core/testing";
-import { FolioDirectoryService } from "@lore/remember/api";
-import { folioRevisions, folios } from "@lore/remember/schemas";
-import { $repository } from "alepha/orm";
-import { describe, it } from "vitest";
+import {
+  AgentAccountService,
+  HostCommandService,
+  HostJobService,
+  ProjectCapabilityController,
+} from "@lore/core/api";
+import {
+  FolioController,
+  FolioDirectoryService,
+  FolioHistoryService,
+} from "@lore/remember/api";
+import { afterEach, describe, it } from "vitest";
 
-import { bootAssistant } from "./fixtures/bootAssistant.ts";
-
-class Rows {
-  public readonly agents = $repository(chatAgents);
-  public readonly folios = $repository(folios);
-  public readonly revisions = $repository(folioRevisions);
-}
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
 
 /**
- * A project chat agent's memory (#Q4612): a folio in the `agents`
- * directory, created with the agent, read into every run after its
- * playbook, and rewritten by its own `memory_update` with no card, which
- * reaches that folio and no other.
+ * A project chat agent's memory (#Q4612, #Q4897, #Q4899): a folio in the
+ * `agents` directory, created with the agent, read into every host session
+ * preamble after its playbook, and rewritten by its own `memory_update` MCP
+ * tool with no card, reaching that folio and no other.
  */
 describe("a chat agent's memory", () => {
+  let w: AutomationWorld | undefined;
+
+  afterEach(async () => {
+    await w?.alepha.stop();
+    w = undefined;
+  });
+
   const boot = async () => {
-    const ctx = await bootAssistant({
-      enabled: "1",
-      extra: (alepha) => {
-        alepha.inject(Rows);
-      },
+    w = await automationWorld({
+      APP_SECRET: "test-secret-for-chat-agent-memory-0123456789abcdef",
     });
-    const rows = ctx.alepha.inject(Rows);
-    const project = await createTestProject(ctx.alepha, {
-      title: "Acme",
-      capabilities: [{ key: "plan" }, { key: "remember" }, { key: "chat" }],
-    });
-    const owner = await ctx.signIn(project.createdBy);
-    const room = (
-      await ctx.alepha.inject(ChatRoomController).createChatRoom.fetch(
+    for (const key of ["remember", "chat"] as const) {
+      await w.alepha.inject(ProjectCapabilityController).setCapability.run(
         {
-          params: { projectId: project.id },
-          body: { name: "general", private: false },
+          params: { projectId: w.projectId, key },
+          body: { enabled: true },
         },
-        { user: owner.user },
+        { user: w.owner },
+      );
+    }
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsMaxChatJobs: 4,
+      jobsSources: true,
+      jobsAgentAccounts: true,
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2",
+          messages: true,
+        },
+      ],
+    });
+    await w.alepha.inject(AgentAccountService).create(
+      w.projectId,
+      {
+        name: "claude-main",
+        agent: "claude",
+        kind: "subscription",
+        secret: "sk-ant-oat01-chat-agent-memory-token-0123456789",
+      },
+      w.owner,
+    );
+    const rooms = w.alepha.inject(ChatRoomController);
+    const general = (
+      await rooms.listChatRooms.fetch(
+        { params: { projectId: w.projectId } },
+        { user: w.owner },
       )
-    ).data;
-    const agents = ctx.alepha.inject(ChatAgentController);
-    const messages = ctx.alepha.inject(ChatMessageController);
-    const runner = ctx.alepha.inject(ChatAgentRunner);
+    ).data.items.find((it) => it.name === "general")!;
+    const agents = w.alepha.inject(ChatAgentController);
+    const messages = w.alepha.inject(ChatMessageController);
+    const runner = w.alepha.inject(ChatAgentRunner);
+    const folios = w.alepha.inject(FolioController);
+    const history = w.alepha.inject(FolioHistoryService);
+
+    const readFolio = async (id: string) =>
+      folios.get.run({ params: { id } }, { user: w!.owner });
+
     const create = async (handle: string, name: string) =>
       (
         await agents.createChatAgent.fetch(
           {
-            params: { projectId: project.id },
+            params: { projectId: w!.projectId },
             body: { handle, name, prePrompt: "Answer as a butler." },
           },
-          { user: owner.user },
+          { user: w!.owner },
         )
       ).data;
-    const ask = async (body: string) => {
+
+    const startTurn = async (roomId: string, body: string) => {
       await messages.sendChatMessage.fetch(
-        { params: { projectId: project.id, roomId: room.id }, body: { body } },
-        { user: owner.user },
+        { params: { projectId: w!.projectId, roomId }, body: { body } },
+        { user: w!.owner },
       );
       await runner.settled();
+      const jobs = await w!.repos.jobs.findMany({
+        where: { projectId: { eq: w!.projectId } },
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+      });
+      const job = jobs[0]!;
+      await w!.alepha.inject(HostJobService).pump(w!.hostId);
+      const dispatched = await w!.repos.jobs.getById(job.id);
+      if (dispatched.commandId) {
+        await w!.alepha
+          .inject(HostCommandService)
+          .ack(w!.hostId, { id: dispatched.commandId, status: "running" });
+      }
+      const token = await w!.keyOf(job.id);
+      return { job, token };
     };
-    const answers = async () =>
-      (
-        await messages.listChatMessages.fetch(
-          { params: { projectId: project.id, roomId: room.id }, query: {} },
-          { user: owner.user },
-        )
-      ).data.items.filter((it) => it.agent);
-    const requests = () =>
-      ctx.ai.requests as Array<{
-        system?: string;
-        tools?: Array<{ name: string }>;
-        messages: Array<{ content: string }>;
-      }>;
-    const remember = (content: string) =>
-      ctx.ai.script([
-        {
-          type: "tool_call",
-          id: `m-${content.length}`,
-          name: "memory_update",
-          input: { content },
-        },
-      ]);
+
     return {
-      ...ctx,
-      rows,
-      project,
-      owner,
-      room,
+      w,
+      rooms,
+      general,
       agents,
+      folios,
+      history,
+      readFolio,
       create,
-      ask,
-      answers,
-      requests,
-      remember,
+      startTurn,
     };
   };
 
@@ -114,27 +144,26 @@ describe("a chat agent's memory", () => {
     const jarvis = await ctx.create("jarvis", "Jarvis");
     const friday = await ctx.create("friday", "Friday");
 
-    const root = await ctx.alepha
+    const root = await ctx.w.alepha
       .inject(FolioDirectoryService)
-      .listChildren(ctx.project.id, undefined);
+      .listChildren(ctx.w.projectId, undefined);
     const named = root.filter((it) => it.name === "agents");
     expect(named).toHaveLength(1);
-    const memories = await ctx.rows.folios.findMany({
-      where: { directoryId: { eq: named[0]!.id } },
-    });
-    expect(memories.map((it) => it.title).sort()).toEqual(["Friday", "Jarvis"]);
-    const folio = memories.find((it) => it.title === "Jarvis")!;
-    expect(jarvis.memoryFolioId).toBe(folio.id);
-    expect(jarvis.memoryFolioShortId).toBe(folio.shortId);
-    expect(friday.memoryFolioId).not.toBe(folio.id);
-    // Listed with its link.
+    const jarvisFolio = await ctx.readFolio(jarvis.memoryFolioId!);
+    const fridayFolio = await ctx.readFolio(friday.memoryFolioId!);
+    expect(jarvisFolio.directoryId).toBe(named[0]!.id);
+    expect(fridayFolio.directoryId).toBe(named[0]!.id);
+    expect(jarvisFolio.title).toBe("Jarvis");
+    expect(fridayFolio.title).toBe("Friday");
+    expect(jarvis.memoryFolioShortId).toBe(jarvisFolio.shortId);
+    expect(friday.memoryFolioId).not.toBe(jarvisFolio.id);
     const listed = (
       await ctx.agents.listChatAgents.fetch(
-        { params: { projectId: ctx.project.id } },
-        { user: ctx.owner.user },
+        { params: { projectId: ctx.w.projectId } },
+        { user: ctx.w.owner },
       )
     ).data.items.find((it) => it.handle === "jarvis");
-    expect(listed?.memoryFolioShortId).toBe(folio.shortId);
+    expect(listed?.memoryFolioShortId).toBe(jarvisFolio.shortId);
   });
 
   it("remembers across conversations: written with no card, read after the playbook, kept in the folio's history", async ({
@@ -143,60 +172,38 @@ describe("a chat agent's memory", () => {
     const ctx = await boot();
     const jarvis = await ctx.create("jarvis", "Jarvis");
 
-    ctx.remember("- Ada prefers short answers.");
-    ctx.ai.script([{ type: "text", text: "Noted." }]);
-    await ctx.ask("@jarvis I prefer short answers");
+    const first = await ctx.startTurn(
+      ctx.general.id,
+      "@jarvis I prefer short answers",
+    );
+    expect(first.job.input.prompt).toContain("You have noted nothing yet.");
 
-    const [first] = ctx.requests();
-    expect(first!.tools?.map((it) => it.name)).toContain("memory_update");
-    expect(first!.system).toContain("You have noted nothing yet.");
-    const [answer] = await ctx.answers();
-    expect(answer?.agentRun).toMatchObject({
-      status: "done",
-      tools: [
-        {
-          name: "memory_update",
-          state: "done",
-          summary: `#F${jarvis.memoryFolioShortId}`,
-        },
-      ],
+    const write = await ctx.w.mcp(first.token, "memory_update", {
+      content: "- Ada prefers short answers.",
     });
-    const folio = (await ctx.rows.folios.findById(jarvis.memoryFolioId!))!;
+    expect(write.result?.isError).not.toBe(true);
+
+    const folio = await ctx.readFolio(jarvis.memoryFolioId!);
     expect(folio.content).toBe("- Ada prefers short answers.");
-    const history = await ctx.rows.revisions.findMany({
-      where: { folioId: { eq: folio.id } },
-    });
-    expect(history.length).toBeGreaterThanOrEqual(1);
+    const revisions = await ctx.history.listRevisions(folio.id);
+    expect(revisions.length).toBeGreaterThanOrEqual(1);
 
-    // A new conversation, in another room: nothing of the first one
-    // reaches the model but the memory.
+    // A new conversation, in another room: nothing of the first one reaches
+    // the model except the persisted memory after the playbook.
     const random = (
-      await ctx.alepha.inject(ChatRoomController).createChatRoom.fetch(
+      await ctx.rooms.createChatRoom.fetch(
         {
-          params: { projectId: ctx.project.id },
+          params: { projectId: ctx.w.projectId },
           body: { name: "random", private: false },
         },
-        { user: ctx.owner.user },
+        { user: ctx.w.owner },
       )
     ).data;
-    ctx.ai.script([{ type: "text", text: "Hello." }]);
-    await ctx.alepha.inject(ChatMessageController).sendChatMessage.fetch(
-      {
-        params: { projectId: ctx.project.id, roomId: random.id },
-        body: { body: "@jarvis hello again" },
-      },
-      { user: ctx.owner.user },
-    );
-    await ctx.alepha.inject(ChatAgentRunner).settled();
-    const second = ctx.requests().at(-1) as {
-      system?: string;
-      messages: Array<{ content: string }>;
-    };
-    expect(
-      second.messages.some((it) => it.content.includes("I prefer short")),
-    ).toBe(false);
-    const playbook = second.system!.indexOf("Answer as a butler.");
-    const memory = second.system!.indexOf(
+    const second = await ctx.startTurn(random.id, "@jarvis hello again");
+    const prompt = second.job.input.prompt ?? "";
+    expect(prompt).not.toContain("I prefer short answers");
+    const playbook = prompt.indexOf("Answer as a butler.");
+    const memory = prompt.indexOf(
       "<agent-memory>\n- Ada prefers short answers.\n</agent-memory>",
     );
     expect(playbook).toBeGreaterThan(0);
@@ -209,34 +216,22 @@ describe("a chat agent's memory", () => {
     const ctx = await boot();
     const jarvis = await ctx.create("jarvis", "Jarvis");
     const friday = await ctx.create("friday", "Friday");
-    const other = (await ctx.rows.folios.findById(friday.memoryFolioId!))!;
+    const other = await ctx.readFolio(friday.memoryFolioId!);
 
-    ctx.ai.script([
-      {
-        type: "tool_call",
-        id: "m-1",
-        name: "memory_update",
-        input: {
-          content: "- Noted by Jarvis.",
-          id: other.id,
-          shortId: other.shortId,
-        },
-      },
-    ]);
-    ctx.ai.script([{ type: "text", text: "Noted." }]);
-    await ctx.ask("@jarvis note it in Friday's memory");
-
-    expect(
-      (await ctx.rows.folios.findById(friday.memoryFolioId!))!.content,
-    ).toBe("");
-    const [answer] = await ctx.answers();
-    const step = answer?.agentRun?.tools?.[0];
-    expect(step?.name).toBe("memory_update");
-    // The extra keys are dropped: what it wrote is its own memory.
-    expect(step?.state).toBe("done");
-    expect(
-      (await ctx.rows.folios.findById(jarvis.memoryFolioId!))!.content,
-    ).toBe("- Noted by Jarvis.");
+    const { token } = await ctx.startTurn(
+      ctx.general.id,
+      "@jarvis note it in Friday's memory",
+    );
+    const res = await ctx.w.mcp(token, "memory_update", {
+      content: "- Noted by Jarvis.",
+      id: other.id,
+      shortId: other.shortId,
+    });
+    expect(res.result?.isError).not.toBe(true);
+    expect((await ctx.readFolio(friday.memoryFolioId!)).content).toBe("");
+    expect((await ctx.readFolio(jarvis.memoryFolioId!)).content).toBe(
+      "- Noted by Jarvis.",
+    );
   });
 
   it("refuses a memory past the cap, and leaves the folio as it was", async ({
@@ -245,68 +240,67 @@ describe("a chat agent's memory", () => {
     const ctx = await boot();
     const jarvis = await ctx.create("jarvis", "Jarvis");
 
-    ctx.remember("x".repeat(ChatAgentMemoryService.CAP + 1));
-    ctx.ai.script([{ type: "text", text: "Too long." }]);
-    await ctx.ask("@jarvis remember everything");
-
-    const [answer] = await ctx.answers();
-    expect(answer?.agentRun?.tools).toEqual([
-      { name: "memory_update", state: "failed" },
-    ]);
-    const folio = (await ctx.rows.folios.findById(jarvis.memoryFolioId!))!;
-    expect(folio.content).toBe("");
+    const { token } = await ctx.startTurn(
+      ctx.general.id,
+      "@jarvis remember everything",
+    );
+    const res = await ctx.w.mcp(token, "memory_update", {
+      content: "x".repeat(ChatAgentMemoryService.CAP + 1),
+    });
+    expect(res.result?.isError).toBe(true);
+    expect((await ctx.readFolio(jarvis.memoryFolioId!)).content).toBe("");
   });
 
-  it("writes no folio outside an agent's run, and is never offered to @lore", async ({
-    expect,
-  }) => {
-    const ctx = await boot();
-    await ctx.create("jarvis", "Jarvis");
-    const before = await ctx.rows.folios.findMany({});
-
-    const refused = await ctx.alepha
-      .inject(ChatMemoryTools)
-      .memory_update.execute(
-        { content: "Not a run." },
-        { data: ctx.owner.user },
-      )
-      .catch((error: Error) => error);
-    expect(refused).toBeInstanceOf(Error);
-    expect((refused as Error).message).toContain("chat agent's own");
-
-    ctx.remember("From @lore.");
-    ctx.ai.script([{ type: "text", text: "I cannot." }]);
-    await ctx.ask("@lore remember this");
-    const [lore] = ctx.requests();
-    expect(lore!.tools?.map((it) => it.name) ?? []).not.toContain(
-      "memory_update",
-    );
-    const after = await ctx.rows.folios.findMany({});
-    expect(after.map((it) => [it.id, it.content])).toEqual(
-      before.map((it) => [it.id, it.content]),
-    );
-  });
-
-  it("creates a missing memory on the agent's first write", async ({
+  it("writes no folio outside an agent's run, and refuses @lore", async ({
     expect,
   }) => {
     const ctx = await boot();
     const jarvis = await ctx.create("jarvis", "Jarvis");
-    // An agent saved before memories existed.
-    await ctx.rows.agents.updateById(jarvis.id, {
-      memoryFolioId: null,
-    } as never);
 
-    ctx.remember("- Ship on Fridays.");
-    ctx.ai.script([{ type: "text", text: "Noted." }]);
-    await ctx.ask("@jarvis we ship on Fridays");
+    const refused = await ctx.w.alepha
+      .inject(ChatMemoryTools)
+      .memory_update.execute({ content: "Not a run." }, { data: ctx.w.owner })
+      .catch((error: Error) => error);
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).toContain("chat agent's own");
 
-    const agent = (await ctx.rows.agents.findById(jarvis.id))!;
-    expect(agent.memoryFolioId).toBeDefined();
-    expect(agent.memoryFolioId).not.toBe(jarvis.memoryFolioId);
-    const folio = (await ctx.rows.folios.findById(agent.memoryFolioId!))!;
-    // The first one is still there: a second "Jarvis" is suffixed.
-    expect(folio.title).toMatch(/^Jarvis ./);
+    const { token: loreToken } = await ctx.startTurn(
+      ctx.general.id,
+      "@lore remember this",
+    );
+    const loreWrite = await ctx.w.mcp(loreToken, "memory_update", {
+      content: "From @lore.",
+    });
+    expect(loreWrite.result?.isError).toBe(true);
+    expect((await ctx.readFolio(jarvis.memoryFolioId!)).content).toBe("");
+  });
+
+  it("creates a replacement memory folio when the original was deleted", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const jarvis = await ctx.create("jarvis", "Jarvis");
+    await ctx.folios.delete.run(
+      { params: { id: jarvis.memoryFolioId! } },
+      { user: ctx.w.owner },
+    );
+
+    const { token } = await ctx.startTurn(
+      ctx.general.id,
+      "@jarvis we ship on Fridays",
+    );
+    const res = await ctx.w.mcp(token, "memory_update", {
+      content: "- Ship on Fridays.",
+    });
+    expect(res.result?.isError).not.toBe(true);
+
+    const updated = await ctx.agents.getChatAgent.run(
+      { params: { projectId: ctx.w.projectId, agentId: jarvis.id } },
+      { user: ctx.w.owner },
+    );
+    expect(updated.memoryFolioId).toBeDefined();
+    expect(updated.memoryFolioId).not.toBe(jarvis.memoryFolioId);
+    const folio = await ctx.readFolio(updated.memoryFolioId!);
     expect(folio.content).toBe("- Ship on Fridays.");
   });
 });

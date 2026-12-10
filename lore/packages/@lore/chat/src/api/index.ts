@@ -24,7 +24,6 @@ import { ChatMentionParser } from "./services/ChatMentionParser.ts";
 import { ChatMessageService } from "./services/ChatMessageService.ts";
 import { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
 import { ChatPersonalRoomService } from "./services/ChatPersonalRoomService.ts";
-import { ChatResponderRegistry } from "./services/ChatResponderRegistry.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
@@ -60,7 +59,6 @@ export const LoreChatApi = $module({
     ChatMessageService,
     ChatMentionNotifier,
     ChatTyping,
-    ChatResponderRegistry,
     ChatAgentMemory,
     ChatAgentMemoryService,
     ChatAgentEngine,
@@ -133,15 +131,6 @@ export {
   chatAgentResourceSchema,
 } from "./schemas/chatAgentResourceSchema.ts";
 export { ChatAudience } from "./services/ChatAudience.ts";
-export {
-  type ChatAgentDecision,
-  type ChatAgentEvent,
-  type ChatAgentMatch,
-  type ChatAgentPersona,
-  type ChatAgentRequest,
-  type ChatResponder,
-  ChatResponderRegistry,
-} from "./services/ChatResponderRegistry.ts";
 export { ChatLifecycle } from "./services/ChatLifecycle.ts";
 export { ChatLive } from "./services/ChatLive.ts";
 export { ChatMentionNotifier } from "./services/ChatMentionNotifier.ts";

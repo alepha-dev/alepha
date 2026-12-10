@@ -8,11 +8,7 @@ import { chatRooms } from "./chatRooms.ts";
  * One message of a room (#E161, #Q3926).
  *
  * Written by a member (`authorId`) or by an agent (`agent`, the handle it was
- * mentioned by, `lore` or `jarvis`, and `agentId` for a project's own). An
- * agent's message also carries `aiMessageId`, the framework's `ai_messages`
- * row its text mirrors: `ai_*` stays the run log
- * (budget, rate limit, paused calls, audit, retention), and the room keeps a
- * copy of the answer.
+ * mentioned by, `lore` or `jarvis`, and `agentId` for a project's own).
  *
  * A deleted message keeps its row and loses its body, so the conversation
  * does not shift and a reply still has something to point at. The id is a
@@ -51,20 +47,14 @@ export const chatMessages = $entity({
     editedAt: z.datetime().optional(),
     deletedAt: z.datetime().optional(),
     /**
-     * The `ai_messages` row an agent message mirrors. No foreign key: the
-     * framework's retention purges `ai_*` on its own schedule, and the room
-     * keeps its copy.
-     */
-    aiMessageId: z.uuid().optional(),
-    /**
      * The files the message carries (#Q3939), in the `chat-attachments`
      * bucket. No column default: one on D1 is a table rebuild.
      */
     attachments: z.array(z.uuid()).optional(),
     /**
-     * An agent's answer while and after it runs (#Q3930): whose run it is,
-     * and the write it waits on when it paused. The run itself is logged in
-     * `ai_*`; this is what the room shows.
+     * An agent's answer while and after it runs (#Q3930, #Q4893): whose run it
+     * is, the backing `host_jobs.id`, the live tool trace, and any write
+     * paused behind a confirmation card.
      */
     agentRun: z
       .object({

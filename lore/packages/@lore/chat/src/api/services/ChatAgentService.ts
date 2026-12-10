@@ -32,10 +32,6 @@ import type {
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentMemory } from "./ChatAgentMemory.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
-import {
-  type ChatAgentPersona,
-  ChatResponderRegistry,
-} from "./ChatResponderRegistry.ts";
 
 /**
  * A project's chat agents (#E170, #Q4196): create, read, edit and delete,
@@ -47,8 +43,8 @@ import {
  * an agent's handle later loses to the agent, as with `@lore`.
  *
  * An agent may declare the tools it uses (#Q4430), each a name the
- * assistant has (`ChatResponderRegistry.toolNames`): a typo is refused when
- * the agent is saved, not found out when a run offers nothing.
+ * project's MCP tool surface has (`ChatAgentService.toolNames`): a typo is
+ * refused when the agent is saved, not found out when a run offers nothing.
  *
  * Who may call what is the controller's (`chat:agent` for writes); this
  * checks what a row may hold.
@@ -68,7 +64,6 @@ export class ChatAgentService {
   protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
-  protected readonly registry = $inject(ChatResponderRegistry);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly files = $inject(FileService);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -77,17 +72,16 @@ export class ChatAgentService {
   protected readonly log = $logger();
 
   /**
-   * Whether any agent answers in this project: either a host engine resolves
-   * (#Q4893) or a legacy responder engine is registered.
+   * Whether any agent answers in this project: a host engine resolves (#Q4893,
+   * #Q4899).
    */
   public async enabled(projectId: number): Promise<boolean> {
-    if (this.registry.engine()) return true;
     return (await this.engine.of(projectId)).ok;
   }
 
   /**
-   * `lore` (when enabled) then the project's live agents: the one list,
-   * read by the composer and the settings page alike.
+   * `lore` (when a host engine resolves) then the project's live agents: the
+   * one list, read by the composer and the settings page alike.
    */
   public async list(projectId: number): Promise<ChatAgentResource[]> {
     const [project, own, hosts, accounts, hostEngine] = await Promise.all([
@@ -103,24 +97,17 @@ export class ChatAgentService {
     const defaultSource = ChatAgentEngine.defaultSource(project?.repositoryUrl);
     const hostSlugs = new Map(hosts.map((host) => [host.id, host.slug]));
     const accountNames = new Map(accounts.map((acc) => [acc.id, acc.name]));
-    const builtins = this.registry
-      .builtins()
-      .map((responder): ChatAgentResource => ({
-        id: responder.name,
-        handle: responder.name,
-        name: responder.label,
-        builtin: true,
-        source: defaultSource,
-      }));
-    if (hostEngine.ok && !builtins.some((it) => it.handle === "lore")) {
-      builtins.unshift({
-        id: "lore",
-        handle: "lore",
-        name: "Lore",
-        builtin: true,
-        source: defaultSource,
-      });
-    }
+    const builtins: ChatAgentResource[] = hostEngine.ok
+      ? [
+          {
+            id: "lore",
+            handle: "lore",
+            name: "Lore",
+            builtin: true,
+            source: defaultSource,
+          },
+        ]
+      : [];
     const shortIds = await this.memoryShortIds(projectId, own);
     return [
       ...builtins,
@@ -179,23 +166,21 @@ export class ChatAgentService {
   /**
    * Every tool name an agent may declare (#Q4895): derived directly from the
    * MCP registry minus `ChatToolPolicy.EXCLUDED` (and `memory_update`, which
-   * is attached automatically to project agents), falling back to the legacy
-   * responder registry when MCP tools are not loaded in an isolated test.
+   * is attached automatically to project agents).
    */
   public toolNames(): string[] {
-    if (this.alepha.has(McpServerProvider)) {
-      const mcp = this.alepha
-        .inject(McpServerProvider)
-        .getTools()
-        .map((tool) => tool.name)
-        .filter(
-          (name) =>
-            !ChatToolPolicy.isExcluded(name) &&
-            name !== ChatToolPolicy.MEMORY_TOOL,
-        );
-      if (mcp.length > 0) return mcp;
+    if (!this.alepha.has(McpServerProvider)) {
+      return [];
     }
-    return this.registry.toolNames();
+    return this.alepha
+      .inject(McpServerProvider)
+      .getTools()
+      .map((tool) => tool.name)
+      .filter(
+        (name) =>
+          !ChatToolPolicy.isExcluded(name) &&
+          name !== ChatToolPolicy.MEMORY_TOOL,
+      );
   }
 
   public async create(
@@ -427,32 +412,6 @@ export class ChatAgentService {
     };
   }
 
-  /**
-   * What a run of one live agent is (#Q4827): its name, playbook, model,
-   * tools and memory, for a turn started outside a room, the assistant's
-   * panel. A 404 for an agent deleted or of another project.
-   */
-  public async persona(
-    projectId: number,
-    agentId: string,
-  ): Promise<ChatAgentPersona> {
-    return ChatAgentService.personaOf(await this.live(projectId, agentId));
-  }
-
-  /**
-   * An agent's row as a run reads it.
-   */
-  public static personaOf(agent: ChatAgent): ChatAgentPersona {
-    return {
-      id: agent.id,
-      name: agent.name,
-      instructions: agent.prePrompt,
-      ...(agent.model ? { model: agent.model } : {}),
-      ...(agent.tools?.length ? { tools: agent.tools } : {}),
-      ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
-    };
-  }
-
   protected async live(projectId: number, agentId: string): Promise<ChatAgent> {
     const agent = await this.agents.findOne({
       where: {
@@ -613,10 +572,7 @@ export class ChatAgentService {
         "A handle is 2 to 32 lowercase letters, digits or dashes, like jarvis",
       );
     }
-    if (
-      ChatAgentService.RESERVED.includes(handle) ||
-      this.registry.builtins().some((it) => it.name === handle)
-    ) {
+    if (ChatAgentService.RESERVED.includes(handle)) {
       throw refuse(`@${handle} is the built-in agent`);
     }
     const taken = await this.agents.findOne({

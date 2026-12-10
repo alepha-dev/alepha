@@ -42,7 +42,6 @@ import { CaptchaProvider, TurnstileCaptchaProvider } from "alepha/captcha";
 import { AlephaEmailCloudflare } from "alepha/email/cloudflare";
 import { ScopeGrantsProvider } from "alepha/server/links";
 
-import { LoreAssistant } from "@/assistant/index.ts";
 import { loreAdminOptions } from "@/web/admin/adminChrome.tsx";
 import { LoreWebAdmin } from "@/web/admin/index.ts";
 import { LoreAssistantWeb } from "@/web/assistant/index.ts";
@@ -210,13 +209,6 @@ alepha.with(LoreShipMcp);
 alepha.with(LorePlanRequirementsMcp);
 alepha.with(LoreChatMcp);
 alepha.with(LorePromptsMcp);
-
-// The in-app assistant (#E120), after every module: its tools are theirs.
-// Always registered, so its tables are in every schema; `AI_ASSISTANT_ENABLED`
-// decides whether it answers. It brings its own vendor module
-// (`AlephaAiCloudflare`), which on Workers makes the build declare the `ai`
-// binding.
-alepha.with(LoreAssistant);
 
 // Lore reports to Lore, and this line is what makes that possible.
 //

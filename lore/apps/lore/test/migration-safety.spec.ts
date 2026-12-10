@@ -124,6 +124,10 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // Alepha AI leaves Lore (#E202, #Q4899): two FK-free leaves, referenced by
+  // nothing.
+  "20261210034738_remove_alepha_ai": ["ai_conversations", "ai_messages"],
+  "20261210034823_remove_alepha_ai": ["ai_conversations", "ai_messages"],
   // The project AI budget for agents is removed (#Q4828): two leaves,
   // referenced by nothing.
   "20261209162630_drop_chat_agent_budgets": [
