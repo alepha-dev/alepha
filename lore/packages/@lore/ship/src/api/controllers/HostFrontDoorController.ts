@@ -60,6 +60,9 @@ export class HostFrontDoorController {
       // The ingress gets the host's domains at once. A refusal here is kept
       // on the host and leaves the front door on: the tunnel exists.
       await this.syncer.sync(enabled).catch(() => undefined);
+      // After the sync, which clears the host's error: a token that may not
+      // create the alert leaves its refusal shown.
+      await this.frontDoors.ensureHealthAlert(enabled);
       const host = await this.hosts.getById(enabled.id);
       return (await this.service.present([host], user!))[0]!;
     },

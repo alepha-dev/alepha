@@ -9,6 +9,7 @@ import {
 } from "@lore/core/api";
 import { type Host, hostProjects, hosts } from "@lore/core/schemas";
 import { $inject } from "alepha";
+import { users } from "alepha/api/users";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError } from "alepha/server";
@@ -50,6 +51,13 @@ export interface FrontDoorAccount {
  * thrown with Cloudflare's own answer: nothing is swallowed.
  */
 export class HostFrontDoorService {
+  /**
+   * Cloudflare's Tunnel Health Alert (#Q4863): it has no per-tunnel filter,
+   * so one policy covers every tunnel of the account.
+   */
+  static readonly HEALTH_ALERT_TYPE = "tunnel_health_event";
+  static readonly HEALTH_ALERT_NAME = "Lore: Cloudflare Tunnel health";
+
   protected readonly log = $logger();
   protected readonly hosts = $repository(hosts);
   protected readonly grants = $repository(hostProjects);
@@ -58,6 +66,7 @@ export class HostFrontDoorService {
   protected readonly stackRows = $repository(stacks);
   protected readonly environments = $repository(stackEnvironments);
   protected readonly routes = $repository(stackEnvironmentRoutes);
+  protected readonly users = $repository(users);
   protected readonly api = $inject(CloudflareTunnelApi);
   protected readonly seal = $inject(CredentialSealService);
   protected readonly transport = $inject(HostCommandTransport);
@@ -137,6 +146,59 @@ export class HostFrontDoorService {
     const enabled = await this.hosts.getById(host.id);
     await this.tell(enabled);
     return enabled;
+  }
+
+  /**
+   * Cloudflare's Tunnel Health Alert for the front door's account, by email
+   * to the instance's admins: created once per account, found again by its
+   * name and alert type, never per host, since the policy covers every
+   * tunnel of the account. Best effort: a token without Notifications: Edit
+   * leaves the front door on, with Cloudflare's refusal kept on the host.
+   */
+  async ensureHealthAlert(host: Host): Promise<void> {
+    if (!host.frontDoorHostId) return;
+    try {
+      const admins = await this.users.findMany({
+        where: {
+          roles: { arrayContains: ["admin"] },
+          enabled: { eq: true },
+        },
+        limit: 20,
+      });
+      const emails = [
+        ...new Set(
+          admins.map((admin) => admin.email).filter((email) => !!email),
+        ),
+      ] as string[];
+      if (emails.length === 0) return;
+      const cloudflare = await this.cloudflareHost(host, host.frontDoorHostId);
+      const account = await this.accountOf(cloudflare);
+      const existing = await this.api.notificationPolicies(
+        account.token,
+        account.accountId,
+        HostFrontDoorService.HEALTH_ALERT_TYPE,
+      );
+      if (
+        existing.some(
+          (policy) => policy.name === HostFrontDoorService.HEALTH_ALERT_NAME,
+        )
+      ) {
+        return;
+      }
+      await this.api.createNotificationPolicy(
+        account.token,
+        account.accountId,
+        {
+          name: HostFrontDoorService.HEALTH_ALERT_NAME,
+          alertType: HostFrontDoorService.HEALTH_ALERT_TYPE,
+          emails: emails.sort(),
+          description:
+            "Created by Lore when a host's front door was turned on: a tunnel of this account is degraded or down.",
+        },
+      );
+    } catch (error) {
+      await this.refused(host, error).catch(() => undefined);
+    }
   }
 
   /**

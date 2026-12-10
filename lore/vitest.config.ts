@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 import { projects as lore } from "./apps/lore/vitest.config.ts";
+import { projects as loreUptime } from "./apps/uptime/vitest.config.ts";
 import { projects as loreSdk } from "./packages/@alepha/lore/vitest.config.ts";
 import { projects as loreChat } from "./packages/@lore/chat/vitest.config.ts";
 import { projects as loreCore } from "./packages/@lore/core/vitest.config.ts";
@@ -36,6 +37,7 @@ export default defineConfig({
       ...loreChat,
       ...lorePrompts,
       ...loreShip,
+      ...loreUptime,
     ],
   },
 });

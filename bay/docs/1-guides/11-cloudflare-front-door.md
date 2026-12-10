@@ -93,7 +93,8 @@ answers on 80 or 443 on a public address.
 
 Lore's uptime monitors probe a domain through Cloudflare, like any visitor:
 add an `http` monitor on each adopted domain. Lore also asks Cloudflare for
-its Tunnel Health Alert, once per account, by email: it fires when a tunnel
+its Tunnel Health Alert, once per account, by email to the instance's
+administrators: it fires when a tunnel
 loses every connection, with no stated delay.
 
 ## A server at home
