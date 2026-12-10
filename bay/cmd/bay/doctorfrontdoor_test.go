@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/alepha-dev/bay/internal/connector"
@@ -16,9 +19,15 @@ import (
 func stubFrontDoorDoctor(t *testing.T, ready []frontdoor.Readiness, installed bool, answering map[string]bool, addrs []string) {
 	t.Helper()
 	probe, inst, dial, pub, goos := frontdoor.ReadyProbe, frontDoorInstalled, edgeDial, publicAddrs, frontDoorGOOS
+	pid, from, euid := replicaPID, dialFromReplica, doctorEUID
 	t.Cleanup(func() {
 		frontdoor.ReadyProbe, frontDoorInstalled, edgeDial, publicAddrs, frontDoorGOOS = probe, inst, dial, pub, goos
+		replicaPID, dialFromReplica, doctorEUID = pid, from, euid
 	})
+	// Every replica runs, and reaches the listener from its namespace.
+	replicaPID = func(i int) (int, bool, error) { return 1000 + i, true, nil }
+	doctorEUID = func() int { return 1000 }
+	dialFromReplica = func(int, string) error { return nil }
 	frontDoorGOOS = "linux"
 	// Keyed by replica number, 1-based like the real probe: a probe of
 	// replica 0 (the gateway's address) fails the test.
@@ -81,7 +90,7 @@ func TestDoctorFrontDoor(t *testing.T) {
 				t.Fatalf("check = %+v", c)
 			}
 		}
-		if len(checks) != 5 {
+		if len(checks) != 6 {
 			t.Fatalf("checks = %+v", checks)
 		}
 	})
@@ -127,6 +136,65 @@ func TestDoctorFrontDoor(t *testing.T) {
 		checks := frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"}))
 		if len(checks) != 1 || checks[0].OK || !strings.Contains(checks[0].Detail, "Linux only") {
 			t.Fatalf("checks = %+v", checks)
+		}
+	})
+
+	t.Run("a replica the host firewall drops fails, though the table is in place", func(t *testing.T) {
+		stubFrontDoorDoctor(t, healthy, true, map[string]bool{edge: true}, nil)
+		var dialled []string
+		dialFromReplica = func(pid int, addr string) error {
+			dialled = append(dialled, strconv.Itoa(pid)+">"+addr)
+			return &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}
+		}
+		checks := frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"}))
+		if c := checkNamed(checks, "cloudflared confinement"); c == nil || !c.OK {
+			t.Fatalf("confinement = %+v", c)
+		}
+		c := checkNamed(checks, "replica to listener")
+		if c == nil || c.OK || c.Warn || !strings.Contains(c.Detail, "ufw allow in on bay-cfd0") {
+			t.Fatalf("path = %+v", c)
+		}
+		if strings.Join(dialled, ",") != "1001>10.254.254.1:7880" {
+			t.Fatalf("dialled %v", dialled)
+		}
+	})
+
+	t.Run("a refusal is the listener down, unless the host reaches it: then a firewall rejects", func(t *testing.T) {
+		stubFrontDoorDoctor(t, healthy, true, map[string]bool{edge: true}, nil)
+		dialFromReplica = func(int, string) error { return &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED} }
+		c := checkNamed(frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"})), "replica to listener")
+		if c == nil || c.OK || !strings.Contains(c.Detail, "listener is down") {
+			t.Fatalf("path = %+v", c)
+		}
+		stubFrontDoorDoctor(t, healthy, true, map[string]bool{edge: true, "10.254.254.1:7880": true}, nil)
+		dialFromReplica = func(int, string) error { return &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED} }
+		c = checkNamed(frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"})), "replica to listener")
+		if c == nil || c.OK || !strings.Contains(c.Detail, "drops or rejects") {
+			t.Fatalf("path = %+v", c)
+		}
+	})
+
+	t.Run("doctor as a user, or no replica running, tests nothing and says so", func(t *testing.T) {
+		stubFrontDoorDoctor(t, healthy, true, map[string]bool{edge: true}, nil)
+		dialFromReplica = func(int, string) error { return frontdoor.ErrNamespace }
+		c := checkNamed(frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"})), "replica to listener")
+		if c == nil || !c.Warn || !strings.Contains(c.Detail, "sudo bay doctor") {
+			t.Fatalf("path = %+v", c)
+		}
+		doctorEUID = func() int { return 0 }
+		c = checkNamed(frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"})), "replica to listener")
+		if c == nil || !c.Warn || !strings.Contains(c.Detail, "again") {
+			t.Fatalf("path as root = %+v", c)
+		}
+		replicaPID = func(int) (int, bool, error) { return 0, false, nil }
+		c = checkNamed(frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"})), "replica to listener")
+		if c == nil || !c.Warn || !strings.Contains(c.Detail, "no replica runs") {
+			t.Fatalf("path = %+v", c)
+		}
+		replicaPID = func(int) (int, bool, error) { return 0, false, errors.New("permission denied") }
+		c = checkNamed(frontDoorChecks(saveFrontDoor(t, &connector.FrontDoor{Mode: "cloudflare"})), "replica to listener")
+		if c == nil || !c.Warn || !strings.Contains(c.Detail, "Docker cannot be asked") {
+			t.Fatalf("path = %+v", c)
 		}
 	})
 }

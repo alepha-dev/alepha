@@ -88,14 +88,38 @@ A host with closed ports gives up:
 ## Watching it
 
 `bay doctor` checks a front-door host: each replica answers ready, the
-confinement table is in place, Cloudflare is reachable on 7844, and nothing
-answers on 80 or 443 on a public address.
+confinement table is in place, each replica reaches the front-door listener
+(dialled from inside the replica's own network, so run it with `sudo`),
+Cloudflare is reachable on 7844, and nothing answers on 80 or 443 on a
+public address.
 
 Lore's uptime monitors probe a domain through Cloudflare, like any visitor:
 add an `http` monitor on each adopted domain. Lore also asks Cloudflare for
 its Tunnel Health Alert, once per account, by email to the instance's
 administrators: it fires when a tunnel
 loses every connection, with no stated delay.
+
+## A host firewall
+
+The replicas reach Bay's listener on `10.254.254.1:7880`, through the
+`bay-cfd0` bridge. A host firewall that drops incoming traffic by default
+drops this too, and every request through the tunnel then hangs.
+
+- **ufw**: Bay adds the rule itself when the front door is turned on, and
+  removes it when it is turned off, whether ufw is active or not. It reads,
+  in `sudo ufw show added`:
+
+  ```
+  ufw allow in on bay-cfd0 to 10.254.254.1 port 7880 proto tcp comment 'bay front door'
+  ```
+
+- **Another firewall** (firewalld, your own nftables ruleset): accept TCP
+  from `bay-cfd0` to `10.254.254.1` port `7880` on input. Bay's table still
+  drops everything else from the bridge first, so this rule opens nothing
+  more.
+
+`sudo bay doctor` says when a replica cannot reach the listener
+(`replica to listener`), which is how this shows up.
 
 ## A server at home
 

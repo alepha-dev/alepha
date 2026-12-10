@@ -70,10 +70,19 @@ type frontDoorReplicas struct {
 	nftApply      func(ctx context.Context) error
 	nftRemove     func(ctx context.Context) error
 	nftInstalled  func(ctx context.Context) (bool, error)
-	ready         func(ctx context.Context, i int) frontdoor.Readiness
-	chown         func(path string, uid, gid int) error
-	readyWait     time.Duration
-	pollEvery     time.Duration
+	// fwOpen and fwClose add and delete the host firewall's rule for the
+	// listener (#Q4908); fwOpened says this process added it, so the
+	// supervisor's every pass does not run ufw again. The marker file
+	// (fwMarker) outlives a reboot, which the nftables table does not, so the
+	// rule is deleted even when the front door went off while the host was
+	// down, and a failed delete is tried again.
+	fwOpen    func(ctx context.Context) error
+	fwClose   func(ctx context.Context) error
+	fwOpened  bool
+	ready     func(ctx context.Context, i int) frontdoor.Readiness
+	chown     func(path string, uid, gid int) error
+	readyWait time.Duration
+	pollEvery time.Duration
 
 	// lastErr is what the last reconcile failed on, empty once one succeeds.
 	lastErr string
@@ -89,6 +98,8 @@ func newFrontDoorReplicas(root string, run replicaRunner, image func() string, e
 		nftApply:      frontdoor.Apply,
 		nftRemove:     frontdoor.Remove,
 		nftInstalled:  frontdoor.Installed,
+		fwOpen:        frontdoor.OpenHostFirewall,
+		fwClose:       frontdoor.CloseHostFirewall,
 		ready:         func(ctx context.Context, i int) frontdoor.Readiness { return frontdoor.ReadyProbe(ctx, i) },
 		chown:         os.Chown,
 		readyWait:     replicaReadyWait,
@@ -267,6 +278,20 @@ func (r *frontDoorReplicas) reconcile(ctx context.Context, fd *connector.FrontDo
 		}
 		return fmt.Errorf("replicas stopped: the nftables table failed: %w", err)
 	}
+	// The host firewall's rule is reported, not fatal: the replicas still
+	// start (they are confined either way), and the next pass tries again.
+	var fwErr error
+	if !r.fwOpened {
+		// The marker goes first: a rule added with no marker would never be
+		// deleted.
+		if err := os.WriteFile(r.fwMarker(), nil, 0o600); err != nil {
+			fwErr = fmt.Errorf("host firewall: %w", err)
+		} else if err := r.fwOpen(ctx); err != nil {
+			fwErr = fmt.Errorf("host firewall: the replicas may not reach the listener: %w", err)
+		} else {
+			r.fwOpened = true
+		}
+	}
 	image := r.image()
 	serial := frontdoor.TokenSerial(token)
 	for i := 1; i <= frontdoor.ReplicaCount; i++ {
@@ -283,7 +308,7 @@ func (r *frontDoorReplicas) reconcile(ctx context.Context, fd *connector.FrontDo
 			r.waitReady(ctx, i)
 		}
 	}
-	return nil
+	return fwErr
 }
 
 // waitReady waits for replica i to hold a connection, up to readyWait. A
@@ -358,8 +383,21 @@ func (r *frontDoorReplicas) stopAll(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("nftables table: %w", err))
 		}
 	}
+	// The host firewall's rule, whenever Bay added it, table or not.
+	if _, err := os.Stat(r.fwMarker()); err == nil {
+		if err := r.fwClose(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("host firewall: %w", err))
+		} else {
+			r.fwOpened = false
+			_ = os.Remove(r.fwMarker())
+		}
+	}
 	return errors.Join(errs...)
 }
+
+// fwMarker says Bay added the host firewall's rule: beside the token's
+// directory, which stopAll removes first, not in it.
+func (r *frontDoorReplicas) fwMarker() string { return r.dir + ".firewall" }
 
 // Active says the front door is `cloudflare`, so the replicas should run.
 func (r *frontDoorReplicas) Active() bool {

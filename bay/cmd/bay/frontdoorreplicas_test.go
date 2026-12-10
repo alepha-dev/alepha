@@ -97,6 +97,9 @@ type replicaFixture struct {
 	// installed is what the fake `nft list` answers.
 	installed bool
 	chowned   []string
+	// fw is what the fake host firewall answers; fwCalls what it was asked.
+	fw      error
+	fwCalls []string
 }
 
 func newReplicaFixture(t *testing.T) *replicaFixture {
@@ -114,6 +117,8 @@ func newReplicaFixture(t *testing.T) *replicaFixture {
 	}
 	r.nftRemove = func(context.Context) error { f.run.log("nft remove"); f.installed = false; return nil }
 	r.nftInstalled = func(context.Context) (bool, error) { return f.installed, nil }
+	r.fwOpen = func(context.Context) error { f.fwCalls = append(f.fwCalls, "open"); return f.fw }
+	r.fwClose = func(context.Context) error { f.fwCalls = append(f.fwCalls, "close"); return nil }
 	r.chown = func(path string, uid, gid int) error {
 		if uid != frontdoor.ReplicaUID || gid != frontdoor.ReplicaUID {
 			t.Errorf("chown %s to %d:%d", path, uid, gid)
@@ -344,5 +349,87 @@ func TestTheInventoryCountsReadyReplicasAndNeverTheToken(t *testing.T) {
 	f.open(t, &connector.FrontDoor{Mode: connector.FrontDoorCloudflare, TunnelID: "tun-2"})
 	if st := f.r.Status(context.Background()); st.token {
 		t.Fatal("the token of another tunnel reads as in place")
+	}
+}
+
+func TestTheHostFirewallOpensOnceForTheListenerAndClosesWithTheTable(t *testing.T) {
+	f := newReplicaFixture(t)
+	f.open(t, cloudflareDoor)
+	if err := f.r.Token(context.Background(), "tun-1", "token-a"); err != nil {
+		t.Fatal(err)
+	}
+	// The supervisor's next passes do not run ufw again.
+	for range 2 {
+		if err := f.r.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Join(f.fwCalls, ",") != "open" {
+		t.Fatalf("calls = %v", f.fwCalls)
+	}
+	f.open(t, &connector.FrontDoor{Mode: connector.FrontDoorNone})
+	if err := f.r.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Deleted once: nothing is left to delete.
+	if err := f.r.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.fwCalls, ",") != "open,close" {
+		t.Fatalf("calls = %v", f.fwCalls)
+	}
+	// On again: the rule goes back in.
+	f.open(t, cloudflareDoor)
+	if err := f.r.Token(context.Background(), "tun-1", "token-b"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.fwCalls, ",") != "open,close,open" {
+		t.Fatalf("calls = %v", f.fwCalls)
+	}
+}
+
+func TestAHostFirewallFailureIsReportedAndTheReplicasStillStart(t *testing.T) {
+	f := newReplicaFixture(t)
+	f.open(t, cloudflareDoor)
+	f.fw = errors.New("ufw: exit status 1: ERROR: You need to be root to run this script")
+	err := f.r.Token(context.Background(), "tun-1", "token-a")
+	if err == nil || !strings.Contains(err.Error(), "host firewall") {
+		t.Fatalf("err = %v", err)
+	}
+	if !f.run.Running(frontdoor.ReplicaKey(frontdoor.ReplicaCount)) {
+		t.Fatal("the replicas are confined by the table either way, and start")
+	}
+	if st := f.r.Status(context.Background()); !strings.Contains(st.err, "host firewall") {
+		t.Fatalf("the inventory says why: %+v", st)
+	}
+	// Tried again on the next pass, and the error clears once it holds.
+	f.fw = nil
+	if err := f.r.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.fwCalls, ",") != "open,open" {
+		t.Fatalf("calls = %v", f.fwCalls)
+	}
+}
+
+func TestTheHostFirewallRuleIsDeletedAfterARebootThatLostTheTable(t *testing.T) {
+	f := newReplicaFixture(t)
+	f.open(t, cloudflareDoor)
+	if err := f.r.Token(context.Background(), "tun-1", "token-a"); err != nil {
+		t.Fatal(err)
+	}
+	// A reboot: the table is gone, a new process knows nothing, and the
+	// front door was turned off meanwhile.
+	f.installed = false
+	f.r.fwOpened = false
+	f.open(t, &connector.FrontDoor{Mode: connector.FrontDoorNone})
+	if err := f.r.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.fwCalls, ",") != "open,close" {
+		t.Fatalf("calls = %v", f.fwCalls)
+	}
+	if _, err := os.Stat(f.r.fwMarker()); !os.IsNotExist(err) {
+		t.Fatalf("marker left: %v", err)
 	}
 }
