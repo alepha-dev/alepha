@@ -1,12 +1,12 @@
 # Agent jobs
 
-An agent job is an agent CLI, Claude Code or GitHub Copilot CLI, run by Lore on one of your
-own hosts: a [prompt](/lore/docs/agents-prompts) run there, to triage the
-feedback inbox and the open errors into quests, review an epic's plan, or
-work a quest into a pull request. You
-provide the machine and install the tools; Lore says what to run, starts it,
-and shows its log. The agent does the rest itself, with the tools it finds on
-the host, and writes what it did back to Lore.
+An agent job is an agent CLI — Claude Code, GitHub Copilot CLI, or Antigravity
+(`agy`) — run by Lore on one of your own hosts: a
+[prompt](/lore/docs/agents-prompts) run there, to triage the feedback inbox and
+the open errors into quests, review an epic's plan, or work a quest into a pull
+request. You provide the machine and install the tools; Lore says what to run,
+starts it, and shows its log. The agent does the rest itself, with the tools it
+finds on the host, and writes what it did back to Lore.
 
 A job needs [Prompts](/lore/docs/agents-prompts) on in the project that asks
 for it, whichever project the host belongs to: a host lent to your project
@@ -14,10 +14,13 @@ runs your jobs while Prompts is on in yours. With Prompts off, no job starts
 and the pages offer none, but the jobs already run stay listed with their
 logs.
 
-The agent signs in with one of the project's
-[agent accounts](#agent-accounts), which Lore holds: Lore sends it with each
-job, the host hands it to the agent and keeps it out of the job's log. Nothing
-is signed in on the host.
+Claude Code and Copilot CLI jobs usually sign in with one of the project's
+[agent accounts](#agent-accounts), which Lore holds and sends with each job,
+keeping the secret out of the job's log. Any agent signed in on the host itself
+(including Antigravity, which has no API key or token and uses a personal
+Google AI Pro or Ultra sign-in on the machine, or a host-signed-in Claude Code)
+can also be picked explicitly as **`<Agent> (host)`** (see
+[Host sign-ins](#host-sign-ins)).
 
 ## Set up an Agent host
 
@@ -44,9 +47,11 @@ sudo bay jobs setup
 
 It creates the jobs user, `bay-agent` (or the one `--user NAME` names), when
 the host has none, and saves it. It lists each tool the user lacks (`git` and
-Claude Code, which jobs need, and `gh`, which they may use) with the line that
-installs it, and installs nothing itself. It ends on the list `bay doctor`
-prints, and fails while `git` or Claude Code is missing: install what it named
+at least one supported agent CLI — Claude Code, Copilot CLI, or Antigravity —
+which jobs need, plus `gh`, which they may use) with the line that installs it,
+and installs nothing itself. It ends on the list `bay doctor` prints, and fails
+while `git` or every agent CLI is missing (or when the only installed agent CLI
+is a host-only agent that is signed out): install or sign in to what it named
 and run it again, it picks up where it stopped. Then go to step 3.
 
 The steps below are the same work by hand, and what to read to change any of
@@ -89,8 +94,9 @@ only read the code share a workspace; a job that changes code has its
 workspace to itself.
 
 **Install an agent CLI for the jobs user**: Claude Code, GitHub Copilot CLI,
-or both. There is nothing to sign in: each job brings its agent account, and
-the account decides which CLI it runs.
+Antigravity (`agy`), or any combination of them. Claude Code and Copilot CLI
+need no host sign-in when used with project agent accounts; Antigravity signs
+in on the host itself (`agy acp --login`).
 
 ```bash
 sudo -iu bay-agent bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
@@ -100,6 +106,13 @@ Copilot CLI needs Node 22 or later:
 
 ```bash
 sudo -iu bay-agent bash -c 'npm install --prefix ~/.npm-global -g @github/copilot'
+```
+
+Antigravity (`agy`) installs from its official installer (or Homebrew on macOS:
+`brew install --cask antigravity-cli`):
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
 ```
 
 The jobs user's `~/.claude/settings.json` still sets the model a job runs with
@@ -160,10 +173,11 @@ There is no sandbox: the app a job starts and the browser it opens reach
 whatever the jobs user reaches, on this machine and on the network.
 
 **Check what the host has.** `bay doctor` shows the jobs PATH and lists the
-tools found on it: Claude Code and Copilot CLI, then `docker`, `node`, `bun`,
-`git`, `gh`, `playwright-cli`, `cf` and `lore`, each with its version, and
-whether `gh`, `cf` and `lore` are signed in. It says plainly when no agent CLI
-is installed or when `lore` is signed in.
+tools found on it: Antigravity (`agy`), Claude Code, and Copilot CLI, then
+`docker`, `node`, `bun`, `git`, `gh`, `playwright-cli`, `cf` and `lore`, each
+with its version, host sign-in status (and live quota summary for Antigravity),
+and whether `gh`, `cf` and `lore` are signed in. It says plainly when no agent
+CLI is ready or when `lore` is signed in.
 
 ```bash
 sudo bay doctor
@@ -171,11 +185,13 @@ sudo bay doctor
 
 **3. Allow jobs, and make it an Agent host.** On the host's page in Lore,
 turn on **Allow jobs** in its **Settings** tab, then **Agent host** in its
-**Agent** tab. The host shows **Available** once an agent CLI answers its
-version on it, from the tools the host reports, or **Unavailable** with the
-error. The **Agent** tab's **Tools** section lists what the jobs user has,
-installed or not, with its version, and the **Agent host** card says how many
-jobs run, of how many the host allows in each lane.
+**Agent** tab. The host shows **Available** once a ready agent CLI answers on
+it (for host-only Antigravity, that also requires being signed in on the host),
+from the tools the host reports, or **Unavailable** with the error. The
+**Agent** tab's **Tools** section lists what the jobs user has, installed or
+not, with its version, host sign-in status, and compact 5-hour and weekly quota
+bars when reported (for example from `agy usage --json`). The **Agent host**
+card says how many jobs run, of how many the host allows in each lane.
 
 From the CLI:
 
@@ -288,15 +304,46 @@ lent to it, and `lore agent account rename` renames one.
 | `agent_account:read`   | see the accounts the project's jobs sign in with (members) |
 | `agent_account:manage` | add, lend, revoke and delete them (owner, admin)           |
 
-**No agent account, no job.** On a host whose Bay takes agent accounts, a job
-with none fails at start:
+**No agent account, no job — unless a host sign-in is available.** On a host
+whose Bay takes agent accounts, a run with no project account and no signed-in
+host agent fails at start:
 
 ```
 No agent account selected: add one in Settings > Accounts, or run `lore agent account add <name> --claude` (or `--copilot`)
 ```
 
+A project with zero agent accounts can still run jobs on any host that reports
+a signed-in host agent (such as **Antigravity (host)** or **Claude (host)**). A
+named or revoked project account never silently falls back to a host sign-in.
+
+### Host sign-ins
+
+Any registered agent CLI that is signed in on the Agent host itself appears in
+the **Agent account** picker alongside the project's agent accounts as
+**`<Agent> (host)`** — for example **Antigravity (host)** or **Claude (host)**:
+
+- **Antigravity (`agy`)** is host-only: it uses a personal Google AI Pro or
+  Ultra subscription signed in on the host with `agy acp --login` (there is no
+  API key or token to store in Lore). Bay probes `agy usage --json` for sign-in
+  status and live 5-hour/weekly quota buckets, and `agy models` for the live
+  model list (such as `gemini-4-neon-high` and `gemini-pro-orchestrator-neon`).
+  Because Antigravity uses a personal Google subscription, keep it on a host
+  for your own personal projects rather than sharing a single subscription
+  across an organization.
+- **Claude Code (`claude`)** supports both project Agent Accounts and host
+  sign-in (`claude auth login`, probed via `claude auth status`). Project Agent
+  Accounts always take precedence when selected; picking **Claude (host)** runs
+  explicitly on the host's own sign-in with no project token sent.
+- **Lent hosts**: if a host with a signed-in host agent is lent to another
+  project, members who may run jobs on that host can pick `<Agent> (host)` on
+  it just like on its home project.
+- **CLI & MCP**: pass `--agent <id>` (`--agent antigravity`, `--agent claude`)
+  on `lore prompt run`, `lore prompt update`, and `lore agent run` (or `agent`
+  in `prompt_run`, `prompt_update`, and `agent_run`). `--agent` and
+  `--agent-account` are strictly mutually exclusive.
+
 A host whose Bay is older still runs jobs with its own sign-in: upgrade it to
-use the project's accounts.
+use the project's accounts and host sign-in probes.
 
 ## Repositories
 
@@ -498,16 +545,16 @@ Two choices: **Wake up** tells the agent to check that its background
 watchers are still alive, to read the state it waits on directly instead of
 waiting for it, then to carry on or finish; **Message** sends your own words.
 
-Claude Code reads a poke after the tool call it is running, or at once when it
-is waiting on a background task. **Copilot stops the tool call it is running**
-and reads the poke at once, then carries on with the whole conversation, so
-on Copilot a poke also ends a command that hangs. On Claude Code it does not:
-**Cancel** stops it. The
+Claude Code and Antigravity read a poke after the tool call they are running
+(or at once when Claude Code sits waiting on a background task). **Copilot
+stops the tool call it is running** and reads the poke at once, then carries on
+with the whole conversation, so on Copilot a poke also ends a command that
+hangs. On Claude Code and Antigravity it does not: **Cancel** stops it. The
 transcript shows each poke where the agent read it, with who sent it.
 
-Poke is for Claude Code and Copilot jobs, on an Agent host whose Bay is recent
-enough to pass the message on: the menu offers it on no other job. It takes
-the same rank as Cancel.
+Poke works on Claude Code, Copilot, and Antigravity jobs, on an Agent host
+whose Bay is recent enough to pass the message on: the menu offers it on no
+other job. It takes the same rank as Cancel.
 
 You rarely have to: the host pokes a job on its own once its agent has written
 nothing for twenty minutes, and stops it, **Timed out**, when as long again
@@ -516,14 +563,15 @@ nothing for twenty minutes, and stops it, **Timed out**, when as long again
 A job its host never ends is marked **Timed out** by Lore ten minutes past its
 own time.
 
-A Copilot job that failed because the account's quota is spent says so on its
-page: **The job failed: the agent account's quota is exceeded**.
+A Copilot or Antigravity job that failed because its quota is spent says so on
+its page: **The job failed: the agent account's quota is exceeded**.
 
 On a job that failed, timed out or was cancelled, **Run again** continues
 it: the new job runs on the same host, in the same workspace and on the same
 branch, so it finds the uncommitted changes and unpushed commits the first
 one left there, and its pull request. When the agent CLI keeps its sessions
-(Claude Code does), the conversation is resumed too. **Start fresh** is the
+(Claude Code, Copilot, and Antigravity all do — Copilot and Antigravity via ACP
+`session/load`), the conversation is resumed too. **Start fresh** is the
 other choice: a new workspace, a new branch and a new session, as for a job
 started from its prompt.
 
@@ -553,10 +601,13 @@ lore prompt run work-quest --quest Q42
 lore prompt run review-pr --pr 118
 ```
 
-`--host`, `--agent-account` and `--model` pick the host, the agent account and
-its model. Without them, the prompt's own choices apply, then the project's
-default Agent host and default agent account, and the model the host's agent
-CLI settings name.
+`--host`, `--agent-account` (or `--agent <id>` for a host sign-in such as
+`antigravity` or `claude`) and `--model` pick the host, the account or host
+agent, and its model. Without them, the prompt's own choices apply, then the
+project's default Agent host and default agent account (or the host's first
+signed-in host agent when the project has no accounts), and the model the
+host's agent CLI settings name. `--agent` and `--agent-account` cannot be
+passed together.
 
 `--continue <job>` is **Run again** on a job that ended unfinished: the same
 host, workspace, branch and items, and its session resumed.
@@ -603,12 +654,12 @@ agent job like a prompt's run: `lore job logs <id> --follow`, `lore job poke`,
 that failed, timed out or was cancelled, in its workspace and its agent
 session, with the words you give it next.
 
-`--host`, `--agent-account` and `--model` pick where and how it runs, as on
-`lore prompt run`; `--ref` is the branch, tag, commit or `pull/<n>/head` the
-agent reads, `--timeout` its time in seconds, and `--idle` how long the agent
-may stay silent before it is poked, then stopped. The agent reads the
-project's repository and never writes to it. The job's **Prompt** tab shows the
-words it ran.
+`--host`, `--agent-account` (or `--agent <id>` for a host sign-in) and
+`--model` pick where and how it runs, as on `lore prompt run`; `--ref` is the
+branch, tag, commit or `pull/<n>/head` the agent reads, `--timeout` its time in
+seconds, and `--idle` how long the agent may stay silent before it is poked,
+then stopped. The agent reads the project's repository and never writes to it.
+The job's **Prompt** tab shows the words it ran.
 
 Free text skips the review a saved prompt gets, so running it needs
 `prompt:manage` and `host:update` in the project, as writing and running a

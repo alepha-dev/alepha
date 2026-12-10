@@ -204,7 +204,7 @@ export const siteCopy = {
       jobsTitle: "Run on your own machine",
       jobs: ["Work on this quest", "Review this epic", "Triage the inbox"],
       jobsNote:
-        "A prompt can run as a job on one of your hosts: Claude Code or GitHub Copilot CLI, started by Lore, its log on the job's page. It signs in with an agent account Lore holds, sent to the job and kept out of its log.",
+        "A prompt can run as a job on one of your hosts: Claude Code, GitHub Copilot CLI, or Antigravity, started by Lore, its log on the job's page. It signs in with an agent account Lore holds (kept out of its log) or with a host sign-in.",
     },
     ship: {
       title: "Production writes to the backlog",
@@ -325,7 +325,7 @@ export const siteCopy = {
         "No verb takes a path, a shell command or an argument list. That list is the whole of what Lore can ask of the machine.",
       jobsTitle: "Agent jobs on your hardware",
       jobsNote:
-        "Claude Code or GitHub Copilot CLI, run once to an exit under a deadline, in a workspace Bay prepares. It signs in with the agent account Lore sends, which Bay keeps out of the log.",
+        "Claude Code, GitHub Copilot CLI, or Antigravity, run once to an exit under a deadline, in a workspace Bay prepares. It signs in with the agent account Lore sends (which Bay keeps out of the log) or the host's own sign-in.",
       inventoryTitle: "Lore sees the host",
       inventory: ["host load", "apps and releases", "backups", "certificates"],
       inventoryNote:

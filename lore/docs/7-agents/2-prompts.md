@@ -41,9 +41,10 @@ last run beside three tabs:
 - **Prompt**: its content;
 - **Jobs**: its runs, newest first, filtered by status and host;
 - **Settings**, for whoever manages prompts: where it is pinned (**Pinned
-  on**) and its **Source**, each saved as soon as you pick it, then its
-  **Trigger**, set in place and saved with **Save**, with the switch that
-  turns it on or off.
+  on**), its **Source**, and where it runs (**Agent host**, **Agent account** —
+  including signed-in **`<Agent> (host)`** options with live quota bars — and
+  **Model**), each saved as soon as you pick it, then its **Trigger**, set in
+  place and saved with **Save**, with the switch that turns it on or off.
 
 Its toolbar holds **Copy**, **Run** and, for whoever manages prompts,
 **Duplicate**, and **Edit** on your own prompt.
@@ -219,12 +220,18 @@ there too.
 **Run** is offered when the project has an Agent host that is ready. It asks
 the args, then the **Agent host** and the **Agent account**, which open on the
 prompt's own choices or the project's defaults (see
-[Agent jobs](/lore/docs/agents-jobs#agent-accounts)), then the **Model**:
+[Agent jobs](/lore/docs/agents-jobs#agent-accounts)). Signed-in host agents
+appear directly in the **Agent account** list as **`<Agent> (host)`** (for
+example **Antigravity (host)** or **Claude (host)**), with a compact 5-hour and
+weekly quota indicator when the host reports quota. Next comes **Model**:
 `claude-haiku`, `claude-sonnet`, `claude-opus` or `claude-fable` for Claude,
-each the latest version of that family. Left on **The host's default**, the
-run takes the model the host's Claude Code settings name. With no agent
-account in the project, the dialog says so, links to Settings and offers no
-Run. The code the run finds is the prompt's own setting.
+Copilot's model choices, or the host's live Antigravity model list (such as
+`gemini-4-neon-high`, `gemini-4-carbon-high`, `gemini-pro-orchestrator-neon`).
+Left on **The host's default**, the run takes the model the host's agent CLI
+settings name. A project with no agent accounts can still run whenever the
+chosen host offers a signed-in `<Agent> (host)`; otherwise the dialog says so,
+links to Settings and offers no Run. The code the run finds is the prompt's own
+setting.
 
 The run leaves you on the page you were on. **Jobs**, the robot button beside
 the bell, says the job is queued, counts the jobs in flight with a ring turning
