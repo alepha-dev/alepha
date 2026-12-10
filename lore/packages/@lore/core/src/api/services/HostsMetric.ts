@@ -11,16 +11,20 @@ import {
   type DashboardResolvable,
 } from "./DashboardMetricResolver.ts";
 import { HostService } from "./HostService.ts";
+import { HostTypeRegistry } from "./HostTypeRegistry.ts";
 
 /**
  * The Hosts card (#Q3781): the project's hosts, the ones it is home to and
  * the ones lent to it, each with its state and when it was last heard from.
  *
  * Online is the host page's own rule (`HostService.isOnline`), never a
- * second one. A row of a Bay host this project is home to links to its
- * console; a lent host's console belongs to its home project, which the
- * reader may not be a member of, so that row links nowhere rather than to a
- * 403. Gated by `host:read` in the catalogue.
+ * second one. A Cloudflare host never connects, so its state comes from its
+ * credential (`HostTypeRegistry.credentialStatus`, #Q4920): valid reads
+ * "connected" (`ok`), invalid reads "invalid" (`bad`), and `at` carries its
+ * last credential check rather than `lastSeenAt`. A row of a Bay host this
+ * project is home to links to its console; a lent host's console belongs to
+ * its home project, which the reader may not be a member of, so that row
+ * links nowhere rather than to a 403. Gated by `host:read` in the catalogue.
  */
 export class HostsMetric implements DashboardMetricResolver {
   protected readonly dashboard = $inject(DashboardMetricRegistry);
@@ -33,6 +37,7 @@ export class HostsMetric implements DashboardMetricResolver {
 
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly hostService = $inject(HostService);
+  protected readonly hostTypes = $inject(HostTypeRegistry);
   protected readonly hosts = $repository(hosts);
   protected readonly loans = $repository(hostProjects);
 
@@ -77,6 +82,18 @@ export class HostsMetric implements DashboardMetricResolver {
         continue;
       }
       const row = (host: Host, home: boolean) => {
+        if (host.type === "cloudflare") {
+          const valid = this.hostTypes.credentialStatus(host) === "valid";
+          return {
+            id: host.slug,
+            title: host.label ?? host.slug,
+            badge: valid ? "connected" : "invalid",
+            state: valid ? ("ok" as const) : ("bad" as const),
+            ...(host.credentialCheckedAt
+              ? { at: host.credentialCheckedAt }
+              : {}),
+          };
+        }
         const online = this.hostService.isOnline(host);
         return {
           id: host.slug,
