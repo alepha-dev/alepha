@@ -42,6 +42,9 @@ type replicaRunner interface {
 	Adoptable(spec runner.Spec) string
 }
 
+// replicaSuperviseEvery is how often Bay checks its replicas still run.
+const replicaSuperviseEvery = 30 * time.Second
+
 // replicaReadyWait is how long a recreated replica gets to connect before
 // the next one is touched anyway.
 const replicaReadyWait = 90 * time.Second
@@ -257,7 +260,12 @@ func (r *frontDoorReplicas) reconcile(ctx context.Context, fd *connector.FrontDo
 		return fmt.Errorf("front-door network: %w", err)
 	}
 	if err := r.nftApply(ctx); err != nil {
-		return fmt.Errorf("replicas not started: the nftables table failed: %w", err)
+		// Replicas already running are confined by a table that may be gone
+		// or stale: they stop too, the token stays for the next try.
+		if stopErr := r.stopReplicas(); stopErr != nil {
+			r.log.Error("front door: stopping the replicas", "err", stopErr)
+		}
+		return fmt.Errorf("replicas stopped: the nftables table failed: %w", err)
 	}
 	image := r.image()
 	serial := frontdoor.TokenSerial(token)
@@ -296,7 +304,8 @@ func (r *frontDoorReplicas) waitReady(ctx context.Context, i int) {
 	r.log.Warn("front door: replica not ready in time", "replica", i, "wait", r.readyWait)
 }
 
-func (r *frontDoorReplicas) stopAll(ctx context.Context) error {
+// stopReplicas stops and removes every replica, and nothing else.
+func (r *frontDoorReplicas) stopReplicas() error {
 	var errs []error
 	for i := 1; i <= frontdoor.ReplicaCount; i++ {
 		key := frontdoor.ReplicaKey(i)
@@ -307,6 +316,34 @@ func (r *frontDoorReplicas) stopAll(ctx context.Context) error {
 		if err := r.run.Remove(key, false); err != nil {
 			errs = append(errs, fmt.Errorf("replica %d: %w", i, err))
 		}
+	}
+	return errors.Join(errs...)
+}
+
+/*
+Supervise reconciles every interval while the front door is `cloudflare`:
+the replicas run with no Docker restart policy, so a replica that exited is
+started again here, after the table is applied again, and never before it.
+*/
+func (r *frontDoorReplicas) Supervise(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if r.Active() {
+				_ = r.Reconcile(ctx)
+			}
+		}
+	}
+}
+
+func (r *frontDoorReplicas) stopAll(ctx context.Context) error {
+	var errs []error
+	if err := r.stopReplicas(); err != nil {
+		errs = append(errs, err)
 	}
 	if _, err := os.Stat(r.dir); err == nil {
 		_ = os.Chmod(r.tokenDir(), 0o700)

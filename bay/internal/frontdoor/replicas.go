@@ -76,6 +76,16 @@ func ReplicaAddress(i int) string {
 	return "10.254.254." + strconv.Itoa(1+i)
 }
 
+// ReplicaAddresses are every replica's address: the only peers the
+// front-door listener answers.
+func ReplicaAddresses() []string {
+	out := make([]string, 0, ReplicaCount)
+	for i := 1; i <= ReplicaCount; i++ {
+		out = append(out, ReplicaAddress(i))
+	}
+	return out
+}
+
 /*
 TokenSerial names a token without revealing it: the first 12 hex characters
 of its SHA-256. It is the one trace of the token in a replica's spec, so a
@@ -112,6 +122,11 @@ func ReplicaSpec(i int, image, tokenDir, serial string) runner.Spec {
 			// cloudflared drains its connections on SIGTERM within its own
 			// grace period (30 s by default).
 			StopGrace: 35 * time.Second,
+			// Never started by Docker on its own: after a reboot dockerd
+			// would start them before Bay applies the nftables table, and
+			// they would run unconfined until it does, or forever if Bay
+			// fails to start. Bay starts them, and restarts them (Supervise).
+			NoRestart: true,
 		},
 	}
 }

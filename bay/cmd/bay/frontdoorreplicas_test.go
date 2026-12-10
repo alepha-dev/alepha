@@ -236,6 +236,55 @@ func TestNoReplicaStartsWhenTheTableFails(t *testing.T) {
 	}
 }
 
+func TestRunningReplicasStopWhenTheTableFailsAndStartAgainOnceItHolds(t *testing.T) {
+	f := newReplicaFixture(t)
+	f.open(t, cloudflareDoor)
+	if err := f.r.Token(context.Background(), "tun-1", "token-a"); err != nil {
+		t.Fatal(err)
+	}
+	f.run.take()
+
+	// The table cannot be put back (flushed by hand, nft gone): the replicas
+	// running under it stop, the token stays.
+	f.nft = errors.New("nft: Operation not permitted")
+	if err := f.r.Reconcile(context.Background()); err == nil {
+		t.Fatal("the table's failure is the answer")
+	}
+	for i := 1; i <= frontdoor.ReplicaCount; i++ {
+		if f.run.Running(frontdoor.ReplicaKey(i)) {
+			t.Fatalf("replica %d kept running without its table", i)
+		}
+	}
+	if _, token := f.r.stored(); token == "" {
+		t.Fatal("the token is kept for the next try")
+	}
+
+	// Supervise's next tick, once nft works again: the table first, then
+	// the replicas.
+	f.nft = nil
+	f.run.take()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { f.r.Supervise(ctx, time.Millisecond); close(done) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for !f.run.Running(frontdoor.ReplicaKey(frontdoor.ReplicaCount)) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	got := f.run.take()
+	if len(got) < 3 || got[1] != "nft apply" || got[2] != "start "+frontdoor.ReplicaKey(1) {
+		t.Fatalf("the table goes in before a replica starts again: %v", got)
+	}
+}
+
+func TestReplicasNeverRestartOnTheirOwn(t *testing.T) {
+	spec := frontdoor.ReplicaSpec(1, "img", "/dir", "serial")
+	if c, ok := spec.Sandbox.(runner.Container); !ok || !c.NoRestart {
+		t.Fatal("a replica Docker restarts by itself would run before Bay applies the table")
+	}
+}
+
 func TestNoneStopsTheReplicasAndRemovesTheTokenAndTheTable(t *testing.T) {
 	f := newReplicaFixture(t)
 	f.open(t, cloudflareDoor)
