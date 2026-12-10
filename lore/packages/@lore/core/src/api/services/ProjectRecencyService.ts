@@ -3,6 +3,8 @@ import { audits } from "alepha/api/audits";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, DatabaseProvider, sql } from "alepha/orm";
 
+import { BoundParameters } from "./BoundParameters.ts";
+
 /**
  * When each project last moved, read once for two readers.
  *
@@ -17,6 +19,7 @@ export class ProjectRecencyService {
   auditRows = $repository(audits);
   database = $inject(DatabaseProvider);
   dt = $inject(DateTimeProvider);
+  protected readonly bound = $inject(BoundParameters);
 
   /**
    * When each project last saw any activity: its newest audit event, whatever
@@ -41,31 +44,37 @@ export class ProjectRecencyService {
   public async lastActivity(
     projects: Array<{ id: number; updatedAt: string }>,
   ): Promise<Array<{ projectId: number; at: string }>> {
+    if (projects.length === 0) {
+      return [];
+    }
+
     const table = this.auditRows.table;
-    const rows = await this.database.run(
-      sql`
-        SELECT
-          v.column1 AS scope_id,
-          (
-            SELECT COALESCE(${table.updatedAt}, ${table.createdAt})
-            FROM ${table}
-            WHERE ${table.scopeType} = 'project'
-              AND ${table.scopeId} = v.column1
-            ORDER BY ${table.createdAt} DESC
-            LIMIT 1
-          ) AS last_at
-        FROM (VALUES ${sql.join(
-          projects.map((project) => sql`(${String(project.id)})`),
-          sql`, `,
-        )}) AS v
-      `,
-      z.object({
-        scope_id: z.text(),
-        // Integer milliseconds on SQLite, a timestamp on Postgres, and null
-        // for a project with no events. `dt.of` reads every one of them, so
-        // the column is decoded as whatever the driver returned.
-        last_at: z.any(),
-      }),
+    const rows = await this.bound.collect(projects, (batch) =>
+      this.database.run(
+        sql`
+          SELECT
+            v.column1 AS scope_id,
+            (
+              SELECT COALESCE(${table.updatedAt}, ${table.createdAt})
+              FROM ${table}
+              WHERE ${table.scopeType} = 'project'
+                AND ${table.scopeId} = v.column1
+              ORDER BY ${table.createdAt} DESC
+              LIMIT 1
+            ) AS last_at
+          FROM (VALUES ${sql.join(
+            batch.map((project) => sql`(${String(project.id)})`),
+            sql`, `,
+          )}) AS v
+        `,
+        z.object({
+          scope_id: z.text(),
+          // Integer milliseconds on SQLite, a timestamp on Postgres, and null
+          // for a project with no events. `dt.of` reads every one of them, so
+          // the column is decoded as whatever the driver returned.
+          last_at: z.any(),
+        }),
+      ),
     );
 
     const lastEvent = new Map(

@@ -1,3 +1,5 @@
+import { BoundParameters } from "@lore/core/api";
+import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
@@ -23,6 +25,7 @@ export interface AreaStats extends Area {
 export class AreaService {
   areas = $repository(areas);
   quests = $repository(quests);
+  protected readonly bound = $inject(BoundParameters);
 
   /**
    * Area count per project, for a batch of projects at once — the Home
@@ -40,10 +43,13 @@ export class AreaService {
       return counts;
     }
 
-    const rows = await this.areas.findMany({
-      where: { projectId: { inArray: projectIds } },
-      columns: ["projectId"],
-    });
+    const uniqueIds = [...new Set(projectIds)];
+    const rows = await this.bound.collect(uniqueIds, (batch) =>
+      this.areas.findMany({
+        where: { projectId: { inArray: batch } },
+        columns: ["projectId"],
+      }),
+    );
 
     for (const row of rows) {
       counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);
