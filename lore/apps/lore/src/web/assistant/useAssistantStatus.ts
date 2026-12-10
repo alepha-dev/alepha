@@ -1,13 +1,16 @@
-import { useClient, useQuery } from "alepha/react";
+import type { ChatAssistantController } from "@lore/chat/api";
+import { currentProjectAtom, hasCapability } from "@lore/core/web";
+import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 
-import type { LoreAiStatusController } from "../../assistant/LoreAiStatusController.ts";
-
 /**
- * Whether the assistant answers on this copy, for the signed-in reader
- * (`aiAssistantStatus`). `enabled` is `false` while loading, signed out or
- * on error: the assistant shows only once the server said yes, and a failure
- * stays quiet, since a missing button is the whole answer.
+ * Whether the assistant answers in the current project, for the signed-in
+ * reader (`ChatAssistantController.getAssistantStatus`, #Q4898).
+ *
+ * Requires the `chat` capability on the project (review Q5 option C) and a
+ * resolved host engine (`ChatAgentEngine.of(projectId)`). `enabled` is `false`
+ * while loading, signed out, outside a project, with `chat` off, or when the
+ * project has no host engine.
  *
  * `allowed` says whether THIS reader may talk to it (#Q4783): `false` for a
  * reader without `ai:chat`, whose button stays, off, saying why.
@@ -17,24 +20,27 @@ export const useAssistantStatus = (): {
   allowed: boolean;
 } => {
   const auth = useAuth();
-  const status = useAssistantStatusQuery();
-  const enabled = !!auth.user && status.data?.enabled === true;
+  const [project] = useStore(currentProjectAtom);
+  const projectId = project?.id ?? 0;
+  const chatOn = !!project && hasCapability(project, "chat");
+  const status = useAssistantStatusQuery(projectId, !!auth.user && chatOn);
+  const enabled = !!auth.user && chatOn && status.data?.enabled === true;
   return { enabled, allowed: enabled && status.data?.allowed === true };
 };
 
 /**
- * One `aiAssistantStatus` read, shared by the button and the panel.
+ * One `getAssistantStatus` read per project, shared by the button and panel.
  */
-const useAssistantStatusQuery = () => {
+const useAssistantStatusQuery = (projectId: number, enabled: boolean) => {
   const auth = useAuth();
-  const api = useClient<LoreAiStatusController>();
+  const api = useClient<ChatAssistantController>();
   return useQuery(
     {
-      key: ["ai-assistant-status"],
-      handler: () => api.aiAssistantStatus(),
-      enabled: !!auth.user,
+      key: ["chat-assistant-status", projectId],
+      handler: () => api.getAssistantStatus({ params: { projectId } }),
+      enabled: enabled && projectId > 0,
       onError: () => {},
     },
-    [api, auth.user?.id],
+    [api, auth.user?.id, projectId, enabled],
   );
 };

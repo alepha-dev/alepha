@@ -2,6 +2,7 @@ import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
 import { ChatAgentController } from "./controllers/ChatAgentController.ts";
+import { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
 import { ChatMessageController } from "./controllers/ChatMessageController.ts";
 import { ChatRoomController } from "./controllers/ChatRoomController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
@@ -22,6 +23,7 @@ import { ChatMentionNotifier } from "./services/ChatMentionNotifier.ts";
 import { ChatMentionParser } from "./services/ChatMentionParser.ts";
 import { ChatMessageService } from "./services/ChatMessageService.ts";
 import { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
+import { ChatPersonalRoomService } from "./services/ChatPersonalRoomService.ts";
 import { ChatResponderRegistry } from "./services/ChatResponderRegistry.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
@@ -67,14 +69,17 @@ export const LoreChatApi = $module({
     ChatPendingCallService,
     ChatAgentService,
     ChatAgentRunner,
+    ChatPersonalRoomService,
     ChatMessageController,
     ChatAgentController,
+    ChatAssistantController,
     // Room channels (#Q4052): registered on core's registry at boot.
     ChatChannelRooms,
   ],
 });
 
 export { ChatAgentController } from "./controllers/ChatAgentController.ts";
+export { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
 export { ChatMessageController } from "./controllers/ChatMessageController.ts";
 export { ChatRoomController } from "./controllers/ChatRoomController.ts";
 export { type ChatAgent, chatAgents } from "./entities/chatAgents.ts";
@@ -108,7 +113,17 @@ export {
 } from "./services/ChatAgentEngine.ts";
 export { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 export { ChatAgentMemoryService } from "./services/ChatAgentMemoryService.ts";
+export {
+  type AssistantConversationResource,
+  type AssistantSendResult,
+  type AssistantStatusResource,
+  ChatPersonalRoomService,
+} from "./services/ChatPersonalRoomService.ts";
 export { ChatAgentService } from "./services/ChatAgentService.ts";
+export {
+  type ChatMessageResource,
+  chatMessageResourceSchema,
+} from "./schemas/chatMessageResourceSchema.ts";
 export {
   CHAT_AGENT_SOURCES,
   type ChatAgentBody,

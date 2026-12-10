@@ -90,7 +90,7 @@ export class ChatHostPreamble {
       source: input.source,
       user: input.user,
       agent: input.agent,
-      where: input.pageContext ? "panel" : "room",
+      where: input.pageContext || input.room.personalOf ? "panel" : "room",
     });
     return `${preamble}\n\n${turnBody}`;
   }
@@ -208,7 +208,7 @@ export class ChatHostPreamble {
       .join("\n");
 
     const parts: string[] = [
-      input.pageContext
+      input.pageContext || input.room.personalOf
         ? "Answer the member's request below."
         : `You were mentioned in the chat room #${input.room.name}. Answer the member's request at the end.`,
     ];

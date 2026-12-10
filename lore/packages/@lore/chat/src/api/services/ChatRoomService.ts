@@ -111,6 +111,9 @@ export class ChatRoomService {
       where: { roomId: { inArray: rooms.map((room) => room.id) } },
     });
     const visible = rooms.flatMap((room) => {
+      if (room.personalOf) {
+        return [];
+      }
       const roomMembers = memberships.filter((it) => it.roomId === room.id);
       const mine = roomMembers.find((it) => it.userId === userId);
       if (room.private && !mine) {
@@ -160,6 +163,9 @@ export class ChatRoomService {
   ): Promise<ChatRoom> {
     const room = await this.rooms.findOne({ where: { id: { eq: roomId } } });
     if (!room || room.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    if (room.personalOf && room.personalOf !== userId) {
       throw new NotFoundError("Room not found");
     }
     if (room.private && !(await this.membershipOf(room.id, userId))) {
@@ -217,6 +223,9 @@ export class ChatRoomService {
     name: string,
   ): Promise<ChatRoom> {
     const room = await this.visibleRoom(projectId, roomId, userId);
+    if (room.personalOf) {
+      throw new BadRequestError("A personal assistant room cannot be renamed");
+    }
     await this.assertManages(room, userId);
     if (room.name === name) {
       return room;
@@ -238,6 +247,9 @@ export class ChatRoomService {
     archived: boolean,
   ): Promise<ChatRoom> {
     const room = await this.visibleRoom(projectId, roomId, userId);
+    if (room.personalOf) {
+      throw new BadRequestError("A personal assistant room cannot be archived");
+    }
     await this.assertManages(room, userId);
     const updated = await this.rooms.updateById(room.id, {
       archivedAt: archived ? this.dateTime.nowISOString() : null,
@@ -269,6 +281,9 @@ export class ChatRoomService {
     userId: string,
   ): Promise<void> {
     const room = await this.visibleRoom(projectId, roomId, userId);
+    if (room.personalOf) {
+      throw new BadRequestError("A personal assistant room cannot be left");
+    }
     await this.members.deleteMany({
       roomId: { eq: room.id },
       userId: { eq: userId },
@@ -284,6 +299,11 @@ export class ChatRoomService {
     inviteeId: string,
   ): Promise<void> {
     const room = await this.visibleRoom(projectId, roomId, userId);
+    if (room.personalOf) {
+      throw new BadRequestError(
+        "Nobody can be invited into a personal assistant room",
+      );
+    }
     if (!room.private) {
       throw new BadRequestError(
         "An open room needs no invite: every project member can join it",

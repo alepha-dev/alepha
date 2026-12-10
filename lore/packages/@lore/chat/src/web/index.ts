@@ -55,6 +55,7 @@ export { default as ChatAgentAvatar } from "./app/components/ChatAgentAvatar.tsx
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";
 export { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";
+export { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 export { ChatShell } from "./app/shell/ChatShell.ts";
 export { ToolTrace } from "./app/services/toolTrace.ts";
 

@@ -1,12 +1,14 @@
-import { ToolTrace } from "@lore/chat/web";
+import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
   currentProjectAtom,
+  ElementReferenceRegistry,
   I18n,
 } from "@lore/core/web";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -18,7 +20,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
@@ -29,12 +31,19 @@ import {
   rememberAssistantAgent,
 } from "../src/web/assistant/assistantAgentChoice.ts";
 import AssistantAgentPicker from "../src/web/assistant/AssistantAgentPicker.tsx";
-import { assistantOpenAtom } from "../src/web/assistant/assistantOpenAtom.ts";
+import AssistantHeaderButton from "../src/web/assistant/AssistantHeaderButton.tsx";
+import {
+  assistantActivityAtom,
+  assistantOpenAtom,
+} from "../src/web/assistant/assistantOpenAtom.ts";
 import AssistantPanel from "../src/web/assistant/AssistantPanel.tsx";
 import type { AssistantAgent } from "../src/web/assistant/useAssistantAgents.ts";
 
 const MIMI = { id: crypto.randomUUID(), name: "Mimi" } as AssistantAgent;
 const JARVIS = { id: crypto.randomUUID(), name: "Jarvis" } as AssistantAgent;
+const USER_ID = crypto.randomUUID();
+const ROOM_ID = crypto.randomUUID();
+const ANSWER_ID = crypto.randomUUID();
 
 describe("AssistantAgentPicker", () => {
   let alepha: Alepha | undefined;
@@ -114,11 +123,28 @@ describe("the remembered pick", () => {
 let agentsGate: Promise<void> = Promise.resolve();
 
 /**
- * The assistant answers, and the project has one agent, Mimi.
+ * Controls what `getAssistantStatus` returns for the current test.
+ */
+let statusResponse: {
+  enabled: boolean;
+  allowed: boolean;
+  reason?: "role";
+} = { enabled: true, allowed: true };
+
+/**
+ * Controls whether `sendAssistantMessage` returns a still-running answer
+ * (for live streaming / activity tests) or an already-done answer.
+ */
+let answerStatus: "running" | "done" = "done";
+
+/**
+ * Scripted host-backed assistant endpoints for `AssistantPanel` and
+ * `AssistantHeaderButton` browser specs (#Q4898).
  */
 class PanelLinks extends LinkProvider {
-  public chats: any[] = [];
+  public sends: Array<{ params: any; body: any }> = [];
   public lists: any[] = [];
+  public decisions: Array<{ params: any; body: any }> = [];
 
   override client(): any {
     return new Proxy(
@@ -127,22 +153,56 @@ class PanelLinks extends LinkProvider {
         get: (_target, action: string) =>
           Object.assign(
             async (input: any) => {
-              if (action === "chat") {
-                this.chats.push(input.body);
-                return (async function* () {
-                  yield { type: "end", reason: "stop" };
-                })();
+              if (action === "sendAssistantMessage") {
+                this.sends.push(input);
+                const now = new Date().toISOString();
+                return {
+                  roomId: input.body.roomId ?? ROOM_ID,
+                  message: {
+                    id: crypto.randomUUID(),
+                    roomId: input.body.roomId ?? ROOM_ID,
+                    createdAt: now,
+                    authorId: USER_ID,
+                    body: input.body.body,
+                    references: [],
+                    mentions: [],
+                    reactions: [],
+                    attachments: [],
+                  },
+                  answer: {
+                    id: ANSWER_ID,
+                    roomId: input.body.roomId ?? ROOM_ID,
+                    createdAt: now,
+                    agent: "lore",
+                    body: answerStatus === "done" ? "Done." : "",
+                    references: [],
+                    agentRun: {
+                      status: answerStatus,
+                      mentionerId: USER_ID,
+                    },
+                    mentions: [],
+                    reactions: [],
+                    attachments: [],
+                  },
+                };
               }
-              if (action === "aiAssistantStatus") {
-                return { enabled: true, allowed: true };
+              if (action === "getAssistantStatus") {
+                return statusResponse;
               }
               if (action === "listChatAgents") {
                 await agentsGate;
                 return { enabled: true, items: [MIMI] };
               }
-              if (action === "listConversations") {
+              if (action === "listAssistantConversations") {
                 this.lists.push(input);
-                return [];
+                return { items: [] };
+              }
+              if (action === "decideAssistantCall") {
+                this.decisions.push(input);
+                return { ok: true };
+              }
+              if (action === "listChatMessages") {
+                return { items: [], hasMore: false };
               }
               return {};
             },
@@ -164,10 +224,16 @@ describe("AssistantPanel", () => {
     cleanup();
     await alepha?.stop();
     alepha = undefined;
+    statusResponse = { enabled: true, allowed: true };
+    answerStatus = "done";
+    agentsGate = Promise.resolve();
     globalThis.localStorage.clear();
   });
 
-  const boot = async () => {
+  const boot = async (options?: {
+    withButton?: boolean;
+    capabilities?: string[];
+  }) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -177,16 +243,26 @@ describe("AssistantPanel", () => {
       .with(AlephaReactI18n)
       .with(I18n)
       .with(ToolTrace)
+      .with(ChatFeedHub)
+      .with(ElementReferenceRegistry)
       .with(AssistantSuggestionRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentUserAtom, {
-      id: crypto.randomUUID(),
+      id: USER_ID,
       roles: ["user"],
     } as never);
-    alepha.store.set(currentProjectAtom, projectFixture({ id: 7 }));
+    const caps = options?.capabilities ?? ["plan", "remember", "chat"];
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({
+        id: 7,
+        capabilities: caps as never,
+      }),
+    );
     render(
       <AlephaContext.Provider value={alepha}>
+        {options?.withButton && <AssistantHeaderButton />}
         <AssistantPanel />
       </AlephaContext.Provider>,
     );
@@ -200,7 +276,13 @@ describe("AssistantPanel", () => {
     app.store.set(assistantOpenAtom, true);
     await screen.findByTestId("ai-chat-float");
 
-    app.store.set(currentProjectAtom, projectFixture({ id: 8 }));
+    app.store.set(
+      currentProjectAtom,
+      projectFixture({
+        id: 8,
+        capabilities: ["plan", "remember", "chat"],
+      }),
+    );
     await waitFor(() => expect(app.store.get(assistantOpenAtom)).toBe(false));
     await waitFor(() =>
       expect(screen.queryByTestId("ai-chat-float")).toBeNull(),
@@ -212,12 +294,19 @@ describe("AssistantPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     await waitFor(() =>
       expect(app.inject(PanelLinks).lists.at(-1)).toEqual({
-        query: { scope: "8", noPersona: true },
+        params: { projectId: 8 },
+        query: {},
       }),
     );
 
     // The same project again (a page within it) leaves it open.
-    app.store.set(currentProjectAtom, projectFixture({ id: 8 }));
+    app.store.set(
+      currentProjectAtom,
+      projectFixture({
+        id: 8,
+        capabilities: ["plan", "remember", "chat"],
+      }),
+    );
     expect(app.store.get(assistantOpenAtom)).toBe(true);
   });
 
@@ -237,12 +326,13 @@ describe("AssistantPanel", () => {
       request: { id: "r1", message: "Apply the answer." },
     });
 
-    await waitFor(() => expect(app.inject(PanelLinks).chats).toHaveLength(1));
+    await waitFor(() => expect(app.inject(PanelLinks).sends).toHaveLength(1));
     expect(app.store.get(assistantOpenAtom)).toBe(true);
-    const body = app.inject(PanelLinks).chats[0];
-    expect(body.message).toBe("Apply the answer.");
-    expect(body.conversationId).toBeUndefined();
-    expect(body.persona).toBeUndefined();
+    const sent = app.inject(PanelLinks).sends[0]!;
+    expect(sent.params).toEqual({ projectId: 7 });
+    expect(sent.body.body).toBe("Apply the answer.");
+    expect(sent.body.roomId).toBeUndefined();
+    expect(sent.body.agentId).toBeUndefined();
     await waitFor(() =>
       expect(app.store.get(assistantAskAtom).request).toBeUndefined(),
     );
@@ -285,34 +375,10 @@ describe("AssistantPanel", () => {
   it("keeps the dragged card where it was when another agent answers, on a centred welcome (#Q4844, #Q4883)", async ({
     expect,
   }) => {
-    alepha = Alepha.create()
-      .with(AlephaLogger)
-      .with(AlephaDateTime)
-      .with({ provide: LinkProvider, use: PanelLinks })
-      .with(AlephaReact)
-      .with(AlephaReactRouter)
-      .with(AlephaReactI18n)
-      .with(I18n)
-      // What the panel injects, before the container locks.
-      .with(ToolTrace)
-      .with(AssistantSuggestionRegistry);
-    await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
-    alepha.store.set(currentUserAtom, {
-      id: crypto.randomUUID(),
-      roles: ["user"],
-    } as never);
-    alepha.store.set(currentProjectAtom, projectFixture({ id: 7 }));
-    alepha.store.set(assistantOpenAtom, true);
-    render(
-      <AlephaContext.Provider value={alepha}>
-        <AssistantPanel />
-      </AlephaContext.Provider>,
-    );
+    const app = await boot();
+    app.store.set(assistantOpenAtom, true);
 
     const card = await screen.findByTestId("ai-chat-float");
-    // Lore's new conversation: her listening portrait, her name and a line,
-    // centred (#Q4883).
     expect(screen.getByTestId("assistant-listening")).toBeTruthy();
     const loreWelcome = screen.getByTestId("assistant-lore-welcome");
     expect(loreWelcome.textContent).toContain("Lore");
@@ -322,7 +388,6 @@ describe("AssistantPanel", () => {
     expect(
       screen.getByTestId("ai-chat-empty").getAttribute("data-centered"),
     ).toBe("true");
-    // jsdom lays nothing out: the card's box is given.
     card.getBoundingClientRect = () =>
       ({ left: 500, top: 300, width: 400, height: 400 }) as DOMRect;
     const header = screen.getByTestId("ai-chat-header");
@@ -334,15 +399,12 @@ describe("AssistantPanel", () => {
     fireEvent.click(await screen.findByTestId("assistant-agent-picker"));
     fireEvent.click(await screen.findByTestId("assistant-agent-option"));
 
-    // Mimi answers now, in the same card, still where it was put.
     await waitFor(() =>
       expect(screen.queryByTestId("assistant-listening")).toBeNull(),
     );
     expect(screen.getByTestId("ai-chat-float")).toBe(card);
     expect(card.style.transform).toBe("translate(-100px, -50px)");
     expect(screen.getByTestId("ai-chat-header").textContent).toContain("Mimi");
-    // Her new conversation opens on the same centred welcome (#Q4883):
-    // her avatar, her name and a line; the header keeps its own picture.
     const welcome = screen.getByTestId("assistant-agent-welcome");
     expect(welcome.textContent).toContain("Mimi");
     expect(welcome.textContent).toContain(
@@ -353,8 +415,141 @@ describe("AssistantPanel", () => {
     ).toBe("true");
     expect(screen.queryByTestId("assistant-lore-welcome")).toBeNull();
 
-    // A double click on the header still brings it back to its corner.
+    // A double click on the header brings it back to its corner.
     fireEvent.doubleClick(screen.getByTestId("ai-chat-header"));
     expect(card.style.transform).toBe("");
+  });
+
+  it("hides header button with chat off or no engine, and disables it without ai:chat (#Q4898)", async ({
+    expect,
+  }) => {
+    // Chat capability off -> hidden.
+    const app1 = await boot({
+      withButton: true,
+      capabilities: ["plan", "remember"],
+    });
+    expect(screen.queryByTestId("assistant-button")).toBeNull();
+    cleanup();
+    await app1.stop();
+    alepha = undefined;
+
+    // Chat on, engine absent -> hidden.
+    statusResponse = { enabled: false, allowed: false };
+    const app2 = await boot({ withButton: true });
+    await waitFor(() =>
+      expect(screen.queryByTestId("assistant-button")).toBeNull(),
+    );
+    cleanup();
+    await app2.stop();
+    alepha = undefined;
+
+    // Chat on, engine present, caller lacks ai:chat -> disabled with role tooltip.
+    statusResponse = { enabled: true, allowed: false, reason: "role" };
+    await boot({ withButton: true });
+    const button = await screen.findByTestId("assistant-button");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("data-off")).toBe("role");
+  });
+
+  it("streams live frames, approves write cards, tracks closed activity, and invalidates after MCP writes (#Q4898)", async ({
+    expect,
+  }) => {
+    answerStatus = "running";
+    const app = await boot({ withButton: true });
+    const router = app.inject(ReactRouter);
+    let invalidated = 0;
+    router.invalidate = async () => {
+      invalidated += 1;
+    };
+
+    const button = await screen.findByTestId("assistant-button");
+    fireEvent.click(button);
+    const card = await screen.findByTestId("ai-chat-float");
+
+    const textarea = card.querySelector("textarea")!;
+    fireEvent.change(textarea, { target: { value: "Delete epic 3" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    await waitFor(() => expect(app.inject(PanelLinks).sends).toHaveLength(1));
+
+    // Close while turn is running -> header button shows running activity.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(app.store.get(assistantActivityAtom)).toBe("running"),
+    );
+
+    const hub = app.inject(ChatFeedHub);
+    const now = new Date().toISOString();
+
+    // Live frame pauses on a risky write -> header button shows waiting.
+    act(() => {
+      hub.publish({
+        type: "message.updated",
+        projectId: 7,
+        roomId: ROOM_ID,
+        message: {
+          id: ANSWER_ID,
+          roomId: ROOM_ID,
+          createdAt: now,
+          agent: "lore",
+          body: "Confirming deletion...",
+          references: [],
+          agentRun: {
+            status: "paused",
+            mentionerId: USER_ID,
+            tool: "epic_delete",
+            input: { project: 7, number: 3 },
+          },
+          mentions: [],
+          reactions: [],
+          attachments: [],
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(app.store.get(assistantActivityAtom)).toBe("waiting"),
+    );
+
+    // Reopen and approve the confirmation card.
+    fireEvent.click(button);
+    await screen.findByText("Confirming deletion...");
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    fireEvent.click(approve);
+    await waitFor(() =>
+      expect(app.inject(PanelLinks).decisions).toHaveLength(1),
+    );
+    expect(app.inject(PanelLinks).decisions[0]).toEqual({
+      params: { projectId: 7, roomId: ROOM_ID, messageId: ANSWER_ID },
+      body: { decision: "approve" },
+    });
+
+    // Close again, then finish with an MCP write tool -> unread + router.invalidate().
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    act(() => {
+      hub.publish({
+        type: "message.updated",
+        projectId: 7,
+        roomId: ROOM_ID,
+        message: {
+          id: ANSWER_ID,
+          roomId: ROOM_ID,
+          createdAt: now,
+          agent: "lore",
+          body: "Deleted epic #E3.",
+          references: [],
+          agentRun: {
+            status: "done",
+            mentionerId: USER_ID,
+            tools: [{ name: "quest_create", state: "done" }],
+          },
+          mentions: [],
+          reactions: [],
+          attachments: [],
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(app.store.get(assistantActivityAtom)).toBe("unread"),
+    );
+    await waitFor(() => expect(invalidated).toBe(1));
   });
 });

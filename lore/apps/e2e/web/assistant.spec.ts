@@ -9,19 +9,18 @@ import {
 } from "./_helpers.ts";
 
 /**
- * The assistant in Lore's chrome (#Q3211): the header button appears when the
- * switch is on, the panel floats over the page's corner (#Q4269), a turn
- * renders, a link in the reply navigates the page under the conversation,
- * and closing keeps a turn running, shown on the header's button (#Q4563).
+ * The assistant in Lore's chrome (#Q3211, #Q4898): the header button appears
+ * when the project has `chat` on and a host engine, the panel floats over the
+ * page's corner (#Q4269), a turn renders, a link in the reply navigates the
+ * page under the conversation, and closing keeps a turn running, shown on the
+ * header's button (#Q4563).
  *
- * The e2e server runs the production build with `AI_ASSISTANT_ENABLED`
- * unset, as every copy does by default (and a production boot with it set
- * and no Workers AI refuses to start). So the browser is told the switch is
- * on, and the turn is scripted, at the network: `aiAssistantStatus` (direct
- * or inside `/api/_batch`), the conversation list, and the chat stream. What
- * runs for real is everything in the browser: the registry entries, the
- * floating panel, the stream parser, the reply's markdown and its link, and the page
- * context a turn carries (#Q3972).
+ * The e2e server runs without a connected Bay host, so the browser is told a
+ * host engine is available and the turn is scripted at the network:
+ * `getAssistantStatus`, `listAssistantConversations`, and `sendAssistantMessage`.
+ * Everything in the browser runs for real: the shell registry entries, the
+ * floating panel, `useAssistantChat`, the reply's markdown and links, and the
+ * page context a turn carries (#Q3972).
  */
 const scriptAssistant = async (
   page: Page,
@@ -30,19 +29,19 @@ const scriptAssistant = async (
   hold?: Promise<void>,
 ) => {
   const scripted: Record<string, unknown> = {
-    aiAssistantStatus: {
+    getAssistantStatus: {
       enabled: true,
-      model: "claude-sonnet-5-5",
       allowed: true,
     },
-    listConversations: [],
+    listAssistantConversations: { items: [] },
   };
 
-  await page.route("**/api/assistant/status", (route) =>
-    route.fulfill({ json: scripted.aiAssistantStatus }),
+  await page.route("**/api/projects/*/chat/assistant/status", (route) =>
+    route.fulfill({ json: scripted.getAssistantStatus }),
   );
-  await page.route("**/api/ai/conversations", (route) =>
-    route.fulfill({ json: scripted.listConversations }),
+  await page.route(
+    "**/api/projects/*/chat/assistant/conversations**",
+    (route) => route.fulfill({ json: scripted.listAssistantConversations }),
   );
   await page.route("**/api/_batch**", async (route: Route) => {
     const calls = (route.request().postDataJSON() ?? []) as Array<{
@@ -51,9 +50,6 @@ const scriptAssistant = async (
     if (!calls.some((call) => call.action in scripted)) {
       return route.continue();
     }
-    // A batch still in flight when the test ends (a reply's references load
-    // as it renders, #Q4569) finds its response disposed: nothing is left
-    // to answer, so it ends quietly rather than failing a finished test.
     let response: Awaited<ReturnType<Route["fetch"]>>;
     let results: Array<Record<string, unknown>>;
     try {
@@ -77,23 +73,44 @@ const scriptAssistant = async (
       })
       .catch(() => {});
   });
-  await page.route("**/api/ai/chat", async (route) => {
-    sent.push(route.request().postDataJSON());
+  await page.route("**/api/projects/*/chat/assistant/send", async (route) => {
+    const payload = route.request().postDataJSON() as { body?: string };
+    sent.push(payload);
     // A held turn is one still running, for as long as the spec wants.
     await hold;
+    const now = new Date().toISOString();
+    const roomId = "00000000-0000-4000-8000-000000000001";
     return route.fulfill({
       status: 200,
-      headers: { "content-type": "text/event-stream" },
-      body: [
-        {
-          type: "conversation",
-          conversationId: "00000000-0000-4000-8000-000000000001",
+      json: {
+        roomId,
+        message: {
+          id: "00000000-0000-4000-8000-000000000011",
+          roomId,
+          createdAt: now,
+          authorId: "00000000-0000-4000-8000-000000000099",
+          body: payload.body ?? "",
+          references: [],
+          mentions: [],
+          reactions: [],
+          attachments: [],
         },
-        { type: "text", text: reply },
-        { type: "end", reason: "stop" },
-      ]
-        .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-        .join(""),
+        answer: {
+          id: "00000000-0000-4000-8000-000000000012",
+          roomId,
+          createdAt: now,
+          agent: "lore",
+          body: reply,
+          references: [],
+          agentRun: {
+            status: "done",
+            mentionerId: "00000000-0000-4000-8000-000000000099",
+          },
+          mentions: [],
+          reactions: [],
+          attachments: [],
+        },
+      },
     });
   });
 };
@@ -107,13 +124,14 @@ test.describe("the assistant", () => {
 
     const t = Date.now();
     await registerAndVerify(page, `ai${t}@example.com`, "GoodPassw0rd");
-    const { slug } = await createProjectViaWizard(page, `AI${t}`.slice(0, 20));
+    const project = await createProjectViaWizard(page, `AI${t}`.slice(0, 20));
+    await setCapability(page, project.id, "chat", { enabled: true });
     await scriptAssistant(
       page,
-      `Two quests are open. See [the quest list](/${slug}/quests).`,
+      `Two quests are open. See [the quest list](/${project.slug}/quests).`,
     );
 
-    await page.goto(`/${slug}`);
+    await page.goto(`/${project.slug}`);
     await page.waitForLoadState("networkidle");
 
     const button = page.getByTestId("assistant-button");
@@ -143,7 +161,7 @@ test.describe("the assistant", () => {
     await expect(dock.getByText("Two quests are open.")).toBeVisible();
 
     await dock.getByTestId("assistant-link").click();
-    await page.waitForURL((url) => url.pathname === `/${slug}/quests`);
+    await page.waitForURL((url) => url.pathname === `/${project.slug}/quests`);
     // The page changed under the conversation, which is still there.
     await expect(dock.getByText("Two quests are open.")).toBeVisible();
 
@@ -164,6 +182,7 @@ test.describe("the assistant", () => {
     const project = await createProjectViaWizard(page, `AU${t}`.slice(0, 20));
     await page.goto(`/${project.slug}`);
     await page.waitForLoadState("networkidle");
+    await setCapability(page, project.id, "chat", { enabled: true });
     await setCapability(page, project.id, "plan", {
       options: { requirements: true },
     });
@@ -186,7 +205,7 @@ test.describe("the assistant", () => {
       return res.json();
     }, url)) as { number: number };
 
-    const sent: Array<{ context?: { page?: string; data?: any } }> = [];
+    const sent: Array<{ pageContext?: { page?: string; data?: any } }> = [];
     await scriptAssistant(page, "It lacks an expired-code criterion.", sent);
     await page.goto(
       `/${project.slug}/requirements/use-cases/${useCase.number}`,
@@ -203,8 +222,8 @@ test.describe("the assistant", () => {
     ).toBeVisible();
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].context?.page).toBe("useCase");
-    expect(sent[0].context?.data).toMatchObject({
+    expect(sent[0].pageContext?.page).toBe("useCase");
+    expect(sent[0].pageContext?.data).toMatchObject({
       projectId: project.id,
       shown: {
         writtenBy: "project members",
@@ -221,12 +240,13 @@ test.describe("the assistant", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const t = Date.now();
     await registerAndVerify(page, `aiclose${t}@example.com`, "GoodPassw0rd");
-    const { slug } = await createProjectViaWizard(page, `AC${t}`.slice(0, 20));
+    const project = await createProjectViaWizard(page, `AC${t}`.slice(0, 20));
+    await setCapability(page, project.id, "chat", { enabled: true });
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await scriptAssistant(page, "Three quests are open.", [], held);
 
-    await page.goto(`/${slug}`);
+    await page.goto(`/${project.slug}`);
     await page.waitForLoadState("networkidle");
     const button = page.getByTestId("assistant-button");
     await expect(button).toBeVisible({ timeout: 15_000 });
@@ -269,14 +289,15 @@ test.describe("the assistant", () => {
     await expect(page.getByTestId("assistant-button-dot")).toHaveCount(0);
   });
 
-  test("shows no button while the server says the assistant is off", async ({
+  test("shows no button while the project has no host engine", async ({
     page,
   }) => {
     test.setTimeout(120_000);
     const t = Date.now();
     await registerAndVerify(page, `aioff${t}@example.com`, "GoodPassw0rd");
-    const { slug } = await createProjectViaWizard(page, `AO${t}`.slice(0, 20));
-    await page.goto(`/${slug}`);
+    const project = await createProjectViaWizard(page, `AO${t}`.slice(0, 20));
+    await setCapability(page, project.id, "chat", { enabled: true });
+    await page.goto(`/${project.slug}`);
     await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("assistant-button")).toHaveCount(0);
   });
