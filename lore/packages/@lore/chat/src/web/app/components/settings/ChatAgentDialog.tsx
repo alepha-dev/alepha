@@ -8,19 +8,36 @@ import {
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
+  AGENT_MODELS,
+  agentSupportsChat,
+  DEFAULT_AGENT,
+  jobRepositoryOf,
+} from "@lore/core/schemas";
+import {
+  currentProjectAtom,
   type I18n,
   MarkdownEditor,
   type MarkdownEditorMode,
   MarkdownModeToggle,
+  useAgentRunDefaults,
 } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
+import { useClient, useQuery, useStore } from "alepha/react";
 import {
   type BaseInputField,
   useActionForm,
   useFormState,
+  useFormValues,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { AtSign, Bot, Cpu, Wrench } from "lucide-react";
+import {
+  AtSign,
+  Bot,
+  Cpu,
+  FolderGit2,
+  KeyRound,
+  Server,
+  Wrench,
+} from "lucide-react";
 import { useState } from "react";
 
 import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
@@ -44,9 +61,9 @@ export interface ChatAgentDialogProps {
 }
 
 /**
- * Create or edit a chat agent (#E170, #Q4199), in a dialog over the
+ * Create or edit a chat agent (#E170, #Q4199, #Q4891), in a dialog over the
  * settings list. The forms are built from the create and update actions,
- * so a handle the server refuses lands under the handle field.
+ * so a handle or engine field the server refuses lands under its field.
  *
  * Editing reads the agent first: the list leaves the pre-prompt out.
  */
@@ -84,15 +101,28 @@ const ChatAgentDialog = (props: ChatAgentDialogProps) => {
 
 const CreateForm = (props: ChatAgentDialogProps) => {
   const api = useClient<ChatAgentController>();
+  const [project] = useStore(currentProjectAtom);
+  const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
   const form = useActionForm(api.createChatAgent, {
     id: "chat-agent-create",
     schema: chatAgentBodySchema,
     params: { projectId: props.projectId },
-    initialValues: { handle: "", name: "", prePrompt: "", tools: [] },
+    initialValues: {
+      handle: "",
+      name: "",
+      prePrompt: "",
+      host: null,
+      agentAccount: null,
+      model: null,
+      source: hasRepo ? "read" : "none",
+      tools: [],
+    },
     onSuccess: () => props.onSaved(),
   });
   return (
     <AgentForm
+      projectId={props.projectId}
+      hasRepo={hasRepo}
       form={form}
       input={form.input}
       title={undefined}
@@ -106,6 +136,8 @@ const EditForm = (
   props: ChatAgentDialogProps & { agent: ChatAgentResource },
 ) => {
   const api = useClient<ChatAgentController>();
+  const [project] = useStore(currentProjectAtom);
+  const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
   const form = useActionForm(api.updateChatAgent, {
     id: "chat-agent-edit",
     schema: chatAgentBodySchema.partial(),
@@ -115,13 +147,19 @@ const EditForm = (
       name: props.agent.name,
       prePrompt: props.agent.prePrompt ?? "",
       avatar: props.agent.avatarId ?? null,
+      host: props.agent.hostSlug ?? props.agent.hostId ?? null,
+      agentAccount:
+        props.agent.agentAccountName ?? props.agent.agentAccountId ?? null,
       model: props.agent.model ?? null,
+      source: props.agent.source ?? (hasRepo ? "read" : "none"),
       tools: props.agent.tools ?? [],
     },
     onSuccess: () => props.onSaved(),
   });
   return (
     <AgentForm
+      projectId={props.projectId}
+      hasRepo={hasRepo}
       form={form}
       input={form.input}
       title={props.agent.handle}
@@ -135,9 +173,19 @@ const EditForm = (
  * The fields both forms share, bound to whichever form holds them.
  */
 const AgentForm = (props: {
+  projectId: number;
+  hasRepo: boolean;
   form: { submit: () => Promise<unknown> } & Parameters<typeof useFormState>[0];
   input: Record<
-    "handle" | "name" | "avatar" | "model" | "tools" | "prePrompt",
+    | "handle"
+    | "name"
+    | "avatar"
+    | "host"
+    | "agentAccount"
+    | "model"
+    | "source"
+    | "tools"
+    | "prePrompt",
     BaseInputField
   >;
   /**
@@ -152,6 +200,80 @@ const AgentForm = (props: {
 }) => {
   const { tr } = useI18n<I18n, "en">();
   const { loading } = useFormState(props.form, ["loading"]);
+  const values = useFormValues(props.form as never) as Record<string, unknown>;
+  const defaults = useAgentRunDefaults(props.projectId, true);
+
+  const selectedHost = typeof values.host === "string" ? values.host : "";
+  const selectedAccount =
+    typeof values.agentAccount === "string" ? values.agentAccount : "";
+  const selectedModel = typeof values.model === "string" ? values.model : "";
+  const selectedSource =
+    typeof values.source === "string" ? values.source : undefined;
+
+  const chatHosts = (defaults.hosts ?? []).filter(
+    (host) => host.maxChatJobs != null,
+  );
+  const hostItems = [
+    ...chatHosts.map((host) => ({ value: host.slug, label: host.slug })),
+    ...(selectedHost && !chatHosts.some((host) => host.slug === selectedHost)
+      ? [{ value: selectedHost, label: selectedHost }]
+      : []),
+  ];
+
+  const chatAccounts = (defaults.accounts ?? []).filter((account) =>
+    agentSupportsChat(account.agent),
+  );
+  const accountItems = [
+    ...chatAccounts.map((account) => ({
+      value: account.name,
+      label: account.name,
+    })),
+    ...(selectedAccount &&
+    !chatAccounts.some((account) => account.name === selectedAccount)
+      ? [{ value: selectedAccount, label: selectedAccount }]
+      : []),
+  ];
+
+  const effectiveHostSlug = selectedHost || defaults.defaultHost;
+  const effectiveHostItem = defaults.hosts?.find(
+    (host) => host.slug === effectiveHostSlug || host.id === effectiveHostSlug,
+  );
+  const effectiveAccountName = selectedAccount || defaults.defaultAccount;
+  const effectiveAgent =
+    defaults.accounts?.find((acc) => acc.name === effectiveAccountName)
+      ?.agent ?? DEFAULT_AGENT;
+
+  const liveModels = effectiveHostItem?.tools?.find(
+    (tool) =>
+      tool.kind === "agent" &&
+      tool.name === effectiveAgent &&
+      tool.found &&
+      !tool.error,
+  )?.models;
+  const baseModelItems = liveModels?.length
+    ? liveModels.map((item) => ({
+        value: item.id,
+        label: item.label ?? item.id,
+      }))
+    : (AGENT_MODELS[effectiveAgent] ?? []).map((choice) => ({
+        value: choice.model,
+        label: choice.alias,
+      }));
+  const modelItems = [
+    ...baseModelItems,
+    ...(selectedModel &&
+    !baseModelItems.some((item) => item.value === selectedModel)
+      ? [{ value: selectedModel, label: selectedModel }]
+      : []),
+  ];
+
+  const sourceItems = [
+    ...(props.hasRepo || selectedSource === "read"
+      ? [{ value: "read", label: tr("chat.agents.form.source.read") }]
+      : []),
+    { value: "none", label: tr("chat.agents.form.source.none") },
+  ];
+
   return (
     <form
       className="flex min-h-0 flex-1 flex-col gap-4"
@@ -203,15 +325,73 @@ const AgentForm = (props: {
                 icon={Bot}
               />
             </div>
-            <div data-testid="chat-agent-model">
-              <Control
-                input={props.input.model}
-                label={tr("chat.agents.form.model")}
-                description={tr("chat.agents.form.modelHint")}
-                placeholder={tr("chat.agents.form.modelPlaceholder")}
-                icon={Cpu}
-              />
-            </div>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div data-testid="chat-agent-host">
+            <Control
+              input={props.input.host}
+              label={tr("chat.agents.form.host")}
+              description={tr("chat.agents.form.hostHint")}
+              select
+              clearable
+              clearLabel={
+                defaults.defaultHost
+                  ? tr("chat.agents.form.projectDefault", {
+                      args: [defaults.defaultHost],
+                    })
+                  : tr("chat.agents.form.projectDefaultNone")
+              }
+              items={hostItems}
+              icon={Server}
+            />
+          </div>
+          <div data-testid="chat-agent-account">
+            <Control
+              input={props.input.agentAccount}
+              label={tr("chat.agents.form.account")}
+              description={tr("chat.agents.form.accountHint")}
+              select
+              clearable
+              clearLabel={
+                defaults.defaultAccount
+                  ? tr("chat.agents.form.projectDefault", {
+                      args: [defaults.defaultAccount],
+                    })
+                  : tr("chat.agents.form.projectDefaultNone")
+              }
+              items={accountItems}
+              icon={KeyRound}
+            />
+          </div>
+          <div data-testid="chat-agent-model">
+            <Control
+              input={props.input.model}
+              label={tr("chat.agents.form.model")}
+              description={tr("chat.agents.form.modelHint")}
+              select
+              clearable
+              clearLabel={tr("chat.agents.form.modelPlaceholder")}
+              items={modelItems}
+              icon={Cpu}
+            />
+          </div>
+          <div className="flex flex-col gap-1" data-testid="chat-agent-source">
+            <Control
+              input={props.input.source}
+              label={tr("chat.agents.form.source")}
+              select
+              items={sourceItems}
+              icon={FolderGit2}
+            />
+            <p
+              className="text-muted-foreground text-xs"
+              data-testid="chat-agent-source-notice"
+            >
+              {props.hasRepo
+                ? tr("chat.agents.form.sourceHint")
+                : tr("chat.agents.form.sourceNoRepo")}
+            </p>
           </div>
         </div>
         {/* The tools it uses (#Q4430): a multi-select over the assistant's

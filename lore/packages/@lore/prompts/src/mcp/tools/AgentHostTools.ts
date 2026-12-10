@@ -1,8 +1,8 @@
+import { AgentHostController } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
 
-import { AgentHostController } from "../../api/controllers/AgentHostController.ts";
 import { AgentRunController } from "../../api/controllers/AgentRunController.ts";
 import {
   agentHostsParamsSchema,

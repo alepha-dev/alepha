@@ -331,6 +331,7 @@ export {
   agentKindSpecOf,
   agentPokeSemantics,
   agentSpecOf,
+  agentSupportsChat,
   agentSupportsSessions,
   modelBelongsTo,
 } from "../api/schemas/agentRegistry.ts";

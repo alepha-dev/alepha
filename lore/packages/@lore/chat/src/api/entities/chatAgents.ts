@@ -41,9 +41,27 @@ export const chatAgents = $entity({
      */
     prePrompt: z.text({ size: "rich" }),
     /**
-     * A model id, or none for the instance default.
+     * A model id, or none for the account agent's default.
      */
     model: z.text({ maxLength: 120 }).optional(),
+    /**
+     * The Agent host this agent runs on (#E202, #Q4891). Absent means the
+     * project's default Agent host. No foreign key: plain `ADD COLUMN`, never
+     * a table rebuild on D1.
+     */
+    hostId: z.uuid().optional(),
+    /**
+     * The agent account this agent signs its CLI in with (#E202, #Q4891).
+     * Absent means the project's default agent account. No foreign key.
+     */
+    agentAccountId: z.uuid().optional(),
+    /**
+     * Whether the agent sees the project's repository read-only at `./src`
+     * (`read`) or works without source code (`none`) (#E202, #Q4891). Never
+     * `write`. Legacy null rows resolve by the default rule (`read` when the
+     * project has a git remote, else `none`).
+     */
+    source: z.enum(["read", "none"]).meta({ mode: "text" }).optional(),
     /**
      * The tools it declares, by name (#Q4430): a run offers these and no
      * other, among those the mentioner may be offered. None means every

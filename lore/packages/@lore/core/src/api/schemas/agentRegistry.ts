@@ -281,6 +281,16 @@ export const agentSupportsSessions = (agent: string | undefined): boolean =>
   agentSpecOf(agent)?.sessions ?? false;
 
 /**
+ * Whether an agent CLI can power a project chat agent (#E202, #Q4891):
+ * Claude Code and GitHub Copilot CLI (`sessions: true`, account-backed, not
+ * host-only). Any other agent, Antigravity included, is refused for chat.
+ */
+export const agentSupportsChat = (agent: string | undefined): boolean => {
+  const spec = agentSpecOf(agent);
+  return Boolean(spec && spec.sessions && !spec.hostOnly);
+};
+
+/**
  * How a running job of this agent responds to a poke; unknown or absent
  * agents default to {@link DEFAULT_AGENT}'s semantics (`waits`).
  */

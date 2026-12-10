@@ -6,7 +6,10 @@ import { NotFoundError } from "alepha/server";
 import { ChatAgentController } from "../../api/controllers/ChatAgentController.ts";
 import { ChatMessageController } from "../../api/controllers/ChatMessageController.ts";
 import { ChatRoomController } from "../../api/controllers/ChatRoomController.ts";
-import type { ChatAgentResource } from "../../api/schemas/chatAgentResourceSchema.ts";
+import {
+  CHAT_AGENT_SOURCES,
+  type ChatAgentResource,
+} from "../../api/schemas/chatAgentResourceSchema.ts";
 
 /**
  * Chat from an agent (#E161, #Q3933): the rooms, a room's messages, a
@@ -168,7 +171,12 @@ export class ChatTools {
     handle: z.text(),
     name: z.text(),
     builtin: z.boolean(),
+    host_id: z.uuid().optional(),
+    host: z.text().optional(),
+    agent_account_id: z.uuid().optional(),
+    agent_account: z.text().optional(),
     model: z.text().optional(),
+    source: z.enum(CHAT_AGENT_SOURCES).optional(),
     avatar: z.boolean(),
     tools: z.array(z.text()).optional(),
     pre_prompt: z.text({ size: "rich" }).optional(),
@@ -229,7 +237,7 @@ export class ChatTools {
 
   chat_agent_create = $tool({
     description:
-      "Create a chat agent in the project (needs chat:agent): a handle members mention (2 to 32 lowercase letters, digits or dashes, not `lore`, not a member's), a display name, its pre-prompt (Markdown: what it does and how it answers, added after Lore's own instructions; every chat reader can read it, so keep secrets out), an optional model id (empty is the instance default; the AI budget counts tokens whatever the model), and optionally the tools it uses (`tools`; none means every tool the member may be offered). An avatar is uploaded with `lore chat agent create --avatar <image>`: MCP carries no file.",
+      "Create a chat agent in the project (needs chat:agent): a handle members mention (2 to 32 lowercase letters, digits or dashes, not `lore`, not a member's), a display name, its pre-prompt (Markdown: what it does and how it answers, added after Lore's own instructions; every chat reader can read it, so keep secrets out), optional host (Agent host slug or id; omit for the project default), optional agent_account (account name or id; omit for the project default), optional model id (omit for the agent's default), optional source (`read` for read-only repository access at ./src, or `none`; defaults to `read` when the project has a git repository, else `none`; never `write`), and optionally the tools it uses (`tools`; none means every tool the member may be offered). An avatar is uploaded with `lore chat agent create --avatar <image>`: MCP carries no file.",
     title: "Create a chat agent",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -240,9 +248,23 @@ export class ChatTools {
           .string()
           .describe("The persona and its playbook, in Markdown.")
           .optional(),
+        host: z
+          .string()
+          .describe("Agent host slug or id; omit for the project default.")
+          .optional(),
+        agent_account: z
+          .string()
+          .describe("Agent account name or id; omit for the project default.")
+          .optional(),
         model: z
           .string()
-          .describe("A model id; omit for the instance default.")
+          .describe("A model id; omit for the account agent's default.")
+          .optional(),
+        source: z
+          .enum(CHAT_AGENT_SOURCES)
+          .describe(
+            "Source code access: `read` (read-only ./src) or `none`. Omit for the default (`read` with a repository, else `none`).",
+          )
           .optional(),
         tools: z
           .array(z.string())
@@ -264,7 +286,12 @@ export class ChatTools {
             handle: params.handle,
             name: params.name,
             prePrompt: params.pre_prompt ?? "",
+            ...(params.host ? { host: params.host } : {}),
+            ...(params.agent_account
+              ? { agentAccount: params.agent_account }
+              : {}),
             ...(params.model ? { model: params.model } : {}),
+            ...(params.source ? { source: params.source } : {}),
             ...(params.tools ? { tools: params.tools } : {}),
           },
         }),
@@ -274,7 +301,7 @@ export class ChatTools {
 
   chat_agent_update = $tool({
     description:
-      "Edit a chat agent by its handle (needs chat:agent): only the fields given change. `new_handle` renames what members mention; `model` set to an empty string goes back to the instance default; `tools` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. The avatar changes with `lore chat agent update --avatar <image>` or `--no-avatar`.",
+      "Edit a chat agent by its handle (needs chat:agent): only the fields given change. `new_handle` renames what members mention; `host`, `agent_account`, or `model` set to an empty string goes back to the default; `source` is `read` or `none`; `tools` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. The avatar changes with `lore chat agent update --avatar <image>` or `--no-avatar`.",
     title: "Edit a chat agent",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -286,9 +313,23 @@ export class ChatTools {
           .string()
           .describe("Its new persona and playbook, in Markdown.")
           .optional(),
+        host: z
+          .string()
+          .describe("Agent host slug or id, or empty string for the default.")
+          .optional(),
+        agent_account: z
+          .string()
+          .describe(
+            "Agent account name or id, or empty string for the default.",
+          )
+          .optional(),
         model: z
           .string()
           .describe("A model id, or an empty string for the default.")
+          .optional(),
+        source: z
+          .enum(CHAT_AGENT_SOURCES)
+          .describe("Source code access: `read` or `none`.")
           .optional(),
         tools: z
           .array(z.string())
@@ -311,9 +352,20 @@ export class ChatTools {
             ...(params.pre_prompt !== undefined
               ? { prePrompt: params.pre_prompt }
               : {}),
+            ...(params.host !== undefined
+              ? { host: params.host.trim() ? params.host : null }
+              : {}),
+            ...(params.agent_account !== undefined
+              ? {
+                  agentAccount: params.agent_account.trim()
+                    ? params.agent_account
+                    : null,
+                }
+              : {}),
             ...(params.model !== undefined
               ? { model: params.model.trim() ? params.model : null }
               : {}),
+            ...(params.source !== undefined ? { source: params.source } : {}),
             ...(params.tools !== undefined ? { tools: params.tools } : {}),
           },
         }),
@@ -345,7 +397,16 @@ export class ChatTools {
       handle: agent.handle,
       name: agent.name,
       builtin: agent.builtin,
+      ...(agent.hostId ? { host_id: agent.hostId } : {}),
+      ...(agent.hostSlug ? { host: agent.hostSlug } : {}),
+      ...(agent.agentAccountId
+        ? { agent_account_id: agent.agentAccountId }
+        : {}),
+      ...(agent.agentAccountName
+        ? { agent_account: agent.agentAccountName }
+        : {}),
       ...(agent.model ? { model: agent.model } : {}),
+      ...(agent.source ? { source: agent.source } : {}),
       avatar: !!agent.avatarId,
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
       ...(agent.prePrompt !== undefined ? { pre_prompt: agent.prePrompt } : {}),

@@ -226,6 +226,8 @@ export class ChatCommand {
     },
   });
 
+  protected static readonly SOURCES = ["read", "none"] as const;
+
   protected static readonly HANDLE_ARG = z.text({
     title: "handle",
     description: "The agent's handle: jarvis.",
@@ -241,11 +243,29 @@ export class ChatCommand {
           "The persona and its playbook, in Markdown: inline, @playbook.md for a file, or @- for stdin.",
       })
       .optional(),
+    host: z
+      .text({
+        description:
+          "Agent host slug or id; empty string goes back to the project default.",
+      })
+      .optional(),
+    "agent-account": z
+      .text({
+        description:
+          "Agent account name or id; empty string goes back to the project default.",
+      })
+      .optional(),
     model: z
       .text({
         description:
-          "A model id; empty is the instance default. The AI budget counts tokens whatever the model.",
+          "A model id; empty string goes back to the account agent's default.",
       })
+      .optional(),
+    source: z
+      .enum(ChatCommand.SOURCES)
+      .describe(
+        "Source code access: read (read-only ./src) or none. Defaults to read when the project has a git repository, else none.",
+      )
       .optional(),
     tool: z
       .array(z.text())
@@ -319,7 +339,10 @@ export class ChatCommand {
           return;
         }
         print(`@${agent.handle}  ${agent.name}`);
-        print(`model: ${agent.model ?? "the instance default"}`);
+        print(`host: ${agent.host ?? "project default"}`);
+        print(`agent-account: ${agent.agent_account ?? "project default"}`);
+        print(`model: ${agent.model ?? "agent default"}`);
+        print(`source: ${agent.source ?? "default"}`);
         print(
           `tools: ${agent.tools?.join(", ") ?? "every tool the member may be offered"}`,
         );
@@ -356,7 +379,12 @@ export class ChatCommand {
             handle: flags.handle,
             name: flags.name,
             prePrompt: flags["pre-prompt"] ?? "",
+            ...(flags.host ? { host: flags.host } : {}),
+            ...(flags["agent-account"]
+              ? { agentAccount: flags["agent-account"] }
+              : {}),
             ...(flags.model ? { model: flags.model } : {}),
+            ...(flags.source ? { source: flags.source } : {}),
             ...(flags.tool ? { tools: flags.tool } : {}),
             ...(avatar ? { avatar } : {}),
           },
@@ -410,9 +438,20 @@ export class ChatCommand {
             ...(flags["pre-prompt"] !== undefined
               ? { prePrompt: flags["pre-prompt"] }
               : {}),
+            ...(flags.host !== undefined
+              ? { host: flags.host.trim() ? flags.host : null }
+              : {}),
+            ...(flags["agent-account"] !== undefined
+              ? {
+                  agentAccount: flags["agent-account"].trim()
+                    ? flags["agent-account"]
+                    : null,
+                }
+              : {}),
             ...(flags.model !== undefined
               ? { model: flags.model.trim() ? flags.model : null }
               : {}),
+            ...(flags.source !== undefined ? { source: flags.source } : {}),
             ...(flags.tool !== undefined ? { tools: flags.tool } : {}),
             ...(avatar !== undefined ? { avatar } : {}),
           },
@@ -457,7 +496,16 @@ export class ChatCommand {
       handle: agent.handle,
       name: agent.name,
       builtin: agent.builtin,
+      ...(agent.hostId ? { host_id: agent.hostId } : {}),
+      ...(agent.hostSlug ? { host: agent.hostSlug } : {}),
+      ...(agent.agentAccountId
+        ? { agent_account_id: agent.agentAccountId }
+        : {}),
+      ...(agent.agentAccountName
+        ? { agent_account: agent.agentAccountName }
+        : {}),
       ...(agent.model ? { model: agent.model } : {}),
+      ...(agent.source ? { source: agent.source } : {}),
       avatar: !!agent.avatarId,
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
       ...(agent.prePrompt !== undefined ? { pre_prompt: agent.prePrompt } : {}),

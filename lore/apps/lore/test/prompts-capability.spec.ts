@@ -182,14 +182,15 @@ describe("the prompts capability", () => {
         { user: w.owner },
       ),
     ).rejects.toThrow(refusal);
-    await expect(
-      w.alepha
-        .inject(AgentHostController)
-        .listProjectAgentHosts.run(
-          { params: { projectId: w.projectId } },
-          { user: w.owner },
-        ),
-    ).rejects.toThrow(refusal);
+    // Agent host reads stay available with Prompts off so host-backed chat
+    // works without enabling Prompts (#Q4891).
+    const listedHosts = await w.alepha
+      .inject(AgentHostController)
+      .listProjectAgentHosts.run(
+        { params: { projectId: w.projectId } },
+        { user: w.owner },
+      );
+    expect(listedHosts.items).toHaveLength(1);
 
     const agents = w.alepha.inject(AgentJobs);
     expect(await agents.choices(w.projectId)).toEqual([]);
@@ -200,6 +201,23 @@ describe("the prompts capability", () => {
     ).rejects.toThrow(AgentJobsUnavailableError);
     expect(await agentJobs()).toHaveLength(0);
 
+    // Chat-lane jobs still start with Prompts off (#Q4891).
+    await w.repos.hosts.updateById(listedHosts.items[0]!.id, {
+      jobsMaxChatJobs: 4,
+    });
+    const chatJob = await agents.start({
+      projectId: w.projectId,
+      prompt: "hello",
+      lane: "chat",
+      session: { id: "11111111-1111-4111-8111-111111111111" },
+      workspace: "chat-11111111-1111-4111-8111-111111111111",
+      source: { mode: "none" },
+      startedBy: w.owner.id,
+      subjectType: "chat_session",
+      subjectId: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(chatJob.id).toBeTruthy();
+
     const promptList = await w.mcp(token, "prompt_list", {
       project: w.projectId,
     });
@@ -207,7 +225,7 @@ describe("the prompts capability", () => {
     const agentHosts = await w.mcp(token, "agent_hosts", {
       project: w.projectId,
     });
-    expect(toolText(agentHosts)).toContain(refusal);
+    expect(toolText(agentHosts)).not.toContain(refusal);
     // A job is a host job: its history outlives the switch.
     const jobList = await w.mcp(token, "job_list", { project: w.projectId });
     expect(toolText(jobList)).not.toContain(refusal);

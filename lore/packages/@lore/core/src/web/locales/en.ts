@@ -1422,10 +1422,24 @@ export default {
     "What a message mentions: lowercase letters, digits and dashes.",
   "chat.agents.form.name": "Name",
   "chat.agents.form.avatar": "Avatar",
+  "chat.agents.form.host": "Agent host",
+  "chat.agents.form.hostHint":
+    "The Agent host that runs this agent's sessions. Empty uses the project default.",
+  "chat.agents.form.account": "Agent account",
+  "chat.agents.form.accountHint":
+    "A Claude or Copilot account for this agent. Empty uses the project default.",
+  "chat.agents.form.projectDefault": "Project default ($1)",
+  "chat.agents.form.projectDefaultNone": "Project default",
   "chat.agents.form.model": "Model",
-  "chat.agents.form.modelHint":
-    "Empty runs on the instance default. The AI budget counts tokens whatever the model.",
-  "chat.agents.form.modelPlaceholder": "Instance default",
+  "chat.agents.form.modelHint": "Empty uses the account agent's default model.",
+  "chat.agents.form.modelPlaceholder": "Agent default",
+  "chat.agents.form.source": "Source",
+  "chat.agents.form.sourceHint":
+    "Read-only mounts the project's repository at ./src. Anyone with ai:chat reads what a read agent reads.",
+  "chat.agents.form.sourceNoRepo":
+    "No git repository is configured on this project, so this agent runs without source. Anyone with ai:chat reads what a read agent reads.",
+  "chat.agents.form.source.read": "Read-only repository (./src)",
+  "chat.agents.form.source.none": "None (Lore tools only)",
   "chat.agents.form.tools": "Tools",
   "chat.agents.form.toolsHint":
     "The tools its playbook uses. Each run then sends these alone, which costs less and leaves it more rounds. Empty offers every tool. It only ever gets those the member who mentions it may use.",

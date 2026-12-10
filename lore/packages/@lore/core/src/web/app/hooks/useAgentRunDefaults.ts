@@ -1,7 +1,7 @@
-import type { ProjectAgentAccountController } from "@lore/core/api";
 import { useClient, useQuery } from "alepha/react";
 
-import type { AgentHostController } from "../../../../api/controllers/AgentHostController.ts";
+import type { AgentHostController } from "../../../api/controllers/AgentHostController.ts";
+import type { ProjectAgentAccountController } from "../../../api/controllers/ProjectAgentAccountController.ts";
 
 /**
  * What a run takes when it names nothing (#Q4636, #Q4637): the project's

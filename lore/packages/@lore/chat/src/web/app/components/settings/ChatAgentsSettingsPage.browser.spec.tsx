@@ -57,6 +57,29 @@ class FakeLinkProvider extends LinkProvider {
         enabled: FakeLinkProvider.enabled,
         tools: FakeLinkProvider.tools,
       }),
+      listProjectAgentHosts: async () => ({
+        items: [
+          {
+            id: crypto.randomUUID(),
+            slug: "agent-1",
+            default: true,
+            agents: ["claude", "copilot"],
+            tools: [],
+            maxChatJobs: 4,
+          },
+        ],
+      }),
+      listAgentAccounts: async () => ({
+        items: [
+          {
+            id: crypto.randomUUID(),
+            name: "claude-main",
+            agent: "claude",
+            kind: "subscription",
+            isDefault: true,
+          },
+        ],
+      }),
       getProjectUsers: async () => [],
       getChatAgent: async () =>
         FakeLinkProvider.items.find((it) => it.id === JARVIS.id) ?? JARVIS,
@@ -201,6 +224,22 @@ describe("Settings > Chat > Agents", () => {
     expect(fake.updated[0]).toMatchObject({
       tools: ["quest_list", "quest_get"],
     });
+  });
+
+  it("shows host, account, model, source controls and the ai:chat read notice in the dialog (#Q4891)", async ({
+    expect,
+  }) => {
+    await mount();
+    fireEvent.click(screen.getByTestId("chat-agent-create"));
+    const hostField = await screen.findByTestId("chat-agent-host");
+    const accountField = screen.getByTestId("chat-agent-account");
+    const modelField = screen.getByTestId("chat-agent-model");
+    const sourceField = screen.getByTestId("chat-agent-source");
+    expect(hostField.textContent).toContain("Agent host");
+    expect(accountField.textContent).toContain("Agent account");
+    expect(modelField.textContent).toContain("Model");
+    expect(sourceField.textContent).toContain("Source");
+    expect(sourceField.textContent).toContain("ai:chat");
   });
 
   it("asks before deleting, saying past answers stay and the handle is freed", async ({

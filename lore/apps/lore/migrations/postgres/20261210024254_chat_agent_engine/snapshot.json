@@ -1,0 +1,94 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "002267be-ca16-49fe-a113-f2a3e5a59e84",
+  "prevIds": ["65490f60-c1dd-4567-ae57-2bfd3e194947"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_agents", "host_id"],
+      "writes": [
+        "s|col|public.chat_agents.host_id",
+        "n|col|public.chat_agents.host_id",
+        "e|col|public.chat_agents.host_id"
+      ],
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_agents",
+        "agent_account_id"
+      ],
+      "writes": [
+        "s|col|public.chat_agents.agent_account_id",
+        "n|col|public.chat_agents.agent_account_id",
+        "e|col|public.chat_agents.agent_account_id"
+      ],
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_agents", "source"],
+      "writes": [
+        "s|col|public.chat_agents.source",
+        "n|col|public.chat_agents.source",
+        "e|col|public.chat_agents.source"
+      ],
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_agents",
+        "name": "host_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_agents",
+        "name": "agent_account_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_agents",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

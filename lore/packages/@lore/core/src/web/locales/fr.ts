@@ -1412,10 +1412,25 @@ export default {
     "Ce qu'un message mentionne : lettres minuscules, chiffres et tirets.",
   "chat.agents.form.name": "Nom",
   "chat.agents.form.avatar": "Avatar",
+  "chat.agents.form.host": "Hôte d'agent",
+  "chat.agents.form.hostHint":
+    "L'hôte d'agent qui exécute les sessions de cet agent. Vide, il utilise celui par défaut du projet.",
+  "chat.agents.form.account": "Compte d'agent",
+  "chat.agents.form.accountHint":
+    "Un compte Claude ou Copilot pour cet agent. Vide, il utilise celui par défaut du projet.",
+  "chat.agents.form.projectDefault": "Par défaut du projet ($1)",
+  "chat.agents.form.projectDefaultNone": "Par défaut du projet",
   "chat.agents.form.model": "Modèle",
   "chat.agents.form.modelHint":
-    "Vide, il utilise le modèle par défaut de l'instance. Le budget IA compte les jetons, quel que soit le modèle.",
-  "chat.agents.form.modelPlaceholder": "Modèle par défaut",
+    "Vide, il utilise le modèle par défaut de l'agent du compte.",
+  "chat.agents.form.modelPlaceholder": "Par défaut de l'agent",
+  "chat.agents.form.source": "Code source",
+  "chat.agents.form.sourceHint":
+    "En lecture seule, le dépôt du projet est monté dans ./src. Toute personne disposant de ai:chat lit ce qu'un agent en lecture lit.",
+  "chat.agents.form.sourceNoRepo":
+    "Aucun dépôt git n'est configuré sur ce projet : cet agent s'exécute sans code source. Toute personne disposant de ai:chat lit ce qu'un agent en lecture lit.",
+  "chat.agents.form.source.read": "Dépôt en lecture seule (./src)",
+  "chat.agents.form.source.none": "Aucun (outils Lore uniquement)",
   "chat.agents.form.tools": "Outils",
   "chat.agents.form.toolsHint":
     "Les outils dont son mode opératoire se sert. Chaque exécution n'envoie alors que ceux-là, ce qui coûte moins et lui laisse plus de tours. Vide, tous les outils sont proposés. Il ne reçoit jamais que ceux que peut utiliser le membre qui le mentionne.",

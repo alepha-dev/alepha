@@ -1,10 +1,8 @@
 import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
-import { AgentHostController } from "./controllers/AgentHostController.ts";
 import { AgentRunController } from "./controllers/AgentRunController.ts";
 import { PromptController } from "./controllers/PromptController.ts";
-import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
@@ -37,11 +35,6 @@ export const LorePromptsApi = $module({
   name: "lore.prompts.api",
   imports: [LoreCoreApi],
   services: [
-    // The agent role (#Q3985): hosts that run agent jobs. Registers the
-    // Agent host directory and role on `HostJobs`. No daily check since
-    // #Q4636: a host's status is derived from its inventory.
-    AgentHostService,
-    AgentHostController,
     // Untrusted input in an agent's prompt (#Q3987), and the run's preamble.
     AgentRunPreamble,
     // The runner of core's `AgentJobs` port: registers itself on it.
@@ -71,12 +64,11 @@ export const LorePromptsApi = $module({
   ],
 });
 
-export { AgentHostController } from "./controllers/AgentHostController.ts";
+export { AgentHostController, AgentHostService } from "@lore/core/api";
 export { AgentRunController } from "./controllers/AgentRunController.ts";
 export { PromptController } from "./controllers/PromptController.ts";
 export { type PromptQueueEntry, promptQueue } from "./entities/promptQueue.ts";
 export { type Prompt, prompts } from "./entities/prompts.ts";
-export { AgentHostService } from "./services/AgentHostService.ts";
 export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 export { AgentJobService } from "./services/AgentJobService.ts";
 export { AgentRunPreamble } from "./services/AgentRunPreamble.ts";

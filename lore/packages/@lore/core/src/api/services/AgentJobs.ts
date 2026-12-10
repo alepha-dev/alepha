@@ -80,11 +80,11 @@ export interface AgentJobRequest {
    */
   defaultSource?: "read" | "write";
   /**
-   * The lane the job runs in on its host (#Q4586): `write` for a job that
-   * changes code, whatever its source, `read` for one that does not.
-   * Absent, the source asked for decides (`source`, else `defaultSource`).
+   * The lane the job runs in on its host (#Q4586, #Q4892): `write` for a job
+   * that changes code, `read` for one that does not, `chat` for a persistent
+   * chat session. Absent, the source asked for decides.
    */
-  lane?: "read" | "write";
+  lane?: "read" | "write" | "chat";
   /**
    * A chat agent's turn (#Q4250): the CLI's JSON result, and the
    * conversation it starts or resumes.
@@ -197,26 +197,38 @@ export class AgentJobs {
   }
 
   public async start(request: AgentJobRequest): Promise<HostJobSummary> {
-    return (await this.need(request.projectId)).start(request);
+    // Chat-lane jobs run without requiring the `prompts` capability (#Q4891).
+    return (await this.need(request.projectId, request.lane === "chat")).start(
+      request,
+    );
   }
 
   /**
    * The host and agent a run would use, or the refusal that says which to
-   * name (#Q4223).
+   * name (#Q4223). Pass `{ forChat: true }` to resolve without `prompts`.
    */
   public async resolve(
     projectId: number,
     run: AgentRunPick,
+    options?: { forChat?: boolean },
   ): Promise<AgentRunResolved> {
-    return (await this.need(projectId)).resolve(projectId, run);
+    return (await this.need(projectId, options?.forChat)).resolve(
+      projectId,
+      run,
+    );
   }
 
   /**
    * The hosts and agents a run of this project may pick from (#Q4223):
-   * none without a runner, or with Prompts off.
+   * none without a runner, or with Prompts off (unless `forChat` is set).
    */
-  public async choices(projectId: number): Promise<AgentRunOption[]> {
-    if (!this.runner || !(await this.isOn(projectId))) return [];
+  public async choices(
+    projectId: number,
+    options?: { forChat?: boolean },
+  ): Promise<AgentRunOption[]> {
+    if (!this.runner || (!options?.forChat && !(await this.isOn(projectId)))) {
+      return [];
+    }
     return this.runner.choices(projectId);
   }
 
@@ -230,8 +242,14 @@ export class AgentJobs {
     );
   }
 
-  protected async need(projectId: number): Promise<AgentJobRunner> {
-    if (!this.runner || !(await this.isOn(projectId))) {
+  protected async need(
+    projectId: number,
+    allowWithoutPrompts = false,
+  ): Promise<AgentJobRunner> {
+    if (
+      !this.runner ||
+      (!allowWithoutPrompts && !(await this.isOn(projectId)))
+    ) {
       throw new AgentJobsUnavailableError();
     }
     return this.runner;

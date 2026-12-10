@@ -22,6 +22,7 @@ import { AdminGitHubController } from "./controllers/AdminGitHubController.ts";
 import { AdminHostController } from "./controllers/AdminHostController.ts";
 import { AdminMcpController } from "./controllers/AdminMcpController.ts";
 import { AdminProjectController } from "./controllers/AdminProjectController.ts";
+import { AgentHostController } from "./controllers/AgentHostController.ts";
 import { DashboardController } from "./controllers/DashboardController.ts";
 import { GitHubWebhookController } from "./controllers/GitHubWebhookController.ts";
 import { HomeController } from "./controllers/HomeController.ts";
@@ -94,6 +95,7 @@ import { ActivityChannel } from "./services/ActivityChannel.ts";
 import { ActivityFeedMetric } from "./services/ActivityFeedMetric.ts";
 import { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
 import { AgentAccountService } from "./services/AgentAccountService.ts";
+import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobs } from "./services/AgentJobs.ts";
 import { AgentJobSteps } from "./services/AgentJobSteps.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
@@ -446,6 +448,10 @@ export const LoreCoreApi = $module({
     HostJobService,
     HostJobJobs,
     HostJobController,
+    // Agent hosts (#Q3985, core since #Q4891): host reads and role work with
+    // `prompts` off so host-backed chat does not depend on Prompts.
+    AgentHostService,
+    AgentHostController,
     // The GitHub integration (epic #E177): the instance App, its admin page
     // and its webhook endpoint (#Q4360). The services are listed so their
     // tables exist at boot, whichever request first reaches them.
@@ -1064,6 +1070,8 @@ export {
 export { HostProjectMerge } from "./services/HostProjectMerge.ts";
 export { HostProjectDeletion } from "./services/HostProjectDeletion.ts";
 export { HostCommandPullController } from "./controllers/HostCommandPullController.ts";
+export { AgentHostController } from "./controllers/AgentHostController.ts";
+export { AgentHostService } from "./services/AgentHostService.ts";
 
 // ---- Quality (#Q3070), core's since #Q4217 ----
 export { QualityController } from "./controllers/QualityController.ts";

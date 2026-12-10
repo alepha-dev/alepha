@@ -7,6 +7,14 @@
  * @module
  */
 export { ChatFeedKind } from "./ChatFeedKind.ts";
+export {
+  CHAT_AGENT_SOURCES,
+  type ChatAgentBody,
+  type ChatAgentResource,
+  type ChatAgentSource,
+  chatAgentBodySchema,
+  chatAgentResourceSchema,
+} from "../api/schemas/chatAgentResourceSchema.ts";
 export { chatCapabilityOptionsSchema } from "../api/schemas/chatCapabilityOptionsSchema.ts";
 export {
   type ChatClientFrame,
