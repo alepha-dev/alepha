@@ -17,6 +17,7 @@ import type { Quest } from "../entities/quests.ts";
 import { quests } from "../entities/quests.ts";
 import { releases } from "../entities/releases.ts";
 import { workRelations } from "../relations/workRelations.ts";
+import { EpicCsvFormatter } from "./EpicCsvFormatter.ts";
 import { EpicMarkdownWriter } from "./EpicMarkdownWriter.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 import { QuestCsvFormatter } from "./QuestCsvFormatter.ts";
@@ -51,6 +52,7 @@ export class PlanExportSources {
   protected readonly questWriter = $inject(QuestMarkdownWriter);
   protected readonly epicWriter = $inject(EpicMarkdownWriter);
   protected readonly csv = $inject(QuestCsvFormatter);
+  protected readonly epicCsv = $inject(EpicCsvFormatter);
 
   constructor() {
     this.registry.register({
@@ -58,13 +60,17 @@ export class PlanExportSources {
       capability: "plan",
       permission: "quest:read",
       formats: ["md", "csv"],
+      native: "csv",
       read: (request) => this.readQuests(request),
     });
     this.registry.register({
       kind: "epics",
       capability: "plan",
       permission: "epic:read",
+      // `csv` alone stays the quests' file: epics write CSV in a `native`
+      // export only (#Q4889).
       formats: ["md"],
+      native: "csv",
       read: (request) => this.readEpics(request),
     });
   }
@@ -326,7 +332,7 @@ export class PlanExportSources {
       },
       orderBy: "number",
     });
-    if (rows.length === 0) {
+    if (rows.length === 0 && request.format !== "csv") {
       return {
         kind: "epics",
         files: [],
@@ -360,6 +366,43 @@ export class PlanExportSources {
         rows.map((epic) => epic.id),
       ),
     ]);
+
+    if (request.format === "csv") {
+      // One line per epic, with how many of its quests are done (#Q4889).
+      // Epics are few: the file is written whole.
+      const text = this.epicCsv.format(
+        rows.map((epic) => {
+          const quests = held.get(epic.id) ?? [];
+          return {
+            number: epic.number,
+            title: epic.title,
+            status: epic.status,
+            release:
+              epic.releaseId != null ? (tags.get(epic.releaseId) ?? "") : "",
+            dependsOn:
+              epic.dependsOn != null
+                ? String(numbers.get(epic.dependsOn) ?? "")
+                : "",
+            quests: quests.length,
+            questsCompleted: quests.filter((q) => q.status === "completed")
+              .length,
+            createdAt: this.iso(epic.createdAt) ?? "",
+            updatedAt: this.iso(epic.updatedAt) ?? "",
+            startedAt: this.iso(epic.startedAt) ?? "",
+            completedAt: this.iso(epic.completedAt) ?? "",
+            description: epic.description ?? "",
+          };
+        }),
+      );
+      const bytes = new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+      return {
+        kind: "epics",
+        files: [{ path: "epics.csv", data: () => bytes }],
+        count: rows.length,
+        attachments: 0,
+        leftOut: [],
+      };
+    }
 
     const files = rows.map((epic) =>
       this.epicWriter.file({

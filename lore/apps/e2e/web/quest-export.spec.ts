@@ -21,7 +21,7 @@ import {
  * so the file is named for what it covers.
  */
 test.describe("Quest CSV export", () => {
-  test("exports a project's quests as CSV via Settings → General", async ({
+  test("exports a project's quests as CSV via Settings → General's Export dialog", async ({
     page,
   }, testInfo) => {
     test.setTimeout(90_000);
@@ -51,22 +51,34 @@ test.describe("Quest CSV export", () => {
     await page.goto(`/${projectSlug}/settings/`);
     await page.waitForLoadState("domcontentloaded");
 
-    // The Data card's Export button (#E198). Use a generous timeout because
-    // the settings page hydrates after `domcontentloaded`.
-    const exportBtn = page.getByTestId("project-export-start");
-    await expect(exportBtn).toBeVisible({ timeout: 10_000 });
+    // The Data card's Export button (#E198) opens the export form in a
+    // dialog (#Q4889). Use a generous timeout because the settings page
+    // hydrates after `domcontentloaded`.
+    const openBtn = page.getByTestId("project-export-open");
+    await expect(openBtn).toBeVisible({ timeout: 10_000 });
+    await openBtn.click();
+    const dialog = page.getByTestId("project-export-dialog");
+    await expect(dialog).toBeVisible();
+    // No Format and no Quest status: each kind has its one format.
+    await expect(dialog.getByText("Quest status")).toHaveCount(0);
 
-    // CSV, the quests alone, then the export job builds it and the browser
-    // downloads it.
-    await page
-      .getByTestId("project-export-card")
-      .getByRole("radio", { name: "CSV" })
-      .click();
+    // The quests alone, as CSV, then the export job builds it and the
+    // browser downloads it.
+    // Every kind offered starts picked: untick the others the project has.
+    await expect(
+      dialog.getByRole("checkbox", { name: "Quests (CSV)" }),
+    ).toBeVisible();
+    for (const name of ["Epics (CSV)", "Folios (Markdown)"]) {
+      const other = dialog.getByRole("checkbox", { name });
+      if ((await other.count()) > 0) await other.click();
+    }
     const downloadPromise = page.waitForEvent("download");
-    await exportBtn.click();
+    await dialog.getByTestId("project-export-start").click();
     const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/-quests\.csv$/);
     const csvPath = path.join(testInfo.outputDir, download.suggestedFilename());
     await download.saveAs(csvPath);
+    await expect(dialog).toHaveCount(0);
 
     const csvText = fs.readFileSync(csvPath, "utf-8");
     // Header line matches the Alepha Lore format.
@@ -79,13 +91,17 @@ test.describe("Quest CSV export", () => {
     await setCapability(page, projectId, "remember", { enabled: true });
     await setCapability(page, projectId, "plan", { enabled: false });
     await page.goto(`/${projectSlug}/settings/`);
-    const card = page.getByTestId("project-export-card");
-    await expect(card.getByRole("checkbox", { name: "Folios" })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(card.getByRole("checkbox", { name: "Quests" })).toHaveCount(0);
+    await expect(openBtn).toBeVisible({ timeout: 10_000 });
+    await openBtn.click();
+    await expect(
+      dialog.getByRole("checkbox", { name: "Folios (Markdown)" }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("checkbox", { name: "Quests (CSV)" }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await page.goto(`/${projectSlug}/settings/work`);
     await page.waitForLoadState("networkidle");
-    await expect(exportBtn).toHaveCount(0);
+    await expect(openBtn).toHaveCount(0);
   });
 });

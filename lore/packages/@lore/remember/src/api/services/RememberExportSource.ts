@@ -41,6 +41,7 @@ export class RememberExportSource {
       capability: "remember",
       permission: "folio:read",
       formats: ["md"],
+      native: "md",
       read: (request) => this.read(request),
     });
   }

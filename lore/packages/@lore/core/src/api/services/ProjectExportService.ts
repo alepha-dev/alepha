@@ -100,7 +100,7 @@ export class ProjectExportService {
     const allowed = (source: ExportSource) =>
       this.security.hasCapability(capabilities, source.capability) &&
       this.readers.grants(held, source.permission) &&
-      source.formats.includes(format);
+      this.writes(source, format);
 
     let kinds: ExportKind[];
     if (body.kinds && body.kinds.length > 0) {
@@ -110,7 +110,7 @@ export class ProjectExportService {
         if (!source) {
           throw new BadRequestError(`Nothing exports ${kind} here.`);
         }
-        if (!source.formats.includes(format)) {
+        if (!this.writes(source, format)) {
           throw new BadRequestError(
             `${kind} cannot be exported as ${format}: only quests export as csv.`,
           );
@@ -169,6 +169,34 @@ export class ProjectExportService {
         .add(ProjectExportService.TTL_HOURS, "hour")
         .toISOString(),
     });
+  }
+
+  /**
+   * Whether `source` writes `format`: every kind writes its own (`native`).
+   */
+  protected writes(source: ExportSource, format: ExportFormat): boolean {
+    return format === "native" || source.formats.includes(format);
+  }
+
+  /**
+   * The format `kind` is written in for an export of `format`: its own for
+   * a `native` export (#Q4889), else the one asked for.
+   */
+  protected formatOf(kind: ExportKind, format: ExportFormat): "md" | "csv" {
+    if (format !== "native") return format;
+    return this.sources.get(kind)?.native ?? "md";
+  }
+
+  /**
+   * The CSV kind a `native` export serves alone, as its file rather than a
+   * zip: quests or epics asked for by themselves.
+   */
+  protected csvAlone(
+    row: Pick<ProjectExport, "kinds" | "format">,
+  ): ExportKind | undefined {
+    if (row.format !== "native" || row.kinds.length !== 1) return undefined;
+    const [kind] = row.kinds;
+    return this.formatOf(kind, row.format) === "csv" ? kind : undefined;
   }
 
   /**
@@ -270,17 +298,23 @@ export class ProjectExportService {
   }
 
   /**
-   * `<project>-<date>.zip`, or `.csv`.
+   * `<project>-<date>.zip`, or `.csv`; `<project>-<date>-epics.csv` for a
+   * CSV kind a `native` export serves alone.
    */
   public filename(
     project: Pick<Project, "title" | "slug">,
-    row: Pick<ProjectExport, "createdAt" | "format">,
+    row: Pick<ProjectExport, "createdAt" | "format"> &
+      Partial<Pick<ProjectExport, "kinds">>,
   ): string {
     const stem = (project.slug || project.title)
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
     const date = row.createdAt.slice(0, 10);
+    const alone = row.kinds
+      ? this.csvAlone({ kinds: row.kinds, format: row.format })
+      : undefined;
+    if (alone) return `${stem || "project"}-${date}-${alone}.csv`;
     return `${stem || "project"}-${date}.${row.format === "csv" ? "csv" : "zip"}`;
   }
 
@@ -318,7 +352,7 @@ export class ProjectExportService {
         parts.push(
           await source.read({
             projectId: row.projectId,
-            format: row.format,
+            format: this.formatOf(kind, row.format),
             filters: row.filters,
             epicId,
             name,
@@ -351,7 +385,7 @@ export class ProjectExportService {
           data instanceof ReadableStream ? data : new Blob([data]).stream();
         type = single.path.endsWith(".csv") ? "text/csv" : "text/markdown";
         filename = this.basename(single.path);
-      } else if (row.format === "csv") {
+      } else if (row.format === "csv" || this.csvAlone(row)) {
         const file = parts.flatMap((part) => part.files)[0];
         const data = file
           ? file.data()
@@ -409,8 +443,8 @@ export class ProjectExportService {
     row: Pick<ProjectExport, "kinds" | "format" | "filters">,
     parts: ExportPart[],
   ): ExportFile | undefined {
-    if (row.format !== "md") return undefined;
     if (row.kinds.length !== 1 || row.kinds[0] !== "folios") return undefined;
+    if (this.formatOf("folios", row.format) !== "md") return undefined;
     if (row.filters.folios?.length !== 1) return undefined;
     const files = parts.flatMap((part) => part.files);
     const leftOut = parts.flatMap((part) => part.leftOut);

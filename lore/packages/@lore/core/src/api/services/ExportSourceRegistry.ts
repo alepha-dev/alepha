@@ -2,7 +2,6 @@ import { AlephaError } from "alepha";
 
 import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
 import type { ExportFilters } from "../schemas/exportFiltersSchema.ts";
-import type { ExportFormat } from "../schemas/exportFormatSchema.ts";
 import type { ExportKind } from "../schemas/exportKindSchema.ts";
 import type { ExportPart } from "./ExportBundle.ts";
 
@@ -45,10 +44,16 @@ export interface ExportSource {
    */
   permission: string;
   /**
-   * The formats this kind is written in. Every kind writes `md`; only
-   * quests write `csv`.
+   * The formats this kind is written in, asked for by name. Every kind
+   * writes `md`; only quests write `csv` (epics write it in a `native`
+   * export, as their own).
    */
-  formats: ExportFormat[];
+  formats: Array<"md" | "csv">;
+  /**
+   * The kind's own format, the one a `native` export writes it in
+   * (#Q4889): `csv` for quests and epics, `md` for folios.
+   */
+  native: "md" | "csv";
   read: (request: ExportReadRequest) => Promise<ExportPart>;
 }
 
@@ -57,7 +62,11 @@ export interface ExportSource {
  */
 export interface ExportReadRequest {
   projectId: number;
-  format: ExportFormat;
+  /**
+   * The format this kind is written in: a `native` export asks each kind
+   * for its own.
+   */
+  format: "md" | "csv";
   filters: ExportFilters;
   /**
    * The global id of the epic `filters.epic` names, resolved once.

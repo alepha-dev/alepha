@@ -1456,17 +1456,15 @@ export default {
   "project.settings.data.title": "Data",
   "project.settings.data.export.title": "Export",
   "project.settings.data.export.subtitle":
-    "Quests, epics and folios as Markdown files in a zip, or the quests as a CSV file.",
+    "Download the project's data, each kind in its own format.",
+  "project.settings.data.export.dialog.description":
+    "Each kind comes in its own format, named beside it. Several kinds come in one zip.",
   "project.settings.data.export.button": "Export",
   "project.settings.data.export.running": "Exporting…",
   "project.settings.data.export.kinds": "What to export",
-  "project.settings.data.export.kind.quests": "Quests",
-  "project.settings.data.export.kind.epics": "Epics",
-  "project.settings.data.export.kind.folios": "Folios",
-  "project.settings.data.export.format": "Format",
-  "project.settings.data.export.md": "Markdown",
-  "project.settings.data.export.csv": "CSV",
-  "project.settings.data.export.status": "Quest status",
+  "project.settings.data.export.kind.quests": "Quests (CSV)",
+  "project.settings.data.export.kind.epics": "Epics (CSV)",
+  "project.settings.data.export.kind.folios": "Folios (Markdown)",
   "project.settings.data.export.since": "Updated since",
   // ── Capabilities ────────────────────────────────────────────────────────
   // Lore's four pillars, the capabilities a project composes, and the
