@@ -19,8 +19,8 @@ import { Check, ChevronDown, Link2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
-import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { QUEST_STATUSES_WITH_DRAFTS } from "../../../../../api/schemas/questStatusesWithDrafts.ts";
+import { type QuestRef, useQuestRefSearch } from "./useQuestRefSearch.ts";
 
 export interface QuestDependencyPickerProps {
   projectId: number;
@@ -45,35 +45,39 @@ const QuestDependencyPicker = (props: QuestDependencyPickerProps) => {
   const { tr } = useI18n<I18n, "en">();
   const questApi = useClient<QuestController>();
   const [open, setOpen] = useState(false);
-  // Quiet on failure (#E59, #Q2328): a picker with no suggestions still
-  // clears a dependency.
-  const all = useQuery(
-    {
-      key: ["quests", props.projectId, { status: QUEST_STATUSES_WITH_DRAFTS }],
-      handler: async () =>
-        (
-          await questApi.getQuests({
-            params: { projectId: props.projectId },
-            // `size` is capped at 100 server-side; for larger projects the
-            // combobox search narrows the list (a future enhancement could
-            // push the query server-side). The statuses name `draft`, so a
-            // draft, loose or of a draft epic, is still offered as a
-            // predecessor: this is the only surface that sets `dependsOn`
-            // from the UI, and it must work inside a draft epic too (#E178).
-            query: { size: 100, status: QUEST_STATUSES_WITH_DRAFTS },
-          })
-        ).content,
-      onError: () => {},
-    },
-    [questApi, props.projectId],
-  ).data;
+  // The quests the picker offers (#Q4817): four columns each, searched by
+  // the server as the person types. The statuses name `draft`, so a draft,
+  // loose or of a draft epic, is still offered as a predecessor: this is the
+  // only surface that sets `dependsOn` from the UI, and it must work inside a
+  // draft epic too (#E178).
+  const search = useQuestRefSearch(props.projectId, {
+    statuses: [QUEST_STATUSES_WITH_DRAFTS],
+  });
   const quests = useMemo(
-    () => (all ?? []).filter((q) => q.id !== props.excludeQuestId),
-    [all, props.excludeQuestId],
+    () => search.items.filter((q) => q.id !== props.excludeQuestId),
+    [search.items, props.excludeQuestId],
   );
 
-  const selected = quests.find((q) => q.id === props.value);
-  const labelOf = (q: QuestResource) =>
+  // The predecessor set, read by id when the page does not list it: an older
+  // quest named "none" before (#Q4817).
+  const listed = quests.find((q) => q.id === props.value);
+  const named = useQuery(
+    {
+      key: ["quests", props.projectId, "refs", { id: props.value }],
+      enabled: props.value != null && !listed,
+      handler: async () =>
+        (
+          (await questApi.listQuestRefs({
+            params: { projectId: props.projectId },
+            query: { ids: String(props.value) },
+          })) as QuestRef[]
+        )[0],
+      onError: () => {},
+    },
+    [questApi, props.projectId, props.value],
+  ).data;
+  const selected = listed ?? (named?.id === props.value ? named : undefined);
+  const labelOf = (q: QuestRef) =>
     `${formatReference("quest", q.shortId)} - ${q.title}`;
 
   return (
@@ -110,11 +114,16 @@ const QuestDependencyPicker = (props: QuestDependencyPickerProps) => {
           className="w-(--anchor-width) p-0"
           align="start"
         >
-          <Command<QuestResource> items={quests} itemToStringValue={labelOf}>
+          <Command<QuestRef>
+            items={quests}
+            itemToStringValue={labelOf}
+            value={search.query}
+            onValueChange={search.setQuery}
+          >
             <CommandInput placeholder={tr("quest.create.dependsOn.search")} />
             <CommandEmpty>{tr("quest.create.dependsOn.empty")}</CommandEmpty>
             <CommandList>
-              {(q: QuestResource) => (
+              {(q: QuestRef) => (
                 <CommandItem
                   key={q.id}
                   value={q}

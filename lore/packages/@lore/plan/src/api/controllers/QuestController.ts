@@ -69,6 +69,7 @@ import {
   questResourceSchema,
   questStatusSchema,
 } from "../schemas/questResourceSchema.ts";
+import { QUEST_STATUSES_WITH_DRAFTS } from "../schemas/questStatusesWithDrafts.ts";
 import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
 import { AreaService } from "../services/AreaService.ts";
 import { AwaitingMergeService } from "../services/AwaitingMergeService.ts";
@@ -1897,50 +1898,105 @@ export class QuestController {
     path: "/projects/:projectId/quests/refs",
     schema: {
       params: z.object({ projectId: z.integer() }),
-      query: z.object({ shortIds: z.string().optional() }),
+      query: z.object({
+        shortIds: z.string().optional(),
+        /**
+         * Global quest ids, comma-separated (#Q4817): what a picker holding
+         * a quest by id reads its label from when the page does not list
+         * it. Parsed and capped like `shortIds`.
+         */
+        ids: z.string().optional(),
+        /**
+         * Without `shortIds` or `ids`: a title, or `42` / `#42` for that
+         * number, as the quest list's search reads it (#Q4817).
+         */
+        search: z.string().optional(),
+        /**
+         * Without `shortIds` or `ids`: the statuses to list,
+         * comma-separated, as the quest list reads them (#Q4817). Absent,
+         * every status but shelved, drafts included.
+         */
+        status: z.string().optional(),
+      }),
       response: z.array(
         z.object({
           shortId: z.integer(),
           title: z.string(),
+          /**
+           * The quest's global id and its status (#Q4817), for a picker:
+           * answered by the picker's page, its search and `ids`, never by
+           * `shortIds`, whose rows are a document's references.
+           */
+          id: z.integer().optional(),
+          status: questStatusSchema.optional(),
         }),
       ),
     },
-    handler: async ({ params, query }) => {
-      if (query.shortIds === undefined) {
-        // The picker's page: the most recently updated quests, drafts
-        // included and shelved ones left out, as getQuests answered it with
-        // whole rows (description and all) for two columns.
-        const recent = await this.quests.findMany({
-          where: {
-            projectId: { eq: params.projectId },
-            // Every status but shelved, drafts included: a status is not a
-            // column, and "not on the shelf" is the one condition that
-            // reads it.
-            shelvedAt: { isNull: true },
+    handler: async ({ params, query, user }) => {
+      const columns = [
+        "id",
+        "shortId",
+        "title",
+        "acceptedAt",
+        "completedAt",
+        "shelvedAt",
+        "heldAt",
+        "draftAt",
+      ] as const;
+      const ref = (r: Pick<Quest, (typeof columns)[number]>) => ({
+        shortId: r.shortId,
+        title: r.title,
+        id: r.id,
+        status: this.questMapper.questStatus(r),
+      });
+      const numbers = (list: string) =>
+        [
+          ...new Set(
+            this.parseList(list)
+              .map((entry) => Number(entry))
+              .filter((n) => Number.isSafeInteger(n) && n > 0),
+          ),
+        ].slice(0, QuestController.MAX_REF_IDS);
+      if (query.shortIds === undefined && query.ids === undefined) {
+        // The picker's page: the most recently updated quests, as getQuests
+        // answered it with whole rows (description and all) for a few
+        // columns, through the quest list's own filter. Without a status,
+        // every one but shelved, drafts named so the list keeps them.
+        const where = await this.questListWhere(
+          params.projectId,
+          {
+            status: query.status ?? QUEST_STATUSES_WITH_DRAFTS,
+            ...(query.search ? { search: query.search } : {}),
           },
-          columns: ["shortId", "title"],
+          user?.id,
+        );
+        const recent = await this.quests.findMany({
+          where,
+          columns: [...columns],
           orderBy: [{ column: "updatedAt", direction: "desc" }],
           limit: QuestController.PICKER_REF_COUNT,
         });
-        return recent.map((r) => ({ shortId: r.shortId, title: r.title }));
+        return recent.map(ref);
       }
-      const shortIds = [
-        ...new Set(
-          this.parseList(query.shortIds)
-            .map((entry) => Number(entry))
-            .filter((n) => Number.isSafeInteger(n) && n > 0),
-        ),
-      ].slice(0, QuestController.MAX_REF_IDS);
-      const rows = await this.bound.collect(shortIds, (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: params.projectId },
-            shortId: { inArray: batch },
-          },
-          columns: ["shortId", "title"],
-        }),
+      const byId = query.ids !== undefined;
+      const two = (r: { shortId: number; title: string }) => ({
+        shortId: r.shortId,
+        title: r.title,
+      });
+      const rows = await this.bound.collect(
+        numbers(byId ? (query.ids ?? "") : (query.shortIds ?? "")),
+        (batch) =>
+          this.quests.findMany({
+            where: {
+              projectId: { eq: params.projectId },
+              ...(byId
+                ? { id: { inArray: batch } }
+                : { shortId: { inArray: batch } }),
+            },
+            columns: byId ? [...columns] : ["shortId", "title"],
+          }),
       );
-      return rows.map((r) => ({ shortId: r.shortId, title: r.title }));
+      return byId ? rows.map((r) => ref(r as Quest)) : rows.map(two);
     },
   });
 

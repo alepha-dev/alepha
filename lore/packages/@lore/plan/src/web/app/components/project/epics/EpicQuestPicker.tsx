@@ -13,18 +13,19 @@ import {
   CommandList,
 } from "@alepha/ui/command";
 import { type I18n, formatReference } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
-import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
-import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import {
   QUEST_STATUS_ICON,
   QUEST_STATUS_LABEL_KEYS,
   QUEST_STATUS_TONE,
 } from "../quest/questChips.ts";
+import {
+  type QuestRef,
+  useQuestRefSearch,
+} from "../quest/useQuestRefSearch.ts";
 
 export interface EpicQuestPickerProps {
   projectId: number;
@@ -53,44 +54,23 @@ export interface EpicQuestPickerProps {
  */
 const EpicQuestPicker = (props: EpicQuestPickerProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const questApi = useClient<QuestController>();
   const [open, setOpen] = useState(false);
 
-  // Read each time the popover opens, and quiet on failure (#E59, #Q2326): a
-  // picker with no suggestions is still a picker, and `onError` keeps the
-  // failure out of the toaster and in error reporting.
-  const quests =
-    useQuery(
-      {
-        key: ["quests", props.projectId, { picker: true }],
-        enabled: open,
-        handler: async () => {
-          // ⚠️ Two reads, each with its own 100 rows (`size` is capped at 100
-          // server-side), so a project's old completed quests cannot push the
-          // open ones out of the page: one read ordered by `-updatedAt` over
-          // every status did exactly that. A project with more than 100 of
-          // either kind still sees only the latest 100 of it, the limitation
-          // `QuestDependencyPicker` shares.
-          const page = (status: string) =>
-            questApi.getQuests({
-              params: { projectId: props.projectId },
-              query: { size: 100, status },
-            });
-          // `draft` beside `todo`: the list leaves drafts out unless they
-          // are named (#E178). A held draft stays out, through `on_hold`.
-          const [open, closed] = await Promise.all([
-            page("todo,draft,in_progress,on_hold"),
-            page("completed,shelved"),
-          ]);
-          return [...open.content, ...closed.content];
-        },
-        onError: () => {},
-      },
-      [questApi, props.projectId],
-    ).data ?? [];
+  // Read when the popover opens, and quiet on failure (#E59, #Q2326). Two
+  // reads, each the latest 100 (#Q4817: four columns per quest through
+  // `listQuestRefs`, and searched by the server as the person types), so a
+  // project's old completed quests cannot push the open ones out of the
+  // page: one read ordered by `-updatedAt` over every status did exactly
+  // that. `draft` beside `todo`: the list leaves drafts out unless they are
+  // named (#E178). A held draft stays out, through `on_hold`.
+  const search = useQuestRefSearch(props.projectId, {
+    statuses: ["todo,draft,in_progress,on_hold", "completed,shelved"],
+    enabled: open,
+  });
+  const quests = search.items;
 
   const available = quests.filter((q) => !props.attachedIds.has(q.id));
-  const labelOf = (q: QuestResource) =>
+  const labelOf = (q: QuestRef) =>
     `${formatReference("quest", q.shortId)} ${q.title}`;
 
   return (
@@ -109,11 +89,16 @@ const EpicQuestPicker = (props: EpicQuestPickerProps) => {
         {tr("epic.quests.attach")}
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0" align="start">
-        <Command<QuestResource> items={available} itemToStringValue={labelOf}>
+        <Command<QuestRef>
+          items={available}
+          itemToStringValue={labelOf}
+          value={search.query}
+          onValueChange={search.setQuery}
+        >
           <CommandInput placeholder={tr("epic.quests.attach.search")} />
           <CommandEmpty>{tr("common.noResults")}</CommandEmpty>
           <CommandList>
-            {(q: QuestResource) => (
+            {(q: QuestRef) => (
               <CommandItem
                 key={q.id}
                 value={q}
@@ -128,17 +113,17 @@ const EpicQuestPicker = (props: EpicQuestPickerProps) => {
                 <span className="min-w-0 flex-1 truncate">{q.title}</span>
                 <Badge
                   variant="tint"
-                  tone={QUEST_STATUS_TONE[q.metadata.status]}
+                  tone={QUEST_STATUS_TONE[q.status]}
                   className="shrink-0"
                   data-testid={`epic-quest-picker-status-${q.shortId}`}
                 >
                   {(() => {
-                    const Icon = QUEST_STATUS_ICON[q.metadata.status];
+                    const Icon = QUEST_STATUS_ICON[q.status];
                     return (
                       <Icon className="size-3 shrink-0" aria-hidden="true" />
                     );
                   })()}
-                  {tr(QUEST_STATUS_LABEL_KEYS[q.metadata.status])}
+                  {tr(QUEST_STATUS_LABEL_KEYS[q.status])}
                 </Badge>
               </CommandItem>
             )}

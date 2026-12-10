@@ -19,28 +19,37 @@ interface FakeQuest {
 }
 
 /**
- * Mirrors the real list's scope (`QuestController.getQuests`, #E178): with no
- * `status` a draft and a shelved quest are dropped, and a `status` list
- * returns the statuses it names. Records every `status` the picker asks for.
+ * Mirrors the real list's scope (`QuestController.listQuestRefs`, #E178,
+ * #Q4817): a `status` list returns the statuses it names, and `search`
+ * matches a title. Records every `status` and `search` the picker asks for.
  */
 class FakeLinkProvider extends LinkProvider {
   public quests: FakeQuest[] = [];
   public asked: string[] = [];
+  public searched: string[] = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      getQuests: async (config: { query?: { status?: string } }) => {
+      listQuestRefs: async (config: {
+        query?: { status?: string; search?: string };
+      }) => {
         this.asked.push(config?.query?.status ?? "");
-        const named = config?.query?.status?.split(",");
-        return {
-          content: this.quests.filter((q) =>
-            named
-              ? named.includes(q.metadata.status)
-              : q.metadata.status !== "draft" &&
-                q.metadata.status !== "shelved",
-          ),
-        };
+        const search = config?.query?.search;
+        if (search) this.searched.push(search);
+        const named = config?.query?.status?.split(",") ?? [];
+        return this.quests
+          .filter((q) => named.includes(q.metadata.status))
+          .filter(
+            (q) =>
+              !search || q.title.toLowerCase().includes(search.toLowerCase()),
+          )
+          .map((q) => ({
+            id: q.id,
+            shortId: q.shortId,
+            title: q.title,
+            status: q.metadata.status,
+          }));
       },
     });
   }
@@ -111,5 +120,49 @@ describe("EpicQuestPicker", () => {
     expect(screen.getByTestId("epic-quest-picker-status-11").textContent).toBe(
       "Draft",
     );
+  });
+
+  it("asks the server for what the person types, so a quest outside the page is found (#Q4817)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const fake = alepha.inject(FakeLinkProvider);
+    fake.quests = [
+      {
+        id: 2,
+        shortId: 12,
+        title: "Wire the route",
+        metadata: { status: "todo" },
+      },
+    ];
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <EpicQuestPicker
+          projectId={1}
+          attachedIds={new Set()}
+          disabled={false}
+          onAttach={() => {}}
+        />
+      </AlephaContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /attach/i }));
+    await waitFor(() =>
+      expect(screen.getByText("Wire the route")).toBeTruthy(),
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "route" },
+    });
+    await waitFor(() => expect(fake.searched).toContain("route"));
+    expect(screen.getByText("Wire the route")).toBeTruthy();
   });
 });

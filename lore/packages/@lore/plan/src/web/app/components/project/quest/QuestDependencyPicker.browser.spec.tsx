@@ -14,7 +14,7 @@ interface FakeQuest {
   shortId: number;
   title: string;
   /**
-   * The quest's status, as `QuestController.getQuests` filters on it. Absent
+   * The quest's status, as `QuestController.listQuestRefs` filters on it. Absent
    * reads as `todo`.
    */
   status?: string;
@@ -29,26 +29,29 @@ interface FakeQuest {
  * Records the exact query the component sends, and mirrors the real list's
  * scope (`QuestController.getQuests`, #E178): with no `status` a draft and a
  * shelved quest are dropped, and a `status` list returns the statuses it
- * names. `QuestDependencyPicker` is the only surface that sets `dependsOn`
+ * names; `ids` reads quests by global id (#Q4817). `QuestDependencyPicker` is the only surface that sets `dependsOn`
  * from the UI, and it must keep offering a draft as a predecessor.
  */
 class FakeLinkProvider extends LinkProvider {
   quests: FakeQuest[] = [];
-  calls: Array<{ query?: { status?: string } }> = [];
+  calls: Array<{ query?: { status?: string; ids?: string } }> = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return {
-      getQuests: async (config: { query?: { status?: string } }) => {
+      listQuestRefs: async (config: {
+        query?: { status?: string; ids?: string };
+      }) => {
         this.calls.push({ query: config.query });
+        const ids = config?.query?.ids?.split(",").map(Number);
         const named = config?.query?.status?.split(",");
-        const visible = this.quests.filter((q) => {
-          const status = q.status ?? "todo";
-          return named
-            ? named.includes(status)
-            : status !== "draft" && status !== "shelved";
-        });
-        return { content: visible };
+        return this.quests
+          .filter((q) =>
+            ids
+              ? ids.includes(q.id)
+              : (named ?? []).includes(q.status ?? "todo"),
+          )
+          .map((q) => ({ ...q, status: q.status ?? "todo" }));
       },
     };
   }
@@ -84,5 +87,34 @@ describe("QuestDependencyPicker — offers a draft as a predecessor", () => {
     expect(named).toContain("draft");
     expect(named).toContain("todo");
     expect(named).not.toContain("shelved");
+  });
+
+  it("names the predecessor set even when the page does not list it, read by id (#Q4817)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with({ provide: LinkProvider, use: FakeLinkProvider });
+    await alepha.start();
+
+    const fakeLinks = alepha.inject(FakeLinkProvider);
+    // Shelved: never on the picker's page, still a quest's predecessor.
+    fakeLinks.quests = [
+      { id: 9, shortId: 3, title: "Old groundwork", status: "shelved" },
+    ];
+
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <QuestDependencyPicker projectId={1} value={9} onChange={() => {}} />
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(view.container.textContent).toContain("#Q3 - Old groundwork"),
+    );
+    expect(fakeLinks.calls.some((c) => c.query?.ids === "9")).toBe(true);
   });
 });
