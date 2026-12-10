@@ -14,11 +14,15 @@
  *
  * Nothing here is mounted automatically. `<SigilRoot />` is the
  * batteries-included default; {@link useFeedbackUrl} is for a host app that
- * would rather render its own link.
+ * would rather render its own link, and {@link useOpenFeedback} for one that
+ * opens the form from its own control, with a pre-filled text.
  */
 export {
+  type OpenSigilFeedbackOptions,
+  openSigilFeedback,
   SigilFeedbackButton,
   type SigilFeedbackButtonProps,
 } from "./components/SigilFeedbackButton.tsx";
 export { SigilRoot } from "./components/SigilRoot.tsx";
 export * from "./useFeedbackUrl.ts";
+export * from "./useOpenFeedback.ts";
