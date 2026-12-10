@@ -4,7 +4,7 @@ import {
   ElementReferenceRegistry,
   I18n,
 } from "@lore/core/web";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -89,9 +89,28 @@ describe("UseCaseCoverage", () => {
     expect(checkout.querySelector("h3")?.textContent).toContain("1 / 2 done");
     expect(checkout.querySelectorAll("li")).toHaveLength(2);
     expect(receipts.querySelector("h3")?.textContent).toContain("1 / 1 done");
-    expect(receipts.textContent).toContain("Receipt mail");
-    expect(receipts.textContent).not.toContain("Cart page");
     // The epic is named once, on its heading, not on every row.
     expect(checkout.querySelector("li")?.textContent).not.toContain("#E2");
+
+    // A finished epic starts folded (#Q4888): its count unfolds it.
+    expect(receipts.querySelectorAll("li")).toHaveLength(0);
+    const [checkoutToggle, receiptsToggle] = screen.getAllByTestId(
+      "coverage-epic-toggle",
+    );
+    expect(receiptsToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(receiptsToggle);
+    await waitFor(() => expect(receipts.textContent).toContain("Receipt mail"));
+    expect(receipts.textContent).not.toContain("Cart page");
+
+    // An open epic folds from its count, and unfolds again.
+    expect(checkoutToggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(checkoutToggle);
+    await waitFor(() =>
+      expect(checkout.querySelectorAll("li")).toHaveLength(0),
+    );
+    fireEvent.click(checkoutToggle);
+    await waitFor(() =>
+      expect(checkout.querySelectorAll("li")).toHaveLength(2),
+    );
   });
 });

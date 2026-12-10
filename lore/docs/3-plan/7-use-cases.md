@@ -53,7 +53,8 @@ end-to-end spec** and **Prepare a demo**. The other tabs:
 
 - **Coverage**: the epics covering the use case and their quests. An epic
   covers a use case when it delivers it; **Development** is how many of
-  their quests are done.
+  their quests are done. Each epic folds from its count (**n / m done**),
+  and an epic whose quests are all done starts folded.
 - **Runs**: every recorded run, newest first, with one result per criterion
   and its evidence.
 - **Activity**.

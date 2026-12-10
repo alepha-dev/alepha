@@ -2,17 +2,18 @@ import { Card, CardContent } from "@alepha/ui";
 import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { useState } from "react";
 
 import type { UseCaseController } from "../../../../api/controllers/UseCaseController.ts";
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
-import ReferenceLink from "../shared/ReferenceLink.tsx";
+import UseCaseCoverageEpic from "./UseCaseCoverageEpic.tsx";
 
 export interface UseCaseCoverageProps {
   projectId: number;
   useCase: UseCaseResource;
 }
 
-interface CoverageQuest {
+export interface UseCaseCoverageQuest {
   shortId: number;
   title: string;
   epicNumber: number;
@@ -32,7 +33,7 @@ interface CoverageQuest {
 const UseCaseCoverage = (props: UseCaseCoverageProps) => {
   const { tr } = useI18n<I18n, "en">();
   const useCaseApi = useClient<UseCaseController>();
-  const coverage = useQuery<CoverageQuest[]>(
+  const coverage = useQuery<UseCaseCoverageQuest[]>(
     {
       key: ["use-case-coverage", props.projectId, props.useCase.number],
       handler: async () =>
@@ -42,6 +43,8 @@ const UseCaseCoverage = (props: UseCaseCoverageProps) => {
     },
     [useCaseApi, props.projectId, props.useCase.number],
   );
+  // The epics the reader folded (true) or unfolded (false) by hand.
+  const [folded, setFolded] = useState<Record<number, boolean>>({});
   const rows = coverage.data ?? [];
   const done = rows.length > 0 && rows.every((it) => it.completedAt);
 
@@ -69,45 +72,22 @@ const UseCaseCoverage = (props: UseCaseCoverageProps) => {
           <div className="flex flex-col gap-4" data-testid="coverage-quests">
             {props.useCase.coveredBy.map((epic) => {
               const quests = rows.filter((it) => it.epicNumber === epic.number);
-              const completed = quests.filter((it) => it.completedAt).length;
+              // A finished epic starts folded, any other open (#Q4888),
+              // until the reader folds or unfolds it.
+              const finished =
+                quests.length > 0 && quests.every((it) => it.completedAt);
               return (
-                <section
+                <UseCaseCoverageEpic
                   key={epic.id}
-                  className="flex flex-col gap-1"
-                  data-testid="coverage-epic"
-                >
-                  <h3 className="flex items-center justify-between gap-2 text-sm font-medium">
-                    <ReferenceLink kind="epic" number={epic.number}>
-                      {epic.title}
-                    </ReferenceLink>
-                    <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                      {tr("requirements.usecase.coverage.epicProgress", {
-                        args: [String(completed), String(quests.length)],
-                      })}
-                    </span>
-                  </h3>
-                  <ul className="flex flex-col gap-1 ps-3 text-sm">
-                    {quests.map((quest) => (
-                      <li
-                        key={quest.shortId}
-                        className="flex justify-between gap-2"
-                      >
-                        <ReferenceLink kind="quest" number={quest.shortId}>
-                          {quest.title}
-                        </ReferenceLink>
-                        <span className="text-muted-foreground text-xs">
-                          {tr(
-                            quest.completedAt
-                              ? "requirements.usecase.quest.done"
-                              : quest.acceptedAt
-                                ? "requirements.usecase.quest.inProgress"
-                                : "requirements.usecase.quest.open",
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                  epic={epic}
+                  quests={quests}
+                  open={
+                    folded[epic.id] === undefined ? !finished : !folded[epic.id]
+                  }
+                  onOpenChange={(open) =>
+                    setFolded((prev) => ({ ...prev, [epic.id]: !open }))
+                  }
+                />
               );
             })}
           </div>

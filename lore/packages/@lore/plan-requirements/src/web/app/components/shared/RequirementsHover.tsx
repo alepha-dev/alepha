@@ -14,7 +14,9 @@ export interface RequirementsHoverProps {
  */
 const RequirementsHover = (props: RequirementsHoverProps) => {
   const [project] = useStore(currentProjectAtom);
-  if (!project) return <>{props.children}</>;
+  // Without a project, the box is kept all the same: the caller's
+  // `className` is often its scroller and its bounds (#Q4888).
+  if (!project) return <div className={props.className}>{props.children}</div>;
   return (
     <WikiLinkHoverProvider
       projectId={project.id}

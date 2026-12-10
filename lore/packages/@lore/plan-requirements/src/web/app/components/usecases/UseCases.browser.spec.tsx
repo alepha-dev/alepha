@@ -253,6 +253,22 @@ describe("Use cases screens", () => {
     expect(lanes.textContent).toContain("System");
   });
 
+  it("keeps each card of a tab at its height inside the scroller, so a long coverage list scrolls to its last quest (#Q4888)", async ({
+    expect,
+  }) => {
+    mount(await boot(["usecase:read"]), <UseCasePage useCase={ROWS[0]} />);
+    const steps = await screen.findByTestId("scenario-steps");
+    // jsdom lays nothing out, so the guard is the height chain itself: the
+    // tab body is the scroller, bounded by the pane, and its children never
+    // shrink, since a card clips its own overflow and a shrunk one cut the
+    // list at the pane's edge with nothing left to scroll.
+    const scroller = steps.closest(".overflow-auto") as HTMLElement;
+    expect(scroller).not.toBeNull();
+    expect(scroller.className).toContain("min-h-0");
+    expect(scroller.className).toContain("flex-1");
+    expect(scroller.className).toContain("*:shrink-0");
+  });
+
   it("asks for validation as a writer, and answers it only with usecase:validate", async ({
     expect,
   }) => {
