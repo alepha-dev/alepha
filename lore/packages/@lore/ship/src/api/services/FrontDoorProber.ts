@@ -32,10 +32,13 @@ export class FrontDoorProber {
   static readonly HEADER = "bay-front-door";
 
   /**
-   * Tries before giving up: a new ingress or DNS record takes seconds to
-   * reach Cloudflare's edge and the replicas.
+   * Tries before giving up, 3 s apart: about a minute. A new proxied record
+   * answers Cloudflare's error 1016 (530) until it reaches the edge, and
+   * edges catch up at different times: measured on the first real host, 5 s
+   * before the tunnel answered, and one more 1016 at 30 s. 15 s refused
+   * every adopt there (#Q4907).
    */
-  static readonly ATTEMPTS = 5;
+  static readonly ATTEMPTS = 20;
   static readonly RETRY_MS = 3_000;
 
   protected readonly dateTime = $inject(DateTimeProvider);
