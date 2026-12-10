@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "43d7d9c8-0755-48db-841e-6ce568551183",
+  "prevIds": ["0f8e6210-d102-4c58-a043-4bf8784ff097"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "prompts", "chat_skill"],
+      "writes": [
+        "s|col|public.prompts.chat_skill",
+        "n|col|public.prompts.chat_skill",
+        "e|col|public.prompts.chat_skill"
+      ],
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "prompts",
+        "name": "chat_skill",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

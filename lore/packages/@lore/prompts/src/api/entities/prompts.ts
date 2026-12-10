@@ -136,6 +136,11 @@ export const prompts = $entity({
      */
     chatAgent: z.string().max(40).optional(),
     /**
+     * Whether this prompt is listed as a skill in chat sessions (#Q4901):
+     * absent or true = included, false = excluded.
+     */
+    chatSkill: z.boolean().optional(),
+    /**
      * A run's time, set by `prompt_update` (#Q4344): absent, 4 h, or the
      * 12 h of a built-in that works a whole set (#Q4439). Clamped again at
      * the run.

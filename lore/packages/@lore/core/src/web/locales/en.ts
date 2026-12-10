@@ -5857,6 +5857,7 @@ export default {
   "assistant.tool.host_web_search.running": "Searching the web",
   "assistant.tool.host_web_search.done": "Searched the web",
   "assistant.confirm.feedback_submit": "File this feedback?",
+  "assistant.confirm.prompt_create": "Save this prompt?",
   "assistant.confirm.project": "In",
   "assistant.confirm.elsewhere": "(not the project you are looking at)",
   "assistant.confirm.generic": "Run $1?",
@@ -5964,6 +5965,9 @@ export default {
   "prompts.settings.chatAgent.description":
     "The chat agent that posts this prompt's reply into its room.",
   "prompts.settings.chatAgent.default": "@lore (default)",
+  "prompts.settings.chatSkill": "Available in chat",
+  "prompts.settings.chatSkill.description":
+    "List this prompt as a skill in chat sessions so agents can load and follow it.",
   "prompts.editor.create": "New prompt",
   "prompts.editor.duplicate": "Duplicate $1",
   "prompts.editor.edit": "Edit $1",

@@ -1,6 +1,8 @@
 import {
   AgentJobs,
   type BuiltinPrompt,
+  ChatSkillDirectory,
+  type ChatSkillSummary,
   ProjectRoster,
   ProjectSecurityService,
   type PromptArgItem,
@@ -52,6 +54,7 @@ export class PromptService {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly agents = $inject(AgentJobs);
+  protected readonly chatSkills = $inject(ChatSkillDirectory);
 
   constructor() {
     // A pull request is a number in the project's repository, recorded on a
@@ -97,6 +100,30 @@ export class PromptService {
           : undefined;
       },
     });
+    this.chatSkills.register({
+      listChatSkills: (projectId) => this.listChatSkills(projectId),
+    });
+  }
+
+  /**
+   * Lists the project's chat-enabled prompts (`chatSkill !== false`) as skills
+   * for a chat session's first-message preamble (#Q4901), only when the
+   * `prompts` capability is on.
+   */
+  public async listChatSkills(projectId: number): Promise<ChatSkillSummary[]> {
+    const capabilities = await this.security.capabilitiesOf(projectId);
+    if (!this.security.hasCapability(capabilities, "prompts")) {
+      return [];
+    }
+    const items = await this.list(projectId);
+    return items
+      .filter((item) => item.chatSkill !== false)
+      .map((item) => ({
+        name: item.name,
+        title: item.title,
+        description: item.description,
+        args: item.args.map((arg) => ({ name: arg.name, type: arg.type })),
+      }));
   }
 
   /**
@@ -219,6 +246,7 @@ export class PromptService {
       ...(body.chatAgent
         ? { chatAgent: this.normalizeChatAgent(body.chatAgent) }
         : {}),
+      ...(body.chatSkill === undefined ? {} : { chatSkill: body.chatSkill }),
     });
     return this.toResource(undefined, row);
   }
@@ -272,6 +300,7 @@ export class PromptService {
               ? this.normalizeChatAgent(body.chatAgent)
               : null,
           }),
+      ...(body.chatSkill === undefined ? {} : { chatSkill: body.chatSkill }),
       // Its trigger (#Q4277), checked against its args. Resolved here: the
       // triggers read this service.
       ...this.alepha
@@ -349,6 +378,7 @@ export class PromptService {
       timeoutSeconds: from.timeoutSeconds,
       ...(from.idleSeconds ? { idleSeconds: from.idleSeconds } : {}),
       ...(from.chatAgent ? { chatAgent: from.chatAgent } : {}),
+      ...(from.chatSkill === false ? { chatSkill: false } : {}),
       concurrency: from.concurrency,
     });
   }
@@ -791,6 +821,7 @@ export class PromptService {
       // stored `[]` is a project's unpin, kept.
       pins: row?.pins ?? builtin?.pins ?? [],
       ...(row?.chatAgent ? { chatAgent: row.chatAgent } : {}),
+      chatSkill: row?.chatSkill ?? true,
     };
   }
 }

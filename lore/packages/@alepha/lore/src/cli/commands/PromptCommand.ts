@@ -153,6 +153,12 @@ export class PromptCommand {
         "A run's idle window in seconds, at least 60: an agent silent that long is poked once, then killed as timed out when as long again (10 minutes at most) brings still nothing. 0 returns to the default (20 minutes).",
       )
       .optional(),
+    chatSkill: z
+      .boolean()
+      .describe(
+        "Include this prompt as a skill in chat sessions (use --no-chat-skill to hide it from chat).",
+      )
+      .optional(),
   };
 
   protected static readonly TRIGGER_FLAGS = {
@@ -366,6 +372,7 @@ export class PromptCommand {
             ...(it.chatAgent
               ? [["Chat agent", `@${it.chatAgent}`] as [string, string]]
               : []),
+            ["Chat skill", it.chatSkill === false ? "no" : "yes"],
             ["Enabled", it.enabled ? "yes" : "no"],
           ],
           body: it.text,
@@ -407,6 +414,9 @@ export class PromptCommand {
             ...(flags.settleSeconds === undefined
               ? {}
               : { settleSeconds: flags.settleSeconds }),
+            ...(flags.chatSkill === undefined
+              ? {}
+              : { chatSkill: flags.chatSkill }),
           },
         });
         this.render.written(print, flags.output, it, `Created ${it.name}`);
@@ -510,6 +520,9 @@ export class PromptCommand {
             ...(flags.chatAgent === undefined
               ? {}
               : { chatAgent: flags.chatAgent || null }),
+            ...(flags.chatSkill === undefined
+              ? {}
+              : { chatSkill: flags.chatSkill }),
           },
         });
         this.render.written(print, flags.output, it, `Updated ${it.name}`);

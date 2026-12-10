@@ -55,6 +55,10 @@ export interface ProjectPromptSettingsProps {
    * arg (#Q4900), returning whether the server took the change.
    */
   onChatAgent?: (chatAgent: string | null) => Promise<boolean>;
+  /**
+   * Toggles whether this prompt is listed as a skill in chat sessions (#Q4901).
+   */
+  onChatSkill?: (chatSkill: boolean) => void;
 }
 
 /**
@@ -525,6 +529,18 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
             />
           </SettingsRow>
         )}
+        <SettingsRow
+          label={tr("prompts.settings.chatSkill")}
+          description={tr("prompts.settings.chatSkill.description")}
+        >
+          <Switch
+            checked={prompt.chatSkill !== false}
+            disabled={props.busy}
+            onCheckedChange={(value) => props.onChatSkill?.(value)}
+            aria-label={tr("prompts.settings.chatSkill")}
+            data-testid="prompt-settings-chat-skill"
+          />
+        </SettingsRow>
       </SettingsSection>
       <SettingsSection
         title={tr("prompts.table.trigger")}

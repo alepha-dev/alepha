@@ -88,6 +88,12 @@ export const promptCreateParamsSchema = projectParamsSchema.extend({
       `A run's idle window in seconds, ${AGENT_JOB_MIN_IDLE_SECONDS} or more: an agent that writes nothing for that long is poked once, then killed as timed out when as long again (10 minutes at most) brings still nothing. Raise it for a prompt that runs something long and quiet on purpose. On prompt_update, 0 returns to the default (${AGENT_JOB_DEFAULT_IDLE_SECONDS / 60} minutes).`,
     )
     .optional(),
+  chat_skill: z
+    .boolean()
+    .describe(
+      "Include this prompt as a skill in chat sessions (true by default; set false to hide it from chat).",
+    )
+    .optional(),
 });
 
 export const promptUpdateParamsSchema = promptCreateParamsSchema

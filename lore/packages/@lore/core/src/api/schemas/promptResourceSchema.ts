@@ -78,6 +78,11 @@ export const promptResourceSchema = z.object({
    * (#Q4900); absent means `lore`.
    */
   chatAgent: z.text({ maxLength: 40 }).optional(),
+  /**
+   * Whether this prompt is listed as a skill in chat sessions (#Q4901); true
+   * by default, false hides it from chat.
+   */
+  chatSkill: z.boolean().optional(),
 });
 
 export type PromptResource = Infer<typeof promptResourceSchema>;

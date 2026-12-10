@@ -102,6 +102,7 @@ import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
+import { ChatSkillDirectory } from "./services/ChatSkillDirectory.ts";
 import { CommentService } from "./services/CommentService.ts";
 import { CommitReferenceRegistry } from "./services/CommitReferenceRegistry.ts";
 import { CoreBuckets } from "./services/CoreBuckets.ts";
@@ -486,6 +487,7 @@ export const LoreCoreApi = $module({
     // The port chat agent memory reads/writes Remember folios through (#Q4897).
     AgentMemoryFolioPort,
     ChatRoomPosts,
+    ChatSkillDirectory,
     // Prompts (#E174): the built-ins Plan registers. The engine is
     // `@lore/prompts`' (#E175).
     PromptRegistry,
@@ -867,6 +869,11 @@ export {
   type ChatRoomPostReplyResult,
   ChatRoomPosts,
 } from "./services/ChatRoomPosts.ts";
+export {
+  ChatSkillDirectory,
+  type ChatSkillReader,
+  type ChatSkillSummary,
+} from "./services/ChatSkillDirectory.ts";
 export { HostJobs } from "./services/HostJobs.ts";
 export {
   type ChatToolApprovalGate,
