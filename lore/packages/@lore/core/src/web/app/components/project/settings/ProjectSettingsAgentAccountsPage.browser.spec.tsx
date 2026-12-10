@@ -206,6 +206,16 @@ describe("ProjectSettingsAgentAccountsPage", () => {
     expect(lent).not.toContain("Default");
 
     expect(
+      within(rowOf("team-max"))
+        .getByTestId("agent-avatar")
+        .getAttribute("data-agent"),
+    ).toBe("claude");
+    expect(
+      within(rowOf("infra-key"))
+        .getByTestId("agent-avatar")
+        .getAttribute("data-agent"),
+    ).toBe("claude");
+    expect(
       within(rowOf("old-token")).getByTestId("agent-account-revoked"),
     ).toBeTruthy();
     expect(
@@ -364,7 +374,7 @@ describe("ProjectSettingsAgentAccountsPage", () => {
     ).toBeNull();
   });
 
-  it("lists the agents signed in on the default Agent host, with their quota, and makes one the default in place of an account (#Q4914)", async ({
+  it("merges host sign-ins into the accounts table with their logo, kind, host, quota and Set as default only (#Q4914, #Q4921)", async ({
     expect,
   }) => {
     world.hostTools = [
@@ -386,33 +396,57 @@ describe("ProjectSettingsAgentAccountsPage", () => {
       { name: "gh", kind: "tool", found: true, signedIn: true },
     ];
     await show();
-    const section = await screen.findByTestId("host-agents");
-    expect(section.textContent).toContain("Agents signed in on desktop");
-    // Only a signed-in agent: not the signed-out Claude, not a tool.
-    const rows = within(section).getAllByTestId("host-agent-row");
-    expect(rows.map((it) => it.getAttribute("data-agent"))).toEqual([
-      "antigravity",
-    ]);
-    expect(rows[0]!.textContent).toContain("Antigravity (host)");
-    expect(within(rows[0]!).getByTestId("agent-quota-bar")).toBeTruthy();
-    expect(within(section).queryByTestId("host-agent-default")).toBeNull();
+    // Separate card is gone.
+    expect(screen.queryByTestId("host-agents")).toBeNull();
 
-    fireEvent.click(within(section).getByTestId("host-agent-set-default"));
+    // Only the signed-in agent joins the DataTable (not signed-out Claude, not gh tool).
+    const hostCell = await screen.findByTestId("host-agent-row");
+    expect(hostCell.getAttribute("data-agent")).toBe("antigravity");
+    const hostRow = rowOf("Antigravity (host)");
+    expect(hostRow).toBeTruthy();
+    expect(hostRow.textContent).toContain("Antigravity (host)");
+    expect(hostRow.textContent).toContain("Host sign-in");
+    expect(within(hostRow).getByTestId("host-agent-origin").textContent).toBe(
+      "Host: desktop",
+    );
+    expect(
+      within(hostRow).getByTestId("agent-avatar").getAttribute("data-agent"),
+    ).toBe("antigravity");
+    expect(within(hostRow).getByTestId("agent-quota-bar")).toBeTruthy();
+    expect(within(hostRow).queryByTestId("agent-account-default")).toBeNull();
+
+    // Host row menu offers Set as default only (no rename, lend, revoke, delete).
+    const items = await openRowMenu("Antigravity (host)");
+    expect(items.map((item) => item.textContent)).toEqual(["Set as default"]);
+
+    fireEvent.click(items[0]!);
     await waitFor(() =>
       expect(world.calls).toContainEqual({
         action: "setDefaultHostAgent",
         request: { params: { projectId: 7 }, body: { agent: "antigravity" } },
       }),
     );
-    // The account list is read again: the badge moves to the host agent.
+    // One Default across the whole table: moves from team-max to Antigravity (host).
     await waitFor(() =>
-      expect(screen.getByTestId("host-agent-default")).toBeTruthy(),
+      expect(
+        within(rowOf("Antigravity (host)")).getByTestId(
+          "agent-account-default",
+        ),
+      ).toBeTruthy(),
     );
-    expect(screen.queryByTestId("agent-account-default")).toBeNull();
-    expect(screen.queryByTestId("host-agent-set-default")).toBeNull();
+    expect(screen.getAllByTestId("agent-account-default")).toHaveLength(1);
+    expect(
+      within(rowOf("team-max")).queryByTestId("agent-account-default"),
+    ).toBeNull();
+    // Already default -> no row actions left on the host row.
+    expect(
+      within(rowOf("Antigravity (host)")).queryByRole("button", {
+        name: "Open row actions",
+      }),
+    ).toBeNull();
   });
 
-  it("still names a host agent default that is signed out on the host (#Q4914)", async ({
+  it("still lists a signed-out default host agent in the table, dimmed with its signed-out badge (#Q4914, #Q4921)", async ({
     expect,
   }) => {
     world.defaultAgent = "antigravity";
@@ -420,11 +454,16 @@ describe("ProjectSettingsAgentAccountsPage", () => {
       { name: "antigravity", kind: "agent", found: true, signedIn: false },
     ];
     await show();
-    const row = await screen.findByTestId("host-agent-row");
-    expect(row.getAttribute("data-agent")).toBe("antigravity");
-    expect(within(row).getByTestId("host-agent-default")).toBeTruthy();
+    const cell = await screen.findByTestId("host-agent-row");
+    expect(cell.getAttribute("data-agent")).toBe("antigravity");
+    expect(cell.className).toContain("opacity-60");
+    const row = rowOf("Antigravity (host)");
+    expect(within(row).getByTestId("agent-account-default")).toBeTruthy();
     expect(
       within(row).getByTestId("host-agent-signed-out").textContent,
     ).toContain("Signed out on desktop");
+    expect(
+      within(row).queryByRole("button", { name: "Open row actions" }),
+    ).toBeNull();
   });
 });
