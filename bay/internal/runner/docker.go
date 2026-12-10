@@ -95,6 +95,9 @@ type Container struct {
 	// waits up to 10 seconds for in-flight requests before its pools close and
 	// its telemetry flushes, so 10 seconds is the floor, not the budget.
 	StopGrace time.Duration
+	// NoRestart leaves the container to Bay: Docker never restarts it, not
+	// even when dockerd starts. Every other container restarts "always".
+	NoRestart bool
 }
 
 // Mount is one bind mount from the host into the container.
@@ -386,9 +389,13 @@ func createBody(spec Spec, c Container) map[string]any {
 		})
 	}
 
+	restart := "always"
+	if c.NoRestart {
+		restart = "no"
+	}
 	host := map[string]any{
 		"Mounts":        mounts,
-		"RestartPolicy": map[string]any{"Name": "always"},
+		"RestartPolicy": map[string]any{"Name": restart},
 		"Init":          true,
 		// Always: a process that gains privileges through a setuid binary is
 		// how a compromised app escalates, and no app Bay runs needs it.
@@ -1012,8 +1019,18 @@ nothing to say to each other. An existing network of that name is kept as it
 is: Bay made it, and recreating it would cut the replicas' connections.
 */
 func (d *Docker) EnsureBridgeNetwork(name, bridge, subnet, gateway string) error {
-	err := d.api.do("GET", "/networks/"+name, nil, nil, nil, dockerCallTimeout)
+	var found struct {
+		Labels  map[string]string `json:"Labels"`
+		Options map[string]string `json:"Options"`
+	}
+	err := d.api.do("GET", "/networks/"+name, nil, nil, &found, dockerCallTimeout)
 	if err == nil {
+		// A network of that name that Bay did not create (a Compose file
+		// naming it, say) would carry the replicas on a bridge no nftables
+		// rule matches: refused, never used.
+		if found.Labels["dev.alepha.bay.network"] != name || found.Options["com.docker.network.bridge.name"] != bridge {
+			return fmt.Errorf("network %s exists but is not Bay's (bridge %q, not %q): remove it so Bay can create its own", name, found.Options["com.docker.network.bridge.name"], bridge)
+		}
 		return nil
 	}
 	if !isStatus(err, 404) {

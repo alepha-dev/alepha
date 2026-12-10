@@ -912,7 +912,7 @@ func cmdServe(args []string) (err error) {
 		log.Error("front door", "err", err)
 		srv.setFrontDoorError(err.Error())
 	} else if frontDoorLn != nil {
-		frontDoorSrv = frontDoorServer(router.FrontDoor())
+		frontDoorSrv = frontDoorServer(router.FrontDoor(frontdoor.ReplicaAddresses()...))
 		proxies = append(proxies, newHandedServer(frontDoorSrv, frontDoorLn, false, "front door", log))
 		log.Info("front door listening", "addr", frontdoor.ListenAddr(), "tunnel", frontDoor.TunnelID, "inherited", successor)
 	}
@@ -923,6 +923,7 @@ func cmdServe(args []string) (err error) {
 		return docker.EnsureBridgeNetwork(frontdoor.Network, frontdoor.Bridge, frontdoor.Subnet, frontdoor.Gateway)
 	}, log)
 	srv.replicas.Apply(frontDoor)
+	go srv.replicas.Supervise(context.Background(), replicaSuperviseEvery)
 	startProxies := func() {
 		for _, p := range proxies {
 			go p.serve()
