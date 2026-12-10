@@ -46,15 +46,18 @@ const LORE_NETWORK_RETRIES = 3;
 export const AlephaLoreDeploy = $module({
   name: "alepha.lore.deploy",
   imports: [AlephaServerLinksClient],
-  // A read that got no answer is sent again (#Q3910). A CI runner's
-  // connection to Lore's edge is reset now and then, seen as `read
-  // ECONNRESET` on the first read after an artifact push, on a request that
-  // never reached Lore. Writes are not covered: `LoreDeployer.start` and the
-  // artifact push each handle their own.
+  // A read that got no answer is sent again (#Q3910), and any replayable call
+  // that receives a Cloudflare/gateway edge error page (502, 503, 504,
+  // 520-527, 530 whose body is not Lore's JSON error shape) is retried too
+  // (#Q4932). A CI runner's connection to Lore's edge is reset or rejected at
+  // the edge now and then before reaching the Worker. Non-idempotent writes
+  // on a transport reset are still left to `LoreDeployer.start` (#Q3903), and
+  // streamed uploads to `ArtifactUploader`.
   register: (alepha) => {
     alepha.store.mut(httpClientOptions, (options) => ({
       ...options,
       networkRetries: LORE_NETWORK_RETRIES,
+      edgeRetries: LORE_NETWORK_RETRIES,
     }));
   },
   services: [

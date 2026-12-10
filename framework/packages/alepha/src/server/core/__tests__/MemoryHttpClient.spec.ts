@@ -177,7 +177,9 @@ describe("MemoryHttpClient", () => {
     const error = await http.fetch(`${API}/teapot`).catch((e: unknown) => e);
 
     expect((error as HttpError).status).toBe(418);
-    expect((error as HttpError).message).toBe("short and stout");
+    expect((error as HttpError).message).toBe(
+      `418 GET ${API}/teapot: short and stout`,
+    );
   });
 
   it("fails as a network error when the handler throws", async ({ expect }) => {

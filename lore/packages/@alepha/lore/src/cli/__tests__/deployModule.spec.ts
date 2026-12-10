@@ -87,10 +87,12 @@ describe("the Lore deploy module", () => {
     (_name, service) => {
       const alepha = bare();
       expect(alepha.store.get(httpClientOptions)?.networkRetries ?? 0).toBe(0);
+      expect(alepha.store.get(httpClientOptions)?.edgeRetries ?? 0).toBe(0);
 
       alepha.inject(service);
 
       expect(alepha.store.get(httpClientOptions)?.networkRetries).toBe(3);
+      expect(alepha.store.get(httpClientOptions)?.edgeRetries).toBe(3);
       // The rest of the options is kept.
       expect(alepha.store.get(httpClientOptions)?.timeout).toBe(30_000);
     },
