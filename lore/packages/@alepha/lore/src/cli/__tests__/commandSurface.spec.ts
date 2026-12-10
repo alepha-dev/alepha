@@ -293,6 +293,7 @@ describe("the Lore CLI command surface", () => {
         "move",
         "delete",
         "assign",
+        "front-door",
       ],
       registry: ["add", "list", "remove"],
       stack: [
