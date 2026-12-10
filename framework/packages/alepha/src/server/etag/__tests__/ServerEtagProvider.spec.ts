@@ -1529,23 +1529,23 @@ describe("ServerEtagProvider", () => {
       // An error status is thrown by the client; the body is its message.
       const error1 = await app.errorAction.fetch().catch((e) => e);
       expect(error1.status).toBe(500);
-      expect(error1.message).toBe("error-0");
+      expect(error1.message).toContain("error-0");
 
       // Second request should execute handler again (not cached)
       const error2 = await app.errorAction.fetch().catch((e) => e);
       expect(error2.status).toBe(500);
-      expect(error2.message).toBe("error-1");
+      expect(error2.message).toContain("error-1");
     });
 
     it("should NOT cache 404 error responses", async ({ expect }) => {
       const error1 = await app.notFoundAction.fetch().catch((e) => e);
       expect(error1.status).toBe(404);
-      expect(error1.message).toBe("not-found-0");
+      expect(error1.message).toContain("not-found-0");
 
       // Second request should execute handler again (not cached)
       const error2 = await app.notFoundAction.fetch().catch((e) => e);
       expect(error2.status).toBe(404);
-      expect(error2.message).toBe("not-found-1");
+      expect(error2.message).toContain("not-found-1");
     });
 
     it("should cache successful responses after error responses", async ({
@@ -1554,7 +1554,7 @@ describe("ServerEtagProvider", () => {
       // First request returns 500 error
       const error = await app.conditionalErrorAction.fetch().catch((e) => e);
       expect(error.status).toBe(500);
-      expect(error.message).toBe("error-0");
+      expect(error.message).toContain("error-0");
 
       // Second request returns success and should be cached
       const successResponse1 = await app.conditionalErrorAction.fetch();

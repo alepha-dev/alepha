@@ -63,10 +63,26 @@ export class ArtifactUploader {
 
   /**
    * The statuses that mean "not now" rather than "no": a 503 from the D1
-   * budget, a 502 or 504 from Cloudflare in front of the Worker. A 500 is a
-   * bug and a 4xx is a refusal, and retrying either would only repeat it.
+   * budget, or a 502/504/520-527/530 from Cloudflare in front of the Worker.
+   * A 500 is a bug and a 4xx is a refusal, and retrying either would only
+   * repeat it.
    */
-  protected static readonly TRANSIENT = [502, 503, 504];
+  protected static readonly TRANSIENT = [
+    502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530,
+  ];
+
+  protected static readonly TRANSIENT_CODES = new Set([
+    "ECONNRESET",
+    "ETIMEDOUT",
+    "ECONNREFUSED",
+    "EPIPE",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "UND_ERR_CONNECT_TIMEOUT",
+    "UND_ERR_SOCKET",
+    "UND_ERR_HEADERS_TIMEOUT",
+    "UND_ERR_BODY_TIMEOUT",
+  ]);
 
   /**
    * What comes back. A hand-written shape, and the only one in this package.
@@ -155,19 +171,52 @@ export class ArtifactUploader {
         return await this.send(input, fields);
       } catch (error) {
         const delay = this.retryDelays[attempt];
-        if (
-          delay === undefined ||
-          !isHttpError(error) ||
-          !ArtifactUploader.TRANSIENT.includes(error.status)
-        ) {
+        const transientHttp =
+          isHttpError(error) &&
+          ArtifactUploader.TRANSIENT.includes(error.status);
+        const transientNetwork = this.isTransientNetworkError(error);
+        if (delay === undefined || (!transientHttp && !transientNetwork)) {
           throw error;
         }
+        const reason = isHttpError(error)
+          ? `HTTP ${error.status}`
+          : error instanceof Error
+            ? error.message
+            : String(error);
         this.log.warn(
-          `Lore answered ${error.status} to the push, retrying in ${delay / 1000}s (${attempt + 1}/${this.retryDelays.length})`,
+          `Artifact push failed (${reason}), retrying in ${delay / 1000}s (${attempt + 1}/${this.retryDelays.length})`,
         );
         await this.dateTime.wait(delay);
       }
     }
+  }
+
+  /**
+   * Whether `error` is a transient network transport failure (e.g. fetch
+   * `TypeError` or a socket reset/timeout code), never a local filesystem
+   * error (`ENOENT`, `EACCES`), an `AbortError`, or an `AlephaError`.
+   */
+  protected isTransientNetworkError(error: unknown): boolean {
+    if (
+      !(error instanceof Error) ||
+      error.name === "AbortError" ||
+      error instanceof AlephaError ||
+      isHttpError(error)
+    ) {
+      return false;
+    }
+    if (error instanceof TypeError) {
+      return true;
+    }
+    const cause = (error as { cause?: unknown }).cause;
+    const code =
+      (error as { code?: unknown }).code ??
+      (cause && typeof cause === "object"
+        ? (cause as { code?: unknown }).code
+        : undefined);
+    return (
+      typeof code === "string" && ArtifactUploader.TRANSIENT_CODES.has(code)
+    );
   }
 
   /**

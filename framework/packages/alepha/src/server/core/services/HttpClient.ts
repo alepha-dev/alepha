@@ -45,10 +45,17 @@ export const httpClientOptions = $atom({
         "How many times a GET or HEAD is sent again when no HTTP answer came back (a connection reset, a DNS failure). Never a write, an aborted or timed out call, nor an HTTP error, which is an answer. 0 by default.",
       )
       .optional(),
+    edgeRetries: z
+      .integer()
+      .describe(
+        "How many times a call is sent again when an intermediate edge or proxy answers with a gateway error page (502, 503, 504, 520-527, 530) whose body is not the app's JSON error shape. Never retries a 4xx, a 500, an app JSON error, an aborted or timed-out call, or a non-replayable stream body. 0 by default.",
+      )
+      .optional(),
   }),
   default: {
     timeout: 30_000,
     networkRetries: 0,
+    edgeRetries: 0,
   },
 });
 
@@ -182,6 +189,7 @@ export class HttpClient {
       throw await this.responseError(
         response,
         response.headers.get("content-type") ?? "",
+        { method: request.method, url },
       );
     }
     return response;
@@ -530,7 +538,10 @@ export class HttpClient {
         });
 
         const fetchResponse: FetchResponse = {
-          data: await this.responseData(response, options, cacheKey),
+          data: await this.responseData(response, options, cacheKey, {
+            method: request.method,
+            url,
+          }),
           status: response.status,
           statusText: response.statusText,
           headers: response.headers,
@@ -571,29 +582,41 @@ export class HttpClient {
   }
 
   /**
-   * {@link transport}, sent again when it rejects and the
-   * `networkRetries` option allows it.
+   * {@link transport}, sent again when it rejects (`networkRetries`, reads
+   * only) or when an intermediate edge answers with a gateway error page
+   * (`edgeRetries`).
    *
    * A rejection is the absence of an HTTP answer: the connection was reset,
    * or never opened. That says nothing about the server, and a read costs
-   * nothing to repeat. A write is never sent again, since the server may have
-   * received it and only the answer was lost; neither is a call whose signal
-   * aborted, a timeout included.
+   * nothing to repeat. A write is never sent again on a transport error,
+   * since the server may have received it and only the answer was lost. An
+   * edge error page whose body is not the app's JSON error shape is retried
+   * for reads on 502/503/504/520-527/530, and for writes only on pre-origin
+   * connection errors (521, 522, 523, 525, 526, 530) that prove the request
+   * never reached the origin, whenever the body can be sent again. Neither
+   * retries a call whose signal aborted, a timeout included, nor any 4xx,
+   * 500 or app JSON error.
    */
   protected async reach(url: string, request: RequestInit): Promise<Response> {
     const method = (request.method ?? "GET").toUpperCase();
-    const retries =
+    const isIdempotent =
+      method === "GET" || method === "HEAD" || method === "OPTIONS";
+    const networkRetries =
       method === "GET" || method === "HEAD"
         ? (this.settings.networkRetries ?? 0)
         : 0;
+    const edgeRetries = this.isReplayable(request)
+      ? (this.settings.edgeRetries ?? 0)
+      : 0;
 
     for (let attempt = 1; ; attempt += 1) {
+      const signal = request.signal ?? undefined;
+      let response: Response;
       try {
-        return await this.transport(url, request);
+        response = await this.transport(url, request);
       } catch (error) {
-        const signal = request.signal ?? undefined;
         if (
-          attempt > retries ||
+          attempt > networkRetries ||
           signal?.aborted ||
           this.alepha.context.isAbortError(error, signal)
         ) {
@@ -601,23 +624,119 @@ export class HttpClient {
         }
         const cause = (error as { cause?: unknown })?.cause;
         this.log.warn(
-          `No answer from ${this.hostOf(url)}, sending the ${method} again (${attempt}/${retries})`,
+          `Network error on ${method} ${this.redaction.url(url)}, retrying (${attempt}/${networkRetries})`,
           {
             error: error instanceof Error ? error.message : String(error),
             cause: cause instanceof Error ? cause.message : undefined,
           },
         );
         await this.dateTime.wait(this.retryDelay(attempt), { signal });
+        continue;
       }
+
+      if (
+        attempt <= edgeRetries &&
+        !signal?.aborted &&
+        (await this.isEdgeErrorResponse(response, isIdempotent))
+      ) {
+        await response.body?.cancel().catch(() => undefined);
+        this.log.warn(
+          `Edge ${response.status} on ${method} ${this.redaction.url(url)}, retrying (${attempt}/${edgeRetries})`,
+        );
+        await this.dateTime.wait(this.retryDelay(attempt), { signal });
+        continue;
+      }
+
+      return response;
     }
   }
 
   /**
+   * Whether `status` is a gateway or Cloudflare edge error code safe to retry
+   * for this request. Reads may retry any gateway/edge error (502, 503, 504,
+   * 520-527, 530); writes only retry pre-origin connection errors (521, 522,
+   * 523, 525, 526, 530) that prove the origin was never reached.
+   */
+  protected isEdgeErrorStatus(status: number, idempotent: boolean): boolean {
+    if (
+      status === 521 ||
+      status === 522 ||
+      status === 523 ||
+      status === 525 ||
+      status === 526 ||
+      status === 530
+    ) {
+      return true;
+    }
+    if (!idempotent) {
+      return false;
+    }
+    return (
+      status === 502 ||
+      status === 503 ||
+      status === 504 ||
+      status === 520 ||
+      status === 524 ||
+      status === 527
+    );
+  }
+
+  /**
+   * Whether `response` is an edge error page rather than an answer from the
+   * app itself: a retryable edge status whose body is not Alepha's JSON error
+   * shape (`errorSchema`).
+   */
+  protected async isEdgeErrorResponse(
+    response: Response,
+    idempotent: boolean,
+  ): Promise<boolean> {
+    if (!this.isEdgeErrorStatus(response.status, idempotent)) {
+      return false;
+    }
+    const contentType = (
+      response.headers.get("content-type") ?? ""
+    ).toLowerCase();
+    if (!contentType.startsWith("application/json")) {
+      return true;
+    }
+    const json = await response
+      .clone()
+      .json()
+      .catch(() => undefined);
+    return !errorSchema.safeParse(json).success;
+  }
+
+  /**
+   * Whether `request` can be sent again without reading from a spent stream.
+   */
+  protected isReplayable(request: RequestInit): boolean {
+    const body = request.body;
+    if (body == null || typeof body === "string") {
+      return true;
+    }
+    if (
+      typeof ReadableStream !== "undefined" &&
+      body instanceof ReadableStream
+    ) {
+      return false;
+    }
+    if (
+      typeof (body as unknown as Record<symbol, unknown>)[
+        Symbol.asyncIterator
+      ] === "function"
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
    * Milliseconds before the retry that follows failed attempt `attempt`
-   * (1-based): 500, 1000, 2000, capped at 5000.
+   * (1-based): 500, 1000, 2000, capped at 5000, with +/-25% jitter.
    */
   protected retryDelay(attempt: number): number {
-    return Math.min(500 * 2 ** (attempt - 1), 5_000);
+    const base = Math.min(500 * 2 ** (attempt - 1), 5_000);
+    return Math.round(base * (0.75 + Math.random() * 0.5));
   }
 
   /**
@@ -797,6 +916,7 @@ export class HttpClient {
     response: Response,
     options: ResolvedFetchOptions,
     cacheKey?: string,
+    request?: { method?: string; url?: string },
   ): Promise<any> {
     if (response.status === 304) {
       // The key the entry was stored under, identity scope included: the
@@ -827,7 +947,7 @@ export class HttpClient {
     // Before any body branch: a text/html error page used to come back as
     // DATA because the text branch ran first, so a 404 "Not Found" resolved.
     if (response.status >= 400) {
-      throw await this.responseError(response, contentType);
+      throw await this.responseError(response, contentType, request);
     }
 
     if (this.isMaybeFile(response)) {
@@ -865,6 +985,7 @@ export class HttpClient {
   protected async responseError(
     response: Response,
     contentType: string,
+    request?: { method?: string; url?: string },
   ): Promise<HttpError> {
     let error: HttpError;
     if (contentType.toLowerCase().startsWith("application/json")) {
@@ -872,6 +993,12 @@ export class HttpClient {
       const parsed = errorSchema.safeParse(json);
       // A registered name (an `$error` constant, a built-in) rebuilds its
       // class, so `instanceof QuotaExceeded` holds here as on the server.
+      const fallbackMessage =
+        json?.message ??
+        json?.error ??
+        (request?.url !== undefined
+          ? `${response.status} ${(request.method ?? "GET").toUpperCase()} ${this.redaction.url(request.url)}: ${response.statusText || "Unexpected response"}`
+          : response.statusText);
       error = parsed.success
         ? HttpError.fromJSON({
             ...parsed.data,
@@ -880,20 +1007,23 @@ export class HttpClient {
         : new HttpError(
             { status: response.status },
             {
-              message: String(
-                json?.message ?? json?.error ?? response.statusText,
-              ),
+              message: String(fallbackMessage),
             },
           );
     } else {
       const text = await response.text().catch(() => "");
       const snippet = text.replace(/\s+/g, " ").trim().slice(0, 200);
+      const detail =
+        snippet ||
+        `An error occurred while fetching the resource. (${response.statusText})`;
+      const target =
+        request?.url !== undefined
+          ? `${response.status} ${(request.method ?? "GET").toUpperCase()} ${this.redaction.url(request.url)}`
+          : `${response.status}`;
       error = new HttpError(
         { status: response.status },
         {
-          message:
-            snippet ||
-            `An error occurred while fetching the resource. (${response.statusText})`,
+          message: `${target}: ${detail}`,
         },
       );
     }
