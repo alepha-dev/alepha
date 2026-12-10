@@ -327,7 +327,9 @@ export const hosts = $entity({
      * (`HostFrontDoorService`).
      */
     frontDoorHostId: z.uuid().optional(),
-    /** The tunnel's id at Cloudflare, absent until the front door is on. */
+    /**
+     * The tunnel's id at Cloudflare, absent until the front door is on.
+     */
     tunnelId: z.string().max(64).optional(),
     /**
      * The tunnel token the machine's `cloudflared` replicas run with, sealed
@@ -337,7 +339,9 @@ export const hosts = $entity({
      */
     tunnelToken: z.string().max(2048).optional(),
     tunnelTokenKeyVersion: z.integer().optional(),
-    /** When the machine last acknowledged holding the tunnel token. */
+    /**
+     * When the machine last acknowledged holding the tunnel token.
+     */
     tunnelTokenAckAt: z.string().optional(),
     /**
      * A rotation's old connectors (#Q4859): Cloudflare keeps a connected

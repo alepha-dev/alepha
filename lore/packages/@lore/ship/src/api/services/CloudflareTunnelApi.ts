@@ -29,7 +29,9 @@ export class CloudflareApiError extends Error {
   }
 }
 
-/** One ingress rule: a hostname and the service it is forwarded to. */
+/**
+ * One ingress rule: a hostname and the service it is forwarded to.
+ */
 export interface TunnelIngressRule {
   hostname: string;
   service: string;
@@ -40,7 +42,9 @@ export interface TunnelIngressRule {
   httpHostHeader?: string;
 }
 
-/** A DNS record, as much of it as the front door reads and restores. */
+/**
+ * A DNS record, as much of it as the front door reads and restores.
+ */
 export interface CloudflareDnsRecord {
   id: string;
   type: string;
@@ -51,7 +55,9 @@ export interface CloudflareDnsRecord {
   comment?: string | null;
 }
 
-/** A Worker custom domain binding. */
+/**
+ * A Worker custom domain binding.
+ */
 export interface CloudflareWorkerDomain {
   id: string;
   hostname: string;
@@ -95,7 +101,9 @@ export class CloudflareTunnelApi {
     return { id };
   }
 
-  /** The token a `cloudflared` replica runs the tunnel with. */
+  /**
+   * The token a `cloudflared` replica runs the tunnel with.
+   */
   async tunnelToken(
     token: string,
     accountId: string,
@@ -154,7 +162,9 @@ export class CloudflareTunnelApi {
     );
   }
 
-  /** The tunnel's connectors, with when each connected. */
+  /**
+   * The tunnel's connectors, with when each connected.
+   */
   async connections(
     token: string,
     accountId: string,
@@ -174,7 +184,9 @@ export class CloudflareTunnelApi {
     );
   }
 
-  /** Deletes the tunnel; a tunnel already gone is not an error. */
+  /**
+   * Deletes the tunnel; a tunnel already gone is not an error.
+   */
   async deleteTunnel(
     token: string,
     accountId: string,
@@ -250,7 +262,9 @@ export class CloudflareTunnelApi {
     return undefined;
   }
 
-  /** The DNS records of one name in a zone. */
+  /**
+   * The DNS records of one name in a zone.
+   */
   async dnsRecords(
     token: string,
     zoneId: string,
@@ -316,8 +330,7 @@ export class CloudflareTunnelApi {
       return false;
     }
     const first = (Array.isArray(list.data) ? list.data : [])[0] as
-      | { id?: string }
-      | undefined;
+      { id?: string } | undefined;
     const write = first?.id
       ? await this.cf.request(
           "PATCH",
@@ -332,7 +345,9 @@ export class CloudflareTunnelApi {
     return write.ok || (write.status === 400 && !write.errors.includes(10000));
   }
 
-  /** The Worker custom domains bound to a hostname. */
+  /**
+   * The Worker custom domains bound to a hostname.
+   */
   async workerDomains(
     token: string,
     accountId: string,
@@ -378,7 +393,9 @@ export class CloudflareTunnelApi {
     );
   }
 
-  /** The account's notification policies of one alert type. */
+  /**
+   * The account's notification policies of one alert type.
+   */
   async notificationPolicies(
     token: string,
     accountId: string,
