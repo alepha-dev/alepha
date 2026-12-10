@@ -3,7 +3,7 @@ import { DndContext, useSortableList } from "@alepha/ui/sortable";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import { type ChatRoomUnread, orderRooms } from "../services/roomOrder.ts";
@@ -13,7 +13,6 @@ export interface RoomListProps {
   rooms: ChatRoomResource[];
   unread: ReadonlyMap<string, ChatRoomUnread>;
   selectedId?: string;
-  now: number;
   onOpen: (room: ChatRoomResource) => void;
   /**
    * The `+` above the list, when the reader may create a room.
@@ -38,8 +37,8 @@ export interface RoomListProps {
 }
 
 /**
- * The left column of the Chat page (#E161, #Q3929): one flat list in the
- * order a manager set, quiet rooms folded behind one row.
+ * The left column of the Chat page (#E161, #Q3929, #Q4940): one flat list in
+ * the order a manager set.
  *
  * Reordered the way the project dock is (`ProjectRail`): drag a room onto
  * another, or Space to pick it up, the arrows to move it, Space or Enter to
@@ -48,23 +47,17 @@ export interface RoomListProps {
 const RoomList = (props: RoomListProps) => {
   const { tr } = useI18n<I18n, "en">();
   const hintId = useId();
-  const [showQuiet, setShowQuiet] = useState(false);
-  const { active, quiet } = orderRooms(props.rooms, props.unread, {
+  const ordered = orderRooms(props.rooms, props.unread, {
     filter: "all",
-    now: props.now,
-    selectedId: props.selectedId,
   });
   const sortable = !!props.onReorder;
-  const byId = new Map(active.map((room) => [room.id, room]));
+  const byId = new Map(ordered.map((room) => [room.id, room]));
   // The shared sortable list (#Q4128): a drop or a keyboard step is drawn
   // at once and held until the rooms read back in their new order.
   const list = useSortableList<string>({
-    ids: active.map((room) => room.id),
+    ids: ordered.map((room) => room.id),
     labelOf: (id) => byId.get(id)?.name ?? "",
-    // The whole list in its new order: the visible rooms as moved, then the
-    // folded ones, which keep their places after them.
-    onReorder: (next) =>
-      props.onReorder?.([...next, ...quiet.map((room) => room.id)]),
+    onReorder: (next) => props.onReorder?.(next),
     announcements: {
       picked: (name) => tr("dock.reorder.picked", { args: [name] }),
       moved: (name, at, total) =>
@@ -146,38 +139,11 @@ const RoomList = (props: RoomListProps) => {
                 />
               </li>
             ))}
-          {!props.loading && active.length === 0 && quiet.length === 0 && (
+          {!props.loading && ordered.length === 0 && (
             <li className="text-muted-foreground px-2 py-2.5 text-sm">
               {tr("chat.rooms.none.all")}
             </li>
           )}
-          {quiet.length > 0 && (
-            <li>
-              <button
-                type="button"
-                aria-expanded={showQuiet}
-                onClick={() => setShowQuiet((value) => !value)}
-                className="text-muted-foreground hover:bg-hover-weak w-full rounded-md px-2 py-1.5 text-left text-xs"
-              >
-                {showQuiet
-                  ? tr("chat.rooms.quiet.hide")
-                  : tr("chat.rooms.quiet.show", {
-                      args: [String(quiet.length)],
-                    })}
-              </button>
-            </li>
-          )}
-          {showQuiet &&
-            quiet.map((room) => (
-              <RoomListRow
-                key={room.id}
-                room={room}
-                unread={props.unread.get(room.id)}
-                selected={room.id === props.selectedId}
-                onOpen={props.onOpen}
-                actions={props.actionsFor?.(room)}
-              />
-            ))}
         </ul>
       </DndContext>
     </nav>

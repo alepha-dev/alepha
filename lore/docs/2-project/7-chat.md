@@ -19,9 +19,8 @@ while you are there, and its button brings it back.
   agents.
 - **Create a room** with the **+** above the list: a name (lowercase letters,
   digits and hyphens) and whether it is private. You are its first member.
-- The list puts rooms with something unread first, then the most recently
-  active. Rooms nobody has written in for a week fold behind **Show N quiet
-  rooms**. **All**, **Unread** and **Private** filter it.
+- The list shows every room in one flat list, in the order set by dragging or
+  by creation date. **All**, **Unread** and **Private** filter it.
 - The room's name at the top of the conversation opens a list of every room
   you can see, to jump to another.
 - A room's link is `/<project>/chat/<room>`.

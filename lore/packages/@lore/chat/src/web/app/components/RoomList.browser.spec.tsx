@@ -1,5 +1,5 @@
 import { I18n } from "@lore/core/web";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -46,9 +46,8 @@ const room = (
 });
 
 /**
- * The Chat page's room list (#E161, #Q3929): one flat list in creation
- * order, which nothing said in a room changes, and the rooms nothing has
- * happened in for a week folded behind one row.
+ * The Chat page's room list (#E161, #Q3929, #Q4940): one flat list in manager
+ * position order, then creation order, which nothing said in a room changes.
  */
 describe("RoomList", () => {
   let alepha: Alepha | undefined;
@@ -84,7 +83,6 @@ describe("RoomList", () => {
         <RoomList
           rooms={rooms}
           unread={counts}
-          now={NOW}
           selectedId={selected ? byName.get(selected)!.id : undefined}
           onOpen={() => {}}
           loading={loading}
@@ -138,7 +136,7 @@ describe("RoomList", () => {
     expect(shown()).toEqual(["design", "general", "release"]);
   });
 
-  it("folds rooms quiet for a week, and archived ones, behind one row", async ({
+  it("shows inactive and archived rooms directly in the flat list with no quiet-rooms toggle", async ({
     expect,
   }) => {
     await mount([
@@ -148,25 +146,8 @@ describe("RoomList", () => {
       room("closed", { lastAt: NOW - 60_000, archived: true }),
     ]);
 
-    expect(shown()).toEqual(["general"]);
-    fireEvent.click(screen.getByText("Show 3 quiet rooms"));
-    expect(shown()).toEqual(["general", "closed", "never", "old"]);
-  });
-
-  it("never folds the room being read, nor one with something unread", async ({
-    expect,
-  }) => {
-    await mount(
-      [
-        room("general", { lastAt: NOW - 60_000 }),
-        room("old", { lastAt: NOW - 9 * DAY }),
-        room("older", { lastAt: NOW - 20 * DAY }),
-      ],
-      { older: 1 },
-      "old",
-    );
-
-    expect(shown()).toEqual(["general", "old", "older"]);
+    expect(shown()).toEqual(["closed", "general", "never", "old"]);
+    expect(screen.queryByText(/quiet rooms/i)).toBeNull();
   });
 
   it("draws skeleton rows while the rooms load, never No rooms yet., and says it once they came back empty (#Q4912)", async ({
