@@ -277,7 +277,7 @@ const questCommitInputSchema = z.object({
     .string()
     .regex(/^[0-9a-fA-F]{7,40}$/)
     .describe(
-      "Commit sha, 7 to 40 hex characters. Deduped, so a repeat is a no-op.",
+      "Commit sha, 7 to 40 hex characters. Deduped on the commit (a short sha and its full one are one), so a repeat is a no-op.",
     ),
   message: z
     .string()

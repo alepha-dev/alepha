@@ -78,6 +78,7 @@ import { EpicWorkflowService } from "../services/EpicWorkflowService.ts";
 import { OpenQuestScope } from "../services/OpenQuestScope.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { PlanLiveQuests } from "../services/PlanLiveQuests.ts";
+import { QuestCommitTrail } from "../services/QuestCommitTrail.ts";
 import { QuestDeletionService } from "../services/QuestDeletionService.ts";
 import { QuestDraftService } from "../services/QuestDraftService.ts";
 import { QuestEditAccess } from "../services/QuestEditAccess.ts";
@@ -227,6 +228,7 @@ export class QuestController {
   protected readonly liveQuests = $inject(PlanLiveQuests);
   protected readonly awaitingMerge = $inject(AwaitingMergeService);
   protected readonly jobStamp = $inject(QuestJobStamp);
+  protected readonly commitTrail = $inject(QuestCommitTrail);
   mentions = $inject(MentionNotifier);
   dt = $inject(DateTimeProvider);
   audits = $inject(LoreAudits);
@@ -753,7 +755,8 @@ export class QuestController {
     });
 
   /**
-   * Append commits to a quest's trail, deduped on the sha.
+   * Append commits to a quest's trail, deduped on the commit: a short sha
+   * and a full one naming it are one entry (#Q4876).
    *
    * Normalized to lowercase because git prints shas in lowercase but a
    * caller may not, and a trail listing the same commit twice under two
@@ -767,23 +770,15 @@ export class QuestController {
     userId: string,
     at: string,
   ): Quest["commits"] {
-    const trail = [...(existing ?? [])];
-    const seen = new Set(trail.map((commit) => commit.sha.toLowerCase()));
-
-    for (const commit of incoming) {
-      const sha = commit.sha.toLowerCase();
-      if (seen.has(sha)) continue;
-      seen.add(sha);
-      trail.push({
-        sha,
-        message: commit.message?.trim() || undefined,
-        repo: commit.repo?.trim() || undefined,
-        at,
-        by: userId,
-      });
-    }
-
-    return trail;
+    // A short sha and a full one are one commit (#Q4876): the trail keeps
+    // the longer of each, see `QuestCommitTrail`.
+    return this.commitTrail.merge(existing, incoming, (commit) => ({
+      sha: commit.sha,
+      message: commit.message?.trim() || undefined,
+      repo: commit.repo?.trim() || undefined,
+      at,
+      by: userId,
+    })).trail;
   }
 
   /**
