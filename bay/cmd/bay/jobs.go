@@ -1533,17 +1533,37 @@ func (a *actions) connGeneration() uint64 {
 
 // jobCancel stops the job a `job-cancel` names. Its own ack is `done` once
 // the kill is sent; the job's `job-run` acks `cancelled` when it has ended.
-func (a *actions) jobCancel(cmd connector.Command) (status, step, reason string) {
+//
+// A job this bay does not run is ended in Lore all the same (#Q4915): one
+// that ended here gets its stored ack said again, and one this bay never ran
+// or forgot (it restarted) is recorded as cancelled and acked so, which also
+// keeps a late delivery of its `job-run` from starting it.
+func (a *actions) jobCancel(cmd connector.Command, send func(connector.Ack) error) (status, step, reason string) {
 	if cmd.JobCommandID == "" {
 		return "failed", "", "a job-cancel names the job-run it stops"
 	}
 	if a.jobs.stop(cmd.JobCommandID) {
 		return "done", "", "the job's process group is being killed"
 	}
+	if a.outcomes.Running(cmd.JobCommandID) {
+		// Picked up and not yet claimed a slot: it ends on its own ack.
+		return "done", "", "the job is starting; it acks when it ends"
+	}
 	if prior, ok := a.outcomes.Get(cmd.JobCommandID); ok {
+		ack := outcomeAck(prior)
+		ack.ID = cmd.JobCommandID
+		_ = send(ack)
 		return "done", "", "the job had already ended (" + prior.Status + ")"
 	}
-	return "done", "", "no such job runs on this bay"
+	const why = "cancelled while this bay ran no such job: it restarted since the job started, or never started it"
+	out, err := a.outcomes.Finish(cmd.JobCommandID, connector.AckCancelled, "", why, connector.Extra{Job: true}, time.Now())
+	if err != nil {
+		a.s.log.Warn("could not persist a cancelled job's outcome", "command", cmd.JobCommandID, "err", err)
+	}
+	ack := outcomeAck(out)
+	ack.ID = cmd.JobCommandID
+	_ = send(ack)
+	return "done", "", "no such job runs on this bay; it is reported cancelled"
 }
 
 // maxJobMessage is the longest message a `job-message` writes.
