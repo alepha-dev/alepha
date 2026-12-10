@@ -91,7 +91,13 @@ const PromptJobsButton = () => {
         ).toISOString();
         const page = await api.listProjectJobs({
           params: { projectId: project?.id as number },
-          query: { limit: 50, kind: "agent", endedSince, brief: true },
+          query: {
+            limit: 50,
+            kind: "agent",
+            endedSince,
+            brief: true,
+            excludeChat: true,
+          },
         });
         return page.items;
       },
@@ -123,7 +129,12 @@ const PromptJobsButton = () => {
     name ||
     "";
 
-  const jobs = list.data ?? [];
+  // Guard client-side as well (#Q4925): chat sessions stay warm on Bay's chat
+  // lane between turns and belong in Settings > Prompts > Jobs, never in the
+  // project header button or popover.
+  const jobs = (list.data ?? []).filter(
+    (job) => job.subjectType !== "chat_session" && job.input.lane !== "chat",
+  );
   const recent = now - PromptJobsButton.RECENT_MS;
   const listed = jobs
     .filter(

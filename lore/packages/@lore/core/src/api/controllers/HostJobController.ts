@@ -92,6 +92,10 @@ export class HostJobController {
         // Without the prompt text and the agent's reply (#Q4817), each up
         // to 128 KB: what a list shows reads neither.
         brief: z.boolean().optional(),
+        // Hide chat-session jobs (`subjectType: "chat_session"` / `lane: "chat"`,
+        // #Q4925): used by the project header Jobs button while Settings > Prompts >
+        // Jobs and the host console still list them.
+        excludeChat: z.boolean().optional(),
       }),
       response: z.object({
         items: z.array(hostJobResourceSchema),
@@ -107,6 +111,7 @@ export class HostJobController {
         query.limit ?? 100,
         query.kind,
         query.endedSince,
+        query.excludeChat ? { excludeChat: true } : undefined,
       );
       const visible: HostJob[] = [];
       for (const row of rows) {
