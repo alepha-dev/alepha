@@ -323,7 +323,6 @@ export class PromptCommand {
           undefined,
           "This project has no prompt.",
         );
-        if (answer.pausedAt) print(`Triggers paused since ${answer.pausedAt}`);
       });
     },
   });
@@ -886,35 +885,6 @@ export class PromptCommand {
   public readonly enable = this.switchCommand("enable");
   public readonly disable = this.switchCommand("disable");
 
-  protected pauseCommand(paused: boolean) {
-    return $command({
-      name: paused ? "pause-all" : "resume-all",
-      description: paused
-        ? "Pause every prompt's trigger in the project; a run by hand still works"
-        : "Resume the project's prompt triggers",
-      flags: z.object({ ...PromptCommand.PROJECT, ...LoreOutput.FLAGS }),
-      handler: async ({ flags, print }) => {
-        const context: LoreRefusalContext = {};
-        await this.refusals.guard(context, async () => {
-          const { projectId } = await this.projectId(flags.project, context);
-          const out = await this.api.setPromptsPaused({
-            params: { projectId },
-            body: { paused },
-          });
-          this.render.written(
-            print,
-            flags.output,
-            out,
-            paused ? "Triggers paused" : "Triggers resumed",
-          );
-        });
-      },
-    });
-  }
-
-  public readonly pauseAll = this.pauseCommand(true);
-  public readonly resumeAll = this.pauseCommand(false);
-
   /**
    * ⚠️ Declared after its children.
    */
@@ -936,8 +906,6 @@ export class PromptCommand {
       this.unpin,
       this.enable,
       this.disable,
-      this.pauseAll,
-      this.resumeAll,
     ],
     handler: async ({ help }) => {
       help();

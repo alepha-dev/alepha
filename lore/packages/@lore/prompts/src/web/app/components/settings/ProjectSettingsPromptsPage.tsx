@@ -24,14 +24,7 @@ import {
   useRank,
 } from "@lore/core/web";
 import { z } from "alepha";
-import { DateTimeProvider } from "alepha/datetime";
-import {
-  useClient,
-  useInject,
-  useQuery,
-  useQueryClient,
-  useStore,
-} from "alepha/react";
+import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
@@ -77,12 +70,12 @@ type Open =
 /**
  * Settings > Prompts, its Prompts tab (#E174, #Q4280): the built-ins, then
  * the project's custom prompts. Every member reads and copies; `prompt:
- * manage` writes, sets triggers and pauses them; Run is offered with a ready
+ * manage` writes and sets triggers; Run is offered with a ready
  * Agent host only, and needs the prompt's own permission (the server says).
  *
  * A write changes its row in place (#Q4301), as on Quests and Epics, and
  * never refetches the list, which blanked the table. The switch, the pins,
- * a pause and a delete are optimistic: the screen changes in the click's
+ * and a delete are optimistic: the screen changes in the click's
  * frame, the request leaves, and a refusal puts it back. A trigger or an
  * editor save waits for the server, which checks it and answers the row
  * drawn in its place; its dialog stays open on a refusal, on the field.
@@ -145,7 +138,6 @@ const ProjectSettingsPromptsPage = () => {
 
   const queries = useQueryClient();
   const optimistic = useOptimisticWrite();
-  const dateTime = useInject(DateTimeProvider);
   type List = NonNullable<typeof list.data>;
   const edit = (change: (list: List) => List) =>
     queries.setData<List | undefined>(key, (previous) =>
@@ -208,27 +200,6 @@ const ProjectSettingsPromptsPage = () => {
           ...it,
           items: it.items.filter((item) => item.name !== row.name),
         })),
-    });
-  };
-  const pause = (paused: boolean) => {
-    if (projectId === undefined) return;
-    const before = list.data?.pausedAt;
-    const setPausedAt = (pausedAt: string | undefined) =>
-      edit((it) => ({ ...it, pausedAt }));
-    void optimistic.run({
-      apply: () => {
-        setPausedAt(paused ? dateTime.nowISOString() : undefined);
-        return () => setPausedAt(before);
-      },
-      commit: async () =>
-        setPausedAt(
-          (
-            await api.setPromptsPaused({
-              params: { projectId },
-              body: { paused },
-            })
-          ).pausedAt,
-        ),
     });
   };
   const busy = copy.loading;
@@ -372,7 +343,6 @@ const ProjectSettingsPromptsPage = () => {
       : []),
   ];
 
-  const pausedAt = list.data?.pausedAt;
   const pages = list.data?.pages ?? [];
   const prompts = list.data?.items ?? [];
   const argTypes = [
@@ -507,8 +477,6 @@ const ProjectSettingsPromptsPage = () => {
         query={list}
         rowKey={(row) => row.name}
         defaultSize={100}
-        // The project-wide pause left the toolbar for the rows' own
-        // checkboxes (#Q4358); the note under the table still resumes it.
         actions={[
           {
             icon: Plus,
@@ -721,44 +689,19 @@ const ProjectSettingsPromptsPage = () => {
           },
         }}
       />
-      {/* What the table cannot say: a missing Agent host and a pause. The
-      guide link that sat between them went at the owner's request (#Q4291),
-      so the separator only falls between two items that are both there. */}
-      {((!ready && can("host:read")) || pausedAt) && (
+      {/* What the table cannot say: a missing Agent host. The jobs' freeze
+      lives on the Jobs tab (#Q4917). */}
+      {!ready && can("host:read") && (
         <p className="text-muted-foreground px-4 pb-4 text-xs md:px-6">
-          {!ready && can("host:read") && (
-            <span data-testid="prompts-needs-host">
-              {tr("prompts.needsHost")}{" "}
-              <Link
-                href={`/${slug}/settings/hosts`}
-                className={textLinkUnderlineClassName}
-              >
-                {tr("project.settings.nav.hosts")}
-              </Link>
-            </span>
-          )}
-          {!ready && can("host:read") && pausedAt && " · "}
-          {pausedAt && (
-            <span data-testid="prompts-paused">
-              {tr("prompts.paused")} <TimeAgo value={pausedAt} />
-              {/* The way back from a pause set by the CLI or MCP, now that
-                  the page has no pause button (#Q4358). */}
-              {manage && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    className={textLinkUnderlineClassName}
-                    disabled={busy}
-                    onClick={() => pause(false)}
-                    data-testid="prompts-resume"
-                  >
-                    {tr("prompts.resume")}
-                  </button>
-                </>
-              )}
-            </span>
-          )}
+          <span data-testid="prompts-needs-host">
+            {tr("prompts.needsHost")}{" "}
+            <Link
+              href={`/${slug}/settings/hosts`}
+              className={textLinkUnderlineClassName}
+            >
+              {tr("project.settings.nav.hosts")}
+            </Link>
+          </span>
         </p>
       )}
       {projectId !== undefined &&

@@ -864,6 +864,8 @@ export class ChatHostSessions {
       ...(agent?.id ? { chatAgentId: agent.id } : {}),
       ...(agent?.tools?.length ? { allowedTools: agent.tools } : {}),
       startedBy,
+      // A member's turn, or their answer to a pending call (#Q4917).
+      byHand: true,
       subjectType: "chat_session",
       subjectId: session.sessionId,
       timeoutSeconds: ChatHostSessions.SESSION_TIMEOUT_SECONDS,

@@ -49,9 +49,6 @@ const ALIASES: Record<string, string> = {
   dashboard_card_update: "dashboard update",
   dashboard_card_remove: "dashboard remove",
   dashboard_card_reorder: "dashboard reorder",
-  // One hyphenated verb each, as `lore prompt pause-all` (#Q4282).
-  prompt_pause_all: "prompt pause-all",
-  prompt_resume_all: "prompt resume-all",
   // One hyphenated subject, as `quest pull-request add` (#Q4368).
   pull_request_trust: "pull-request trust",
   // The URL is the tool's answer; the command is `lore persona signin` (#Q4599).

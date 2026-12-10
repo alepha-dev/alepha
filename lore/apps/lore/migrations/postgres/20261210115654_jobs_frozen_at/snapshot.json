@@ -1,0 +1,29 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "669ef6cc-2db0-4def-ab48-cdc3fb91e162",
+  "prevIds": ["260cd91e-1c5d-4aa1-90d1-ab645a3237f2"],
+  "footprints": [
+    {
+      "statementType": "rename_column",
+      "statementTarget": ["column", "public", "projects", "prompts_paused_at"],
+      "writes": [
+        "s|col|public.projects.prompts_paused_at",
+        "n|col|public.projects.prompts_paused_at",
+        "s|col|public.projects.jobs_frozen_at",
+        "n|col|public.projects.jobs_frozen_at"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"projects\",\"prompts_paused_at\"]",
+      "set": {
+        "name": "jobs_frozen_at"
+      }
+    }
+  ]
+}

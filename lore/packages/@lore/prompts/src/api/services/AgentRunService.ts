@@ -148,6 +148,8 @@ export class AgentRunService {
         ? { idleSeconds: body.idle ?? previous?.input.idleSeconds }
         : {}),
       startedBy: user.id,
+      // A member's own run (#Q4917); a job key's is a chain, never one.
+      byHand: true,
       subjectType: AgentRunService.SUBJECT,
       subjectId: "text",
       // A session of its own, so the run can be continued (a prompt's run

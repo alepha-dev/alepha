@@ -1,3 +1,4 @@
+import { DialogProvider } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { I18n, currentProjectAtom, MemberFeedHub } from "@lore/core/web";
@@ -76,6 +77,9 @@ class FakeLinkProvider extends LinkProvider {
   static jobs: HostJobResource[] = JOBS;
   static gate: Promise<void> = Promise.resolve();
   static calls = 0;
+  /** The project's freeze (#Q4917), and every one sent. */
+  static frozenAt: string | undefined;
+  static freezes: boolean[] = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
@@ -83,7 +87,24 @@ class FakeLinkProvider extends LinkProvider {
       listProjectJobs: async () => {
         FakeLinkProvider.calls += 1;
         await FakeLinkProvider.gate;
-        return { items: FakeLinkProvider.jobs };
+        return {
+          items: FakeLinkProvider.jobs,
+          ...(FakeLinkProvider.frozenAt
+            ? { frozenAt: FakeLinkProvider.frozenAt }
+            : {}),
+        };
+      },
+      setJobsFrozen: async (input: { body: { frozen: boolean } }) => {
+        FakeLinkProvider.freezes.push(input.body.frozen);
+        FakeLinkProvider.frozenAt = input.body.frozen
+          ? "2026-12-10T08:00:00.000Z"
+          : undefined;
+        return {
+          ...(FakeLinkProvider.frozenAt
+            ? { frozenAt: FakeLinkProvider.frozenAt }
+            : {}),
+          cancelled: input.body.frozen ? 1 : 0,
+        };
       },
       listPrompts: async () => ({
         items: [
@@ -122,6 +143,8 @@ describe("ProjectSettingsPromptJobsPage", () => {
     FakeLinkProvider.jobs = JOBS;
     FakeLinkProvider.gate = Promise.resolve();
     FakeLinkProvider.calls = 0;
+    FakeLinkProvider.frozenAt = undefined;
+    FakeLinkProvider.freezes = [];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -149,7 +172,9 @@ describe("ProjectSettingsPromptJobsPage", () => {
       .push("/acme/settings/prompts/jobs", { query });
     render(
       <AlephaContext.Provider value={alepha}>
-        <ProjectSettingsPromptJobsPage />
+        <DialogProvider>
+          <ProjectSettingsPromptJobsPage />
+        </DialogProvider>
       </AlephaContext.Provider>,
     );
   };
@@ -201,6 +226,34 @@ describe("ProjectSettingsPromptJobsPage", () => {
     expect(skeletons()).toBe(0);
     expect(screen.getByText("No job has run here yet")).toBeTruthy();
     open();
+  });
+
+  it("freezes the jobs from its toolbar once confirmed, says since when, and unfreezes them (#Q4917)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.jobs = [...JOBS, job(4, { status: "queued" })];
+    await show();
+    await waitFor(() => expect(prompts()).toHaveLength(4));
+    expect(screen.queryByTestId("jobs-frozen")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Freeze jobs" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm.textContent).toContain("1 queued jobs are cancelled");
+    const buttons = [...confirm.querySelectorAll("button")];
+    fireEvent.click(buttons.find((it) => it.textContent === "Freeze jobs")!);
+
+    await waitFor(() => expect(FakeLinkProvider.freezes).toEqual([true]));
+    expect((await screen.findByTestId("jobs-frozen")).textContent).toContain(
+      "Jobs frozen",
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Unfreeze jobs" }),
+    );
+    await waitFor(() =>
+      expect(FakeLinkProvider.freezes).toEqual([true, false]),
+    );
+    await waitFor(() => expect(screen.queryByTestId("jobs-frozen")).toBeNull());
+    expect(screen.getByRole("button", { name: "Freeze jobs" })).toBeTruthy();
   });
 
   it("draws no form of its own above the table, and lists every job", async ({

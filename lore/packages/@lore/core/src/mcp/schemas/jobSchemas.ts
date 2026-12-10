@@ -23,6 +23,12 @@ export const jobListParamsSchema = projectParamsSchema.extend({
 
 export const jobListResultSchema = z.object({
   jobs: z.array(hostJobResourceSchema.omit({ input: true })),
+  frozenAt: z
+    .string()
+    .optional()
+    .describe(
+      "Since when the project's jobs are frozen (job_freeze); absent when they are not.",
+    ),
 });
 
 // -----------------------------------------------------------------------------
@@ -57,4 +63,18 @@ export const jobPokeParamsSchema = jobIdParamsSchema.extend({
     .describe(
       "What to tell the agent. Omitted, the Wake up preset: check that your background watchers are alive, read the state directly instead of waiting, then carry on or finish.",
     ),
+});
+
+// -----------------------------------------------------------------------------
+// job_freeze, job_unfreeze
+// -----------------------------------------------------------------------------
+
+export const jobProjectParamsSchema = projectParamsSchema;
+
+export const jobFreezeResultSchema = z.object({
+  frozenAt: z
+    .string()
+    .optional()
+    .describe("Since when the jobs are frozen; absent once unfrozen."),
+  cancelled: z.integer().describe("How many queued jobs the freeze cancelled."),
 });

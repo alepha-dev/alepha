@@ -55,7 +55,7 @@ import { PromptService } from "./PromptService.ts";
  *   conditional write.
  * - **check**: a triggered run starts only when one of its sources holds
  *   something (`feedback`, `errors`, `quests`, `epics`), else it is a skip.
- * - **The gate**: the project's pause, a host offline (a skip, never a
+ * - **The gate**: the project's jobs frozen (#Q4917), a host offline (a skip, never a
  *   failure), runs per hour and per day (triggered runs only); three failed
  *   or timed-out triggered runs in a row disable it.
  * - **Guards**: a job's own events never trigger its prompt; a built-in
@@ -801,7 +801,7 @@ export class PromptTriggers {
   }
 
   /**
-   * What stops a triggered run before a host is asked: the project's pause,
+   * What stops a triggered run before a host is asked: the jobs frozen,
    * its host offline or gone (a skip, never a failure), and the ceilings.
    */
   protected async gate(
@@ -813,8 +813,10 @@ export class PromptTriggers {
     if (!(await this.agents.isOn(row.projectId))) {
       return { skipped: "Prompts is off in this project" };
     }
-    if (project?.promptsPausedAt) {
-      return { skipped: "Prompts' triggers are paused in this project" };
+    // Frozen (#Q4917): `HostJobService.start` would refuse it too; a skip
+    // says why before a host is asked.
+    if (project?.jobsFrozenAt) {
+      return { skipped: "Jobs are frozen in this project" };
     }
     try {
       const { host } = await this.agents.resolve(row.projectId, {
@@ -1034,23 +1036,6 @@ export class PromptTriggers {
     });
     await this.database.batch(recorded.statements);
     await recorded.committed();
-  }
-
-  // ---------------------------------------------------------------------
-  // The pause
-  // ---------------------------------------------------------------------
-
-  public async setPaused(projectId: number, paused: boolean): Promise<void> {
-    await this.projects.updateById(projectId, {
-      promptsPausedAt: (paused ? this.dateTime.nowISOString() : null) as never,
-    });
-  }
-
-  public async pausedAt(projectId: number): Promise<string | undefined> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
-    return project?.promptsPausedAt ?? undefined;
   }
 
   protected count(result: unknown): number {

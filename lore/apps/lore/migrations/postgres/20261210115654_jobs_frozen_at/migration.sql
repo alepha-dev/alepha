@@ -1,0 +1,1 @@
+ALTER TABLE "projects" RENAME COLUMN "prompts_paused_at" TO "jobs_frozen_at";

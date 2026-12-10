@@ -55,6 +55,11 @@ export interface HostJobRequest {
   startedBy?: string;
   /** The job whose output started this one, for the chain guard. */
   startedByJobId?: string;
+  /**
+   * A member's own run (#Q4917): the one job that still starts while the
+   * project's jobs are frozen. Never a trigger, a follow-up or a chain.
+   */
+  byHand?: boolean;
   /** What the job is about, for its page and its list: a feedback, a quest. */
   subjectType?: string;
   subjectId?: string;
