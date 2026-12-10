@@ -14,33 +14,35 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import type { AgentHostController } from "../../../../../api/controllers/AgentHostController.ts";
 import type { ProjectAgentAccountController } from "../../../../../api/controllers/ProjectAgentAccountController.ts";
 import type { AgentAccountResource } from "../../../../../api/schemas/agentAccountResourceSchema.ts";
+import { agentSpecOf } from "../../../../../api/schemas/agentRegistry.ts";
+import type { HostJobToolQuota } from "../../../../../api/schemas/hostInventoryJobsSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import type { I18n } from "../../../services/I18n.ts";
+import { AgentAvatar } from "../../shared/AgentAvatar.tsx";
+import { AgentQuotaBar } from "../../shared/AgentQuotaBar.tsx";
 import { useRank } from "../../shared/useRank.ts";
 import ProjectSettingsAgentAccountAddDialog from "./ProjectSettingsAgentAccountAddDialog.tsx";
 import ProjectSettingsAgentAccountLendDialog from "./ProjectSettingsAgentAccountLendDialog.tsx";
-import ProjectSettingsHostAgents from "./ProjectSettingsHostAgents.tsx";
 
 /**
- * Settings > General > Agent accounts (#Q4637, epic #E187): what the
- * project's jobs sign an agent CLI in with, its own and the ones another
- * project lends it, beside the hosts they run on.
+ * Settings > General > Agent accounts (#Q4637, epic #E187, #Q4921): what the
+ * project's jobs sign an agent CLI in with — its own accounts, accounts lent
+ * from another project, and the `<Agent> (host)` sign-ins on the project's
+ * default Agent host (#Q4914) — all in one table with each row carrying its
+ * agent's logo.
  *
- * A row says what the account is (its kind, the last four characters of its
+ * An account row says what it is (its kind, the last four characters of its
  * secret, who added it, when a job last used it) and never the secret: no
- * read answers it. The project's default carries a badge, a revoked account
- * is greyed and keeps only Delete.
+ * read answers it. A host sign-in row shows its kind, which host holds the
+ * sign-in, and its usage quota, offering only Set as default. One Default
+ * badge spans both kinds; a revoked account is greyed and keeps only Delete.
  *
  * `agent_account:read` lists them, `agent_account:manage` changes them; the
  * controls a rank without it would be refused are disabled or left out, a
- * UX hint, since the server checks every write. The columns are a record, so
- * an Agent column joins them the day a second agent CLI does.
- *
- * Under the table, the agents signed in on the project's default Agent host
- * (#Q4914), `<Agent> (host)`, any of which can be the project's default in
- * place of an account.
+ * UX hint, since the server checks every write.
  */
 const ProjectSettingsAgentAccountsPage = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -48,6 +50,7 @@ const ProjectSettingsAgentAccountsPage = () => {
   const toaster = useToast();
   const dialog = useDialog();
   const api = useClient<ProjectAgentAccountController>();
+  const hostsApi = useClient<AgentHostController>();
   const [project] = useStore(currentProjectAtom);
   const canRead = can("agent_account:read");
   const canManage = can("agent_account:manage");
@@ -66,6 +69,22 @@ const ProjectSettingsAgentAccountsPage = () => {
     [api, projectId, canRead],
   );
 
+  const hosts = useQuery(
+    {
+      enabled: projectId !== undefined && canRead,
+      key: ["project-agent-hosts", projectId],
+      handler: () =>
+        hostsApi.listProjectAgentHosts({
+          params: { projectId: projectId as number },
+        }),
+      onError: () => {},
+    },
+    [hostsApi, projectId, canRead],
+  );
+
+  const hostLabel = (agent: string) =>
+    tr("agents.hostOption", { args: [agentSpecOf(agent)?.name ?? agent] });
+
   const setDefault = useAction<[account: AgentAccountResource], void>(
     {
       handler: async (_ctx, account) => {
@@ -75,6 +94,23 @@ const ProjectSettingsAgentAccountsPage = () => {
         });
         toaster.success(
           tr("agentAccounts.toast.default", { args: [account.name] }),
+        );
+      },
+      invalidates: [key],
+    },
+    [api, projectId],
+  );
+
+  const setDefaultHostAgent = useAction<[agent: string], void>(
+    {
+      handler: async (_ctx, agent) => {
+        if (projectId === undefined) return;
+        await api.setDefaultHostAgent({
+          params: { projectId },
+          body: { agent },
+        });
+        toaster.success(
+          tr("agentAccounts.toast.default", { args: [hostLabel(agent)] }),
         );
       },
       invalidates: [key],
@@ -205,16 +241,86 @@ const ProjectSettingsAgentAccountsPage = () => {
 
   const busy =
     setDefault.loading ||
+    setDefaultHostAgent.loading ||
     rename.loading ||
     revoke.loading ||
     remove.loading ||
     unlend.loading;
 
+  const accountRows: AgentAccountTableRow[] = (list.data?.items ?? []).map(
+    (account) => ({
+      rowKind: "account",
+      id: account.id,
+      name: account.name,
+      agent: account.agent,
+      account,
+    }),
+  );
+
+  const hostItems = hosts.data?.items ?? [];
+  const defaultHost = hostItems.find((it) => it.default) ?? hostItems[0];
+  const defaultAgent = list.data?.defaultAgent;
+  const hostRows: AgentAccountTableRow[] = [];
+  if (defaultHost) {
+    const signedInTools = (defaultHost.tools ?? []).filter(
+      (tool) =>
+        tool.kind === "agent" &&
+        tool.found &&
+        !tool.error &&
+        tool.signedIn === true &&
+        agentSpecOf(tool.name) !== undefined,
+    );
+    for (const tool of signedInTools) {
+      hostRows.push({
+        rowKind: "host",
+        id: `host:${defaultHost.slug}:${tool.name}`,
+        name: hostLabel(tool.name),
+        agent: tool.name,
+        hostSlug: defaultHost.slug,
+        isDefault: defaultAgent === tool.name,
+        signedIn: true,
+        quota: tool.quota,
+      });
+    }
+    // The default, signed out on this host: still listed so the table never
+    // hides what runs take.
+    if (defaultAgent && !signedInTools.some((it) => it.name === defaultAgent)) {
+      hostRows.push({
+        rowKind: "host",
+        id: `host:${defaultHost.slug}:${defaultAgent}`,
+        name: hostLabel(defaultAgent),
+        agent: defaultAgent,
+        hostSlug: defaultHost.slug,
+        isDefault: true,
+        signedIn: false,
+      });
+    }
+  }
+
+  const rows: AgentAccountTableRow[] = [...accountRows, ...hostRows];
+  const loading = list.loading || (rows.length === 0 && hosts.loading);
+  const queryData =
+    list.data !== undefined && (rows.length > 0 || !hosts.loading)
+      ? rows
+      : undefined;
+
   const rowActions = (
-    account: AgentAccountResource,
-  ): RowActionEntry<AgentAccountResource>[] => {
+    row: AgentAccountTableRow,
+  ): RowActionEntry<AgentAccountTableRow>[] => {
     if (!canManage) return [];
-    const actions: RowActionEntry<AgentAccountResource>[] = [];
+    if (row.rowKind === "host") {
+      if (!row.signedIn || row.isDefault) return [];
+      return [
+        {
+          icon: Star,
+          label: tr("agentAccounts.action.setDefault"),
+          disabled: () => busy,
+          onClick: () => void setDefaultHostAgent.run(row.agent),
+        },
+      ];
+    }
+    const { account } = row;
+    const actions: RowActionEntry<AgentAccountTableRow>[] = [];
     if (!account.revokedAt && !account.isDefault) {
       actions.push({
         icon: Star,
@@ -278,18 +384,21 @@ const ProjectSettingsAgentAccountsPage = () => {
   };
 
   // Greyed, every cell of it: the table has no row class.
-  const dim = (account: AgentAccountResource) =>
-    account.revokedAt ? "opacity-60" : undefined;
+  const dim = (row: AgentAccountTableRow) =>
+    (row.rowKind === "account" && row.account.revokedAt) ||
+    (row.rowKind === "host" && !row.signedIn)
+      ? "opacity-60"
+      : undefined;
 
   return (
     // Bleeds over the settings body's padding, as the Hosts tab does.
-    <div className="-m-4 flex min-h-0 flex-1 flex-col gap-4 md:-m-6">
-      <DataTable<AgentAccountResource>
+    <div className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6">
+      <DataTable<AgentAccountTableRow>
         className="min-h-0 flex-1"
         flat
-        data={list.data?.items ?? []}
-        query={list}
-        rowKey={(account) => account.id}
+        data={rows}
+        query={{ data: queryData, loading }}
+        rowKey={(row) => row.id}
         defaultSize={100}
         actions={[
           {
@@ -310,58 +419,114 @@ const ProjectSettingsAgentAccountsPage = () => {
           name: {
             label: tr("agentAccounts.table.name"),
             sortable: true,
-            cell: (account) => (
-              <span
-                className={cn(
-                  "flex min-w-0 items-center gap-2 text-sm font-medium",
-                  dim(account),
-                )}
-                data-testid="agent-account-row"
-              >
-                <span className="truncate">{account.name}</span>
-                {account.isDefault && (
-                  <Badge
-                    variant="secondary"
-                    data-testid="agent-account-default"
-                  >
-                    {tr("agentAccounts.default")}
-                  </Badge>
-                )}
-                {account.revokedAt && (
-                  <Badge variant="outline" data-testid="agent-account-revoked">
-                    {tr("agentAccounts.revoked")}
-                  </Badge>
-                )}
-              </span>
-            ),
+            sortValue: (row) => row.name,
+            cell: (row) => {
+              const isDefault =
+                row.rowKind === "account"
+                  ? row.account.isDefault
+                  : row.isDefault;
+              return (
+                <span
+                  className={cn(
+                    "flex min-w-0 items-center gap-2 text-sm font-medium",
+                    dim(row),
+                  )}
+                  data-testid={
+                    row.rowKind === "host"
+                      ? "host-agent-row"
+                      : "agent-account-row"
+                  }
+                  data-agent={row.agent}
+                >
+                  <AgentAvatar agent={row.agent} className="size-6" />
+                  <span className="truncate">{row.name}</span>
+                  {isDefault && (
+                    <Badge
+                      variant="secondary"
+                      data-testid="agent-account-default"
+                    >
+                      {tr("agentAccounts.default")}
+                    </Badge>
+                  )}
+                  {row.rowKind === "account" && row.account.revokedAt && (
+                    <Badge
+                      variant="outline"
+                      data-testid="agent-account-revoked"
+                    >
+                      {tr("agentAccounts.revoked")}
+                    </Badge>
+                  )}
+                  {row.rowKind === "host" && !row.signedIn && (
+                    <Badge variant="outline">
+                      {tr("agentAccounts.signedOut")}
+                    </Badge>
+                  )}
+                </span>
+              );
+            },
           },
           kind: {
             label: tr("agentAccounts.table.kind"),
-            cell: (account) => (
-              <span className={cn("text-sm", dim(account))}>
-                {tr(`agentAccounts.kind.${account.kind}`)}
+            cell: (row) => (
+              <span className={cn("text-sm", dim(row))}>
+                {row.rowKind === "host"
+                  ? tr("agentAccounts.kind.host")
+                  : tr(`agentAccounts.kind.${row.account.kind}`)}
               </span>
             ),
           },
           hint: {
             label: tr("agentAccounts.table.secret"),
-            cell: (account) => (
-              <span
-                className={cn(
-                  "text-muted-foreground font-mono text-xs",
-                  dim(account),
-                )}
-                data-testid="agent-account-hint"
-              >
-                ...{account.hint}
-              </span>
-            ),
+            cell: (row) =>
+              row.rowKind === "account" ? (
+                <span
+                  className={cn(
+                    "text-muted-foreground font-mono text-xs",
+                    dim(row),
+                  )}
+                  data-testid="agent-account-hint"
+                >
+                  ...{row.account.hint}
+                </span>
+              ) : null,
+          },
+          quota: {
+            label: tr("agentAccounts.table.quota"),
+            cell: (row) =>
+              row.rowKind === "host" ? (
+                row.signedIn ? (
+                  <AgentQuotaBar quota={row.quota} />
+                ) : (
+                  <span
+                    className="text-muted-foreground text-xs"
+                    data-testid="host-agent-signed-out"
+                  >
+                    {tr("agentAccounts.hostAgents.signedOut", {
+                      args: [row.hostSlug],
+                    })}
+                  </span>
+                )
+              ) : null,
           },
           origin: {
             label: tr("agentAccounts.table.origin"),
-            cell: (account) =>
-              account.isHome ? (
-                <span className={cn("flex items-center gap-2", dim(account))}>
+            cell: (row) => {
+              if (row.rowKind === "host") {
+                return (
+                  <Badge
+                    variant="outline"
+                    className={dim(row)}
+                    data-testid="host-agent-origin"
+                  >
+                    {tr("agentAccounts.origin.host", {
+                      args: [row.hostSlug],
+                    })}
+                  </Badge>
+                );
+              }
+              const { account } = row;
+              return account.isHome ? (
+                <span className={cn("flex items-center gap-2", dim(row))}>
                   <Badge variant="secondary">
                     {tr("agentAccounts.origin.home")}
                   </Badge>
@@ -378,52 +543,50 @@ const ProjectSettingsAgentAccountsPage = () => {
                   )}
                 </span>
               ) : (
-                <Badge variant="outline" className={dim(account)}>
+                <Badge variant="outline" className={dim(row)}>
                   {tr("agentAccounts.origin.lent", {
                     args: [account.home.title],
                   })}
                 </Badge>
-              ),
+              );
+            },
           },
           createdBy: {
             label: tr("agentAccounts.table.addedBy"),
-            cell: (account) => (
-              <span
-                className={cn(
-                  "text-muted-foreground truncate text-xs",
-                  dim(account),
-                )}
-              >
-                {account.createdBy?.name ?? ""}
-              </span>
-            ),
+            cell: (row) =>
+              row.rowKind === "account" ? (
+                <span
+                  className={cn(
+                    "text-muted-foreground truncate text-xs",
+                    dim(row),
+                  )}
+                >
+                  {row.account.createdBy?.name ?? ""}
+                </span>
+              ) : null,
           },
           lastUsedAt: {
             label: tr("agentAccounts.table.lastUsed"),
             sortable: true,
-            sortValue: (account) => account.lastUsedAt ?? "",
-            cell: (account) =>
-              account.lastUsedAt ? (
-                <TimeAgo
-                  value={account.lastUsedAt}
-                  className={cn("text-muted-foreground text-xs", dim(account))}
-                />
-              ) : (
-                <span
-                  className={cn("text-muted-foreground text-xs", dim(account))}
-                >
-                  {tr("agentAccounts.neverUsed")}
-                </span>
-              ),
+            sortValue: (row) =>
+              row.rowKind === "account" ? (row.account.lastUsedAt ?? "") : "",
+            cell: (row) =>
+              row.rowKind === "account" ? (
+                row.account.lastUsedAt ? (
+                  <TimeAgo
+                    value={row.account.lastUsedAt}
+                    className={cn("text-muted-foreground text-xs", dim(row))}
+                  />
+                ) : (
+                  <span
+                    className={cn("text-muted-foreground text-xs", dim(row))}
+                  >
+                    {tr("agentAccounts.neverUsed")}
+                  </span>
+                )
+              ) : null,
           },
         }}
-      />
-
-      <ProjectSettingsHostAgents
-        projectId={project.id}
-        defaultAgent={list.data?.defaultAgent}
-        canManage={canManage}
-        accountsKey={key}
       />
 
       {adding && (
@@ -447,5 +610,24 @@ const ProjectSettingsAgentAccountsPage = () => {
     </div>
   );
 };
+
+type AgentAccountTableRow =
+  | {
+      rowKind: "account";
+      id: string;
+      name: string;
+      agent: string;
+      account: AgentAccountResource;
+    }
+  | {
+      rowKind: "host";
+      id: string;
+      name: string;
+      agent: string;
+      hostSlug: string;
+      isDefault: boolean;
+      signedIn: boolean;
+      quota?: HostJobToolQuota[];
+    };
 
 export default ProjectSettingsAgentAccountsPage;
