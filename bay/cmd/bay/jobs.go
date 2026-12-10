@@ -878,6 +878,10 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	// A run that takes messages (#Q4456) has its prompt on stdin, which
 	// stays open until a turn ends with no background task left.
 	var stdin io.WriteCloser
+	// waitCtx ends the wait: the idle guard stops it on a hang (#Q4718), the
+	// finishing grace on a CLI that outlives its last turn (#Q4918).
+	waitCtx, stopWait := context.WithCancelCause(ctx)
+	defer stopWait(nil)
 	if acp != nil {
 		if stdin, err = cmd.StdinPipe(); err != nil {
 			return nil, out, err
@@ -889,6 +893,16 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		}
 		defer input.close()
 		closer := &inputCloser{in: input}
+		var finishing sync.Once
+		closer.onFinish = func() {
+			finishing.Do(func() {
+				// Finishing is no hang: the grace bounds it, not the guard.
+				if guard != nil {
+					guard.pause()
+				}
+				time.AfterFunc(time.Duration(finishGraceSeconds)*jobSecond, func() { stopWait(finishedError{}) })
+			})
+		}
 		if isChat {
 			turnIdle := newChatTurnIdle(time.Duration(defaultChatIdleSeconds)*jobSecond, input, guard, log)
 			defer turnIdle.stop()
@@ -912,15 +926,11 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 	// the agent's streams. Not a JSON run's, which prints its one result at
 	// its end and nothing before: its silence says nothing. An ACP agent's
 	// JSON run is its stream (#Q4649), and is guarded like one.
-	waitCtx := ctx
 	if guard != nil {
 		guard.last.Store(time.Now().UnixNano())
 		cmd.Stdout = guard.watch(cmd.Stdout)
 		cmd.Stderr = guard.watch(cmd.Stderr)
-		var stopGuard context.CancelCauseFunc
-		waitCtx, stopGuard = context.WithCancelCause(ctx)
-		defer stopGuard(nil)
-		go guard.run(waitCtx, stopGuard)
+		go guard.run(waitCtx, stopWait)
 	}
 	log.Step("agent " + adapter.Name + " started")
 	code, err := r.wait(waitCtx, cmd, func() {
@@ -931,11 +941,18 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 			input.open(stdin, run.Prompt)
 		}
 	})
-	if guard != nil {
-		var idle idleError
-		if errors.As(context.Cause(waitCtx), &idle) {
-			err = idle
-		}
+	var idle idleError
+	var lingered bool
+	switch cause := context.Cause(waitCtx); {
+	case ctx.Err() != nil:
+		// A cancel or the deadline: the caller reads its own cause.
+	case errors.As(cause, &idle):
+		err = idle
+	case code == nil && errors.Is(cause, finishedError{}):
+		// Stopped by the grace, not exited on its own as it ran out: its
+		// last turn is its outcome (#Q4918), read below, not an error.
+		lingered, err = true, nil
+		log.Note(finishedError{}.Error())
 	}
 	if merger != nil {
 		merger.end()
@@ -959,6 +976,14 @@ func (r *processRunner) run(ctx context.Context, id string, spec jobSpec, log *j
 		if totals, ok := scanner.Totals(); ok {
 			out.Totals = &totals
 		}
+	}
+	if lingered {
+		// Stopped, not exited: the status is its last turn's.
+		status := 0
+		if !out.HasResult {
+			status = 1
+		}
+		code = &status
 	}
 	if acp != nil {
 		if why := acp.failure(); why != "" && out.ErrorResult == "" {

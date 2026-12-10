@@ -314,6 +314,9 @@ without a second poke. Twenty minutes is
 twice the longest command Claude Code runs in the foreground, so a slow build
 or test run is never mistaken for a stuck agent.
 
+A run that has written its last reply is done, even when its agent does not
+exit: a minute later Bay stops it, and the job ends as that reply says.
+
 A prompt that runs something long and quiet on purpose takes a longer window,
 from a minute up to its whole time:
 

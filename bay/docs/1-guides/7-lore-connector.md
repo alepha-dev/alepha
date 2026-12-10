@@ -264,7 +264,9 @@ command line, and that input stays open while the job runs: `job-message`
 writes a member's message to it, which the agent reads after the tool call it
 is running, or at once when it sits waiting on a background task. Bay closes
 the input once a turn ended with no background task left, so a job nobody
-writes to ends as it would have.
+writes to ends as it would have. A CLI still running a minute after Bay
+closed its input, held by something it started, is stopped then, and the job
+acks as its last turn says: `done` with its reply, `failed` on an error.
 
 A Copilot job runs `copilot --acp`, the Agent Client Protocol: Bay talks to it
 on its standard input and output, opens a session in the job's directory with

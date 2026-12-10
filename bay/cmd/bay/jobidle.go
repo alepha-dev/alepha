@@ -75,6 +75,24 @@ func idlePokeMessage(idleSeconds int) string {
 	return fmt.Sprintf("Bay: this job has written nothing for %s. If you are waiting on a background task, check whether it is still running: its notification may never come. Then carry on, or end your turn.", spanOf(idleSeconds))
 }
 
+/*
+The finishing grace (#Q4918): once a job's input closed on its agent's last
+turn (a result, no background task left), the CLI has nothing left to do and
+should exit. One that does not, held by something it started, is stopped
+after finishGraceSeconds, and the job ends as its last result says: done on
+a reply, failed on an error. Without the grace it sat silent until the idle
+guard killed it as timed_out, half an hour later, although it had finished.
+*/
+const finishGraceSeconds = 60
+
+// finishedError is the cause of a job stopped after its last turn because
+// its CLI did not exit within the grace.
+type finishedError struct{}
+
+func (finishedError) Error() string {
+	return fmt.Sprintf("the agent's CLI did not exit within %s of its last turn; Bay stopped its process group", spanOf(finishGraceSeconds))
+}
+
 // idleError is the cause of a job the guard killed.
 type idleError struct {
 	idleSeconds   int

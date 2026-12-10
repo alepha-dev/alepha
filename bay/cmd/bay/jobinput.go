@@ -172,6 +172,17 @@ type inputCloser struct {
 	keepOpen    bool
 	onTurnEnd   func()
 	onTurnStart func()
+	// onFinish runs once the input closes on the agent's last turn: the
+	// job is finishing, and its CLI should exit (#Q4918).
+	onFinish func()
+}
+
+// finish closes the input on the last turn and says the job is finishing.
+func (c *inputCloser) finish() {
+	c.in.close()
+	if c.onFinish != nil {
+		c.onFinish()
+	}
 }
 
 /*
@@ -308,7 +319,7 @@ func (c *inputCloser) line(raw []byte) {
 					c.onTurnEnd()
 				}
 			} else {
-				c.in.close()
+				c.finish()
 			}
 		}
 	case event.Type == "user":
@@ -325,7 +336,7 @@ func (c *inputCloser) line(raw []byte) {
 					c.onTurnEnd()
 				}
 			} else {
-				c.in.close()
+				c.finish()
 			}
 		}
 	}
