@@ -244,8 +244,8 @@ describe("AdminHosts", () => {
     expect(states.map((it) => it.textContent)).toEqual([
       "offline",
       "online",
-      "online",
-      "offline",
+      "connected",
+      "invalid",
     ]);
     // Each pill is the tint tag with a leading icon.
     for (const pill of [...states, ...screen.getAllByTestId("host-type")]) {

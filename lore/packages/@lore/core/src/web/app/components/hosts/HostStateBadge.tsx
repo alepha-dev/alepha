@@ -11,25 +11,30 @@ export interface HostStateBadgeProps {
 }
 
 /**
- * Online or offline, nothing else (#Q4010). A cloudflare account never
- * connects, so `online` says nothing about one: whether its credential still
- * works does (#1630), and a valid one reads online. Shared by Admin > Hosts
- * and the project's Hosts tab (#Q4047).
+ * Online or offline for a Bay host; connected or invalid for a Cloudflare
+ * host (#Q4010, #Q4920). A Cloudflare account never connects over a socket, so
+ * `online` says nothing about one: whether its credential still works does
+ * (#1630), matching the Dashboard Hosts card. Shared by Admin > Hosts and the
+ * project's Hosts tab (#Q4047).
  */
 const HostStateBadge = (props: HostStateBadgeProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const online =
-    props.type === "cloudflare"
-      ? props.credentialStatus === "valid"
-      : props.online === true;
+  const isCloudflare = props.type === "cloudflare";
+  const ok = isCloudflare
+    ? props.credentialStatus === "valid"
+    : props.online === true;
+  const label = isCloudflare
+    ? ok
+      ? tr("hosts.connected")
+      : tr("hosts.invalid")
+    : ok
+      ? tr("hosts.online")
+      : tr("hosts.offline");
+  const tone = ok ? "success" : isCloudflare ? "danger" : "neutral";
   return (
-    <Badge
-      variant="tint"
-      tone={online ? "success" : "neutral"}
-      data-testid="host-state"
-    >
+    <Badge variant="tint" tone={tone} data-testid="host-state">
       <CircleDot className="size-3" aria-hidden="true" />
-      {online ? tr("hosts.online") : tr("hosts.offline")}
+      {label}
     </Badge>
   );
 };

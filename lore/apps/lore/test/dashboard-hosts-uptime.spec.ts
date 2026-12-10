@@ -159,6 +159,53 @@ describe("dashboard hosts and uptime cards", () => {
       expect(value.link?.route).toBe("projectSettingsHosts");
     });
 
+    it("reads a cloudflare host from its credential status: valid as connected (ok) and invalid as invalid (bad), never offline (#Q4920)", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha);
+      const now = dateTime.nowISOString();
+      await repos.hosts.create({
+        projectId: project.id,
+        ownerUserId: project.createdBy!,
+        type: "cloudflare",
+        slug: "cf-valid",
+        label: "Cloudflare prod",
+        credentialCheckedAt: now,
+      });
+      await repos.hosts.create({
+        projectId: project.id,
+        ownerUserId: project.createdBy!,
+        type: "cloudflare",
+        slug: "cf-invalid",
+        credentialCheckedAt: now,
+        credentialError: "Invalid API Token",
+      });
+      await repos.hosts.create({
+        projectId: project.id,
+        ownerUserId: project.createdBy!,
+        type: "bay",
+        slug: "vps-1",
+        connectedAt: now,
+        lastSeenAt: now,
+      });
+
+      const value = await resolve(project, "hosts");
+
+      expect(value.ok).toBe(true);
+      // Counts both the valid Cloudflare host and the online Bay host.
+      expect(value.value).toBe(2);
+      expect(
+        (value.rows ?? []).map((row) => [row.id, row.badge, row.state, row.at]),
+      ).toEqual([
+        ["cf-invalid", "invalid", "bad", now],
+        ["cf-valid", "connected", "ok", now],
+        ["vps-1", "online", "ok", now],
+      ]);
+      // Neither Cloudflare host links to a Bay console.
+      expect(value.rows?.[0]?.link).toBeUndefined();
+      expect(value.rows?.[1]?.link).toBeUndefined();
+    });
+
     it("lists a host homed and lent here once, as a home host (#Q3821)", async ({
       expect,
     }) => {
