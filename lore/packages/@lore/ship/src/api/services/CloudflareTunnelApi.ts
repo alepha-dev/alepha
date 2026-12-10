@@ -330,7 +330,8 @@ export class CloudflareTunnelApi {
       return false;
     }
     const first = (Array.isArray(list.data) ? list.data : [])[0] as
-      { id?: string } | undefined;
+      | { id?: string }
+      | undefined;
     const write = first?.id
       ? await this.cf.request(
           "PATCH",
