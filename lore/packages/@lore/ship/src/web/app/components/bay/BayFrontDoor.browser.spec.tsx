@@ -14,7 +14,9 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import BayFrontDoor from "./BayFrontDoor.tsx";
 
-/** Every client call answered from `answers`, by action name. */
+/**
+ * Every client call answered from `answers`, by action name.
+ */
 const answers: Record<string, unknown> = {};
 
 class ScriptedLinks extends LinkProvider {

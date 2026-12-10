@@ -88,7 +88,9 @@ const BayFrontDoor = () => {
     [host?.id],
   );
 
-  /** Runs one write, keeps its refusal on screen, and takes the new host. */
+  /**
+   * Runs one write, keeps its refusal on screen, and takes the new host.
+   */
   const act = async (call: () => Promise<unknown>, done?: string) => {
     if (!host) return;
     setError(undefined);
