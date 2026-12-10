@@ -4007,10 +4007,8 @@ export default {
   "feedback.request.title": "Submit feedback",
   "feedback.request.description": "Report a bug or request a feature.",
   "feedback.request.messageField": "What would you like to tell us?",
-  "feedback.request.messageHelper":
-    "Tell us what happened or what you'd like, and be as specific as you can.",
-  "feedback.request.pasteHint":
-    "Paste a screenshot (Ctrl/⌘+V) or drag files anywhere here.",
+  "feedback.request.addContext": "Add context",
+  "feedback.request.addFiles": "Files",
   "feedback.request.dictate": "Dictate",
   "feedback.request.stopDictation": "Stop dictation",
   "feedback.request.dictationListening": "Listening…",
@@ -4026,10 +4024,6 @@ export default {
   "feedback.trail.failed": "failed",
   "feedback.trail.succeeded": "succeeded",
   "feedback.request.attachments": "Attachments",
-  "feedback.request.attachmentsHelper":
-    "Screenshots, CSVs, logs (max $1 MB each, up to $2 files).",
-  "feedback.request.attach": "Attach file",
-  "feedback.request.attachmentsCount": "$1 / $2 files",
   "feedback.request.tooManyFiles": "Too many files (max $1)",
   "feedback.request.uploadBusy": "Wait for the current upload to finish",
   "feedback.request.success": "Feedback submitted",

@@ -476,10 +476,10 @@ test.describe("Feedback", () => {
     await expect(page.getByText(/feedback is closed/i)).toBeVisible({
       timeout: 15_000,
     });
-    // The dead form must not render: no message box, no paste hint, no
+    // The dead form must not render: no message box, no context menu, no
     // submit button.
     await expect(page.locator("textarea")).toHaveCount(0);
-    await expect(page.getByText(/paste a screenshot/i)).toHaveCount(0);
+    await expect(page.getByTestId("feedback-add-context")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: /^submit feedback$/i }),
     ).toHaveCount(0);
