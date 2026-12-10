@@ -1,8 +1,35 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Toaster } from "@alepha/ui";
+import { I18n, ShellExtensionRegistry } from "@lore/core/web";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactAuth } from "alepha/react/auth";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
+import { currentUserAtom } from "alepha/security";
+import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
 import { FeedbackSubmitShortcut } from "./FeedbackSubmitShortcut.ts";
+import ProjectFeedbackRequest from "./ProjectFeedbackRequest.tsx";
 import { readDraftFromQuery } from "./readDraftFromQuery.ts";
+import {
+  type SpeechRecognitionErrorEvent,
+  type SpeechRecognitionInstance,
+  SpeechRecognitionProvider,
+  type SpeechRecognitionResultEvent,
+} from "./SpeechRecognitionProvider.ts";
+import { appendDictationText, useVoiceDictation } from "./useVoiceDictation.ts";
 
 describe("readDraftFromQuery", () => {
   const manyTags = (count: number) => {
@@ -104,5 +131,433 @@ describe("FeedbackSubmitShortcut", () => {
     const { submitted, field } = mount(true);
     fireEvent.keyDown(field, { key: "Enter", metaKey: true });
     expect(submitted).toEqual([]);
+  });
+});
+
+class FakeSpeechRecognition implements SpeechRecognitionInstance {
+  public continuous = false;
+  public interimResults = false;
+  public lang = "";
+  public onresult: ((event: SpeechRecognitionResultEvent) => void) | null =
+    null;
+  public onerror: ((event: SpeechRecognitionErrorEvent) => void) | null = null;
+  public onend: (() => void) | null = null;
+  public started = 0;
+  public stopped = 0;
+  public aborted = 0;
+
+  public start() {
+    this.started += 1;
+  }
+
+  public stop() {
+    this.stopped += 1;
+  }
+
+  public abort() {
+    this.aborted += 1;
+  }
+
+  public emitResult(
+    segments: Array<{ transcript: string; isFinal: boolean }>,
+    resultIndex = 0,
+  ) {
+    const list: Record<
+      number,
+      { isFinal: boolean; length: number; 0: { transcript: string } }
+    > & {
+      length: number;
+    } = { length: segments.length };
+    segments.forEach((segment, index) => {
+      list[index] = {
+        isFinal: segment.isFinal,
+        length: 1,
+        0: { transcript: segment.transcript },
+      };
+    });
+    this.onresult?.({ resultIndex, results: list });
+  }
+
+  public emitError(error: string) {
+    this.onerror?.({ error });
+  }
+
+  public emitEnd() {
+    this.onend?.();
+  }
+}
+
+class FakeSpeechRecognitionProvider extends SpeechRecognitionProvider {
+  public supported = true;
+  public instances: FakeSpeechRecognition[] = [];
+
+  public override isSupported(): boolean {
+    return this.supported;
+  }
+
+  public override create(): SpeechRecognitionInstance | null {
+    if (!this.supported) return null;
+    const instance = new FakeSpeechRecognition();
+    this.instances.push(instance);
+    return instance;
+  }
+}
+
+class FakeFeedbackLinkProvider extends LinkProvider {
+  public submitted: Array<{
+    projectId: number;
+    body: Record<string, unknown>;
+  }> = [];
+
+  // matches the real client's own loose virtual-action shape
+  override client(): any {
+    const handlers: Record<string, any> = {
+      feedbackContext: async () => ({
+        projectId: 7,
+        title: "Acme",
+        maxAttachments: 10,
+        maxFileSizeMb: 10,
+      }),
+      submitFeedback: async (input: {
+        params: { projectId: number };
+        body: Record<string, unknown>;
+      }) => {
+        this.submitted.push({
+          projectId: input.params.projectId,
+          body: input.body,
+        });
+        return { id: 1 };
+      },
+    };
+    return new Proxy(handlers, {
+      get: (target, prop: string) => {
+        const own = target[prop];
+        if (own) {
+          own.can ??= () => true;
+          return own;
+        }
+        const fallback: any = async () =>
+          Object.assign([], { content: [], items: [] });
+        fallback.can = () => true;
+        return fallback;
+      },
+    });
+  }
+}
+
+class RequestTestRouter {
+  public readonly home = $page({
+    path: "/",
+    component: () => null,
+  });
+
+  public readonly projectFeedbackRequest = $page({
+    path: "/:projectSlug/request",
+    component: () => null,
+  });
+
+  public readonly projectFeedback = $page({
+    path: "/:projectSlug/feedback",
+    component: () => null,
+  });
+}
+
+describe("appendDictationText", () => {
+  it("joins dictated segments with a single space only when needed", ({
+    expect,
+  }) => {
+    expect(appendDictationText("", "hello world")).toBe("hello world");
+    expect(appendDictationText("Hello", "world")).toBe("Hello world");
+    expect(appendDictationText("Hello ", "world")).toBe("Hello world");
+    expect(appendDictationText("Line 1\n", "Line 2")).toBe("Line 1\nLine 2");
+    expect(appendDictationText("Hello", "   ")).toBe("Hello");
+  });
+});
+
+describe("ProjectFeedbackRequest - voice dictation", () => {
+  const activeApps: Alepha[] = [];
+
+  afterEach(async () => {
+    cleanup();
+    while (activeApps.length > 0) {
+      await activeApps.pop()?.stop();
+    }
+  });
+
+  const mountRequest = async (opts?: {
+    supported?: boolean;
+    lang?: "en" | "fr";
+  }) => {
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "error" },
+    })
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeFeedbackLinkProvider })
+      .with({
+        provide: SpeechRecognitionProvider,
+        use: FakeSpeechRecognitionProvider,
+      })
+      .with(ShellExtensionRegistry)
+      .with(AlephaReact)
+      .with(AlephaReactAuth)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(RequestTestRouter);
+
+    alepha.inject(I18n);
+    const speech = alepha.inject(FakeSpeechRecognitionProvider);
+    speech.supported = opts?.supported ?? true;
+
+    activeApps.push(alepha);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang(opts?.lang ?? "en");
+    alepha.store.set(currentUserAtom, {
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Alice",
+      email: "alice@example.com",
+      roles: ["user"],
+    } as never);
+
+    const router = alepha.inject(ReactRouter);
+    await router.push("/acme/request");
+
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <Toaster />
+        <ProjectFeedbackRequest />
+      </AlephaContext.Provider>,
+    );
+
+    const textarea = (await view.findByRole("textbox")) as HTMLTextAreaElement;
+    return {
+      alepha,
+      speech,
+      links: alepha.inject(FakeFeedbackLinkProvider),
+      view,
+      textarea,
+    };
+  };
+
+  it("hides the microphone button when the Web Speech API is unavailable", async ({
+    expect,
+  }) => {
+    const { view } = await mountRequest({ supported: false });
+
+    expect(view.queryByTestId("feedback-dictate-button")).toBeNull();
+  });
+
+  it("streams interim text and commits final segments into form.input.message preserving existing text", async ({
+    expect,
+  }) => {
+    const { view, speech, textarea } = await mountRequest({ lang: "en" });
+
+    fireEvent.change(textarea, { target: { value: "Existing note" } });
+
+    const dictate = view.getByTestId("feedback-dictate-button");
+    expect(dictate.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(dictate);
+
+    expect(speech.instances).toHaveLength(1);
+    const session = speech.instances[0];
+    expect(session.continuous).toBe(true);
+    expect(session.interimResults).toBe(true);
+    expect(session.lang).toBe("en");
+    expect(session.started).toBe(1);
+    expect(dictate.getAttribute("aria-pressed")).toBe("true");
+    expect(view.getByTestId("feedback-dictation-status").textContent).toContain(
+      "Listening",
+    );
+
+    act(() => {
+      session.emitResult([{ transcript: "broken button", isFinal: false }], 0);
+    });
+    expect(view.getByTestId("feedback-dictation-status").textContent).toBe(
+      "broken button",
+    );
+    expect(textarea.value).toBe("Existing note");
+
+    // Advancing resultIndex while index 0 is still interim keeps both interim
+    // segments visible in the live strip.
+    act(() => {
+      session.emitResult(
+        [
+          { transcript: "broken button", isFinal: false },
+          { transcript: "in settings", isFinal: false },
+        ],
+        1,
+      );
+    });
+    expect(view.getByTestId("feedback-dictation-status").textContent).toBe(
+      "broken button in settings",
+    );
+
+    act(() => {
+      session.emitResult([{ transcript: "broken button", isFinal: true }], 0);
+    });
+    expect(textarea.value).toBe("Existing note broken button");
+
+    // Re-emitting from resultIndex 0 (a common browser quirk) does not duplicate
+    // already-committed final indices.
+    act(() => {
+      session.emitResult(
+        [
+          { transcript: "broken button", isFinal: true },
+          { transcript: "on mobile", isFinal: true },
+        ],
+        0,
+      );
+    });
+    expect(textarea.value).toBe("Existing note broken button on mobile");
+
+    // Clicking again stops dictation, hides the active indicator, and still
+    // commits a trailing final segment flushed by recognition.stop() before onend.
+    fireEvent.click(dictate);
+    expect(session.stopped).toBe(1);
+    expect(dictate.getAttribute("aria-pressed")).toBe("false");
+    expect(view.queryByTestId("feedback-dictation-status")).toBeNull();
+
+    act(() => {
+      session.emitResult(
+        [
+          { transcript: "broken button", isFinal: true },
+          { transcript: "on mobile", isFinal: true },
+          { transcript: "after reload", isFinal: true },
+        ],
+        2,
+      );
+      session.emitEnd();
+    });
+    expect(textarea.value).toBe(
+      "Existing note broken button on mobile after reload",
+    );
+  });
+
+  it("uses the active Lore i18n locale for recognition language", async ({
+    expect,
+  }) => {
+    const { view, speech } = await mountRequest({ lang: "fr" });
+
+    fireEvent.click(view.getByTestId("feedback-dictate-button"));
+    expect(speech.instances[0].lang).toBe("fr");
+  });
+
+  it("falls back to navigator.language when no locale lang is passed", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "error" },
+    }).with({
+      provide: SpeechRecognitionProvider,
+      use: FakeSpeechRecognitionProvider,
+    });
+    const speech = alepha.inject(FakeSpeechRecognitionProvider);
+    speech.supported = true;
+    activeApps.push(alepha);
+    await alepha.start();
+
+    const { result } = renderHook(
+      () =>
+        useVoiceDictation({
+          lang: "",
+          onFinal: () => {},
+          onError: () => {},
+        }),
+      {
+        wrapper: ({ children }) => (
+          <AlephaContext.Provider value={alepha}>
+            {children}
+          </AlephaContext.Provider>
+        ),
+      },
+    );
+
+    act(() => {
+      result.current.start();
+    });
+
+    expect(speech.instances[0].lang).toBe(navigator.language);
+  });
+
+  it("aborts active dictation and preserves live interim text when the form submits", async ({
+    expect,
+  }) => {
+    const { view, speech, links, textarea } = await mountRequest();
+
+    fireEvent.click(view.getByTestId("feedback-dictate-button"));
+    const session = speech.instances[0];
+    act(() => {
+      session.emitResult(
+        [
+          { transcript: "Voice bug report", isFinal: true },
+          { transcript: "with trailing speech", isFinal: false },
+        ],
+        0,
+      );
+    });
+    expect(textarea.value).toBe("Voice bug report");
+
+    fireEvent.click(view.getByRole("button", { name: "Submit feedback" }));
+
+    await waitFor(() => expect(links.submitted).toHaveLength(1));
+    expect(session.aborted).toBe(1);
+    expect(links.submitted[0].body.description).toBe(
+      "Voice bug report with trailing speech",
+    );
+  });
+
+  it("aborts an active dictation session on unmount", async ({ expect }) => {
+    const { view, speech } = await mountRequest();
+
+    fireEvent.click(view.getByTestId("feedback-dictate-button"));
+    const session = speech.instances[0];
+    expect(session.aborted).toBe(0);
+
+    view.unmount();
+    expect(session.aborted).toBe(1);
+  });
+
+  it("shows localized error toasts and returns to idle on permission, audio-capture, and network errors", async ({
+    expect,
+  }) => {
+    const { view, speech } = await mountRequest({ lang: "en" });
+
+    const cases: Array<{ error: string; expectedText: string }> = [
+      {
+        error: "not-allowed",
+        expectedText:
+          "Microphone access was denied. Allow microphone permission in your browser to dictate.",
+      },
+      {
+        error: "service-not-allowed",
+        expectedText:
+          "Microphone access was denied. Allow microphone permission in your browser to dictate.",
+      },
+      {
+        error: "audio-capture",
+        expectedText: "No microphone was found on this device.",
+      },
+      {
+        error: "network",
+        expectedText: "Voice dictation failed due to a network error.",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const dictate = view.getByTestId("feedback-dictate-button");
+      fireEvent.click(dictate);
+      const session = speech.instances.at(-1)!;
+      expect(dictate.getAttribute("aria-pressed")).toBe("true");
+
+      act(() => {
+        session.emitError(testCase.error);
+      });
+
+      expect(dictate.getAttribute("aria-pressed")).toBe("false");
+      expect(view.queryByTestId("feedback-dictation-status")).toBeNull();
+      const matches = await screen.findAllByText(testCase.expectedText);
+      expect(matches.length).toBeGreaterThan(0);
+    }
   });
 });

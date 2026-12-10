@@ -4041,6 +4041,15 @@ export default {
     "Dites-nous ce qui s'est passé ou ce que vous aimeriez, et soyez aussi précis que possible.",
   "feedback.request.pasteHint":
     "Collez une capture d'écran (Ctrl/⌘+V) ou glissez des fichiers ici.",
+  "feedback.request.dictate": "Dicter",
+  "feedback.request.stopDictation": "Arrêter la dictée",
+  "feedback.request.dictationListening": "Écoute en cours…",
+  "feedback.request.dictationErrorPermission":
+    "L'accès au microphone a été refusé. Autorisez le microphone dans votre navigateur pour dicter.",
+  "feedback.request.dictationErrorNoMic":
+    "Aucun microphone n'a été détecté sur cet appareil.",
+  "feedback.request.dictationErrorNetwork":
+    "La dictée vocale a échoué en raison d'une erreur réseau.",
   "feedback.trail.errors": "Erreurs",
   "feedback.trail.pages": "Pages visitées",
   "feedback.trail.actions": "Actions",

@@ -14,6 +14,7 @@ import { kanbanReloadAtom } from "./app/atoms/kanbanReloadAtom.ts";
 import { questLogCollapsedAtom } from "./app/atoms/questLogCollapsedAtom.ts";
 import { questsViewAtom } from "./app/atoms/questsViewAtom.ts";
 import { WorkAccountSections } from "./app/components/account/feedback/WorkAccountSections.ts";
+import { SpeechRecognitionProvider } from "./app/components/project/feedback/SpeechRecognitionProvider.ts";
 import { WorkProjectLoader } from "./app/loaders/WorkProjectLoader.ts";
 import { WorkShell } from "./app/shell/WorkShell.ts";
 import { WorkRouter } from "./app/WorkRouter.ts";
@@ -59,6 +60,7 @@ export const LorePlanWeb = $module({
     // half, which the browser needs to draw the tiles.
     alepha.with(WorkRouter);
     alepha.with(WorkAccountSections);
+    alepha.with(SpeechRecognitionProvider);
     alepha.inject(WorkProjectLoader);
     alepha.inject(WorkShell);
     alepha.inject(WorkDashboardMetrics);

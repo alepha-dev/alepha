@@ -38,7 +38,15 @@ import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { isHttpError } from "alepha/server";
-import { ArrowLeft, Info, Loader2, Paperclip, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Info,
+  Loader2,
+  Mic,
+  MicOff,
+  Paperclip,
+  X,
+} from "lucide-react";
 import {
   type KeyboardEvent,
   useEffect,
@@ -56,6 +64,7 @@ import {
 } from "../../../../../api/schemas/feedbackTrailSchema.ts";
 import { FeedbackSubmitShortcut } from "./FeedbackSubmitShortcut.ts";
 import { type DraftContext, readDraftFromQuery } from "./readDraftFromQuery.ts";
+import { appendDictationText, useVoiceDictation } from "./useVoiceDictation.ts";
 
 // Renamed from "lor.petition.draft" in the 2026-08 great rename (Task 4).
 // Unlike the attachment bucket name (see FeedbackRateLimiter.ATTACHMENT_BUCKET),
@@ -144,7 +153,7 @@ const useDraftAutofill = (projectId: string) => {
 };
 
 const ProjectFeedbackRequest = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr, lang } = useI18n<I18n, "en">();
   const dateTime = useInject(DateTimeProvider);
   const router = useRouter();
   const meRouter = useRouter();
@@ -226,6 +235,13 @@ const ProjectFeedbackRequest = () => {
      * first render, when the context has not answered yet.
      */
     projectId?: number;
+    /**
+     * Aborts any active voice dictation session before the form submits, and
+     * carries any unfinalized interim transcript so submitting mid-sentence
+     * does not drop spoken text.
+     */
+    abortDictation?: () => void;
+    interimDictation?: string;
   }>({
     attachments,
     tags,
@@ -324,6 +340,8 @@ const ProjectFeedbackRequest = () => {
     }),
     initialValues: { message: "" },
     handler: async (body) => {
+      const pendingInterim = liveRef.current.interimDictation ?? "";
+      liveRef.current.abortDictation?.();
       // Read live state through the ref — the handler closure itself is
       // frozen at first render, when these were all still empty.
       const { attachments, tags, source, trail } = liveRef.current;
@@ -335,7 +353,11 @@ const ProjectFeedbackRequest = () => {
       // The reporter writes one free-text blob. Derive a short title from
       // its first non-empty line so the owner's triage inbox has a
       // per-row label; `description` keeps the full text.
-      const message = body.message.trim();
+      const combined = appendDictationText(body.message, pendingInterim);
+      if (pendingInterim && combined !== body.message) {
+        form.input.message.set(combined);
+      }
+      const message = combined.trim();
       const firstLine =
         message
           .split("\n")
@@ -397,6 +419,25 @@ const ProjectFeedbackRequest = () => {
     },
   });
   const { loading: submitting } = useFormState(form, ["loading"]);
+
+  const dictation = useVoiceDictation({
+    lang,
+    onFinal: (transcript) => {
+      const current = String(form.currentValues.message ?? "");
+      form.input.message.set(appendDictationText(current, transcript));
+    },
+    onError: (code) => {
+      const key =
+        code === "permission-denied"
+          ? "feedback.request.dictationErrorPermission"
+          : code === "no-microphone"
+            ? "feedback.request.dictationErrorNoMic"
+            : "feedback.request.dictationErrorNetwork";
+      toaster.show(tr(key), "danger");
+    },
+  });
+  liveRef.current.abortDictation = dictation.abort;
+  liveRef.current.interimDictation = dictation.interim;
 
   // A passage the host page handed over (the sigil's `text`) seeds the
   // message once the draft is read. It is only the starting point: the
@@ -695,9 +736,51 @@ const ProjectFeedbackRequest = () => {
                         ),
                     }}
                   />
-                  <p className="text-muted-foreground text-xs">
-                    {tr("feedback.request.pasteHint")}
-                  </p>
+                  {dictation.listening && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      data-testid="feedback-dictation-status"
+                      className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+                    >
+                      <span
+                        className="bg-danger size-2 shrink-0 animate-pulse rounded-full"
+                        aria-hidden="true"
+                      />
+                      <span className="text-muted-foreground italic">
+                        {dictation.interim ||
+                          tr("feedback.request.dictationListening")}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-muted-foreground text-xs">
+                      {tr("feedback.request.pasteHint")}
+                    </p>
+                    {dictation.supported && (
+                      <Button
+                        type="button"
+                        variant="outlined"
+                        intent={dictation.listening ? "danger" : undefined}
+                        size="sm"
+                        disabled={submitting}
+                        aria-pressed={dictation.listening}
+                        data-testid="feedback-dictate-button"
+                        onClick={dictation.toggle}
+                      >
+                        {dictation.listening ? (
+                          <MicOff className="size-4" />
+                        ) : (
+                          <Mic className="size-4" />
+                        )}
+                        {tr(
+                          dictation.listening
+                            ? "feedback.request.stopDictation"
+                            : "feedback.request.dictate",
+                        )}
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-2">
