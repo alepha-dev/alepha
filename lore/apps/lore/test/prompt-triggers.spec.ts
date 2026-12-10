@@ -1,4 +1,8 @@
-import { HostCommandService } from "@lore/core/api";
+import {
+  AgentJobs,
+  HostCommandService,
+  HostJobController,
+} from "@lore/core/api";
 import { EpicController, QuestController } from "@lore/plan/api";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptTriggers } from "@lore/prompts/api";
@@ -14,7 +18,8 @@ import {
  * Triggers on a prompt (#E174, #Q4277), E172's automations moved onto the
  * prompt: events that fill an arg (one run per item) or start one at once,
  * queued behind a running one (#Q4354),
- * a schedule, `check`, the pause and the ceilings, self-disable, and the
+ * a schedule, `check`, the freeze (#Q4917) and the ceilings, self-disable,
+ * and the
  * guards (its own job's events, needs-human, outside text, accepted
  * statuses).
  */
@@ -454,7 +459,15 @@ describe("prompt triggers", () => {
     );
   });
 
-  it("checks for work first, and skips while paused, recording why", async ({
+  const freeze = (frozen: boolean) =>
+    w.alepha
+      .inject(HostJobController)
+      .setJobsFrozen.run(
+        { params: { projectId: w.projectId }, body: { frozen } },
+        { user: w.owner },
+      );
+
+  it("checks for work first, and skips while the jobs are frozen, recording why", async ({
     expect,
   }) => {
     await set("work-loose-quests", { on: "hourly", check: ["quests"] });
@@ -466,21 +479,87 @@ describe("prompt triggers", () => {
     );
 
     await createTestQuest(w.alepha, await project(), { title: "Loose" });
-    await w.controller.setPromptsPaused.run(
-      { params: { projectId: w.projectId }, body: { paused: true } },
-      { user: w.owner },
-    );
+    await freeze(true);
     const next = (await row("work-loose-quests")).nextRunAt!;
     expect(await triggers.tick(next)).toBe(0);
-    expect((await row("work-loose-quests")).lastSkippedReason).toContain(
-      "paused",
+    expect((await row("work-loose-quests")).lastSkippedReason).toBe(
+      "Jobs are frozen in this project",
     );
-    await w.controller.setPromptsPaused.run(
-      { params: { projectId: w.projectId }, body: { paused: false } },
-      { user: w.owner },
-    );
+    await freeze(false);
     const then = (await row("work-loose-quests")).nextRunAt!;
     expect(await triggers.tick(then)).toBe(1);
+  });
+
+  it("freezes the jobs: cancels the queued ones, leaves a running one, starts no trigger, still runs by hand (#Q4917)", async ({
+    expect,
+  }) => {
+    // One run going, a burst queued behind it.
+    await set("triage", { on: "event:feedback.created" });
+    const prompts = w.controller;
+    const hand = (name: string) =>
+      prompts.runPrompt.run(
+        { params: { projectId: w.projectId, name }, body: {} },
+        { user: w.owner },
+      );
+    const first = await hand("security-check");
+    await hand("triage");
+    const before = await agentJobs();
+    const running = before.find((it) => it.id === first.jobId)!;
+    const commands = w.alepha.inject(HostCommandService);
+    await commands.ack(running.hostId, {
+      id: running.commandId!,
+      status: "running",
+    });
+    const queued = (await agentJobs()).filter((it) => it.status === "queued");
+    expect(queued.length).toBeGreaterThan(0);
+
+    const out = await freeze(true);
+    expect(out.frozenAt).toBeDefined();
+    expect(out.cancelled).toBe(queued.length);
+    const after = await agentJobs();
+    for (const job of queued) {
+      expect(after.find((it) => it.id === job.id)?.status).toBe("cancelled");
+    }
+    expect(after.find((it) => it.id === running.id)?.status).toBe("running");
+
+    // The list says it, and a second freeze keeps the first time.
+    const list = await w.alepha
+      .inject(HostJobController)
+      .listProjectJobs.run(
+        { params: { projectId: w.projectId }, query: {} },
+        { user: w.owner },
+      );
+    expect(list.frozenAt).toBe(out.frozenAt);
+    expect((await freeze(true)).frozenAt).toBe(out.frozenAt);
+
+    // A trigger starts nothing.
+    await w.submit("While frozen");
+    await w.drain();
+    expect(
+      (await agentJobs()).filter((it) => it.cause?.kind === "event"),
+    ).toHaveLength(0);
+
+    // A follow-up nobody asked for, as the pull request lander starts one,
+    // is refused at the queue itself.
+    await expect(
+      w.alepha.inject(AgentJobs).start({
+        projectId: w.projectId,
+        startedBy: w.owner.id,
+        subjectType: "pull_request",
+        subjectId: "1",
+        prompt: "Rebase PR #1.",
+        source: { mode: "none" },
+      }),
+    ).rejects.toThrow("Jobs are frozen in this project");
+
+    // A run by hand still starts.
+    const count = (await agentJobs()).length;
+    const byHand = await hand("triage");
+    expect(byHand.jobId).toBeDefined();
+    expect(await agentJobs()).toHaveLength(count + 1);
+
+    expect((await freeze(false)).frozenAt).toBeUndefined();
+    expect((await project()).jobsFrozenAt ?? undefined).toBeUndefined();
   });
 
   it("stops at its ceiling with prompt.ceiling.reached once, and disables itself after three failed runs in a row", async ({

@@ -5,7 +5,12 @@ import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository, DatabaseProvider, sql } from "alepha/orm";
-import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "alepha/server";
 
 import { hostCommands } from "../entities/hostCommands.ts";
 import { hostJobLogs } from "../entities/hostJobLogs.ts";
@@ -205,6 +210,7 @@ export class HostJobService {
       throw new NotFoundError("No such host");
     }
     await this.assertRuns(host, request.projectId);
+    await this.assertNotFrozen(request);
     if (
       request.kind === "agent" &&
       request.input.lane === "chat" &&
@@ -800,6 +806,59 @@ export class HostJobService {
       by,
     );
     return job;
+  }
+
+  /**
+   * Refuses a job not started by a member's own hand while the project's
+   * jobs are frozen (#Q4917): a prompt's trigger, the pull request
+   * lander's follow-up, a job's chain.
+   */
+  protected async assertNotFrozen(request: HostJobRequest): Promise<void> {
+    if (request.byHand) return;
+    if (!(await this.frozenAt(request.projectId))) return;
+    throw new ConflictError(
+      "Jobs are frozen in this project: only a run by hand starts one until they are unfrozen",
+    );
+  }
+
+  /**
+   * When the project's jobs were frozen (#Q4917), or nothing.
+   */
+  public async frozenAt(projectId: number): Promise<string | undefined> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.jobsFrozenAt ?? undefined;
+  }
+
+  /**
+   * Freezes the project's jobs, or unfreezes them (#Q4917). Freezing
+   * cancels every queued job of the project and answers how many; a
+   * running job is left to finish. Freezing a frozen project keeps its
+   * first time, and sweeps the queue again.
+   */
+  public async freeze(
+    projectId: number,
+    frozen: boolean,
+    by?: string,
+  ): Promise<{ frozenAt?: string; cancelled: number }> {
+    if (!frozen) {
+      await this.projects.updateById(projectId, {
+        jobsFrozenAt: null as never,
+      });
+      return { cancelled: 0 };
+    }
+    const frozenAt =
+      (await this.frozenAt(projectId)) ?? this.dateTime.nowISOString();
+    await this.projects.updateById(projectId, { jobsFrozenAt: frozenAt });
+    const queued = await this.jobs.findMany({
+      where: { projectId: { eq: projectId }, status: { eq: "queued" } },
+    });
+    let cancelled = 0;
+    for (const job of queued) {
+      if ((await this.cancel(job.id, by)).status === "cancelled") cancelled++;
+    }
+    return { frozenAt, cancelled };
   }
 
   /**

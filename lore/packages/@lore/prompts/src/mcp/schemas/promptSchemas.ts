@@ -208,7 +208,6 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
 
 export const promptListResultSchema = z.object({
   items: z.array(promptResourceSchema),
-  pausedAt: z.string().optional(),
 });
 
 export const promptRenderResultSchema = z.object({ text: z.string() });
@@ -217,8 +216,4 @@ export const promptRunResultSchema = z.object({
   jobId: z.uuid().optional(),
   queuedBehind: z.uuid().optional(),
   skipped: z.array(z.integer()),
-});
-
-export const promptPausedResultSchema = z.object({
-  pausedAt: z.string().optional(),
 });

@@ -439,10 +439,9 @@ A triggered prompt runs unattended, so it stops by itself:
 - **Several at once**: tick the prompts' checkboxes, then **Enable trigger** or
   **Disable trigger** in the bar that appears. A prompt run by hand is left
   alone.
-- **Pausing every trigger** of the project at once is for the command line
-  and agents (`lore prompt pause-all`, `prompt_pause_all`). While a project is
-  paused, the note under the table says so, with **Resume triggers**. A run by
-  hand still works.
+- **Freezing the project's jobs** stops every trigger at once, and cancels
+  the jobs waiting in the queue: **Freeze jobs** on the **Jobs** tab. A run by
+  hand still works. See [Freezing the jobs](/lore/docs/agents-jobs#freezing-the-jobs).
 
 To hear about a run that ended, subscribe to **Agent job succeeded** or
 **Agent job failed** in **Settings ▸ Notifications**. Nobody is told without
@@ -556,7 +555,7 @@ lore prompt pin work-quest --on quest
 ```
 
 `lore prompt create`, `update`, `duplicate` and `delete` manage your own
-prompts; `enable`, `disable`, `pause-all` and `resume-all` the triggers. The
+prompts; `enable` and `disable` the triggers. The
 full list is in the [CLI reference](/lore/docs/reference-cli). Every `lore
 prompt` command needs Prompts on in the project.
 
@@ -564,8 +563,8 @@ prompt` command needs Prompts on in the project.
 
 `prompt_list`, `prompt_get`, `prompt_create`, `prompt_update` (its words, its
 source, its trigger, its pins and its time in one call), `prompt_duplicate`,
-`prompt_delete`, `prompt_render`, `prompt_run`, `prompt_pause_all` and
-`prompt_resume_all` are the twins of `lore prompt`. Called with an agent job's
+`prompt_delete`, `prompt_render` and `prompt_run` are the twins of `lore
+prompt`. Called with an agent job's
 own key, every write and `prompt_run` are refused: a job never starts a job.
 With Prompts off in the project, every one of them is refused, with a message
 that names the capability.

@@ -653,8 +653,6 @@ export class CapabilityRegistry {
         "prompt_delete",
         "prompt_render",
         "prompt_run",
-        "prompt_pause_all",
-        "prompt_resume_all",
         "agent_hosts",
         // Free text on the Agent host (#Q4674).
         "agent_run",

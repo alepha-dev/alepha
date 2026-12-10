@@ -209,7 +209,7 @@ describe("the Lore CLI command surface", () => {
         "attachment",
       ],
       insights: ["read"],
-      job: ["list", "get", "cancel", "poke", "logs"],
+      job: ["list", "get", "cancel", "poke", "logs", "freeze", "unfreeze"],
       agent: ["hosts", "run", "account"],
       prompt: [
         "list",
@@ -225,8 +225,6 @@ describe("the Lore CLI command surface", () => {
         "unpin",
         "enable",
         "disable",
-        "pause-all",
-        "resume-all",
       ],
       commits: ["push"],
       github: ["status", "install", "connect", "disconnect", "app", "rotate"],

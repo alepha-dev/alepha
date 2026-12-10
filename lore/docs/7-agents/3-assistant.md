@@ -70,8 +70,8 @@ Some MCP tools stay excluded from every chat session by server policy:
 - what spans projects or reads your own inbox, since an answer in a room is
   read by the room;
 - other chat rooms, and changing how agents, notifications or capabilities run
-  (`prompt_update`, `prompt_delete`, `prompt_duplicate`, `prompt_pause_all` and
-  `prompt_resume_all` stay on Settings > Prompts);
+  (`prompt_update`, `prompt_delete`, `prompt_duplicate`, `job_freeze` and
+  `job_unfreeze` stay on Settings > Prompts);
 - moving file bytes, connecting the project to GitHub, and trusting a pull
   request for agents.
 

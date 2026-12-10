@@ -670,6 +670,30 @@ Free text skips the review a saved prompt gets, so running it needs
 `prompt:manage` and `host:update` in the project, as writing and running a
 prompt of its own would, besides `host:read`.
 
+## Freezing the jobs
+
+Jobs start on their own: a prompt's trigger, a follow-up that lands a job's
+pull request. To release, or to upgrade Bay on a host, freeze them first:
+**Freeze jobs** on **Settings ▸ Prompts ▸ Jobs**.
+
+- Every job waiting in the queue is cancelled.
+- A running job is left to finish.
+- Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
+  prompt, `lore prompt run`, `lore agent run`, a chat message, **Land the PR**.
+  Triggers and follow-ups start nothing.
+- **Unfreeze jobs** lets them start again. Nothing cancelled is replayed.
+
+While the jobs are frozen, the line above the table says since when. Freezing
+needs `prompt:manage`.
+
+```bash
+lore job freeze
+```
+
+```bash
+lore job unfreeze
+```
+
 ## From an agent
 
 `prompt_run` starts a job and `agent_hosts` lists the Agent hosts, the twins
@@ -679,9 +703,11 @@ twin of `lore agent run`, and answers the job's id and page; the
 revoke and delete agent accounts by name.
 No tool adds one: a secret given to a tool would land in the agent's
 transcript, so adding stays with Settings and `lore agent account add`; `job_list`, `job_get` and
-`job_cancel` read and stop jobs, and `job_poke` pokes a running one. Called
-with an agent job's own key, `prompt_run`, `agent_run` and `job_poke` are
-refused: a job never drives a job. `prompt_run` and `agent_run`
+`job_cancel` read and stop jobs, `job_poke` pokes a running one, and
+`job_freeze` and `job_unfreeze` freeze the project's jobs and let them start
+again. Called with an agent job's own key, `prompt_run`, `agent_run`,
+`job_poke`, `job_freeze` and `job_unfreeze` are refused: a job never drives a
+job. `prompt_run` and `agent_run`
 need Prompts on in the
 project; `agent_hosts` and the `job_*` tools do not, so hosts stay readable for
 chat-only projects and a job's history stays readable.

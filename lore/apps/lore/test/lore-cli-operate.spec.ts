@@ -315,8 +315,11 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
     ]);
     await lore.run("prompt delete", ["my-check"]);
     expect(await lore.run("prompt list")).not.toContain("my-check");
-    expect(await lore.run("prompt pause-all")).toContain("Triggers paused");
-    expect(await lore.run("prompt resume-all")).toContain("Triggers resumed");
+    expect(await lore.run("job freeze")).toContain(
+      "Jobs frozen, 0 queued jobs cancelled",
+    );
+    expect(await lore.run("job list")).toContain("Jobs frozen since");
+    expect(await lore.run("job unfreeze")).toContain("Jobs unfrozen");
   });
 
   it("triages feedback: reads it, answers it, accepts one and rejects one", async () => {

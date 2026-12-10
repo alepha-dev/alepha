@@ -68,11 +68,13 @@ export const projects = $entity({
      * accepted, but the link is built from this alone.
      */
     /**
-     * Every prompt's trigger paused in the project (#Q4277, `automations`
-     * until then): they start nothing until it is cleared. A run by hand
-     * still works.
+     * The project's jobs frozen (#Q4917, the prompts' pause of #Q4277
+     * until then): freezing cancelled every queued job, and until it is
+     * cleared nothing starts a job but a member's own run (a prompt's
+     * trigger, the pull request lander, a job's chain all refused). A
+     * running job is left to finish.
      */
-    promptsPausedAt: z.string().optional(),
+    jobsFrozenAt: z.string().optional(),
     repositoryUrl: z.string().max(200).optional(),
     /**
      * The Agent host and the agent account a run takes when it names none

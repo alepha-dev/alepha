@@ -186,8 +186,8 @@ describe("prompts as chat skills and card-gated prompt_create (#Q4901)", () => {
       "prompt_update",
       "prompt_delete",
       "prompt_duplicate",
-      "prompt_pause_all",
-      "prompt_resume_all",
+      "job_freeze",
+      "job_unfreeze",
     ]) {
       expect(ChatToolPolicy.isExcluded(excluded)).toBe(true);
     }

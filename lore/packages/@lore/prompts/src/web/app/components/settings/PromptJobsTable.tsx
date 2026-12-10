@@ -1,16 +1,27 @@
-import { cn, textLinkUnderlineClassName } from "@alepha/ui";
+import {
+  cn,
+  textLinkUnderlineClassName,
+  TimeAgo,
+  useDialog,
+  useToast,
+} from "@alepha/ui";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
 import {
   HOST_JOB_SAFETY_POLL_MS,
   type HostJobResource,
 } from "@lore/core/schemas";
-import { AgentJobStepper, type I18n, currentProjectAtom } from "@lore/core/web";
+import {
+  AgentJobStepper,
+  type I18n,
+  currentProjectAtom,
+  useRank,
+} from "@lore/core/web";
 import { z } from "alepha";
-import { useClient, useQuery, useStore } from "alepha/react";
+import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { CircleDot, Server, Sparkles } from "lucide-react";
+import { CircleDot, Play, Server, Snowflake, Sparkles } from "lucide-react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import JobPullRequestState from "../host-jobs/JobPullRequestState.tsx";
@@ -40,6 +51,11 @@ export interface PromptJobsTableProps {
  * column picker (#Q4502). Polled every few seconds while one is
  * in flight. Settings > Prompts > Jobs draws it whole; a prompt's page draws
  * it on that prompt, with no prompt filter (#Q4355).
+ *
+ * The whole table carries the project's freeze (#Q4917): Freeze jobs
+ * cancels the queued ones, once confirmed, and starts nothing but a run by
+ * hand until Unfreeze jobs; while frozen, a line above the table says since
+ * when. `prompt:manage` only, the rank that runs and triggers prompts.
  */
 const PromptJobsTable = (props: PromptJobsTableProps) => {
   const { tr, l } = useI18n<I18n, "en">();
@@ -48,8 +64,11 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
   const [project] = useStore(currentProjectAtom);
   const fixed = props.prompt;
   const asked = props.seedPrompt;
+  const { can } = useRank();
+  const dialog = useDialog();
+  const toaster = useToast();
 
-  const { data, loading } = useQuery(
+  const { data, loading, refetch } = useQuery(
     {
       enabled: Boolean(project),
       key: ["host-jobs", project?.id],
@@ -82,8 +101,42 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
     },
     [prompts, project?.id],
   );
+  const freeze = useAction(
+    {
+      handler: async (_ctx, frozen: boolean) => {
+        if (!project) return;
+        if (frozen) {
+          const queued = (data?.items ?? []).filter(
+            (it) => it.status === "queued",
+          ).length;
+          const sure = await dialog.confirm({
+            title: tr("jobs.freeze.title"),
+            description: tr("jobs.freeze.description", {
+              args: [String(queued)],
+            }),
+            confirmLabel: tr("jobs.freeze"),
+          });
+          if (!sure) return;
+        }
+        const out = await api.setJobsFrozen({
+          params: { projectId: project.id },
+          body: { frozen },
+        });
+        toaster.success(
+          frozen
+            ? tr("jobs.freeze.done", { args: [String(out.cancelled)] })
+            : tr("jobs.unfreeze.done"),
+        );
+        await refetch();
+      },
+    },
+    [project?.id, data],
+  );
   if (!project) return null;
   const slug = project.slug ?? String(project.id);
+  const frozenAt = data?.frozenAt;
+  // The whole table only: a prompt's own Jobs tab is one prompt's.
+  const freezable = fixed === undefined && can("prompt:manage");
   const titleOf = new Map(
     (list.data?.items ?? []).map((it) => [it.name, it.title]),
   );
@@ -148,197 +201,230 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
   };
 
   return (
-    <DataTable<HostJobResource, typeof filterFields>
-      className={props.className}
-      flat
-      data={jobs}
-      // Skeleton rows until the first read settles, never the empty state
-      // (#Q4806). Only while there is no answer yet: a refresh keeps the
-      // previous one, and an empty list refreshed must not turn back into a
-      // skeleton.
-      query={{ data, loading }}
-      filters={{
-        fields: filterFields,
-        // The Prompts tab's "Jobs" entry: `?prompt=<name>`.
-        ...(asked !== undefined && fixed === undefined
-          ? { seedValues: { prompt: asked } }
-          : {}),
-      }}
-      // Exact, where the built-in matching takes a string as a substring:
-      // `triage` must not also list `triage-errors`.
-      filter={(job, values) => {
-        // Without its prompt field on a prompt's own table.
-        const filters = values as {
-          prompt?: string;
-          status?: string;
-          host?: string;
-        };
-        return (
-          (!filters.prompt || job.prompt === filters.prompt) &&
-          (!filters.status || job.status === filters.status) &&
-          (!filters.host || job.hostSlug === filters.host)
-        );
-      }}
-      emptyState={{
-        title: tr("jobs.empty"),
-        description: tr("jobs.empty.description"),
-      }}
-      columns={{
-        queuedAt: {
-          label: tr("jobs.col.when"),
-          sortable: true,
-          cell: (job) => (
-            <Link
-              href={`/${slug}/jobs/${job.id}`}
-              className={cn(textLinkUnderlineClassName, "text-xs")}
-            >
-              {l(job.queuedAt, { date: "lll" })}
-            </Link>
-          ),
-        },
-        prompt: {
-          label: tr("jobs.col.prompt"),
-          // The column that takes what the others leave (#Q4571): without
-          // `max-w-0` the longest args line is the column's natural width,
-          // and the table overflows the page to fit it; with it the args
-          // ellipsise, their whole text in the title.
-          className: "w-full max-w-0 min-w-48",
-          cell: (job) => {
-            const title = job.prompt
-              ? (titleOf.get(job.prompt) ?? job.prompt)
-              : job.kind;
-            const args =
-              argsText(job) ||
-              (job.subjectType
-                ? `${job.subjectType} ${job.subjectId ?? ""}`
-                : "");
-            return (
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span
-                  className="truncate text-sm font-medium"
-                  data-testid="job-prompt"
-                  title={title}
-                >
-                  {title}
-                </span>
-                <span
-                  className="text-muted-foreground truncate text-xs"
-                  data-testid="job-args"
-                  title={args || undefined}
-                >
-                  {args}
-                </span>
-              </span>
-            );
+    <>
+      {fixed === undefined && frozenAt && (
+        <p
+          className="text-muted-foreground flex items-center gap-1.5 px-4 pt-3 text-xs md:px-6"
+          data-testid="jobs-frozen"
+        >
+          <Snowflake className="size-3.5 text-sky-500" aria-hidden />
+          {tr("jobs.frozen")} <TimeAgo value={frozenAt} />
+        </p>
+      )}
+      <DataTable<HostJobResource, typeof filterFields>
+        className={props.className}
+        flat
+        data={jobs}
+        actions={
+          freezable
+            ? [
+                frozenAt
+                  ? {
+                      icon: Play,
+                      label: tr("jobs.unfreeze"),
+                      primary: true,
+                      loading: freeze.loading,
+                      onClick: () => void freeze.run(false),
+                    }
+                  : {
+                      icon: Snowflake,
+                      label: tr("jobs.freeze"),
+                      primary: true,
+                      loading: freeze.loading,
+                      onClick: () => void freeze.run(true),
+                    },
+              ]
+            : undefined
+        }
+        // Skeleton rows until the first read settles, never the empty state
+        // (#Q4806). Only while there is no answer yet: a refresh keeps the
+        // previous one, and an empty list refreshed must not turn back into a
+        // skeleton.
+        query={{ data, loading }}
+        filters={{
+          fields: filterFields,
+          // The Prompts tab's "Jobs" entry: `?prompt=<name>`.
+          ...(asked !== undefined && fixed === undefined
+            ? { seedValues: { prompt: asked } }
+            : {}),
+        }}
+        // Exact, where the built-in matching takes a string as a substring:
+        // `triage` must not also list `triage-errors`.
+        filter={(job, values) => {
+          // Without its prompt field on a prompt's own table.
+          const filters = values as {
+            prompt?: string;
+            status?: string;
+            host?: string;
+          };
+          return (
+            (!filters.prompt || job.prompt === filters.prompt) &&
+            (!filters.status || job.status === filters.status) &&
+            (!filters.host || job.hostSlug === filters.host)
+          );
+        }}
+        emptyState={{
+          title: tr("jobs.empty"),
+          description: tr("jobs.empty.description"),
+        }}
+        columns={{
+          queuedAt: {
+            label: tr("jobs.col.when"),
+            sortable: true,
+            cell: (job) => (
+              <Link
+                href={`/${slug}/jobs/${job.id}`}
+                className={cn(textLinkUnderlineClassName, "text-xs")}
+              >
+                {l(job.queuedAt, { date: "lll" })}
+              </Link>
+            ),
           },
-        },
-        cause: {
-          label: tr("jobs.col.cause"),
-          cell: (job) => (
-            <span className="text-muted-foreground text-xs">
-              {causeText(job)}
-            </span>
-          ),
-        },
-        hostSlug: {
-          label: tr("jobs.col.host"),
-          sortable: true,
-          cell: (job) => (
-            <span className="text-muted-foreground text-xs">
-              {job.hostSlug ?? ""}
-            </span>
-          ),
-        },
-        status: {
-          label: tr("jobs.col.status"),
-          // Its steps under its status, compact (#Q4434): segments and
-          // "4/7", riding on the list's own read.
-          cell: (job) => (
-            <span className="flex flex-col items-start gap-1">
-              <JobStatusBadge status={job.status} />
-              {job.steps && (
-                <AgentJobStepper
-                  compact
-                  steps={job.steps}
-                  {...(job.pace ? { pace: job.pace } : {})}
-                  running={job.status === "running"}
-                />
-              )}
-              {/* Its pull request, compact (#Q4369). */}
-              {job.pullRequests?.length ? (
-                <JobPullRequestState pullRequests={job.pullRequests} />
-              ) : null}
-            </span>
-          ),
-        },
-        duration: {
-          label: tr("jobs.col.duration"),
-          // Sorted on the time it ran (#Q4293); a job still running or
-          // never started sorts as none.
-          sortable: true,
-          sortValue: (job) =>
-            job.startedAt && job.endedAt
-              ? Date.parse(job.endedAt) - Date.parse(job.startedAt)
-              : undefined,
-          cell: (job) => (
-            <span className="text-muted-foreground text-xs tabular-nums">
-              {job.startedAt && job.endedAt
-                ? durationText(
-                    (Date.parse(job.endedAt) - Date.parse(job.startedAt)) /
-                      1000,
-                  )
-                : ""}
-            </span>
-          ),
-        },
-        inputTokens: {
-          label: tr("jobs.col.tokens"),
-          // What a burst of heavy runs shows (#Q4502): the input tokens,
-          // compact, the output beside them; blank for an older Bay.
-          sortable: true,
-          sortValue: (job) => job.inputTokens,
-          align: "right",
-          cell: (job) => (
-            <span
-              className="text-muted-foreground text-xs tabular-nums"
-              data-testid="job-tokens"
-              title={
-                job.inputTokens === undefined && job.outputTokens === undefined
-                  ? undefined
-                  : tr("jobs.tokens.title", {
-                      args: [
-                        (job.inputTokens ?? 0).toLocaleString(),
-                        (job.outputTokens ?? 0).toLocaleString(),
-                      ],
-                    })
-              }
-            >
-              {job.inputTokens === undefined && job.outputTokens === undefined
-                ? ""
-                : `${tokensText(job.inputTokens ?? 0)} / ${tokensText(job.outputTokens ?? 0)}`}
-            </span>
-          ),
-        },
-        costUsd: {
-          label: tr("jobs.col.cost"),
-          // An estimate at API list prices, which a host signed in with a
-          // subscription is never billed (#Q4502): in the column picker.
-          defaultHidden: true,
-          // What the run cost, as its agent CLI said and Bay sent with
-          // its end (#Q4293); blank for an older Bay.
-          sortable: true,
-          align: "right",
-          cell: (job) => (
-            <span
-              className="text-muted-foreground text-xs tabular-nums"
-              data-testid="job-cost"
-            >
-              {job.costUsd === undefined ? "" : `$${job.costUsd.toFixed(2)}`}
-            </span>
-          ),
-        },
-      }}
-    />
+          prompt: {
+            label: tr("jobs.col.prompt"),
+            // The column that takes what the others leave (#Q4571): without
+            // `max-w-0` the longest args line is the column's natural width,
+            // and the table overflows the page to fit it; with it the args
+            // ellipsise, their whole text in the title.
+            className: "w-full max-w-0 min-w-48",
+            cell: (job) => {
+              const title = job.prompt
+                ? (titleOf.get(job.prompt) ?? job.prompt)
+                : job.kind;
+              const args =
+                argsText(job) ||
+                (job.subjectType
+                  ? `${job.subjectType} ${job.subjectId ?? ""}`
+                  : "");
+              return (
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span
+                    className="truncate text-sm font-medium"
+                    data-testid="job-prompt"
+                    title={title}
+                  >
+                    {title}
+                  </span>
+                  <span
+                    className="text-muted-foreground truncate text-xs"
+                    data-testid="job-args"
+                    title={args || undefined}
+                  >
+                    {args}
+                  </span>
+                </span>
+              );
+            },
+          },
+          cause: {
+            label: tr("jobs.col.cause"),
+            cell: (job) => (
+              <span className="text-muted-foreground text-xs">
+                {causeText(job)}
+              </span>
+            ),
+          },
+          hostSlug: {
+            label: tr("jobs.col.host"),
+            sortable: true,
+            cell: (job) => (
+              <span className="text-muted-foreground text-xs">
+                {job.hostSlug ?? ""}
+              </span>
+            ),
+          },
+          status: {
+            label: tr("jobs.col.status"),
+            // Its steps under its status, compact (#Q4434): segments and
+            // "4/7", riding on the list's own read.
+            cell: (job) => (
+              <span className="flex flex-col items-start gap-1">
+                <JobStatusBadge status={job.status} />
+                {job.steps && (
+                  <AgentJobStepper
+                    compact
+                    steps={job.steps}
+                    {...(job.pace ? { pace: job.pace } : {})}
+                    running={job.status === "running"}
+                  />
+                )}
+                {/* Its pull request, compact (#Q4369). */}
+                {job.pullRequests?.length ? (
+                  <JobPullRequestState pullRequests={job.pullRequests} />
+                ) : null}
+              </span>
+            ),
+          },
+          duration: {
+            label: tr("jobs.col.duration"),
+            // Sorted on the time it ran (#Q4293); a job still running or
+            // never started sorts as none.
+            sortable: true,
+            sortValue: (job) =>
+              job.startedAt && job.endedAt
+                ? Date.parse(job.endedAt) - Date.parse(job.startedAt)
+                : undefined,
+            cell: (job) => (
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {job.startedAt && job.endedAt
+                  ? durationText(
+                      (Date.parse(job.endedAt) - Date.parse(job.startedAt)) /
+                        1000,
+                    )
+                  : ""}
+              </span>
+            ),
+          },
+          inputTokens: {
+            label: tr("jobs.col.tokens"),
+            // What a burst of heavy runs shows (#Q4502): the input tokens,
+            // compact, the output beside them; blank for an older Bay.
+            sortable: true,
+            sortValue: (job) => job.inputTokens,
+            align: "right",
+            cell: (job) => (
+              <span
+                className="text-muted-foreground text-xs tabular-nums"
+                data-testid="job-tokens"
+                title={
+                  job.inputTokens === undefined &&
+                  job.outputTokens === undefined
+                    ? undefined
+                    : tr("jobs.tokens.title", {
+                        args: [
+                          (job.inputTokens ?? 0).toLocaleString(),
+                          (job.outputTokens ?? 0).toLocaleString(),
+                        ],
+                      })
+                }
+              >
+                {job.inputTokens === undefined && job.outputTokens === undefined
+                  ? ""
+                  : `${tokensText(job.inputTokens ?? 0)} / ${tokensText(job.outputTokens ?? 0)}`}
+              </span>
+            ),
+          },
+          costUsd: {
+            label: tr("jobs.col.cost"),
+            // An estimate at API list prices, which a host signed in with a
+            // subscription is never billed (#Q4502): in the column picker.
+            defaultHidden: true,
+            // What the run cost, as its agent CLI said and Bay sent with
+            // its end (#Q4293); blank for an older Bay.
+            sortable: true,
+            align: "right",
+            cell: (job) => (
+              <span
+                className="text-muted-foreground text-xs tabular-nums"
+                data-testid="job-cost"
+              >
+                {job.costUsd === undefined ? "" : `$${job.costUsd.toFixed(2)}`}
+              </span>
+            ),
+          },
+        }}
+      />
+    </>
   );
 };
 

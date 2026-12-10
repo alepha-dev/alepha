@@ -15,8 +15,9 @@ import {
 
 /**
  * `lore job`: a project's host jobs from a shell (#Q3984), the twins of
- * `job_list`, `job_get`, `job_cancel` and `job_poke` (#Q4456), plus `logs`,
- * which follows a running job's output until it ends.
+ * `job_list`, `job_get`, `job_cancel` and `job_poke` (#Q4456), `job_freeze`
+ * and `job_unfreeze` (#Q4917), plus `logs`, which follows a running job's
+ * output until it ends.
  */
 export class JobCommand {
   protected readonly client = $inject(LoreClientService);
@@ -72,7 +73,7 @@ export class JobCommand {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
         const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.api.listProjectJobs({
+        const { items, frozenAt } = await this.api.listProjectJobs({
           params: { projectId },
           query: { limit: flags.status ? 500 : (flags.limit ?? 50) },
         });
@@ -82,9 +83,13 @@ export class JobCommand {
             : items
         ).slice(0, flags.limit ?? 50);
         if (flags.output === "json") {
-          this.render.json(print, { jobs });
+          this.render.json(print, {
+            jobs,
+            ...(frozenAt ? { frozenAt } : {}),
+          });
           return;
         }
+        if (frozenAt) print(`Jobs frozen since ${frozenAt}`);
         this.render.list(
           print,
           jobs.map((job) => ({
@@ -327,11 +332,62 @@ export class JobCommand {
     },
   });
 
+  protected freezeCommand(frozen: boolean) {
+    return $command({
+      name: frozen ? "freeze" : "unfreeze",
+      description: frozen
+        ? "Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand until unfreeze"
+        : "Unfreeze the project's jobs: triggers and follow-ups start jobs again",
+      flags: z.object({
+        project: z
+          .text({
+            aliases: ["p"],
+            description:
+              "The project, by slug or id. Defaults to LORE_PROJECT.",
+          })
+          .optional(),
+        ...LoreOutput.FLAGS,
+      }),
+      handler: async ({ flags, print }) => {
+        const context: LoreRefusalContext = {};
+        await this.refusals.guard(context, async () => {
+          const { projectId } = await this.projects.named(
+            flags.project,
+            context,
+          );
+          const out = await this.api.setJobsFrozen({
+            params: { projectId },
+            body: { frozen },
+          });
+          this.render.written(
+            print,
+            flags.output,
+            out,
+            frozen
+              ? `Jobs frozen, ${out.cancelled} queued ${out.cancelled === 1 ? "job" : "jobs"} cancelled`
+              : "Jobs unfrozen",
+          );
+        });
+      },
+    });
+  }
+
+  public readonly freeze = this.freezeCommand(true);
+  public readonly unfreeze = this.freezeCommand(false);
+
   public readonly job = $command({
     name: "job",
     description:
-      "A project's host jobs (agent jobs on an Agent host): list, read, follow, poke and cancel",
-    children: [this.list, this.get, this.cancel, this.poke, this.logs],
+      "A project's host jobs (agent jobs on an Agent host): list, read, follow, poke, cancel, and freeze them all",
+    children: [
+      this.list,
+      this.get,
+      this.cancel,
+      this.poke,
+      this.logs,
+      this.freeze,
+      this.unfreeze,
+    ],
     handler: async ({ help }) => {
       help();
     },

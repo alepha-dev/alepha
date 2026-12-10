@@ -407,6 +407,8 @@ export class JobPullRequestLander {
         lane: "write",
         workspace: `land-${row.number}`,
         ...(request.startedBy ? { startedBy: request.startedBy } : {}),
+        // A member asked (#Q4917): it lands even while jobs are frozen.
+        byHand: true,
         subjectType: JobPullRequestLander.SUBJECT,
         subjectId: row.id,
         timeoutSeconds: 3_600,

@@ -18,7 +18,6 @@ import { promptHostAgentSchema } from "../schemas/promptHostAgentSchema.ts";
 import { promptWriteSchema } from "../schemas/promptWriteSchema.ts";
 import { PromptRunService } from "../services/PromptRunService.ts";
 import { PromptService } from "../services/PromptService.ts";
-import { PromptTriggers } from "../services/PromptTriggers.ts";
 
 /**
  * A project's prompts (#E174, #Q4274): the built-ins merged with the
@@ -29,7 +28,6 @@ import { PromptTriggers } from "../services/PromptTriggers.ts";
 export class PromptController {
   protected readonly service = $inject(PromptService);
   protected readonly runs = $inject(PromptRunService);
-  protected readonly triggers = $inject(PromptTriggers);
   protected readonly agents = $inject(AgentJobs);
   protected readonly chatRoomPosts = $inject(ChatRoomPosts);
   protected readonly registry = $inject(PromptRegistry);
@@ -55,8 +53,6 @@ export class PromptController {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
         items: z.array(promptResourceSchema),
-        /** When every prompt's trigger was paused (#Q4277). */
-        pausedAt: z.string().optional(),
         /**
          * The pages a prompt can be pinned to (#Q4284), and the item type
          * each gives.
@@ -71,7 +67,6 @@ export class PromptController {
       }),
     },
     handler: async ({ params }) => {
-      const pausedAt = await this.triggers.pausedAt(params.projectId);
       return {
         pages: (await this.service.pages(params.projectId)).map(
           ({ key, label, gives }) => ({
@@ -81,7 +76,6 @@ export class PromptController {
           }),
         ),
         items: await this.service.list(params.projectId),
-        ...(pausedAt ? { pausedAt } : {}),
       };
     },
   });
@@ -117,32 +111,6 @@ export class PromptController {
         ({ name, title }) => ({ name, title }),
       ),
     }),
-  });
-
-  /**
-   * Pauses every prompt's trigger in the project, or resumes them
-   * (#Q4277). A run by hand is never paused.
-   */
-  setPromptsPaused = $action({
-    use: [
-      $ownsProject({
-        param: "projectId",
-        capability: "prompts",
-        requires: "prompt:manage",
-      }),
-    ],
-    method: "POST",
-    path: "/projects/:projectId/prompts-paused",
-    schema: {
-      params: z.object({ projectId: z.integer() }),
-      body: z.object({ paused: z.boolean() }),
-      response: z.object({ pausedAt: z.string().optional() }),
-    },
-    handler: async ({ params, body }) => {
-      await this.triggers.setPaused(params.projectId, body.paused);
-      const pausedAt = await this.triggers.pausedAt(params.projectId);
-      return pausedAt ? { pausedAt } : {};
-    },
   });
 
   getPrompt = $action({

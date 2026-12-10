@@ -48,7 +48,6 @@ const prompt = (over: Partial<PromptResource> = {}): PromptResource => ({
  */
 const world = {
   items: [] as PromptResource[],
-  pausedAt: undefined as string | undefined,
   hosts: [] as { slug: string }[],
   /**
    * How many times the list was read: a write changes its row in place
@@ -62,10 +61,6 @@ const world = {
    */
   gate: undefined as ((ok: boolean) => void) | undefined,
   writes: [] as { name: string; body: Record<string, unknown> }[],
-  /**
-   * Every project-wide pause sent, by its `paused` value.
-   */
-  paused: [] as boolean[],
 };
 
 /**
@@ -85,7 +80,6 @@ class FakeLinkProvider extends LinkProvider {
         world.reads += 1;
         return {
           items: world.items,
-          pausedAt: world.pausedAt,
           pages: [
             { key: "quests", label: "Quest list" },
             { key: "quest", label: "Quest view" },
@@ -103,12 +97,6 @@ class FakeLinkProvider extends LinkProvider {
       deletePrompt: (input: { params: { name: string } }) => {
         world.writes.push({ name: input.params.name, body: {} });
         return held(() => ({ ok: true }));
-      },
-      setPromptsPaused: (input: { body: { paused: boolean } }) => {
-        world.paused.push(input.body.paused);
-        return held(() => ({
-          pausedAt: input.body.paused ? "2026-11-25T08:00:00.000Z" : undefined,
-        }));
       },
       listPromptHosts: async () => ({ hosts: world.hosts }),
       listProjectJobs: async () => ({ items: [] }),
@@ -128,12 +116,10 @@ describe("ProjectSettingsPromptsPage", () => {
 
   afterEach(async () => {
     world.items = [];
-    world.pausedAt = undefined;
     world.hosts = [];
     world.reads = 0;
     world.gate = undefined;
     world.writes = [];
-    world.paused = [];
     cleanup();
     await alepha?.stop();
     alepha = undefined;
@@ -163,27 +149,6 @@ describe("ProjectSettingsPromptsPage", () => {
     );
     await screen.findAllByTestId("prompt-title");
   };
-
-  it("has no pause button, and a project paused from the CLI resumes from the note under the table (#Q4358)", async ({
-    expect,
-  }) => {
-    world.items = [prompt()];
-    world.pausedAt = "2026-11-25T07:00:00.000Z";
-    await show();
-
-    expect(
-      screen
-        .getAllByRole("button")
-        .map((it) => it.getAttribute("aria-label"))
-        .filter((it) => (it ?? "").endsWith("triggers")),
-    ).toEqual([]);
-    fireEvent.click(await screen.findByTestId("prompts-resume"));
-    await waitFor(() => expect(world.paused).toEqual([false]));
-    world.gate?.(true);
-    await waitFor(() =>
-      expect(screen.queryByTestId("prompts-paused")).toBeNull(),
-    );
-  });
 
   it("switches the checked prompts' triggers on in bulk, at once, skipping a manual one (#Q4358)", async ({
     expect,
@@ -258,37 +223,18 @@ describe("ProjectSettingsPromptsPage", () => {
     expect(full.textContent).toContain("checks feedback, errors");
   });
 
-  it("has no guide link under the table, and a separator only between a missing host and a pause (#Q4291)", async ({
+  it("has no guide link under the table, and says a missing Agent host there alone (#Q4291, #Q4917)", async ({
     expect,
   }) => {
     world.items = [prompt()];
-    world.pausedAt = "2026-11-25T07:00:00.000Z";
     await show();
 
     expect(screen.queryByText("How prompts work")).toBeNull();
-    const paused = await screen.findByTestId("prompts-paused");
-    const footer = paused.parentElement as HTMLElement;
-    // No Agent host in this project, so both items show, one dot apart.
-    expect(screen.getByTestId("prompts-needs-host")).toBeTruthy();
-    expect(footer.textContent?.split(" · ")).toHaveLength(2);
-    expect(footer.textContent?.trim().startsWith("·")).toBe(false);
-    expect(footer.textContent?.trim().endsWith("·")).toBe(false);
-  });
-
-  it("shows a pause alone, with no dot, once an Agent host is ready (#Q4291)", async ({
-    expect,
-  }) => {
-    world.items = [prompt()];
-    world.pausedAt = "2026-11-25T07:00:00.000Z";
-    world.hosts = [{ slug: "desktop" }];
-    await show();
-
-    await waitFor(() =>
-      expect(screen.queryByTestId("prompts-needs-host")).toBeNull(),
-    );
-    const footer = screen.getByTestId("prompts-paused")
+    const footer = (await screen.findByTestId("prompts-needs-host"))
       .parentElement as HTMLElement;
     expect(footer.textContent).not.toContain("·");
+    // The jobs' freeze lives on the Jobs tab.
+    expect(screen.queryByText(/paused|frozen/i)).toBeNull();
   });
 
   describe("a write changes its row in place (#Q4301)", () => {

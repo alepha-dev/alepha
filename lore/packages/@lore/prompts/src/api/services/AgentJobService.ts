@@ -225,6 +225,7 @@ export class AgentJobService {
       kind: "agent",
       startedBy: request.startedBy,
       startedByJobId: parent,
+      ...(request.byHand && !parent ? { byHand: true } : {}),
       subjectType: request.subjectType,
       subjectId: request.subjectId,
       ...(request.record

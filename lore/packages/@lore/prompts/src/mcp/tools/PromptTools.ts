@@ -18,7 +18,6 @@ import {
   promptDuplicateParamsSchema,
   promptListResultSchema,
   promptNameParamsSchema,
-  promptPausedResultSchema,
   promptRenderParamsSchema,
   promptRenderResultSchema,
   promptRunParamsSchema,
@@ -275,32 +274,6 @@ export class PromptTools {
           ...(params.trust ? { trust: true } : {}),
           ...(params.continue ? { continue: params.continue } : {}),
         },
-      });
-    },
-  });
-
-  prompt_pause_all = $tool({
-    description: `Pause every prompt's trigger in the project; a run by hand still works. Needs prompt:manage. ${PromptTools.WHAT}`,
-    annotations: { readOnlyHint: false, idempotentHint: true },
-    schema: { params: projectParamsSchema, result: promptPausedResultSchema },
-    handler: async ({ params }) => {
-      await this.refuseJobKey();
-      return this.controller.setPromptsPaused({
-        params: { projectId: await this.project(params) },
-        body: { paused: true },
-      });
-    },
-  });
-
-  prompt_resume_all = $tool({
-    description: `Resume the project's prompt triggers. Needs prompt:manage. ${PromptTools.WHAT}`,
-    annotations: { readOnlyHint: false, idempotentHint: true },
-    schema: { params: projectParamsSchema, result: promptPausedResultSchema },
-    handler: async ({ params }) => {
-      await this.refuseJobKey();
-      return this.controller.setPromptsPaused({
-        params: { projectId: await this.project(params) },
-        body: { paused: false },
       });
     },
   });

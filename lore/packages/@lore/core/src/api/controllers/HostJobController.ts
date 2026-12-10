@@ -93,9 +93,15 @@ export class HostJobController {
         // to 128 KB: what a list shows reads neither.
         brief: z.boolean().optional(),
       }),
-      response: z.object({ items: z.array(hostJobResourceSchema) }),
+      response: z.object({
+        items: z.array(hostJobResourceSchema),
+        // Since when the project's jobs are frozen (#Q4917), absent if not.
+        frozenAt: z.string().optional(),
+      }),
     },
     handler: async ({ params, query, user }) => {
+      const frozenAt = await this.service.frozenAt(params.projectId);
+      const frozen = frozenAt ? { frozenAt } : {};
       const rows = await this.service.listFor(
         params.projectId,
         query.limit ?? 100,
@@ -109,14 +115,37 @@ export class HostJobController {
         }
       }
       const items = await this.present(visible);
-      if (!query.brief) return { items };
+      if (!query.brief) return { items, ...frozen };
       return {
         items: items.map(({ result: _result, input, ...job }) => {
           const { prompt: _prompt, ...rest } = input;
           return { ...job, input: rest };
         }),
+        ...frozen,
       };
     },
+  });
+
+  /**
+   * Freezes the project's jobs, or unfreezes them (#Q4917): freezing
+   * cancels every queued job and lets nothing but a member's own run start
+   * one until it is cleared; a running job finishes. Under `prompt:manage`,
+   * the rank that runs and triggers prompts.
+   */
+  setJobsFrozen = $action({
+    use: [$ownsProject({ param: "projectId", requires: "prompt:manage" })],
+    method: "POST",
+    path: "/projects/:projectId/jobs/frozen",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({ frozen: z.boolean() }),
+      response: z.object({
+        frozenAt: z.string().optional(),
+        cancelled: z.integer(),
+      }),
+    },
+    handler: async ({ params, body, user }) =>
+      this.service.freeze(params.projectId, body.frozen, user?.id),
   });
 
   getJob = $action({

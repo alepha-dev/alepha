@@ -10,15 +10,18 @@ import {
   jobIdParamsSchema,
   jobListParamsSchema,
   jobListResultSchema,
+  jobFreezeResultSchema,
   jobPokeParamsSchema,
+  jobProjectParamsSchema,
 } from "../schemas/jobSchemas.ts";
 import { ProjectTools } from "./ProjectTools.ts";
 
 /**
  * A project's host jobs, for agents (#Q3984): the twins of `lore job list`,
- * `lore job get`, `lore job cancel` and `lore job poke` (#Q4456). Each goes
- * through the job page's own action, gated on `host:read` in the job's
- * project.
+ * `lore job get`, `lore job cancel` and `lore job poke` (#Q4456), and of
+ * `lore job freeze` and `unfreeze` (#Q4917). Each goes through the job
+ * page's own action, gated on `host:read` in the job's project, the freeze
+ * on `prompt:manage`.
  */
 export class JobTools {
   protected readonly jobs = $inject(HostJobController);
@@ -36,7 +39,7 @@ export class JobTools {
         params.project,
         params.project_name,
       );
-      const { items } = await this.jobs.listProjectJobs({
+      const { items, frozenAt } = await this.jobs.listProjectJobs({
         params: { projectId },
         query: { limit: params.status ? 500 : (params.limit ?? 50) },
       });
@@ -47,6 +50,7 @@ export class JobTools {
         jobs: kept
           .slice(0, params.limit ?? 50)
           .map(({ input: _input, ...rest }) => rest),
+        ...(frozenAt ? { frozenAt } : {}),
       };
     },
   });
@@ -95,4 +99,41 @@ export class JobTools {
       });
     },
   });
+
+  job_freeze = $tool({
+    title: "Freeze a project's jobs",
+    description:
+      "Freezes the project's jobs, to release or upgrade a host in peace: every queued job is cancelled (answers how many), and until job_unfreeze nothing starts a job but a member's own run (Run on a prompt, prompt_run, agent_run, a chat turn, Land the PR). Refused: every prompt trigger, the pull request lander's follow-ups, a job's chain. A running job finishes; quests are untouched. Needs prompt:manage. Refused under a job's own key.",
+    annotations: { readOnlyHint: false, idempotentHint: true },
+    schema: { params: jobProjectParamsSchema, result: jobFreezeResultSchema },
+    handler: async ({ params }) => this.setFrozen(params, true),
+  });
+
+  job_unfreeze = $tool({
+    title: "Unfreeze a project's jobs",
+    description:
+      "Unfreezes the project's jobs: triggers and follow-ups start jobs again. Nothing cancelled by the freeze is replayed. Needs prompt:manage. Refused under a job's own key.",
+    annotations: { readOnlyHint: false, idempotentHint: true },
+    schema: { params: jobProjectParamsSchema, result: jobFreezeResultSchema },
+    handler: async ({ params }) => this.setFrozen(params, false),
+  });
+
+  protected async setFrozen(
+    params: { project?: number; project_name?: string },
+    frozen: boolean,
+  ) {
+    if (await this.keys.current()) {
+      throw new ForbiddenError(
+        "An agent job cannot freeze jobs: a job never drives a job",
+      );
+    }
+    const projectId = await this.projects.resolveProjectId(
+      params.project,
+      params.project_name,
+    );
+    return this.jobs.setJobsFrozen({
+      params: { projectId },
+      body: { frozen },
+    });
+  }
 }
