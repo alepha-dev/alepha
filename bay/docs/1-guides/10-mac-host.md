@@ -13,8 +13,17 @@ Install these by hand, as the user Bay runs as:
 - **git**, from the Xcode command line tools (`xcode-select --install`) or
   Homebrew.
 - **Claude Code** (`curl -fsSL https://claude.ai/install.sh | bash`, or npm).
-  There is nothing to sign in: each job signs in with the project's agent
-  account, which Lore sends with the job.
+  Jobs can sign in with a project agent account from Lore, or you can run
+  `claude auth login` on the Mac to also offer **Claude (host)** in Lore.
+- **Antigravity (`agy`)** (`curl -fsSL https://antigravity.google/cli/install.sh | bash`,
+  or `brew install --cask antigravity-cli`). Sign in once in your logged-in
+  macOS session with `agy acp --login` (credentials are kept in macOS Keychain,
+  so the LaunchAgent running in your GUI session can read them automatically;
+  on headless Linux, `agy` needs a D-Bus secret service such as
+  `pass-secret-service`). Bay reports live quota from `agy usage --json` and
+  live models from `agy models`.
+- **GitHub Copilot CLI** (optional, requires Node 22+):
+  `npm install --prefix ~/.npm-global -g @github/copilot`.
 - **Xcode**, from the App Store, for jobs that build an iOS app or boot the
   simulator. Open it once to accept its license.
 - What your projects use: Node, Bun, Docker Desktop, `playwright-cli`.
@@ -49,8 +58,9 @@ launchd starts it at login and again whenever it stops, which is also how an
 upgrade from Lore takes effect.
 
 In Lore, open the host and switch **Run jobs** on, then make it an **Agent
-host**. The host's page shows the Mac's CPU, memory and disk, and the Claude
-Code version it found.
+host**. The host's page shows the Mac's CPU, memory and disk, and the agent
+CLIs it found (with host sign-in state and live Antigravity quota when signed
+in).
 
 ## The jobs' PATH
 
@@ -65,7 +75,10 @@ bay config jobs --root ~/.local/share/bay/data --path "$PATH"
 ```
 
 `bay doctor --root ~/.local/share/bay/data` shows the jobs' PATH and every
-tool it finds or misses.
+tool it finds or misses, including host sign-in status (without `sudo -iu`
+hints, since Bay runs as your own user) and Antigravity's live quota summary.
+`bay jobs setup --root ~/.local/share/bay/data` lists any missing tools or
+unsigned host-only agent CLI (`agy acp --login`).
 
 ## Keep it running
 

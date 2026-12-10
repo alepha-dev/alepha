@@ -182,14 +182,25 @@ the header of Lore's server, and not in its environment at all.
 
 ### The agent account
 
-The agent signs in with the **agent account** the job carries, which Lore holds
-for the project: a Claude subscription token, set as `CLAUDE_CODE_OAUTH_TOKEN`,
-or an Anthropic API key, set as `ANTHROPIC_API_KEY`, for Claude Code; a
-fine-grained GitHub token with the Copilot permission, set as
-`COPILOT_GITHUB_TOKEN`, for Copilot CLI. An account's variable is refused on
-the other agent's job. Nothing is signed in on the host, and nothing has to
-be: there is no `claude` or `copilot` login to keep alive, and a stored
-`copilot login` comes after the account's token in Copilot's own order.
+The agent signs in with either the **agent account** the job carries (which
+Lore holds for the project) or, when explicitly requested or required by a
+host-only agent, the **host's own sign-in**:
+
+- **Claude Code** (`claude`): takes a Claude subscription token
+  (`CLAUDE_CODE_OAUTH_TOKEN`) or an Anthropic API key (`ANTHROPIC_API_KEY`)
+  from a project agent account, or runs on a host sign-in (`claude auth login`,
+  probed via `claude auth status`).
+- **GitHub Copilot CLI** (`copilot`): takes a fine-grained GitHub token with
+  the Copilot permission (`COPILOT_GITHUB_TOKEN`) from a project agent account.
+- **Antigravity** (`agy`): host-only — it has no API key or token and rejects
+  any `agentAccount` on the spec. It signs in on the host with
+  `agy acp --login` (personal Google AI Pro or Ultra subscription). Bay probes
+  `agy usage --json` for sign-in status and live 5-hour/weekly quota buckets,
+  and `agy models` for the host's live model list.
+
+An account's variable is refused on another agent's job, and any host-login run
+(`agentAccount` absent) runs a fresh sign-in probe before starting the agent so
+a signed-out host fails fast with the exact login command to run.
 
 - The value is put in the agent's environment only: never on a command line,
   never in a file.
@@ -281,6 +292,16 @@ was written in it for 30 days; under `bay agent`, where jobs run as you, Bay
 leaves alone every conversation it has no record of, including the ones you
 had with Copilot yourself.
 
+An **Antigravity** job runs `agy acp --dangerously-skip-permissions --disable-telemetry`
+over the same Agent Client Protocol handshake: Bay opens a session in the job's
+directory with Lore's MCP server, sends `session/set_model` when the job names
+a model (before any queued poke is delivered), and streams the protocol both
+ways with the job's MCP key redacted. Unlike Copilot, Antigravity finishes its
+active tool call before reading a mid-turn `job-message` poke. Sessions are
+mapped under `acp-sessions/` and resumed via `session/load` on `--continue`. A
+quota failure (`quota_exceeded` / `resource_exhausted`) fails the job with a
+reason starting with `quota_exceeded:`.
+
 Copilot also loads the MCP servers its jobs user declares in
 `~/.copilot/mcp-config.json`: no option keeps them out of a run. The host is
 trusted, so they are allowed, and shown: `bay doctor` lists them, and a job's
@@ -322,12 +343,17 @@ sudo bay jobs setup                    # or: --user NAME
 
 It creates `bay-agent` when no jobs user is configured (or takes the account
 `--user` names) and saves it, lists each tool that user lacks (`git` and an
-agent CLI, `claude` or `copilot`, which jobs need, and `gh`, which they may
-use) with the line that installs it, and installs nothing. When `gh` is
-installed and signed out, it runs `gh`'s sign-in as that user on your
-terminal. It ends on the `bay doctor` tool list and exits non-zero while `git`
-or every agent CLI is missing, so running it again picks up where it stopped. A host already configured keeps its user. Run
-as a normal user, `bay jobs setup` only says what is missing.
+agent CLI — `claude`, `copilot`, or `antigravity` (`agy`) — which jobs need,
+and `gh`, which they may use) with the line that installs it, and installs
+nothing. When `gh` is installed and signed out, it runs `gh`'s sign-in as that
+user on your terminal (`agy acp --login` is left out of the setup loop because
+it opens a browser flow; if `agy` is the only agent CLI installed and is signed
+out, `bay jobs setup` reports `"antigravity signed out"` and exits non-zero).
+It ends on the `bay doctor` tool list — including host sign-in state and
+Antigravity's live quota summary — and exits non-zero while `git` or every
+agent CLI is missing or unready, so running it again picks up where it stopped.
+A host already configured keeps its user. Run as a normal user, `bay jobs setup`
+only says what is missing.
 
 By hand, the same work: create the user, install an agent CLI for it, and name
 it to Bay. Nothing is signed in: the job brings its agent account.
@@ -342,6 +368,14 @@ GitHub Copilot CLI needs Node 22 or later, and installs under the user's home:
 
 ```bash
 sudo -iu bay-agent bash -c 'npm install --prefix ~/.npm-global -g @github/copilot'
+```
+
+Antigravity (`agy`) installs via its official installer (or Homebrew on macOS)
+and signs in on the host:
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+agy acp --login
 ```
 
 ### The jobs PATH
