@@ -86,7 +86,7 @@ export class HostFrontDoorController {
     method: "GET",
     path: "/hosts/:hostId/front-door",
     description:
-      "The domains Lore intends a host to serve, which of them its front door adopted, the ones the machine serves that Lore does not hold, and whether Lore proposes closing its public ports: it does once every domain is adopted and none is unknown.",
+      "The domains Lore intends a host to serve, which of them its front door adopted, the ones the machine serves that Lore does not hold, whether Lore proposes closing its public ports (it does once every domain is adopted and none is unknown), and what each adopted domain had in DNS before Lore's record.",
     schema: {
       params: z.object({ hostId: z.uuid() }),
       response: z.object({
@@ -95,6 +95,7 @@ export class HostFrontDoorController {
         unadopted: z.array(z.string()),
         unknown: z.array(z.string()),
         closeProposed: z.boolean(),
+        replaced: z.array(z.object({ hostname: z.string(), was: z.string() })),
       }),
     },
     handler: async () => this.frontDoors.status(this.host()),

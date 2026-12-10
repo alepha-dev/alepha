@@ -492,6 +492,7 @@ describe("a front-door host's public ports", () => {
       unadopted: ["shop.example.app"],
       unknown: [],
       closeProposed: false,
+      replaced: [],
     });
 
     await ctx.repos.hosts.updateById(ctx.bay.id, {
@@ -976,6 +977,14 @@ describe("adopting a live domain into the tunnel", () => {
       records: [],
       worker: { service: "lore", environment: "production" },
     });
+    // The break-glass reference: what to put back by hand.
+    const read = await ctx.api.getHostFrontDoor(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+    expect(read.replaced).toEqual([
+      { hostname: "shop.example.app", was: "Worker lore (production)" },
+    ]);
 
     ctx.cf.requests.length = 0;
     await ctx.api.releaseHostFrontDoorDomain(

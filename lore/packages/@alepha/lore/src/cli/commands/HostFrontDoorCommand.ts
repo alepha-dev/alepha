@@ -337,10 +337,10 @@ export class HostFrontDoorCommand {
       `  replicas ${tunnel?.replicasReady ?? 0}/${tunnel?.replicas ?? 0} ready, ${tunnel?.connections ?? 0} connections${host.tunnelTokenAckAt ? "" : ", token not acknowledged yet"}${tunnel?.lastError ? `, last error: ${tunnel.lastError}` : ""}`,
       `  public ports ${host.publicListeners === "closed" ? "closed" : "open (still exposed)"}${status.closeProposed ? ", ready to close" : ""}`,
       ...(host.frontDoorError ? [`  error: ${host.frontDoorError}`] : []),
-      ...status.served.map(
-        (domain) =>
-          `  ${domain}  ${status.adopted.includes(domain) ? "adopted" : connected ? "not adopted" : "waiting for the tunnel"}`,
-      ),
+      ...status.served.map((domain) => {
+        const was = status.replaced.find((row) => row.hostname === domain);
+        return `  ${domain}  ${status.adopted.includes(domain) ? "adopted" : connected ? "not adopted" : "waiting for the tunnel"}${was ? ` (before: ${was.was})` : ""}`;
+      }),
       ...status.unknown.map(
         (domain) => `  ${domain}  unknown to Lore (only the machine serves it)`,
       ),
