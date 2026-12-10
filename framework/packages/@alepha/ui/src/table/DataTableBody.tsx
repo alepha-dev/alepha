@@ -1,6 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import { Inbox, SearchX } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 
 import { Checkbox } from "../core/Checkbox.tsx";
 import { TableBody, TableCell, TableRow } from "../core/Table.tsx";
@@ -27,6 +27,12 @@ export interface DataTableBodyProps<T> {
    * column's own `className`.
    */
   cellClassName?: string;
+  /**
+   * Minimum height applied to data rows and loading skeleton rows (defaults
+   * to `42` px). Applied as `height` on `<tr>`, which acts as a minimum
+   * height in CSS table layout while taller rows still expand naturally.
+   */
+  rowMinHeight?: number | string;
   data: T[];
   /**
    * One key per row of `data`, index for index.
@@ -129,6 +135,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
   const { tr } = useI18n();
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const leaving = props.leaving ?? NO_KEYS;
+  const rowStyle = resolveRowStyle(props.rowMinHeight);
   // The groups the reader flipped from the default (open, or folded under
   // `defaultCollapsed`). Not stored: a reload shows the default again.
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(NO_KEYS);
@@ -217,6 +224,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
     return (
       <TableRow
         key={key}
+        style={rowStyle}
         data-row-key={key}
         data-leaving={isLeaving || undefined}
         aria-hidden={isLeaving || undefined}
@@ -305,7 +313,8 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
       {firstLoad && data.length === 0 ? (
         <DataTableSkeletonRows
           cellClassName={props.cellClassName}
-          rows={5}
+          rowStyle={rowStyle}
+          rows={3}
           cols={
             visibleCols.length + (hasCheckbox ? 1 : 0) + (hasRowActions ? 1 : 0)
           }
@@ -395,6 +404,24 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 const NO_FLASH = new Set<string>();
+const DEFAULT_ROW_MIN_HEIGHT = 42;
+
+/**
+ * Turns `rowMinHeight` into an inline `height` style for `<tr>`. Standard CSS
+ * ignores `min-height` on table rows, whereas `height` on `<tr>` acts as a
+ * minimum height floor in CSS table layout while taller content still grows.
+ */
+const resolveRowStyle = (
+  rowMinHeight: number | string | undefined,
+): CSSProperties | undefined => {
+  const resolved =
+    rowMinHeight === undefined ? DEFAULT_ROW_MIN_HEIGHT : rowMinHeight;
+  if (typeof resolved === "number") {
+    return resolved > 0 ? { height: `${resolved}px` } : undefined;
+  }
+  const trimmed = resolved.trim();
+  return trimmed !== "" ? { height: trimmed } : undefined;
+};
 
 /**
  * Splits the rows into the groups of a `groupBy`: in row order unless
