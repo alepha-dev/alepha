@@ -1048,7 +1048,7 @@ export class QuestTools {
   quest_commit_add = $tool({
     description:
       'Record a commit against a quest, so "what shipped for #16" is a field on the quest instead of a grep of the git log for its number. Use it when a change lands, and pass the subject line too: a bare sha means nothing to a reader without the repository in front of them. ' +
-      "Deduped on the sha, so recording the same commit twice is a no-op. Allowed on completed quests, which is the common case: the sha is usually known only after the merge. `quest_complete` takes the same list, for the commits you already have when you close the quest.",
+      "Deduped on the commit: a short sha and a full one naming the same commit (one a prefix of the other) are one entry, keeping the full sha and the longer message, so recording a commit twice is a no-op. For a project connected to GitHub, a push to the default branch records the commits naming the quest (`#Q12`) on its own: after a merge, check `quest_get`'s `commits` before adding the sha. Allowed on completed quests, which is the common case: the sha is usually known only after the merge. `quest_complete` takes the same list, for the commits you already have when you close the quest.",
     title: "Record a commit on a quest",
     annotations: {
       readOnlyHint: false,

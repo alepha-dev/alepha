@@ -11,6 +11,7 @@ import { $repository } from "alepha/orm";
 import { epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { appendPullRequests } from "../schemas/pullRequestSchema.ts";
+import { QuestCommitTrail } from "./QuestCommitTrail.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
 /**
@@ -47,6 +48,7 @@ export class PlanGitHubTrail {
   protected readonly epics = $repository(epics);
   protected readonly identities = $repository(identities);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly commitTrail = $inject(QuestCommitTrail);
 
   protected readonly onStart = $hook({
     on: "start",
@@ -205,8 +207,9 @@ export class PlanGitHubTrail {
   }
 
   /**
-   * The quest's trail with these commits, deduped on the sha as
-   * `quest_commit_add` does; undefined when nothing is new.
+   * The quest's trail with these commits, deduped on the commit as
+   * `quest_commit_add` does (a short sha and a full one are one, #Q4876);
+   * undefined when nothing changed.
    */
   protected appendCommits(
     quest: Quest,
@@ -214,21 +217,17 @@ export class PlanGitHubTrail {
     repo: string,
     at: string,
   ): Quest["commits"] | undefined {
-    const trail = [...(quest.commits ?? [])];
-    const seen = new Set(trail.map((commit) => commit.sha.toLowerCase()));
-    let added = false;
-    for (const commit of incoming) {
-      if (seen.has(commit.sha)) continue;
-      seen.add(commit.sha);
-      trail.push({
+    const { trail, changed } = this.commitTrail.merge(
+      quest.commits,
+      incoming,
+      (commit) => ({
         sha: commit.sha,
         ...(commit.message ? { message: commit.message } : {}),
         repo,
         at,
-        source: "github",
-      });
-      added = true;
-    }
-    return added ? trail : undefined;
+        source: "github" as const,
+      }),
+    );
+    return changed ? trail : undefined;
   }
 }

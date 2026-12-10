@@ -118,8 +118,62 @@ describe("Lore MCP: quest commit trail", () => {
     });
 
     expect(again.commits).toHaveLength(1);
-    // The first record wins: a repeat is a no-op, not an overwrite.
-    expect(again.commits[0].message).toBeUndefined();
+    // One entry; a repeat only fills in what it says more of (#Q4876).
+    expect(again.commits[0].sha).toBe("448808eb4");
+    expect(again.commits[0].message).toBe("same commit, shouting");
+  });
+
+  it("dedupes a short sha after its full one, keeping the full sha and the longer message (#Q4876)", async () => {
+    const { questTools, call, forge } = await setup();
+    const quest = await forge();
+    const full = "e3e9b7a090e51595f410ab36fab2fa5f2100c9dc";
+
+    await call(questTools.quest_commit_add, {
+      id: quest.id,
+      sha: full,
+      message: "feat: the whole subject, as GitHub records it",
+    });
+    const again = await call(questTools.quest_commit_add, {
+      id: quest.id,
+      sha: "E3E9B7A090",
+      message: "feat: short",
+    });
+
+    expect(again.commits).toHaveLength(1);
+    expect(again.commits[0].sha).toBe(full);
+    expect(again.commits[0].message).toBe(
+      "feat: the whole subject, as GitHub records it",
+    );
+  });
+
+  it("dedupes a full sha after its short one, keeping the full sha and the longer message (#Q4876)", async () => {
+    const { questTools, call, forge } = await setup();
+    const quest = await forge();
+    const full = "e3e9b7a090e51595f410ab36fab2fa5f2100c9dc";
+
+    await call(questTools.quest_commit_add, {
+      id: quest.id,
+      sha: "e3e9b7a090",
+      message: "feat: the subject an agent typed out in full",
+    });
+    const again = await call(questTools.quest_commit_add, {
+      id: quest.id,
+      sha: full,
+      message: "feat: short",
+    });
+
+    expect(again.commits).toHaveLength(1);
+    expect(again.commits[0].sha).toBe(full);
+    expect(again.commits[0].message).toBe(
+      "feat: the subject an agent typed out in full",
+    );
+
+    // Another commit sharing no prefix is its own entry.
+    const other = await call(questTools.quest_commit_add, {
+      id: quest.id,
+      sha: "1234567abc",
+    });
+    expect(other.commits).toHaveLength(2);
   });
 
   it("refuses something that is not a sha", async () => {
