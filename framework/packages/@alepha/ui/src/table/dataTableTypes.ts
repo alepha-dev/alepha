@@ -348,6 +348,20 @@ export interface TableAction {
    * primary buttons has no primary action.
    */
   primary?: boolean;
+  /**
+   * Custom tooltip content for a secondary icon button. Defaults to `label`,
+   * which remains the button's accessible name (`aria-label`).
+   */
+  tooltip?: ReactNode;
+  /**
+   * Extra classes on the toolbar button (for example, an active highlight).
+   */
+  className?: string;
+  /**
+   * Extra classes on the toolbar button's icon (for example, a motion-safe
+   * animation while an active state holds).
+   */
+  iconClassName?: string;
 }
 
 /**
