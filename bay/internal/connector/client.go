@@ -294,16 +294,20 @@ type serverFrame struct {
 	Token    string `json:"token,omitempty"`
 
 	// command
-	ID          string          `json:"id,omitempty"`
-	Kind        string          `json:"kind,omitempty"`
-	App         string          `json:"app,omitempty"`
-	Environment string          `json:"environment,omitempty"`
-	Project     string          `json:"project,omitempty"`
-	Artifact    *Artifact       `json:"artifact,omitempty"`
-	Logs        *LogsAsk        `json:"logs,omitempty"`
-	Stack       string          `json:"stack,omitempty"`
-	Revision    int             `json:"revision,omitempty"`
-	Routes      *[]StackRoute   `json:"routes,omitempty"`
+	ID          string        `json:"id,omitempty"`
+	Kind        string        `json:"kind,omitempty"`
+	App         string        `json:"app,omitempty"`
+	Environment string        `json:"environment,omitempty"`
+	Project     string        `json:"project,omitempty"`
+	Artifact    *Artifact     `json:"artifact,omitempty"`
+	Logs        *LogsAsk      `json:"logs,omitempty"`
+	Stack       string        `json:"stack,omitempty"`
+	Revision    int           `json:"revision,omitempty"`
+	Routes      *[]StackRoute `json:"routes,omitempty"`
+	// Domains rides a `deploy` (#Q3795): absent keeps the copy's stored
+	// list, present replaces it. Without this field the frame dropped what
+	// Lore sent, and `lore deploy --domain` reached no deploy (#Q4904).
+	Domains     *[]string       `json:"domains,omitempty"`
 	BaseDomain  string          `json:"baseDomain,omitempty"`
 	Service     string          `json:"service,omitempty"`
 	Tag         string          `json:"tag,omitempty"`
@@ -763,7 +767,7 @@ func (c *Client) dispatch(ctx context.Context, frame serverFrame) {
 		cmd := Command{ID: frame.ID, Kind: frame.Kind, App: frame.App,
 			Project:     frame.Project,
 			Environment: frame.Environment, Artifact: frame.Artifact, Logs: frame.Logs,
-			Stack: frame.Stack, Revision: frame.Revision, Routes: frame.Routes, BaseDomain: frame.BaseDomain, Service: frame.Service,
+			Stack: frame.Stack, Revision: frame.Revision, Routes: frame.Routes, Domains: frame.Domains, BaseDomain: frame.BaseDomain, Service: frame.Service,
 			Tag: frame.Tag, Policy: frame.Policy, Restore: frame.Restore, Version: frame.Version,
 			JobCommandID: frame.JobCommand, Message: frame.Message, Workspace: frame.Workspace,
 			MaxJobs: frame.MaxJobs, MaxReadJobs: frame.MaxReadJobs}
