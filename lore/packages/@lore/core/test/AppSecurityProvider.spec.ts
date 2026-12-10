@@ -198,6 +198,25 @@ describe("AppSecurityProvider", () => {
     await alepha.stop();
   });
 
+  it("turns them on when Cloudflare Email Sending REST credentials are set", async ({
+    expect,
+  }) => {
+    const both = await boot({
+      CLOUDFLARE_ACCOUNT_ID: "acc-123",
+      CLOUDFLARE_API_TOKEN: "tok-456",
+    });
+    const settings = await both.realm.getSettings();
+    expect(settings.verifyEmailRequired).toBe(true);
+    expect(settings.resetPasswordAllowed).toBe(true);
+    expect(settings.signIn).toEqual(["code", "password", "passkey"]);
+    expect(settings.deviceTrust).toBe(true);
+    await both.alepha.stop();
+
+    const partial = await boot({ CLOUDFLARE_ACCOUNT_ID: "acc-123" });
+    expect((await partial.realm.getSettings()).verifyEmailRequired).toBe(false);
+    await partial.alepha.stop();
+  });
+
   it("lets EMAIL_ENABLED override both signals, in both directions", async ({
     expect,
   }) => {
