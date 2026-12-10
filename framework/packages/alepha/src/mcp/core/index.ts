@@ -1,6 +1,10 @@
 import { $module } from "alepha";
 
-import type { McpContext, McpToolDescriptor } from "./interfaces/McpTypes.ts";
+import type {
+  McpContext,
+  McpToolAnnotations,
+  McpToolDescriptor,
+} from "./interfaces/McpTypes.ts";
 import { $prompt } from "./primitives/$prompt.ts";
 import { $resource } from "./primitives/$resource.ts";
 import { $resourceTemplate } from "./primitives/$resourceTemplate.ts";
@@ -26,6 +30,7 @@ export {
   McpTaskNotWaitingError,
   McpToolNotFoundError,
   McpToolOutputError,
+  McpToolShortCircuitSignal,
   McpUnauthorizedError,
   McpUnsupportedProtocolVersionError,
   McpViewNotBuiltError,
@@ -204,6 +209,7 @@ declare module "alepha" {
       name: string;
       args: Record<string, unknown>;
       context?: McpContext;
+      annotations?: McpToolAnnotations;
     };
 
     /**

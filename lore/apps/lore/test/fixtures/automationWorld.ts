@@ -2,7 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { chatMentions, chatMessages, chatSessions } from "@lore/chat/api";
+import {
+  chatMentions,
+  chatMessages,
+  chatPendingCalls,
+  chatSessions,
+} from "@lore/chat/api";
 import {
   HostCommandService,
   HostCommandTransport,
@@ -89,6 +94,7 @@ export class AutomationRepos {
   subscriptions = $repository(eventSubscriptions);
   audits = $repository(audits);
   chatSessions = $repository(chatSessions);
+  chatPendingCalls = $repository(chatPendingCalls);
   chatMessages = $repository(chatMessages);
   chatMentions = $repository(chatMentions);
 }

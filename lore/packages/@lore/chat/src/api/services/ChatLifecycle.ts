@@ -6,6 +6,7 @@ import { $repository } from "alepha/orm";
 import { chatAgents } from "../entities/chatAgents.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
+import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatReactions } from "../entities/chatReactions.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
@@ -46,6 +47,7 @@ export class ChatLifecycle {
   protected readonly files = $inject(FileService);
   protected readonly agents = $repository(chatAgents);
   protected readonly sessions = $repository(chatSessions);
+  protected readonly pendingCalls = $repository(chatPendingCalls);
 
   constructor() {
     this.deletion.registerStep({
@@ -84,6 +86,7 @@ export class ChatLifecycle {
       }
       await this.reactions.deleteMany({ roomId: { inArray: roomIds } });
       await this.mentions.deleteMany({ roomId: { inArray: roomIds } });
+      await this.pendingCalls.deleteMany({ roomId: { inArray: roomIds } });
       await this.sessions.deleteMany({ roomId: { inArray: roomIds } });
       await this.members.deleteMany({ roomId: { inArray: roomIds } });
       await this.messages.deleteMany({ roomId: { inArray: roomIds } });
@@ -107,6 +110,7 @@ export class ChatLifecycle {
   public async deleteAccount(userId: string): Promise<void> {
     await this.mentions.deleteMany({ userId: { eq: userId } });
     await this.reactions.deleteMany({ userId: { eq: userId } });
+    await this.pendingCalls.deleteMany({ userId: { eq: userId } });
     await this.sessions.deleteMany({ userId: { eq: userId } });
     await this.members.deleteMany({ userId: { eq: userId } });
     await this.messages.updateMany(

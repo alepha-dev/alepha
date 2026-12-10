@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
+
 import { $hook, $inject, Alepha } from "alepha";
 import { ApiKeyService } from "alepha/api/keys";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
+import { McpToolShortCircuitSignal } from "alepha/mcp";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { ForbiddenError } from "alepha/server";
@@ -114,10 +117,24 @@ export class JobKeyService {
   protected epicMembership?: EpicMembership;
 
   /**
+   * Context key holding the active one-shot member approval grant for the
+   * current MCP tool call (#Q4896). Seeded per `/mcp` request and cleared on
+   * `mcp:tool:call:end`.
+   */
+  public static readonly APPROVED_CALL_KEY = "lore.mcp.approvedCall";
+
+  /**
    * The outside text no member trusted (#Q4287): Plan's, registered here,
    * since feedback and quests are its entities. Absent, nothing is hidden.
    */
   protected outsideText?: OutsideTextSource;
+
+  /**
+   * Chat confirmation-card gate (#Q4896): `@lore/chat`'s `ChatPendingCallService`
+   * registers here so `JobKeyService` holds risky writes server-side without
+   * importing `@lore/chat`.
+   */
+  protected chatApprovalGate?: ChatToolApprovalGate;
 
   constructor() {
     this.port.registerKeyIssuer({
@@ -139,6 +156,33 @@ export class JobKeyService {
    */
   public registerOutsideText(source: OutsideTextSource): void {
     this.outsideText = source;
+  }
+
+  /**
+   * Registers `@lore/chat`'s confirmation-card gate for risky chat writes
+   * (#Q4896).
+   */
+  public registerChatApprovalGate(gate: ChatToolApprovalGate): void {
+    this.chatApprovalGate = gate;
+  }
+
+  /**
+   * The active one-shot member approval grant for the current MCP tool call,
+   * or `undefined` outside a member-approved chat tool call (#Q4896).
+   */
+  public approvedCall(): ChatToolApprovalGrant | undefined {
+    return this.alepha.context.get<{ grant?: ChatToolApprovalGrant }>(
+      JobKeyService.APPROVED_CALL_KEY,
+    )?.grant;
+  }
+
+  /**
+   * Computes the canonical SHA-256 hex digest of MCP tool arguments (#Q4896).
+   */
+  public static argumentsHash(args: Record<string, unknown>): string {
+    return createHash("sha256")
+      .update(ChatToolPolicy.canonicalJson(args))
+      .digest("hex");
   }
 
   /**
@@ -276,14 +320,18 @@ export class JobKeyService {
     on: "server:request:before",
     priority: "first",
     handler: ({ request }) => {
+      const path = request.url.pathname;
+      if (path === "/mcp" || path.startsWith("/mcp/")) {
+        this.alepha.context.set<{ grant?: ChatToolApprovalGrant }>(
+          JobKeyService.APPROVED_CALL_KEY,
+          {},
+        );
+        return;
+      }
       const token = this.tokenOf(
         (request.headers as Record<string, string | undefined>).authorization,
       );
       if (!token?.startsWith(`${JobKeyService.PREFIX}_`)) {
-        return;
-      }
-      const path = request.url.pathname;
-      if (path === "/mcp" || path.startsWith("/mcp/")) {
         return;
       }
       throw new ForbiddenError("A job key reaches Lore's MCP only");
@@ -323,11 +371,18 @@ export class JobKeyService {
 
   /**
    * Every MCP call made with a job key: the run pinned to the key's project,
-   * a pinned quest, feedback item, epic or error the only one named.
+   * a pinned quest, feedback item, epic or error the only one named, and any
+   * chat write requiring confirmation held until the member approves (#Q4896).
    */
   protected readonly onToolCall = $hook({
     on: "mcp:tool:call:begin",
-    handler: async ({ name, args, context }) => {
+    handler: async ({ name, args, context, annotations }) => {
+      const grantHolder = this.alepha.context.get<{
+        grant?: ChatToolApprovalGrant;
+      }>(JobKeyService.APPROVED_CALL_KEY);
+      if (grantHolder) {
+        grantHolder.grant = undefined;
+      }
       const request = this.alepha.store.get("alepha.http.request") as
         | { user?: UserAccountToken }
         | undefined;
@@ -338,7 +393,54 @@ export class JobKeyService {
       this.check(key, name, args);
       await this.checkEpicQuest(key, name, args);
       await this.checkOutsideText(key, name, args);
-      this.mcp.pin(key.projectId);
+
+      let approvedCrossProjectFeedback = false;
+      if (
+        key.chatSessionId &&
+        ChatToolPolicy.needsConfirmation(name, annotations)
+      ) {
+        if (!this.chatApprovalGate) {
+          throw new ForbiddenError(
+            `Tool '${name}' requires member confirmation, which is unavailable`,
+          );
+        }
+        const argumentsHash = JobKeyService.argumentsHash(args);
+        const verdict = await this.chatApprovalGate.checkOrHold({
+          key,
+          tool: name,
+          args,
+          argumentsHash,
+        });
+        if (verdict.kind === "held") {
+          throw new McpToolShortCircuitSignal({
+            result: {
+              content: [{ type: "text", text: verdict.message }],
+            },
+          });
+        }
+        if (grantHolder) {
+          grantHolder.grant = verdict.grant;
+        }
+        if (name === "feedback_submit") {
+          approvedCrossProjectFeedback = true;
+        }
+      }
+
+      if (!approvedCrossProjectFeedback) {
+        this.mcp.pin(key.projectId);
+      }
+    },
+  });
+
+  protected readonly onToolEnd = $hook({
+    on: "mcp:tool:call:end",
+    handler: () => {
+      const grantHolder = this.alepha.context.get<{
+        grant?: ChatToolApprovalGrant;
+      }>(JobKeyService.APPROVED_CALL_KEY);
+      if (grantHolder) {
+        grantHolder.grant = undefined;
+      }
     },
   });
 
@@ -573,4 +675,32 @@ export interface OutsideText {
    * The project's URL slug, to read a link to one of them.
    */
   slug: string;
+}
+
+/**
+ * An active one-shot member approval grant for the current MCP tool call
+ * (#Q4896), stamped with the approving member and consumed atomically.
+ */
+export interface ChatToolApprovalGrant {
+  callId: string;
+  approvedBy: string;
+  sessionId: string;
+  tool: string;
+}
+
+/**
+ * Port registered by `@lore/chat` (`ChatPendingCallService`) so `JobKeyService`
+ * holds risky chat writes for member confirmation and consumes one-shot grants
+ * (#Q4896).
+ */
+export interface ChatToolApprovalGate {
+  checkOrHold(input: {
+    key: JobKey;
+    tool: string;
+    args: Record<string, unknown>;
+    argumentsHash: string;
+  }): Promise<
+    | { kind: "approved"; grant: ChatToolApprovalGrant }
+    | { kind: "held"; message: string }
+  >;
 }

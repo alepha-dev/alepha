@@ -2,7 +2,12 @@ import { $hook, Alepha } from "alepha";
 import { ForbiddenError } from "alepha/server";
 import { describe, it } from "vitest";
 
-import { $tool, AlephaMcp, McpServerProvider } from "../index.ts";
+import {
+  $tool,
+  AlephaMcp,
+  McpServerProvider,
+  McpToolShortCircuitSignal,
+} from "../index.ts";
 
 class Tools {
   public ran: string[] = [];
@@ -22,18 +27,42 @@ class Tools {
       return { ok: true };
     },
   });
+
+  held = $tool({
+    description: "Held for approval",
+    annotations: { destructiveHint: true },
+    handler: async () => {
+      this.ran.push("held");
+      return { ok: true };
+    },
+  });
 }
 
 class Gate {
-  public seen: Array<{ name: string; args: Record<string, unknown> }> = [];
+  public seen: Array<{
+    name: string;
+    args: Record<string, unknown>;
+    destructive?: boolean;
+  }> = [];
   public outcomes: string[] = [];
 
   begin = $hook({
     on: "mcp:tool:call:begin",
-    handler: ({ name, args }) => {
-      this.seen.push({ name, args });
+    handler: ({ name, args, annotations }) => {
+      this.seen.push({
+        name,
+        args,
+        ...(annotations?.destructiveHint ? { destructive: true } : {}),
+      });
       if (name === "gated") {
         throw new ForbiddenError("This credential does not reach gated");
+      }
+      if (name === "held") {
+        throw new McpToolShortCircuitSignal({
+          result: {
+            content: [{ type: "text", text: "Waiting for approval" }],
+          },
+        });
       }
     },
   });
@@ -92,5 +121,20 @@ describe("mcp:tool:call:begin", () => {
     });
     expect(alepha.inject(Tools).ran).toEqual([]);
     expect(alepha.inject(Gate).outcomes).toEqual(["refused"]);
+  });
+
+  it("short-circuits a call with a non-error result when a subscriber throws McpToolShortCircuitSignal", async ({
+    expect,
+  }) => {
+    const { alepha, call } = await boot();
+    const response = await call("held", { shortId: 7 });
+    expect(response?.result).toEqual({
+      content: [{ type: "text", text: "Waiting for approval" }],
+    });
+    expect(alepha.inject(Gate).seen).toEqual([
+      { name: "held", args: { shortId: 7 }, destructive: true },
+    ]);
+    expect(alepha.inject(Tools).ran).toEqual([]);
+    expect(alepha.inject(Gate).outcomes).toEqual(["ok"]);
   });
 });

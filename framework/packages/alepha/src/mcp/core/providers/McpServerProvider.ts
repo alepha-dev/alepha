@@ -34,6 +34,7 @@ import {
   McpTaskNotFoundError,
   McpToolNotFoundError,
   McpToolOutputError,
+  McpToolShortCircuitSignal,
   McpUnsupportedProtocolVersionError,
 } from "../errors/McpError.ts";
 import {
@@ -1703,11 +1704,13 @@ export class McpServerProvider {
     }
 
     try {
-      // A gate an application holds over every call: a throw refuses it.
+      // A gate an application holds over every call: a throw refuses it,
+      // or `McpToolShortCircuitSignal` returns a normal non-error result.
       await this.alepha.events.emit("mcp:tool:call:begin", {
         name,
         args,
         context,
+        annotations: tool.options.annotations,
       });
       const store = tool.isTask ? this.taskStoreFor(context) : undefined;
       if (store) {
@@ -1779,6 +1782,11 @@ export class McpServerProvider {
       await this.announceToolEnd(name, "ok", context);
       return callResult;
     } catch (error) {
+      if (error instanceof McpToolShortCircuitSignal) {
+        const shortCircuitResult = error.data.result as McpToolCallResult;
+        await this.announceToolEnd(name, "ok", context);
+        return shortCircuitResult;
+      }
       // An unanswered elicit: the call is not over, so it is not announced
       // either. The provider answers it with an InputRequiredResult, and the
       // retry that finally completes is the one counted.
@@ -1914,6 +1922,7 @@ export class McpServerProvider {
         name: tool.name,
         args,
         context,
+        annotations: tool.descriptor.annotations,
       });
       const result = await tool.call(args);
       await this.announceToolEnd(tool.name, "ok", context);
@@ -1929,6 +1938,11 @@ export class McpServerProvider {
         ],
       };
     } catch (error) {
+      if (error instanceof McpToolShortCircuitSignal) {
+        const shortCircuitResult = error.data.result as McpToolCallResult;
+        await this.announceToolEnd(tool.name, "ok", context);
+        return shortCircuitResult;
+      }
       // A malformed argument is the caller's to correct, answered as a
       // `$tool`'s is, with every path. `run()` refuses it as a 400
       // `ValidationError` naming its fields (#Q3201); a raw schema failure is

@@ -1,31 +1,22 @@
 import { LoreAudits } from "@lore/core/api";
 import { $hook, $inject } from "alepha";
-import { $audit } from "alepha/api/audits";
 
 /**
- * Who let the assistant do what (#Q3210): every answer to a confirmation
- * card, approve or deny, recorded through Lore's audit service under the
- * user and the call's project, on that project's Activity page.
- *
- * `ai:call:decided` fires on the resume, before an approved call runs, with
- * the call as the server stored it. The approved write itself is audited by
- * its own action as usual; this row is the decision. Best effort, as every
- * Lore audit (`LoreAuditService.record`): a failure is logged, never thrown.
+ * Legacy `ai:call:decided` bridge to `LoreAudits.assistant` (#Q3210, #Q4896).
+ * Removed with Alepha AI in #Q4899.
  */
 export class LoreAiAudits {
   protected readonly audits = $inject(LoreAudits);
 
-  public readonly assistant = $audit({
-    type: "assistant",
-    description: "A member's answer to an assistant's confirmation card",
-    actions: ["approve", "deny"],
-  });
+  public get assistant() {
+    return this.audits.assistant;
+  }
 
   protected readonly onDecided = $hook({
     on: "ai:call:decided",
     handler: async (event) => {
       const projectId = this.projectOf(event.input);
-      await this.assistant.logSuccess(event.decision, {
+      await this.audits.assistant.logSuccess(event.decision, {
         userId: event.userId,
         ...(projectId === undefined ? {} : this.audits.scope(projectId)),
         resourceType: "tool",

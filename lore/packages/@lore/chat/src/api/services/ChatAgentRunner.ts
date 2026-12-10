@@ -19,6 +19,7 @@ import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatPendingCallService } from "./ChatPendingCallService.ts";
 import {
   type ChatAgentEvent,
   type ChatAgentMatch,
@@ -79,6 +80,7 @@ export class ChatAgentRunner {
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly hostSessions = $inject(ChatHostSessions);
+  protected readonly pendingCalls = $inject(ChatPendingCallService);
 
   /**
    * Answer `trigger`, a member's message naming `handle`. Prefers the Agent
@@ -174,6 +176,17 @@ export class ChatAgentRunner {
     user: UserAccountToken,
     decision: "approve" | "deny",
   ): Promise<void> {
+    if (
+      await this.pendingCalls.decide(
+        projectId,
+        roomId,
+        messageId,
+        user,
+        decision,
+      )
+    ) {
+      return;
+    }
     const room = await this.rooms.visibleRoom(projectId, roomId, user.id);
     const answer = await this.messages.findOne({
       where: { id: { eq: messageId } },
