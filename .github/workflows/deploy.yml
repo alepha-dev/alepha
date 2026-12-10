@@ -213,6 +213,20 @@ jobs:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
 
+      # Separate bun archive variant alongside node+workerd (#Q4937): zero
+      # runtime overlap, so `lore@latest` carries both archives and Bay picks
+      # `node` by default unless `bun` is selected.
+      - name: Build lore (bun)
+        working-directory: lore/apps/lore
+        run: yarn alepha build --runtime bun
+
+      - name: Push lore bun artifact to Lore
+        working-directory: lore/apps/lore
+        run: yarn lore artifacts push
+        env:
+          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
+
   # ──────────────────────────────────────────────────────────────────────
   # The framework's apps, deployed with `alepha deploy` through Lore
   # (#Q2778): each app's `lore({ project: "alepha", host: "cf-feunard" })`
