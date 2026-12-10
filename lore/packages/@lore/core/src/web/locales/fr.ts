@@ -3684,6 +3684,7 @@ export default {
   "jobs.panel.close": "Fermer",
   "jobs.panel.open": "Ouvrir la tâche",
   "jobs.col.cost": "Coût",
+  "jobs.col.actions": "Actions",
   "jobs.col.tokens": "Jetons",
   "jobs.tokens.title": "$1 jetons en entrée, $2 en sortie",
   "jobs.filter.allPrompts": "Toutes les invites",

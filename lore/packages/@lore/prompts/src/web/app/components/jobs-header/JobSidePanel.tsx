@@ -1,5 +1,4 @@
-import { Button, cn, useDialog } from "@alepha/ui";
-import type { HostJobController } from "@lore/core/api";
+import { Button, cn } from "@alepha/ui";
 import {
   AgentJobStepper,
   currentProjectAtom,
@@ -7,13 +6,7 @@ import {
   sidePanelAtom,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
-import {
-  useAction,
-  useClient,
-  useInject,
-  useQuery,
-  useStore,
-} from "alepha/react";
+import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { ArrowUpRight, Square, X } from "lucide-react";
@@ -24,6 +17,7 @@ import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
 import JobUsualBar from "../host-jobs/JobUsualBar.tsx";
 import ProjectJobTranscript from "../host-jobs/ProjectJobTranscript.tsx";
+import { useCancelJob } from "../host-jobs/useCancelJob.ts";
 import { useJobReader } from "../host-jobs/useJobReader.ts";
 import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
 
@@ -49,9 +43,7 @@ import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
  */
 const JobSidePanel = () => {
   const { tr } = useI18n<I18n, "en">();
-  const api = useClient<HostJobController>();
   const prompts = useClient<PromptController>();
-  const dialog = useDialog();
   const dateTime = useInject(DateTimeProvider);
   // The job page is core's own: another router declares it.
   const router = useRouter<any>();
@@ -116,24 +108,8 @@ const JobSidePanel = () => {
     [prompts, project?.id, open],
   );
 
-  const cancel = useAction<[], void>(
-    {
-      handler: async () => {
-        if (!jobId) return;
-        const ok = await dialog.confirm({
-          title: tr("jobs.cancel.title"),
-          description: tr("jobs.cancel.confirm"),
-          confirmLabel: tr("jobs.cancel.yes"),
-          cancelLabel: tr("jobs.cancel.no"),
-          destructive: true,
-        });
-        if (!ok) return;
-        await api.cancelJob({ params: { jobId } });
-        await job.refetch();
-      },
-    },
-    [jobId],
-  );
+  // The confirm-and-cancel the job page and the jobs table share (#Q4916).
+  const cancel = useCancelJob(() => job.refetch());
 
   if (!open) return null;
 
@@ -242,7 +218,7 @@ const JobSidePanel = () => {
             intent="danger"
             className="ms-auto"
             loading={cancel.loading}
-            onClick={() => void cancel.run()}
+            onClick={() => jobId && void cancel.run(jobId)}
             data-testid="job-panel-cancel"
           >
             <Square className="size-4" />

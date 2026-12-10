@@ -80,6 +80,8 @@ class FakeLinkProvider extends LinkProvider {
   /** The project's freeze (#Q4917), and every one sent. */
   static frozenAt: string | undefined;
   static freezes: boolean[] = [];
+  /** Every job cancelled (#Q4916). */
+  static cancelled: string[] = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
@@ -93,6 +95,13 @@ class FakeLinkProvider extends LinkProvider {
             ? { frozenAt: FakeLinkProvider.frozenAt }
             : {}),
         };
+      },
+      cancelJob: async (input: { params: { jobId: string } }) => {
+        FakeLinkProvider.cancelled.push(input.params.jobId);
+        FakeLinkProvider.jobs = FakeLinkProvider.jobs.map((it) =>
+          it.id === input.params.jobId ? { ...it, status: "cancelled" } : it,
+        );
+        return FakeLinkProvider.jobs.find((it) => it.id === input.params.jobId);
       },
       setJobsFrozen: async (input: { body: { frozen: boolean } }) => {
         FakeLinkProvider.freezes.push(input.body.frozen);
@@ -145,6 +154,7 @@ describe("ProjectSettingsPromptJobsPage", () => {
     FakeLinkProvider.calls = 0;
     FakeLinkProvider.frozenAt = undefined;
     FakeLinkProvider.freezes = [];
+    FakeLinkProvider.cancelled = [];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -254,6 +264,55 @@ describe("ProjectSettingsPromptJobsPage", () => {
     );
     await waitFor(() => expect(screen.queryByTestId("jobs-frozen")).toBeNull());
     expect(screen.getByRole("button", { name: "Freeze jobs" })).toBeTruthy();
+  });
+
+  it("cancels a queued or running job from its row's Actions, once confirmed, and offers nothing on an ended one (#Q4916)", async ({
+    expect,
+  }) => {
+    const running = job(4, { prompt: "triage", status: "running" });
+    const queued = job(5, { prompt: "triage", status: "queued" });
+    FakeLinkProvider.jobs = [...JOBS, running, queued];
+    await show();
+    await waitFor(() => expect(prompts()).toHaveLength(5));
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeTruthy();
+    const cancels = () => screen.queryAllByTestId("job-row-cancel");
+    // The two in flight, not the three that ended.
+    expect(cancels()).toHaveLength(2);
+    const rowOf = (button: HTMLElement) => button.closest("tr");
+    const statusOf = (row: Element | null | undefined) =>
+      row
+        ?.querySelector('[data-testid="job-status"]')
+        ?.getAttribute("data-status");
+    expect(
+      cancels()
+        .map((it) => statusOf(rowOf(it)) ?? "")
+        .sort((a, b) => a.localeCompare(b)),
+    ).toEqual(["queued", "running"]);
+
+    // Dismissed: nothing is cancelled.
+    fireEvent.click(cancels()[0]!);
+    let confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      [...confirm.querySelectorAll("button")].find(
+        (it) => it.textContent === "Keep it running",
+      )!,
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(FakeLinkProvider.cancelled).toEqual([]);
+
+    const row = rowOf(cancels()[0]!)!;
+    fireEvent.click(cancels()[0]!);
+    confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      [...confirm.querySelectorAll("button")].find(
+        (it) => it.textContent === "Cancel the job",
+      )!,
+    );
+    await waitFor(() => expect(FakeLinkProvider.cancelled).toHaveLength(1));
+    // The page stays, and the row reads Cancelled without a reload.
+    expect(window.location.pathname).toBe("/acme/settings/prompts/jobs");
+    await waitFor(() => expect(statusOf(row)).toBe("cancelled"));
+    expect(cancels()).toHaveLength(1);
   });
 
   it("draws no form of its own above the table, and lists every job", async ({
