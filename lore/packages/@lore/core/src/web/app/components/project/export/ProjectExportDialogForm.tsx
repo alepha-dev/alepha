@@ -54,7 +54,6 @@ const ProjectExportDialogForm = (props: ProjectExportDialogFormProps) => {
         <Control
           input={form.input.kinds}
           label={tr("project.settings.data.export.kinds")}
-          checkboxes
           items={props.offered.map((it) => ({
             value: it.kind,
             label: tr(it.label),

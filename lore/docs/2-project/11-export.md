@@ -16,9 +16,9 @@ In **Settings ▸ General**, the **Export** card sits under the **Data**
 heading, above the danger zone, in every project: one with Remember alone
 exports its folios. Press **Export** to open the export form.
 
-1. Pick what to take: **Quests (CSV)**, **Epics (CSV)** and
-   **Folios (Markdown)**, all picked to start with. A kind you cannot read in
-   this project is not offered.
+1. Pick what to take in **What to export**, a list holding **Quests (CSV)**,
+   **Epics (CSV)** and **Folios (Markdown)**, all selected to start with. A
+   kind you cannot read in this project is not offered.
 2. Narrow it if you want: **Updated since** keeps only what changed after a
    date.
 3. Press **Export**. The button reads **Exporting…** while the file is built,
