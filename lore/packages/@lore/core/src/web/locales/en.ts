@@ -3201,7 +3201,7 @@ export default {
   "errors.rail.criterion": "Criterion",
   "errors.rail.runNumber": "Run",
   "errors.rail.openMonitor": "Open the monitor",
-  "errors.rail.context": "Logged with",
+  "errors.rail.context": "Context",
   "errors.rail.job": "Agent job",
   "errors.rail.jobIn": "$1 in $2",
   "errors.trust.awaiting": "Awaiting trust",
