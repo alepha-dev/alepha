@@ -515,6 +515,103 @@ export class ProjectErrorController {
   });
 
   /**
+   * Trust several error groups at once, from the Errors bulk bar (#Q4881).
+   * The rules of {@link trustProjectError} hold for each group: an open,
+   * untrusted group is trusted through `ErrorTrustEvents.trust`, so each
+   * one records its own `error.trusted` event and thread line. A group
+   * already trusted, not open, or of another project is skipped, not
+   * refused: a mixed selection trusts what it can.
+   *
+   * ⚠️ **A signed-in session only**, like the single action: an API key, a
+   * job key and the MCP are refused with a 403, and no tool calls this.
+   */
+  trustProjectErrors = $action({
+    use: [
+      $ownsProject({
+        requires: "error:triage",
+        param: "projectId",
+        capability: { key: "ship", action: "trust an error" },
+        secure: { sessionOnly: true },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/errors/trust",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({
+        ids: z.array(z.integer()).min(1).max(200),
+      }),
+      response: z.object({ trusted: z.integer() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const rows = await this.currentProjectErrors.findMany({
+        where: {
+          id: { inArray: body.ids },
+          projectId: { eq: params.projectId },
+        },
+      });
+      let trusted = 0;
+      for (const row of rows) {
+        if (row.status !== "open" || row.trustedAt) continue;
+        const done = await this.trustEvents.trust(
+          row,
+          user.id,
+          this.dateTime.nowISOString(),
+        );
+        // Another member's trust won the race: theirs, not counted here.
+        if (done.trustedBy === user.id) trusted++;
+      }
+      return { trusted };
+    },
+  });
+
+  /**
+   * Withdraw the trust of several error groups at once (#Q4881), the bulk
+   * twin of {@link untrustProjectError}: one `untrusted` thread line per
+   * group whose trust is withdrawn; a group not trusted is skipped.
+   *
+   * ⚠️ **A signed-in session only**, like the single action.
+   */
+  untrustProjectErrors = $action({
+    use: [
+      $ownsProject({
+        requires: "error:triage",
+        param: "projectId",
+        capability: { key: "ship", action: "untrust an error" },
+        secure: { sessionOnly: true },
+      }),
+    ],
+    method: "DELETE",
+    path: "/projects/:projectId/errors/trust",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({
+        ids: z.array(z.integer()).min(1).max(200),
+      }),
+      response: z.object({ untrusted: z.integer() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const rows = await this.currentProjectErrors.findMany({
+        where: {
+          id: { inArray: body.ids },
+          projectId: { eq: params.projectId },
+        },
+      });
+      let untrusted = 0;
+      for (const row of rows) {
+        if (!row.trustedAt) continue;
+        await this.currentProjectErrors.updateById(row.id, {
+          trustedAt: null,
+          trustedBy: null,
+        });
+        await this.thread.record(row.id, "untrusted", { actorId: user.id });
+        untrusted++;
+      }
+      return { untrusted };
+    },
+  });
+
+  /**
    * Forward an error to a new quest. Creates a quest in the project with
    * the error's name/message as the title and the stack + spread summary
    * as the (plain-text) description, links the quest back via

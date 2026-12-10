@@ -36,6 +36,9 @@ request.
 Click an error's name to open its page. A row's menu holds the verbs you can
 use without opening it: **Trust**, **Resolve**, **Forward to quest** and
 **Delete**. Select rows and use **Delete selected** for up to 200 at once.
+With open untrusted errors among them, **Trust selected** trusts those, and
+with trusted ones, **Withdraw trust** withdraws it; each button counts the
+rows it acts on and skips the others.
 
 ## An error's page
 
