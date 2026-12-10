@@ -15,7 +15,7 @@ export class ReplyMarkdownHtml {
     const out: string[] = [];
     const lines = markdown.replace(/\r\n/g, "\n").split("\n");
     let paragraph: string[] = [];
-    let list: { ordered: boolean; items: string[] } | undefined;
+    let list: { ordered: boolean; start: number; items: string[] } | undefined;
     let code: string[] | undefined;
     const flushParagraph = () => {
       if (paragraph.length) {
@@ -28,8 +28,12 @@ export class ReplyMarkdownHtml {
     const flushList = () => {
       if (list) {
         const tag = list.ordered ? "ol" : "ul";
+        // An ordered list keeps the number it was written with: "3." is
+        // sent as 3., not 1.
+        const start =
+          list.ordered && list.start !== 1 ? ` start="${list.start}"` : "";
         out.push(
-          `<${tag} style="margin: 0 0 12px; padding-left: 20px;">${list.items
+          `<${tag}${start} style="margin: 0 0 12px; padding-left: 20px;">${list.items
             .map((item) => `<li>${this.inline(item)}</li>`)
             .join("")}</${tag}>`,
         );
@@ -65,13 +69,17 @@ export class ReplyMarkdownHtml {
         continue;
       }
       const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
-      const numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      const numbered = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
       if (bullet || numbered) {
         flushParagraph();
         const ordered = !bullet;
         if (list && list.ordered !== ordered) flushList();
-        list ??= { ordered, items: [] };
-        list.items.push((bullet ?? numbered)![1]!);
+        list ??= {
+          ordered,
+          start: numbered ? Number(numbered[1]) : 1,
+          items: [],
+        };
+        list.items.push(bullet ? bullet[1]! : numbered![2]!);
         continue;
       }
       if (!line.trim()) {

@@ -198,8 +198,12 @@ export const MarkdownView = (props: MarkdownViewProps) => {
           ul: ({ children }) => (
             <ul className="my-3 list-disc space-y-1 ps-5">{children}</ul>
           ),
-          ol: ({ children }) => (
-            <ol className="my-3 list-decimal space-y-1 ps-5">{children}</ol>
+          // `start` carries the number the list was written with: "2." is a
+          // list that starts at 2, never redrawn from 1.
+          ol: ({ node: _node, className: _className, children, ...rest }) => (
+            <ol {...rest} className="my-3 list-decimal space-y-1 ps-5">
+              {children}
+            </ol>
           ),
           li: ({ children }) => <li className="ps-1">{children}</li>,
           a: ({ href, children }) =>
