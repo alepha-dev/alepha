@@ -10,6 +10,14 @@ export const aiConversationResourceSchema = z.object({
   createdAt: z.datetime(),
   updatedAt: z.datetime(),
   title: z.text().optional(),
+  /**
+   * The persona it was started with; absent for the assistant itself.
+   */
+  persona: z.text().optional(),
+  /**
+   * What it belongs to in the app; absent for an unscoped one.
+   */
+  scope: z.text().optional(),
   pendingCall: aiPendingCallSchema.optional(),
 });
 

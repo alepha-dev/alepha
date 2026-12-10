@@ -22,7 +22,7 @@ The state and actions of an assistant conversation, without any UI: what
   submitted), and any `clientTools` the app passes.
 - `open(id)` loads a stored conversation; `open()` starts a new one, and
   `start(message)` starts one with a first message.
-- A new `persona` is a new conversation: the running turn is cancelled and
+- A new `persona` (or `scope`) is a new conversation: the running turn is cancelled and
   the conversation starts empty, with no remount, so what holds the chat
   (a dragged card, full screen) stays as it was.
 

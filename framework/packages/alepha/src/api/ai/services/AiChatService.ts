@@ -64,7 +64,8 @@ export class AiChatService {
 
   /**
    * The conversation a new turn goes to: the named one if `userId` owns it
-   * and it waits on nothing, else a new one.
+   * and it waits on nothing, else a new one, recorded with the body's
+   * persona and with `scope` (the body's, unless the server names one).
    *
    * @throws NotFoundError for a conversation `userId` does not own.
    * @throws AiCallMismatchError for one waiting on a call.
@@ -72,14 +73,19 @@ export class AiChatService {
   public async conversationFor(
     userId: string,
     body: AiChatBody,
+    scope: string | undefined = body.scope,
   ): Promise<AiConversationEntity> {
     if (!body.conversationId) {
-      return this.conversations.create(userId, body.message);
+      return this.conversations.create(userId, body.message, {
+        persona: body.persona,
+        scope,
+      });
     }
     const conversation = await this.conversations.owned(
       userId,
       body.conversationId,
     );
+    this.assertPersona(conversation, body.persona);
     if (conversation.pendingCallId) {
       throw new AiCallMismatchError(
         "This conversation waits on a call: answer it before a new message",
@@ -89,7 +95,30 @@ export class AiChatService {
   }
 
   /**
+   * A conversation runs as the persona it was started with: a turn or a
+   * resume naming another (or none, for one started with a persona) is a
+   * 400, so a conversation with the assistant never continues as an agent,
+   * nor an agent's as the assistant. Conversations recorded before the
+   * persona was (no persona and no scope) are not checked.
+   *
+   * @throws BadRequestError when the persona differs.
+   */
+  public assertPersona(
+    conversation: AiConversationEntity,
+    persona: string | undefined,
+  ): void {
+    if (conversation.persona == null && conversation.scope == null) return;
+    if ((conversation.persona ?? undefined) === (persona || undefined)) return;
+    throw new BadRequestError(
+      "This conversation was started with another persona: open it with that one, or start a new conversation",
+    );
+  }
+
+  /**
    * Claim a paused conversation's call for a resume.
+   *
+   * With `check`, the request's persona must be the one the conversation
+   * was started with (`assertPersona`).
    *
    * @throws NotFoundError for a conversation `userId` does not own.
    * @throws AiCallMismatchError when it does not wait on `callId`, or a
@@ -99,8 +128,11 @@ export class AiChatService {
     userId: string,
     id: string,
     callId: string,
+    check?: { persona?: string },
   ): Promise<AiConversationEntity> {
     const conversation = await this.conversations.owned(userId, id);
+    // Before the claim: a refused resume leaves the call waiting.
+    if (check) this.assertPersona(conversation, check.persona);
     if (!(await this.conversations.claim(id, callId))) {
       throw new AiCallMismatchError();
     }

@@ -102,6 +102,19 @@ export class LoreAiController extends AiController {
     );
   }
 
+  /**
+   * A panel conversation belongs to the project of the turn that started
+   * it (#Q4884), as the page context names it: the one `pinned` checked
+   * the caller is a member of, never the body's own `scope`. The panel's
+   * history lists one project's conversations with the picked agent.
+   */
+  protected override async scopeOf(body: {
+    context?: AiPageContext;
+  }): Promise<string | undefined> {
+    const projectId = this.pages.projectIdOf(body.context);
+    return projectId === undefined ? undefined : String(projectId);
+  }
+
   protected override chatGate(): ProvidingMiddleware<any> {
     return this.pinned(super.chatGate());
   }

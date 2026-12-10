@@ -19,7 +19,10 @@ expand it to full screen: the card grows to fill the screen, and shrinks back.
 Closing it fades it out without stopping Lore: an answer on its way keeps coming, the button shows that Lore is
 still working, then that an answer is waiting, and reopening shows the
 conversation where it was. Reopen an earlier conversation from its history
-menu.
+menu: it lists the conversations of this project with whoever answers now,
+Lore or the agent you picked. A conversation from before the history was
+sorted by project and agent is no longer listed. Moving to another project
+closes the card, and opening it there starts a new conversation.
 
 **It knows the page you are on.** On a quest, an epic, a folio, a use case or
 an error, "this quest", "this epic", "this use case" or "this error" means the

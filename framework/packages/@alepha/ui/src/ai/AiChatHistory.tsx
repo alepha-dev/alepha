@@ -14,6 +14,12 @@ export interface AiChatHistoryProps {
    * The conversation on screen, highlighted.
    */
   current?: string;
+  /**
+   * List only this scope's conversations, with `persona`, or with no
+   * persona when it is absent. Without a scope, every conversation.
+   */
+  scope?: string;
+  persona?: string;
   disabled?: boolean;
   onOpen: (id?: string) => void;
 }
@@ -29,10 +35,22 @@ export const AiChatHistory = (props: AiChatHistoryProps) => {
   const [open, setOpen] = useState(false);
   const conversations = useQuery(
     {
-      key: ["ai-conversations"],
-      handler: () => api.listConversations(),
+      key: ["ai-conversations", props.scope, props.persona],
+      handler: () =>
+        api.listConversations(
+          props.scope === undefined
+            ? {}
+            : {
+                query: {
+                  scope: props.scope,
+                  ...(props.persona
+                    ? { persona: props.persona }
+                    : { noPersona: true }),
+                },
+              },
+        ),
     },
-    [api, props.current],
+    [api, props.current, props.scope, props.persona],
   );
   const list = conversations.data ?? [];
   const label = tr("ai.chat.history", { default: "History" });

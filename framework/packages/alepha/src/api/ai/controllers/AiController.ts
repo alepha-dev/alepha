@@ -10,6 +10,7 @@ import { $action, $sse } from "alepha/server";
 import type { AiConversationEntity } from "../entities/aiConversationEntity.ts";
 import { aiChatBodySchema } from "../schemas/aiChatBodySchema.ts";
 import { aiConversationDetailSchema } from "../schemas/aiConversationDetailSchema.ts";
+import { aiConversationListQuerySchema } from "../schemas/aiConversationListQuerySchema.ts";
 import { aiConversationResourceSchema } from "../schemas/aiConversationResourceSchema.ts";
 import type { AiPageContextInput } from "../schemas/aiPageContextSchema.ts";
 import { aiResumeBodySchema } from "../schemas/aiResumeBodySchema.ts";
@@ -119,9 +120,12 @@ export class AiController {
     group: this.group,
     description: "The caller's assistant conversations, most recent first",
     use: [this.guard("list")],
-    schema: { response: z.array(aiConversationResourceSchema) },
-    handler: async ({ user }) =>
-      (await this.conversations.list(user.id)).map((row) =>
+    schema: {
+      query: aiConversationListQuerySchema,
+      response: z.array(aiConversationResourceSchema),
+    },
+    handler: async ({ user, query }) =>
+      (await this.conversations.list(user.id, query)).map((row) =>
         this.conversations.toResource(row),
       ),
   });
@@ -176,6 +180,22 @@ export class AiController {
     _user: UserAccountToken,
   ): Promise<AiTurnOverrides> {
     return {};
+  }
+
+  /**
+   * The scope a new conversation is recorded under (a project's id, say),
+   * which the history narrows to. The body's own `scope` by default: it only
+   * labels the caller's own conversations. An app that knows the scope on
+   * the server (from the page context it checked) returns it instead.
+   *
+   * Called by the chat gate, once the overrides are resolved, for every new
+   * turn; only a conversation the turn creates records it.
+   */
+  protected async scopeOf(
+    body: { scope?: string; context?: AiPageContextInput },
+    _user: UserAccountToken,
+  ): Promise<string | undefined> {
+    return body.scope;
   }
 
   /**
@@ -235,6 +255,7 @@ export class AiController {
           context.conversation = await this.chatService.conversationFor(
             context.user.id,
             context.body,
+            await this.scopeOf(context.body, context.user),
           );
           return next(...args);
         };
@@ -268,6 +289,7 @@ export class AiController {
             context.user.id,
             context.params.id,
             context.body.callId,
+            { persona: context.body.persona },
           );
           return next(...args);
         };

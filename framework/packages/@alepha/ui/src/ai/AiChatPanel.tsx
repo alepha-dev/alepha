@@ -136,6 +136,12 @@ export interface AiChatPanelProps extends AiChatViewProps {
    * The conversation to show, from `useAiChat()`.
    */
   chat: UseAiChat;
+  /**
+   * The chat's scope and persona (`UseAiChatOptions`), which narrow the
+   * history to the conversations they started.
+   */
+  scope?: string;
+  persona?: string;
   onClose: () => void;
   /**
    * Fold the panel away without ending the conversation. Without it the
@@ -229,6 +235,8 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         {props.history !== false && (
           <AiChatHistory
             current={chat.conversationId}
+            scope={props.scope}
+            persona={props.persona}
             disabled={chat.loading}
             onOpen={(id) => chat.open(id)}
           />

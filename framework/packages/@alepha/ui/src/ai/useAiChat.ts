@@ -32,7 +32,7 @@ import { AiFormRegistry } from "./AiFormRegistry.ts";
  *   submitted), and any `clientTools` the app passes.
  * - `open(id)` loads a stored conversation; `open()` starts a new one, and
  *   `start(message)` starts one with a first message.
- * - A new `persona` is a new conversation: the running turn is cancelled and
+ * - A new `persona` (or `scope`) is a new conversation: the running turn is cancelled and
  *   the conversation starts empty, with no remount, so what holds the chat
  *   (a dragged card, full screen) stays as it was.
  *
@@ -251,6 +251,7 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
               assistant: options.assistant,
               context: pageContext(),
               ...(options.persona ? { persona: options.persona } : {}),
+              ...(options.scope !== undefined ? { scope: options.scope } : {}),
             },
           },
           { request: { signal } },
@@ -259,7 +260,15 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
       },
       onError: (cause) => setError(cause.message),
     },
-    [api, consume, options.assistant, options.persona, push, pageContext],
+    [
+      api,
+      consume,
+      options.assistant,
+      options.persona,
+      options.scope,
+      push,
+      pageContext,
+    ],
   );
 
   const answer = useAction<[decision: "approve" | "deny"]>(
@@ -362,13 +371,21 @@ export const useAiChat = (options: UseAiChatOptions = {}): UseAiChat => {
     setItems([]);
   };
 
-  // Another persona answers: a new conversation, the old turn dropped.
+  // Another persona answers, or another scope holds the chat: a new
+  // conversation, the old turn dropped.
   const persona = useRef(options.persona);
+  const scope = useRef(options.scope);
   useEffect(() => {
-    if (persona.current === options.persona) return;
+    if (
+      persona.current === options.persona &&
+      scope.current === options.scope
+    ) {
+      return;
+    }
     persona.current = options.persona;
+    scope.current = options.scope;
     reset();
-  }, [options.persona]);
+  }, [options.persona, options.scope]);
 
   return {
     conversationId,
@@ -408,6 +425,14 @@ export interface UseAiChatOptions {
    * running turn is cancelled and the conversation starts empty.
    */
   persona?: string;
+  /**
+   * What the conversation belongs to in the app (a project's id, say), sent
+   * with a turn that starts one, so the server records it. With a scope,
+   * the history lists only that scope's conversations with the current
+   * persona (or with none). A new scope is a new conversation, as a new
+   * persona is.
+   */
+  scope?: string;
   /**
    * A stored conversation to continue.
    */

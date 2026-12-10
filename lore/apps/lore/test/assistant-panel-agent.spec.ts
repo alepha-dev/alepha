@@ -75,6 +75,42 @@ describe("a chat agent picked in the assistant's panel", () => {
     await alepha.stop();
   });
 
+  it("records a conversation's project and agent, whatever the body says, and lists one project's conversations per agent (#Q4884)", async ({
+    expect,
+  }) => {
+    const { alepha, project, owner, turn, read, ai, controller } = await boot();
+    const mimi = (
+      await alepha.inject(ChatAgentController).createChatAgent.fetch(
+        {
+          params: { projectId: project.id },
+          body: { handle: "mimi", name: "Mimi", prePrompt: "You triage." },
+        },
+        { user: owner.user },
+      )
+    ).data;
+    const started = async (body: Record<string, unknown>) => {
+      ai.script([{ type: "text", text: "Ok." }]);
+      const events = await read(await turn(body));
+      return (events[0] as { conversationId: string }).conversationId;
+    };
+    // The body's own scope is ignored: the page context's project is it.
+    const lore = await started({ scope: "999" });
+    const agent = await started({ persona: mimi.id });
+
+    const list = async (query: Record<string, unknown>) =>
+      (
+        await controller.listConversations.fetch({
+          headers: owner.headers,
+          query,
+        } as never)
+      ).data.map((c: { id: string }) => c.id);
+    const scope = String(project.id);
+    expect(await list({ scope, noPersona: true })).toEqual([lore]);
+    expect(await list({ scope, persona: mimi.id })).toEqual([agent]);
+    expect(await list({ scope: "999", noPersona: true })).toEqual([]);
+    await alepha.stop();
+  });
+
   it("runs nothing for an agent deleted since, nor in a project without Chat", async ({
     expect,
   }) => {
