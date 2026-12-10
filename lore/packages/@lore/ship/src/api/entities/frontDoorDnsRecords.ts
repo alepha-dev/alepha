@@ -27,7 +27,9 @@ export const frontDoorDnsRecords = $entity({
      */
     previous: z
       .object({
-        /** Every record the name had (an A and an AAAA, say). */
+        /**
+         * Every record the name had (an A and an AAAA, say).
+         */
         records: z
           .array(
             z.object({

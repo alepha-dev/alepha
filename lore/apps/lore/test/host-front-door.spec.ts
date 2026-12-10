@@ -10,6 +10,7 @@ import { createTestHost } from "@lore/core/testing/hosts";
 import {
   CloudflareProbeService,
   FrontDoorProber,
+  type FrontDoorReach,
   HostFrontDoorController,
   HostFrontDoorService,
   HostFrontDoorSync,
@@ -46,20 +47,28 @@ class RecordingTransport extends HostCommandTransport {
   }
 }
 
-/** Lore's requests through Cloudflare, answered by script, by URL prefix. */
+/**
+ * Lore's requests through Cloudflare, answered by script, by URL prefix.
+ */
 class ScriptedProber extends FrontDoorProber {
   public readonly asked: string[] = [];
   public readonly answers = new Map<string, number>();
+  /**
+   * Prefixes whose answer does not carry Bay's mark: the tunnel's own 404,
+   * or the machine reached directly.
+   */
+  public readonly unmarked = new Set<string>();
   public fallback = 200;
 
-  override async status(url: string): Promise<number> {
+  override async reach(url: string): Promise<FrontDoorReach> {
     this.asked.push(url);
+    const viaBay = ![...this.unmarked].some((prefix) => url.startsWith(prefix));
     for (const [prefix, status] of this.answers) {
       if (url.startsWith(prefix)) {
-        return status;
+        return { status, viaBay };
       }
     }
-    return this.fallback;
+    return { status: this.fallback, viaBay };
   }
 }
 
@@ -145,7 +154,9 @@ const setup = async (): Promise<TestContext> => {
   };
 };
 
-/** The machine's inventory, saying whether it can run a front door. */
+/**
+ * The machine's inventory, saying whether it can run a front door.
+ */
 const report = async (
   ctx: TestContext,
   frontDoor: {
@@ -178,7 +189,9 @@ const report = async (
   });
 };
 
-/** Cloudflare's answers to a tunnel's creation. */
+/**
+ * Cloudflare's answers to a tunnel's creation.
+ */
 const scriptTunnel = (ctx: TestContext, token = TUNNEL_TOKEN) =>
   ctx.cf
     .reply("POST", "/cfd_tunnel", { result: { id: TUNNEL } })
@@ -448,13 +461,13 @@ describe("a host's front door", () => {
     expect(ctx.transport.pushed).toEqual([
       expect.objectContaining({ type: "config", frontDoor: { mode: "none" } }),
     ]);
-    expect(calls(ctx)).toEqual([
+    expect(calls(ctx).filter((it) => !it.startsWith("GET"))).toEqual([
       "DELETE /zones/zone-1/dns_records/rec-1",
       "POST /zones/zone-1/dns_records",
       `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}/connections`,
       `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`,
     ]);
-    expect(ctx.cf.requests[1]?.body).toEqual({
+    expect(ctx.cf.requests.find((it) => it.method === "POST")?.body).toEqual({
       type: "A",
       name: "app.example.app",
       content: "203.0.113.10",
@@ -490,6 +503,96 @@ describe("a host's front door", () => {
       `DELETE /accounts/${ACCOUNT}/cfd_tunnel/${TUNNEL}`,
     );
     expect(await ctx.repos.hosts.findById(ctx.bay.id)).toBeUndefined();
+  });
+
+  it("keeps the host when Cloudflare refuses the teardown of a delete, in Cloudflare's words", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    ctx.cf.reply("DELETE", `/cfd_tunnel/${TUNNEL}`, {
+      ok: false,
+      status: 403,
+      errors: [10_000],
+    });
+
+    const refused = ctx.hostApi.deleteHost(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+
+    await expect(refused).rejects.toMatchObject({ status: 400 });
+    const row = await ctx.repos.hosts.getById(ctx.bay.id);
+    expect(row.frontDoorError).toBeTruthy();
+  });
+
+  it("tells the machine to run the tunnel again when turning off fails half way", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    ctx.cf.reply("DELETE", `/cfd_tunnel/${TUNNEL}`, {
+      ok: false,
+      status: 403,
+      errors: [10_000],
+    });
+    ctx.transport.pushed.length = 0;
+
+    await expect(
+      ctx.api.disableHostFrontDoor(
+        { params: { hostId: ctx.bay.id } },
+        { user: ctx.owner },
+      ),
+    ).rejects.toThrow();
+
+    // Told none first, then cloudflare and its token again: the adopted
+    // domains still point at the tunnel.
+    expect(ctx.transport.pushed).toEqual([
+      expect.objectContaining({ type: "config", frontDoor: { mode: "none" } }),
+      expect.objectContaining({
+        type: "config",
+        frontDoor: expect.objectContaining({ mode: "cloudflare" }),
+      }),
+      expect.objectContaining({ type: "frontdoor-token" }),
+    ]);
+    expect((await ctx.repos.hosts.getById(ctx.bay.id)).frontDoor).toBe(
+      "cloudflare",
+    );
+  });
+
+  it("names a token frame by its token: the same token the same id, a rotation a new one", async ({
+    expect,
+  }) => {
+    await report(ctx, { supported: true });
+    scriptTunnel(ctx);
+    await enable(ctx);
+    const hostService = ctx.alepha.inject(HostService);
+    const first = await hostService.frontDoorTokenFrameId(
+      await ctx.repos.hosts.getById(ctx.bay.id),
+    );
+    expect(first).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(
+      await hostService.frontDoorTokenFrameId(
+        await ctx.repos.hosts.getById(ctx.bay.id),
+      ),
+    ).toBe(first);
+
+    ctx.cf
+      .reply("GET", `/cfd_tunnel/${TUNNEL}/connections`, { data: [] })
+      .reply("GET", `/cfd_tunnel/${TUNNEL}/token`, { data: "new-token" });
+    await ctx.api.rotateHostFrontDoor(
+      { params: { hostId: ctx.bay.id } },
+      { user: ctx.owner },
+    );
+    expect(
+      await hostService.frontDoorTokenFrameId(
+        await ctx.repos.hosts.getById(ctx.bay.id),
+      ),
+    ).not.toBe(first);
   });
 });
 
@@ -964,6 +1067,139 @@ describe("adopting a live domain into the tunnel", () => {
     ]);
   });
 
+  it("moves only what a CNAME replaces: mail and TXT records stay", async ({
+    expect,
+  }) => {
+    ctx.cf.reply("GET", "/zones/zone-1/dns_records", {
+      data: [
+        {
+          id: "a-1",
+          type: "A",
+          name: "shop.example.app",
+          content: "203.0.113.10",
+          proxied: false,
+          ttl: 300,
+        },
+        {
+          id: "mx-1",
+          type: "MX",
+          name: "shop.example.app",
+          content: "mail.example.app",
+        },
+        {
+          id: "txt-1",
+          type: "TXT",
+          name: "shop.example.app",
+          content: "v=spf1 -all",
+        },
+      ],
+    });
+
+    await adopt();
+
+    expect(writes()).toContain("DELETE /zones/zone-1/dns_records/a-1");
+    expect(writes()).not.toContain("DELETE /zones/zone-1/dns_records/mx-1");
+    expect(writes()).not.toContain("DELETE /zones/zone-1/dns_records/txt-1");
+    const [row] = await ctx.repos.records.findMany({});
+    expect(row?.previous?.records.map((it) => it.type)).toEqual(["A"]);
+  });
+
+  it("refuses a 404 that does not come from an app behind the tunnel, touching no DNS", async ({
+    expect,
+  }) => {
+    // The tunnel's catch-all, before the probe's route reached the replicas.
+    prober.answers.set("https://lore-probe-", 404);
+    prober.unmarked.add("https://lore-probe-");
+
+    await expect(adopt()).rejects.toThrow(
+      /404, not from an app behind the tunnel/,
+    );
+    expect(writes()).not.toContain("DELETE /zones/zone-1/dns_records/a-1");
+    expect(await ctx.repos.records.findMany({})).toEqual([]);
+  });
+
+  it("puts the A record back when its CNAME is refused after the A was removed", async ({
+    expect,
+  }) => {
+    const before = {
+      data: [
+        {
+          id: "a-1",
+          type: "A",
+          name: "shop.example.app",
+          content: "203.0.113.10",
+          proxied: false,
+          ttl: 300,
+        },
+      ],
+    };
+    ctx.cf
+      .replyInTurn("GET", "/zones/zone-1/dns_records", before, before, {
+        data: [],
+      })
+      .replyInTurn(
+        "POST",
+        "/zones/zone-1/dns_records",
+        { result: { id: "probe-1" } },
+        { ok: false, status: 400, errors: [81_053] },
+        { result: { id: "a-2" } },
+      );
+
+    await expect(adopt()).rejects.toThrow();
+
+    expect(writes().slice(-3)).toEqual([
+      "DELETE /zones/zone-1/dns_records/a-1",
+      "POST /zones/zone-1/dns_records",
+      "POST /zones/zone-1/dns_records",
+    ]);
+    expect(ctx.cf.requests.at(-1)?.body).toMatchObject({
+      type: "A",
+      content: "203.0.113.10",
+    });
+    expect(await ctx.repos.records.findMany({})).toEqual([]);
+  });
+
+  it("keeps what to put back when putting it back fails too, and a later release does it once", async ({
+    expect,
+  }) => {
+    prober.answers.set("https://shop.example.app/", 502);
+    const before = {
+      data: [
+        {
+          id: "a-1",
+          type: "A",
+          name: "shop.example.app",
+          content: "203.0.113.10",
+          proxied: false,
+          ttl: 300,
+        },
+      ],
+    };
+    ctx.cf.replyInTurn("GET", "/zones/zone-1/dns_records", before, before, {
+      data: [],
+    });
+    ctx.cf.replyInTurn(
+      "POST",
+      "/zones/zone-1/dns_records",
+      { result: { id: "probe-1" } },
+      { result: { id: "cname-1" } },
+      { ok: false, status: 500, errors: [] },
+    );
+
+    await expect(adopt()).rejects.toThrow(/Lore kept them/);
+    const [row] = await ctx.repos.records.findMany({});
+    expect(row?.recordId).toBe("cname-1");
+
+    // The retry finds the A already there (written by hand, say): it is
+    // not written twice.
+    ctx.cf.requests.length = 0;
+    await ctx.frontDoors.restore(
+      { accountId: ACCOUNT, token: API_TOKEN },
+      row!,
+    );
+    expect(writes()).toEqual(["DELETE /zones/zone-1/dns_records/cname-1"]);
+  });
+
   it("changes nothing when the app does not answer through the tunnel", async ({
     expect,
   }) => {
@@ -983,6 +1219,24 @@ describe("adopting a live domain into the tunnel", () => {
     expect,
   }) => {
     prober.answers.set("https://shop.example.app/", 502);
+    // The name's records as adopt reads them, then as restore does: the A
+    // removed, only Lore's CNAME left.
+    // (The first read is the DNS permission check's.)
+    const before = {
+      data: [
+        {
+          id: "a-1",
+          type: "A",
+          name: "shop.example.app",
+          content: "203.0.113.10",
+          proxied: false,
+          ttl: 300,
+        },
+      ],
+    };
+    ctx.cf.replyInTurn("GET", "/zones/zone-1/dns_records", before, before, {
+      data: [],
+    });
 
     await expect(adopt()).rejects.toThrow(/previous records were put back/);
 
@@ -1071,6 +1325,7 @@ describe("adopting a live domain into the tunnel", () => {
     expect,
   }) => {
     await adopt();
+    ctx.cf.reply("GET", "/zones/zone-1/dns_records", { data: [] });
     ctx.cf.requests.length = 0;
     ctx.transport.pushed.length = 0;
 

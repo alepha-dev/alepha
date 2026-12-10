@@ -67,6 +67,12 @@ export class MemoryCloudflareProbeService extends CloudflareProbeService {
    */
   public readonly replies = new Map<string, CloudflareProbeResponse>();
 
+  /**
+   * Answers given once each, in turn, ahead of {@link replies}: a record
+   * list read before a write and again after it.
+   */
+  public readonly queued = new Map<string, CloudflareProbeResponse[]>();
+
   override async request(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
@@ -78,6 +84,16 @@ export class MemoryCloudflareProbeService extends CloudflareProbeService {
       path,
       ...(body === undefined ? {} : { body }),
     });
+    for (const [key, answers] of this.queued) {
+      const [verb, suffix] = key.split(" ", 2) as [string, string];
+      if (
+        verb === method &&
+        path.split("?")[0]!.endsWith(suffix) &&
+        answers.length > 0
+      ) {
+        return answers.shift()!;
+      }
+    }
     for (const [key, answer] of this.replies) {
       const [verb, suffix] = key.split(" ", 2) as [string, string];
       // The suffix is matched without the query string, so a script names
@@ -106,6 +122,27 @@ export class MemoryCloudflareProbeService extends CloudflareProbeService {
       errors: [],
       ...answer,
     });
+    return this;
+  }
+
+  /**
+   * Scripts answers to {@link request} given once each, in turn; once they
+   * are used up, {@link reply}'s answer (or the fallback) holds.
+   */
+  replyInTurn(
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    suffix: string,
+    ...answers: Array<Partial<CloudflareProbeResponse>>
+  ): this {
+    this.queued.set(
+      `${method} ${suffix}`,
+      answers.map((answer) => ({
+        ok: true,
+        status: 200,
+        errors: [],
+        ...answer,
+      })),
+    );
     return this;
   }
 

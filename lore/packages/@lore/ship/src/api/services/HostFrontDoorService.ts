@@ -8,7 +8,7 @@ import {
   HostUsageRegistry,
 } from "@lore/core/api";
 import { type Host, hostProjects, hosts } from "@lore/core/schemas";
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { users } from "alepha/api/users";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
@@ -58,6 +58,12 @@ export class HostFrontDoorService {
   static readonly HEALTH_ALERT_TYPE = "tunnel_health_event";
   static readonly HEALTH_ALERT_NAME = "Lore: Cloudflare Tunnel health";
 
+  /**
+   * The record id of an adopt row written before Lore's CNAME exists:
+   * restore has no CNAME to delete for it.
+   */
+  static readonly PENDING_RECORD = "pending";
+
   protected readonly log = $logger();
   protected readonly hosts = $repository(hosts);
   protected readonly grants = $repository(hostProjects);
@@ -78,7 +84,10 @@ export class HostFrontDoorService {
 
   constructor() {
     this.registry.register({
-      teardown: (host) => this.teardown(host),
+      teardown: (host) =>
+        this.teardown(host).catch(async (error: unknown) => {
+          throw await this.refused(host, error);
+        }),
       acknowledged: (host) => this.cutStaleConnectors(host),
     });
     // A Cloudflare host a front door works in cannot be deleted from under
@@ -218,6 +227,9 @@ export class HostFrontDoorService {
     try {
       await this.teardown(host);
     } catch (error) {
+      // The host stays on Cloudflare, so its machine runs the tunnel again:
+      // every adopted domain still points at it.
+      await this.tell(host).catch(() => undefined);
       throw await this.refused(host, error);
     }
     await this.hosts.updateById(host.id, {
@@ -632,8 +644,25 @@ export class HostFrontDoorService {
       "hostname" | "zoneId" | "recordId" | "previous"
     >,
   ): Promise<void> {
-    await this.api.deleteDnsRecord(account.token, row.zoneId, row.recordId);
+    // An adopt that failed before its CNAME existed has none to delete.
+    if (row.recordId !== HostFrontDoorService.PENDING_RECORD) {
+      await this.api.deleteDnsRecord(account.token, row.zoneId, row.recordId);
+    }
+    // Idempotent: a retry after a restore that failed half way skips what
+    // the first attempt already wrote, which Cloudflare would refuse again.
+    const present = await this.api.dnsRecords(
+      account.token,
+      row.zoneId,
+      row.hostname,
+    );
     for (const record of row.previous?.records ?? []) {
+      if (
+        present.some(
+          (it) => it.type === record.type && it.content === record.content,
+        )
+      ) {
+        continue;
+      }
       await this.api.createDnsRecord(account.token, row.zoneId, {
         type: record.type,
         name: row.hostname,
@@ -667,7 +696,7 @@ export class HostFrontDoorService {
     if (error instanceof CloudflareApiError) {
       return new BadRequestError(message);
     }
-    return error instanceof Error ? error : new Error(message);
+    return error instanceof Error ? error : new AlephaError(message);
   }
 
   /**
