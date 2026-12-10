@@ -6,8 +6,8 @@ is missing in this use case, how a feature works, or questions about the
 project's codebase. It can also file a quest, write a folio, save a reusable
 prompt, or start a prompt run when you ask it to.
 
-Every chat conversation — in the assistant panel, in a chat room, or through
-Telegram — runs on the project's **Agent host** using a session-capable agent
+Every chat conversation — in the assistant panel or in a chat room — runs on
+the project's **Agent host** using a session-capable agent
 account (**Claude Code** or **GitHub Copilot CLI**). There are no server-side
 model API keys to configure on Lore itself. When a project has **Chat** off or
 has no ready Agent host with a session-capable account, the assistant button is
@@ -143,8 +143,6 @@ To enable chat agents on a project:
 
 - [Chat agents](/lore/docs/project-chat-agents): custom personas, playbooks,
   code access and persistent memory.
-- [Telegram gateway](/lore/docs/agents-telegram): talk to your project's agents
-  from Telegram.
 - [Prompts](/lore/docs/agents-prompts): scheduled prompts, skills and posting
   replies into chat rooms.
 - [Agent jobs](/lore/docs/agents-jobs): configuring Agent hosts, accounts and

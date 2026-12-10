@@ -1446,30 +1446,6 @@ export default {
   "chat.agents.form.cancel": "Annuler",
   "chat.agents.form.save": "Enregistrer",
   "chat.agents.saved": "Agent enregistré",
-  "chat.telegram.title": "Bot Telegram",
-  "chat.telegram.description":
-    "Discutez avec les agents de ce projet depuis Telegram. Chaque membre associe son compte depuis sa boîte de dialogue Compte.",
-  "chat.telegram.configured": "Configuré",
-  "chat.telegram.botToken": "Jeton du bot",
-  "chat.telegram.botToken.description":
-    "Collez le jeton fourni par BotFather. Il est chiffré au repos et n'est jamais réaffiché.",
-  "chat.telegram.botToken.replace":
-    "Laissez vide pour conserver le jeton actuel, ou collez-en un nouveau pour le remplacer.",
-  "chat.telegram.defaultAgent": "Agent par défaut",
-  "chat.telegram.defaultAgent.description":
-    "L'agent qui répond lorsqu'un membre n'a pas changé avec /agent.",
-  "chat.telegram.enabled": "Bot activé",
-  "chat.telegram.save": "Enregistrer le bot",
-  "chat.telegram.saved": "Bot Telegram enregistré",
-  "chat.telegram.remove": "Supprimer le bot",
-  "chat.telegram.removeTitle": "Supprimer le bot Telegram ?",
-  "chat.telegram.removeDescription":
-    "Supprime le jeton enregistré et dissocie tous les membres de Telegram pour ce projet.",
-  "chat.telegram.removed": "Bot Telegram supprimé",
-  "chat.telegram.memberHint":
-    "Un bot Telegram est configuré pour ce projet. Ouvrez votre boîte de dialogue Compte > Telegram pour associer votre compte.",
-  "chat.telegram.notConfigured":
-    "Aucun bot Telegram n'est configuré pour ce projet.",
   "chat.agents.deleteTitle": "Supprimer @$1 ?",
   "chat.agents.deleteDescription":
     "Ses réponses passées restent affichées avec son nom et son avatar, et son identifiant est libéré pour un autre agent.",
@@ -2467,27 +2443,6 @@ export default {
   "account.nav.invitations": "Invitations",
   "account.nav.inbox": "Boîte de réception",
   "account.nav.notifications": "Notifications",
-  "account.nav.telegram": "Telegram",
-  "account.telegram.title": "Telegram",
-  "account.telegram.description":
-    "Associez votre compte Telegram pour discuter avec les agents de vos projets et recevoir vos résumés personnels.",
-  "account.telegram.empty":
-    "Aucun de vos projets n'a encore de bot Telegram configuré.",
-  "account.telegram.status.linked": "Associé",
-  "account.telegram.status.unlinked": "Non associé",
-  "account.telegram.linkedAs": "Associé en tant que $1",
-  "account.telegram.generateCode": "Générer un code",
-  "account.telegram.unlink": "Dissocier",
-  "account.telegram.unlinked": "Telegram dissocié",
-  "account.telegram.sendCodeHint":
-    "Envoyez cette commande à usage unique au bot Telegram du projet (expire dans 15 minutes) :",
-  "account.telegram.copy": "Copier",
-  "account.telegram.copied": "Commande copiée",
-  "account.telegram.noPermission":
-    "Votre rôle ne permet pas de discuter avec les agents de projet.",
-  "account.telegram.forwardPrompts": "Transférer les réponses d'invites",
-  "account.telegram.forwardPrompts.description":
-    "Envoyer sur Telegram les réponses d'invites planifiées publiées dans votre salon personnel.",
   "account.nav.feedback": "Retours",
   "account.projects.create": "Nouveau projet",
   "account.projects.col.project": "Projet",

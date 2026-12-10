@@ -11,8 +11,6 @@ import { chatReactions } from "../entities/chatReactions.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
-import { chatTelegramBots } from "../entities/chatTelegramBots.ts";
-import { chatTelegramLinks } from "../entities/chatTelegramLinks.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 
 /**
@@ -50,8 +48,6 @@ export class ChatLifecycle {
   protected readonly agents = $repository(chatAgents);
   protected readonly sessions = $repository(chatSessions);
   protected readonly pendingCalls = $repository(chatPendingCalls);
-  protected readonly telegramBots = $repository(chatTelegramBots);
-  protected readonly telegramLinks = $repository(chatTelegramLinks);
 
   constructor() {
     this.deletion.registerStep({
@@ -109,8 +105,6 @@ export class ChatLifecycle {
       });
     }
     await this.agents.deleteMany({ projectId: { eq: projectId } });
-    await this.telegramLinks.deleteMany({ projectId: { eq: projectId } });
-    await this.telegramBots.deleteMany({ projectId: { eq: projectId } });
   }
 
   public async deleteAccount(userId: string): Promise<void> {
@@ -144,7 +138,6 @@ export class ChatLifecycle {
     await this.reactions.deleteMany({ userId: { eq: userId } });
     await this.pendingCalls.deleteMany({ userId: { eq: userId } });
     await this.sessions.deleteMany({ userId: { eq: userId } });
-    await this.telegramLinks.deleteMany({ userId: { eq: userId } });
     await this.members.deleteMany({ userId: { eq: userId } });
     await this.messages.updateMany(
       { authorId: { eq: userId } },
@@ -155,10 +148,6 @@ export class ChatLifecycle {
       { createdBy: null },
     );
     await this.agents.updateMany(
-      { createdBy: { eq: userId } },
-      { createdBy: null },
-    );
-    await this.telegramBots.updateMany(
       { createdBy: { eq: userId } },
       { createdBy: null },
     );

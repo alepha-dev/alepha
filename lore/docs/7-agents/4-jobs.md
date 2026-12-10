@@ -81,8 +81,8 @@ its own limit, and Lore sends it up to that many of each:
 - **read and no-code jobs**, one-shot prompts that read the code or take none:
   8 at a time, or what `--max-read-jobs` says (16 at most). Such a job mostly
   waits on its model.
-- **chat sessions**, persistent interactive turns from rooms, the assistant
-  panel and Telegram: 4 at a time by default, or what `--max-chat-jobs` says
+- **chat sessions**, persistent interactive turns from rooms and the assistant
+  panel: 4 at a time by default, or what `--max-chat-jobs` says
   (1 to 16). A chat session stays warm for 3 minutes of idle time between turns
   and never blocks one-shot read or write jobs.
 

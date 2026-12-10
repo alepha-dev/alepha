@@ -24,7 +24,6 @@ import {
   type ChatAgentEngineRefusal,
 } from "./ChatAgentEngine.ts";
 import { ChatAudience } from "./ChatAudience.ts";
-import { ChatGatewayRegistry } from "./ChatGateway.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -115,7 +114,6 @@ export class ChatHostSessions {
   protected readonly audience = $inject(ChatAudience);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly live = $inject(ChatLive);
-  protected readonly gateways = $inject(ChatGatewayRegistry);
   protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -205,7 +203,6 @@ export class ChatHostSessions {
     target: ChatHostTarget,
     options?: {
       pageContext?: ChatPageContext;
-      beforeStart?: (answerId: string) => Promise<void>;
     },
   ): Promise<ChatHostStartResult> {
     if (
@@ -271,9 +268,6 @@ export class ChatHostSessions {
         agentRun: { status: "running", mentionerId: user.id },
       });
       await this.publish(room, answer, "message.created");
-      if (options?.beforeStart) {
-        await options.beforeStart(answer.id);
-      }
 
       const now = this.dateTime.nowISOString();
       let session: ChatSession;
@@ -995,7 +989,6 @@ export class ChatHostSessions {
           },
         });
         await this.publish(room, stored, "message.updated");
-        await this.gateways.notifyTurnFinished(room, stored);
       }
       // Keep `jobId` live for subsequent turns; clear active turn state.
       await this.sessions.updateById(session.id, {
@@ -1688,7 +1681,6 @@ export class ChatHostSessions {
       },
     });
     await this.publish(room, stored, "message.updated");
-    await this.gateways.notifyTurnFinished(room, stored);
     return stored;
   }
 

@@ -32,7 +32,7 @@ One order for the whole project (`chat_rooms.position`): a rank with `chat:manag
 
 ## The agent
 
-Every chat conversation — project rooms (`@lore` and project agents), the assistant panel's hidden personal rooms (`ChatPersonalRoomService`), and Telegram (`ChatTelegramService`) — runs on the project's Agent host (#E202):
+Every chat conversation — project rooms (`@lore` and project agents) and the assistant panel's hidden personal rooms (`ChatPersonalRoomService`) — runs on the project's Agent host (#E202):
 
 - **`ChatAgentEngine`** resolves `(host, agentAccount, model, source)` for `@lore` or a project `chat_agents` row (session-capable Claude Code or GitHub Copilot CLI account on a Bay host supporting `Messages: true`; Antigravity is refused for chat).
 - **`ChatHostSessions`** owns persistent per-`(roomId, userId, agentKey)` sessions in `chat_sessions` (`chat-<sessionId>` isolated workspaces, or preserved prompt-job workspaces for #Q4900 continuations). Live turns reuse the warm Bay `chat` lane via `job-message` over stdin (with async fallback to `--resume`), stream live text deltas and tool steps over `ChatLive` (#Q4894), and guard private/personal chat jobs via `HostJobs.registerVisibilityGuard`.
@@ -40,7 +40,6 @@ Every chat conversation — project rooms (`@lore` and project agents), the assi
 - **`ChatPendingCallService`** registers on `JobKeyService.registerChatApprovalGate`: destructive and `ChatToolPolicy.CARDED` MCP calls (including `prompt_create` and `prompt_run`) are held in `chat_pending_calls` before execution, pausing the answer on a confirmation card until the mentioner approves (granting a one-shot bypass keyed on `(sessionId, userId, tool, argumentsHash)` and audited under `LoreAudits.assistant`).
 - **`ChatAgentMemoryService` & `ChatMemoryTools`** manage project agent memory folios through core's `AgentMemoryFolioPort` (filled by `@lore/remember`) and expose `memory_update` solely to project-agent chat job keys (hidden from member tokens and `@lore`).
 - **`ChatPromptBridge`** registers the `room` prompt arg type and built-in `daily-brief` prompt on `PromptRegistry`, and implements core's `ChatRoomPosts` port so succeeded prompt runs post into rooms and seed `chat_sessions` with the prompt job's exact workspace.
-- **`ChatTelegramService` & `ChatTelegramController`** connect a per-project Telegram bot (`chat_telegram_bots`, `chat_telegram_links`, sealed tokens, constant-time `X-Telegram-Bot-Api-Secret-Token` check on `POST /api/webhooks/telegram/:projectId`, Account dialog linking, Approve/Deny inline buttons, 4096-char chunked replies, and prompt-reply forwarding).
 - **`ChatAgentUiRegistry`** (web) holds the tool labeller and write cards (`AssistantWriteCard`) lent by `LoreAssistantShell`.
 - **An agent's tools only narrow** (#Q4430, #Q4895): `ChatAgentService.toolNames()` derives selectable tools from the MCP registry minus `ChatToolPolicy.EXCLUDED`, and `JobKeyService` enforces exclusions and `agent.tools` on both `tools/list` and `tools/call`. Deleting an agent is a soft delete that frees the handle; past messages keep pointing at it by `agentId`.
 

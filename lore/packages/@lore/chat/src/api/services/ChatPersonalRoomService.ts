@@ -41,8 +41,8 @@ export interface AssistantSendResult {
 }
 
 /**
- * Hidden personal chat rooms backing the in-app assistant float (#Q4898),
- * prompt-run personal posts (#Q4900) and Telegram (#Q4902).
+ * Hidden personal chat rooms backing the in-app assistant float (#Q4898) and
+ * prompt-run personal posts (#Q4900).
  *
  * Each conversation is a private `chat_rooms` row with `personalOf = userId`
  * and `agent = "lore" | agent.id`. It is excluded from `ChatRoomService.visibleRooms`
@@ -215,7 +215,6 @@ export class ChatPersonalRoomService {
       agentId?: string;
       body: string;
       pageContext?: ChatPageContext;
-      beforeStart?: (answerId: string) => Promise<void>;
     },
   ): Promise<AssistantSendResult> {
     this.assertCanChat(user);
@@ -270,7 +269,7 @@ export class ChatPersonalRoomService {
         handle: agentRow?.handle ?? "lore",
         agent: agentRow,
       },
-      { pageContext: input.pageContext, beforeStart: input.beforeStart },
+      { pageContext: input.pageContext },
     );
 
     const decoratedAnswer =

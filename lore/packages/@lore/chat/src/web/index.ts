@@ -2,7 +2,6 @@ import { LoreCoreWeb } from "@lore/core/web";
 import { $module } from "alepha";
 
 import { ChatRouter } from "./app/ChatRouter.ts";
-import { ChatAccountSections } from "./app/components/account/ChatAccountSections.ts";
 import { ChatProjectLoader } from "./app/loaders/ChatProjectLoader.ts";
 import { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";
 import { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
@@ -38,7 +37,6 @@ export const LoreChatWeb = $module({
     alepha.with(ToolTrace);
     alepha.inject(ChatProjectLoader);
     alepha.inject(ChatShell);
-    alepha.with(ChatAccountSections);
   },
 });
 
