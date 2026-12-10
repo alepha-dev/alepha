@@ -27,6 +27,7 @@ import {
   LoreRefusals,
 } from "../services/LoreRefusals.ts";
 import { HostProviders } from "../services/providers/HostProviders.ts";
+import { HostFrontDoorCommand } from "./HostFrontDoorCommand.ts";
 
 /**
  * `lore host`: the machines a project deploys to, from a shell (#Q2699).
@@ -67,6 +68,7 @@ export class HostCommand {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly providers = $inject(HostProviders);
   protected readonly provisioner = $inject(LoreHostProvisioner);
+  protected readonly frontDoors = $inject(HostFrontDoorCommand);
 
   /**
    * How often `host wait` reads the host again. A field so a spec can
@@ -698,6 +700,15 @@ export class HostCommand {
             // What its jobs user has (#Q4254), as the Host page's Tools.
             ...(host.type === "bay"
               ? [{ title: "Tools", lines: this.toolLines(host) }]
+              : []),
+            // Its Cloudflare front door (#Q4861), when it has one.
+            ...(host.frontDoor === "cloudflare"
+              ? [
+                  {
+                    title: "Front door",
+                    lines: (await this.frontDoors.describe(host.id)).text,
+                  },
+                ]
               : []),
           ],
         });
@@ -1430,7 +1441,7 @@ export class HostCommand {
   public readonly host = $command({
     name: "host",
     description:
-      "The machines your projects deploy to: provision a server, add one by hand, list them, read one, wait for it, read its stats, list or stop its jobs, lend or unlend it, make it the default for deploys, update it, upgrade its Bay, rotate, move or delete it, and, for an admin, assign one",
+      "The machines your projects deploy to: provision a server, add one by hand, list them, read one, wait for it, read its stats, list or stop its jobs, lend or unlend it, make it the default for deploys, update it, upgrade its Bay, serve it through a Cloudflare front door, rotate, move or delete it, and, for an admin, assign one",
     children: [
       this.provision,
       this.add,
@@ -1448,6 +1459,7 @@ export class HostCommand {
       this.move,
       this.delete,
       this.assign,
+      this.frontDoors.frontDoor,
     ],
     handler: async ({ help }) => {
       help();

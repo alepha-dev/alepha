@@ -4,7 +4,7 @@ import {
   HostTypeUiRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import { Cloud, Layers } from "lucide-react";
+import { Cloud, DoorOpen, Layers } from "lucide-react";
 
 import BayStacksSection from "../components/bay/BayStacksSection.tsx";
 import CloudflareHostCreateFields from "../components/hosts/CloudflareHostCreateFields.tsx";
@@ -39,6 +39,14 @@ export class DeployHostConsole {
       icon: Layers,
       order: 20,
       activeOn: (routeName) => routeName === "bayApp",
+      visible: (project) => hasCapability(project, "ship"),
+    });
+    // The front door (#E200): a Bay host behind a Cloudflare Tunnel.
+    this.console.registerTab({
+      route: "bayFrontDoor",
+      labelKey: "bay.nav.frontDoor",
+      icon: DoorOpen,
+      order: 25,
       visible: (project) => hasCapability(project, "ship"),
     });
     this.console.registerSection({

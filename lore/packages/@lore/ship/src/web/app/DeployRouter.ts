@@ -66,6 +66,21 @@ export class DeployRouter {
   });
 
   /**
+   * The host's front door (#E200, #Q4861): its Cloudflare Tunnel, its public
+   * ports, and the domains it serves through the tunnel.
+   */
+  bayFrontDoor = $page({
+    parent: this.hosts.bay,
+    name: "bayFrontDoor",
+    nav: { hidden: true, label: "Front door" },
+    path: "/front-door",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Front door`,
+    }),
+    lazy: () => import("./components/bay/BayFrontDoor.tsx"),
+  });
+
+  /**
    * One instance on the machine.
    *
    * ⚠️ `:app` and `:env` repeat the names `projectApp` uses, deliberately.
