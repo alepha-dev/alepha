@@ -744,13 +744,25 @@ export const AuthLogin = (props: AuthLoginProps) => {
                 }}
                 generation={autofillGeneration}
                 onSignedIn={afterSignIn}
-                onError={(err) =>
+                onError={(err) => {
                   // A second factor owed is the code step, as from the
                   // button, never an error.
-                  err instanceof MfaRequiredError
-                    ? setChallenge(err.data)
-                    : setPasskeyError(passkeyErrorMessage(err))
-                }
+                  if (err instanceof MfaRequiredError) {
+                    setChallenge(err.data);
+                    return;
+                  }
+                  // A passkey picked from the suggestions and refused by
+                  // the server is the reader's act: said, as from the
+                  // button. Anything else (a browser that refuses the
+                  // silent ceremony, an options fetch that failed) came
+                  // before anyone asked for a passkey: logged and dropped,
+                  // and the button keeps its own errors.
+                  if (isHttpError(err, 401)) {
+                    setPasskeyError(passkeyErrorMessage(err));
+                    return;
+                  }
+                  alepha.log?.debug("Passkey autofill unavailable", err);
+                }}
               />
             )}
 

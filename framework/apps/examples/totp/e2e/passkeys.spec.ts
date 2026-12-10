@@ -148,9 +148,17 @@ test("registers, then adds a passkey once the current password is right", async 
 test("signs in with the passkey link, no username typed", async () => {
   await signOut();
   optionsAllowed = false;
+  const refused = page.waitForEvent("requestfailed", (request) =>
+    request.url().includes("/_auth/passkey/options"),
+  );
   await page.goto("/auth/login");
-  // The autofill request is refused while held back; the button runs its own.
-  await expect(page.getByRole("alert")).toBeVisible();
+  // The autofill request is refused while held back, before anyone asked
+  // for a passkey: the page says nothing of it. The button runs its own.
+  await refused;
+  await expect(
+    page.getByRole("button", { name: "Sign in with a passkey" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   optionsAllowed = true;
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page).not.toHaveURL(/\/auth\/login/);

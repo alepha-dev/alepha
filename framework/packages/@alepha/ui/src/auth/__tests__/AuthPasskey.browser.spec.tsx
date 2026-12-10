@@ -10,6 +10,7 @@ import {
 } from "alepha/react/auth";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
+import { HttpError } from "alepha/server";
 import { AlephaServerLinks } from "alepha/server/links";
 import { setupJsdomMocks, expectAccessible } from "alepha/testing/react";
 import { MemoryPasskeyClient } from "alepha/testing/webauthn";
@@ -63,6 +64,39 @@ class SecondFactorReactAuth extends ReactAuth {
       methods: ["totp"],
       passkey: false,
     });
+  }
+}
+
+/**
+ * A browser that refuses the silent ceremony as the page mounts, before
+ * anyone asked for a passkey: what the Chromium Playwright drives answers.
+ */
+class RefusingAutofillReactAuth extends ReactAuth {
+  public override async loginPasskey(
+    options: Parameters<ReactAuth["loginPasskey"]>[0] = {},
+  ): Promise<never> {
+    if (options.mediation === "conditional") {
+      throw new DOMException(
+        "Resident credentials or empty 'allowCredentials' lists are not supported at this time.",
+        "NotSupportedError",
+      );
+    }
+    throw new HttpError({ status: 401 }, { message: "Invalid passkey" });
+  }
+}
+
+/**
+ * A passkey picked from the autofill that the server refuses.
+ */
+class RefusedPasskeyReactAuth extends ReactAuth {
+  public override async loginPasskey(
+    options: Parameters<ReactAuth["loginPasskey"]>[0] = {},
+  ): Promise<never> {
+    await this.passkeys.get(
+      { challenge: "Y2hhbGxlbmdl", allowCredentials: [] },
+      { mediation: options.mediation, signal: options.signal },
+    );
+    throw new HttpError({ status: 401 }, { message: "Invalid passkey" });
   }
 }
 
@@ -154,6 +188,37 @@ describe("AuthLogin and AuthMfaStep - passkeys", () => {
     // Dismissed: no error on the page, and the autofill starts again.
     expect(screen.queryByRole("alert")).toBeNull();
     await waitFor(() => expect(client.pending).toHaveLength(1));
+  });
+
+  it("shows no alert when the browser refuses the autofill, and the button keeps its own error", async () => {
+    await mount(
+      <AuthLogin realmConfig={realmConfig("optional")} />,
+      true,
+      RefusingAutofillReactAuth,
+    );
+    // The autofill was refused as the page mounted: nothing to say.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.click(screen.getByText("Sign in with a passkey"));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "That passkey could not sign you in.",
+    );
+  });
+
+  it("says a passkey picked from the autofill was refused", async () => {
+    const { client } = await mount(
+      <AuthLogin realmConfig={realmConfig("optional")} />,
+      true,
+      RefusedPasskeyReactAuth,
+    );
+    await waitFor(() => expect(client.pending).toHaveLength(1));
+
+    await client.pickAutofill();
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "That passkey could not sign you in.",
+    );
   });
 
   it("shows the code step when a passkey picked from the autofill owes a second factor", async () => {
