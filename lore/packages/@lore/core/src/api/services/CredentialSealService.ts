@@ -98,6 +98,13 @@ export class CredentialSealService {
    */
   public static readonly TUNNEL_PURPOSE = "lore:tunnel-tokens:v1";
 
+  /**
+   * A project's Telegram chat gateway bot token and webhook secret (#E202, #Q4902):
+   * opened only to call the Telegram Bot API or verify incoming webhooks, never
+   * returned to any caller.
+   */
+  public static readonly TELEGRAM_BOT_PURPOSE = "lore:telegram-bot:v1";
+
   public static readonly KEY_VERSION = 1;
 
   protected readonly crypto = $inject(CryptoProvider);

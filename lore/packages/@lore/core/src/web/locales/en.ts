@@ -1455,6 +1455,30 @@ export default {
   "chat.agents.form.cancel": "Cancel",
   "chat.agents.form.save": "Save",
   "chat.agents.saved": "Agent saved",
+  "chat.telegram.title": "Telegram bot",
+  "chat.telegram.description":
+    "Talk to this project's agents from Telegram. Each member links their own account in their Account dialog.",
+  "chat.telegram.configured": "Configured",
+  "chat.telegram.botToken": "Bot token",
+  "chat.telegram.botToken.description":
+    "Paste the token from BotFather. It is sealed at rest and never shown again.",
+  "chat.telegram.botToken.replace":
+    "Leave empty to keep the stored token, or paste a new one to replace it.",
+  "chat.telegram.defaultAgent": "Default agent",
+  "chat.telegram.defaultAgent.description":
+    "The agent that answers when a member has not switched with /agent.",
+  "chat.telegram.enabled": "Bot enabled",
+  "chat.telegram.save": "Save bot",
+  "chat.telegram.saved": "Telegram bot saved",
+  "chat.telegram.remove": "Remove bot",
+  "chat.telegram.removeTitle": "Remove Telegram bot?",
+  "chat.telegram.removeDescription":
+    "Deletes the stored bot token and unlinks every member from Telegram for this project.",
+  "chat.telegram.removed": "Telegram bot removed",
+  "chat.telegram.memberHint":
+    "A Telegram bot is configured for this project. Open your Account dialog > Telegram to link your account.",
+  "chat.telegram.notConfigured":
+    "No Telegram bot is configured for this project.",
   "chat.agents.deleteTitle": "Delete @$1?",
   "chat.agents.deleteDescription":
     "Its past answers keep showing with its name and avatar, and its handle is free for another agent.",
@@ -2444,6 +2468,27 @@ export default {
   "account.nav.invitations": "Invitations",
   "account.nav.inbox": "Inbox",
   "account.nav.notifications": "Notifications",
+  "account.nav.telegram": "Telegram",
+  "account.telegram.title": "Telegram",
+  "account.telegram.description":
+    "Link your Telegram account to talk to project agents and receive personal brief replies.",
+  "account.telegram.empty":
+    "None of your projects have a Telegram bot configured yet.",
+  "account.telegram.status.linked": "Linked",
+  "account.telegram.status.unlinked": "Not linked",
+  "account.telegram.linkedAs": "Linked as $1",
+  "account.telegram.generateCode": "Generate link code",
+  "account.telegram.unlink": "Unlink",
+  "account.telegram.unlinked": "Telegram unlinked",
+  "account.telegram.sendCodeHint":
+    "Send this one-time command to the project's Telegram bot (expires in 15 minutes):",
+  "account.telegram.copy": "Copy",
+  "account.telegram.copied": "Command copied",
+  "account.telegram.noPermission":
+    "Your role does not allow talking to project agents.",
+  "account.telegram.forwardPrompts": "Forward prompt replies",
+  "account.telegram.forwardPrompts.description":
+    "Send scheduled prompt replies posted to your personal room to Telegram.",
   "account.nav.feedback": "Feedback",
   "account.projects.create": "New project",
   "account.projects.col.project": "Project",

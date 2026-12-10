@@ -11,6 +11,8 @@ import { chatAgents } from "../entities/chatAgents.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
+import { chatTelegramBots } from "../entities/chatTelegramBots.ts";
+import { chatTelegramLinks } from "../entities/chatTelegramLinks.ts";
 
 /**
  * Rooms move with a merged project (#E161). Members, messages and the rest
@@ -37,6 +39,18 @@ export class ChatRoomMerge {
     { kind: "chat agent", entity: chatAgents },
     { kind: "chat session", entity: chatSessions },
     { kind: "chat pending call", entity: chatPendingCalls },
+    {
+      kind: "chat telegram bot",
+      entity: chatTelegramBots,
+      keys: [],
+      onCollision: "keepTarget",
+    },
+    {
+      kind: "chat telegram link",
+      entity: chatTelegramLinks,
+      keys: ["userId"],
+      onCollision: "keepTarget",
+    },
   ];
 
   protected readonly agents = $repository(chatAgents);
@@ -54,6 +68,8 @@ export class ChatRoomMerge {
         "chat_agents",
         "chat_sessions",
         "chat_pending_calls",
+        "chat_telegram_bots",
+        "chat_telegram_links",
       ],
       plan: async (context) => {
         const result = await this.tables.move(context, ChatRoomMerge.moved[0]!);
@@ -66,16 +82,30 @@ export class ChatRoomMerge {
           context,
           ChatRoomMerge.moved[3]!,
         );
+        const telegramBots = await this.tables.move(
+          context,
+          ChatRoomMerge.moved[4]!,
+        );
+        const telegramLinks = await this.tables.move(
+          context,
+          ChatRoomMerge.moved[5]!,
+        );
         return {
           moved: {
             chat_rooms: result.moved,
             chat_agents: agents.moved,
             chat_sessions: sessions.moved,
             chat_pending_calls: pendingCalls.moved,
+            chat_telegram_bots: telegramBots.moved,
+            chat_telegram_links: telegramLinks.moved,
           },
           renumbered: [],
           joined: [],
-          changed: result.changed,
+          changed: [
+            ...result.changed,
+            ...telegramBots.changed,
+            ...telegramLinks.changed,
+          ],
           conflicts: [
             ...result.conflicts,
             ...(await this.agentConflicts(
@@ -88,6 +118,8 @@ export class ChatRoomMerge {
             ...agents.statements,
             ...sessions.statements,
             ...pendingCalls.statements,
+            ...telegramBots.statements,
+            ...telegramLinks.statements,
           ],
         };
       },

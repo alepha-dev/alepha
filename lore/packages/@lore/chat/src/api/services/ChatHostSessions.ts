@@ -5,13 +5,15 @@ import {
   HostJobs,
   type HostJobSummary,
   type HostJobVisibilityRef,
+  LorePermissions,
 } from "@lore/core/api";
 import { stripMcpLorePrefix, summarizeChatToolCall } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
-import type { UserAccountToken } from "alepha/security";
+import { SecurityProvider, type UserAccountToken } from "alepha/security";
+import { ConflictError } from "alepha/server";
 
 import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -22,6 +24,7 @@ import {
   type ChatAgentEngineRefusal,
 } from "./ChatAgentEngine.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatGatewayRegistry } from "./ChatGateway.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -51,6 +54,7 @@ interface TurnToolStep {
 
 interface TurnStreamState {
   text: string;
+  baseText: string;
   assistantFallback: string;
   sawStreamDelta: boolean;
   needsParagraphBreak?: boolean;
@@ -90,6 +94,15 @@ export class ChatHostSessions {
    */
   public static readonly FLUSH_MS = 400;
 
+  /**
+   * Sentinel stored in `pendingCommandId` when a member clicks Approve/Deny
+   * while the card's originating turn has not emitted its `result` line yet
+   * (#Q4896). Once Turn 1 emits `result`, `consumeLogUnlocked` immediately
+   * delivers the queued decision note instead of closing the answer as `done`.
+   */
+  protected static readonly AWAITING_TURN_END =
+    "00000000-0000-0000-0000-000000000000";
+
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly sessions = $repository(chatSessions);
@@ -102,6 +115,8 @@ export class ChatHostSessions {
   protected readonly audience = $inject(ChatAudience);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly live = $inject(ChatLive);
+  protected readonly gateways = $inject(ChatGatewayRegistry);
+  protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -139,16 +154,29 @@ export class ChatHostSessions {
   }
 
   /**
-   * Privacy guard for `chat`-lane host jobs (#Q4893): only the starter or
-   * members currently allowed to read the session's room may view the job or
-   * its logs. Fails closed if the session or room cannot be found.
+   * Per-`(roomId, userId, agentKey)` mutex key so `startTurn`, log streaming,
+   * command acks, job endings, card decisions and `stopTurn` all serialize on
+   * the same session chain (#Q4893).
+   */
+  public static lockKeyOf(
+    roomId: string,
+    userId: string,
+    agentKey: string,
+  ): string {
+    return `${roomId}:${userId}:${agentKey}`;
+  }
+
+  /**
+   * Privacy guard for `chat`-lane host jobs (#Q4893): only members currently
+   * allowed to read the session's room may view the job or its logs. Fails
+   * closed if the session or room cannot be found (including members removed
+   * from a private room).
    */
   public async canReadChatJob(
     job: HostJobVisibilityRef,
     userId: string,
   ): Promise<boolean> {
     if (job.kind !== "agent" || job.input.lane !== "chat") return true;
-    if (job.startedBy && job.startedBy === userId) return true;
     let session = await this.sessions.findOne({
       where: { jobId: { eq: job.id } },
     });
@@ -175,206 +203,233 @@ export class ChatHostSessions {
     trigger: ChatMessage,
     user: UserAccountToken,
     target: ChatHostTarget,
-    options?: { pageContext?: ChatPageContext },
+    options?: {
+      pageContext?: ChatPageContext;
+      beforeStart?: (answerId: string) => Promise<void>;
+    },
   ): Promise<ChatHostStartResult> {
-    const resolved = await this.engine.of(room.projectId, target.agent);
-    if (!resolved.ok) {
-      return { handled: false, refusal: resolved };
+    if (
+      !this.security.checkUserPermission(user, LorePermissions.AI_CHAT)
+        .isAuthorized
+    ) {
+      return {
+        handled: false,
+        refusal: {
+          ok: false,
+          code: "no_host",
+          reason: "You need the ai:chat permission to talk to chat agents.",
+        },
+      };
     }
 
     const agentKey = ChatHostSessions.agentKeyOf(target);
-    const agentHandle = target.agent?.handle ?? target.handle;
-    const agentId = target.agent?.id;
-    const agentName = target.agent?.name ?? "Lore";
-
-    let existing = await this.sessions.findOne({
-      where: {
-        roomId: { eq: room.id },
-        userId: { eq: user.id },
-        agentKey: { eq: agentKey },
-      },
-    });
-
-    // At most one in-flight turn per `(room, member, agent)` at a time.
-    if (existing?.activeAnswerId) {
-      const currentAnswer = await this.messages.findOne({
-        where: { id: { eq: existing.activeAnswerId } },
-      });
-      if (
-        currentAnswer?.agentRun?.status === "running" ||
-        currentAnswer?.agentRun?.status === "paused"
-      ) {
-        await this.postNote(
-          room,
-          { agent: agentHandle, agentId },
-          user.id,
-          "I am still answering your last message here: ask again once it is done.",
-        );
-        return { handled: true, sessionId: existing.sessionId };
+    const lockKey = ChatHostSessions.lockKeyOf(room.id, user.id, agentKey);
+    return this.serialize(lockKey, async () => {
+      const resolved = await this.engine.of(room.projectId, target.agent);
+      if (!resolved.ok) {
+        return { handled: false, refusal: resolved };
       }
-    }
 
-    // Create the running answer message immediately so the room sees it.
-    const answer = await this.messages.create({
-      roomId: room.id,
-      agent: agentHandle,
-      ...(agentId ? { agentId } : {}),
-      body: "",
-      references: [],
-      agentRun: { status: "running", mentionerId: user.id },
-    });
-    await this.publish(room, answer, "message.created");
+      const agentHandle = target.agent?.handle ?? target.handle;
+      const agentId = target.agent?.id;
+      const agentName = target.agent?.name ?? "Lore";
 
-    const now = this.dateTime.nowISOString();
-    let session: ChatSession;
-    const needsReset =
-      !existing ||
-      existing.hostId !== resolved.host.id ||
-      existing.agentCli !== resolved.agent;
-    const prevLastMessageId = needsReset ? undefined : existing?.lastMessageId;
-
-    if (!existing) {
-      const sessionId = randomUUID();
-      session = await this.sessions.create({
-        projectId: room.projectId,
-        roomId: room.id,
-        userId: user.id,
-        agentKey,
-        sessionId,
-        started: false,
-        hostId: resolved.host.id,
-        agentCli: resolved.agent,
-        workspace: ChatHostSessions.workspaceOf(sessionId),
-        activeAnswerId: answer.id,
-        lastMessageId: trigger.id,
-        logOffset: 0,
-        lastSpokeAt: now,
-      });
-    } else if (needsReset) {
-      // Sessions live on the original host's disk and belong to one CLI.
-      const sessionId = randomUUID();
-      session = await this.sessions.updateById(existing.id, {
-        sessionId,
-        started: false,
-        hostId: resolved.host.id,
-        agentCli: resolved.agent,
-        workspace: ChatHostSessions.workspaceOf(sessionId),
-        jobId: null as never,
-        activeAnswerId: answer.id,
-        lastMessageId: trigger.id,
-        logOffset: 0,
-        pendingCommandId: null as never,
-        pendingMessage: null as never,
-        lastSpokeAt: now,
-      });
-    } else {
-      session = await this.sessions.updateById(existing.id, {
-        activeAnswerId: answer.id,
-        lastMessageId: trigger.id,
-        lastSpokeAt: now,
-      });
-    }
-
-    const turnPrompt = await this.preamble.buildTurn({
-      room,
-      trigger,
-      user,
-      agent: target.agent,
-      source: resolved.source,
-      firstTurn: !session.started,
-      prevLastMessageId,
-      pageContext: options?.pageContext,
-    });
-
-    // Case 1: live running job -> enqueue `job-message` with async fallback.
-    if (session.jobId) {
-      const liveJob = await this.hostJobs.get(session.jobId);
-      if (liveJob && liveJob.status === "running") {
-        try {
-          const cmdId = await this.hostJobs.sendMessage(
-            liveJob.id,
-            turnPrompt,
-            user.id,
-          );
-          await this.sessions.updateById(session.id, {
-            pendingCommandId: cmdId,
-            pendingMessage: turnPrompt,
-            lastSpokeAt: now,
-          });
-          const linked = await this.messages.updateById(answer.id, {
-            agentRun: {
-              status: "running",
-              mentionerId: user.id,
-              jobId: liveJob.id,
-            },
-          });
-          await this.publish(room, linked, "message.updated");
-          return {
-            handled: true,
-            sessionId: session.sessionId,
-            jobId: liveJob.id,
-            answer: linked,
-          };
-        } catch (error) {
-          this.log.info(
-            "Live chat job rejected synchronous sendMessage; falling back to --resume",
-            { sessionId: session.sessionId, jobId: liveJob.id, error },
-          );
-        }
-      }
-    }
-
-    // Cases 2 & 3: start a new chat-lane job (--resume if started, else --session-id).
-    try {
-      const job = await this.launchJob(
-        session,
-        resolved,
-        turnPrompt,
-        user.id,
-        session.started,
-        target.agent,
-      );
-      await this.sessions.updateById(session.id, {
-        started: true,
-        jobId: job.id,
-        activeAnswerId: answer.id,
-        logOffset: 0,
-        pendingCommandId: null as never,
-        pendingMessage: null as never,
-        lastSpokeAt: now,
-      });
-      const linked = await this.messages.updateById(answer.id, {
-        agentRun: {
-          status: "running",
-          mentionerId: user.id,
-          jobId: job.id,
+      const existing = await this.sessions.findOne({
+        where: {
+          roomId: { eq: room.id },
+          userId: { eq: user.id },
+          agentKey: { eq: agentKey },
         },
       });
-      await this.publish(room, linked, "message.updated");
-      return {
-        handled: true,
-        sessionId: session.sessionId,
-        jobId: job.id,
-        answer: linked,
-      };
-    } catch (error) {
-      const reason =
-        error instanceof Error ? error.message : "the session could not start";
-      const failed = await this.failAnswer(
-        room,
-        answer,
-        agentName,
-        user.id,
-        reason,
-        undefined,
-      );
-      await this.sessions.updateById(session.id, {
-        activeAnswerId: null as never,
-        pendingCommandId: null as never,
-        pendingMessage: null as never,
+
+      // At most one in-flight turn per `(room, member, agent)` at a time.
+      if (existing?.activeAnswerId) {
+        const currentAnswer = await this.messages.findOne({
+          where: { id: { eq: existing.activeAnswerId } },
+        });
+        if (
+          currentAnswer?.agentRun?.status === "running" ||
+          currentAnswer?.agentRun?.status === "paused"
+        ) {
+          await this.postNote(
+            room,
+            { agent: agentHandle, agentId },
+            user.id,
+            "I am still answering your last message here: ask again once it is done.",
+          );
+          return { handled: true, sessionId: existing.sessionId };
+        }
+      }
+
+      // Create the running answer message immediately so the room sees it.
+      const answer = await this.messages.create({
+        roomId: room.id,
+        agent: agentHandle,
+        ...(agentId ? { agentId } : {}),
+        body: "",
+        references: [],
+        agentRun: { status: "running", mentionerId: user.id },
       });
-      return { handled: true, sessionId: session.sessionId, answer: failed };
-    }
+      await this.publish(room, answer, "message.created");
+      if (options?.beforeStart) {
+        await options.beforeStart(answer.id);
+      }
+
+      const now = this.dateTime.nowISOString();
+      let session: ChatSession;
+      const needsReset =
+        !existing ||
+        existing.hostId !== resolved.host.id ||
+        existing.agentCli !== resolved.agent;
+      const prevLastMessageId = needsReset
+        ? undefined
+        : existing?.lastMessageId;
+
+      if (!existing) {
+        const sessionId = randomUUID();
+        session = await this.sessions.create({
+          projectId: room.projectId,
+          roomId: room.id,
+          userId: user.id,
+          agentKey,
+          sessionId,
+          started: false,
+          hostId: resolved.host.id,
+          agentCli: resolved.agent,
+          workspace: ChatHostSessions.workspaceOf(sessionId),
+          activeAnswerId: answer.id,
+          lastMessageId: trigger.id,
+          logOffset: 0,
+          lastSpokeAt: now,
+        });
+      } else if (needsReset) {
+        // Sessions live on the original host's disk and belong to one CLI.
+        const sessionId = randomUUID();
+        session = await this.sessions.updateById(existing.id, {
+          sessionId,
+          started: false,
+          hostId: resolved.host.id,
+          agentCli: resolved.agent,
+          workspace: ChatHostSessions.workspaceOf(sessionId),
+          jobId: null as never,
+          activeAnswerId: answer.id,
+          lastMessageId: trigger.id,
+          logOffset: 0,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+          lastSpokeAt: now,
+        });
+      } else {
+        session = await this.sessions.updateById(existing.id, {
+          activeAnswerId: answer.id,
+          lastMessageId: trigger.id,
+          lastSpokeAt: now,
+        });
+      }
+
+      const turnPrompt = await this.preamble.buildTurn({
+        room,
+        trigger,
+        user,
+        agent: target.agent,
+        source: resolved.source,
+        firstTurn: !session.started,
+        prevLastMessageId,
+        pageContext: options?.pageContext,
+      });
+
+      // Case 1: live running job -> enqueue `job-message` with async fallback.
+      if (session.jobId) {
+        const liveJob = await this.hostJobs.get(session.jobId);
+        if (liveJob && liveJob.status === "running") {
+          try {
+            const cmdId = await this.hostJobs.sendMessage(
+              liveJob.id,
+              turnPrompt,
+              user.id,
+            );
+            await this.sessions.updateById(session.id, {
+              pendingCommandId: cmdId,
+              pendingMessage: turnPrompt,
+              lastSpokeAt: now,
+            });
+            const linked = await this.messages.updateById(answer.id, {
+              agentRun: {
+                status: "running",
+                mentionerId: user.id,
+                jobId: liveJob.id,
+              },
+            });
+            await this.publish(room, linked, "message.updated");
+            return {
+              handled: true,
+              sessionId: session.sessionId,
+              jobId: liveJob.id,
+              answer: linked,
+            };
+          } catch (error) {
+            this.log.info(
+              "Live chat job rejected synchronous sendMessage; falling back to --resume",
+              { sessionId: session.sessionId, jobId: liveJob.id, error },
+            );
+          }
+        }
+      }
+
+      // Cases 2 & 3: start a new chat-lane job (--resume if started, else --session-id).
+      try {
+        const job = await this.launchJob(
+          session,
+          resolved,
+          turnPrompt,
+          user.id,
+          session.started,
+          target.agent,
+        );
+        await this.sessions.updateById(session.id, {
+          started: true,
+          jobId: job.id,
+          activeAnswerId: answer.id,
+          logOffset: 0,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+          lastSpokeAt: now,
+        });
+        const linked = await this.messages.updateById(answer.id, {
+          agentRun: {
+            status: "running",
+            mentionerId: user.id,
+            jobId: job.id,
+          },
+        });
+        await this.publish(room, linked, "message.updated");
+        return {
+          handled: true,
+          sessionId: session.sessionId,
+          jobId: job.id,
+          answer: linked,
+        };
+      } catch (error) {
+        const reason =
+          error instanceof Error
+            ? error.message
+            : "the session could not start";
+        const failed = await this.failAnswer(
+          room,
+          answer,
+          agentName,
+          user.id,
+          reason,
+          undefined,
+        );
+        await this.sessions.updateById(session.id, {
+          activeAnswerId: null as never,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+        });
+        return { handled: true, sessionId: session.sessionId, answer: failed };
+      }
+    });
   }
 
   /**
@@ -419,143 +474,192 @@ export class ChatHostSessions {
     user: UserAccountToken,
     note: string,
   ): Promise<void> {
-    await this.serialize(sessionRow.id, async () => {
+    const lockKey = ChatHostSessions.lockKeyOf(
+      sessionRow.roomId,
+      sessionRow.userId,
+      sessionRow.agentKey,
+    );
+    await this.serialize(lockKey, async () => {
       const session = await this.sessions.findOne({
         where: { id: { eq: sessionRow.id } },
       });
       if (!session) return;
 
-      const agentRow = await this.agentRowOf(session);
-      const agentName = agentRow?.name ?? "Lore";
-      const now = this.dateTime.nowISOString();
-
-      // Prepare streaming buffer so post-decision text continues cleanly after any pre-card text.
-      this.turns.set(answer.id, {
-        text: answer.body ?? "",
-        assistantFallback: "",
-        sawStreamDelta: false,
-        needsParagraphBreak: Boolean(answer.body?.trim()),
-        tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
-          id: `restored-${index}`,
-          name: stripMcpLorePrefix(tool.name),
-          state: tool.state,
-          ...(tool.summary ? { summary: tool.summary } : {}),
-        })),
-        lastTextFlushedAt: 0,
-      });
-
-      const runningRun: NonNullable<ChatMessage["agentRun"]> = {
-        status: "running",
-        mentionerId: user.id,
-        ...(answer.agentRun?.jobId ? { jobId: answer.agentRun.jobId } : {}),
-        ...(answer.agentRun?.tools?.length
-          ? { tools: answer.agentRun.tools }
-          : {}),
-      };
-      const resumedAnswer = await this.messages.updateById(answer.id, {
-        agentRun: runningRun,
-      });
-      await this.publish(room, resumedAnswer, "message.updated");
-
-      await this.sessions.updateById(session.id, {
-        activeAnswerId: answer.id,
-        lastSpokeAt: now,
-      });
-
-      // Case 1: live running job -> deliver over stdin via `job-message` with async fallback.
-      if (session.jobId) {
-        const liveJob = await this.hostJobs.get(session.jobId);
-        if (liveJob && liveJob.status === "running") {
-          try {
-            const cmdId = await this.hostJobs.sendMessage(
-              liveJob.id,
-              note,
-              user.id,
-            );
-            await this.sessions.updateById(session.id, {
-              pendingCommandId: cmdId,
-              pendingMessage: note,
-              lastSpokeAt: now,
-            });
-            return;
-          } catch (error) {
-            this.log.info(
-              "Live chat job rejected decision sendMessage; falling back to --resume",
-              { sessionId: session.sessionId, jobId: liveJob.id, error },
-            );
-          }
-        }
+      if (session.activeAnswerId && session.activeAnswerId !== answer.id) {
+        throw new ConflictError(
+          "Wait for the agent's current reply to finish before deciding this card",
+        );
       }
 
-      // Case 2: live job ended -> resume the same sessionId with `--resume` so
-      // the one-shot grant keyed on `(sessionId, userId, tool, argumentsHash)` still matches.
-      const resolved = await this.engine.of(session.projectId, agentRow);
-      if (!resolved.ok) {
-        await this.failAnswer(
-          room,
-          resumedAnswer,
-          agentName,
-          user.id,
-          resolved.reason,
-          session.jobId,
-        );
+      const now = this.dateTime.nowISOString();
+
+      // Fast-approve race (#Q4896): Turn 1 paused the card during MCP but has
+      // not emitted its own `result` line yet. Queue the decision note until
+      // Turn 1's `result` lands so Turn 1's `result` never closes the approved
+      // turn early.
+      if (session.activeAnswerId === answer.id) {
+        const runningRun: NonNullable<ChatMessage["agentRun"]> = {
+          status: "running",
+          mentionerId: user.id,
+          ...(answer.agentRun?.jobId ? { jobId: answer.agentRun.jobId } : {}),
+          ...(answer.agentRun?.tools?.length
+            ? { tools: answer.agentRun.tools }
+            : {}),
+        };
+        const resumedAnswer = await this.messages.updateById(answer.id, {
+          agentRun: runningRun,
+        });
+        await this.publish(room, resumedAnswer, "message.updated");
         await this.sessions.updateById(session.id, {
-          jobId: null as never,
-          activeAnswerId: null as never,
-          logOffset: 0,
-          pendingCommandId: null as never,
-          pendingMessage: null as never,
+          pendingCommandId: ChatHostSessions.AWAITING_TURN_END,
+          pendingMessage: note,
+          lastSpokeAt: now,
         });
         return;
       }
 
-      try {
-        const job = await this.launchJob(
-          session,
-          resolved,
-          note,
-          user.id,
-          session.started,
-          agentRow,
-        );
-        await this.sessions.updateById(session.id, {
-          started: true,
-          jobId: job.id,
-          activeAnswerId: answer.id,
-          logOffset: 0,
-          pendingCommandId: null as never,
-          pendingMessage: null as never,
-          lastSpokeAt: now,
-        });
-        const linked = await this.messages.updateById(answer.id, {
-          agentRun: {
-            ...runningRun,
-            jobId: job.id,
-          },
-        });
-        await this.publish(room, linked, "message.updated");
-      } catch (error) {
-        const reason =
-          error instanceof Error
-            ? error.message
-            : "could not resume the chat session";
-        await this.failAnswer(
-          room,
-          resumedAnswer,
-          agentName,
-          user.id,
-          reason,
-          session.jobId,
-        );
-        await this.sessions.updateById(session.id, {
-          jobId: null as never,
-          activeAnswerId: null as never,
-          logOffset: 0,
-          pendingCommandId: null as never,
-          pendingMessage: null as never,
-        });
-      }
+      await this.deliverDecisionUnlocked(session, answer, room, user.id, note);
     });
+  }
+
+  protected async deliverDecisionUnlocked(
+    session: ChatSession,
+    answer: ChatMessage,
+    room: ChatRoom,
+    userId: string,
+    note: string,
+  ): Promise<void> {
+    const agentRow = await this.agentRowOf(session);
+    const agentName = agentRow?.name ?? "Lore";
+    const now = this.dateTime.nowISOString();
+
+    // Prepare streaming buffer so post-decision text continues cleanly after any pre-card text.
+    this.turns.set(answer.id, {
+      text: answer.body ?? "",
+      baseText: answer.body ?? "",
+      assistantFallback: "",
+      sawStreamDelta: false,
+      needsParagraphBreak: Boolean(answer.body?.trim()),
+      tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
+        id: `restored-${index}`,
+        name: stripMcpLorePrefix(tool.name),
+        state: tool.state,
+        ...(tool.summary ? { summary: tool.summary } : {}),
+      })),
+      lastTextFlushedAt: 0,
+    });
+
+    const runningRun: NonNullable<ChatMessage["agentRun"]> = {
+      status: "running",
+      mentionerId: userId,
+      ...(answer.agentRun?.jobId ? { jobId: answer.agentRun.jobId } : {}),
+      ...(answer.agentRun?.tools?.length
+        ? { tools: answer.agentRun.tools }
+        : {}),
+    };
+    const resumedAnswer = await this.messages.updateById(answer.id, {
+      agentRun: runningRun,
+    });
+    await this.publish(room, resumedAnswer, "message.updated");
+
+    await this.sessions.updateById(session.id, {
+      activeAnswerId: answer.id,
+      lastSpokeAt: now,
+    });
+
+    // Case 1: live running job -> deliver over stdin via `job-message` with async fallback.
+    if (session.jobId) {
+      const liveJob = await this.hostJobs.get(session.jobId);
+      if (liveJob && liveJob.status === "running") {
+        try {
+          const cmdId = await this.hostJobs.sendMessage(
+            liveJob.id,
+            note,
+            userId,
+          );
+          await this.sessions.updateById(session.id, {
+            pendingCommandId: cmdId,
+            pendingMessage: note,
+            lastSpokeAt: now,
+          });
+          return;
+        } catch (error) {
+          this.log.info(
+            "Live chat job rejected decision sendMessage; falling back to --resume",
+            { sessionId: session.sessionId, jobId: liveJob.id, error },
+          );
+        }
+      }
+    }
+
+    // Case 2: live job ended -> resume the same sessionId with `--resume` so
+    // the one-shot grant keyed on `(sessionId, userId, tool, argumentsHash)` still matches.
+    const resolved = await this.engine.of(session.projectId, agentRow);
+    if (!resolved.ok) {
+      await this.failAnswer(
+        room,
+        resumedAnswer,
+        agentName,
+        userId,
+        resolved.reason,
+        session.jobId,
+      );
+      await this.sessions.updateById(session.id, {
+        jobId: null as never,
+        activeAnswerId: null as never,
+        logOffset: 0,
+        pendingCommandId: null as never,
+        pendingMessage: null as never,
+      });
+      return;
+    }
+
+    try {
+      const job = await this.launchJob(
+        session,
+        resolved,
+        note,
+        userId,
+        session.started,
+        agentRow,
+      );
+      await this.sessions.updateById(session.id, {
+        started: true,
+        jobId: job.id,
+        activeAnswerId: answer.id,
+        logOffset: 0,
+        pendingCommandId: null as never,
+        pendingMessage: null as never,
+        lastSpokeAt: now,
+      });
+      const linked = await this.messages.updateById(answer.id, {
+        agentRun: {
+          ...runningRun,
+          jobId: job.id,
+        },
+      });
+      await this.publish(room, linked, "message.updated");
+    } catch (error) {
+      const reason =
+        error instanceof Error
+          ? error.message
+          : "could not resume the chat session";
+      await this.failAnswer(
+        room,
+        resumedAnswer,
+        agentName,
+        userId,
+        reason,
+        session.jobId,
+      );
+      await this.sessions.updateById(session.id, {
+        jobId: null as never,
+        activeAnswerId: null as never,
+        logOffset: 0,
+        pendingCommandId: null as never,
+        pendingMessage: null as never,
+      });
+    }
   }
 
   /**
@@ -640,11 +744,24 @@ export class ChatHostSessions {
     on: "host:job:log",
     handler: async ({ jobId, stream }) => {
       if (stream !== "stdout") return;
-      const session = await this.sessions.findOne({
+      let session = await this.sessions.findOne({
         where: { jobId: { eq: jobId } },
       });
-      if (!session || !session.activeAnswerId) return;
-      await this.serialize(session.id, () =>
+      if (!session) {
+        const job = await this.hostJobs.get(jobId);
+        if (job?.subjectType === "chat_session" && job.subjectId) {
+          session = await this.sessions.findOne({
+            where: { sessionId: { eq: job.subjectId } },
+          });
+        }
+      }
+      if (!session) return;
+      const lockKey = ChatHostSessions.lockKeyOf(
+        session.roomId,
+        session.userId,
+        session.agentKey,
+      );
+      await this.serialize(lockKey, () =>
         this.consumeLogUnlocked(session.id, jobId),
       );
     },
@@ -659,13 +776,39 @@ export class ChatHostSessions {
     on: "host:command:progressed",
     handler: async ({ command }) => {
       if (command.kind !== "job-message" || command.status !== "failed") return;
-      const session = await this.sessions.findOne({
+      const direct = await this.sessions.findOne({
         where: { pendingCommandId: { eq: command.id } },
       });
-      if (!session) return;
-      await this.serialize(session.id, () =>
-        this.retryPendingUnlocked(session.id, command.id),
-      );
+      if (direct) {
+        const lockKey = ChatHostSessions.lockKeyOf(
+          direct.roomId,
+          direct.userId,
+          direct.agentKey,
+        );
+        await this.serialize(lockKey, () =>
+          this.retryPendingUnlocked(direct.id, command.id),
+        );
+        return;
+      }
+      // If `startTurn`/`sendDecisionNote` was still holding its lock while the
+      // command failed, serialize on active sessions for this host so the
+      // retry sees `pendingCommandId` once committed.
+      const candidates = await this.sessions.findMany({
+        where: {
+          hostId: { eq: command.hostId },
+          activeAnswerId: { isNotNull: true },
+        },
+      });
+      for (const candidate of candidates) {
+        const lockKey = ChatHostSessions.lockKeyOf(
+          candidate.roomId,
+          candidate.userId,
+          candidate.agentKey,
+        );
+        await this.serialize(lockKey, () =>
+          this.retryPendingUnlocked(candidate.id, command.id),
+        );
+      }
     },
   });
 
@@ -677,11 +820,21 @@ export class ChatHostSessions {
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
     handler: async ({ job }) => {
-      const session = await this.sessions.findOne({
+      let session = await this.sessions.findOne({
         where: { jobId: { eq: job.id } },
       });
+      if (!session && job.subjectType === "chat_session" && job.subjectId) {
+        session = await this.sessions.findOne({
+          where: { sessionId: { eq: job.subjectId } },
+        });
+      }
       if (!session) return;
-      await this.serialize(session.id, () =>
+      const lockKey = ChatHostSessions.lockKeyOf(
+        session.roomId,
+        session.userId,
+        session.agentKey,
+      );
+      await this.serialize(lockKey, () =>
         this.handleJobEndedUnlocked(session.id, job),
       );
     },
@@ -740,15 +893,20 @@ export class ChatHostSessions {
     if (lastNewline < 0) return;
 
     const complete = stdout.slice(0, lastNewline + 1);
-    const nextOffset = session.logOffset + Buffer.byteLength(complete, "utf8");
-    const lines = complete.split("\n").filter((line) => line.trim().length > 0);
+    const rawLines = complete.slice(0, -1).split("\n");
+    const lineEntries = rawLines.map((line) => ({
+      line,
+      bytes: Buffer.byteLength(`${line}\n`, "utf8"),
+    }));
+    const fullNextOffset =
+      session.logOffset + Buffer.byteLength(complete, "utf8");
 
     const answer = await this.messages.findOne({
       where: { id: { eq: session.activeAnswerId } },
     });
     if (!answer) {
       await this.sessions.updateById(session.id, {
-        logOffset: nextOffset,
+        logOffset: fullNextOffset,
         activeAnswerId: null as never,
       });
       return;
@@ -761,7 +919,8 @@ export class ChatHostSessions {
 
     const agentName = await this.agentNameOf(session);
     const state = this.turnStateOf(answer);
-    const parsed = this.parseTurnLines(session.agentCli, lines, state);
+    const parsed = this.parseTurnLines(session.agentCli, lineEntries, state);
+    const nextOffset = session.logOffset + parsed.consumedBytes;
     const storedTools = this.toStoredTools(state.tools);
 
     if (parsed.finished) {
@@ -782,6 +941,36 @@ export class ChatHostSessions {
           jobId,
           storedTools,
         );
+      } else if (
+        session.pendingCommandId === ChatHostSessions.AWAITING_TURN_END &&
+        session.pendingMessage
+      ) {
+        // Turn 1 finished while an Approve/Deny decision was queued (#Q4896):
+        // persist Turn 1's output, advance logOffset, and immediately dispatch
+        // the queued decision note as Turn 2 on the same answer.
+        const stored = await this.messages.updateById(answer.id, {
+          body: state.text,
+          agentRun: {
+            status: "running",
+            mentionerId: session.userId,
+            jobId,
+            ...(storedTools.length ? { tools: storedTools } : {}),
+          },
+        });
+        const advanced = await this.sessions.updateById(session.id, {
+          logOffset: nextOffset,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+          lastSpokeAt: now,
+        });
+        await this.deliverDecisionUnlocked(
+          advanced,
+          stored,
+          room,
+          session.userId,
+          session.pendingMessage,
+        );
+        return;
       } else if (latestAnswer.agentRun?.status === "paused") {
         const stored = await this.messages.updateById(answer.id, {
           body: state.text,
@@ -806,6 +995,7 @@ export class ChatHostSessions {
           },
         });
         await this.publish(room, stored, "message.updated");
+        await this.gateways.notifyTurnFinished(room, stored);
       }
       // Keep `jobId` live for subsequent turns; clear active turn state.
       await this.sessions.updateById(session.id, {
@@ -857,6 +1047,7 @@ export class ChatHostSessions {
     if (!state) {
       state = {
         text: answer.body ?? "",
+        baseText: "",
         assistantFallback: "",
         sawStreamDelta: false,
         tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
@@ -890,15 +1081,17 @@ export class ChatHostSessions {
    */
   protected parseTurnLines(
     agentCli: string,
-    lines: string[],
+    lines: Array<{ line: string; bytes: number }>,
     state: TurnStreamState,
   ): {
+    consumedBytes: number;
     textChanged: boolean;
     toolChanged: boolean;
     finished: boolean;
     failed?: boolean;
     error?: string;
   } {
+    let consumedBytes = 0;
     let textChanged = false;
     let toolChanged = false;
     let finished = false;
@@ -936,6 +1129,9 @@ export class ChatHostSessions {
         });
         if (summary) existing.summary = summary;
       } else {
+        if (state.text.trim().length > 0) {
+          state.needsParagraphBreak = true;
+        }
         const summary = summarizeChatToolCall({
           name: cleanName,
           input,
@@ -952,7 +1148,10 @@ export class ChatHostSessions {
       toolChanged = true;
     };
 
-    for (const raw of lines) {
+    for (const entry of lines) {
+      consumedBytes += entry.bytes;
+      const raw = entry.line;
+      if (raw.trim().length === 0) continue;
       let event: unknown;
       try {
         event = JSON.parse(raw);
@@ -1077,11 +1276,11 @@ export class ChatHostSessions {
                   ? rec.errors.map(String).join("; ")
                   : "the agent returned an error";
           } else if (typeof rec.result === "string" && rec.result.length > 0) {
-            if (state.needsParagraphBreak) {
-              appendText(rec.result);
-            } else if (!state.sawStreamDelta) {
-              state.text = rec.result;
-            }
+            // Reconcile final stored text with Claude's turn result (#Q4894),
+            // keeping any pre-card text from before a confirmation decision.
+            state.text = state.baseText.trim()
+              ? `${state.baseText.trimEnd()}\n\n${rec.result}`
+              : rec.result;
           } else {
             state.text = state.text || state.assistantFallback;
           }
@@ -1170,6 +1369,7 @@ export class ChatHostSessions {
     }
 
     return {
+      consumedBytes,
       textChanged,
       toolChanged,
       finished,
@@ -1309,6 +1509,9 @@ export class ChatHostSessions {
           status: "running",
           mentionerId: session.userId,
           jobId: job.id,
+          ...(answer.agentRun?.tools?.length
+            ? { tools: answer.agentRun.tools }
+            : {}),
         },
       });
       await this.publish(room, linked, "message.updated");
@@ -1403,7 +1606,12 @@ export class ChatHostSessions {
       where: { roomId: { eq: room.id }, userId: { eq: userId } },
     });
     for (const session of sessions) {
-      await this.serialize(session.id, async () => {
+      const lockKey = ChatHostSessions.lockKeyOf(
+        session.roomId,
+        session.userId,
+        session.agentKey,
+      );
+      await this.serialize(lockKey, async () => {
         const fresh = await this.sessions.findOne({
           where: { id: { eq: session.id } },
         });
@@ -1480,6 +1688,7 @@ export class ChatHostSessions {
       },
     });
     await this.publish(room, stored, "message.updated");
+    await this.gateways.notifyTurnFinished(room, stored);
     return stored;
   }
 
@@ -1514,18 +1723,19 @@ export class ChatHostSessions {
     return agent?.name ?? "Lore";
   }
 
-  protected async serialize(
-    sessionId: string,
-    fn: () => Promise<void>,
-  ): Promise<void> {
-    const prev = this.locks.get(sessionId) ?? Promise.resolve();
-    const next = prev.then(fn, fn);
-    this.locks.set(sessionId, next);
+  protected async serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(key) ?? Promise.resolve();
+    const next = prev.then(() => fn());
+    const settled = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.locks.set(key, settled);
     try {
-      await next;
+      return await next;
     } finally {
-      if (this.locks.get(sessionId) === next) {
-        this.locks.delete(sessionId);
+      if (this.locks.get(key) === settled) {
+        this.locks.delete(key);
       }
     }
   }
