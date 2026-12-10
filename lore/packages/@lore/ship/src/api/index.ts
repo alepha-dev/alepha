@@ -314,7 +314,10 @@ export {
   CloudflareTunnelApi,
 } from "./services/CloudflareTunnelApi.ts";
 export { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
-export { FrontDoorProber } from "./services/FrontDoorProber.ts";
+export {
+  FrontDoorProber,
+  type FrontDoorReach,
+} from "./services/FrontDoorProber.ts";
 export { HostFrontDoorSync } from "./services/HostFrontDoorSync.ts";
 export { StackDeployController } from "./controllers/StackDeployController.ts";
 export { RegistryCredentialController } from "./controllers/RegistryCredentialController.ts";

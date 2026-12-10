@@ -10,13 +10,16 @@ import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError } from "alepha/server";
 
-import { frontDoorDnsRecords } from "../entities/frontDoorDnsRecords.ts";
+import {
+  type FrontDoorDnsRecord,
+  frontDoorDnsRecords,
+} from "../entities/frontDoorDnsRecords.ts";
 import {
   CloudflareApiError,
   type CloudflareDnsRecord,
   CloudflareTunnelApi,
 } from "./CloudflareTunnelApi.ts";
-import { FrontDoorProber } from "./FrontDoorProber.ts";
+import { FrontDoorProber, type FrontDoorReach } from "./FrontDoorProber.ts";
 import {
   type FrontDoorAccount,
   HostFrontDoorService,
@@ -49,6 +52,18 @@ export class HostFrontDoorSync {
    */
   static readonly ORIGIN = "http://10.254.254.1:7880";
 
+  /**
+   * The record types an adopted name's CNAME replaces, and so the only ones
+   * adopt moves and keeps.
+   */
+  static readonly MOVED_TYPES = ["A", "AAAA", "CNAME"];
+
+  /**
+   * The record id of an adopt row written before Lore's CNAME exists:
+   * nothing to delete for it.
+   */
+  static readonly PENDING_RECORD = HostFrontDoorService.PENDING_RECORD;
+
   protected readonly log = $logger();
   protected readonly hosts = $repository(hosts);
   protected readonly records = $repository(frontDoorDnsRecords);
@@ -60,7 +75,9 @@ export class HostFrontDoorSync {
   protected readonly service = $inject(HostService);
   protected readonly crypto = $inject(CryptoProvider);
 
-  /** The write in flight per tunnel, in this process. */
+  /**
+   * The write in flight per tunnel, in this process.
+   */
   protected readonly chains = new Map<string, Promise<unknown>>();
 
   /**
@@ -268,10 +285,14 @@ export class HostFrontDoorSync {
           account.accountId,
           name,
         );
-        // A Worker custom domain's record is Cloudflare's: it goes with the
-        // binding and comes back with it, so it is not recorded twice.
+        // Only what a CNAME replaces moves: A, AAAA and CNAME. MX, TXT, CAA
+        // and the rest stay where they are, so a domain's mail and its
+        // verifications never go with it. A Worker custom domain's record is
+        // Cloudflare's: it goes with the binding and comes back with it.
         const plain = existing.filter(
-          (record) => !this.isWorkerRecord(record, worker),
+          (record) =>
+            HostFrontDoorSync.MOVED_TYPES.includes(record.type) &&
+            !this.isWorkerRecord(record, worker),
         );
         const previous = {
           records: plain.map((record) => ({
@@ -293,39 +314,53 @@ export class HostFrontDoorSync {
               }
             : {}),
         };
-        if (worker) {
-          await this.api.deleteWorkerDomain(
-            account.token,
-            account.accountId,
-            worker.id,
-          );
-        }
-        for (const record of plain) {
-          await this.api.deleteDnsRecord(account.token, zone.id, record.id);
-        }
-        const written = await this.api.createDnsRecord(account.token, zone.id, {
-          type: "CNAME",
-          name,
-          content: `${tunnelId}.cfargotunnel.com`,
-          proxied: true,
-          comment: HostFrontDoorSync.commentFor(current),
-        });
-        const row = {
+
+        // What the name had is kept BEFORE anything is removed: a write that
+        // fails half way, or an isolate that dies, leaves Lore knowing what
+        // to put back (release and teardown walk these rows).
+        const row = await this.records.create({
+          hostId: current.id,
           hostname: name,
           zoneId: zone.id,
-          recordId: written.id,
+          recordId: HostFrontDoorSync.PENDING_RECORD,
           previous,
-        };
-
-        const after = await this.prober.status(`https://${name}/`);
-        if (!FrontDoorProber.answered(after)) {
-          await this.frontDoors.restore(account, row);
-          throw new ConflictError(
-            `${name} did not answer through the tunnel once its DNS moved (${after || "no answer"}): its previous records were put back`,
+        });
+        try {
+          if (worker) {
+            await this.api.deleteWorkerDomain(
+              account.token,
+              account.accountId,
+              worker.id,
+            );
+          }
+          for (const record of plain) {
+            await this.api.deleteDnsRecord(account.token, zone.id, record.id);
+          }
+          const written = await this.api.createDnsRecord(
+            account.token,
+            zone.id,
+            {
+              type: "CNAME",
+              name,
+              content: `${tunnelId}.cfargotunnel.com`,
+              proxied: true,
+              comment: HostFrontDoorSync.commentFor(current),
+            },
           );
+          row.recordId = written.id;
+          await this.records.updateById(row.id, { recordId: written.id });
+
+          const after = await this.prober.reach(`https://${name}/`);
+          if (!FrontDoorProber.answered(after)) {
+            throw new ConflictError(
+              `${name} did not answer through the tunnel once its DNS moved (${FrontDoorProber.describe(after)}): its previous records were put back`,
+            );
+          }
+        } catch (error) {
+          await this.putBack(account, row, error);
+          throw error;
         }
 
-        await this.records.create({ hostId: current.id, ...row });
         await this.hosts.updateById(current.id, {
           frontDoorDomains: [...(current.frontDoorDomains ?? []), name].sort(),
           frontDoorError: null,
@@ -400,7 +435,7 @@ export class HostFrontDoorSync {
       },
     ]);
     let record: CloudflareDnsRecord | undefined;
-    let status = 0;
+    let reached: FrontDoorReach = { status: 0, viaBay: false };
     try {
       record = await this.api.createDnsRecord(account.token, target.zone.id, {
         type: "CNAME",
@@ -409,7 +444,7 @@ export class HostFrontDoorSync {
         proxied: true,
         comment: `${HostFrontDoorSync.commentFor(host)}, adopt probe`,
       });
-      status = await this.prober.status(`https://${probe}/`);
+      reached = await this.prober.reach(`https://${probe}/`);
     } finally {
       if (record) {
         await this.api.deleteDnsRecord(
@@ -425,9 +460,31 @@ export class HostFrontDoorSync {
         this.rulesFor(desired),
       );
     }
-    if (!FrontDoorProber.answered(status)) {
+    if (!FrontDoorProber.answered(reached)) {
       throw new ConflictError(
-        `${target.hostname} does not answer through the tunnel yet (${status || "no answer"}): its DNS was not touched. Check the app is running on ${host.slug}, then adopt again.`,
+        `${target.hostname} does not answer through the tunnel yet (${FrontDoorProber.describe(reached)}): its DNS was not touched. Check the app is running on ${host.slug}, then adopt again.`,
+      );
+    }
+  }
+
+  /**
+   * An adopt that failed after its row was written: the name gets back what
+   * it had and the row goes. When putting back fails too, the row stays, so
+   * release or teardown can try again, and the error says so.
+   */
+  protected async putBack(
+    account: FrontDoorAccount,
+    row: FrontDoorDnsRecord,
+    cause: unknown,
+  ): Promise<void> {
+    try {
+      await this.frontDoors.restore(account, row);
+      await this.records.deleteById(row.id);
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      const first = cause instanceof Error ? cause.message : String(cause);
+      throw new ConflictError(
+        `${first}. Putting back the previous records of ${row.hostname} failed too (${said}): Lore kept them, release the domain to try again`,
       );
     }
   }
@@ -457,7 +514,9 @@ export class HostFrontDoorSync {
       : error;
   }
 
-  /** The comment on a record Lore owns, so a person reading DNS knows. */
+  /**
+   * The comment on a record Lore owns, so a person reading DNS knows.
+   */
   static commentFor(host: Pick<Host, "slug">): string {
     return `managed by Lore, host ${host.slug}`;
   }
