@@ -75,9 +75,46 @@ describe("useAssistantToolLabel", () => {
   });
 
   it("reads a tool's name in French too", async ({ expect }) => {
-    await mount("fr", [["epic_update", "done"]]);
+    await mount("fr", [
+      ["epic_update", "done"],
+      ["Read", "running"],
+      ["Bash", "done"],
+      ["mcp__lore__quest_list", "done"],
+    ]);
     expect(screen.getByTestId("epic_update-done").textContent).toBe(
       "Exécuté : epic update",
+    );
+    expect(screen.getByTestId("Read-running").textContent).toBe(
+      "Lecture d'un fichier",
+    );
+    expect(screen.getByTestId("Bash-done").textContent).toBe(
+      "A exécuté une commande",
+    );
+    expect(screen.getByTestId("mcp__lore__quest_list-done").textContent).toBe(
+      "Quêtes listées",
+    );
+  });
+
+  it("strips mcp__lore__ and labels host tools in English (#Q4894)", async ({
+    expect,
+  }) => {
+    await mount("en", [
+      ["mcp__lore__quest_create", "done"],
+      ["Read", "done"],
+      ["Grep", "running"],
+      ["Glob", "done"],
+      ["Bash", "running"],
+    ]);
+    expect(screen.getByTestId("mcp__lore__quest_create-done").textContent).toBe(
+      "Filed a quest",
+    );
+    expect(screen.getByTestId("Read-done").textContent).toBe("Read a file");
+    expect(screen.getByTestId("Grep-running").textContent).toBe(
+      "Searching the code",
+    );
+    expect(screen.getByTestId("Glob-done").textContent).toBe("Found files");
+    expect(screen.getByTestId("Bash-running").textContent).toBe(
+      "Running a command",
     );
   });
 });

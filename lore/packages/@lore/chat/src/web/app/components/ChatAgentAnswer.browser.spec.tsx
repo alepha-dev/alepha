@@ -141,4 +141,62 @@ describe("ChatAgentAnswer", () => {
       "Runs quest_create",
     );
   });
+
+  it("shows the thinking indicator until the first text or tool step arrives (#Q4894)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    alepha.inject(ToolTrace);
+    alepha.inject(ChatAgentUiRegistry);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const base: ChatMessageResource = {
+      ...paused,
+      body: "",
+      agentRun: { status: "running", mentionerId: MENTIONER },
+    };
+    const { rerender } = render(
+      <AlephaContext.Provider value={alepha}>
+        <ChatAgentAnswer
+          message={base}
+          me={MENTIONER}
+          mentioner="Ada"
+          deciding={false}
+          onDecide={() => {}}
+          part="after"
+        />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.getByTestId("chat-agent-thinking")).toBeTruthy();
+
+    // First tool event hides the thinking indicator.
+    rerender(
+      <AlephaContext.Provider value={alepha}>
+        <ChatAgentAnswer
+          message={{
+            ...base,
+            agentRun: {
+              status: "running",
+              mentionerId: MENTIONER,
+              tools: [
+                { name: "Read", state: "running", summary: "src/app.ts" },
+              ],
+            },
+          }}
+          me={MENTIONER}
+          mentioner="Ada"
+          deciding={false}
+          onDecide={() => {}}
+          part="after"
+        />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.queryByTestId("chat-agent-thinking")).toBeNull();
+  });
 });

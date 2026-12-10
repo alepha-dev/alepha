@@ -6,6 +6,7 @@ import {
   type HostJobSummary,
   type HostJobVisibilityRef,
 } from "@lore/core/api";
+import { stripMcpLorePrefix, summarizeChatToolCall } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -39,6 +40,22 @@ export type ChatHostStartResult =
   | { handled: true; sessionId?: string; jobId?: string }
   | { handled: false; refusal: ChatAgentEngineRefusal };
 
+interface TurnToolStep {
+  id: string;
+  name: string;
+  state: "running" | "done" | "failed";
+  input?: Record<string, unknown>;
+  summary?: string;
+}
+
+interface TurnStreamState {
+  text: string;
+  assistantFallback: string;
+  sawStreamDelta: boolean;
+  tools: TurnToolStep[];
+  lastTextFlushedAt: number;
+}
+
 /**
  * Runs chat conversations as persistent Claude Code / Copilot CLI sessions on
  * the project's Agent host (#E202, #Q4893).
@@ -64,6 +81,13 @@ export class ChatHostSessions {
    */
   public static readonly SESSION_TIMEOUT_SECONDS = 3600;
 
+  /**
+   * Minimum interval between live `message.updated` text flushes (#Q4894).
+   * Tool state changes flush immediately; text deltas flush on first delta
+   * and at most every `FLUSH_MS` thereafter.
+   */
+  public static readonly FLUSH_MS = 400;
+
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly sessions = $repository(chatSessions);
@@ -84,10 +108,11 @@ export class ChatHostSessions {
   protected readonly locks = new Map<string, Promise<void>>();
 
   /**
-   * Un-trimmed accumulated text per in-flight `answer.id`, so trailing spaces
-   * or newlines between streaming chunks are never stripped by `z.text()` trim.
+   * Per-turn streaming buffer keyed on `answer.id`: keeps raw un-trimmed text,
+   * active tool steps with their inputs/summaries, and last flush timestamp
+   * (#Q4894).
    */
-  protected readonly turnText = new Map<string, string>();
+  protected readonly turns = new Map<string, TurnStreamState>();
 
   constructor() {
     this.hostJobs.registerVisibilityGuard({
@@ -515,11 +540,12 @@ export class ChatHostSessions {
     if (!room) return;
 
     const agentName = await this.agentNameOf(session);
-    const priorText = this.turnText.get(answer.id) ?? answer.body ?? "";
-    const parsed = this.parseTurnLines(session.agentCli, lines, priorText);
+    const state = this.turnStateOf(answer);
+    const parsed = this.parseTurnLines(session.agentCli, lines, state);
+    const storedTools = this.toStoredTools(state.tools);
 
     if (parsed.finished) {
-      this.turnText.delete(answer.id);
+      this.turns.delete(answer.id);
       const now = this.dateTime.nowISOString();
       if (parsed.failed) {
         await this.failAnswer(
@@ -529,11 +555,11 @@ export class ChatHostSessions {
           session.userId,
           parsed.error ?? "the turn failed",
           jobId,
+          storedTools,
         );
       } else {
-        const finalBody = parsed.text;
         const stored = await this.messages.updateById(answer.id, {
-          body: finalBody,
+          body: state.text,
           agentRun: {
             ...(answer.agentRun ?? {
               status: "done",
@@ -541,6 +567,7 @@ export class ChatHostSessions {
             }),
             status: "done",
             jobId,
+            ...(storedTools.length ? { tools: storedTools } : {}),
           },
         });
         await this.publish(room, stored, "message.updated");
@@ -556,37 +583,124 @@ export class ChatHostSessions {
       return;
     }
 
-    // Turn still in flight: advance logOffset and preserve un-trimmed text.
-    this.turnText.set(answer.id, parsed.text);
+    // Turn still in flight: advance logOffset, then persist and broadcast
+    // throttled live updates over `ChatLive` (#Q4894).
     await this.sessions.updateById(session.id, {
       logOffset: nextOffset,
     });
-    if (parsed.text.trim() !== (answer.body ?? "").trim()) {
-      await this.messages.updateById(answer.id, {
-        body: parsed.text,
+    const nowMs = this.dateTime.nowMillis();
+    const shouldFlush =
+      parsed.toolChanged ||
+      (parsed.textChanged &&
+        (state.lastTextFlushedAt === 0 ||
+          nowMs - state.lastTextFlushedAt >= ChatHostSessions.FLUSH_MS));
+    if (shouldFlush) {
+      if (parsed.textChanged) state.lastTextFlushedAt = nowMs;
+      const stored = await this.messages.updateById(answer.id, {
+        body: state.text,
+        agentRun: {
+          ...(answer.agentRun ?? {
+            status: "running",
+            mentionerId: session.userId,
+          }),
+          status: "running",
+          mentionerId: session.userId,
+          jobId,
+          ...(storedTools.length ? { tools: storedTools } : {}),
+        },
       });
+      await this.publish(room, stored, "message.updated");
     }
   }
 
+  protected turnStateOf(answer: ChatMessage): TurnStreamState {
+    let state = this.turns.get(answer.id);
+    if (!state) {
+      state = {
+        text: answer.body ?? "",
+        assistantFallback: "",
+        sawStreamDelta: false,
+        tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
+          id: `restored-${index}`,
+          name: stripMcpLorePrefix(tool.name),
+          state: tool.state,
+          ...(tool.summary ? { summary: tool.summary } : {}),
+        })),
+        lastTextFlushedAt: 0,
+      };
+      this.turns.set(answer.id, state);
+    }
+    return state;
+  }
+
+  protected toStoredTools(
+    tools: TurnToolStep[],
+  ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
+    return tools.map((tool) => ({
+      name: tool.name,
+      state: tool.state,
+      ...(tool.summary ? { summary: tool.summary.slice(0, 500) } : {}),
+    }));
+  }
+
   /**
-   * Extracts turn text and completion state from newly arrived stdout JSONL
-   * lines for Claude Code (`stream-json`) or Copilot CLI (`acp`).
+   * Incrementally parses newly arrived stdout JSONL lines for Claude Code
+   * (`stream-json` with `--include-partial-messages`) or Copilot CLI (`acp`),
+   * updating `state` in place with text deltas and tool trace steps while
+   * ignoring replayed/meta/synthetic user lines (#Q4894).
    */
   protected parseTurnLines(
     agentCli: string,
     lines: string[],
-    priorText: string,
+    state: TurnStreamState,
   ): {
-    text: string;
+    textChanged: boolean;
+    toolChanged: boolean;
     finished: boolean;
     failed?: boolean;
     error?: string;
   } {
-    let text = priorText;
-    let assistantText = "";
+    let textChanged = false;
+    let toolChanged = false;
     let finished = false;
     let failed = false;
     let error: string | undefined;
+
+    const upsertTool = (
+      id: string,
+      name: string,
+      nextState: "running" | "done" | "failed",
+      input?: Record<string, unknown>,
+      content?: string,
+    ) => {
+      const cleanName = stripMcpLorePrefix(name);
+      const existing = id ? state.tools.find((it) => it.id === id) : undefined;
+      if (existing) {
+        existing.name = cleanName || existing.name;
+        existing.state = nextState;
+        if (input) existing.input = input;
+        const summary = summarizeChatToolCall({
+          name: existing.name,
+          input: existing.input,
+          content,
+        });
+        if (summary) existing.summary = summary;
+      } else {
+        const summary = summarizeChatToolCall({
+          name: cleanName,
+          input,
+          content,
+        });
+        state.tools.push({
+          id: id || `tool-${state.tools.length}`,
+          name: cleanName,
+          state: nextState,
+          ...(input ? { input } : {}),
+          ...(summary ? { summary } : {}),
+        });
+      }
+      toolChanged = true;
+    };
 
     for (const raw of lines) {
       let event: unknown;
@@ -599,67 +713,180 @@ export class ChatHostSessions {
       const rec = event as Record<string, unknown>;
 
       if (agentCli === "claude") {
+        // Never draw meta/synthetic bookkeeping events as agent output (#Q4894).
+        if (rec.isMeta === true || rec.isSynthetic === true) continue;
+
         if (rec.type === "stream_event") {
           const inner = rec.event as Record<string, unknown> | undefined;
-          const delta = inner?.delta as Record<string, unknown> | undefined;
-          if (
-            inner?.type === "content_block_delta" &&
-            delta?.type === "text_delta" &&
-            typeof delta.text === "string"
-          ) {
-            text += delta.text;
+          if (inner?.type === "content_block_delta") {
+            const delta = inner.delta as Record<string, unknown> | undefined;
+            if (
+              delta?.type === "text_delta" &&
+              typeof delta.text === "string" &&
+              delta.text.length > 0
+            ) {
+              state.sawStreamDelta = true;
+              state.text += delta.text;
+              textChanged = true;
+            }
+          } else if (inner?.type === "content_block_start") {
+            const block = inner.content_block as
+              | Record<string, unknown>
+              | undefined;
+            if (
+              block?.type === "tool_use" &&
+              typeof block.name === "string" &&
+              block.name
+            ) {
+              upsertTool(
+                typeof block.id === "string" ? block.id : "",
+                block.name,
+                "running",
+              );
+            }
           }
           continue;
         }
+
         if (rec.type === "assistant") {
           const message = rec.message as Record<string, unknown> | undefined;
           const content = message?.content;
           if (Array.isArray(content)) {
-            for (const block of content) {
-              if (
-                block &&
-                typeof block === "object" &&
-                (block as { type?: unknown }).type === "text" &&
-                typeof (block as { text?: unknown }).text === "string"
+            for (const item of content) {
+              if (!item || typeof item !== "object") continue;
+              const block = item as Record<string, unknown>;
+              if (block.type === "text" && typeof block.text === "string") {
+                state.assistantFallback += block.text;
+                if (!state.sawStreamDelta && block.text.length > 0) {
+                  state.text += block.text;
+                  textChanged = true;
+                }
+              } else if (
+                block.type === "tool_use" &&
+                typeof block.name === "string" &&
+                block.name
               ) {
-                assistantText += (block as { text: string }).text;
+                const input =
+                  block.input &&
+                  typeof block.input === "object" &&
+                  !Array.isArray(block.input)
+                    ? (block.input as Record<string, unknown>)
+                    : undefined;
+                upsertTool(
+                  typeof block.id === "string" ? block.id : "",
+                  block.name,
+                  "running",
+                  input,
+                );
               }
             }
           }
           continue;
         }
+
+        if (rec.type === "user") {
+          // Replayed user messages (`--replay-user-messages`) are plain text
+          // or text-only blocks and are never drawn as agent output (#Q4894).
+          // Only `tool_result` blocks advance tool trace steps.
+          const message = rec.message as Record<string, unknown> | undefined;
+          const content = message?.content;
+          if (Array.isArray(content)) {
+            for (const item of content) {
+              if (!item || typeof item !== "object") continue;
+              const block = item as Record<string, unknown>;
+              if (block.type !== "tool_result") continue;
+              const id =
+                typeof block.tool_use_id === "string" ? block.tool_use_id : "";
+              const target =
+                (id ? state.tools.find((it) => it.id === id) : undefined) ??
+                state.tools.toReversed().find((it) => it.state === "running");
+              if (!target) continue;
+              const isErr = block.is_error === true;
+              target.state = isErr ? "failed" : "done";
+              if (!isErr) {
+                const contentText = this.extractBlockText(block.content);
+                const summary = summarizeChatToolCall({
+                  name: target.name,
+                  input: target.input,
+                  content: contentText,
+                });
+                if (summary) target.summary = summary;
+              }
+              toolChanged = true;
+            }
+          }
+          continue;
+        }
+
         if (rec.type === "result") {
           finished = true;
           if (rec.is_error === true) {
             failed = true;
-            const errResult =
+            error =
               typeof rec.result === "string" && rec.result.trim()
                 ? rec.result.trim()
                 : Array.isArray(rec.errors) && rec.errors.length
                   ? rec.errors.map(String).join("; ")
                   : "the agent returned an error";
-            error = errResult;
           } else {
-            const resultText =
+            state.text =
               typeof rec.result === "string" && rec.result.length > 0
                 ? rec.result
-                : assistantText || text;
-            text = resultText;
+                : state.text || state.assistantFallback;
+          }
+          for (const tool of state.tools) {
+            if (tool.state === "running") {
+              tool.state = failed ? "failed" : "done";
+            }
           }
           break;
         }
       } else {
-        // ACP (Copilot CLI): agent_message_chunk deltas + session/prompt stopReason.
+        // ACP (Copilot CLI): ignore echoed `session/prompt` and user chunks.
+        if (rec.method === "session/prompt") continue;
         if (rec.method === "session/update") {
           const params = rec.params as Record<string, unknown> | undefined;
           const update = params?.update as Record<string, unknown> | undefined;
-          if (update?.sessionUpdate === "agent_message_chunk") {
-            const content = update.content as
+          const kind =
+            typeof update?.sessionUpdate === "string"
+              ? update.sessionUpdate
+              : "";
+          if (kind === "user_message_chunk") continue;
+          if (kind === "agent_message_chunk") {
+            const content = update?.content as
               | Record<string, unknown>
               | undefined;
-            if (content?.type === "text" && typeof content.text === "string") {
-              text += content.text;
+            if (
+              content?.type === "text" &&
+              typeof content.text === "string" &&
+              content.text.length > 0
+            ) {
+              state.text += content.text;
+              textChanged = true;
             }
+          } else if (kind === "tool_call" || kind === "tool_call_update") {
+            const id =
+              typeof update?.toolCallId === "string" ? update.toolCallId : "";
+            const rawName =
+              typeof update?.toolName === "string" && update.toolName
+                ? update.toolName
+                : typeof update?.title === "string" && update.title
+                  ? update.title
+                  : (state.tools.find((it) => it.id === id)?.name ?? "tool");
+            const nextState: "running" | "done" | "failed" =
+              update?.status === "completed"
+                ? "done"
+                : update?.status === "failed"
+                  ? "failed"
+                  : "running";
+            const input =
+              update?.rawInput &&
+              typeof update.rawInput === "object" &&
+              !Array.isArray(update.rawInput)
+                ? (update.rawInput as Record<string, unknown>)
+                : undefined;
+            const output = this.extractAcpToolText(update);
+            upsertTool(id, rawName, nextState, input, output);
           }
           continue;
         }
@@ -670,6 +897,11 @@ export class ChatHostSessions {
             failed = true;
             error = "The model refused the prompt";
           }
+          for (const tool of state.tools) {
+            if (tool.state === "running") {
+              tool.state = failed ? "failed" : "done";
+            }
+          }
           break;
         }
         const rpcError = rec.error as Record<string, unknown> | undefined;
@@ -679,21 +911,59 @@ export class ChatHostSessions {
           finished = true;
           failed = true;
           error = rpcMessage || "error";
+          for (const tool of state.tools) {
+            if (tool.state === "running") tool.state = "failed";
+          }
           break;
         }
       }
     }
 
-    if (!finished && agentCli === "claude" && assistantText && !text) {
-      text = assistantText;
-    }
-
     return {
-      text,
+      textChanged,
+      toolChanged,
       finished,
       ...(failed ? { failed: true } : {}),
       ...(error ? { error } : {}),
     };
+  }
+
+  protected extractBlockText(content: unknown): string {
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+      return content
+        .map((item) => {
+          if (!item || typeof item !== "object") return "";
+          const rec = item as Record<string, unknown>;
+          return typeof rec.text === "string" ? rec.text : "";
+        })
+        .filter(Boolean)
+        .join("\n");
+    }
+    return "";
+  }
+
+  protected extractAcpToolText(
+    update: Record<string, unknown> | undefined,
+  ): string | undefined {
+    if (!update) return undefined;
+    if (typeof update.rawOutput === "string") return update.rawOutput;
+    if (update.rawOutput && typeof update.rawOutput === "object") {
+      return JSON.stringify(update.rawOutput);
+    }
+    if (Array.isArray(update.content)) {
+      const parts = update.content
+        .map((item) => {
+          if (!item || typeof item !== "object") return "";
+          const rec = item as Record<string, unknown>;
+          if (typeof rec.text === "string") return rec.text;
+          const inner = rec.content as Record<string, unknown> | undefined;
+          return typeof inner?.text === "string" ? inner.text : "";
+        })
+        .filter(Boolean);
+      if (parts.length > 0) return parts.join("\n");
+    }
+    return undefined;
   }
 
   protected async retryPendingUnlocked(
@@ -880,10 +1150,15 @@ export class ChatHostSessions {
     mentionerId: string,
     reason: string,
     jobId: string | undefined,
+    tools?: NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]>,
   ): Promise<void> {
-    this.turnText.delete(answer.id);
+    const state = this.turns.get(answer.id);
+    this.turns.delete(answer.id);
+    const resolvedTools =
+      tools ??
+      (state ? this.toStoredTools(state.tools) : answer.agentRun?.tools);
     const line = `${agentName} could not finish: ${reason}`;
-    const existing = answer.body ?? "";
+    const existing = state?.text ?? answer.body ?? "";
     const body = existing.trim()
       ? `${existing.trimEnd()}\n\n_${line}_`
       : `_${line}_`;
@@ -894,6 +1169,7 @@ export class ChatHostSessions {
         status: "failed",
         mentionerId,
         ...(jobId ? { jobId } : {}),
+        ...(resolvedTools?.length ? { tools: resolvedTools } : {}),
       },
     });
     await this.publish(room, stored, "message.updated");

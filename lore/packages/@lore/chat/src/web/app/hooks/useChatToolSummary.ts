@@ -35,6 +35,14 @@ const KIND_LABELS = {
     one: "chat.agent.trace.search.one",
     other: "chat.agent.trace.search.other",
   },
+  file: {
+    one: "chat.agent.trace.file.one",
+    other: "chat.agent.trace.file.other",
+  },
+  command: {
+    one: "chat.agent.trace.command.one",
+    other: "chat.agent.trace.command.other",
+  },
   other: {
     one: "chat.agent.trace.other.one",
     other: "chat.agent.trace.other.other",

@@ -1,0 +1,432 @@
+import {
+  ChatAgentController,
+  ChatAgentRunner,
+  ChatHostSessions,
+  ChatLive,
+  ChatMessageController,
+  ChatRoomController,
+} from "@lore/chat/api";
+import type { ChatServerFrame } from "@lore/chat/schemas";
+import {
+  AgentAccountService,
+  HostJobService,
+  ProjectCapabilityController,
+} from "@lore/core/api";
+import { DateTimeProvider } from "alepha/datetime";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
+
+/**
+ * Host-backed chat streaming & tool trace (#E202, #Q4894): incremental
+ * stdout parsing across chunked/split frames, `mcp__lore__` prefix stripping,
+ * Lore `#Q12` & host-tool detail summaries, throttled live `ChatLive` frames,
+ * ignoring replayed/meta/synthetic user lines, Copilot ACP tool calls, and
+ * reload parity.
+ */
+describe("host-backed chat streaming (#Q4894)", () => {
+  let w: AutomationWorld;
+  let generalRoomId: string;
+  let frames: ChatServerFrame[];
+
+  beforeEach(async () => {
+    frames = [];
+    w = await automationWorld({
+      APP_SECRET: "test-secret-for-sealing-chat-host-streaming-0123456789",
+    });
+    // Record live frames emitted to the room while keeping real DB behavior.
+    const live = w.alepha.inject(ChatLive);
+    const originalSend = live.send.bind(live);
+    live.send = async (userIds, frame) => {
+      frames.push(frame);
+      await originalSend(userIds, frame);
+    };
+
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "chat" },
+        body: { enabled: true },
+      },
+      { user: w.owner },
+    );
+    await w.repos.hosts.updateById(w.hostId, {
+      jobsMaxChatJobs: 4,
+      jobsSources: true,
+      jobsAgentAccounts: true,
+      jobsTools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2",
+          messages: true,
+        },
+        {
+          name: "copilot",
+          kind: "agent",
+          found: true,
+          version: "1",
+          messages: true,
+        },
+      ],
+    });
+    const rooms = await w.alepha
+      .inject(ChatRoomController)
+      .listChatRooms.fetch(
+        { params: { projectId: w.projectId } },
+        { user: w.owner },
+      );
+    generalRoomId = rooms.data.items.find((it) => it.name === "general")!.id;
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const addAccount = (
+    name: string,
+    kind: "subscription" | "api_key" | "github_token" = "subscription",
+  ) =>
+    w.alepha
+      .inject(AgentAccountService)
+      .create(
+        w.projectId,
+        { name, kind, secret: "secret-token-value-1234" },
+        w.owner,
+      );
+
+  const sendMessage = async (body: string) => {
+    const res = await w.alepha
+      .inject(ChatMessageController)
+      .sendChatMessage.fetch(
+        {
+          params: { projectId: w.projectId, roomId: generalRoomId },
+          body: { body },
+        },
+        { user: w.owner },
+      );
+    await w.alepha.inject(ChatAgentRunner).settled();
+    return res.data;
+  };
+
+  const pushRaw = async (
+    jobId: string,
+    chunk: string,
+    offset: number,
+  ): Promise<number> => {
+    const job = await w.repos.jobs.getById(jobId);
+    const host = await w.repos.hosts.getById(job.hostId);
+    await w.alepha.inject(HostJobService).appendLog(host, {
+      type: "log",
+      id: job.commandId!,
+      stream: "stdout",
+      offset,
+      data: chunk,
+    });
+    await w.alepha.inject(ChatHostSessions).settled();
+    return offset + Buffer.byteLength(chunk, "utf8");
+  };
+
+  it("streams Claude text deltas and tool trace (stripping mcp__lore__ and summarizing #Q/host tools), ignores replayed/meta user lines, and keeps reload parity across split frames", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    await sendMessage("@lore check auth and file a quest");
+
+    const session = (
+      await w.repos.chatSessions.findMany({
+        where: { roomId: { eq: generalRoomId } },
+      })
+    )[0]!;
+    const jobId = session.jobId!;
+    const answerId = session.activeAnswerId!;
+    const dt = w.alepha.inject(DateTimeProvider);
+
+    // 1. Replayed user line + meta/synthetic events must NEVER appear as agent output.
+    let offset = 0;
+    const ignoredLines = [
+      JSON.stringify({
+        type: "user",
+        message: { role: "user", content: "@lore check auth and file a quest" },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        isSynthetic: true,
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "SYNTHETIC_SHOULD_NOT_APPEAR" }],
+        },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        isMeta: true,
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "META_SHOULD_NOT_APPEAR" }],
+        },
+      }),
+    ].join("\n");
+    offset = await pushRaw(jobId, `${ignoredLines}\n`, offset);
+    const afterIgnored = await w.repos.chatMessages.getById(answerId);
+    expect(afterIgnored.body).toBe("");
+    expect(afterIgnored.agentRun?.tools).toBeUndefined();
+
+    // 2. Tool call `Read` (host tool) + `mcp__lore__quest_create` split across frames.
+    const toolUseLine = JSON.stringify({
+      type: "assistant",
+      message: {
+        role: "assistant",
+        content: [
+          {
+            type: "tool_use",
+            id: "tu_read",
+            name: "Read",
+            input: { file_path: "src/auth.ts" },
+          },
+          {
+            type: "tool_use",
+            id: "tu_quest",
+            name: "mcp__lore__quest_create",
+            input: { title: "Fix auth" },
+          },
+        ],
+      },
+    });
+    // Split the JSON line right down the middle across two frames!
+    const half = Math.floor(toolUseLine.length / 2);
+    offset = await pushRaw(jobId, toolUseLine.slice(0, half), offset);
+    // Partial line hasn't terminated with \n yet: nothing lost, nothing misparsed.
+    expect(
+      (await w.repos.chatMessages.getById(answerId)).agentRun?.tools,
+    ).toBeUndefined();
+
+    offset = await pushRaw(jobId, `${toolUseLine.slice(half)}\n`, offset);
+    const afterToolStart = await w.repos.chatMessages.getById(answerId);
+    expect(afterToolStart.agentRun?.tools).toEqual([
+      { name: "Read", state: "running", summary: "src/auth.ts" },
+      { name: "quest_create", state: "running" },
+    ]);
+
+    // 3. Tool results arrive inside a `type: "user"` event -> tools transition to done + `#Q42` summary!
+    const toolResultsLine = `${JSON.stringify({
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "tu_read",
+            content: "export const ok = true;",
+          },
+          {
+            type: "tool_result",
+            tool_use_id: "tu_quest",
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ shortId: 42, title: "Fix auth" }),
+              },
+            ],
+          },
+        ],
+      },
+    })}\n`;
+    offset = await pushRaw(jobId, toolResultsLine, offset);
+    const afterToolDone = await w.repos.chatMessages.getById(answerId);
+    expect(afterToolDone.agentRun?.tools).toEqual([
+      { name: "Read", state: "done", summary: "src/auth.ts" },
+      { name: "quest_create", state: "done", summary: "#Q42" },
+    ]);
+
+    // 4. First text delta flushes immediately over ChatLive + persists to DB (reload mid-answer sees it!).
+    frames.length = 0;
+    const delta1 = `${JSON.stringify({
+      type: "stream_event",
+      event: {
+        type: "content_block_delta",
+        delta: { type: "text_delta", text: "Checked auth " },
+      },
+    })}\n`;
+    offset = await pushRaw(jobId, delta1, offset);
+    const midReload = await w.alepha
+      .inject(ChatMessageController)
+      .listChatMessages.fetch(
+        {
+          params: { projectId: w.projectId, roomId: generalRoomId },
+          query: {},
+        },
+        { user: w.owner },
+      );
+    const midAnswer = midReload.data.items.find((it) => it.id === answerId)!;
+    expect(midAnswer.body).toBe("Checked auth");
+    expect(midAnswer.agentRun?.status).toBe("running");
+    expect(
+      frames.some(
+        (frame) =>
+          frame.type === "message.updated" && frame.message.id === answerId,
+      ),
+    ).toBe(true);
+
+    // 5. Second text delta after FLUSH_MS advances live text without dropping trailing space!
+    await dt.travel([ChatHostSessions.FLUSH_MS + 50, "milliseconds"]);
+    frames.length = 0;
+    const delta2 = `${JSON.stringify({
+      type: "stream_event",
+      event: {
+        type: "content_block_delta",
+        delta: { type: "text_delta", text: "and filed #Q42." },
+      },
+    })}\n`;
+    offset = await pushRaw(jobId, delta2, offset);
+    expect((await w.repos.chatMessages.getById(answerId)).body).toBe(
+      "Checked auth and filed #Q42.",
+    );
+
+    // 6. Final `result` line sets exact final text, marks status done, and reload matches streamed output.
+    const resultLine = `${JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "Checked auth and filed #Q42.",
+    })}\n`;
+    offset = await pushRaw(jobId, resultLine, offset);
+
+    const finalReload = await w.alepha
+      .inject(ChatMessageController)
+      .listChatMessages.fetch(
+        {
+          params: { projectId: w.projectId, roomId: generalRoomId },
+          query: {},
+        },
+        { user: w.owner },
+      );
+    const finalAnswer = finalReload.data.items.find(
+      (it) => it.id === answerId,
+    )!;
+    expect(finalAnswer.body).toBe("Checked auth and filed #Q42.");
+    expect(finalAnswer.agentRun).toMatchObject({
+      status: "done",
+      jobId,
+      tools: [
+        { name: "Read", state: "done", summary: "src/auth.ts" },
+        { name: "quest_create", state: "done", summary: "#Q42" },
+      ],
+    });
+    expect(finalAnswer.body).not.toContain("SYNTHETIC_SHOULD_NOT_APPEAR");
+    expect(finalAnswer.body).not.toContain("META_SHOULD_NOT_APPEAR");
+
+    // 7. Second turn on the same live job streams independently with fresh tool trace!
+    await sendMessage("@lore second turn");
+    const session2 = await w.repos.chatSessions.getById(session.id);
+    const answer2Id = session2.activeAnswerId!;
+    expect(session2.jobId).toBe(jobId);
+    const turn2Lines = `${[
+      JSON.stringify({
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          delta: { type: "text_delta", text: "Second turn streamed." },
+        },
+      }),
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: "Second turn streamed.",
+      }),
+    ].join("\n")}\n`;
+    await pushRaw(jobId, turn2Lines, offset);
+    const answer2 = await w.repos.chatMessages.getById(answer2Id);
+    expect(answer2.body).toBe("Second turn streamed.");
+    expect(answer2.agentRun?.status).toBe("done");
+    expect(answer2.agentRun?.tools).toBeUndefined();
+  });
+
+  it("streams Copilot ACP tool calls and agent_message_chunk deltas while ignoring echoed prompts", async ({
+    expect,
+  }) => {
+    const copilot = await addAccount("copilot-main", "github_token");
+    await w.alepha.inject(ChatAgentController).createChatAgent.fetch(
+      {
+        params: { projectId: w.projectId },
+        body: { handle: "copi", name: "Copi", agentAccount: copilot.name },
+      },
+      { user: w.owner },
+    );
+
+    await sendMessage("@copi inspect quests");
+    const session = (
+      await w.repos.chatSessions.findMany({
+        where: { roomId: { eq: generalRoomId } },
+      })
+    )[0]!;
+    const jobId = session.jobId!;
+    const answerId = session.activeAnswerId!;
+
+    let offset = 0;
+    const acpLines = `${[
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/prompt",
+        params: {
+          sessionId: session.sessionId,
+          prompt: [{ type: "text", text: "@copi inspect quests" }],
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: "tc1",
+            toolName: "mcp__lore__quest_create",
+            status: "in_progress",
+            rawInput: { title: "Copilot quest" },
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "tool_call_update",
+            toolCallId: "tc1",
+            status: "completed",
+            rawOutput: { shortId: 77 },
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Created #Q77." },
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        result: { stopReason: "end_turn" },
+      }),
+    ].join("\n")}\n`;
+    offset = await pushRaw(jobId, acpLines, offset);
+    expect(offset).toBeGreaterThan(0);
+
+    const ans = await w.repos.chatMessages.getById(answerId);
+    expect(ans.body).toBe("Created #Q77.");
+    expect(ans.agentRun).toMatchObject({
+      status: "done",
+      jobId,
+      tools: [{ name: "quest_create", state: "done", summary: "#Q77" }],
+    });
+  });
+});
