@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -25,9 +26,29 @@ through FrontDoor. What differs is what the app is told:
 
 type frontDoorKey struct{}
 
-// FrontDoor is the handler of the front-door listener.
-func (p *Proxy) FrontDoor() http.Handler {
+// FrontDoorHeader marks a response the front door routed to an app, so Lore
+// can tell an app answering through the tunnel from the tunnel's own 404, a
+// Host Bay serves nothing for, or a request that reached the machine
+// directly while DNS still pointed at it.
+const FrontDoorHeader = "Bay-Front-Door"
+
+/*
+FrontDoor is the handler of the front-door listener. Only the replicas' own
+addresses (peers) may use it: the listener trusts Cloudflare's client and geo
+headers, so any other process or container on the host that reached it could
+forge the IP and location an app sees. Anything else gets a 403.
+*/
+func (p *Proxy) FrontDoor(peers ...string) http.Handler {
+	allowed := make(map[string]bool, len(peers))
+	for _, peer := range peers {
+		allowed[peer] = true
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil || !allowed[host] {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
 		p.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), frontDoorKey{}, true)))
 	})
 }

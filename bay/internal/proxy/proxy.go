@@ -71,6 +71,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no app registered for host "+host, http.StatusNotFound)
 		return
 	}
+	if viaFrontDoor(r) {
+		w.Header().Set(FrontDoorHeader, "1")
+	}
 
 	// Operational endpoints are loopback-only.
 	//

@@ -149,7 +149,7 @@ func TestFrontDoorRoutesByHostAndNeverRedirects(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	p.FrontDoor().ServeHTTP(rec, cloudflareRequest())
+	p.FrontDoor("10.254.254.2").ServeHTTP(rec, cloudflareRequest())
 	if got := one(seenBy(t, rec), "X-Forwarded-Proto"); got != "https" {
 		t.Fatalf("X-Forwarded-Proto = %q", got)
 	}
@@ -157,7 +157,7 @@ func TestFrontDoorRoutesByHostAndNeverRedirects(t *testing.T) {
 	rec = httptest.NewRecorder()
 	unknown := cloudflareRequest()
 	unknown.Host = "nobody.example.com"
-	p.FrontDoor().ServeHTTP(rec, unknown)
+	p.FrontDoor("10.254.254.2").ServeHTTP(rec, unknown)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("an unknown host must 404 at the front door too, got %d", rec.Code)
 	}
@@ -165,4 +165,49 @@ func TestFrontDoorRoutesByHostAndNeverRedirects(t *testing.T) {
 
 func withFrontDoor(r *http.Request) context.Context {
 	return context.WithValue(r.Context(), frontDoorKey{}, true)
+}
+
+func TestFrontDoorRefusesAnyPeerButAReplicaAndMarksWhatAnAppAnswered(t *testing.T) {
+	port := freePort(t)
+	appEchoingHeaders(t, port)
+	store, err := state.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := New(t.TempDir(), store, newTestProxy(t).log)
+	if err := p.store.Upsert(state.App{Name: "demo", Env: "production", Port: port, Domains: []string{"app.example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	door := p.FrontDoor("10.254.254.2", "10.254.254.3")
+
+	// Another container on the host, forging Cloudflare's headers.
+	forged := cloudflareRequest()
+	forged.RemoteAddr = "172.17.0.5:40000"
+	rec := httptest.NewRecorder()
+	door.ServeHTTP(rec, forged)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("a peer that is not a replica got %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	door.ServeHTTP(rec, cloudflareRequest())
+	if rec.Header().Get(FrontDoorHeader) == "" {
+		t.Fatal("an app's answer through the front door carries Bay's mark")
+	}
+
+	// Bay's own 404 for a Host it serves nothing for is not an app answering.
+	unknown := cloudflareRequest()
+	unknown.Host = "nobody.example.com"
+	rec = httptest.NewRecorder()
+	door.ServeHTTP(rec, unknown)
+	if rec.Header().Get(FrontDoorHeader) != "" {
+		t.Fatal("no mark without an app")
+	}
+
+	// The public listener never marks.
+	rec = httptest.NewRecorder()
+	p.ServeHTTP(rec, cloudflareRequest())
+	if rec.Header().Get(FrontDoorHeader) != "" {
+		t.Fatal("the public listener must not mark a response")
+	}
 }
