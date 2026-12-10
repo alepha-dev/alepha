@@ -139,7 +139,9 @@ describe("ProjectExportCard", () => {
   const kindNames = () =>
     screen.getAllByRole("option").map((el) => el.textContent?.trim());
   const kindOption = (name: string) =>
-    screen.getByRole("option", { name: new RegExp(name.replace(/[()]/g, "\\$&")) });
+    screen.getByRole("option", {
+      name: new RegExp(name.replace(/[()]/g, "\\$&")),
+    });
 
   it("shows an Export button that opens the form in a dialog, with no Format or Quest status field (#Q4889)", async ({
     expect,
