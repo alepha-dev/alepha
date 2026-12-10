@@ -5,6 +5,38 @@ import { $logger } from "alepha/logger";
 import { ServerProvider } from "./ServerProvider.ts";
 import { ServerRouterProvider } from "./ServerRouterProvider.ts";
 
+/**
+ * Minimal Bun server surface a WebSocket handler uses during an upgrade.
+ *
+ * Kept here rather than importing `alepha/websocket` so `alepha/server` stays
+ * free of any dependency on the WebSocket module.
+ */
+export interface BunWebSocketUpgradeServer {
+  upgrade(request: Request, options?: { data?: any }): boolean;
+  requestIP?: (request: Request) => { address: string } | null;
+}
+
+/**
+ * WebSocket handler registered on `alepha.store` under `"alepha.bun.websocket"`
+ * before `BunHttpServerProvider` starts.
+ *
+ * `Bun.serve` requires its `websocket` callbacks at server creation time; a
+ * provider that wants to accept upgrades on Bun stores this handler in its
+ * `configure` hook so `BunHttpServerProvider.listen()` wires it directly into
+ * `Bun.serve`.
+ */
+export interface BunWebSocketHandler {
+  readonly maxPayloadLength?: number;
+  upgrade(
+    request: Request,
+    server: BunWebSocketUpgradeServer,
+  ): Promise<Response | boolean | undefined>;
+  open(ws: any): void;
+  message(ws: any, message: string | Uint8Array): void;
+  close(ws: any, code: number, reason: string): void;
+  pong?: (ws: any, data: Uint8Array) => void;
+}
+
 const envSchema = z.object({
   SERVER_PORT: z
     .integer()
@@ -84,48 +116,106 @@ export class BunHttpServerProvider extends ServerProvider {
     }
 
     const tls = this.tls();
-    try {
-      this.bunServer = Bun.serve({
-        port,
-        hostname: this.env.SERVER_HOST,
-        ...(tls ? { tls } : {}),
-        fetch: async (request: Request) => {
-          this.log.trace(`Incoming Bun request -> ${request.url}`);
+    const wsHandler = this.alepha.store.get("alepha.bun.websocket");
+    const fetchHandler = async (
+      request: Request,
+      server: BunWebSocketUpgradeServer,
+    ): Promise<Response | undefined> => {
+      this.log.trace(`Incoming Bun request -> ${request.url}`);
 
-          // Create WebRequestEvent for handleWebRequest
-          const webRequestEvent = {
-            req: request,
-            res: undefined as Response | undefined,
-          };
-
-          try {
-            await this.handleWebRequest(webRequestEvent);
-
-            if (!webRequestEvent.res) {
-              // No response set, return 500
-              return new Response("Internal Server Error", {
-                status: 500,
-                headers: { "content-type": "text/plain" },
-              });
-            }
-
-            return webRequestEvent.res;
-          } catch (err) {
-            this.log.error("Error handling request", err);
-            return new Response("Internal Server Error", {
-              status: 500,
-              headers: { "content-type": "text/plain" },
-            });
+      if (
+        wsHandler &&
+        request.headers.get("upgrade")?.toLowerCase() === "websocket"
+      ) {
+        try {
+          const upgraded = await wsHandler.upgrade(request, server);
+          if (upgraded === true) {
+            return undefined;
           }
-        },
-        error: (error: Error) => {
-          this.log.error("Bun server error", error);
+          if (upgraded instanceof Response) {
+            return upgraded;
+          }
+        } catch (err) {
+          this.log.error("Error handling Bun WebSocket upgrade", err);
           return new Response("Internal Server Error", {
             status: 500,
             headers: { "content-type": "text/plain" },
           });
-        },
-      });
+        }
+      }
+
+      // Create WebRequestEvent for handleWebRequest
+      const webRequestEvent = {
+        req: request,
+        res: undefined as Response | undefined,
+      };
+
+      try {
+        await this.handleWebRequest(webRequestEvent);
+
+        if (!webRequestEvent.res) {
+          // No response set, return 500
+          return new Response("Internal Server Error", {
+            status: 500,
+            headers: { "content-type": "text/plain" },
+          });
+        }
+
+        return webRequestEvent.res;
+      } catch (err) {
+        this.log.error("Error handling request", err);
+        return new Response("Internal Server Error", {
+          status: 500,
+          headers: { "content-type": "text/plain" },
+        });
+      }
+    };
+
+    try {
+      this.bunServer = wsHandler
+        ? Bun.serve({
+            port,
+            hostname: this.env.SERVER_HOST,
+            ...(tls ? { tls } : {}),
+            fetch: fetchHandler,
+            websocket: {
+              maxPayloadLength: wsHandler.maxPayloadLength,
+              idleTimeout: 0,
+              sendPings: false,
+              open: (ws) => wsHandler.open(ws),
+              message: (ws, message) => wsHandler.message(ws, message),
+              close: (ws, code, reason) => wsHandler.close(ws, code, reason),
+              pong: (ws, data) => wsHandler.pong?.(ws, data),
+            },
+            error: (error: Error) => {
+              this.log.error("Bun server error", error);
+              return new Response("Internal Server Error", {
+                status: 500,
+                headers: { "content-type": "text/plain" },
+              });
+            },
+          })
+        : Bun.serve({
+            port,
+            hostname: this.env.SERVER_HOST,
+            ...(tls ? { tls } : {}),
+            fetch: async (
+              request: Request,
+              server: BunWebSocketUpgradeServer,
+            ) =>
+              (await fetchHandler(request, server)) ??
+              new Response("Internal Server Error", {
+                status: 500,
+                headers: { "content-type": "text/plain" },
+              }),
+            error: (error: Error) => {
+              this.log.error("Bun server error", error);
+              return new Response("Internal Server Error", {
+                status: 500,
+                headers: { "content-type": "text/plain" },
+              });
+            },
+          });
 
       this.log.info(`Server listening on ${this.hostname}/`);
     } catch (err) {

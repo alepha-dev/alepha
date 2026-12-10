@@ -21,7 +21,10 @@ import {
 import { $middleware } from "./primitives/$middleware.ts";
 import { $route } from "./primitives/$route.ts";
 import { $sse } from "./primitives/$sse.ts";
-import { BunHttpServerProvider } from "./providers/BunHttpServerProvider.ts";
+import {
+  BunHttpServerProvider,
+  type BunWebSocketHandler,
+} from "./providers/BunHttpServerProvider.ts";
 import { NodeHttpServerProvider } from "./providers/NodeHttpServerProvider.ts";
 import { ServerBodyParserProvider } from "./providers/ServerBodyParserProvider.ts";
 import { ServerCompressProvider } from "./providers/ServerCompressProvider.ts";
@@ -50,6 +53,7 @@ import { UserAgentParser } from "./services/UserAgentParser.ts";
 declare module "alepha" {
   interface State {
     "alepha.node.server"?: Server;
+    "alepha.bun.websocket"?: BunWebSocketHandler;
     "alepha.http.request"?: ServerRequest;
     "alepha.action.request"?: ServerRequest;
   }
