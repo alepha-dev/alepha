@@ -365,6 +365,40 @@ func TestClientDeliversCommandsAndAcksOverTheSameSocket(t *testing.T) {
 	}
 }
 
+func TestClientHandsADeploysDomainsToTheHandler(t *testing.T) {
+	f := newClientFixture(t, fixtureOptions{configured: true})
+	s := f.lore.session(t)
+	_ = s.frame(t) // hello
+	s.send(t, welcomeFrame())
+	s.send(t, map[string]any{
+		"type": "command", "id": "cmd-1", "kind": "deploy",
+		"app": "lore", "environment": "next",
+		"domains": []string{"lore-next.example.app"},
+	})
+	s.send(t, map[string]any{
+		"type": "command", "id": "cmd-2", "kind": "deploy",
+		"app": "lore", "environment": "next",
+	})
+	eventually(t, "both commands", func() bool {
+		f.handler.mu.Lock()
+		defer f.handler.mu.Unlock()
+		return len(f.handler.commands) == 2
+	})
+	f.handler.mu.Lock()
+	defer f.handler.mu.Unlock()
+	byID := map[string]Command{}
+	for _, cmd := range f.handler.commands {
+		byID[cmd.ID] = cmd
+	}
+	if got := byID["cmd-1"].Domains; got == nil || len(*got) != 1 || (*got)[0] != "lore-next.example.app" {
+		t.Fatalf("the deploy's domains did not reach the handler: %+v", got)
+	}
+	// Absent stays absent: the copy keeps the domains it has.
+	if got := byID["cmd-2"].Domains; got != nil {
+		t.Fatalf("a deploy without domains must carry none, got %+v", *got)
+	}
+}
+
 func TestClientRefusesCommandsWithNoExecutor(t *testing.T) {
 	f := newClientFixture(t, fixtureOptions{configured: true, noExecutor: true})
 	s := f.lore.session(t)
