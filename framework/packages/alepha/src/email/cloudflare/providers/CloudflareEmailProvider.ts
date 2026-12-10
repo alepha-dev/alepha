@@ -102,9 +102,11 @@ export interface CloudflareEmailSendResult {
  * @see https://developers.cloudflare.com/email-service/api/send-emails/rest-api/
  */
 export interface CloudflareEmailRestResult {
+  message_id?: string;
   delivered?: string[];
   permanent_bounces?: string[];
   queued?: string[];
+  suppressed_recipients?: string[];
 }
 
 /**
@@ -269,10 +271,11 @@ export class CloudflareEmailProvider implements EmailProvider {
       this.log.info("Email sent successfully via Cloudflare", {
         to,
         subject,
+        messageId: result.message_id,
         delivered: result.delivered?.length ?? 0,
         queued: result.queued?.length ?? 0,
       });
-      return {};
+      return result.message_id ? { messageId: result.message_id } : {};
     } catch (error) {
       if (error instanceof EmailError) {
         throw error;
@@ -357,8 +360,11 @@ export class CloudflareEmailProvider implements EmailProvider {
   /**
    * Send through the Email Sending REST API — the off-Workers path.
    *
-   * Takes the message the binding path already built, so the two cannot
-   * drift in what they put on the wire.
+   * Maps the two wire differences between the Workers `SEND_EMAIL` binding
+   * and the REST API:
+   * - `from` object: Workers expects `{ email, name }`, REST expects
+   *   `{ address, name }` (bare string works on both).
+   * - `attachments`: Workers expects `content_type`, REST expects `type`.
    *
    * @see https://developers.cloudflare.com/email-service/api/send-emails/rest-api/
    */
@@ -373,6 +379,27 @@ export class CloudflareEmailProvider implements EmailProvider {
       );
     }
 
+    const restMessage = {
+      ...message,
+      from:
+        typeof message.from === "string"
+          ? message.from
+          : {
+              address: message.from.email,
+              ...(message.from.name ? { name: message.from.name } : {}),
+            },
+      ...(message.attachments
+        ? {
+            attachments: message.attachments.map(
+              ({ content_type, ...rest }) => ({
+                ...rest,
+                type: content_type,
+              }),
+            ),
+          }
+        : {}),
+    };
+
     const response = await this.httpPost(
       `${CLOUDFLARE_API_BASE}/accounts/${accountId}/email/sending/send`,
       {
@@ -381,7 +408,7 @@ export class CloudflareEmailProvider implements EmailProvider {
           authorization: `Bearer ${apiToken}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify(message),
+        body: JSON.stringify(restMessage),
       },
     );
 

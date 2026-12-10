@@ -266,6 +266,55 @@ describe("CloudflareEmailProvider — REST fallback", () => {
     ).resolves.toEqual({});
   });
 
+  it("maps display-name EMAIL_FROM to { address, name } and attachments content_type to type for REST", async () => {
+    const alepha = Alepha.create({
+      env: {
+        EMAIL_FROM: "Lore <noreply@lore.alepha.dev>",
+        CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
+        CLOUDFLARE_API_TOKEN: API_TOKEN,
+      },
+    });
+    const provider = alepha.inject(TestCloudflareEmailProvider);
+    provider.payload = {
+      success: true,
+      result: {
+        message_id: "<rest-msg-1@lore.alepha.dev>",
+        delivered: [],
+        queued: ["user@example.com"],
+        permanent_bounces: [],
+      },
+    };
+    await alepha.start();
+
+    const result = await provider.send({
+      to: "user@example.com",
+      subject: "Hello",
+      body: "<p>hi</p>",
+      attachments: [
+        {
+          filename: "note.txt",
+          content: "hello",
+          contentType: "text/plain",
+        },
+      ],
+    });
+
+    // oxlint-disable-next-line typescript/no-base-to-string
+    const sent = JSON.parse(String(provider.requests[0].init.body));
+    expect(sent.from).toEqual({
+      address: "noreply@lore.alepha.dev",
+      name: "Lore",
+    });
+    expect(sent.attachments).toEqual([
+      {
+        filename: "note.txt",
+        content: btoa("hello"),
+        type: "text/plain",
+      },
+    ]);
+    expect(result.messageId).toBe("<rest-msg-1@lore.alepha.dev>");
+  });
+
   it("explains both options when neither is configured", async () => {
     const { provider } = await setup({ rest: false });
 
