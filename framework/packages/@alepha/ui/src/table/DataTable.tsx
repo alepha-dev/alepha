@@ -925,6 +925,7 @@ export const DataTable = <
           </TableHeader>
           <DataTableBody<T>
             cellClassName={cellPadding.cell}
+            rowMinHeight={props.rowMinHeight ?? (compact ? 0 : undefined)}
             data={data}
             cellContext={cellContext}
             rowKeys={rowKeys}

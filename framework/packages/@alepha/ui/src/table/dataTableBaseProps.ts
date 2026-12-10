@@ -470,6 +470,16 @@ export interface DataTableBaseProps<
    */
   cellPadding?: DataTableCellPadding;
   /**
+   * Minimum height for body data rows and loading skeleton rows, so rows
+   * with and without action buttons keep a consistent height while taller
+   * content still grows naturally. Pass a pixel number (e.g. `48`), any CSS
+   * length (e.g. `"3rem"`), or `0` to disable the floor. `density="compact"`
+   * disables the default floor unless `rowMinHeight` is explicitly set.
+   *
+   * @default 42
+   */
+  rowMinHeight?: number | string;
+  /**
    * Title of the empty state shown when NO filter is set, replacing its
    * default "No items".
    *
