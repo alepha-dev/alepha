@@ -51,8 +51,14 @@ type jobGitHub struct {
 }
 
 var (
-	// githubTokenPattern is an installation token as GitHub mints it.
-	githubTokenPattern = regexp.MustCompile(`^ghs_[A-Za-z0-9_]{20,255}$`)
+	// githubTokenPattern is an installation token as GitHub mints it: the
+	// legacy 40 characters, or the stateless `ghs_<app id>_<JWT>` GitHub
+	// rolled out in 2026, about 520 characters with base64url and two dots
+	// (#Q4909). Its length is capped apart: Go's regexp takes no repeat above
+	// 1000.
+	githubTokenPattern = regexp.MustCompile(`^ghs_[A-Za-z0-9_.-]{20,}$`)
+	// githubTokenMaxLen bounds a token, eight times GitHub's stateless one.
+	githubTokenMaxLen = 4096
 	// botNamePattern is `<slug>[bot]`.
 	botNamePattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\[bot\]$`)
 	botEmailPattern = regexp.MustCompile(`^[0-9]{0,20}\+?[a-z0-9][a-z0-9-]{0,62}\[bot\]@users\.noreply\.github\.com$`)
@@ -62,7 +68,7 @@ func (g *jobGitHub) validate() error {
 	if g == nil {
 		return nil
 	}
-	if !githubTokenPattern.MatchString(g.Token) {
+	if len(g.Token) > githubTokenMaxLen || !githubTokenPattern.MatchString(g.Token) {
 		return errors.New("the GitHub token is not an installation token")
 	}
 	if _, err := time.Parse(time.RFC3339, g.ExpiresAt); err != nil {
@@ -227,7 +233,7 @@ renew rewrites the token file with a fresh token, atomically: a git or gh
 reading it meanwhile reads the old one or the new one, never half.
 */
 func (c *jobCredentials) renew(gh jobGitHub) error {
-	if !githubTokenPattern.MatchString(gh.Token) {
+	if len(gh.Token) > githubTokenMaxLen || !githubTokenPattern.MatchString(gh.Token) {
 		return errors.New("the renewed GitHub token is not an installation token")
 	}
 	at, err := time.Parse(time.RFC3339, gh.ExpiresAt)

@@ -38,6 +38,15 @@ func TestJobGitHubSpec(t *testing.T) {
 			t.Fatalf("refused: %v", err)
 		}
 	})
+	t.Run("a stateless installation token, ghs_ with a JWT, is taken (#Q4909)", func(t *testing.T) {
+		gh := testGitHub(hour)
+		gh["token"] = "ghs_1234567_" + strings.Repeat("eyJhbGciOiJSUzI1NiJ9", 3) + "." +
+			strings.Repeat("eyJpc3MiOiJnaXRodWIiLCJpbnN0YWxsYXRpb24iOjF9", 8) + "." +
+			strings.Repeat("Ab-_Cd9", 40)
+		if err := parse(map[string]any{"source": src, "github": gh}); err != nil {
+			t.Fatalf("refused: %v", err)
+		}
+	})
 	t.Run("a job with no source takes none", func(t *testing.T) {
 		if err := parse(map[string]any{"github": testGitHub(hour)}); err == nil {
 			t.Fatal("a token on a job with no code was accepted")
