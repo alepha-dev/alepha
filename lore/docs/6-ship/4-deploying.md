@@ -49,7 +49,7 @@ a [rank](/lore/docs/project-members) can be given them.
 
 ## 2. Add or borrow a host
 
-Open **Settings ▸ General ▸ Hosts** and choose **Add a host**. The host
+Open **Settings ▸ Hosts** and choose **Add a host**. The host
 belongs to this project and is lent to it. A host another project lends to
 yours appears on the same page.
 

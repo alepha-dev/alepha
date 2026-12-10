@@ -41,16 +41,16 @@ export class ChatRouter {
   });
 
   /**
-   * Settings > Members > Agents (#E170, #Q4199, moved by #Q4260): the
+   * Settings > Hosts > Bots (#E170, #Q4199, moved to Hosts by #Q4935): the
    * project's chat agents. Listed while chat is on, to every rank that reads
    * it; writing them is `chat:agent`, which the page and the server both
    * check.
    */
   projectSettingsChatAgents = $pageProjectSettings({
     name: "projectSettingsChatAgents",
-    path: "/members/agents",
+    path: "/hosts/bots",
     head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Chat agents`,
+      title: `${previous?.title ?? ""} › Bots`,
     }),
     lazy: () => import("./components/settings/ChatAgentsSettingsPage.tsx"),
   });

@@ -15,7 +15,7 @@ server-held confirmation card that only the member who asked can approve.
 
 ## Creating an agent
 
-Open **Settings ▸ Members ▸ Agents**. The page lists `@lore`, the built-in
+Open **Settings ▸ Hosts ▸ Bots**. The page lists `@lore`, the built-in
 agent, then the project's own. Everyone who reads chat sees the list; creating,
 editing and deleting agents needs the **Chat agents** permission.
 
@@ -121,7 +121,7 @@ lists and edits agents and shows why they cannot answer yet.
 Each project agent remembers between conversations. Its memory is a folio named
 after it, in the project's **agents** folder, created with the agent: Jarvis's
 is **agents/Jarvis**. The folder wears a small robot in the folio tree, and the
-**Memory** link on the agent's row in **Settings ▸ Members ▸ Agents** opens the
+**Memory** link on the agent's row in **Settings ▸ Hosts ▸ Bots** opens the
 folio.
 
 - **It is read every time.** Whatever the folio says is included in the

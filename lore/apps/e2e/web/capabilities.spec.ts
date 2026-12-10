@@ -406,7 +406,7 @@ test.describe("Project capabilities", () => {
     // it (#Q2565).
     await page.goto(`/${slug}/settings`);
     await page.waitForLoadState("networkidle");
-    // Hosts is General's since #E166: a host works with every capability off.
+    // Hosts is a Core settings section (#E166, #Q4935): a host works with every capability off.
     for (const always of ["capabilities", "members", "hosts"]) {
       await expect(
         page.locator(`a[href="/${slug}/settings/${always}"]`).first(),

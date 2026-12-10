@@ -1402,7 +1402,7 @@ export default {
   "project.settings.nav.members": "Members",
   "project.settings.nav.plan": "Plan",
   "project.settings.nav.remember": "Remember",
-  "project.settings.tab.chatAgents": "Agents",
+  "project.settings.tab.chatAgents": "Bots",
   "chat.agents.title": "Chat agents",
   "chat.agents.description":
     "Named agents a message mentions, each with its own playbook and model. They answer with the rights of whoever mentions them.",

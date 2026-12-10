@@ -1,3 +1,4 @@
+import { ChatShell } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
   currentProjectAtom,
@@ -80,6 +81,7 @@ describe("the leaf crumb of a detail page", () => {
     alepha.inject(RequirementsShell);
     alepha.inject(DeployShell);
     alepha.inject(HostShell);
+    alepha.inject(ChatShell);
     // The prompts' settings section, whose Jobs tab is also on a job's
     // page: it must add no crumb of its own there (#Q4582).
     alepha.inject(PromptsShell);
@@ -314,5 +316,20 @@ describe("the leaf crumb of a detail page", () => {
     expect(trail.title("projectSettingsNotifications", {})).not.toContain(
       "Webhook to CI",
     );
+  });
+
+  it("renders Project › Settings › Hosts for Hosts, Accounts and Bots tabs (#Q4935)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    const trail = alepha.inject(ProjectTrail);
+
+    for (const route of [
+      "projectSettingsHosts",
+      "projectSettingsAgentAccounts",
+      "projectSettingsChatAgents",
+    ]) {
+      expect(trail.title(route, {}), route).toBe("MCS › Settings › Hosts");
+    }
   });
 });

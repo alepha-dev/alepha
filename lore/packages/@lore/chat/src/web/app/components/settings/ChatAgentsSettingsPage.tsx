@@ -33,7 +33,7 @@ import ChatAgentAvatar from "../ChatAgentAvatar.tsx";
 import ChatAgentDialog from "./ChatAgentDialog.tsx";
 
 /**
- * Settings > Chat > Agents (#E170, #Q4199): the project's chat agents.
+ * Settings > Hosts > Bots (#E170, #Q4199, #Q4935): the project's chat agents.
  *
  * Every rank that reads chat sees the list, the built-in `@lore` first when
  * AI is on; creating, editing and deleting are `chat:agent`'s, hidden

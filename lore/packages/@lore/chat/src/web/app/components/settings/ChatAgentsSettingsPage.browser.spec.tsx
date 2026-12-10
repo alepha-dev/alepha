@@ -106,7 +106,7 @@ class FakeLinkProvider extends LinkProvider {
   }
 }
 
-describe("Settings > Chat > Agents", () => {
+describe("Settings > Hosts > Bots", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {

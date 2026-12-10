@@ -56,13 +56,49 @@ describe("settings tabs fullWidth", () => {
     }
   });
 
-  it("should list the chat agents as Members' Agents tab, with no Chat section", ({
+  it("should expose a dedicated Hosts section with Hosts, Accounts and Bots tabs", ({
     expect,
   }) => {
-    // #Q4260: the agents sit beside the people, while chat is on.
-    const found = shell.findSettingsTab("projectSettingsChatAgents");
-    expect(found?.section.key).toBe("members");
-    expect(found?.tab.capability).toBe("chat");
+    // #Q4935: Hosts, Accounts and Bots (chat agents) sit together under Settings > Hosts.
+    const hostsSection = shell
+      .settingsSections()
+      .find((section) => section.key === "hosts");
+    expect(hostsSection).toBeDefined();
+    expect(hostsSection?.labelKey).toBe("project.settings.nav.hosts");
+    expect(hostsSection?.tabs.map((tab) => tab.route)).toEqual([
+      "projectSettingsHosts",
+      "projectSettingsAgentAccounts",
+      "projectSettingsChatAgents",
+    ]);
+
+    const accounts = shell.findSettingsTab("projectSettingsAgentAccounts");
+    expect(accounts?.section.key).toBe("hosts");
+    expect(accounts?.tab.requires).toBe("agent_account:read");
+    expect(accounts?.tab.fullWidth).toBe(true);
+
+    const bots = shell.findSettingsTab("projectSettingsChatAgents");
+    expect(bots?.section.key).toBe("hosts");
+    expect(bots?.tab.labelKey).toBe("project.settings.tab.chatAgents");
+    expect(bots?.tab.capability).toBe("chat");
+    expect(bots?.tab.requires).toBe("chat:read");
+
+    const general = shell
+      .settingsSections()
+      .find((section) => section.key === "general");
+    expect(general?.tabs.map((tab) => tab.route)).not.toContain(
+      "projectSettingsHosts",
+    );
+    expect(general?.tabs.map((tab) => tab.route)).not.toContain(
+      "projectSettingsAgentAccounts",
+    );
+
+    const members = shell
+      .settingsSections()
+      .find((section) => section.key === "members");
+    expect(members?.tabs.map((tab) => tab.route)).not.toContain(
+      "projectSettingsChatAgents",
+    );
+
     expect(
       shell.settingsSections().some((section) => section.key === "chat"),
     ).toBe(false);

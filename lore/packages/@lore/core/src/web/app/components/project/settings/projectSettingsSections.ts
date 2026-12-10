@@ -1,4 +1,10 @@
-import { BellRing, type LucideIcon, Settings2, Users } from "lucide-react";
+import {
+  BellRing,
+  type LucideIcon,
+  Server,
+  Settings2,
+  Users,
+} from "lucide-react";
 
 import type { CapabilityKey } from "../../../../../api/schemas/capabilityKeySchema.ts";
 import type { ProjectResource } from "../../../../../api/schemas/projectResourceSchema.ts";
@@ -60,17 +66,18 @@ export interface SettingsSectionDef {
   key: string;
   /**
    * Position in the Settings group, ascending: General 10, Members 20,
-   * Notifications 26, then each capability's section as its module
+   * Hosts 24, Notifications 26, then each capability's section as its module
    * registers it.
    */
   order: number;
   /**
-   * The section's name in the Settings group: General, Members,
+   * The section's name in the Settings group: General, Members, Hosts,
    * Notifications, then a verb per capability (Plan, Remember).
    */
   labelKey:
     | "project.settings.nav.general"
     | "project.settings.nav.members"
+    | "project.settings.nav.hosts"
     | "project.settings.nav.notifications"
     | "project.settings.nav.prompts"
     | "project.settings.nav.plan"
@@ -92,7 +99,7 @@ export interface SettingsSectionDef {
  * sections go in the sidebar, their pages go in tabs, so the group stays
  * short whatever a section grows.
  *
- * These are Core's three; each capability's section is its module's, through
+ * These are Core's four; each capability's section is its module's, through
  * `ProjectShellRegistry.registerSettings` (#E75, #Q2624).
  *
  * Feedback has no section: it is an option of Plan (Support, a capability of
@@ -113,22 +120,6 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         route: "projectSettingsCapabilities",
         labelKey: "project.settings.tab.capabilities",
       },
-      {
-        // Core's since #E166: a host works with Ship off, and a project may
-        // exist only to store hosts and lend them. It was a tab of Ship's
-        // section, which had no other and went with it.
-        route: "projectSettingsHosts",
-        labelKey: "project.settings.nav.hosts",
-        fullWidth: true,
-      },
-      {
-        // What the jobs sign an agent CLI in with (#Q4637), beside the
-        // hosts they run on.
-        route: "projectSettingsAgentAccounts",
-        labelKey: "project.settings.nav.agentAccounts",
-        requires: "agent_account:read",
-        fullWidth: true,
-      },
     ],
   },
   {
@@ -148,6 +139,29 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         route: "projectSettingsRanks",
         labelKey: "project.settings.nav.ranks",
         requires: "rank:manage",
+        fullWidth: true,
+      },
+    ],
+  },
+  {
+    // Core's since #E166, dedicated section since #Q4935: hosts, the agent
+    // accounts jobs sign in with, and (when Chat is on) the project's Bots.
+    key: "hosts",
+    order: 24,
+    labelKey: "project.settings.nav.hosts",
+    icon: Server,
+    tabs: [
+      {
+        route: "projectSettingsHosts",
+        labelKey: "project.settings.nav.hosts",
+        fullWidth: true,
+      },
+      {
+        // What the jobs sign an agent CLI in with (#Q4637), beside the
+        // hosts they run on.
+        route: "projectSettingsAgentAccounts",
+        labelKey: "project.settings.nav.agentAccounts",
+        requires: "agent_account:read",
         fullWidth: true,
       },
     ],

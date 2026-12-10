@@ -37,9 +37,9 @@ export class ChatShell {
         },
       },
     ]);
-    // The project's agents (#E170) sit beside its people, as Settings >
-    // Members' Agents tab (#Q4260), while chat is on.
-    this.shell.registerSettingsTab("members", {
+    // The project's chat agents (#E170) sit beside Hosts and Accounts, as
+    // Settings > Hosts' Bots tab (#Q4935), while chat is on.
+    this.shell.registerSettingsTab("hosts", {
       route: "projectSettingsChatAgents",
       labelKey: "project.settings.tab.chatAgents",
       capability: "chat",
