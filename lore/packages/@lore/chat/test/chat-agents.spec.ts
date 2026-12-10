@@ -1,4 +1,12 @@
-import { LorePermissions, ProjectRankPresets } from "@lore/core/api";
+import {
+  AgentAccountService,
+  AgentHostService,
+  AgentJobs,
+  type AgentJobRequest,
+  type HostJobSummary,
+  LorePermissions,
+  ProjectRankPresets,
+} from "@lore/core/api";
 import { HttpError, ValidationError } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
@@ -6,16 +14,14 @@ import {
   ChatAgentController,
   ChatAgentRunner,
   ChatMessageController,
-  ChatResponderRegistry,
   ChatRoomController,
 } from "../src/api/index.ts";
-import type { ChatAgentRequest } from "../src/api/index.ts";
 import { ChatRows, ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
- * A project's chat agents (#E170, #Q4196): the `chat:agent` permission, the
- * handle rules, the soft delete, and `@handle` resolved from the database to
- * the engine, never with AI off.
+ * A project's chat agents (#E170, #Q4196, #Q4891, #Q4899): the `chat:agent`
+ * permission, the handle rules, the soft delete, and `@handle` resolved from
+ * the database to the project's Agent host engine, never with no engine.
  */
 describe("chat agents", () => {
   let kit: ChatTestKit;
@@ -24,33 +30,76 @@ describe("chat agents", () => {
     await kit.stop();
   });
 
-  /**
-   * The app's `lore` stands in as the engine: what AI being on looks like
-   * to chat.
-   */
-  const boot = async (ai = true) => {
+  const boot = async (engineOn = true) => {
     kit = await ChatTestKit.boot();
-    const requests: ChatAgentRequest[] = [];
-    if (ai) {
-      kit.alepha.inject(ChatResponderRegistry).register({
-        name: "lore",
-        label: "Lore",
-        engine: true,
-        respond: async function* (request) {
-          requests.push(request);
-          yield { type: "text", text: "On it." };
-          yield { type: "end" };
-        },
-        resume: async function* () {},
+    const rows = kit.alepha.inject(ChatRows);
+    const startedJobs: AgentJobRequest[] = [];
+    if (engineOn) {
+      const host = await rows.hosts.create({
+        projectId: kit.projectId,
+        ownerUserId: kit.owner.id,
+        type: "bay",
+        label: "Dev Host",
+        slug: "dev-host",
+        lastSeenAt: new Date().toISOString(),
+        jobsAllowed: true,
+        jobsMaxChatJobs: 4,
+        jobsSources: true,
+        jobsAgentAccounts: true,
+        jobsTools: [
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2",
+            messages: true,
+          },
+        ],
       });
+      await kit.alepha.inject(AgentHostService).setAgentHost(host, true);
+      kit.alepha.inject(AgentJobs).register({
+        start: async (request): Promise<HostJobSummary> => {
+          startedJobs.push(request);
+          return {
+            id: crypto.randomUUID(),
+            hostId: host.id,
+            projectId: request.projectId,
+            kind: "agent",
+            status: "queued",
+            queuedAt: new Date().toISOString(),
+            startedBy: request.startedBy,
+            input: {
+              agent: request.agent ?? "claude",
+              prompt: request.prompt,
+              timeoutSeconds: request.timeoutSeconds ?? 3600,
+              lane: request.lane,
+            },
+          };
+        },
+        resolve: async () => ({
+          host: { id: host.id, slug: host.slug, name: host.label ?? host.slug },
+          agent: "claude",
+        }),
+        choices: async () => [],
+      });
+      await kit.alepha.inject(AgentAccountService).create(
+        kit.projectId,
+        {
+          name: "claude-main",
+          agent: "claude",
+          kind: "subscription",
+          secret: "sk-ant-oat01-chat-agents-spec-token-0123456789",
+        },
+        kit.owner,
+      );
     }
     return {
       agents: kit.alepha.inject(ChatAgentController),
       messages: kit.alepha.inject(ChatMessageController),
       rooms: kit.alepha.inject(ChatRoomController),
       runner: kit.alepha.inject(ChatAgentRunner),
-      rows: kit.alepha.inject(ChatRows),
-      requests,
+      rows,
+      startedJobs,
     };
   };
 
@@ -181,7 +230,6 @@ describe("chat agents", () => {
 
     expect((await refusal("J"))?.path).toBe("/handle");
     expect((await refusal("no spaces"))?.path).toBe("/handle");
-    // Past the schema's cap, the body itself is refused.
     await expect(
       create(agents, kit.owner, { handle: "x".repeat(33) }),
     ).rejects.toThrow("32");
@@ -223,17 +271,16 @@ describe("chat agents", () => {
       handle: "jarvis",
     });
     expect(second.id).not.toBe(first.id);
-    // The row stays, without its handle, for the answers that name it.
     const kept = (await rows.agents.findById(first.id))!;
     expect(kept.handle ?? undefined).toBeUndefined();
     expect(kept.deletedAt).toBeDefined();
     expect(kept.name).toBe("Jarvis");
   });
 
-  it("resolves @handle to the project's agent and starts its run", async ({
+  it("resolves @handle to the project's agent and starts its host run", async ({
     expect,
   }) => {
-    const { agents, messages, rooms, runner, rows, requests } = await boot();
+    const { agents, messages, rooms, runner, rows, startedJobs } = await boot();
     const { data: jarvis } = await create(agents, kit.owner, {
       handle: "jarvis",
     });
@@ -259,15 +306,17 @@ describe("chat agents", () => {
       where: { messageId: { eq: sent.id } },
     });
     expect(mentions).toMatchObject([{ agent: "jarvis", agentId: jarvis.id }]);
-    expect(requests).toHaveLength(1);
     const answer = (
       await rows.messages.findMany({ where: { roomId: { eq: general.id } } })
     ).find((it) => it.agent);
     expect(answer).toMatchObject({
       agent: "jarvis",
       agentId: jarvis.id,
-      body: "On it.",
+      body: "",
+      agentRun: { status: "running", mentionerId: kit.member.id },
     });
+    expect(startedJobs).toHaveLength(1);
+    expect(startedJobs[0]?.lane).toBe("chat");
 
     // Renamed, then deleted: its past answer reads with its current name.
     await agents.updateChatAgent.fetch(
@@ -321,10 +370,10 @@ describe("chat agents", () => {
     );
     await kit.alepha.inject(RecordingChatLive).created(plain.id);
     await runner.settled();
-    expect(requests).toHaveLength(1);
+    expect(startedJobs).toHaveLength(1);
   });
 
-  it("keeps @lore for the built-in with AI off, so switching it on finds no impostor", async ({
+  it("keeps @lore for the built-in with no engine, so enabling one finds no impostor", async ({
     expect,
   }) => {
     const { agents } = await boot(false);
@@ -338,11 +387,11 @@ describe("chat agents", () => {
     );
   });
 
-  it("answers no agent with AI off, the project's own included", async ({
+  it("answers no agent when no host engine resolves, the project's own included", async ({
     expect,
   }) => {
     const { agents, messages, rooms, runner, rows } = await boot(false);
-    // Agents are still listed and edited with AI off.
+    // Agents are still listed and edited without an engine.
     await create(agents, kit.owner, { handle: "jarvis" });
     const listed = await agents.listChatAgents.fetch(
       { params: { projectId: kit.projectId } },

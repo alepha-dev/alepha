@@ -23,12 +23,10 @@ const PNG = Buffer.from(
  * Member sees it and its playbook but cannot create one, by the page or by
  * the API.
  *
- * The e2e server runs the production build with AI off, as every copy does by
- * default (a production boot with it on needs Workers AI), so no agent
- * answers here and the composer offers none: that is asserted too. The run
- * itself, the playbook reaching the model and the answer under the agent's
- * name, is proven by `apps/lore/test/chat-agent-persona.spec.ts` on the
- * memory AI provider, and on production by the epic's walk.
+ * The e2e server runs with no Agent host attached here, so no agent answers in
+ * this spec and the composer offers none: that is asserted too. Host-backed
+ * runs, streaming, tool traces and server-held confirmation cards are covered
+ * by `apps/e2e/web/assistant.spec.ts` against a scripted Bay host.
  */
 test.describe("Chat agents", () => {
   test("the owner creates an agent with a playbook and an avatar, a member reads it and cannot create one", async ({

@@ -1,5 +1,6 @@
 import {
   AgentJobs,
+  LorePermissions,
   ProjectRoster,
   ProjectSecurityService,
 } from "@lore/core/api";
@@ -9,7 +10,7 @@ import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, DatabaseProvider, sql } from "alepha/orm";
 import { $rateLimit } from "alepha/rate-limit";
-import type { UserAccountToken } from "alepha/security";
+import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
   ConflictError,
@@ -33,10 +34,6 @@ import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionNotifier } from "./ChatMentionNotifier.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
-import {
-  type ChatAgentMatch,
-  ChatResponderRegistry,
-} from "./ChatResponderRegistry.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
 
 /**
@@ -78,10 +75,10 @@ export class ChatMessageService {
   protected readonly parser = $inject(ChatMentionParser);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(ProjectSecurityService);
+  protected readonly auth = $inject(SecurityProvider);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly background = $inject(BackgroundTaskProvider);
-  protected readonly registry = $inject(ChatResponderRegistry);
   protected readonly engine = $inject(ChatAgentEngine);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly hostSessions = $inject(ChatHostSessions);
@@ -115,13 +112,12 @@ export class ChatMessageService {
 
     // Read at once (#Q4112): on Workers each await is a round trip to D1
     // or to a Durable Object, and the sender waits for every one of them.
-    const [limited, membership, audience, roster, legacyAgents, ownAgents] =
+    const [limited, membership, audience, roster, ownAgents] =
       await Promise.all([
         this.sendLimit.consume(userId),
         this.rooms.membershipOf(room.id, userId),
         this.audience.of(room),
         this.roster.of(room.projectId),
-        this.registry.list(room.projectId),
         this.agents.findMany({
           where: {
             projectId: { eq: room.projectId },
@@ -140,15 +136,16 @@ export class ChatMessageService {
         .filter((it) => it.handle)
         .map((it) => [it.handle!.toLowerCase(), it]),
     );
-    const legacyHandles = new Set(legacyAgents.map((it) => it.handle));
-    const candidateHandles = [
-      ...new Set(["lore", ...ownByHandle.keys(), ...legacyHandles]),
-    ];
+    const candidateHandles = [...new Set(["lore", ...ownByHandle.keys()])];
     const allowedSet = new Set(audience);
     const parsedAll = this.parser.parse(
       body,
       roster.filter((it) => allowedSet.has(it.userId)),
       candidateHandles,
+    );
+    const canUseAi = Boolean(
+      user &&
+      this.auth.checkUserPermission(user, LorePermissions.AI_CHAT).isAuthorized,
     );
     const activeAgents: string[] = [];
     const refusedAgents: Array<{
@@ -156,27 +153,24 @@ export class ChatMessageService {
       agent?: (typeof ownAgents)[number];
       reason: string;
     }> = [];
-    for (const handle of parsedAll.agents) {
-      const agentRow = handle === "lore" ? undefined : ownByHandle.get(handle);
-      if (handle === "lore" || agentRow) {
-        const resolved = await this.engine.of(room.projectId, agentRow);
-        if (resolved.ok) {
-          activeAgents.push(handle);
-          continue;
+    if (canUseAi) {
+      for (const handle of parsedAll.agents) {
+        const agentRow =
+          handle === "lore" ? undefined : ownByHandle.get(handle);
+        if (handle === "lore" || agentRow) {
+          const resolved = await this.engine.of(room.projectId, agentRow);
+          if (resolved.ok) {
+            activeAgents.push(handle);
+            continue;
+          }
+          if (this.agentJobs.available) {
+            refusedAgents.push({
+              handle,
+              agent: agentRow,
+              reason: resolved.reason,
+            });
+          }
         }
-        if (legacyHandles.has(handle)) {
-          activeAgents.push(handle);
-          continue;
-        }
-        if (this.agentJobs.available) {
-          refusedAgents.push({
-            handle,
-            agent: agentRow,
-            reason: resolved.reason,
-          });
-        }
-      } else if (legacyHandles.has(handle)) {
-        activeAgents.push(handle);
       }
     }
     const parsed = {
@@ -668,29 +662,15 @@ export class ChatMessageService {
   }
 
   protected async parse(room: ChatRoom, body: string) {
-    const [audience, roster, agents] = await Promise.all([
+    const [audience, roster] = await Promise.all([
       this.audience.of(room),
       this.roster.of(room.projectId),
-      this.registry.list(room.projectId),
     ]);
-    return this.parseFor(body, audience, roster, agents);
-  }
-
-  /**
-   * Resolve a body's mentions against the members who can see the room and
-   * the agents of its project (#Q4196).
-   */
-  protected parseFor(
-    body: string,
-    audience: string[],
-    roster: Awaited<ReturnType<ProjectRoster["of"]>>,
-    agents: ChatAgentMatch[],
-  ) {
     const allowed = new Set(audience);
     return this.parser.parse(
       body,
       roster.filter((it) => allowed.has(it.userId)),
-      agents.map((it) => it.handle),
+      [],
     );
   }
 

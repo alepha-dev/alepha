@@ -20,8 +20,7 @@
     "deploy": "alepha deploy -e production",
     "fonts": "node scripts/fetch-fonts.ts",
     "inventory": "node --import tsx --import ./scripts/css-stub.mjs scripts/print-app-inventory.ts",
-    "start": "yarn build && LOG_LEVEL=trace LOG_FORMAT=pretty DATABASE_URL=:memory: node dist",
-    "docs:corpus": "node scripts/generate-docs-corpus.ts"
+    "start": "yarn build && LOG_LEVEL=trace LOG_FORMAT=pretty DATABASE_URL=:memory: node dist"
   },
   "dependencies": {
     "@alepha/discord": "workspace:*",

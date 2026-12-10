@@ -3,8 +3,9 @@ import type { UserAccountToken } from "alepha/security";
 /**
  * Where a project's chat agent remembers (#Q4612): a folio of its own, in
  * the project's `agents` directory. Chat holds the agent and its
- * `memoryFolioId`; folios are Remember's, which chat does not import, so the
- * app fills these two hooks, as it fills `ChatResponderRegistry`.
+ * `memoryFolioId`; folios are Remember's, which chat does not import, so
+ * `ChatAgentMemoryService` wires these hooks through `@lore/core`'s
+ * `AgentMemoryFolioPort` (#Q4897).
  *
  * Both are best effort for chat: an agent is saved whether or not its folio
  * could be created (the app creates a missing one on the agent's first

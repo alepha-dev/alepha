@@ -1,8 +1,4 @@
-import {
-  AgentMemoryFolioPort,
-  JobKeyService,
-  McpProjectScope,
-} from "@lore/core/api";
+import { AgentMemoryFolioPort, JobKeyService } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -10,20 +6,18 @@ import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import { chatAgents } from "../entities/chatAgents.ts";
 import { ChatAgentMemory } from "./ChatAgentMemory.ts";
-import { ChatAgentRunner } from "./ChatAgentRunner.ts";
 
 /**
- * A project chat agent's memory (#Q4612, #Q4897): a text folio named after the
- * agent, in the project's `agents` directory, read into every session preamble
- * after its playbook and rewritten by `memory_update`.
+ * A project chat agent's memory (#Q4612, #Q4897, #Q4899): a text folio named
+ * after the agent, in the project's `agents` directory, read into every
+ * session preamble after its playbook and rewritten by `memory_update`.
  *
  * Lives in `@lore/chat/api` and reaches Remember folios strictly through
  * `@lore/core`'s `AgentMemoryFolioPort` (preserving package boundaries).
  *
  * `@lore` has no memory: only a project agent's chat job key (`chatAgentId`
- * set at job launch in #Q4895) — or, until #Q4899 removes Alepha AI, an
- * in-process `ChatAgentRunner.agentOfRun()` — may write its own agent's
- * memory folio, never taking an agent id from tool arguments.
+ * set at job launch in #Q4895) may write its own agent's memory folio, never
+ * taking an agent id from tool arguments.
  */
 export class ChatAgentMemoryService {
   /**
@@ -39,8 +33,6 @@ export class ChatAgentMemoryService {
   protected readonly folios = $inject(AgentMemoryFolioPort);
   protected readonly chatMemory = $inject(ChatAgentMemory);
   protected readonly keys = $inject(JobKeyService);
-  protected readonly runner = $inject(ChatAgentRunner);
-  protected readonly scope = $inject(McpProjectScope);
   protected readonly agents = $repository(chatAgents);
 
   constructor() {
@@ -97,32 +89,23 @@ export class ChatAgentMemoryService {
     }
 
     const key = await this.keys.current();
-    let projectId: number | undefined;
-    let agentId: string | undefined;
-
-    if (key) {
-      if (!key.chatSessionId) {
-        throw new ForbiddenError(
-          "memory_update is only available to a chat session, not a non-chat agent job.",
-        );
-      }
-      if (!key.chatAgentId) {
-        throw new ForbiddenError(
-          "memory_update is a chat agent's own: @lore has no memory folio.",
-        );
-      }
-      projectId = key.projectId;
-      agentId = key.chatAgentId;
-    } else {
-      // Legacy Alepha AI in-process run path (removed in #Q4899).
-      agentId = this.runner.agentOfRun();
-      projectId = this.scope.pinnedProject();
-      if (!agentId || projectId === undefined) {
-        throw new ForbiddenError(
-          "memory_update is a chat agent's own: it runs only in a project chat agent's session, not with a member token.",
-        );
-      }
+    if (!key) {
+      throw new ForbiddenError(
+        "memory_update is a chat agent's own: it runs only in a project chat agent's session, not with a member token.",
+      );
     }
+    if (!key.chatSessionId) {
+      throw new ForbiddenError(
+        "memory_update is only available to a chat session, not a non-chat agent job.",
+      );
+    }
+    if (!key.chatAgentId) {
+      throw new ForbiddenError(
+        "memory_update is a chat agent's own: @lore has no memory folio.",
+      );
+    }
+    const projectId = key.projectId;
+    const agentId = key.chatAgentId;
 
     if (content.length > ChatAgentMemoryService.CAP) {
       throw new BadRequestError(

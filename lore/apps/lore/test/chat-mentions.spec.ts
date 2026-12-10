@@ -22,7 +22,7 @@ import { BackgroundTaskProvider } from "alepha/background";
 import { $repository } from "alepha/orm";
 import { describe, it } from "vitest";
 
-import { bootAssistant } from "./fixtures/bootAssistant.ts";
+import { bootChatApp } from "./fixtures/bootChatApp.ts";
 
 /**
  * The inbox, read straight from its table.
@@ -50,8 +50,7 @@ class PromptNotifier extends ChatMentionNotifier {
  */
 describe("chat mention notifications", () => {
   const boot = async () => {
-    const ctx = await bootAssistant({
-      enabled: "0",
+    const ctx = await bootChatApp({
       extra: (alepha) => {
         alepha.with({
           provide: NotificationInboxRecipientProvider,
