@@ -677,8 +677,6 @@ export default {
   "chat.page.pick": "Choisissez un salon à gauche.",
   "chat.rooms.label": "Salons",
   "chat.rooms.none.all": "Aucun salon pour l'instant.",
-  "chat.rooms.quiet.show": "Afficher $1 salons calmes",
-  "chat.rooms.quiet.hide": "Masquer les salons calmes",
   "chat.rooms.reorder.hint":
     "Appuyez sur Espace pour déplacer ce salon dans la liste, puis sur les flèches, et de nouveau sur Espace pour le poser. L’ordre est le même pour tous.",
   "chat.rooms.actions": "Actions pour $1",

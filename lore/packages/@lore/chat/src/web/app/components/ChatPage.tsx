@@ -434,8 +434,6 @@ const ChatPage = () => {
     ...people,
   ];
 
-  const [now] = useState(() => dateTime.nowMillis());
-
   const [creating, setCreating] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const canManage = !!project && canInProject(project, "chat:manage");
@@ -574,7 +572,6 @@ const ChatPage = () => {
       unread={unread}
       selectedId={room?.id}
       loading={roomsLoading}
-      now={now}
       onOpen={open}
       actionsFor={actionsFor}
       onReorder={

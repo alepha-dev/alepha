@@ -786,8 +786,6 @@ export default {
   "chat.page.pick": "Pick a room on the left.",
   "chat.rooms.label": "Rooms",
   "chat.rooms.none.all": "No rooms yet.",
-  "chat.rooms.quiet.show": "Show $1 quiet rooms",
-  "chat.rooms.quiet.hide": "Hide quiet rooms",
   "chat.rooms.reorder.hint":
     "Press Space to move this room in the list, then the arrow keys, and Space again to drop it. The order is everyone’s.",
   "chat.rooms.actions": "Actions for $1",
