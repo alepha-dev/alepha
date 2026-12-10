@@ -293,6 +293,12 @@ export interface AgentHostRef {
    * older Bay that has no chat lane yet.
    */
   maxChatJobs?: number;
+  /**
+   * Agent CLIs the host reports as found, healthy, and supporting stdin
+   * messages (`tool.messages === true`, #Q4891). Undefined when the host
+   * reported no tools yet.
+   */
+  messageAgents?: string[];
 }
 
 /**

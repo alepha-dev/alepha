@@ -71,10 +71,13 @@ test.describe("Chat agents", () => {
         });
       await form.getByTestId("chat-agent-handle").locator("input").fill("lore");
       await form.getByTestId("chat-agent-name").locator("input").fill("Jarvis");
-      await form
-        .getByTestId("chat-agent-model")
-        .locator("input")
-        .fill("claude-haiku-5-5");
+      await form.getByTestId("chat-agent-model").getByRole("combobox").click();
+      await page
+        .getByRole("option", { name: "claude-haiku", exact: true })
+        .click();
+      await expect(form.getByTestId("chat-agent-source")).toContainText(
+        "ai:chat",
+      );
       // The tools its playbook uses (#Q4430), picked in the multi-select:
       // the assistant's names are listed with AI off too.
       const tools = form.getByTestId("chat-agent-tools");

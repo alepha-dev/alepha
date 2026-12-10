@@ -1,19 +1,19 @@
-import { $ownsProject, HostJobs } from "@lore/core/api";
-import {
-  agentHostStatusOf,
-  hostJobToolSchema,
-  projects,
-} from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
 import { $action } from "alepha/server";
 
+import { projects } from "../entities/projects.ts";
+import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
+import { hostJobToolSchema } from "../schemas/hostInventoryJobsSchema.ts";
+import { $ownsProject } from "../security/$ownsProject.ts";
 import { AgentHostService } from "../services/AgentHostService.ts";
+import { HostJobs } from "../services/HostJobs.ts";
 
 /**
- * Agent hosts (#Q3985): the project's Agent hosts with what each has
- * (#Q4225), and the capability check on demand. Making a host an Agent host
- * is a switch of `updateHost`, under `host:update` in its home project.
+ * Agent hosts (#Q3985, core since #Q4891): the project's Agent hosts with
+ * what each has (#Q4225). Making a host an Agent host is a switch of
+ * `updateHost`, under `host:update` in its home project. Decoupled from the
+ * `prompts` capability so host-backed chat works even when Prompts is off.
  */
 export class AgentHostController {
   protected readonly agents = $inject(AgentHostService);
@@ -23,13 +23,12 @@ export class AgentHostController {
   /**
    * The project's Agent hosts (#Q4225): its own and those lent to it, each
    * with its last check and what its jobs user has, the agent CLIs first.
-   * What `lore agent hosts` and `agent_hosts` print.
+   * What `lore agent hosts`, `agent_hosts` and the chat agent dialog read.
    */
   listProjectAgentHosts = $action({
     use: [
       $ownsProject({
         param: "projectId",
-        capability: "prompts",
         requires: "host:read",
       }),
     ],
@@ -48,6 +47,8 @@ export class AgentHostController {
             default: z.boolean(),
             agents: z.array(z.string()),
             tools: z.array(hostJobToolSchema),
+            /** Chat lane width when Bay supports chat sessions (#Q4892). */
+            maxChatJobs: z.integer().optional(),
           }),
         ),
       }),
@@ -69,6 +70,9 @@ export class AgentHostController {
           default: fallback?.id === host.id,
           agents: AgentHostService.agentsOf(host.jobsTools),
           tools: host.jobsTools ?? [],
+          ...(host.jobsMaxChatJobs != null
+            ? { maxChatJobs: host.jobsMaxChatJobs }
+            : {}),
         })),
       };
     },

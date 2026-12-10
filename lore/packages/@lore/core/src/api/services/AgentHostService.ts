@@ -1,17 +1,17 @@
-import { HostJobs } from "@lore/core/api";
-import {
-  agentHostStatusOf,
-  agentSpecOf,
-  type Host,
-  type HostJobTool,
-  type HostJobToolModel,
-  type HostJobToolQuota,
-  hostProjects,
-  hosts,
-} from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
+
+import { hostProjects } from "../entities/hostProjects.ts";
+import { type Host, hosts } from "../entities/hosts.ts";
+import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
+import { agentSpecOf } from "../schemas/agentRegistry.ts";
+import type {
+  HostJobTool,
+  HostJobToolModel,
+  HostJobToolQuota,
+} from "../schemas/hostInventoryJobsSchema.ts";
+import { HostJobs } from "./HostJobs.ts";
 
 /**
  * Agent hosts (#Q3985): hosts that run agent CLI jobs.
@@ -83,6 +83,17 @@ export class AgentHostService {
             if (tool.quota?.length) hostAgentQuotas[tool.name] = tool.quota;
             if (tool.models?.length) hostAgentModels[tool.name] = tool.models;
           }
+          const messageAgents = tools
+            ? tools
+                .filter(
+                  (tool) =>
+                    tool.kind === "agent" &&
+                    tool.found &&
+                    !tool.error &&
+                    tool.messages === true,
+                )
+                .map((tool) => tool.name)
+            : undefined;
           return {
             id: host.id,
             slug: host.slug,
@@ -90,6 +101,7 @@ export class AgentHostService {
             ...(status ? { status } : {}),
             ...(host.offlineSince ? { offline: true } : {}),
             ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
+            ...(messageAgents ? { messageAgents } : {}),
             ...(hostAgents ? { hostAgents } : {}),
             ...(signedOutAgents ? { signedOutAgents } : {}),
             ...(Object.keys(hostAgentQuotas).length ? { hostAgentQuotas } : {}),
@@ -99,6 +111,9 @@ export class AgentHostService {
             ...(host.jobsGitHubTokens ? { githubTokens: true } : {}),
             ...(host.jobsAgentAccounts ? { agentAccounts: true } : {}),
             ...(host.jobsGitRemotes ? { gitRemotes: true } : {}),
+            ...(host.jobsMaxChatJobs != null
+              ? { maxChatJobs: host.jobsMaxChatJobs }
+              : {}),
             ...(tools?.some(
               (tool) => tool.name === "gh" && tool.signedIn === false,
             )

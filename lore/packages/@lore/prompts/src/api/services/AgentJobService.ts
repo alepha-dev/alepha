@@ -21,6 +21,7 @@ import {
   AGENT_SPECS,
   type AgentAccount,
   agentSpecOf,
+  agentSupportsChat,
   agentSupportsSessions,
   DEFAULT_AGENT,
   type HostJobSource,
@@ -106,8 +107,11 @@ export class AgentJobService {
         ...(request.agent ? { agent: request.agent } : {}),
       },
     );
-    // Some agents run stream jobs only (#Q4648, #Q4666): no chat agent's
-    // JSON run, no session to resume.
+    // Chat lane jobs require a chat-capable agent (Claude or Copilot),
+    // never a write source (#Q4891, #Q4892).
+    if (request.lane === "chat" && !agentSupportsChat(agent)) {
+      throw new BadRequestError(AgentJobService.noChatFor(agent));
+    }
     if (
       !agentSupportsSessions(agent) &&
       (request.output === "json" || request.session)
@@ -474,7 +478,7 @@ export class AgentJobService {
    */
   public static noChatFor(agent: string): string {
     const name = agentSpecOf(agent)?.name ?? agent;
-    const supported = AGENT_IDS.filter((id) => AGENT_SPECS[id].sessions)
+    const supported = AGENT_IDS.filter((id) => agentSupportsChat(id))
       .map((id) => AGENT_SPECS[id].name)
       .join(" or ");
     return `This account runs ${name}; chat agents need ${supported || "an agent with sessions"} for now`;

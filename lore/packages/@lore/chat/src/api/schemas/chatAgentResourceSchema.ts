@@ -1,6 +1,14 @@
 import { type Infer, z } from "alepha";
 
 /**
+ * Source modes a chat agent may take (#E202, #Q4891): read-only repository at
+ * `./src`, or none. Chat agents never take `write`.
+ */
+export const CHAT_AGENT_SOURCES = ["read", "none"] as const;
+
+export type ChatAgentSource = (typeof CHAT_AGENT_SOURCES)[number];
+
+/**
  * A chat agent as the API answers it (#E170): the built-in `lore` (id and
  * handle `lore`, `builtin`) or one of the project's own.
  */
@@ -15,9 +23,26 @@ export const chatAgentResourceSchema = z.object({
   avatarId: z.uuid().optional(),
   avatarUrl: z.text().optional(),
   /**
-   * Its model id; none means the instance default.
+   * The Agent host this agent runs on (#Q4891); absent means the project's
+   * default Agent host.
+   */
+  hostId: z.uuid().optional(),
+  hostSlug: z.text().optional(),
+  /**
+   * The agent account this agent uses (#Q4891); absent means the project's
+   * default agent account.
+   */
+  agentAccountId: z.uuid().optional(),
+  agentAccountName: z.text().optional(),
+  /**
+   * Its model id; none means the account agent's default.
    */
   model: z.text().optional(),
+  /**
+   * Source mode (`read` or `none`, #Q4891). Resolved by the default rule for
+   * `@lore` and legacy rows without an explicit value.
+   */
+  source: z.enum(CHAT_AGENT_SOURCES).optional(),
   /**
    * The tools it declares; absent means every tool the member who mentions
    * it may be offered.
@@ -50,10 +75,24 @@ export const chatAgentBodySchema = z.object({
    */
   avatar: z.uuid().nullable().optional(),
   /**
-   * A model id; empty or `null` is the instance default. Checked only when
-   * the agent runs.
+   * Agent host slug or uuid (#Q4891); empty or `null` uses the project's
+   * default Agent host.
+   */
+  host: z.text({ maxLength: 64 }).nullable().optional(),
+  /**
+   * Agent account name or uuid (#Q4891); empty or `null` uses the project's
+   * default agent account.
+   */
+  agentAccount: z.text({ maxLength: 64 }).nullable().optional(),
+  /**
+   * A model id; empty or `null` uses the account agent's default.
    */
   model: z.text({ maxLength: 120 }).nullable().optional(),
+  /**
+   * Source mode (`read` or `none`, #Q4891). Omitted on create defaults to
+   * `read` when the project has a git repository, else `none`.
+   */
+  source: z.enum(CHAT_AGENT_SOURCES).nullable().optional(),
   /**
    * The tools it uses, by name, so a run sends those definitions alone. An
    * empty list is every tool the member may be offered. A name the assistant

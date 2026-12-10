@@ -13,6 +13,7 @@ import {
   AiProvider,
   MemoryAiProvider,
 } from "alepha/ai";
+import { DatabaseProvider } from "alepha/orm";
 import { describe, it } from "vitest";
 
 import { bootAssistant } from "./fixtures/bootAssistant.ts";
@@ -245,12 +246,18 @@ describe("a project's chat agent in a room", () => {
     expect,
   }) => {
     const ctx = await boot();
-    await ctx.create({
+    const jarvis = await ctx.create({
       handle: "jarvis",
       name: "Jarvis",
       prePrompt: "Be Jarvis.",
-      model: "no-such-model",
     });
+    // Legacy row with an invalid model (#Q4891 refuses it on write, so seed
+    // directly to keep proving runtime error attribution).
+    await ctx.alepha
+      .inject(DatabaseProvider)
+      .execute(
+        `UPDATE chat_agents SET model = 'no-such-model' WHERE id = '${jarvis.id}'`,
+      );
 
     await ctx.ask("@jarvis hello?");
 

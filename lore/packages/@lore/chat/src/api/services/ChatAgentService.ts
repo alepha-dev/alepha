@@ -1,4 +1,18 @@
-import { ProjectRoster } from "@lore/core/api";
+import {
+  AgentAccountService,
+  type AgentHostRef,
+  HostJobs,
+  ProjectRoster,
+} from "@lore/core/api";
+import {
+  type AgentAccount,
+  agentSpecOf,
+  agentSupportsChat,
+  DEFAULT_AGENT,
+  jobRepositoryOf,
+  modelBelongsTo,
+  projects,
+} from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { FileService } from "alepha/api/files";
 import { DateTimeProvider } from "alepha/datetime";
@@ -11,7 +25,9 @@ import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
 import type {
   ChatAgentBody,
   ChatAgentResource,
+  ChatAgentSource,
 } from "../schemas/chatAgentResourceSchema.ts";
+import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentMemory } from "./ChatAgentMemory.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 import {
@@ -21,7 +37,7 @@ import {
 
 /**
  * A project's chat agents (#E170, #Q4196): create, read, edit and delete,
- * and the handle rules.
+ * and the handle and engine rules (#Q4891).
  *
  * A handle is what a message mentions: lowercase letters, digits and `-`, 2
  * to 32 characters, unique among the project's live agents, never a
@@ -46,6 +62,9 @@ export class ChatAgentService {
   public static readonly RESERVED = ["lore"];
 
   protected readonly agents = $repository(chatAgents);
+  protected readonly projects = $repository(projects);
+  protected readonly hostJobs = $inject(HostJobs);
+  protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly registry = $inject(ChatResponderRegistry);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly files = $inject(FileService);
@@ -65,6 +84,18 @@ export class ChatAgentService {
    * read by the composer and the settings page alike.
    */
   public async list(projectId: number): Promise<ChatAgentResource[]> {
+    const [project, own, hosts, accounts] = await Promise.all([
+      this.projects.findOne({ where: { id: { eq: projectId } } }),
+      this.agents.findMany({
+        where: { projectId: { eq: projectId }, deletedAt: { isNull: true } },
+        orderBy: [{ column: "createdAt", direction: "asc" }],
+      }),
+      this.hostJobs.agentHosts(projectId),
+      this.agentAccounts.list(projectId),
+    ]);
+    const defaultSource = ChatAgentEngine.defaultSource(project?.repositoryUrl);
+    const hostSlugs = new Map(hosts.map((host) => [host.id, host.slug]));
+    const accountNames = new Map(accounts.map((acc) => [acc.id, acc.name]));
     const builtins = this.registry
       .builtins()
       .map((responder): ChatAgentResource => ({
@@ -72,15 +103,18 @@ export class ChatAgentService {
         handle: responder.name,
         name: responder.label,
         builtin: true,
+        source: defaultSource,
       }));
-    const own = await this.agents.findMany({
-      where: { projectId: { eq: projectId }, deletedAt: { isNull: true } },
-      orderBy: [{ column: "createdAt", direction: "asc" }],
-    });
     const shortIds = await this.memoryShortIds(projectId, own);
     return [
       ...builtins,
-      ...own.map((agent) => this.toResource(agent, false, shortIds)),
+      ...own.map((agent) =>
+        this.toResource(agent, false, shortIds, {
+          hostSlugs,
+          accountNames,
+          defaultSource,
+        }),
+      ),
     ];
   }
 
@@ -92,9 +126,18 @@ export class ChatAgentService {
     projectId: number,
     agentId: string,
   ): Promise<ChatAgentResource> {
-    const agent = await this.live(projectId, agentId);
+    const [agent, project, hosts, accounts] = await Promise.all([
+      this.live(projectId, agentId),
+      this.projects.findOne({ where: { id: { eq: projectId } } }),
+      this.hostJobs.agentHosts(projectId),
+      this.agentAccounts.list(projectId),
+    ]);
     const shortIds = await this.memoryShortIds(projectId, [agent]);
-    return this.toResource(agent, true, shortIds);
+    return this.toResource(agent, true, shortIds, {
+      hostSlugs: new Map(hosts.map((host) => [host.id, host.slug])),
+      accountNames: new Map(accounts.map((acc) => [acc.id, acc.name])),
+      defaultSource: ChatAgentEngine.defaultSource(project?.repositoryUrl),
+    });
   }
 
   /**
@@ -132,13 +175,41 @@ export class ChatAgentService {
     const handle = await this.assertHandle(projectId, body.handle);
     const tools = this.assertTools(body.tools ?? []);
     if (body.avatar) await this.assertAvatar(body.avatar, user);
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    const host = body.host?.trim()
+      ? await this.assertHost(projectId, body.host.trim())
+      : undefined;
+    const effectiveHost =
+      host ??
+      (await this.hostJobs.defaultAgentHost(projectId, project?.defaultHostId));
+    const account = body.agentAccount?.trim()
+      ? await this.assertAccount(
+          projectId,
+          body.agentAccount.trim(),
+          effectiveHost,
+        )
+      : undefined;
+    const model = body.model?.trim() || undefined;
+    if (model) {
+      await this.assertModel(projectId, model, account, effectiveHost);
+    }
+    const source = this.assertSource(
+      body.source ?? undefined,
+      project?.repositoryUrl,
+      true,
+    );
     const agent = await this.agents.create({
       projectId,
       handle,
       name: body.name.trim(),
       prePrompt: body.prePrompt ?? "",
       ...(body.avatar ? { avatar: body.avatar } : {}),
-      ...(body.model?.trim() ? { model: body.model.trim() } : {}),
+      ...(host ? { hostId: host.id } : {}),
+      ...(account ? { agentAccountId: account.id } : {}),
+      ...(model ? { model } : {}),
+      ...(source ? { source } : {}),
       ...(tools.length ? { tools } : {}),
       createdBy: user.id,
     });
@@ -150,14 +221,15 @@ export class ChatAgentService {
         this.log.warn("Chat agent: its memory folio was not created", error);
         return undefined;
       });
-    if (!memoryFolioId) return this.toResource(agent, true);
+    if (!memoryFolioId) return this.get(projectId, agent.id);
     const saved = await this.agents.updateById(agent.id, { memoryFolioId });
     return this.get(projectId, saved.id);
   }
 
   /**
-   * Only the fields given change; `avatar` and `model` set to `null` are
-   * removed, and an empty `tools` goes back to every tool.
+   * Only the fields given change; `avatar`, `host`, `agentAccount` and
+   * `model` set to `null` are cleared back to defaults, and an empty `tools`
+   * goes back to every tool.
    */
   public async update(
     projectId: number,
@@ -166,15 +238,83 @@ export class ChatAgentService {
     body: Partial<ChatAgentBody>,
   ): Promise<ChatAgentResource> {
     const agent = await this.live(projectId, agentId);
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
     const patch: Record<string, unknown> = {};
     if (body.handle !== undefined && body.handle !== agent.handle) {
       patch.handle = await this.assertHandle(projectId, body.handle, agent.id);
     }
     if (body.name !== undefined) patch.name = body.name.trim();
     if (body.prePrompt !== undefined) patch.prePrompt = body.prePrompt;
-    if (body.model !== undefined) {
-      patch.model = body.model?.trim() ? body.model.trim() : null;
+
+    let nextHost: AgentHostRef | undefined;
+    if (body.host !== undefined) {
+      if (body.host?.trim()) {
+        nextHost = await this.assertHost(projectId, body.host.trim());
+        patch.hostId = nextHost.id;
+      } else {
+        patch.hostId = null;
+      }
+    } else if (agent.hostId) {
+      const hosts = await this.hostJobs.agentHosts(projectId);
+      nextHost = hosts.find((it) => it.id === agent.hostId);
     }
+    const effectiveHost =
+      nextHost ??
+      (await this.hostJobs.defaultAgentHost(projectId, project?.defaultHostId));
+
+    let nextAccount: AgentAccount | undefined;
+    if (body.agentAccount !== undefined) {
+      if (body.agentAccount?.trim()) {
+        nextAccount = await this.assertAccount(
+          projectId,
+          body.agentAccount.trim(),
+          effectiveHost,
+        );
+        patch.agentAccountId = nextAccount.id;
+      } else {
+        patch.agentAccountId = null;
+      }
+    } else if (agent.agentAccountId) {
+      nextAccount =
+        body.host !== undefined
+          ? await this.assertAccount(
+              projectId,
+              agent.agentAccountId,
+              effectiveHost,
+            )
+          : await this.agentAccounts
+              .find(projectId, agent.agentAccountId)
+              .catch(() => undefined);
+    }
+
+    if (body.model !== undefined) {
+      const model = body.model?.trim() || null;
+      if (model) {
+        await this.assertModel(projectId, model, nextAccount, effectiveHost);
+      }
+      patch.model = model;
+    } else if (
+      (body.agentAccount !== undefined || body.host !== undefined) &&
+      agent.model?.trim()
+    ) {
+      // Switching hosts or accounts must not leave an incompatible model behind.
+      await this.assertModel(
+        projectId,
+        agent.model.trim(),
+        nextAccount,
+        effectiveHost,
+      );
+    }
+
+    if (body.source !== undefined) {
+      patch.source =
+        body.source === null
+          ? null
+          : this.assertSource(body.source, project?.repositoryUrl, false);
+    }
+
     if (body.tools !== undefined) {
       const tools = this.assertTools(body.tools);
       patch.tools = tools.length ? tools : null;
@@ -195,7 +335,7 @@ export class ChatAgentService {
         bucket: ChatBuckets.AGENT_AVATAR_BUCKET,
       });
     }
-    return this.toResource(updated, true);
+    return this.get(projectId, updated.id);
   }
 
   /**
@@ -214,10 +354,22 @@ export class ChatAgentService {
     agent: ChatAgent,
     full = false,
     memoryShortIds: Record<string, number> = {},
+    resolved?: {
+      hostSlugs?: Map<string, string>;
+      accountNames?: Map<string, string>;
+      defaultSource?: ChatAgentSource;
+    },
   ): ChatAgentResource {
     const memoryShortId = agent.memoryFolioId
       ? memoryShortIds[agent.memoryFolioId]
       : undefined;
+    const hostSlug = agent.hostId
+      ? resolved?.hostSlugs?.get(agent.hostId)
+      : undefined;
+    const accountName = agent.agentAccountId
+      ? resolved?.accountNames?.get(agent.agentAccountId)
+      : undefined;
+    const source = agent.source ?? resolved?.defaultSource;
     return {
       id: agent.id,
       handle: agent.handle ?? "",
@@ -226,7 +378,12 @@ export class ChatAgentService {
       ...(agent.avatar
         ? { avatarId: agent.avatar, avatarUrl: `/api/files/${agent.avatar}` }
         : {}),
+      ...(agent.hostId ? { hostId: agent.hostId } : {}),
+      ...(hostSlug ? { hostSlug } : {}),
+      ...(agent.agentAccountId ? { agentAccountId: agent.agentAccountId } : {}),
+      ...(accountName ? { agentAccountName: accountName } : {}),
       ...(agent.model ? { model: agent.model } : {}),
+      ...(source ? { source } : {}),
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
       ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
       ...(memoryShortId !== undefined
@@ -275,6 +432,135 @@ export class ChatAgentService {
     });
     if (!agent) throw new NotFoundError("Agent not found");
     return agent;
+  }
+
+  /**
+   * Validates an explicit Agent host reference (slug or uuid) for chat (#Q4891).
+   */
+  protected async assertHost(
+    projectId: number,
+    ref: string,
+  ): Promise<AgentHostRef> {
+    const refuse = (message: string) =>
+      new ValidationError(
+        { part: "body", issues: [{ path: "/host", message }] },
+        { message },
+      );
+    const hosts = await this.hostJobs.agentHosts(projectId);
+    const host = hosts.find((it) => it.id === ref || it.slug === ref);
+    if (!host) {
+      throw refuse(
+        hosts.length
+          ? `No Agent host "${ref}" in this project: it has ${hosts.map((it) => it.slug).join(", ")}`
+          : `No Agent host "${ref}" in this project: configure an Agent host first`,
+      );
+    }
+    if (host.maxChatJobs == null) {
+      throw refuse(
+        `Agent host "${host.slug}" does not support chat sessions yet: upgrade Bay on ${host.slug}`,
+      );
+    }
+    return host;
+  }
+
+  /**
+   * Validates an explicit agent account reference (name or uuid) for chat (#Q4891).
+   */
+  protected async assertAccount(
+    projectId: number,
+    ref: string,
+    host?: AgentHostRef,
+  ): Promise<AgentAccount> {
+    const refuse = (message: string) =>
+      new ValidationError(
+        { part: "body", issues: [{ path: "/agentAccount", message }] },
+        { message },
+      );
+    let account: AgentAccount;
+    try {
+      account = await this.agentAccounts.find(projectId, ref);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        throw refuse(`No agent account "${ref}" in this project`);
+      }
+      throw error;
+    }
+    if (account.revokedAt) {
+      throw refuse(
+        `The agent account "${account.name}" is revoked: pick another one`,
+      );
+    }
+    if (!agentSupportsChat(account.agent)) {
+      const name = agentSpecOf(account.agent)?.name ?? account.agent;
+      throw refuse(
+        `Agent account "${account.name}" runs ${name}, which cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}`,
+      );
+    }
+    if (host?.agents && !host.agents.includes(account.agent)) {
+      throw refuse(
+        `Agent host "${host.slug}" does not have ${account.agent} installed`,
+      );
+    }
+    if (host?.messageAgents && !host.messageAgents.includes(account.agent)) {
+      throw refuse(
+        `${account.agent} on host "${host.slug}" does not support chat messages`,
+      );
+    }
+    return account;
+  }
+
+  /**
+   * Validates a model id against the agent CLI the chat agent will run (#Q4891).
+   */
+  protected async assertModel(
+    projectId: number,
+    model: string,
+    explicitAccount?: AgentAccount,
+    host?: AgentHostRef,
+  ): Promise<void> {
+    const account =
+      explicitAccount ?? (await this.agentAccounts.defaultFor(projectId));
+    const agent = account?.agent ?? DEFAULT_AGENT;
+    const hostModels = host?.hostAgentModels?.[agent];
+    if (!modelBelongsTo(agent, model, hostModels)) {
+      const message = `The model "${model}" is not a ${agent} model: pick one of its models, or clear it for the default`;
+      throw new ValidationError(
+        { part: "body", issues: [{ path: "/model", message }] },
+        { message },
+      );
+    }
+  }
+
+  /**
+   * Validates the agent's source mode (`read` or `none`, never `write`) and
+   * resolves the default on create (#Q4891).
+   */
+  protected assertSource(
+    raw: ChatAgentSource | undefined,
+    repositoryUrl: string | undefined | null,
+    applyDefault: boolean,
+  ): ChatAgentSource | undefined {
+    const hasRepo = jobRepositoryOf(repositoryUrl) !== undefined;
+    if (raw === undefined) {
+      return applyDefault ? (hasRepo ? "read" : "none") : undefined;
+    }
+    if ((raw as string) !== "read" && (raw as string) !== "none") {
+      const message =
+        'Chat agents only support source "read" or "none", never "write"';
+      throw new ValidationError(
+        { part: "body", issues: [{ path: "/source", message }] },
+        { message },
+      );
+    }
+    if (raw === "read" && !hasRepo) {
+      const message =
+        'Cannot set source to "read": this project has no configured git repository';
+      throw new ValidationError(
+        { part: "body", issues: [{ path: "/source", message }] },
+        { message },
+      );
+    }
+    return raw;
   }
 
   /**

@@ -9,7 +9,12 @@ import {
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
-import { AgentQuotaBar, currentProjectAtom, type I18n } from "@lore/core/web";
+import {
+  AgentQuotaBar,
+  currentProjectAtom,
+  type I18n,
+  useAgentRunDefaults,
+} from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
@@ -28,7 +33,6 @@ import {
   signedInHostToolsOf,
 } from "./agentRunOptions.ts";
 import PromptArgSelect from "./PromptArgSelect.tsx";
-import { useAgentRunDefaults } from "./useAgentRunDefaults.ts";
 
 export interface PromptRunDialogProps {
   open: boolean;

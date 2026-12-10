@@ -5,6 +5,7 @@ import { ChatAgentController } from "./controllers/ChatAgentController.ts";
 import { ChatMessageController } from "./controllers/ChatMessageController.ts";
 import { ChatRoomController } from "./controllers/ChatRoomController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
+import { ChatAgentEngine } from "./services/ChatAgentEngine.ts";
 import { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 import { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
 import { ChatAgentService } from "./services/ChatAgentService.ts";
@@ -55,6 +56,7 @@ export const LoreChatApi = $module({
     ChatTyping,
     ChatResponderRegistry,
     ChatAgentMemory,
+    ChatAgentEngine,
     ChatAgentService,
     ChatAgentRunner,
     ChatMessageController,
@@ -75,11 +77,20 @@ export { ChatBuckets } from "./services/ChatBuckets.ts";
 export { chatRoomMembers } from "./entities/chatRoomMembers.ts";
 export { type ChatRoom, chatRooms } from "./entities/chatRooms.ts";
 export { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
+export {
+  ChatAgentEngine,
+  type ChatAgentEngineRefusal,
+  type ChatAgentEngineRefusalCode,
+  type ChatAgentEngineResolved,
+  type ChatAgentEngineResult,
+} from "./services/ChatAgentEngine.ts";
 export { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
 export { ChatAgentService } from "./services/ChatAgentService.ts";
 export {
+  CHAT_AGENT_SOURCES,
   type ChatAgentBody,
   type ChatAgentResource,
+  type ChatAgentSource,
   chatAgentBodySchema,
   chatAgentResourceSchema,
 } from "./schemas/chatAgentResourceSchema.ts";

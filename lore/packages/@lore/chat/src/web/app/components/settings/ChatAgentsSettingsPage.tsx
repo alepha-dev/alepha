@@ -179,11 +179,18 @@ const ChatAgentsSettingsPage = () => {
                     </div>
                     {!agent.builtin && (
                       <span className="text-muted-foreground truncate text-xs">
-                        {agent.model ?? tr("chat.agents.defaultModel")}
-                        {agent.tools?.length ? ` · ${toolCount(agent)}` : ""}
-                        {creator(agent)
-                          ? ` · ${tr("chat.agents.by", { args: [creator(agent)!] })}`
-                          : ""}
+                        {[
+                          agent.hostSlug,
+                          agent.agentAccountName,
+                          agent.model ?? tr("chat.agents.defaultModel"),
+                          agent.source,
+                          agent.tools?.length ? toolCount(agent) : undefined,
+                          creator(agent)
+                            ? tr("chat.agents.by", { args: [creator(agent)!] })
+                            : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                     )}
                   </div>

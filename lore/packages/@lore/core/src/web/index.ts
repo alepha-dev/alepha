@@ -525,3 +525,4 @@ export { default as HostTypeBadge } from "./app/components/hosts/HostTypeBadge.t
 export { useBayCommand } from "./app/components/bay/useBayCommand.ts";
 export { useBayInventory } from "./app/components/bay/useBayInventory.ts";
 export { useHomeHostsBlocker } from "./app/components/project/settings/useHomeHostsBlocker.ts";
+export { useAgentRunDefaults } from "./app/hooks/useAgentRunDefaults.ts";

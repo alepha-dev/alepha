@@ -52,7 +52,7 @@ describe("a chat agent picked in the assistant's panel", () => {
             handle: "mimi",
             name: "Mimi",
             prePrompt: "You triage the feedback every morning.",
-            model: "mimi-model",
+            model: "claude-sonnet-5-5",
           },
         },
         { user: owner.user },
@@ -62,7 +62,7 @@ describe("a chat agent picked in the assistant's panel", () => {
     ai.script([{ type: "text", text: "Checked." }]);
     const events = await read(await turn({ persona: mimi.id }));
     expect(events.at(-1)).toMatchObject({ type: "end" });
-    expect(ai.last!.model).toBe("mimi-model");
+    expect(ai.last!.model).toBe("claude-sonnet-5-5");
     expect(ai.last!.system).toContain(
       "In this conversation you answer as Mimi",
     );
@@ -71,7 +71,7 @@ describe("a chat agent picked in the assistant's panel", () => {
     ai.script([{ type: "text", text: "Hello." }]);
     await read(await turn({}));
     expect(ai.last!.system).not.toContain("Mimi");
-    expect(ai.last!.model).not.toBe("mimi-model");
+    expect(ai.last!.model).not.toBe("claude-sonnet-5-5");
     await alepha.stop();
   });
 
