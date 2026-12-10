@@ -70,6 +70,11 @@ export const chatMessages = $entity({
       .object({
         status: z.enum(["running", "paused", "done", "failed"]),
         mentionerId: z.uuid(),
+        /**
+         * The `host_jobs.id` backing this turn (#Q4893), so failed runs link
+         * directly to the job.
+         */
+        jobId: z.uuid().optional(),
         callId: z.text().optional(),
         tool: z.text().optional(),
         input: z.record(z.text(), z.any()).optional(),

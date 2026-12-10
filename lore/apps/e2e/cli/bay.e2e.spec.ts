@@ -663,6 +663,9 @@ describe("Bay connector against a real Lore", () => {
         `if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then echo "signed in with $CLAUDE_CODE_OAUTH_TOKEN"; fi`,
         // A read job finds its code at ./src, already checked out (#E173).
         `if [ -d src ]; then echo "src at $(git -C src rev-parse HEAD)"; fi`,
+        // Persistent chat session (#Q4892, #Q4893): emit one result per stdin
+        // user line and stay open until Bay closes stdin or cancels the job.
+        `case " $* " in *" --include-partial-messages "*) n=0; while IFS= read -r line; do n=$((n + 1)); printf '{"type":"result","subtype":"success","is_error":false,"result":"chat-turn-%d"}\\n' "$n"; done; exit 0 ;; esac`,
         `echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'`,
         "",
       ].join("\n"),
@@ -1026,6 +1029,100 @@ describe("Bay connector against a real Lore", () => {
         params: { id: homeId },
         body: { repositoryUrl: null },
       }),
+    );
+  });
+
+  it("runs a multi-turn persistent chat session over the real Bay chat lane (#Q4893)", async () => {
+    await ok(
+      call(lore, owner, "setCapability", {
+        params: { projectId: homeId, key: "chat" },
+        body: { enabled: true },
+      }),
+    );
+    const rooms = await ok<{ items: Array<{ id: string; name: string }> }>(
+      call(lore, owner, "listChatRooms", { params: { projectId: homeId } }),
+    );
+    const general = rooms.items.find((it) => it.name === "general")!;
+
+    // Turn 1: fresh session starts a persistent chat-lane job on the real Bay.
+    await ok(
+      call(lore, owner, "sendChatMessage", {
+        params: { projectId: homeId, roomId: general.id },
+        body: { body: "@lore first live turn" },
+      }),
+    );
+    type Msg = {
+      id: string;
+      agent?: string;
+      body: string;
+      agentRun?: { status: string; jobId?: string };
+    };
+    const answer1 = await until(
+      "first live chat turn to finish",
+      async () => {
+        const page = await ok<{ items: Msg[] }>(
+          call(lore, owner, "listChatMessages", {
+            params: { projectId: homeId, roomId: general.id },
+          }),
+        );
+        return page.items.find(
+          (it) => it.agent === "lore" && it.agentRun?.status === "done",
+        );
+      },
+      60_000,
+    );
+    expect(answer1.body).toBe("chat-turn-1");
+    const jobId = answer1.agentRun?.jobId;
+    expect(jobId).toBeTruthy();
+
+    // Job stays live between turns on the chat lane in workspace `chat-<uuid>`.
+    const liveJob = await ok<{
+      id: string;
+      status: string;
+      input: { lane?: string; workspace?: string };
+    }>(call(lore, owner, "getJob", { params: { jobId: jobId! } }));
+    expect(liveJob.status).toBe("running");
+    expect(liveJob.input.lane).toBe("chat");
+    expect(liveJob.input.workspace).toMatch(/^chat-/);
+
+    // Turn 2: reuses the live Bay job via `job-message` over the real WebSocket!
+    await ok(
+      call(lore, owner, "sendChatMessage", {
+        params: { projectId: homeId, roomId: general.id },
+        body: { body: "@lore second live turn" },
+      }),
+    );
+    const answer2 = await until(
+      "second live chat turn to finish on the same job",
+      async () => {
+        const page = await ok<{ items: Msg[] }>(
+          call(lore, owner, "listChatMessages", {
+            params: { projectId: homeId, roomId: general.id },
+          }),
+        );
+        return page.items.find(
+          (it) =>
+            it.agent === "lore" &&
+            it.id !== answer1.id &&
+            it.agentRun?.status === "done",
+        );
+      },
+      60_000,
+    );
+    expect(answer2.body).toBe("chat-turn-2");
+    expect(answer2.agentRun?.jobId).toBe(jobId);
+
+    // Cancel the persistent chat job cleanly so the suite moves on at once.
+    await ok(call(lore, owner, "cancelJob", { params: { jobId: jobId! } }));
+    await until(
+      "chat job to cancel cleanly",
+      async () => {
+        const row = await ok<{ status: string }>(
+          call(lore, owner, "getJob", { params: { jobId: jobId! } }),
+        );
+        return row.status !== "running" ? row : undefined;
+      },
+      30_000,
     );
   });
 

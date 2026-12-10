@@ -47,6 +47,7 @@ export const chatMessageResourceSchema = z.object({
     .object({
       status: z.enum(["running", "paused", "done", "failed"]),
       mentionerId: z.uuid(),
+      jobId: z.uuid().optional(),
       tool: z.text().optional(),
       input: z.record(z.text(), z.any()).optional(),
       tools: z

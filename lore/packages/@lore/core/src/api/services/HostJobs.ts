@@ -19,6 +19,17 @@ declare module "alepha" {
      * key, and a check's end sets its Agent host's state.
      */
     "host:job:ended": { job: HostJobSummary };
+    /**
+     * A new log chunk was stored for a running host job (#Q4893): chat
+     * sessions consume stdout past their saved offset to stream and finalize
+     * turns while the job stays live.
+     */
+    "host:job:log": {
+      jobId: string;
+      stream: "stdout" | "stderr";
+      offset: number;
+      chunk: string;
+    };
   }
 }
 
@@ -196,6 +207,22 @@ export interface HostJobQueue {
    * is read from once its job ended. Nothing else reads an agent's output.
    */
   text(jobId: string, stream: "stdout" | "stderr"): Promise<string>;
+  /**
+   * Reads assembled job log bytes past the given offsets (#Q4893).
+   */
+  readLog(
+    jobId: string,
+    after?: { stdout?: number; stderr?: number },
+  ): Promise<{
+    stdout: string;
+    stderr: string;
+    next: { stdout: number; stderr: number };
+  }>;
+  /**
+   * Sends a turn message to a running `chat`-lane job via `job-message`,
+   * returning the enqueued command id for async failure handling (#Q4893).
+   */
+  sendMessage(jobId: string, message: string, by?: string): Promise<string>;
   /** The project's job on a subject that is still queued or running. */
   active(
     projectId: number,
@@ -320,6 +347,27 @@ export interface AgentHostRole {
 }
 
 /**
+ * Job fields inspected by {@link HostJobVisibilityGuard} (#Q4893).
+ */
+export interface HostJobVisibilityRef {
+  id: string;
+  projectId: number;
+  kind: HostJobKind;
+  input: HostJobInput;
+  startedBy?: string | null;
+  subjectType?: string | null;
+  subjectId?: string | null;
+}
+
+/**
+ * Decides whether a `host:read` viewer may see a restricted job (such as a
+ * private or personal chat session job, #Q4893).
+ */
+export interface HostJobVisibilityGuard {
+  canRead(job: HostJobVisibilityRef, userId: string): Promise<boolean>;
+}
+
+/**
  * The port other modules start a host job through (#Q3984): jobs live in
  * Ship, beside `hosts` and `host_commands`, and no feature module imports
  * another, so the queue registers here and the agent kind (core's
@@ -333,6 +381,7 @@ export class HostJobs {
   protected issuer?: HostJobKeyIssuer;
   protected agents?: AgentHostDirectory;
   protected agentRole?: AgentHostRole;
+  protected visibilityGuards: HostJobVisibilityGuard[] = [];
 
   public registerAgentHosts(agents: AgentHostDirectory): void {
     if (this.agents) {
@@ -426,6 +475,42 @@ export class HostJobs {
   }
 
   /**
+   * Registers a visibility guard restricting which `host:read` viewers may see
+   * sensitive jobs such as private/personal chat sessions (#Q4893).
+   */
+  public registerVisibilityGuard(guard: HostJobVisibilityGuard): void {
+    this.visibilityGuards.push(guard);
+  }
+
+  /**
+   * Returns whether `userId` may read `job` (#Q4893). Non-chat jobs are open
+   * to any `host:read` member unless a guard denies them; `chat`-lane jobs
+   * fail closed for everyone except `startedBy` unless a registered guard
+   * grants room access.
+   */
+  public async canReadJob(
+    job: HostJobVisibilityRef,
+    userId: string | undefined,
+  ): Promise<boolean> {
+    const isChat = job.kind === "agent" && job.input.lane === "chat";
+    if (!isChat) {
+      if (!userId || this.visibilityGuards.length === 0) return true;
+      for (const guard of this.visibilityGuards) {
+        if (!(await guard.canRead(job, userId))) return false;
+      }
+      return true;
+    }
+    if (!userId) return false;
+    if (this.visibilityGuards.length === 0) {
+      return Boolean(job.startedBy && job.startedBy === userId);
+    }
+    for (const guard of this.visibilityGuards) {
+      if (!(await guard.canRead(job, userId))) return false;
+    }
+    return true;
+  }
+
+  /**
    * One stream of a job's log, whole: empty without Ship.
    */
   public async text(
@@ -433,6 +518,38 @@ export class HostJobs {
     stream: "stdout" | "stderr",
   ): Promise<string> {
     return (await this.queue?.text(jobId, stream)) ?? "";
+  }
+
+  /**
+   * Reads assembled log chunks past the given byte offsets (#Q4893).
+   */
+  public async readLog(
+    jobId: string,
+    after?: { stdout?: number; stderr?: number },
+  ): Promise<{
+    stdout: string;
+    stderr: string;
+    next: { stdout: number; stderr: number };
+  }> {
+    return (
+      (await this.queue?.readLog(jobId, after)) ?? {
+        stdout: "",
+        stderr: "",
+        next: { stdout: after?.stdout ?? 0, stderr: after?.stderr ?? 0 },
+      }
+    );
+  }
+
+  /**
+   * Sends a turn message to a running `chat`-lane job, returning the
+   * `job-message` command id (#Q4893).
+   */
+  public async sendMessage(
+    jobId: string,
+    message: string,
+    by?: string,
+  ): Promise<string> {
+    return this.need().sendMessage(jobId, message, by);
   }
 
   public async get(jobId: string): Promise<HostJobSummary | undefined> {

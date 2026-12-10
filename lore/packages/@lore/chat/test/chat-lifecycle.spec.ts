@@ -125,7 +125,11 @@ describe("chat lifecycle", () => {
       .merge(beta, kit.projectId);
 
     const chat = plan.steps.find((step) => step.name === "chat")!;
-    expect(chat.moved).toEqual({ chat_rooms: 1, chat_agents: 0 });
+    expect(chat.moved).toEqual({
+      chat_rooms: 1,
+      chat_agents: 0,
+      chat_sessions: 0,
+    });
     const names = (await roomsOf(kit.projectId)).map((it) => it.name).sort();
     expect(names).toEqual(["general", "general (2)", "secret"]);
     // The messages hang off the room, so they came with it.

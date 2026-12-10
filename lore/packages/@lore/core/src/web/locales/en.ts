@@ -829,6 +829,7 @@ export default {
   "chat.agent.trace.other.other": "$1 tools",
   "chat.agent.thinking": "Thinking…",
   "chat.agent.waitingFor": "Waiting for $1 to decide.",
+  "chat.agent.viewJob": "View job log",
   "chat.room.typing.one": "$1 is typing…",
   "chat.room.typing.many": "$1 people are typing…",
   "chat.message.files": "Files",

@@ -9,6 +9,7 @@ import { $repository } from "alepha/orm";
 
 import { chatAgents } from "../entities/chatAgents.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
+import { chatSessions } from "../entities/chatSessions.ts";
 
 /**
  * Rooms move with a merged project (#E161). Members, messages and the rest
@@ -33,6 +34,7 @@ export class ChatRoomMerge {
       onCollision: "rename",
     },
     { kind: "chat agent", entity: chatAgents },
+    { kind: "chat session", entity: chatSessions },
   ];
 
   protected readonly agents = $repository(chatAgents);
@@ -45,12 +47,20 @@ export class ChatRoomMerge {
     this.merge.registerStep({
       order: 40,
       name: "chat",
-      tables: ["chat_rooms", "chat_agents"],
+      tables: ["chat_rooms", "chat_agents", "chat_sessions"],
       plan: async (context) => {
         const result = await this.tables.move(context, ChatRoomMerge.moved[0]!);
         const agents = await this.tables.move(context, ChatRoomMerge.moved[1]!);
+        const sessions = await this.tables.move(
+          context,
+          ChatRoomMerge.moved[2]!,
+        );
         return {
-          moved: { chat_rooms: result.moved, chat_agents: agents.moved },
+          moved: {
+            chat_rooms: result.moved,
+            chat_agents: agents.moved,
+            chat_sessions: sessions.moved,
+          },
           renumbered: [],
           joined: [],
           changed: result.changed,
@@ -61,7 +71,11 @@ export class ChatRoomMerge {
               context.targetProjectId,
             )),
           ],
-          statements: [...result.statements, ...agents.statements],
+          statements: [
+            ...result.statements,
+            ...agents.statements,
+            ...sessions.statements,
+          ],
         };
       },
     });

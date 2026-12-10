@@ -48,7 +48,7 @@ export class ChatAgentController {
     },
     handler: async ({ params }) => ({
       items: await this.service.list(params.projectId),
-      enabled: this.service.enabled(),
+      enabled: await this.service.enabled(params.projectId),
       tools: this.service.toolNames(),
     }),
   });

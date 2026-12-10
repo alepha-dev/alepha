@@ -205,16 +205,19 @@ export class AgentJobService {
       (request.questNumber !== undefined && this.oneQuest(request) !== undefined
         ? `q${request.questNumber}`
         : jobName);
-    const prompt = this.preamble.place(
-      request.prompt,
-      this.preamble.render(
-        source,
-        repository,
-        source.mode === "write"
-          ? await this.mergePolicyOf(request.projectId)
-          : undefined,
-      ),
-    );
+    const prompt =
+      request.lane === "chat"
+        ? request.prompt
+        : this.preamble.place(
+            request.prompt,
+            this.preamble.render(
+              source,
+              repository,
+              source.mode === "write"
+                ? await this.mergePolicyOf(request.projectId)
+                : undefined,
+            ),
+          );
     return this.port.start({
       id,
       projectId: request.projectId,
