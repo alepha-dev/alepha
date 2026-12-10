@@ -81,7 +81,10 @@ export class DeployTools {
       // this call, before any side effect.
       return await this.deploys.startDeploy({
         params: { projectId, instanceId: instance.id },
-        body: { tag: params.tag ?? "latest" },
+        body: {
+          tag: params.tag ?? "latest",
+          ...(params.runtime ? { runtime: params.runtime } : {}),
+        },
       });
     },
   });

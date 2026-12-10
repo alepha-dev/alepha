@@ -350,6 +350,12 @@ export class AppsCommand {
           "Which deployed copy to place it on. Unlike `apps build`, this names the instance, not a target. Falls back to LORE_ENV, then to the app's own rows when it has exactly one.",
       })
       .optional(),
+    runtime: z
+      .enum(["node", "bun", "workerd", "static"])
+      .describe(
+        "Which runtime variant to deploy when a tag holds several archives the host can run (for example `bun` alongside `node` on a Bay host).",
+      )
+      .optional(),
     sigil: z
       .boolean()
       .describe(
@@ -584,6 +590,7 @@ export class AppsCommand {
         root,
         run,
         instance,
+        runtime: flags.runtime,
       });
     }
 
@@ -592,6 +599,7 @@ export class AppsCommand {
       instance.id,
       tag,
       flags.sigil,
+      flags.runtime,
     );
     // The host is said on every deploy (#Q3172): it is chosen once, when
     // the copy is created, and reused silently after.

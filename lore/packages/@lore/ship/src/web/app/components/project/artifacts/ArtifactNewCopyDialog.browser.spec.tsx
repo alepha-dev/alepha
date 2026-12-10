@@ -188,7 +188,10 @@ describe("ArtifactNewCopyDialog", () => {
       env: "staging",
     });
     expect(links.bodies.updateApp).toEqual({ hostId: HOST_ID });
-    expect(links.bodies.startDeploy).toEqual({ tag: "1.0.0" });
+    expect(links.bodies.startDeploy).toEqual({
+      tag: "1.0.0",
+      artifactId: variant.id,
+    });
   });
 
   it("stops at a refused create, with the reason in the dialog", async ({

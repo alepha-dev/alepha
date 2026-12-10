@@ -395,6 +395,93 @@ describe("a deployment", () => {
         expect(await rows.deployments.findMany({})).toEqual([]);
       });
 
+      it("accepts a bun archive on a Bay host", async ({ expect }) => {
+        const { project, instance, rows } = await onBay();
+
+        const bunArchive = await rows.artifacts.create({
+          projectId: project.id,
+          app: "my-app",
+          tag: "1.0.0",
+          runtime: "bun",
+          runtimes: ["bun"],
+          format: "archive",
+          sha256: "b".repeat(64),
+          size: 10,
+          fileId: crypto.randomUUID(),
+        } as never);
+
+        const row = await alepha.inject(DeployService).queue({
+          projectId: project.id,
+          instanceId: instance.id,
+          tag: "1.0.0",
+        });
+
+        expect(row.artifactId).toBe(bunArchive.id);
+        expect(row.sha256).toBe("b".repeat(64));
+      });
+
+      it("prefers node by default when node and bun archives coexist, and selects bun when asked", async ({
+        expect,
+      }) => {
+        const { project, instance, rows } = await onBay();
+
+        // Insert bun BEFORE node so row order cannot accidentally pass the default test.
+        const bunArchive = await rows.artifacts.create({
+          projectId: project.id,
+          app: "my-app",
+          tag: "latest",
+          runtime: "bun",
+          runtimes: ["bun"],
+          format: "archive",
+          sha256: "b".repeat(64),
+          size: 10,
+          fileId: crypto.randomUUID(),
+        } as never);
+        const nodeArchive = await rows.artifacts.create({
+          projectId: project.id,
+          app: "my-app",
+          tag: "latest",
+          runtime: "node",
+          runtimes: ["node", "workerd"],
+          format: "archive",
+          sha256: "a".repeat(64),
+          size: 10,
+          fileId: crypto.randomUUID(),
+        } as never);
+
+        const defaultDeploy = await alepha.inject(DeployService).queue({
+          projectId: project.id,
+          instanceId: instance.id,
+          tag: "latest",
+        });
+        expect(defaultDeploy.artifactId).toBe(nodeArchive.id);
+
+        const bunByRuntime = await alepha.inject(DeployService).queue({
+          projectId: project.id,
+          instanceId: instance.id,
+          tag: "latest",
+          runtime: "bun",
+        });
+        expect(bunByRuntime.artifactId).toBe(bunArchive.id);
+
+        const bunById = await alepha.inject(DeployService).queue({
+          projectId: project.id,
+          instanceId: instance.id,
+          tag: "latest",
+          artifactId: bunArchive.id,
+        });
+        expect(bunById.artifactId).toBe(bunArchive.id);
+
+        await expect(
+          alepha.inject(DeployService).queue({
+            projectId: project.id,
+            instanceId: instance.id,
+            tag: "latest",
+            runtime: "workerd",
+          }),
+        ).rejects.toThrow(/runs `node`, `bun`/);
+      });
+
       it("never reports 'node, node' when the wrong-variant refusal fires", async ({
         expect,
       }) => {
@@ -1786,7 +1873,7 @@ describe("the runtime gate", () => {
         images: ["ghcr.io/acme/panda:0.30.0"],
       }),
     ).toThrow(
-      "panda@0.30.0 exists only as a container image (ghcr.io/acme/panda:0.30.0), and Lore cannot deploy an image: host 'vps' (bay) runs `node` from a packed build. Push one with `lore artifacts push`.",
+      "panda@0.30.0 exists only as a container image (ghcr.io/acme/panda:0.30.0), and Lore cannot deploy an image: host 'vps' (bay) runs `node`, `bun` from a packed build. Push one with `lore artifacts push`.",
     );
   });
 
@@ -1955,7 +2042,12 @@ describe("the deploy gate", () => {
       }
     ).options.schema.body;
 
-    expect(Object.keys(body.shape).sort()).toEqual(["sigil", "tag"]);
+    expect(Object.keys(body.shape).sort()).toEqual([
+      "artifactId",
+      "runtime",
+      "sigil",
+      "tag",
+    ]);
   });
 
   it("refuses a copy whose lending was revoked after it was pointed there", async ({

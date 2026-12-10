@@ -92,9 +92,15 @@ export class DeployService {
     sigil?: boolean;
     /**
      * Deploy this stored build of the tag and no other (#Q4615, #Q4603): a
-     * redeploy of what the copy runs, even if the tag has moved since.
+     * redeploy of what the copy runs, even if the tag has moved since, or a
+     * specific archive variant picked from the UI.
      */
     artifactId?: string;
+    /**
+     * Pick the stored archive carrying this runtime when a tag holds more than
+     * one runnable variant (for example `bun` alongside `node` on a Bay host).
+     */
+    runtime?: string;
     /**
      * Why Lore queued it itself, written first on the deployment's log
      * ("protection changed", "personas updated").
@@ -148,14 +154,13 @@ export class DeployService {
         tag: { eq: input.tag },
       },
     });
-    const deployable = variants.filter(
-      (it) =>
-        it.format === "archive" &&
-        (!input.artifactId || it.id === input.artifactId),
-    );
+    const allArchives = variants.filter((it) => it.format === "archive");
+    const deployable = input.artifactId
+      ? allArchives.filter((it) => it.id === input.artifactId)
+      : allArchives;
     const images = variants.filter((it) => it.format === "image");
 
-    if (!deployable.length && images.length) {
+    if (!deployable.length && images.length && !input.artifactId) {
       // Named rather than swallowed into "no artifact tagged": the tag exists,
       // and what it is is the whole answer.
       this.gate.assertDeployable({
@@ -172,19 +177,56 @@ export class DeployService {
     // half the time.
     //
     // ⚠️ And only from `deployable`. An image row carries a real `runtime`, so
-    // `acceptedRuntimes("bay")` being `["node"]` would happily select Lore's
-    // own `node` IMAGE for a Bay deploy, which then fails downstream with no
-    // useful message.
+    // `acceptedRuntimes("bay")` being `["node", "bun"]` would happily select
+    // Lore's own `node` IMAGE for a Bay deploy, which then fails downstream
+    // with no useful message.
     //
     // ⚠️ Against every slice the archive carries, not its primary (#Q2462): a
     // `node,workerd` archive is ONE row whose `runtime` is `node`, and a
     // Cloudflare host deploys its workerd slice.
+    //
+    // When multiple archives are runnable (e.g. `node+workerd` and `bun` on a
+    // Bay host), follow `accepted` preference order (`node` first) unless the
+    // caller named `runtime` or `artifactId`, so adding a `bun` variant never
+    // silently flips an existing Bay copy off `node`.
     const accepted = this.hostService.acceptedRuntimes(host.type);
-    const runs = (it: Artifact) =>
-      ArtifactService.runtimesOf(it).some((runtime) =>
-        accepted.includes(runtime),
-      );
-    const artifact = deployable.find(runs) ?? deployable[0];
+    const available = [
+      ...new Set(allArchives.flatMap((it) => ArtifactService.runtimesOf(it))),
+    ];
+
+    let artifact: Artifact | undefined;
+    if (input.runtime) {
+      if (!accepted.includes(input.runtime)) {
+        this.gate.assertRuntime({
+          host,
+          app: instance.app,
+          tag: input.tag,
+          runtimes: [input.runtime],
+          available,
+        });
+      }
+      artifact =
+        deployable.find((it) => it.runtime === input.runtime) ??
+        deployable.find((it) =>
+          ArtifactService.runtimesOf(it).includes(input.runtime as string),
+        );
+      if (!artifact && deployable.length > 0) {
+        throw new BadRequestError(
+          `${instance.app}@${input.tag} has no \`${input.runtime}\` build (available: ${available.join(", ")}).`,
+        );
+      }
+    } else {
+      artifact =
+        accepted
+          .map(
+            (runtime) =>
+              deployable.find((it) => it.runtime === runtime) ??
+              deployable.find((it) =>
+                ArtifactService.runtimesOf(it).includes(runtime),
+              ),
+          )
+          .find((it) => it !== undefined) ?? deployable[0];
+    }
 
     if (artifact) {
       // Last clause of the gate, and the only one that needed the artifact row.
@@ -195,11 +237,7 @@ export class DeployService {
         runtimes: ArtifactService.runtimesOf(artifact),
         // Archive runtimes only, so this never reads "It has: node, node" and
         // never claims a `node` build for a tag whose only one is an image.
-        available: [
-          ...new Set(
-            deployable.flatMap((it) => ArtifactService.runtimesOf(it)),
-          ),
-        ],
+        available,
       });
     }
 

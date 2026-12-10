@@ -165,7 +165,7 @@ describe("HostController, the credential", () => {
     expect(minted.secretPrefix).toBe(minted.secret!.slice(0, 12));
     expect(minted).not.toHaveProperty("secretHash");
     expect(minted.type).toBe("bay");
-    expect(minted.acceptedRuntimes).toEqual(["node"]);
+    expect(minted.acceptedRuntimes).toEqual(["node", "bun"]);
     expect(minted.online).toBe(false);
 
     const row = (await ctx.repos.hosts.findOne({
@@ -754,7 +754,7 @@ describe("HostService.isOnline", () => {
   });
 
   it("derives runtimes from the type", ({ expect }) => {
-    expect(ctx.service.acceptedRuntimes("bay")).toEqual(["node"]);
+    expect(ctx.service.acceptedRuntimes("bay")).toEqual(["node", "bun"]);
     expect(ctx.service.acceptedRuntimes("cloudflare")).toEqual(["workerd"]);
   });
 });

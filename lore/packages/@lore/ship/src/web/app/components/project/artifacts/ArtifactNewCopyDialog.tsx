@@ -127,7 +127,7 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
       try {
         await deployApi.startDeploy({
           params: { projectId: project.id, instanceId: created.id },
-          body: { tag: detail.tag },
+          body: { tag: detail.tag, artifactId: variant.id },
         });
       } finally {
         props.onCreated(env, true);

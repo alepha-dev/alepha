@@ -80,6 +80,16 @@ export class DeployController {
          */
         tag: releaseTagSchema.default("latest"),
         /**
+         * Optional stored archive variant id, when a tag holds more than one
+         * runnable archive (for example `node` and `bun` on a Bay host).
+         */
+        artifactId: z.uuid().optional(),
+        /**
+         * Optional runtime slice to select when a tag holds more than one
+         * archive this host can run (for example `bun` alongside `node`).
+         */
+        runtime: z.enum(["node", "bun", "workerd", "static"]).optional(),
+        /**
          * Whether this copy should be given a sigil before it ships.
          *
          * ⚠️ Three states, and **absent is the one to expect**: it means "do
@@ -101,6 +111,8 @@ export class DeployController {
         instanceId: params.instanceId,
         tag: body.tag,
         createdBy: user?.id,
+        ...(body.artifactId ? { artifactId: body.artifactId } : {}),
+        ...(body.runtime ? { runtime: body.runtime } : {}),
         ...(body.sigil === undefined ? {} : { sigil: body.sigil }),
       });
 
