@@ -43,6 +43,8 @@ func TestTheRealImageReadsItsTokenThroughTheMount(t *testing.T) {
 	// The table has its own spec (internal/frontdoor); readiness cannot come
 	// with a token Cloudflare never issued.
 	r.nftApply = func(context.Context) error { return nil }
+	r.fwOpen = func(context.Context) error { return nil }
+	r.fwClose = func(context.Context) error { return nil }
 	r.readyWait = time.Second
 	r.current = &connector.FrontDoor{Mode: connector.FrontDoorCloudflare, TunnelID: "tun-test"}
 	t.Cleanup(func() {
