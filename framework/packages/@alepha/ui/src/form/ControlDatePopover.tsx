@@ -31,6 +31,16 @@ export interface ControlDatePopoverProps {
   captionLayout?: DayPickerProps["captionLayout"];
   startMonth?: Date;
   endMonth?: Date;
+  /**
+   * The earliest value the field takes. Days before it are disabled in the
+   * calendar, and a time that would land before it is raised to it.
+   */
+  min?: Date;
+  /**
+   * The latest value the field takes. Days after it are disabled in the
+   * calendar, and a time that would land after it is lowered to it.
+   */
+  max?: Date;
   /** Forwarded to the trigger: an `aria-label`, a `data-testid`. */
   triggerProps?: HTMLAttributes<HTMLElement>;
   onChange: (value: string | undefined) => void;
@@ -64,6 +74,19 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
       : l(date)
     : "";
 
+  // A bound compares instants with a time, and days without one: the day of
+  // `min` stays pickable, it is its earlier hours that are not.
+  const clamp = (d: Date): Date => {
+    if (props.min && d < props.min) return new Date(props.min);
+    if (props.max && d > props.max) return new Date(props.max);
+    return d;
+  };
+
+  const disabledDays = [
+    ...(props.min ? [{ before: props.min }] : []),
+    ...(props.max ? [{ after: props.max }] : []),
+  ];
+
   const handleDate = (d: Date | undefined) => {
     if (!d) {
       props.onChange(undefined);
@@ -74,7 +97,7 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
       // field already holds.
       const next = new Date(d);
       if (date) next.setHours(date.getHours(), date.getMinutes(), 0, 0);
-      props.onChange(next.toISOString());
+      props.onChange(clamp(next).toISOString());
     } else {
       props.onChange(formatDateOnly(d));
       setOpen(false);
@@ -86,13 +109,10 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
     const [h, m] = timeStr.split(":").map(Number);
     const next = new Date(date);
     next.setHours(h ?? 0, m ?? 0, 0, 0);
-    props.onChange(next.toISOString());
+    props.onChange(clamp(next).toISOString());
   };
 
-  const timeValue =
-    date && props.withTime
-      ? `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
-      : "";
+  const timeValue = date && props.withTime ? hhmm(date) : "";
 
   const showClear = Boolean(props.clearable && date && !props.disabled);
   const size = TRIGGER_SIZES.default;
@@ -182,14 +202,17 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
           selected={date}
           onSelect={handleDate}
           captionLayout={props.captionLayout}
-          startMonth={props.startMonth}
-          endMonth={props.endMonth}
+          startMonth={props.startMonth ?? props.min}
+          endMonth={props.endMonth ?? props.max}
+          disabled={disabledDays.length > 0 ? disabledDays : undefined}
         />
         {props.withTime && (
           <div className="border-t p-3">
             <Input
               type="time"
               value={timeValue}
+              min={sameDay(date, props.min) ? hhmm(props.min) : undefined}
+              max={sameDay(date, props.max) ? hhmm(props.max) : undefined}
               onChange={(e) => handleTime(e.target.value)}
             />
           </div>
@@ -198,3 +221,17 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
     </Popover>
   );
 };
+
+const hhmm = (d: Date | undefined): string =>
+  d
+    ? `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+    : "";
+
+const sameDay = (a: Date | undefined, b: Date | undefined): boolean =>
+  Boolean(
+    a &&
+    b &&
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate(),
+  );
