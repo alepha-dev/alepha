@@ -141,6 +141,7 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
         // read returns, and the server may have auto-suffixed the name.
         await refreshAction.run();
       },
+      invalidates: [["folio", props.projectId]],
       onError: async (error) => {
         await dialog.alert({
           title: tr("folios.editor.inspector.attachments-upload-failed"),
@@ -168,6 +169,7 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
           attachments.filter((attachment) => attachment.id !== id),
         );
       },
+      invalidates: [["folio", props.projectId]],
     },
     [attachmentApi, attachments, dialog, tr],
   );
@@ -192,6 +194,7 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
         // Re-read rather than patching the row, for the same suffixing.
         await refreshAction.run();
       },
+      invalidates: [["folio", props.projectId]],
     },
     [attachmentApi, dialog, tr],
   );

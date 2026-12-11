@@ -250,6 +250,8 @@ export const useKanbanMove = (input: KanbanMoveInput) => {
           }
           queries.invalidate(["epics", quest.projectId]);
           queries.invalidate(["quests", quest.projectId]);
+          queries.invalidate(["quest", quest.projectId]);
+          queries.invalidate(["quest-line"]);
           await questMutations.refreshCount();
           await reload();
         };

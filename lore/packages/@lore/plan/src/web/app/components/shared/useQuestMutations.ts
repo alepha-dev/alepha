@@ -5,7 +5,7 @@ import {
   type BulkOutcome,
   settleBulk,
 } from "@lore/core/web";
-import { useAlepha, useClient } from "alepha/react";
+import { QueryCache, useAlepha, useClient } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 
@@ -124,6 +124,26 @@ export const useQuestMutations = (): QuestMutations => {
       .catch(() => null);
   };
 
+  /**
+   * Keep the browser quest cache (`["quest", projectId, shortId]`) and
+   * questline cache (`["quest-line"]`) consistent after mutations made from
+   * any surface (table, kanban, detail view, #Q4966).
+   */
+  const syncQuestCache = (quest: QuestResource): void => {
+    const cache = alepha.inject(QueryCache);
+    cache.set(["quest", quest.projectId, quest.shortId], quest);
+    cache.invalidate(["quest-line"]);
+  };
+
+  const invalidateProjectQuests = (): void => {
+    const cache = alepha.inject(QueryCache);
+    const projectId = alepha.store.get(currentProjectAtom)?.id;
+    if (projectId) {
+      cache.invalidate(["quest", projectId]);
+    }
+    cache.invalidate(["quest-line"]);
+  };
+
   // `settleBulk` used to be a local `settle` here. It moved to
   // `bulkOutcome.ts` when the Epics list grew the same selection bar
   // (feedback #2086) - the behaviour is unchanged, and the alias keeps the
@@ -152,6 +172,7 @@ export const useQuestMutations = (): QuestMutations => {
     accept: async (id) => {
       const quest = await questApi.acceptQuest({ params: { id } });
       addToAssigned(quest);
+      syncQuestCache(quest);
       return quest;
     },
     assign: async (id, userId) => {
@@ -161,6 +182,7 @@ export const useQuestMutations = (): QuestMutations => {
         body: { userId },
       });
       trackAssign(quest);
+      syncQuestCache(quest);
       return quest;
     },
     unassign: async (id) => {
@@ -169,6 +191,7 @@ export const useQuestMutations = (): QuestMutations => {
       // `unassigned` history event, and has never deleted anything.
       const quest = await questApi.unassignQuest({ params: { id } });
       dropFromAssigned(id);
+      syncQuestCache(quest);
       return quest;
     },
     stop: async (id) => {
@@ -184,11 +207,13 @@ export const useQuestMutations = (): QuestMutations => {
           q.id === id ? quest : q,
         ),
       );
+      syncQuestCache(quest);
       return quest;
     },
     complete: async (id, body) => {
       const quest = await questApi.completeQuest({ params: { id }, body });
       dropFromAssigned(id);
+      syncQuestCache(quest);
       await refreshCount();
       // The third side of "make it visible". The record has the history
       // entry and an agent has `quest_complete`'s result; the person who
@@ -202,11 +227,13 @@ export const useQuestMutations = (): QuestMutations => {
     },
     shelve: async (id) => {
       const quest = await questApi.shelveQuest({ params: { id } });
+      syncQuestCache(quest);
       await refreshCount();
       return quest;
     },
     unshelve: async (id) => {
       const quest = await questApi.unshelveQuest({ params: { id } });
+      syncQuestCache(quest);
       await refreshCount();
       return quest;
     },
@@ -215,13 +242,17 @@ export const useQuestMutations = (): QuestMutations => {
     // work without unassigning it, and `OpenQuestScope` counts a quest that is
     // neither completed nor shelved - which a held one still is not.
     hold: async (id, reason, until) => {
-      return await questApi.holdQuest({
+      const quest = await questApi.holdQuest({
         params: { id },
         body: { reason, ...(until ? { until } : {}) },
       });
+      syncQuestCache(quest);
+      return quest;
     },
     unhold: async (id) => {
-      return await questApi.unholdQuest({ params: { id } });
+      const quest = await questApi.unholdQuest({ params: { id } });
+      syncQuestCache(quest);
+      return quest;
     },
     // Both move the open count (#E178): `OpenQuestScope` leaves a draft out,
     // so a draft marked ready joins it and a to-do quest marked draft
@@ -229,11 +260,13 @@ export const useQuestMutations = (): QuestMutations => {
     // accepted, and only an unaccepted quest can become one.
     ready: async (id) => {
       const quest = await questApi.readyQuest({ params: { id } });
+      syncQuestCache(quest);
       await refreshCount();
       return quest;
     },
     draft: async (id) => {
       const quest = await questApi.draftQuest({ params: { id } });
+      syncQuestCache(quest);
       await refreshCount();
       return quest;
     },
@@ -241,12 +274,14 @@ export const useQuestMutations = (): QuestMutations => {
       await questApi.deleteQuest({ params: { id } });
       // A deleted quest leaves both: it is neither open nor anybody's.
       dropFromAssigned(id);
+      invalidateProjectQuests();
       await refreshCount();
     },
     shelveMany: async (ids) => {
       const outcome = await settle(ids, (id) =>
         questApi.shelveQuest({ params: { id } }),
       );
+      invalidateProjectQuests();
       await refreshCount();
       return outcome;
     },
@@ -254,6 +289,7 @@ export const useQuestMutations = (): QuestMutations => {
       const outcome = await settle(ids, (id) =>
         questApi.unshelveQuest({ params: { id } }),
       );
+      invalidateProjectQuests();
       await refreshCount();
       return outcome;
     },
@@ -263,6 +299,7 @@ export const useQuestMutations = (): QuestMutations => {
       const outcome = await settle(ids, (id) =>
         questApi.readyQuest({ params: { id } }),
       );
+      invalidateProjectQuests();
       await refreshCount();
       return outcome;
     },
@@ -273,13 +310,14 @@ export const useQuestMutations = (): QuestMutations => {
       for (const id of outcome.done) {
         dropFromAssigned(id);
       }
+      invalidateProjectQuests();
       await refreshCount();
       return outcome;
     },
     assignMany: async (ids, userId) => {
       // One `assignQuest` per id (#Q3714): a refusal (a rank that cannot
       // work quests, an epic not yet workable) is that row's alone.
-      return settle(ids, (id) =>
+      const outcome = await settle(ids, (id) =>
         questApi
           .assignQuest({ params: { id }, body: { userId } })
           .then((quest) => {
@@ -287,14 +325,18 @@ export const useQuestMutations = (): QuestMutations => {
             return quest;
           }),
       );
+      invalidateProjectQuests();
+      return outcome;
     },
     attachToRelease: async (ids, releaseId) => {
       // A quest update carrying `releaseId`, the same write the quest rail
       // and the epic page make. No atom moves: membership in a release is
       // not part of the open count or the assigned list.
-      return settle(ids, (id) =>
+      const outcome = await settle(ids, (id) =>
         questApi.updateQuestById({ params: { id }, body: { releaseId } }),
       );
+      invalidateProjectQuests();
+      return outcome;
     },
     refreshCount,
   };

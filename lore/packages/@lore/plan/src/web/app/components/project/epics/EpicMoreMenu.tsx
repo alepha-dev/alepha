@@ -98,7 +98,11 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
             : await epicApi.unshelveEpic(params),
         );
       },
-      invalidates: props.invalidates,
+      invalidates: [
+        ...(props.invalidates ?? []),
+        ["quest", props.epic.projectId],
+        ["quest-line"],
+      ],
     },
     [epicApi, dialog, props.epic, props.onChange, shelving, tr],
   );
@@ -110,7 +114,11 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
         await epicApi.deleteEpic({ params: { id: props.epic.id } });
         props.onDeleted();
       },
-      invalidates: props.invalidates,
+      invalidates: [
+        ...(props.invalidates ?? []),
+        ["quest", props.epic.projectId],
+        ["quest-line"],
+      ],
     },
     [epicApi, confirmDelete, props.epic, props.onDeleted],
   );

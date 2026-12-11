@@ -3,6 +3,7 @@ import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import {
+  QueryCache,
   useAction,
   useAlepha,
   useClient,
@@ -189,7 +190,7 @@ export interface UseFolioActionsResult {
    * tab, Task 10). See the function's own doc below for why this can't be
    * left to `props.folio` re-rendering on its own.
    */
-  applyReverted: (folio: Folio) => Promise<void>;
+  applyReverted: (folio: Folio, syncCache?: boolean) => Promise<void>;
 }
 
 /**
@@ -285,6 +286,21 @@ export const useFolioActions = (
   const [project] = useStore(currentProjectAtom);
   const [folios, setFolios] = useStore(userFoliosAtom);
   const projectSlug = project ? project.slug : "";
+
+  const syncFolioCache = (updated: Folio, preserveMetadata = true): void => {
+    const cache = alepha.inject(QueryCache);
+    const key = ["folio", updated.projectId, updated.shortId];
+    const existing = cache.get(key)?.data as Folio | undefined;
+    cache.set(key, {
+      ...existing,
+      ...updated,
+      metadata: updated.metadata
+        ? updated.metadata
+        : preserveMetadata
+          ? existing?.metadata
+          : undefined,
+    });
+  };
 
   /**
    * Adopt a rename that happened somewhere other than this buffer.
@@ -475,9 +491,15 @@ export const useFolioActions = (
    * needs, leaving `baseline` (and therefore `dirty`) exactly where it
    * was — a genuinely diverged buffer keeps reading "Unsaved changes".
    */
-  const applyReverted = async (reverted: Folio): Promise<void> => {
+  const applyReverted = async (
+    reverted: Folio,
+    syncCache = true,
+  ): Promise<void> => {
     const syncAtoms = (): void => {
       setFolios(folios.map((f) => (f.id === reverted.id ? reverted : f)));
+      if (syncCache) {
+        syncFolioCache(reverted);
+      }
       // In BOTH branches, including the locked one that cannot decrypt: a
       // later `unlock()` must decrypt what the server now holds. Without
       // this it decrypted the pre-revert envelope, showed the old content,
@@ -690,6 +712,12 @@ export const useFolioActions = (
     // that answer — every other `markSaved` below reports a one-off user
     // action (unlock, encrypt, remove protection) and takes the default.
     input.draft.markSaved(saved.updatedAt, values, saved.revisionsChanged);
+    if (folio) {
+      // Omit stale `metadata` on a content save so leaving and returning
+      // fetches fresh wiki-links/backlinks, while keeping the entry fresh
+      // during this mount so autosave does not trigger an extra `getByShortId`.
+      syncFolioCache(saved as Folio, false);
+    }
 
     if (!folio) {
       // Create mode: `router.push` below moves from `projectFoliosNew` to
@@ -861,6 +889,7 @@ export const useFolioActions = (
           body: { pinned: next },
         });
         setIsPinned(next);
+        syncFolioCache(updated as Folio);
         setFolios(
           folios.map((f) => (f.id === updated.id ? { ...f, ...updated } : f)),
         );
@@ -885,7 +914,10 @@ export const useFolioActions = (
           router.path("projectFolios", { params: { projectSlug } }),
         );
       },
-      invalidates: [["folioTree", project?.id]],
+      invalidates: [
+        ["folioTree", project?.id],
+        ["folio", project?.id],
+      ],
     },
     [input.folio, folios, setFolios, alepha, router, projectSlug, folioApi],
   );
@@ -928,6 +960,7 @@ export const useFolioActions = (
         setFolios(
           folios.map((f) => (f.id === updated.id ? (updated as Folio) : f)),
         );
+        syncFolioCache(updated as Folio);
         input.draft.markSaved(updated.updatedAt, values);
       },
       invalidates: [["folioTree", project?.id]],
@@ -991,6 +1024,7 @@ export const useFolioActions = (
           setFolios(
             folios.map((f) => (f.id === updated.id ? (updated as Folio) : f)),
           );
+          syncFolioCache(updated as Folio);
           input.draft.markSaved(updated.updatedAt, values);
           setEncryptDialogOpen(false);
           return null;
@@ -1041,7 +1075,10 @@ export const useFolioActions = (
         setCurrentDirectoryId(directoryId ?? undefined);
         setMoveDialogOpen(false);
       },
-      invalidates: [["folioTree", project?.id]],
+      invalidates: [
+        ["folioTree", project?.id],
+        ["folio", project?.id],
+      ],
     },
     [input.folio, folioApi, folios, setFolios, alepha, projectSlug],
   );

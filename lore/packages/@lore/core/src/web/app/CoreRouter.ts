@@ -13,6 +13,7 @@ import type { ProjectController } from "../../api/controllers/ProjectController.
 import type { ProjectDashboardController } from "../../api/controllers/ProjectDashboardController.ts";
 import type { ProjectGitHubController } from "../../api/controllers/ProjectGitHubController.ts";
 import type { ReportsSummaryController } from "../../api/controllers/ReportsSummaryController.ts";
+import type { HomeBoardResource } from "../../api/schemas/homeBoardSchema.ts";
 import { reportsUrlSchema } from "../../api/schemas/reportsUrlSchema.ts";
 import { $pageProject, $pageProjectSettings } from "./$pageProject.ts";
 import { currentProjectAtom } from "./atoms/currentProjectAtom.ts";
@@ -51,6 +52,10 @@ export class CoreRouter {
   reportsTabs = $inject(ReportsTabRegistry);
   reportsUrl = $inject(ReportsUrlQuery);
   reportsSummaryApi = $client<ReportsSummaryController>();
+  protected pendingHomeBoard?: {
+    promise: Promise<HomeBoardResource | undefined>;
+    at: number;
+  };
 
   layout = $page({
     children: () => [
@@ -71,9 +76,29 @@ export class CoreRouter {
     // page: the guarded ones carry `$secure` and derive CSR from it, and the
     // public ones keep real HTML for crawlers.
     lazy: () => import("./components/Layout.tsx"),
-    loader: async ({ user }) => {
+    loader: async ({ user, url }) => {
       if (user) {
-        storeHomeOverview(this.alepha, await this.projectApi.getHomeOverview());
+        const overview = this.projectApi.getHomeOverview();
+        // On Home (`/`), start `getHomeBoard` in the same tick as
+        // `getHomeOverview` so `BatchCollector` sends both in ONE
+        // `POST /api/_batch` round trip instead of waiting for `layout.loader`
+        // to resolve before `home.loader` runs (#Q4966). Browser-only so
+        // concurrent SSR requests never share `pendingHomeBoard`.
+        const onHome =
+          this.alepha.isBrowser() &&
+          (url.pathname === "/" || url.pathname === "");
+        this.pendingHomeBoard = onHome
+          ? {
+              promise: this.homeApi.getHomeBoard().catch(() => undefined),
+              at: this.dateTime.nowMillis(),
+            }
+          : undefined;
+        try {
+          storeHomeOverview(this.alepha, await overview);
+        } catch (error) {
+          this.pendingHomeBoard = undefined;
+          throw error;
+        }
       }
     },
     errorHandler: (error, state) => {
@@ -267,7 +292,15 @@ export class CoreRouter {
      */
     loader: async ({ user }) => {
       if (user) {
-        return { board: this.homeApi.getHomeBoard().catch(() => undefined) };
+        const pending = this.pendingHomeBoard;
+        this.pendingHomeBoard = undefined;
+        const fresh =
+          pending && this.dateTime.nowMillis() - pending.at < 5_000
+            ? pending.promise
+            : undefined;
+        const board =
+          fresh ?? this.homeApi.getHomeBoard().catch(() => undefined);
+        return { board };
       }
       // An anonymous visitor gets the hero, whose primary button is the
       // only thing on the page. Which button that should be depends on

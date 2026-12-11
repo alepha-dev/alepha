@@ -21,41 +21,46 @@ import type { FolioResource } from "../../../../api/schemas/folioResourceSchema.
 const FolioReferencePreview = (props: WikiLinkPreviewProps) => {
   const folioApi = useClient<FolioController>();
   const { projectId, id } = props;
+  const shortId = Number(id);
 
-  const query = useQuery<FolioPreviewData>(
+  // Shares the `["folio", projectId, shortId]` key and rich query params with
+  // `KnowledgeRouter.projectFoliosFolio` (#Q4966): hovering a link warms the
+  // full folio so clicking through costs zero extra requests, and hovering a
+  // link to an already-visited folio reuses the cached copy.
+  const query = useQuery<FolioResource>(
     {
-      key: ["wikilink-preview", projectId, `folio:${id}`],
+      key: ["folio", projectId, shortId],
       staleTime: [5, "minutes"],
-      handler: async () => {
-        const folio = (await folioApi.getByShortId({
-          params: { projectId, shortId: Number(id) },
-        })) as FolioResource;
-        const body = folio.protected ? "" : stripMarkdown(folio.content ?? "");
-        return {
-          title: folio.title,
-          summary: folio.summary || undefined,
-          bodyPreview: body.split("\n").slice(0, 10).join("\n").slice(0, 600),
-        };
-      },
+      handler: async () =>
+        (await folioApi.getByShortId({
+          params: { projectId, shortId },
+          query: {
+            withLinks: true,
+            withPath: true,
+            withAttachments: true,
+          },
+        })) as FolioResource,
       onError: () => {},
     },
-    [folioApi, projectId, id],
+    [folioApi, projectId, shortId],
   );
 
-  const data = query.data;
-  if (!data) return <WikiLinkPreviewState loading={query.loading} />;
+  const folio = query.data;
+  if (!folio) return <WikiLinkPreviewState loading={query.loading} />;
+
+  const body = folio.protected ? "" : stripMarkdown(folio.content ?? "");
+  const bodyPreview = body.split("\n").slice(0, 10).join("\n").slice(0, 600);
+  const summary = folio.summary || undefined;
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-semibold">{data.title}</span>
-      {data.summary && (
-        <span className="text-muted-foreground text-xs italic">
-          {data.summary}
-        </span>
+      <span className="text-sm font-semibold">{folio.title}</span>
+      {summary && (
+        <span className="text-muted-foreground text-xs italic">{summary}</span>
       )}
-      {data.bodyPreview && (
+      {bodyPreview && (
         <pre className="text-muted-foreground max-h-32 overflow-hidden text-xs leading-relaxed whitespace-pre-wrap">
-          {data.bodyPreview}
+          {bodyPreview}
         </pre>
       )}
     </div>
@@ -63,12 +68,6 @@ const FolioReferencePreview = (props: WikiLinkPreviewProps) => {
 };
 
 export default FolioReferencePreview;
-
-interface FolioPreviewData {
-  title: string;
-  summary?: string;
-  bodyPreview: string;
-}
 
 /**
  * Markdown down to prose, for a preview that is a few lines of plain text.

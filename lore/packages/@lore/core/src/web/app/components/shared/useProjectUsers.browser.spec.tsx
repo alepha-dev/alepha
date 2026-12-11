@@ -22,13 +22,15 @@ import { useProjectUsers } from "./useProjectUsers.ts";
  */
 class FakeLinkProvider extends LinkProvider {
   usersError?: Error;
+  calls: Array<{ params?: unknown; query?: unknown }> = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      getProjectUsers: async () => {
+      getProjectUsers: async (args: { params?: unknown; query?: unknown }) => {
+        this.calls.push(args);
         if (this.usersError) throw this.usersError;
-        return [{ id: "u1", username: "ada" }];
+        return [{ id: "u1", username: "ada", assignable: true }];
       },
     });
   }
@@ -92,5 +94,24 @@ describe("useProjectUsers", () => {
     await settle();
     expect(failing.result.current).toEqual([]);
     expect(screen.queryByText("Users store unavailable (spec)")).toBeNull();
+  });
+
+  it("shares one getProjectUsers call between plain and assignable readers (#Q4966)", async ({
+    expect,
+  }) => {
+    let fake!: FakeLinkProvider;
+    const both = await mount(
+      () => ({
+        plain: useProjectUsers(),
+        assignable: useProjectUsers(true, { assignable: true }),
+      }),
+      (provider) => {
+        fake = provider;
+      },
+    );
+    await waitFor(() => expect(both.result.current.plain).toHaveLength(1));
+    expect(both.result.current.assignable).toHaveLength(1);
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]?.query).toEqual({ assignable: true, ranks: true });
   });
 });

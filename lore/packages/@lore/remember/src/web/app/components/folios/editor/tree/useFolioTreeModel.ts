@@ -591,7 +591,10 @@ export const useFolioTreeModel = (
           );
         }
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [
       nodeById,
@@ -623,7 +626,10 @@ export const useFolioTreeModel = (
         });
         setFolios(folios.map((f) => (f.id === id ? { ...f, ...updated } : f)));
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [folios, setFolios, folioApi, input.projectId],
   );
@@ -651,7 +657,10 @@ export const useFolioTreeModel = (
           ),
         );
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [directories, setDirectories, directoryApi, input.projectId],
   );
@@ -723,7 +732,10 @@ export const useFolioTreeModel = (
           throw error;
         }
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [
       folios,
@@ -898,7 +910,10 @@ export const useFolioTreeModel = (
           );
         }
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [
       folios,
@@ -936,7 +951,10 @@ export const useFolioTreeModel = (
           );
         }
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [
       directories,
@@ -1044,7 +1062,10 @@ export const useFolioTreeModel = (
           folios.map((f) => (f.id === node.id ? { ...f, ...updated } : f)),
         );
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [folios, setFolios, folioApi, input.projectId],
   );
@@ -1139,7 +1160,10 @@ export const useFolioTreeModel = (
           return tr("folios.protected.encrypt-failed");
         }
       },
-      invalidates: [["folioTree", input.projectId]],
+      invalidates: [
+        ["folioTree", input.projectId],
+        ["folio", input.projectId],
+      ],
     },
     [
       encrypting,

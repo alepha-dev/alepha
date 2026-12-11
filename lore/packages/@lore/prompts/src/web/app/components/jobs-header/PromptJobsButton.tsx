@@ -79,6 +79,7 @@ const PromptJobsButton = () => {
     {
       enabled: shown,
       key: ["host-jobs-header", project?.id],
+      staleTime: [30, "seconds"],
       keepPreviousData: true,
       // A job's status is pushed (#Q4760): this only catches a frame lost
       // while the socket was up, and never runs in a hidden tab.

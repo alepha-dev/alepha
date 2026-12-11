@@ -39,7 +39,9 @@ export const AdminUsersTile = (props: AdminUsersTileProps) => {
       })}
       href={`/admin/users?${DATA_TABLE_FILTERS_QUERY_KEY}=${DATA_TABLE_NO_STORED_FILTERS}`}
       load={async () => {
-        const stats = await client.getUserStats({ query: { windowDays: 7 } });
+        const stats = await client.getUserStats({
+          query: { windowDays: 7, connectedHours: 24 },
+        });
         return {
           value: stats.total,
           delta: {
