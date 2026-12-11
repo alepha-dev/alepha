@@ -238,8 +238,9 @@ const ProjectQuestsTable = () => {
         refresh();
         refreshPresets();
       },
+      invalidates: project ? [["quest", project.id]] : undefined,
     },
-    [questApi],
+    [questApi, project],
   );
 
   const ref = (quest: QuestResource) => formatReference("quest", quest.shortId);

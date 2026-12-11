@@ -37,6 +37,7 @@ const useAssistantStatusQuery = (projectId: number, enabled: boolean) => {
   return useQuery(
     {
       key: ["chat-assistant-status", projectId],
+      staleTime: [2, "minutes"],
       handler: () => api.getAssistantStatus({ params: { projectId } }),
       enabled: enabled && projectId > 0,
       onError: () => {},

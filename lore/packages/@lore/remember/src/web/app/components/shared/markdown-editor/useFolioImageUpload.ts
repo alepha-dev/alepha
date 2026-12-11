@@ -1,6 +1,6 @@
 import { resizeImage } from "@alepha/ui/form";
 import { AlephaError } from "alepha";
-import { useClient } from "alepha/react";
+import { QueryCache, useAlepha, useClient } from "alepha/react";
 import { useCallback } from "react";
 
 import type { FolioAttachmentController } from "../../../../../api/controllers/FolioAttachmentController.ts";
@@ -42,6 +42,7 @@ export const useFolioImageUpload = (
   folioId: string | undefined,
   enabled: boolean,
 ): ((file: File) => Promise<string>) | undefined => {
+  const alepha = useAlepha();
   const attachmentApi = useClient<FolioAttachmentController>();
 
   const handler = useCallback(
@@ -90,9 +91,10 @@ export const useFolioImageUpload = (
           folioId,
         },
       });
+      alepha.inject(QueryCache).invalidate(["folio", projectId]);
       return folioAssetPath(attachment.name);
     },
-    [attachmentApi, projectId, folioId],
+    [alepha, attachmentApi, projectId, folioId],
   );
 
   // A paste is a write: dropping an image into the editor uploads a file to

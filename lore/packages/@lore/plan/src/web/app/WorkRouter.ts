@@ -24,6 +24,7 @@ import type { EpicController } from "../../api/controllers/EpicController.ts";
 import type { FeedbackController } from "../../api/controllers/FeedbackController.ts";
 import type { ProjectReportsController } from "../../api/controllers/ProjectReportsController.ts";
 import type { QuestController } from "../../api/controllers/QuestController.ts";
+import type { QuestResource } from "../../api/schemas/questResourceSchema.ts";
 import { currentAreaAtom } from "./atoms/currentAreaAtom.ts";
 import { currentEpicAtom } from "./atoms/currentEpicAtom.ts";
 import { currentQuestAtom } from "./atoms/currentQuestAtom.ts";
@@ -180,6 +181,18 @@ export class WorkRouter {
       if (!project) {
         throw new NotFoundError("Project not found");
       }
+      const cache = this.alepha.inject(QueryCache);
+      const key = ["quest", project.id, params.shortId];
+      // Serve a revisited quest from the query cache immediately (#Q4966);
+      // `QuestView`'s `liveRefresh` query handles fresh hits (0 requests) and
+      // background stale-while-revalidate when past its `staleTime`.
+      const cached = this.alepha.isBrowser()
+        ? (cache.get(key)?.data as QuestResource | undefined)
+        : undefined;
+      if (cached) {
+        this.alepha.store.set(currentQuestAtom, cached);
+        return { quest: cached };
+      }
       const quest = await this.questApi.getQuestByShortId({
         params: {
           projectId: project.id,
@@ -189,9 +202,7 @@ export class WorkRouter {
       this.alepha.store.set(currentQuestAtom, quest);
       // Seeds the page's own refresh query (#Q3860), so it starts fresh on
       // the quest just read instead of asking for it a second time.
-      this.alepha
-        .inject(QueryCache)
-        .set(["quest", project.id, params.shortId], quest);
+      cache.set(key, quest);
       return { quest };
     },
     onLeave: () => {

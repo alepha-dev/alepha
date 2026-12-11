@@ -1,17 +1,26 @@
 import { $inject, Alepha, z } from "alepha";
+import { audits } from "alepha/api/audits";
 import {
   MemberService,
   organizationMembers,
   RankService,
 } from "alepha/api/organizations";
+import { UserService } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, db, pageQuerySchema } from "alepha/orm";
-import { $secure } from "alepha/security";
-import { $action, ConflictError, NotFoundError, okSchema } from "alepha/server";
+import { $secure, SecurityProvider } from "alepha/security";
+import {
+  $action,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  okSchema,
+} from "alepha/server";
 
 import { displayName } from "../../web/app/services/displayName.ts";
 import { projects } from "../entities/projects.ts";
 import { coreRelations } from "../relations/coreRelations.ts";
+import { adminOverviewStatsSchema } from "../schemas/adminOverviewStatsSchema.ts";
 import { adminProjectResourceSchema } from "../schemas/adminProjectResourceSchema.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
 import { MentionEvents } from "../services/MentionEvents.ts";
@@ -56,6 +65,9 @@ export class AdminProjectController {
    */
   protected readonly projectsWith = $repository(coreRelations, "projects");
   protected readonly members = $repository(organizationMembers);
+  protected readonly auditRows = $repository(audits);
+  protected readonly userService = $inject(UserService);
+  protected readonly security = $inject(SecurityProvider);
   protected readonly ranks = $inject(RankService);
   protected readonly memberService = $inject(MemberService);
   protected readonly projectDeletion = $inject(ProjectDeletionService);
@@ -63,6 +75,151 @@ export class AdminProjectController {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
   protected readonly mentionEvents = $inject(MentionEvents);
+
+  /**
+   * Instance-wide overview figures for the admin dashboard in one action
+   * (#Q4966), replacing 7 separate `size: 1` / `getUserStats` count calls.
+   *
+   * Each section is gated on its own read permission (`admin:project:read`,
+   * `admin:user:read`, `admin:audit:read`), so a partial admin only receives
+   * the counts their role may read.
+   */
+  public readonly getAdminOverviewStats = $action({
+    method: "GET",
+    path: "/admin/overview-stats",
+    group: this.group,
+    use: [$secure()],
+    description:
+      "Count projects, users, and failed audits for the admin overview dashboard in one call",
+    schema: {
+      response: adminOverviewStatsSchema,
+    },
+    handler: async ({ user }) => {
+      const canProjects = this.security.checkUserPermission(
+        user,
+        "admin:project:read",
+      ).isAuthorized;
+      const canUsers = this.security.checkUserPermission(
+        user,
+        "admin:user:read",
+      ).isAuthorized;
+      const canAudits = this.security.checkUserPermission(
+        user,
+        "admin:audit:read",
+      ).isAuthorized;
+
+      if (!canProjects && !canUsers && !canAudits) {
+        throw new ForbiddenError("Admin read permission required");
+      }
+
+      const window = this.overviewDayWindow(7);
+
+      const [projectCounts, userStats, failedAuditCounts] = await Promise.all([
+        canProjects
+          ? Promise.all([
+              this.projects.count({ archivedAt: { isNull: true } }),
+              this.projects.count({
+                createdAt: {
+                  gte: window.currentStart,
+                  lt: window.currentEndExclusive,
+                },
+              }),
+              this.projects.count({
+                createdAt: {
+                  gte: window.previousStart,
+                  lt: window.currentStart,
+                },
+              }),
+            ])
+          : undefined,
+        canUsers
+          ? this.userService.getUserStats(
+              { windowDays: 7, connectedHours: 24 },
+              this.security.assertRealmScope(user, undefined),
+            )
+          : undefined,
+        canAudits
+          ? Promise.all([
+              this.auditRows.count({
+                success: { eq: false },
+                createdAt: {
+                  gte: window.currentStart,
+                  lte: window.currentEndInclusive,
+                },
+              }),
+              this.auditRows.count({
+                success: { eq: false },
+                createdAt: {
+                  gte: window.previousStart,
+                  lte: window.previousEndInclusive,
+                },
+              }),
+            ])
+          : undefined,
+      ]);
+
+      return {
+        ...(projectCounts
+          ? {
+              projects: {
+                total: projectCounts[0],
+                current: projectCounts[1],
+                previous: projectCounts[2],
+              },
+            }
+          : {}),
+        ...(userStats
+          ? {
+              users: {
+                total: userStats.total,
+                connected: userStats.connected,
+                signups: {
+                  current: userStats.signups.current,
+                  previous: userStats.signups.previous,
+                },
+              },
+            }
+          : {}),
+        ...(failedAuditCounts
+          ? {
+              failedAudits: {
+                current: failedAuditCounts[0],
+                previous: failedAuditCounts[1],
+              },
+            }
+          : {}),
+      };
+    },
+  });
+
+  /**
+   * Whole UTC day boundaries for the last `days` calendar days (ending today)
+   * and the `days` immediately before them — matching `adminDashboardDayWindow`
+   * and `adminAuditDayRange` so each tile matches the filtered list it links to.
+   */
+  protected overviewDayWindow(days: number): {
+    currentStart: string;
+    currentEndExclusive: string;
+    currentEndInclusive: string;
+    previousStart: string;
+    previousEndInclusive: string;
+  } {
+    const dayMs = 86_400_000;
+    const today = Math.floor(this.dateTime.nowMillis() / dayMs) * dayMs;
+    const isoDay = (millis: number): string =>
+      new Date(millis).toISOString().slice(0, 10);
+    const fromDay = isoDay(today - (days - 1) * dayMs);
+    const toDay = isoDay(today);
+    const previousFromDay = isoDay(today - (2 * days - 1) * dayMs);
+    const previousToDay = isoDay(today - days * dayMs);
+    return {
+      currentStart: `${fromDay}T00:00:00.000Z`,
+      currentEndExclusive: new Date(today + dayMs).toISOString(),
+      currentEndInclusive: `${toDay}T23:59:59.999Z`,
+      previousStart: `${previousFromDay}T00:00:00.000Z`,
+      previousEndInclusive: `${previousToDay}T23:59:59.999Z`,
+    };
+  }
 
   public readonly findProjects = $action({
     method: "GET",

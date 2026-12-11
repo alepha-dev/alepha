@@ -47,4 +47,56 @@ test.describe("admin dashboard", () => {
       page.getByText(new RegExp(`·\\s*\\d+ of ${total}$`)),
     ).toBeVisible();
   });
+
+  test("loads all four overview tiles from one getAdminOverviewStats call (#Q4966)", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+
+    const actions: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().includes("/api/_batch")) {
+        try {
+          const batch = JSON.parse(req.postData() ?? "[]") as Array<{
+            action?: string;
+          }>;
+          for (const item of batch) {
+            if (item.action) actions.push(item.action);
+          }
+        } catch {
+          // ignore non-JSON
+        }
+      } else if (req.url().includes("/api/admin/overview-stats")) {
+        actions.push("getAdminOverviewStats");
+      } else if (req.url().includes("/api/admin/projects")) {
+        actions.push("findProjects");
+      } else if (req.url().includes("/api/metadata/user-stats")) {
+        actions.push("getUserStats");
+      } else if (req.url().includes("/api/audits")) {
+        actions.push("findAudits");
+      }
+    });
+
+    await page.goto("/admin");
+    const titles = page.locator('[data-slot="card-title"]');
+    await expect(titles).toHaveText([
+      "Projects",
+      "Users",
+      "Connected",
+      "Failed audits",
+    ]);
+    await expect(page.locator('[data-slot="stat-value"]').first()).toHaveText(
+      /^[\d,]+$/,
+    );
+    await expect(page.locator('[data-slot="stat-value"]')).toHaveCount(4);
+
+    expect(
+      actions.filter((name) => name === "getAdminOverviewStats"),
+    ).toHaveLength(1);
+    expect(
+      actions.filter((name) =>
+        ["findProjects", "getUserStats", "findAudits"].includes(name),
+      ),
+    ).toHaveLength(0);
+  });
 });

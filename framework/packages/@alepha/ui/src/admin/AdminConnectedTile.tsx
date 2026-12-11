@@ -38,7 +38,11 @@ export const AdminConnectedTile = (props: AdminConnectedTileProps) => {
       })}
       href="/admin/users?active=24"
       load={async () =>
-        (await client.getUserStats({ query: { connectedHours: 24 } })).connected
+        (
+          await client.getUserStats({
+            query: { windowDays: 7, connectedHours: 24 },
+          })
+        ).connected
       }
     />
   );

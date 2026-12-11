@@ -10,6 +10,7 @@ import {
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { QueryCache } from "alepha/react";
 import { $page } from "alepha/react/router";
 import { NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
@@ -17,6 +18,7 @@ import { $client } from "alepha/server/links";
 import type { DirectoryController } from "../../api/controllers/DirectoryController.ts";
 import type { FolioController } from "../../api/controllers/FolioController.ts";
 import type { KnowledgeReportsController } from "../../api/controllers/KnowledgeReportsController.ts";
+import type { FolioResource } from "../../api/schemas/folioResourceSchema.ts";
 import { currentFolioAttachmentsAtom } from "./atoms/currentFolioAttachmentsAtom.ts";
 import { folioTreeSeedAtom } from "./atoms/folioTreeSeedAtom.ts";
 import { projectDirectoriesAtom } from "./atoms/projectDirectoriesAtom.ts";
@@ -250,6 +252,23 @@ export class KnowledgeRouter {
       // already filled the tree's lists, and a layout loader is not
       // re-run on child navigation. When it does have to fetch, it does
       // so in this same tick and batches with the folio.
+      const cache = this.alepha.inject(QueryCache);
+      const key = ["folio", project.id, params.shortId];
+      // Serve a revisited folio (or one warmed by hovering its wiki-link
+      // preview) immediately from the query cache (#Q4966); `FolioWorkspace`
+      // revalidates in the background when stale.
+      const cached = this.alepha.isBrowser()
+        ? (cache.get(key)?.data as FolioResource | undefined)
+        : undefined;
+      if (cached?.metadata) {
+        await this.seedFolioTree(project.id);
+        this.alepha.store.set(
+          currentFolioAttachmentsAtom,
+          cached.metadata.attachments ?? [],
+        );
+        return { folio: cached };
+      }
+
       const [folio] = await Promise.all([
         this.folioApi.getByShortId({
           params: { projectId: project.id, shortId: params.shortId },
@@ -261,6 +280,7 @@ export class KnowledgeRouter {
         }),
         this.seedFolioTree(project.id),
       ]);
+      cache.set(key, folio);
       this.alepha.store.set(
         currentFolioAttachmentsAtom,
         folio.metadata?.attachments ?? [],

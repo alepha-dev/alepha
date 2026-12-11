@@ -6,10 +6,18 @@ import {
   markdownCommands,
   type MarkdownEditorMode,
 } from "@lore/core/web";
-import { useStore } from "alepha/react";
+import {
+  QueryCache,
+  useAlepha,
+  useClient,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { type ReactElement, useRef, useState } from "react";
 
+import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
+import { currentFolioAttachmentsAtom } from "../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioModeAtom } from "../../../atoms/folioModeAtom.ts";
 import { rewriteFolioAssetReferences } from "../folioAssetReference.ts";
 import FolioDocument from "./document/FolioDocument.tsx";
@@ -107,8 +115,22 @@ const FolioWorkspaceContent = (
   props: FolioWorkspaceContentProps,
 ): ReactElement => {
   const [project] = useStore(currentProjectAtom);
+  const alepha = useAlepha();
+  const folioApi = useClient<FolioController>();
 
   const draft = useFolioDraft(props.folio);
+
+  // Whether the route loader (or a hovered preview) seeded `QueryCache` for
+  // this folio before mount. Keeps unit tests that mount this component with a
+  // bare fixture prop from firing an unexpected `getByShortId`.
+  const [hasCachedFolio] = useState(() =>
+    Boolean(
+      props.folio &&
+      alepha
+        .inject(QueryCache)
+        .get(["folio", props.folio.projectId, props.folio.shortId]),
+    ),
+  );
 
   // Opens the inspector (if closed) and switches it to the History tab —
   // backs `history.revisions` (⌘Y). Both `inspectorOpen` and
@@ -248,6 +270,53 @@ const FolioWorkspaceContent = (
     },
   });
 
+  // Background stale-while-revalidate when revisiting a cached folio (#Q4966).
+  // Within `staleTime` (30 s) no request fires; past it, one background read
+  // refreshes the buffer if the server has a newer `updatedAt`, never over
+  // unsaved local edits.
+  const latestFolio = useQuery(
+    {
+      key: ["folio", props.folio?.projectId, props.folio?.shortId],
+      enabled:
+        hasCachedFolio &&
+        Boolean(props.folio) &&
+        !draft.dirty &&
+        !actions.saving,
+      staleTime: [30, "seconds"],
+      initialData: props.folio,
+      handler: async () =>
+        (await folioApi.getByShortId({
+          params: {
+            projectId: props.folio!.projectId,
+            shortId: props.folio!.shortId,
+          },
+          query: {
+            withLinks: true,
+            withPath: true,
+            withAttachments: true,
+          },
+        })) as FolioResource,
+      onSuccess: (refreshed) => {
+        if (!props.folio || refreshed.id !== props.folio.id) return;
+        if (refreshed.metadata?.attachments) {
+          alepha.store.set(
+            currentFolioAttachmentsAtom,
+            refreshed.metadata.attachments,
+          );
+        }
+        if (refreshed.updatedAt !== draft.savedAt && !draft.dirty) {
+          void actions.applyReverted(refreshed, false);
+        }
+      },
+      onError: () => {},
+    },
+    [folioApi, props.folio?.projectId, props.folio?.shortId],
+  ).data;
+  const activeFolio =
+    latestFolio && latestFolio.id === props.folio?.id && latestFolio.metadata
+      ? latestFolio
+      : props.folio;
+
   // Auto-save. Disabled in create mode (a folio should not spring into
   // existence on the first keystroke) and while a protected folio is
   // locked (the draft is ciphertext this session cannot re-encrypt).
@@ -336,7 +405,7 @@ const FolioWorkspaceContent = (
             }
           >
             <FolioInspector
-              folio={props.folio}
+              folio={activeFolio}
               content={draft.values.content}
               tab={props.inspectorTab}
               onTabChange={props.onInspectorTabChange}

@@ -436,4 +436,33 @@ describe("PromptJobsButton", () => {
     await show([]);
     expect(screen.queryByTestId("jobs-header-button")).toBeNull();
   });
+
+  it("reuses cached jobs across a header remount within staleTime (#Q4966)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [
+      job(1, {
+        status: "running",
+        prompt: "triage",
+        startedAt: ago(10),
+      }),
+    ];
+    await show();
+    expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
+      "1",
+    );
+    expect(world.asked).toHaveLength(1);
+
+    // Simulate the Home -> Project header remount on the same Alepha container.
+    cleanup();
+    render(
+      <AlephaContext.Provider value={alepha!}>
+        <PromptJobsButton />
+      </AlephaContext.Provider>,
+    );
+    expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
+      "1",
+    );
+    expect(world.asked).toHaveLength(1);
+  });
 });

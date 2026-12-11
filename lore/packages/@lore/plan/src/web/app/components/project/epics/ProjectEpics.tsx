@@ -190,6 +190,8 @@ const ProjectEpics = () => {
    */
   const refreshQuests = () => {
     queries.invalidate(["quests", project?.id]);
+    queries.invalidate(["quest", project?.id]);
+    queries.invalidate(["quest-line"]);
     void questMutations.refreshCount();
   };
 
@@ -221,6 +223,8 @@ const ProjectEpics = () => {
   // gate read these keys.
   const invalidateWork = () => {
     queries.invalidate(["quests", project?.id]);
+    queries.invalidate(["quest", project?.id]);
+    queries.invalidate(["quest-line"]);
     queries.invalidate(["epics", project?.id]);
   };
 

@@ -19,32 +19,28 @@ import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
  */
 export const useProjectUsers = (
   enabled = true,
-  options: { assignable?: boolean } = {},
+  _options: { assignable?: boolean } = {},
 ): ProjectUser[] => {
   const projectApi = useClient<ProjectController>();
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id;
-  const assignable = options.assignable === true;
 
+  // One shared key and request for every consumer on the page (#Q4966):
+  // both plain member readers and assignee pickers share `["project-users", projectId]`
+  // with `assignable: true` and `ranks: true`, so `getProjectUsers` never fires twice.
   const { data } = useQuery(
     {
-      // The assignee picker's read is its own key: it carries `assignable`,
-      // which the other readers do not ask for.
-      key: assignable
-        ? ["project-users", projectId, "assignable"]
-        : ["project-users", projectId],
+      key: ["project-users", projectId],
+      staleTime: [2, "minutes"],
       enabled: enabled && !!projectId,
       handler: () =>
         projectApi.getProjectUsers({
           params: { id: projectId as number },
-          // Every web reader names ranks: the people cards (#Q3829).
-          query: assignable
-            ? { assignable: true, ranks: true }
-            : { ranks: true },
+          query: { assignable: true, ranks: true },
         }),
       onError: () => {},
     },
-    [projectApi, projectId, assignable],
+    [projectApi, projectId],
   );
 
   return data ?? [];

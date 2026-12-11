@@ -55,6 +55,10 @@ export {
   dashboardPresetKeySchema,
 } from "../api/schemas/dashboardPresetKeySchema.ts";
 export { ProjectSlugService } from "../api/schemas/ProjectSlugService.ts";
+export {
+  type AdminOverviewStats,
+  adminOverviewStatsSchema,
+} from "../api/schemas/adminOverviewStatsSchema.ts";
 export { type AdminProjectResource } from "../api/schemas/adminProjectResourceSchema.ts";
 export {
   APP_NAME_MAX_LENGTH,

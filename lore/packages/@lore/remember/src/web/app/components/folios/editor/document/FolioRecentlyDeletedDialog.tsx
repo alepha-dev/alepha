@@ -71,7 +71,7 @@ const FolioRecentlyDeletedDialog = (
         await api.restoreFolio({ params: { id }, body: { projectId } });
         toast.success(tr("folios.deleted.restored", { args: [title] }));
       },
-      invalidates: [key, ["folioTree", projectId]],
+      invalidates: [key, ["folioTree", projectId], ["folio", projectId]],
     },
     [api, projectId],
   );

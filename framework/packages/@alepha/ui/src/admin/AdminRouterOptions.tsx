@@ -182,7 +182,10 @@ export const adminRouterOptionsAtom = $atom({
   // (before `start`), so a duplicate fails the app at startup rather than on
   // the first visit to `/admin`.
   schema: z.custom<AdminRouterOptions>().superRefine((options, ctx) => {
-    const message = adminDashboardCardIdProblem(options?.dashboardCards ?? []);
+    const message = adminDashboardCardIdProblem(
+      options?.dashboardCards ?? [],
+      options?.builtinDashboardCards === false ? [] : undefined,
+    );
     if (message) {
       ctx.addIssue({ code: "custom", message });
     }

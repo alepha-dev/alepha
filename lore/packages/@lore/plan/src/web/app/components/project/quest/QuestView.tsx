@@ -138,6 +138,7 @@ const QuestView = (props: QuestViewProps) => {
     useQuery(
       {
         key: ["quest-line", quest.id],
+        staleTime: [30, "seconds"],
         handler: () => questApi.getQuestLine({ params: { id: quest.id } }),
         onError: () => {},
       },
@@ -269,6 +270,8 @@ const QuestView = (props: QuestViewProps) => {
 
   const updateQuest = (updated: QuestResource) => {
     setQuest(updated);
+    queries.setData(["quest", updated.projectId, updated.shortId], updated);
+    queries.invalidate(["quest-line"]);
     props.onQuestChange?.(updated);
   };
 
