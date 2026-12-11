@@ -68,6 +68,9 @@ class FakeLinks extends LinkProvider {
         items: world.items,
         pages: [{ key: "quest", label: "Quest view" }],
       }),
+      listPromptTitles: () => ({
+        items: world.items,
+      }),
       listPromptHosts: () => ({ hosts: world.hosts }),
       listPromptChatAgents: () => ({
         items: [{ handle: "ops", name: "Ops Bot" }],

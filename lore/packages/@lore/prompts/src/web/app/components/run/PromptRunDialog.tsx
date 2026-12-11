@@ -38,7 +38,10 @@ export interface PromptRunDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: number;
-  prompt: PromptResource;
+  prompt: Pick<
+    PromptResource,
+    "name" | "title" | "args" | "host" | "agent" | "agentAccount"
+  >;
   /**
    * `copy` renders the text; `run` starts a job, and asks the host.
    */

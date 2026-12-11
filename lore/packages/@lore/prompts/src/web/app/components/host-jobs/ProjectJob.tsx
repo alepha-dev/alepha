@@ -29,6 +29,7 @@ import {
 import { useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
+import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 import { usePromptActions } from "../run/usePromptActions.ts";
 import ProjectJobAside from "./ProjectJobAside.tsx";
 import ProjectJobHeader from "./ProjectJobHeader.tsx";
@@ -87,9 +88,10 @@ const ProjectJob = (props: ProjectJobProps) => {
   const prompts = useQuery(
     {
       enabled: Boolean(project) && Boolean(row?.prompt),
-      key: ["project-prompts", project?.id],
+      key: ["project-prompts", project?.id, "titles"],
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
-        promptApi.listPrompts({
+        promptApi.listPromptTitles({
           params: { projectId: project?.id as number },
         }),
       onError: () => {},

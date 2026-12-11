@@ -55,7 +55,7 @@ class FakeLinks extends LinkProvider {
 
   override client(): any {
     const answers: Record<string, () => unknown> = {
-      listPrompts: () => ({ items: [WORK_EPIC], pages: [] }),
+      listPromptTitles: () => ({ items: [WORK_EPIC] }),
       listPromptHosts: () => ({ hosts: FakeLinks.hosts, agents: [] }),
       runPrompt: () => FakeLinks.run,
       // The project's default agent account (#Q4637): with none, the

@@ -75,7 +75,7 @@ describe("prompts", () => {
       { user },
     );
 
-  it("answers every prompt's name and title, nothing else, for the header's jobs button (#Q4817)", async ({
+  it("answers every prompt's lightweight metadata without full text (#Q4817, #Q4964)", async ({
     expect,
   }) => {
     const whole = await list();
@@ -84,8 +84,32 @@ describe("prompts", () => {
       { user: owner },
     );
     expect(titles.items).toEqual(
-      whole.map(({ name, title }) => ({ name, title })),
+      whole.map(
+        ({
+          name,
+          title,
+          args,
+          pins,
+          permission,
+          host,
+          agent,
+          agentAccount,
+        }) => ({
+          name,
+          title,
+          args,
+          pins,
+          permission,
+          ...(host ? { host } : {}),
+          ...(agent ? { agent } : {}),
+          ...(agentAccount ? { agentAccount } : {}),
+        }),
+      ),
     );
+    for (const item of titles.items) {
+      expect("text" in item).toBe(false);
+      expect("description" in item).toBe(false);
+    }
   });
 
   it("pins a prompt to the registered pages only: a built-in's row created, an unknown page refused (#Q4284)", async ({

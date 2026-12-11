@@ -42,7 +42,7 @@ class FakeLinks extends LinkProvider {
 
   override client(): any {
     const answers: Record<string, () => unknown> = {
-      listPrompts: () => ({ items: FakeLinks.prompts, pages: [] }),
+      listPromptTitles: () => ({ items: FakeLinks.prompts }),
       listPromptHosts: () => ({ hosts: ["desktop"] }),
     };
     return new Proxy(
@@ -110,7 +110,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       </AlephaContext.Provider>,
     );
     await waitFor(() => {
-      if (!FakeLinks.asked.includes("listPrompts")) {
+      if (!FakeLinks.asked.includes("listPromptTitles")) {
         throw new Error("the prompts are not read yet");
       }
     });
@@ -141,5 +141,40 @@ describe("PromptPinsMenu on a blocked item", () => {
     FakeLinks.prompts = [];
     await mount(REASON);
     expect(screen.queryByTestId("pinned-prompts")).toBeNull();
+  });
+
+  it("reuses the cached light list and never calls listPrompts across navigations (#Q4964)", async ({
+    expect,
+  }) => {
+    await mount();
+    await screen.findByTestId("pinned-prompts");
+    expect(FakeLinks.asked).not.toContain("listPrompts");
+    expect(
+      FakeLinks.asked.filter((name) => name === "listPromptTitles"),
+    ).toHaveLength(1);
+    expect(
+      FakeLinks.asked.filter((name) => name === "listPromptHosts"),
+    ).toHaveLength(1);
+
+    // Unmount and remount inside the same Alepha container (simulating page navigation).
+    cleanup();
+    render(
+      <AlephaContext.Provider value={alepha!}>
+        <DialogProvider>
+          <PromptPinsMenu
+            page="error"
+            item={{ type: "error", value: "99", status: "open" }}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByTestId("pinned-prompts");
+    expect(FakeLinks.asked).not.toContain("listPrompts");
+    expect(
+      FakeLinks.asked.filter((name) => name === "listPromptTitles"),
+    ).toHaveLength(1);
+    expect(
+      FakeLinks.asked.filter((name) => name === "listPromptHosts"),
+    ).toHaveLength(1);
   });
 });
