@@ -12,6 +12,7 @@ import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { prompts } from "../entities/prompts.ts";
+import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
 
 /**
  * An agent job that ends (#E174, #Q4276): `agent.job.succeeded` and
@@ -183,9 +184,10 @@ export class AgentJobProjectEvents {
     const duration = job.endedAt
       ? (Date.parse(job.endedAt) - Date.parse(started)) / 1000
       : 0;
-    // A run by hand, or a job a member started with no prompt (a text run):
-    // its starter, as a field, never an implicit recipient (#Q4307).
-    const byHand = !job.cause || job.cause.kind === "hand";
+    // A run by hand (or an auto-continuation of one), or a job a member started
+    // with no prompt (a text run): its starter, as a field, never an implicit
+    // recipient (#Q4307, #Q4982).
+    const byHand = ContextLimitContinuation.originOf(job.cause) === "hand";
     const reply = (job.result ?? "")
       .split("\n")
       .map((line) => line.trim())
@@ -205,7 +207,9 @@ export class AgentJobProjectEvents {
         cause:
           job.cause?.kind === "event"
             ? `event ${job.cause.event ?? ""}`.trim()
-            : (job.cause?.kind ?? "hand"),
+            : job.cause?.kind === "continuation"
+              ? `continuation${job.cause.parentJobId ? ` ${job.cause.parentJobId.slice(0, 8)}` : ""}`
+              : (job.cause?.kind ?? "hand"),
         host: job.hostId ?? "",
         duration_secs: Math.round(duration),
         ...(job.status === "succeeded"

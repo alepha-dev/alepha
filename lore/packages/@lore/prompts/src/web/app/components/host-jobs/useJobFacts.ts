@@ -53,9 +53,15 @@ export const useJobFacts = (
       ? tr("jobs.cause.event", { args: [job.cause.event ?? ""] })
       : job.cause?.kind === "schedule"
         ? tr("jobs.cause.schedule")
-        : job.startedByName
-          ? tr("jobs.cause.handBy", { args: [job.startedByName] })
-          : tr("jobs.cause.hand");
+        : job.cause?.kind === "continuation"
+          ? job.cause.parentJobId
+            ? tr("jobs.cause.continuation", {
+                args: [job.cause.parentJobId.slice(0, 8)],
+              })
+            : tr("jobs.cause.continuationBare")
+          : job.startedByName
+            ? tr("jobs.cause.handBy", { args: [job.startedByName] })
+            : tr("jobs.cause.hand");
 
   return {
     cause: row(tr("jobs.col.cause"), cause),

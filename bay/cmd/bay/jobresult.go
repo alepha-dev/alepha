@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/alepha-dev/bay/internal/connector"
@@ -78,7 +80,11 @@ func (r *claudeResult) Line(line []byte) {
 	if json.Unmarshal(line, &event) != nil || event.Type != "result" {
 		return
 	}
-	r.reply, r.isError, r.ok = event.Result, event.IsError, true
+	reply := event.Result
+	if event.IsError {
+		reply = normalizeContextLimit(reply)
+	}
+	r.reply, r.isError, r.ok = reply, event.IsError, true
 	totals := connector.JobTotals{Turns: event.NumTurns, CostUSD: event.CostUSD}
 	if event.Usage != nil {
 		if event.Usage.InputTokens != nil {
@@ -96,6 +102,37 @@ func (r *claudeResult) Line(line []byte) {
 func (r *claudeResult) Final() (string, bool, bool) { return r.reply, r.isError, r.ok }
 
 func (r *claudeResult) Totals() (connector.JobTotals, bool) { return r.totals, r.counted }
+
+// contextLimitError matches error messages indicating the model hit its
+// context window / prompt length limit, distinct from quota or billing errors
+// (#Q4982).
+var contextLimitError = regexp.MustCompile(`(?i)prompt is too long|context[_ ]length[_ ]exceeded|maximum context length|context window|exceeds? (?:the )?(?:maximum |model(?:'s)? )?(?:context|token)|too many tokens|token limit|max_prompt_tokens|input length and max_tokens exceed`)
+
+// rateLimitError matches HTTP 429 / rate-limit errors so messages such as
+// "rate limit exceeded: token limit per minute" are never misclassified as
+// context-window overflows (#Q4982).
+var rateLimitError = regexp.MustCompile(`(?i)rate[_ ]limit|\b429\b|too many requests`)
+
+// normalizeContextLimit prefixes context-window cutoff errors with
+// `context_limit: `, leaving quota and rate-limit errors untouched so
+// billing/rate-limit failures are never misclassified as context overflows
+// (#Q4982).
+func normalizeContextLimit(message string) string {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return ""
+	}
+	if strings.HasPrefix(message, "context_limit:") || strings.HasPrefix(message, "quota_exceeded:") {
+		return message
+	}
+	if acpQuota.MatchString(message) || rateLimitError.MatchString(message) {
+		return message
+	}
+	if contextLimitError.MatchString(message) {
+		return "context_limit: " + message
+	}
+	return message
+}
 
 /*
 resultScanner is an io.Writer splitting what it is given into lines for a

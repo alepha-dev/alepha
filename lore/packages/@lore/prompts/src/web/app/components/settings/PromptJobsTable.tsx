@@ -214,6 +214,13 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       return tr("jobs.cause.event", { args: [job.cause.event ?? ""] });
     }
     if (job.cause?.kind === "schedule") return tr("jobs.cause.schedule");
+    if (job.cause?.kind === "continuation") {
+      return job.cause.parentJobId
+        ? tr("jobs.cause.continuation", {
+            args: [job.cause.parentJobId.slice(0, 8)],
+          })
+        : tr("jobs.cause.continuationBare");
+    }
     return job.startedByName
       ? tr("jobs.cause.handBy", { args: [job.startedByName] })
       : tr("jobs.cause.hand");

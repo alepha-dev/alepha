@@ -28,6 +28,26 @@ func TestResultReaders(t *testing.T) {
 		if reply, isError, ok := s.Final(); !ok || !isError || reply != "Credit balance is too low" {
 			t.Fatalf("an error result without a newline read as %q, %v, %v", reply, isError, ok)
 		}
+
+		s = newResultScanner(&claudeResult{})
+		_, _ = s.Write([]byte(`{"type":"result","is_error":true,"result":"Prompt is too long"}` + "\n"))
+		if reply, isError, ok := s.Final(); !ok || !isError || reply != "context_limit: Prompt is too long" {
+			t.Fatalf("context-limit error read as %q, %v, %v", reply, isError, ok)
+		}
+
+		// A normal non-error reply mentioning "Prompt is too long" is not rewritten.
+		s = newResultScanner(&claudeResult{})
+		_, _ = s.Write([]byte(`{"type":"result","is_error":false,"result":"Fixed Prompt is too long handling."}` + "\n"))
+		if reply, isError, ok := s.Final(); !ok || isError || reply != "Fixed Prompt is too long handling." {
+			t.Fatalf("non-error reply read as %q, %v, %v", reply, isError, ok)
+		}
+
+		// A rate-limit 429 mentioning "token limit" is not rewritten as context_limit.
+		s = newResultScanner(&claudeResult{})
+		_, _ = s.Write([]byte(`{"type":"result","is_error":true,"result":"HTTP 429 rate limit exceeded: token limit per minute"}` + "\n"))
+		if reply, isError, ok := s.Final(); !ok || !isError || strings.HasPrefix(reply, "context_limit:") {
+			t.Fatalf("rate-limit error misclassified as %q, %v, %v", reply, isError, ok)
+		}
 	})
 
 	t.Run("a stream with no result line has no reply", func(t *testing.T) {

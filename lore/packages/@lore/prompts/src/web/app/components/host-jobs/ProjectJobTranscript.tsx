@@ -122,7 +122,9 @@ const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
                   ? tr("jobs.transcript.timedOut")
                   : job.reason?.includes("quota_exceeded:")
                     ? tr("jobs.transcript.quotaExceeded")
-                    : tr("jobs.transcript.failed")}
+                    : job.reason?.includes("context_limit:")
+                      ? tr("jobs.transcript.contextLimit")
+                      : tr("jobs.transcript.failed")}
               </span>
               {job.reason && <span className="break-words">{job.reason}</span>}
               {job.warning && (

@@ -7,6 +7,7 @@ import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
+import { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
 import { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
 import { PromptHostPins } from "./services/PromptHostPins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
@@ -51,6 +52,8 @@ export const LorePromptsApi = $module({
     AgentJobProjectEvents,
     // A prompt's triggers (#Q4277): events, schedule, check, ceilings.
     PromptTriggers,
+    // Automatic fresh-session continuation on context-size cutoffs (#Q4982).
+    ContextLimitContinuation,
     // A member arg emails the run's reply (#Q4278).
     PromptReplyMail,
     // A room arg posts the run's reply into chat (#Q4900).
@@ -76,6 +79,7 @@ export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 export { AgentJobService } from "./services/AgentJobService.ts";
 export { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 export { AgentRunService } from "./services/AgentRunService.ts";
+export { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
 export { PromptHostPins } from "./services/PromptHostPins.ts";
 export { PromptMerge } from "./services/PromptMerge.ts";
 export { PromptReplyChat } from "./services/PromptReplyChat.ts";
