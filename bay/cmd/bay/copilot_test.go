@@ -589,6 +589,33 @@ func TestCopilotResult(t *testing.T) {
 			t.Fatalf("final = %q %v %v", reply, isError, ok)
 		}
 	})
+	t.Run("context-size cutoffs normalize with context_limit prefix, distinct from quota (#Q4982)", func(t *testing.T) {
+		// JSON-RPC error with context_length_exceeded.
+		r := &acpResult{}
+		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"context_length_exceeded: maximum context length is 200000 tokens"}}`))
+		if reply, isError, ok := r.Final(); !ok || !isError || !strings.HasPrefix(reply, "context_limit: ") {
+			t.Fatalf("jsonrpc context error = %q %v %v", reply, isError, ok)
+		}
+		// Error chunk after a model call with usage.
+		r = &acpResult{}
+		r.Line([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Error: Prompt is too long"}}}}`))
+		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":200000,"outputTokens":10}}}`))
+		if reply, isError, ok := r.Final(); !ok || !isError || reply != "context_limit: Prompt is too long" {
+			t.Fatalf("chunk context error = %q %v %v", reply, isError, ok)
+		}
+		// Fatal max_tokens stopReason.
+		r = &acpResult{}
+		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"result":{"stopReason":"max_tokens","usage":{"inputTokens":199000,"outputTokens":1000}}}`))
+		if reply, isError, ok := r.Final(); !ok || !isError || !strings.HasPrefix(reply, "context_limit: ") {
+			t.Fatalf("max_tokens stopReason = %q %v %v", reply, isError, ok)
+		}
+		// Quota error mentioning tokens still stays quota_exceeded.
+		r = &acpResult{}
+		r.Line([]byte(`{"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"RESOURCE_EXHAUSTED: token limit quota exceeded"}}`))
+		if reply, isError, ok := r.Final(); !ok || !isError || !strings.HasPrefix(reply, "quota_exceeded: ") {
+			t.Fatalf("quota error = %q %v %v", reply, isError, ok)
+		}
+	})
 }
 
 func TestCopilotHost(t *testing.T) {

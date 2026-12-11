@@ -29,6 +29,7 @@ import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import { type Prompt, prompts } from "../entities/prompts.ts";
+import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
 import { PromptRunService } from "./PromptRunService.ts";
 import { PromptService } from "./PromptService.ts";
 
@@ -95,6 +96,7 @@ export class PromptTriggers {
   protected readonly registry = $inject(PromptRegistry);
   protected readonly prompts = $inject(PromptService);
   protected readonly runs = $inject(PromptRunService);
+  protected readonly continuations = $inject(ContextLimitContinuation);
   protected readonly listeners = $inject(ProjectEventListeners);
   protected readonly checks = $inject(HourlyChecks);
   protected readonly catalog = $inject(ProjectEventCatalog);
@@ -879,7 +881,12 @@ export class PromptTriggers {
       },
     });
     return jobs
-      .filter((job) => job.cause && job.cause.kind !== "hand")
+      .filter(
+        (job) =>
+          job.cause &&
+          job.cause.kind !== "hand" &&
+          job.cause.kind !== "continuation",
+      )
       .map((job) => job.queuedAt);
   }
 
@@ -942,16 +949,21 @@ export class PromptTriggers {
     on: "host:job:ended",
     handler: async ({ job }) => {
       if (!job.prompt) return;
-      // The run waiting behind this one starts now (#Q4354), a built-in
-      // with no row included.
-      await this.dequeue.push(
-        {
-          projectId: job.projectId,
-          prompt: job.prompt,
-          key: PromptRunService.keyOf(job.args),
-        },
-        { key: `dequeue:${job.id}` },
-      );
+      const autoContinue = this.continuations.shouldSchedule(job);
+      if (autoContinue) {
+        await this.continuations.schedule(job);
+      } else {
+        // The run waiting behind this one starts now (#Q4354), a built-in
+        // with no row included.
+        await this.dequeue.push(
+          {
+            projectId: job.projectId,
+            prompt: job.prompt,
+            key: PromptRunService.keyOf(job.args),
+          },
+          { key: `dequeue:${job.id}` },
+        );
+      }
       const row = await this.rows.findOne({
         where: {
           projectId: { eq: job.projectId },
@@ -962,28 +974,20 @@ export class PromptTriggers {
       // Events arrived while it ran: their one follow-up starts once their
       // window is over (#Q4501), at once if it already is, never earlier:
       // the rest of the burst still lands in that one run.
-      if (row.pending) {
-        const ends = row.pendingAt
-          ? Date.parse(row.pendingAt) + this.settleOf(row) * 1000
-          : 0;
-        const wait = Math.ceil((ends - this.dateTime.nowMillis()) / 1000);
-        await this.settle.push(
-          { promptId: row.id },
-          {
-            key: `settle:${row.id}:after:${job.id}`,
-            ...(wait > 0
-              ? { delay: [wait, "seconds"] as [number, "seconds"] }
-              : {}),
-          },
-        );
+      if (row.pending && !autoContinue) {
+        await this.scheduleSettle(row, job.id);
       }
-      if (!job.cause || job.cause.kind === "hand") return;
+      if (ContextLimitContinuation.originOf(job.cause) === "hand") return;
       if (job.status === "succeeded") {
         if (row.consecutiveFailures > 0) {
           await this.rows.updateById(row.id, { consecutiveFailures: 0 });
         }
         return;
       }
+      // Do not disable a trigger for a context-size cutoff that is being
+      // auto-continued; only count once the retry chain itself exhausts its
+      // cap or fails for another reason (#Q4982).
+      if (autoContinue) return;
       if (job.status !== "failed" && job.status !== "timed_out") return;
       const failures = row.consecutiveFailures + 1;
       const claimed = await this.rows.updateMany(
@@ -1013,6 +1017,45 @@ export class PromptTriggers {
       });
     },
   });
+
+  /**
+   * Releases a prompt's `pending` event burst when a deferred context-limit
+   * continuation decides not to launch a follow-up run (#Q4982), so
+   * `row.pending` is never left stranded true.
+   */
+  public async releasePending(
+    projectId: number,
+    promptName: string,
+    afterJobId: string,
+  ): Promise<void> {
+    const row = await this.rows.findOne({
+      where: {
+        projectId: { eq: projectId },
+        name: { eq: promptName },
+      },
+    });
+    if (!row?.pending) return;
+    await this.scheduleSettle(row, afterJobId);
+  }
+
+  protected async scheduleSettle(
+    row: Prompt,
+    afterJobId: string,
+  ): Promise<void> {
+    const ends = row.pendingAt
+      ? Date.parse(row.pendingAt) + this.settleOf(row) * 1000
+      : 0;
+    const wait = Math.ceil((ends - this.dateTime.nowMillis()) / 1000);
+    await this.settle.push(
+      { promptId: row.id },
+      {
+        key: `settle:${row.id}:after:${afterJobId}`,
+        ...(wait > 0
+          ? { delay: [wait, "seconds"] as [number, "seconds"] }
+          : {}),
+      },
+    );
+  }
 
   protected async raise(
     row: Prompt,

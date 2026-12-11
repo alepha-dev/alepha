@@ -3693,6 +3693,8 @@ export default {
   "jobs.cause.handBy": "À la main, par $1",
   "jobs.cause.event": "Événement $1",
   "jobs.cause.schedule": "Planification",
+  "jobs.cause.continuation": "Reprise automatique de $1",
+  "jobs.cause.continuationBare": "Reprise automatique",
   "prompts.jobs": "Tâches",
   "jobs.cancel": "Annuler",
   "jobs.field.host": "Hôte",
@@ -3733,6 +3735,8 @@ export default {
   "jobs.transcript.failed": "La tâche a échoué",
   "jobs.transcript.quotaExceeded":
     "La tâche a échoué : le quota du compte d'agent est dépassé",
+  "jobs.transcript.contextLimit":
+    "La tâche a échoué : le modèle a atteint sa limite de contexte",
   "jobs.transcript.timedOut": "La tâche a dépassé son délai",
   "jobs.transcript.replyLater":
     "La réponse s'affiche quand la tâche se termine.",

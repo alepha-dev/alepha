@@ -3674,6 +3674,8 @@ export default {
   "jobs.cause.handBy": "By hand, by $1",
   "jobs.cause.event": "Event $1",
   "jobs.cause.schedule": "Schedule",
+  "jobs.cause.continuation": "Auto-continued from $1",
+  "jobs.cause.continuationBare": "Auto-continued",
   "prompts.jobs": "Jobs",
   "jobs.cancel": "Cancel",
   "jobs.field.host": "Host",
@@ -3714,6 +3716,8 @@ export default {
   "jobs.transcript.failed": "The job failed",
   "jobs.transcript.quotaExceeded":
     "The job failed: the agent account's quota is exceeded",
+  "jobs.transcript.contextLimit":
+    "The job failed: the model reached its context limit",
   "jobs.transcript.timedOut": "The job ran past its timeout",
   "jobs.transcript.replyLater": "The reply shows when the job ends.",
   "jobs.transcript.noReply": "The agent ended with no reply.",

@@ -548,6 +548,35 @@ describe("ProjectJob", () => {
     expect(failure.textContent).toContain("quota_exceeded: Execution failed");
   });
 
+  it("names a context-limit failure and shows auto-continuation cause lineage (#Q4982)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        status: "failed",
+        reason:
+          "the agent exited with status 1: context_limit: Prompt is too long",
+        cause: {
+          kind: "continuation",
+          parentJobId: "00000000-0000-4000-8000-000000000012",
+          attempt: 1,
+          reason: "context_limit",
+          origin: "hand",
+        },
+      }),
+    ];
+    world.logs = { [RUNNING]: { stdout: "", stderr: "", live: false } };
+    await show(RUNNING);
+    const failure = await screen.findByTestId("job-failure");
+    expect(failure.textContent).toContain(
+      "The job failed: the model reached its context limit",
+    );
+    expect(failure.textContent).toContain("context_limit: Prompt is too long");
+    expect(screen.getByTestId("job-header").textContent).toContain(
+      "Auto-continued from 00000000",
+    );
+  });
+
   it("animates a running job, and offers Download log and Cancel, last and destructive, in its … menu (#Q4403, #Q4448)", async ({
     expect,
   }) => {

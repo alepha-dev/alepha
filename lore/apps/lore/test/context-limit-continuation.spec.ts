@@ -1,0 +1,517 @@
+import {
+  HostCommandService,
+  ProjectCapabilityController,
+} from "@lore/core/api";
+import { EpicController } from "@lore/plan/api";
+import { createTestQuest } from "@lore/plan/testing";
+import {
+  ContextLimitContinuation,
+  PromptController,
+  PromptRunService,
+} from "@lore/prompts/api";
+import { AlephaError } from "alepha";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
+
+/**
+ * Automatic fresh-session continuation when a quest or epic agent job fails
+ * because it hit the model's context-window limit (#Q4982).
+ */
+describe("context-limit auto-continuation", () => {
+  let w: AutomationWorld;
+  let prompts: PromptController;
+  let continuation: ContextLimitContinuation;
+  let commands: HostCommandService;
+
+  beforeEach(async () => {
+    w = await automationWorld();
+    prompts = w.alepha.inject(PromptController);
+    continuation = w.alepha.inject(ContextLimitContinuation);
+    commands = w.alepha.inject(HostCommandService);
+    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
+    await w.entities.projects.updateById(w.projectId, {
+      repositoryUrl: "https://github.com/acme/web",
+    });
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const run = (name: string, body: Record<string, unknown> = {}) =>
+    prompts.runPrompt.run(
+      { params: { projectId: w.projectId, name }, body: body as never },
+      { user: w.owner },
+    );
+
+  const jobOf = (id: string | undefined) =>
+    w.repos.jobs.getOne({ where: { id: { eq: id as string } } });
+
+  const sessionStarted = (jobId: string) =>
+    w.repos.logs.create({
+      jobId,
+      stream: "stdout",
+      offset: 0,
+      data: `${JSON.stringify({ type: "system", subtype: "init", model: "claude-sonnet-4-6", cwd: "/w" })}\n`,
+    });
+
+  const failJob = async (
+    jobId: string,
+    reason: string,
+    status: "failed" | "timed_out" = "failed",
+  ) => {
+    const row = await jobOf(jobId);
+    if (!row.commandId) {
+      throw new AlephaError(`Job ${jobId} was never dispatched`);
+    }
+    await commands.ack(row.hostId, { id: row.commandId, status: "running" });
+    await commands.ack(row.hostId, {
+      id: row.commandId,
+      status,
+      reason,
+    });
+    return jobOf(jobId);
+  };
+
+  it("classifies context-limit reasons distinctly from quota and ordinary errors", ({
+    expect,
+  }) => {
+    for (const reason of [
+      "the agent exited with status 1: context_limit: Prompt is too long",
+      "Prompt is too long",
+      "context_length_exceeded: maximum context length is 200000 tokens",
+      "Request exceeds the model's context window",
+      "input length and max_tokens exceed context limit",
+      "too many tokens in prompt",
+    ]) {
+      expect(
+        ContextLimitContinuation.isContextLimitReason(reason),
+        reason,
+      ).toBe(true);
+    }
+
+    for (const reason of [
+      "quota_exceeded: Execution failed: CAPIError: 402",
+      "RESOURCE_EXHAUSTED: token limit quota exceeded",
+      "You have exceeded your monthly quota",
+      "Credit balance is too low",
+      "the agent exited with status 1",
+      "",
+      undefined,
+    ]) {
+      expect(
+        ContextLimitContinuation.isContextLimitReason(reason),
+        String(reason),
+      ).toBe(false);
+    }
+  });
+
+  it("continues a work-quest job in its workspace and branch with a fresh session, preserved model, note, and lineage", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+    const first = await jobOf(
+      (
+        await run("work-quest", {
+          args: { quest: String(quest.shortId) },
+          model: "claude-sonnet-4-6",
+        })
+      ).jobId,
+    );
+    await sessionStarted(first.id);
+    await w.repos.jobs.updateById(first.id, {
+      status: "failed",
+      reason:
+        "the agent exited with status 1: context_limit: Prompt is too long",
+      endedAt: "2026-12-11T12:00:00.000Z",
+    });
+
+    const outcome = await continuation.continueJob(first.id);
+    expect(outcome.jobId).toBeDefined();
+
+    const next = await jobOf(outcome.jobId);
+    expect(next.id).not.toBe(first.id);
+    expect(next.hostId).toBe(first.hostId);
+    expect(next.input.agent).toBe(first.input.agent);
+    expect(next.input.model).toBe("claude-sonnet-4-6");
+    expect(next.input.workspace).toBe(first.input.workspace);
+    expect(next.input.source).toEqual({
+      mode: "write",
+      branch: `lore/q${quest.shortId}`,
+      resume: true,
+    });
+    // Fresh agent session: never resumes the overflowed conversation.
+    expect(next.input.session?.id).toBeDefined();
+    expect(next.input.session?.id).not.toBe(first.input.session?.id);
+    expect(next.input.session?.resume).toBeUndefined();
+    // Brief continuation note prepended to prompt.
+    expect(next.input.prompt).toContain("Automatic continuation");
+    expect(next.input.prompt).toContain(first.id.slice(0, 8));
+    // Lineage recorded on cause.
+    expect(next.cause).toEqual({
+      kind: "continuation",
+      parentJobId: first.id,
+      attempt: 1,
+      reason: "context_limit",
+      origin: "hand",
+    });
+
+    // Idempotent: a duplicate call for the same failed job does nothing.
+    const dup = await continuation.continueJob(first.id);
+    expect(dup.jobId).toBeUndefined();
+    expect(dup.skipped).toContain("already");
+  });
+
+  it("skips when the quest or epic is already completed, and filters out non-quest/epic prompts", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+
+    // Completed quest: no continuation.
+    const qJob = await jobOf(
+      (await run("work-quest", { args: { quest: String(quest.shortId) } }))
+        .jobId,
+    );
+    await w.entities.quests.updateById(quest.id, {
+      completedAt: "2026-12-11T12:00:00.000Z",
+    });
+    await w.repos.jobs.updateById(qJob.id, {
+      status: "failed",
+      reason: "context_limit: Prompt is too long",
+    });
+    const completedOut = await continuation.continueJob(qJob.id);
+    expect(completedOut.jobId).toBeUndefined();
+    expect(completedOut.skipped).toContain("no unfinished work");
+
+    // Open epic: continues; completed epic: skipped.
+    const epicApi = w.alepha.inject(EpicController);
+    const epic = await epicApi.createEpic.run(
+      {
+        params: { projectId: w.projectId },
+        body: { title: "Big Epic", description: "Lots of quests" },
+      },
+      { user: w.owner },
+    );
+    await createTestQuest(w.alepha, project, { epicId: epic.id });
+    await epicApi.setEpicStatus.run(
+      {
+        params: { id: epic.id },
+        body: { status: "ready" },
+      },
+      { user: w.owner },
+    );
+    const eJob = await jobOf(
+      (await run("work-epic", { args: { epic: String(epic.number) } })).jobId,
+    );
+    await w.repos.jobs.updateById(eJob.id, {
+      status: "failed",
+      reason: "context_limit: maximum context length exceeded",
+    });
+    const epicOut = await continuation.continueJob(eJob.id);
+    expect(epicOut.jobId).toBeDefined();
+
+    await w.repos.jobs.updateById(epicOut.jobId!, {
+      status: "failed",
+      reason: "context_limit: maximum context length exceeded",
+    });
+    await w.entities.epics.updateById(epic.id, { status: "completed" });
+    const doneEpicOut = await continuation.continueJob(epicOut.jobId!);
+    expect(doneEpicOut.jobId).toBeUndefined();
+    expect(doneEpicOut.skipped).toContain("no unfinished work");
+
+    // Non-quest/epic prompt: out of scope.
+    const secJob = await jobOf((await run("security-check")).jobId);
+    await w.repos.jobs.updateById(secJob.id, {
+      status: "failed",
+      reason: "context_limit: Prompt is too long",
+    });
+    const secOut = await continuation.continueJob(secJob.id);
+    expect(secOut.jobId).toBeUndefined();
+    expect(secOut.skipped).toContain("not a quest or epic");
+
+    // Custom prompt with a quest arg: in scope!
+    const openQuest = await createTestQuest(w.alepha, project);
+    await prompts.createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "custom-quest-work",
+          title: "Custom Quest Work",
+          text: "Finish {{quest.reference}}",
+          args: [{ name: "quest", type: "quest" }],
+          source: "write",
+        },
+      },
+      { user: w.owner },
+    );
+    const customJob = await jobOf(
+      (
+        await run("custom-quest-work", {
+          args: { quest: String(openQuest.shortId) },
+        })
+      ).jobId,
+    );
+    await w.repos.jobs.updateById(customJob.id, {
+      status: "failed",
+      reason: "context_limit: Prompt is too long",
+    });
+    const customOut = await continuation.continueJob(customJob.id);
+    expect(customOut.jobId).toBeDefined();
+  });
+
+  it("handles work-loose-quests unfinished work check and enforces the retry cap and trigger failure rules", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+
+    // Configure work-loose-quests with a trigger so we also test consecutiveFailures.
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "work-loose-quests" },
+        body: { on: "hourly", enabled: true },
+      },
+      { user: w.owner },
+    );
+
+    // Start root job as a schedule-triggered run.
+    const runs = w.alepha.inject(PromptRunService);
+    const rootOut = await runs.run(
+      w.projectId,
+      w.owner,
+      "work-loose-quests",
+      {},
+      { kind: "schedule" },
+    );
+    let currentId = rootOut.jobId!;
+
+    // Attempts 1, 2, 3 succeed via the real host:job:ended -> prompts.context-continue
+    // pipeline and do NOT increment consecutiveFailures.
+    for (
+      let attempt = 1;
+      attempt <= ContextLimitContinuation.MAX_ATTEMPTS;
+      attempt++
+    ) {
+      await failJob(currentId, "context_limit: Prompt is too long");
+      const promptRow = await prompts.getPrompt.run(
+        { params: { projectId: w.projectId, name: "work-loose-quests" } },
+        { user: w.owner },
+      );
+      expect(promptRow.consecutiveFailures).toBe(0);
+      expect(promptRow.enabled).toBe(true);
+
+      await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+      const all = await w.repos.jobs.findMany({
+        where: {
+          projectId: { eq: w.projectId },
+          prompt: { eq: "work-loose-quests" },
+        },
+      });
+      const nextJob = all.find(
+        (it) =>
+          it.cause?.kind === "continuation" &&
+          it.cause.parentJobId === currentId,
+      );
+      expect(nextJob).toBeDefined();
+      expect(nextJob!.cause).toEqual({
+        kind: "continuation",
+        parentJobId: currentId,
+        attempt,
+        reason: "context_limit",
+        origin: "schedule",
+      });
+      currentId = nextJob!.id;
+    }
+
+    // Attempt 4 exceeds MAX_ATTEMPTS: cap terminates the chain and trigger failure IS recorded.
+    await failJob(currentId, "context_limit: Prompt is too long");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    const capped = await continuation.continueJob(currentId);
+    expect(capped.jobId).toBeUndefined();
+    expect(capped.skipped).toContain("cap");
+
+    const promptAfterCap = await prompts.getPrompt.run(
+      { params: { projectId: w.projectId, name: "work-loose-quests" } },
+      { user: w.owner },
+    );
+    expect(promptAfterCap.consecutiveFailures).toBe(1);
+
+    // When no loose quests remain, work-loose-quests does not continue.
+    await w.entities.quests.updateById(quest.id, {
+      completedAt: "2026-12-11T12:00:00.000Z",
+    });
+    const freshLoose = await jobOf((await run("work-loose-quests")).jobId);
+    await w.repos.jobs.updateById(freshLoose.id, {
+      status: "failed",
+      reason: "context_limit: Prompt is too long",
+    });
+    const noWork = await continuation.continueJob(freshLoose.id);
+    expect(noWork.jobId).toBeUndefined();
+    expect(noWork.skipped).toContain("no unfinished work");
+  });
+
+  it("respects frozen project, disabled prompts capability, offline host, and active duplicate gates", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+    const first = await jobOf(
+      (await run("work-quest", { args: { quest: String(quest.shortId) } }))
+        .jobId,
+    );
+    await w.repos.jobs.updateById(first.id, {
+      status: "failed",
+      reason: "context_limit: Prompt is too long",
+    });
+
+    // Frozen project blocks continuation.
+    await w.entities.projects.updateById(w.projectId, {
+      jobsFrozenAt: "2026-12-11T12:00:00.000Z",
+    });
+    expect((await continuation.continueJob(first.id)).skipped).toContain(
+      "frozen",
+    );
+    await w.entities.projects.updateById(w.projectId, {
+      jobsFrozenAt: null as never,
+    });
+
+    // Offline host blocks continuation.
+    await w.repos.hosts.updateById(w.hostId, {
+      offlineSince: "2026-12-11T10:00:00.000Z",
+    });
+    expect((await continuation.continueJob(first.id)).skipped).toContain(
+      "offline",
+    );
+    await w.repos.hosts.updateById(w.hostId, {
+      offlineSince: null as never,
+    });
+
+    // Active run for the same prompt + args blocks duplicate continuation.
+    const active = await jobOf(
+      (await run("work-quest", { args: { quest: String(quest.shortId) } }))
+        .jobId,
+    );
+    expect(["queued", "running"]).toContain(active.status);
+    expect((await continuation.continueJob(first.id)).skipped).toContain(
+      "already active",
+    );
+    await w.repos.jobs.updateById(active.id, { status: "cancelled" });
+
+    // Disabled prompts capability blocks continuation.
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "prompts" },
+        body: { enabled: false },
+      },
+      { user: w.owner },
+    );
+    expect((await continuation.continueJob(first.id)).skipped).toContain(
+      "Prompts is off",
+    );
+  });
+
+  it("does not misclassify 429 rate-limit token messages as context limits, releases pending triggers on skipped continuation, and avoids leaking a model across agents (#Q4982)", async ({
+    expect,
+  }) => {
+    expect(
+      ContextLimitContinuation.isContextLimitFailure({
+        kind: "agent",
+        status: "failed",
+        reason: "HTTP 429 rate limit exceeded: token limit per minute",
+      }),
+    ).toBe(false);
+
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+
+    await prompts.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "work-loose-quests" },
+        body: {
+          trigger: { event: "quest.created", settle: 0 },
+        } as never,
+      },
+      { user: w.owner },
+    );
+
+    const first = await jobOf(
+      (
+        await w.alepha
+          .inject(PromptRunService)
+          .run(
+            w.projectId,
+            w.owner,
+            "work-loose-quests",
+            { model: "claude-sonnet-4-6" },
+            { kind: "event", event: "quest.created" },
+          )
+      ).jobId,
+    );
+
+    // Mark the prompt row pending as if an event arrived mid-run, then mark
+    // the host offline so continuation is skipped with releaseQueue=true.
+    const row = await w.repos.prompts.getOne({
+      where: {
+        projectId: { eq: w.projectId },
+        name: { eq: "work-loose-quests" },
+      },
+    });
+    await w.repos.prompts.updateById(row.id, {
+      pending: true,
+      pendingAt: "2026-01-01T00:00:00.000Z",
+    });
+    await w.repos.hosts.updateById(w.hostId, {
+      offlineSince: "2026-12-11T10:00:00.000Z",
+    });
+
+    await failJob(first.id, "context_limit: Prompt is too long");
+    await w.drain([
+      "prompts.context-continue",
+      "prompts.dequeue",
+      "prompts.settle",
+    ]);
+
+    const after = await w.repos.prompts.getOne({
+      where: { id: { eq: row.id } },
+    });
+    // `settle` ran and cleared `pending` instead of leaving it stranded.
+    expect(after.pending).toBe(false);
+
+    // Bring host back online with a second agent and verify continuing on a
+    // different agent does NOT inherit the claude model ID.
+    await w.repos.hosts.updateById(w.hostId, {
+      offlineSince: null as never,
+      jobsTools: [
+        { name: "claude", kind: "agent", found: true, version: "2" },
+        { name: "copilot", kind: "agent", found: true, version: "1" },
+      ],
+    });
+    const switched = await jobOf(
+      (
+        await run("work-loose-quests", {
+          continue: first.id,
+          agent: "copilot",
+        })
+      ).jobId,
+    );
+    expect(quest.id).toBeGreaterThan(0);
+    expect(switched.input.agent).toBe("copilot");
+    expect(switched.input.model).not.toBe("claude-sonnet-4-6");
+  });
+});

@@ -215,15 +215,24 @@ export class PromptRunService {
       ...(runAgent ? { agent: runAgent } : {}),
     });
     // Live host models take precedence; otherwise a family alias resolves to
-    // its latest model id (#Q4504, #Q4879).
+    // its latest model id (#Q4504, #Q4879). A continued run keeps its
+    // predecessor's model when running on the same agent and none is
+    // explicitly named (#Q4982).
+    const sameAgent =
+      previous !== undefined &&
+      (previous.input.agent ?? DEFAULT_AGENT) === agent;
     const model = PromptRunService.modelOf(
       agent,
-      body.model ?? prompt.model,
+      body.model ??
+        (sameAgent ? previous.input.model : undefined) ??
+        prompt.model,
       resolvedHost.hostAgentModels?.[agent],
     );
     const timeoutSet = await this.prompts.timeoutSet(projectId, name);
     const resumed = previous
-      ? await this.resumeOf(previous, changes.source ?? source)
+      ? await this.resumeOf(previous, changes.source ?? source, {
+          freshSession: body.freshSession,
+        })
       : undefined;
     // A conversation is resumed on the agent that holds it, and one that
     // keeps them (#Q4648, #Q4666, #Q4649): a run continued on another agent
@@ -235,9 +244,13 @@ export class PromptRunService {
     ) {
       delete resumed.session;
     }
+    const basePrompt =
+      changes.prompt ?? [AgentRunPreamble.MARKER, "", text].join("\n");
+    const finalPrompt = body.continuationNote
+      ? PromptRunService.withContinuationNote(basePrompt, body.continuationNote)
+      : basePrompt;
     const job = await this.agents.start({
       projectId,
-      prompt: [AgentRunPreamble.MARKER, "", text].join("\n"),
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
       ...(runAgent ? { agent: runAgent } : {}),
@@ -260,6 +273,7 @@ export class PromptRunService {
       // project with no repository, where its source falls back to none.
       lane: prompt.source === "write" ? "write" : "read",
       ...changes,
+      prompt: finalPrompt,
       // A time the project set wins over the one a built-in plans (#Q4344).
       ...(timeoutSet === undefined ? {} : { timeoutSeconds: timeoutSet }),
       ...resumed,
@@ -323,10 +337,15 @@ export class PromptRunService {
    * its write branch with Bay told to reuse the worktree it kept, and its
    * agent session, resumed when the job's log shows the agent reported it
    * (a job that failed before its agent started has none to resume).
+   *
+   * With `freshSession: true` (#Q4982, context-size auto-restart), the
+   * workspace and git write branch are reused while the agent session is left
+   * unset so a fresh conversation starts instead of overflowing again.
    */
   public async resumeOf(
     previous: HostJob,
     source: NonNullable<AgentJobRequest["source"]>,
+    options: { freshSession?: boolean } = {},
   ): Promise<Pick<AgentJobRequest, "workspace" | "source" | "session">> {
     const kept = previous.input.source;
     const out: Pick<AgentJobRequest, "workspace" | "source" | "session"> = {};
@@ -334,6 +353,7 @@ export class PromptRunService {
     if (source.mode === "write" && kept?.mode === "write" && kept.branch) {
       out.source = { ...source, branch: kept.branch, resume: true };
     }
+    if (options.freshSession) return out;
     const session = previous.input.session;
     if (session) {
       const stdout = await this.hostJobs
@@ -346,6 +366,22 @@ export class PromptRunService {
       if (started) out.session = { id: session.id, resume: true };
     }
     return out;
+  }
+
+  /**
+   * Prepends a continuation note right after the preamble marker (if present)
+   * so `AgentRunPreamble.place` still expands the marker at the top (#Q4982).
+   */
+  public static withContinuationNote(promptText: string, note: string): string {
+    const trimmed = note.trim();
+    if (!trimmed) return promptText;
+    if (promptText.startsWith(AgentRunPreamble.MARKER)) {
+      const rest = promptText
+        .slice(AgentRunPreamble.MARKER.length)
+        .replace(/^\n+/, "");
+      return [AgentRunPreamble.MARKER, "", trimmed, "", rest].join("\n");
+    }
+    return [trimmed, "", promptText].join("\n");
   }
 
   /**
@@ -489,6 +525,17 @@ export interface PromptRunBody {
    * failed, timed out or was cancelled. Its args stand when none are given.
    */
   continue?: string;
+  /**
+   * When continuing a job, keep its workspace and git write branch while
+   * starting a brand-new agent session instead of resuming the prior
+   * conversation (#Q4982).
+   */
+  freshSession?: boolean;
+  /**
+   * Optional continuation note prepended to the prompt right after the
+   * preamble marker (#Q4982).
+   */
+  continuationNote?: string;
 }
 
 /**

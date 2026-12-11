@@ -671,6 +671,8 @@ func (r *acpResult) Line(line []byte) {
 			r.reply, r.errMsg = "", acpError(strings.TrimPrefix(text, "Error: "))
 		case res.StopReason == "refusal":
 			r.reply, r.errMsg = "", "refusal: "+orDefault(text, "the model refused the prompt")
+		case res.StopReason == "max_tokens":
+			r.reply, r.errMsg = "", "context_limit: "+orDefault(text, "the model reached its token limit")
 		}
 		if res.StopReason != "cancelled" {
 			// Clear the completed turn's text so a queued follow-up turn
@@ -701,20 +703,21 @@ func acpFailed(text string, usage bool) bool {
 		return false
 	}
 	rest := strings.TrimPrefix(text, "Error: ")
-	return !usage || strings.HasPrefix(rest, "Execution failed:") || acpQuota.MatchString(rest) && !strings.Contains(rest, "\n")
+	return !usage || strings.HasPrefix(rest, "Execution failed:") || (acpQuota.MatchString(rest) || contextLimitError.MatchString(rest)) && !strings.Contains(rest, "\n")
 }
 
 // acpQuota is how ACP agents name a request refused for quota.
 var acpQuota = regexp.MustCompile(`(?i)quota|\b402\b|resource_exhausted`)
 
 // acpError is the error result's text, `quota_exceeded: ` first when the
-// message names the quota.
+// message names the quota, or `context_limit: ` when it names a context-window
+// overflow (#Q4982).
 func acpError(message string) string {
 	message = strings.TrimSpace(message)
 	if acpQuota.MatchString(message) && !strings.HasPrefix(message, "quota_exceeded:") {
 		return "quota_exceeded: " + message
 	}
-	return message
+	return normalizeContextLimit(message)
 }
 
 func orDefault(s, d string) string {
