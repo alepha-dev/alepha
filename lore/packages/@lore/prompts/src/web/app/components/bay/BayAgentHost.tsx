@@ -35,6 +35,7 @@ const BayAgentHost = ({ canUpdate }: BayAgentHostProps) => {
         });
         setHost({ ...updated, projects: host.projects });
       },
+      invalidates: [["prompt-hosts"]],
     },
     [api, host],
   );

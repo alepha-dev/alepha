@@ -19,6 +19,7 @@ import JobUsualBar from "../host-jobs/JobUsualBar.tsx";
 import ProjectJobTranscript from "../host-jobs/ProjectJobTranscript.tsx";
 import { useCancelJob } from "../host-jobs/useCancelJob.ts";
 import { useJobReader } from "../host-jobs/useJobReader.ts";
+import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
 
 /**
@@ -100,9 +101,12 @@ const JobSidePanel = () => {
   const titles = useQuery(
     {
       enabled: open && project?.id !== undefined,
-      key: ["project-prompts", project?.id],
+      key: ["project-prompts", project?.id, "titles"],
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
-        prompts.listPrompts({ params: { projectId: project?.id as number } }),
+        prompts.listPromptTitles({
+          params: { projectId: project?.id as number },
+        }),
       onError: () => {},
     },
     [prompts, project?.id, open],

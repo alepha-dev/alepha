@@ -32,6 +32,7 @@ import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import { argsText, durationText } from "../host-jobs/jobText.ts";
 import { useCancelJob } from "../host-jobs/useCancelJob.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
+import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 
 export interface PromptJobsTableProps {
   /**
@@ -109,9 +110,12 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
   const list = useQuery(
     {
       enabled: Boolean(project),
-      key: ["project-prompts", project?.id],
+      key: ["project-prompts", project?.id, "titles"],
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
-        prompts.listPrompts({ params: { projectId: project?.id as number } }),
+        prompts.listPromptTitles({
+          params: { projectId: project?.id as number },
+        }),
       onError: () => {},
     },
     [prompts, project?.id],

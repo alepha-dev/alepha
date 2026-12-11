@@ -18,6 +18,10 @@ export {
   promptCreateSchema,
 } from "../api/schemas/promptCreateSchema.ts";
 export {
+  type PromptTitle,
+  promptTitleSchema,
+} from "../api/schemas/promptTitleSchema.ts";
+export {
   type PromptWrite,
   promptWriteSchema,
 } from "../api/schemas/promptWriteSchema.ts";

@@ -1,5 +1,4 @@
 import type { RowActionEntry } from "@alepha/ui/table";
-import type { PromptResource } from "@lore/core/schemas";
 import {
   type I18n,
   type PinnedPromptItem,
@@ -12,6 +11,11 @@ import { Bot, Copy, Play } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
+import type { PromptTitle } from "../../../../api/schemas/promptTitleSchema.ts";
+import {
+  PROMPT_HOSTS_STALE_TIME,
+  PROMPT_LIST_STALE_TIME,
+} from "../promptQueryOptions.ts";
 import PromptRunDialog from "../run/PromptRunDialog.tsx";
 import { usePromptActions } from "../run/usePromptActions.ts";
 
@@ -52,7 +56,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   const { copy, run } = usePromptActions(projectId, slug);
   const [open, setOpen] = useState<
     | {
-        prompt: PromptResource;
+        prompt: PromptTitle;
         mode: "copy" | "run";
         given: Record<string, string>;
       }
@@ -62,9 +66,10 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   const list = useQuery(
     {
       enabled,
-      key: ["project-prompts", projectId],
+      key: ["project-prompts", projectId, "titles"],
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
-        api.listPrompts({ params: { projectId: projectId as number } }),
+        api.listPromptTitles({ params: { projectId: projectId as number } }),
       onError: () => {},
     },
     [api, projectId],
@@ -73,6 +78,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
     {
       enabled: enabled && can("host:read"),
       key: ["prompt-hosts", projectId],
+      staleTime: PROMPT_HOSTS_STALE_TIME,
       handler: () =>
         api.listPromptHosts({ params: { projectId: projectId as number } }),
       onError: () => {},
@@ -86,7 +92,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
    * Whether the item may fill the prompt: its arg of that type accepts the
    * item's status, or the prompt has no such arg.
    */
-  const fits = (prompt: PromptResource, item?: PinnedPromptItem) => {
+  const fits = (prompt: PromptTitle, item?: PinnedPromptItem) => {
     if (!item) return true;
     const arg = prompt.args.find((it) => it.type === item.type);
     if (!arg?.accepts?.length || !item.status) return true;
@@ -94,7 +100,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   };
 
   const givenOf = (
-    prompt: PromptResource,
+    prompt: PromptTitle,
     item?: PinnedPromptItem,
   ): Record<string, string> => {
     if (!item || !fits(prompt, item)) return {};
@@ -110,8 +116,8 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
    * they may not use is not listed. A missing host is not that: Run is
    * listed, and `runDisabled` says it cannot start yet.
    */
-  const mayRun = (prompt: PromptResource) => can(prompt.permission);
-  const canRun = (prompt: PromptResource) => ready && mayRun(prompt);
+  const mayRun = (prompt: PromptTitle) => can(prompt.permission);
+  const canRun = (prompt: PromptTitle) => ready && mayRun(prompt);
   /**
    * Why Run cannot start, for a listed Run: undefined when it can.
    */
@@ -119,7 +125,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
     ready ? undefined : tr("prompts.pinned.noHost");
 
   const start = (
-    prompt: PromptResource,
+    prompt: PromptTitle,
     mode: "copy" | "run",
     item?: PinnedPromptItem,
   ) => {

@@ -115,13 +115,12 @@ class FakeLinkProvider extends LinkProvider {
           cancelled: input.body.frozen ? 1 : 0,
         };
       },
-      listPrompts: async () => ({
+      listPromptTitles: async () => ({
         items: [
           { name: "triage", title: "Triage feedback" },
           { name: "triage-errors", title: "Triage errors" },
           { name: "work-quest", title: "Work on quest" },
         ],
-        pages: [],
       }),
     });
   }

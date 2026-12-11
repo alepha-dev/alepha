@@ -49,7 +49,12 @@ import {
 import { useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
+import type { PromptTitle } from "../../../../api/schemas/promptTitleSchema.ts";
 import JobStatusBadge from "../host-jobs/JobStatusBadge.tsx";
+import {
+  PROMPT_HOSTS_STALE_TIME,
+  PROMPT_LIST_STALE_TIME,
+} from "../promptQueryOptions.ts";
 import PromptEditorDialog from "../run/PromptEditorDialog.tsx";
 import PromptPinsDialog from "../run/PromptPinsDialog.tsx";
 import PromptRunDialog from "../run/PromptRunDialog.tsx";
@@ -100,6 +105,7 @@ const ProjectSettingsPromptsPage = () => {
     {
       enabled: projectId !== undefined,
       key,
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
         api.listPrompts({ params: { projectId: projectId as number } }),
       // Anything that still invalidates the list (a copy, a run, another
@@ -112,6 +118,7 @@ const ProjectSettingsPromptsPage = () => {
     {
       enabled: projectId !== undefined && can("host:read"),
       key: ["prompt-hosts", projectId],
+      staleTime: PROMPT_HOSTS_STALE_TIME,
       handler: () =>
         api.listPromptHosts({ params: { projectId: projectId as number } }),
       onError: () => {},
@@ -143,17 +150,42 @@ const ProjectSettingsPromptsPage = () => {
     queries.setData<List | undefined>(key, (previous) =>
       previous ? change(previous) : previous,
     );
+  const titlesKey = ["project-prompts", projectId, "titles"];
+  const toTitle = (row: PromptResource): PromptTitle => ({
+    name: row.name,
+    title: row.title,
+    args: row.args,
+    pins: row.pins,
+    permission: row.permission,
+    ...(row.host ? { host: row.host } : {}),
+    ...(row.agent ? { agent: row.agent } : {}),
+    ...(row.agentAccount ? { agentAccount: row.agentAccount } : {}),
+  });
+  const editTitles = (
+    change: (list: { items: PromptTitle[] }) => { items: PromptTitle[] },
+  ) =>
+    queries.setData<{ items: PromptTitle[] } | undefined>(
+      titlesKey,
+      (previous) => (previous ? change(previous) : previous),
+    );
   /**
    * Draw a row as the server answered it, or append it when it is new
-   * (a duplicate, a new prompt).
+   * (a duplicate, a new prompt). Keeps the light titles cache in sync too.
    */
-  const put = (row: PromptResource) =>
+  const put = (row: PromptResource) => {
     edit((it) => ({
       ...it,
       items: it.items.some((item) => item.name === row.name)
         ? it.items.map((item) => (item.name === row.name ? row : item))
         : [...it.items, row],
     }));
+    const summary = toTitle(row);
+    editTitles((it) => ({
+      items: it.items.some((item) => item.name === summary.name)
+        ? it.items.map((item) => (item.name === summary.name ? summary : item))
+        : [...it.items, summary],
+    }));
+  };
   /**
    * An optimistic change to one row: drawn now, sent at once, put back as
    * it was when the server refuses it, and replaced by the server's row
@@ -195,11 +227,15 @@ const ProjectSettingsPromptsPage = () => {
       // agreed, and comes back when it refuses.
       apply: () => ctx.optimistic.remove(row),
       commit: () => api.deletePrompt({ params: { projectId, name: row.name } }),
-      onCommitted: () =>
+      onCommitted: () => {
         edit((it) => ({
           ...it,
           items: it.items.filter((item) => item.name !== row.name),
-        })),
+        }));
+        editTitles((it) => ({
+          items: it.items.filter((item) => item.name !== row.name),
+        }));
+      },
     });
   };
   const busy = copy.loading;

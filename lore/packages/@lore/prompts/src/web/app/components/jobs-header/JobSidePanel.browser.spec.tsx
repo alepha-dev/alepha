@@ -80,9 +80,8 @@ class FakeLinkProvider extends LinkProvider {
           live: world.job?.status === "running",
         };
       },
-      listPrompts: async () => ({
+      listPromptTitles: async () => ({
         items: [{ name: "work-quest", title: "Work on quest" }],
-        pages: [],
       }),
     });
   }

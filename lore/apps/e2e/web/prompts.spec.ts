@@ -369,5 +369,113 @@ test.describe("Settings > Prompts", () => {
       );
       machine?.close();
     });
+
+    await test.step("navigating across project pages uses the cached light list and calls listPrompts at most once (#Q4964)", async () => {
+      const counts = { listPrompts: 0, listPromptTitles: 0 };
+      const promptsPath = `/api/projects/${project.id}/prompts`;
+      const titlesPath = `/api/projects/${project.id}/prompt-titles`;
+      const countUrl = (url: string) => {
+        const path = url.split("?")[0];
+        if (path.endsWith(promptsPath)) counts.listPrompts += 1;
+        if (path.endsWith(titlesPath)) counts.listPromptTitles += 1;
+      };
+      const onRequest = (req: {
+        url: () => string;
+        method: () => string;
+        postData: () => string | null;
+      }) => {
+        if (req.method() === "GET") {
+          countUrl(req.url());
+          return;
+        }
+        if (req.method() === "POST" && req.url().includes("/api/_batch")) {
+          const raw = req.postData();
+          if (!raw) return;
+          try {
+            const batch = JSON.parse(raw) as Array<{
+              action?: string;
+              params?: { projectId?: number | string };
+            }>;
+            if (!Array.isArray(batch)) return;
+            for (const entry of batch) {
+              if (
+                entry.params?.projectId !== undefined &&
+                Number(entry.params.projectId) !== project.id
+              ) {
+                continue;
+              }
+              if (entry.action === "listPrompts") counts.listPrompts += 1;
+              if (entry.action === "listPromptTitles")
+                counts.listPromptTitles += 1;
+            }
+          } catch {
+            // ignore non-JSON
+          }
+        }
+      };
+
+      // Start fresh on the project dashboard so the cache warms cleanly once.
+      await page.goto(`/${project.slug}`);
+      await expect(
+        page.getByRole("link", { name: "Quests" }).first(),
+      ).toBeVisible({
+        timeout: 15_000,
+      });
+
+      page.on("request", onRequest);
+      try {
+        // Walk SPA pages via sidebar navigation: Quests -> Folios -> Reports -> Apps -> Activity -> Dashboard -> Quests.
+        for (const navLabel of [
+          "Quests",
+          "Folios",
+          "Reports",
+          "Apps",
+          "Activity",
+          "Dashboard",
+          "Quests",
+        ]) {
+          const link = page
+            .getByRole("link", { name: navLabel, exact: true })
+            .first();
+          if ((await link.count()) > 0) {
+            await link.click();
+            await page.waitForLoadState("networkidle");
+          }
+        }
+        // None of these views should fetch the full prompt bodies, and the
+        // cached light list should not refetch across navigations.
+        expect(counts.listPrompts).toBe(0);
+        expect(counts.listPromptTitles).toBeLessThanOrEqual(1);
+
+        // Opening Settings > Prompts, then a prompt page, then back to Prompts
+        // fetches listPrompts at most once.
+        const settingsButton = page
+          .getByRole("button", { name: "Settings", exact: true })
+          .first();
+        await settingsButton.click();
+        const promptsNav = page
+          .getByRole("link", { name: "Prompts", exact: true })
+          .first();
+        await promptsNav.click();
+        await expect(rowOf("Security check")).toBeVisible({ timeout: 15_000 });
+        await rowOf("Security check")
+          .getByRole("link", { name: "Security check" })
+          .click();
+        await page.waitForURL(
+          new RegExp(`/${project.slug}/prompts/security-check`),
+          {
+            timeout: 15_000,
+          },
+        );
+        await expect(page.getByTestId("prompt-page-text")).toBeVisible({
+          timeout: 15_000,
+        });
+        await promptsNav.click();
+        await expect(rowOf("Security check")).toBeVisible({ timeout: 15_000 });
+        expect(counts.listPrompts).toBeLessThanOrEqual(1);
+      } finally {
+        page.off("request", onRequest);
+      }
+    });
   });
 });

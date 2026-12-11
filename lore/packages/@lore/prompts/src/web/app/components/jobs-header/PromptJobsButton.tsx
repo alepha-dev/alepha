@@ -28,6 +28,7 @@ import type { PromptController } from "../../../../api/controllers/PromptControl
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
+import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 import {
   jobsAnnouncementAtom,
   jobsStartedHereAtom,
@@ -116,6 +117,7 @@ const PromptJobsButton = () => {
     {
       enabled: shown,
       key: ["project-prompts", project?.id, "titles"],
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
         prompts.listPromptTitles({
           params: { projectId: project?.id as number },

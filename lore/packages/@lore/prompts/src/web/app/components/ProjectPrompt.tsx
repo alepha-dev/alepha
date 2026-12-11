@@ -23,6 +23,10 @@ import { useState } from "react";
 import type { PromptController } from "../../../api/controllers/PromptController.ts";
 import ProjectPromptAside from "./ProjectPromptAside.tsx";
 import ProjectPromptSettings from "./ProjectPromptSettings.tsx";
+import {
+  PROMPT_HOSTS_STALE_TIME,
+  PROMPT_LIST_STALE_TIME,
+} from "./promptQueryOptions.ts";
 import PromptEditorDialog from "./run/PromptEditorDialog.tsx";
 import PromptRunDialog from "./run/PromptRunDialog.tsx";
 import { usePromptActions } from "./run/usePromptActions.ts";
@@ -69,6 +73,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
     {
       enabled: projectId !== undefined,
       key,
+      staleTime: PROMPT_LIST_STALE_TIME,
       handler: () =>
         api.listPrompts({ params: { projectId: projectId as number } }),
       keepPreviousData: true,
@@ -79,6 +84,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
     {
       enabled: projectId !== undefined && can("host:read"),
       key: ["prompt-hosts", projectId],
+      staleTime: PROMPT_HOSTS_STALE_TIME,
       handler: () =>
         api.listPromptHosts({ params: { projectId: projectId as number } }),
       onError: () => {},

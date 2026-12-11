@@ -15,6 +15,7 @@ import { $action, okSchema } from "alepha/server";
 
 import { promptCreateSchema } from "../schemas/promptCreateSchema.ts";
 import { promptHostAgentSchema } from "../schemas/promptHostAgentSchema.ts";
+import { promptTitleSchema } from "../schemas/promptTitleSchema.ts";
 import { promptWriteSchema } from "../schemas/promptWriteSchema.ts";
 import { PromptRunService } from "../services/PromptRunService.ts";
 import { PromptService } from "../services/PromptService.ts";
@@ -81,9 +82,10 @@ export class PromptController {
   });
 
   /**
-   * The project's prompts by name and title only (#Q4817): what the
-   * header's jobs button reads to title a job, on every page of a project.
-   * The whole list carries each prompt's text, about 100 KB.
+   * Lightweight list of the project's prompts without their full bodies
+   * (#Q4817, #Q4964): what the header's jobs button, job views, pinned prompt
+   * menus, and spotlight read on every page of a project. The whole list
+   * carries each prompt's text, about 100 KB.
    */
   listPromptTitles = $action({
     use: [
@@ -98,17 +100,30 @@ export class PromptController {
     schema: {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
-        items: z.array(
-          z.object({
-            name: z.text({ maxLength: 64 }),
-            title: z.text({ maxLength: 120 }),
-          }),
-        ),
+        items: z.array(promptTitleSchema),
       }),
     },
     handler: async ({ params }) => ({
       items: (await this.service.list(params.projectId)).map(
-        ({ name, title }) => ({ name, title }),
+        ({
+          name,
+          title,
+          args,
+          pins,
+          permission,
+          host,
+          agent,
+          agentAccount,
+        }) => ({
+          name,
+          title,
+          args,
+          pins,
+          permission,
+          ...(host ? { host } : {}),
+          ...(agent ? { agent } : {}),
+          ...(agentAccount ? { agentAccount } : {}),
+        }),
       ),
     }),
   });
