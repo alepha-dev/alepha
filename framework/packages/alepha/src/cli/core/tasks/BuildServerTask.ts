@@ -302,6 +302,7 @@ export class BuildServerTask extends BuildTask {
     plugins.push(this.viteUtils.createTsconfigPathsPlugin());
     plugins.push(this.viteUtils.createSsrPreloadPlugin());
     plugins.push(this.viteUtils.createClientModulesPlugin());
+    plugins.push(this.drizzlePostgresSideEffectsPlugin());
     // Every MCP Apps view becomes its built HTML, so React and the view's
     // component stay out of the server bundle. Not gated on
     // ALEPHA_LAZY_CHUNKS: a server build with a view always embeds it.
@@ -697,6 +698,31 @@ export class BuildServerTask extends BuildTask {
    * remaining `import.meta.url` is stubbed with the chunk's own stable
    * `file:///` URL (see {@link stubWorkerdImportMetaUrl}).
    */
+  /**
+   * `drizzle-orm` declares `"sideEffects": false`, while its built-in
+   * postgres driver registers the TCP/TLS transport via a top-level
+   * `registerDefaultTransport(...)` call in
+   * `postgres/client/dist/{index,node,cf,deno}.js`. Without marking those
+   * entries side-effectful, Rolldown tree-shakes the registration out of
+   * bundled server builds and `BunPostgresProvider` fails at boot with
+   * `no transport` (#Q4979).
+   */
+  protected drizzlePostgresSideEffectsPlugin(): vite.Plugin {
+    return {
+      name: "alepha:drizzle-postgres-side-effects",
+      transform: (code: string, id: string) => {
+        if (
+          /[\\/]drizzle-orm[\\/]postgres[\\/]client[\\/]dist[\\/](?:index|node|cf|deno)\.js$/.test(
+            id,
+          )
+        ) {
+          return { code, map: null, moduleSideEffects: true };
+        }
+        return null;
+      },
+    };
+  }
+
   protected workerdCreateRequirePlugin(): vite.Plugin {
     return {
       name: "alepha:workerd-create-require",

@@ -34,6 +34,8 @@ class RecordingViteUtils extends ViteUtils {
 class TestBuildServerTask extends BuildServerTask {
   public testBuildServer = this.buildServer.bind(this);
   public testGenerateExternals = this.generateExternals.bind(this);
+  public testDrizzlePostgresSideEffectsPlugin =
+    this.drizzlePostgresSideEffectsPlugin.bind(this);
 }
 
 describe("BuildServerTask", () => {
@@ -190,6 +192,48 @@ describe("BuildServerTask", () => {
       );
 
       expect(dependencies(fs)).toEqual({ twice: "^2.0.0" });
+    });
+  });
+
+  describe("drizzlePostgresSideEffectsPlugin", () => {
+    it("marks drizzle-orm postgres transport entries as side-effectful and leaves others untouched", ({
+      expect,
+    }) => {
+      const task = Alepha.create().inject(TestBuildServerTask);
+      const plugin = task.testDrizzlePostgresSideEffectsPlugin();
+      const transform = plugin.transform as (
+        code: string,
+        id: string,
+      ) => { code: string; map: null; moduleSideEffects: boolean } | null;
+
+      expect(
+        transform(
+          "registerDefaultTransport();",
+          "/repo/node_modules/drizzle-orm/postgres/client/dist/index.js",
+        ),
+      ).toEqual({
+        code: "registerDefaultTransport();",
+        map: null,
+        moduleSideEffects: true,
+      });
+
+      expect(
+        transform(
+          "registerDefaultTransport();",
+          "/repo/node_modules/drizzle-orm/postgres/client/dist/node.js",
+        ),
+      ).toEqual({
+        code: "registerDefaultTransport();",
+        map: null,
+        moduleSideEffects: true,
+      });
+
+      expect(
+        transform(
+          "export const x = 1;",
+          "/repo/node_modules/drizzle-orm/postgres/client/dist/pool.js",
+        ),
+      ).toBeNull();
     });
   });
 });
