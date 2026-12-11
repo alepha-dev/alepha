@@ -1,0 +1,1 @@
+CREATE INDEX "quests_feedback_id_idx" ON "quests" ("feedback_id") WHERE ("feedback_id" is not null);
