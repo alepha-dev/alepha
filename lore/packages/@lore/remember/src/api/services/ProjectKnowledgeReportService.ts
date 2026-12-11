@@ -63,11 +63,12 @@ export class ProjectKnowledgeReportService {
         columns: ["id", "name", "parentId"],
       }),
       this.links.findMany({
-        where: {
-          // `toId` is text, holding ids from four tables; `folios.id` is a
-          // uuid on Postgres, which has no `uuid = text`. Compared as text.
-          exists: sql`(SELECT 1 FROM ${this.folios.table} WHERE ${this.folios.table.projectId} = ${projectId} AND CAST(${this.folios.table.id} AS TEXT) = ${this.links.table.toId})`,
-        },
+        // `toId` is text, holding ids from several tables; `folios.id` is a
+        // uuid on Postgres, which has no `uuid = text`. An uncorrelated IN
+        // subquery casts each project folio's id once and probes the covering
+        // `folio_links_to_id_idx` instead of a quadratic correlated EXISTS
+        // (#Q4974).
+        where: sql`${this.links.table.toId} IN (SELECT CAST(${this.folios.table.id} AS TEXT) FROM ${this.folios.table} WHERE ${this.folios.table.projectId} = ${projectId} AND ${this.folios.table.deletedAt} IS NULL)`,
         columns: ["toId"],
       }),
     ]);
