@@ -584,6 +584,21 @@ export const quests = $entity({
       columns: ["releaseId"],
     },
     /**
+     * `FeedbackController.listFeedback` (and other `feedbackWith` reads)
+     * includes `linkedQuests` (`quests.feedback_id = feedback.id`, ordered by
+     * `created_at`). Without an index, SQLite evaluates the correlated
+     * subquery as a full table scan of `quests` per feedback row (#Q4981).
+     * Partial on `feedbackId IS NOT NULL` because most quests are not linked
+     * to feedback.
+     */
+    {
+      name: "quests_feedback_id_idx",
+      columns: ["feedbackId"],
+      where: {
+        feedbackId: { isNotNull: true },
+      },
+    },
+    /**
      * The epic rollup groups by this column and `ReleaseContentService`
      * filters on it through `inArray`; without an index both are a full
      * scan of `quests`.
