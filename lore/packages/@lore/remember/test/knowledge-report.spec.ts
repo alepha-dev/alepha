@@ -1,8 +1,12 @@
-import { Alepha } from "alepha";
+import { Alepha, z } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import {
+  LogDestinationProvider,
+  MemoryDestinationProvider,
+} from "alepha/logger";
+import { AlephaOrm, DatabaseProvider, sql } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -14,6 +18,11 @@ import {
   createTestProject,
   KnowledgeTestEntities,
 } from "../src/testing/index.ts";
+
+/**
+ * `alepha test --dialect postgres` moves this suite onto Postgres.
+ */
+const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
 /**
  * The Knowledge tab's report (#Q3007).
@@ -99,4 +108,107 @@ describe("ProjectKnowledgeReportService", () => {
 
     expect(report.byDirectory).toEqual([{ name: "/", count: 1 }]);
   });
+
+  it("scopes inbound folio links to the project and ignores soft-deleted folios", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const other = await createTestProject(alepha);
+    const target = await createTestFolio(alepha, project, { title: "Target" });
+    const deleted = await createTestFolio(alepha, project, {
+      title: "Deleted",
+    });
+    const otherTarget = await createTestFolio(alepha, other, {
+      title: "Other",
+    });
+    await repos.folioLinks.create({
+      fromType: "folio",
+      fromId: deleted.id,
+      toId: target.id,
+    });
+    await repos.folioLinks.create({
+      fromType: "folio",
+      fromId: target.id,
+      toId: deleted.id,
+    });
+    await repos.folioLinks.create({
+      fromType: "folio",
+      fromId: target.id,
+      toId: otherTarget.id,
+    });
+    await repos.folios.deleteById(deleted.id);
+
+    const report = await service().report(project.id, {});
+
+    expect(report.mostLinked).toEqual([
+      { shortId: target.shortId, title: "Target", links: 1 },
+    ]);
+    expect(report.orphanCount).toBe(0);
+  });
+
+  // SQLite only on purpose: it reads SQLite's EXPLAIN QUERY PLAN (#Q4974).
+  it.skipIf(onPostgres)(
+    "uses an uncorrelated IN list subquery and the covering folio_links_to_id_idx",
+    async ({ expect }) => {
+      const traced = Alepha.create({
+        env: { LOG_LEVEL: "trace", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+      }).with({
+        provide: LogDestinationProvider,
+        use: MemoryDestinationProvider,
+      });
+      traced.with(AlephaOrm);
+      traced.with(AlephaServer);
+      traced.with(AlephaSecurity);
+      traced.with(AlephaEmail);
+      traced.with(AlephaApiUsers);
+      traced.with(LoreRememberApi);
+      const tracedRepos = traced.inject(KnowledgeTestEntities);
+      const logs = traced.inject(MemoryDestinationProvider);
+      await traced.start();
+
+      try {
+        const project = await createTestProject(traced);
+        const a = await createTestFolio(traced, project, { title: "A" });
+        const b = await createTestFolio(traced, project, { title: "B" });
+        await tracedRepos.folioLinks.create({
+          fromType: "folio",
+          fromId: a.id,
+          toId: b.id,
+        });
+
+        const before = logs.logs.length;
+        await traced
+          .inject(ProjectKnowledgeReportService)
+          .report(project.id, {});
+
+        const linkQueries = logs.logs
+          .slice(before)
+          .filter(
+            (entry) =>
+              entry.level === "TRACE" &&
+              /^\s*select/i.test(String(entry.message)) &&
+              String(entry.message).includes('from "folio_links"'),
+          )
+          .map((entry) => String(entry.message));
+
+        expect(linkQueries).toHaveLength(1);
+        const plan = await traced
+          .inject(DatabaseProvider)
+          .run(
+            sql.raw(
+              `EXPLAIN QUERY PLAN ${linkQueries[0].replace(/\?/g, String(project.id))}`,
+            ),
+            z.object({ detail: z.string() }),
+          );
+        const detail = plan.map((row) => row.detail).join("\n");
+        expect(detail).toContain("folio_links_to_id_idx");
+        expect(detail).toContain("COVERING INDEX");
+        expect(detail).toContain("LIST SUBQUERY");
+        expect(detail).not.toContain("CORRELATED");
+        expect(detail).not.toContain("SCAN folio_links");
+      } finally {
+        await traced.stop();
+      }
+    },
+  );
 });
