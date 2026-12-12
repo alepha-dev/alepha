@@ -20,12 +20,12 @@ stay on hardware you control.
 ## Build
 
 ```bash
-alepha build --runtime=node
+alepha build --runtime=node   # or --runtime=bun, with bay({ runtime: "bun" })
 ```
 
-Bay reads the build manifest, so it needs no Wrangler configuration. The adapter builds a Node slice by default, or preserves `runtime: ["static"]` for a site. `alepha deploy` builds this artifact during the full lifecycle. A workerd-only artifact cannot run on Bay and is refused before upload.
+Bay reads the build manifest, so it needs no Wrangler configuration. The adapter builds a Node slice by default, a Bun slice when the environment sets `runtime: "bun"`, or preserves `runtime: ["static"]` for a site. `alepha deploy` builds this artifact during the full lifecycle. A workerd-only artifact cannot run on Bay and is refused before upload.
 
-`alepha infra deploy` authenticates and deploys a prebuilt Node or static artifact. It skips the separate local provision/build/migrate/secrets steps, while Bay's host still provisions from the uploaded manifest and Alepha still applies migrations on startup. See [Static Deployment](/docs/guides-deployment-static) for sites without a server process.
+`alepha infra deploy` authenticates and deploys a prebuilt Node, Bun or static artifact, whichever the environment ships. It skips the separate local provision/build/migrate/secrets steps, while Bay's host still provisions from the uploaded manifest and Alepha still applies migrations on startup. See [Static Deployment](/docs/guides-deployment-static) for sites without a server process.
 
 ## Configuration
 
@@ -46,6 +46,14 @@ export `BAY_HOST`.
 
 `domain` is optional. Without it Bay composes `<name>[-<env>].<baseDomain>` itself. It also takes a
 comma-separated list (`"myapp.com,www.myapp.com"`), each host passed to Bay as its own `--domain`.
+
+`runtime` is `"node"` (the default) or `"bun"`. With `"bun"`, the deploy builds and ships the `bun`
+slice alone, and Bay runs it in its `oven/bun` image instead of `node`. A static site ignores it:
+nothing is spawned.
+
+```typescript
+bay({ host: "deploy@bay.example.com", runtime: "bun" });
+```
 
 It is handed to your own `ssh` binary verbatim, so it can be an alias from `~/.ssh/config`:
 
@@ -132,7 +140,7 @@ revoked. Revoke access for real by removing the key from `authorized_keys`, or d
 alepha deploy --env production
 ```
 
-Under the hood: `alepha build --runtime=node`, then `alepha pack --name <project>` - which produces
+Under the hood: `alepha build --runtime=node` (or `bun`, or the static build), then `alepha pack --name <project>` - which produces
 `<project>-latest.tar.zst` containing the bundle and its `migrations/` directory - then one `ssh`
 invocation that pipes the artifact straight into the Bay's own CLI:
 
@@ -164,9 +172,10 @@ sequenceDiagram
   Host->>Old: swap traffic away, keep for rollback
 ```
 
-Each release runs in a container of its own, from Bay's `node:<major>-slim` image. The major is the one
-the build recorded in the manifest, from `engines` in `package.json` or else the Node.js that ran the
-build, so the app runs on the runtime it was built for whatever the host has installed.
+Each release runs in a container of its own, from Bay's `node:<major>-slim` image, or
+`oven/bun:<major>-slim` for a Bun slice. The major is the one the build recorded in the manifest, from
+`engines` in `package.json` (`node` or `bun`) or else the runtime that ran the build when it is the
+same one, so the app runs on the runtime it was built for whatever the host has installed.
 
 ### Into a stack
 
@@ -326,8 +335,8 @@ deliberate act on the host itself, with Bay's own CLI: `bay remove <app>/<env> -
 
 |                | Bay                                                     | Cloudflare                                 |
 | -------------- | ------------------------------------------------------- | ------------------------------------------ |
-| Runtime        | long-lived Node process, in its own container           | `workerd` isolate, per request             |
-| Build artifact | Node (or static)                                        | `workerd` slice                            |
+| Runtime        | long-lived Node or Bun process, in its own container    | `workerd` isolate, per request             |
+| Build artifact | Node or Bun (or static)                                 | `workerd` slice                            |
 | Provisioning   | by Bay, from the manifest, at deploy                    | by the CLI, via the Cloudflare API         |
 | Database       | SQLite file (or your own Postgres) in the app directory | D1, or Postgres via Hyperdrive             |
 | Migrations     | at app boot                                             | `alepha infra db migrate`                  |
