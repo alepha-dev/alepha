@@ -187,15 +187,18 @@ Every declared error registers under its name when its module is imported, and `
 ```tsx
 import { useAction } from "alepha/react";
 
-const create = useAction({
-  handler: (_ctx, name: string) => api.createProject({ body: { name } }),
-  onError: (error) => {
-    if (error instanceof ProjectQuotaExceeded) {
-      // error.data is { status: number; limit: number; used: number; ... }
-      openUpgradeDialog(error.data.limit);
-    }
+const create = useAction(
+  {
+    handler: (_ctx, name: string) => api.createProject({ body: { name } }),
+    onError: (error) => {
+      if (error instanceof ProjectQuotaExceeded) {
+        // error.data is { status: number; limit: number; used: number; ... }
+        openUpgradeDialog(error.data.limit);
+      }
+    },
   },
-});
+  [api],
+);
 ```
 
 `RunResult`'s error stays `Error`; `instanceof` is what narrows it, on `result.error` as in `onError`. An `onError` marks the failure handled, so the app's `ActionErrorToaster` stays quiet.
