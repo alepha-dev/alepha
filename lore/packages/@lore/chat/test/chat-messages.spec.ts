@@ -297,6 +297,53 @@ describe("chat messages", () => {
     expect(await counts()).toEqual([]);
   });
 
+  it("refuses to mark a room read up to a message that is not one of its own", async ({
+    expect,
+  }) => {
+    const room = await general();
+    await rooms.joinChatRoom.fetch(
+      { params: { projectId: kit.projectId, roomId: room.id } },
+      { user: kit.owner },
+    );
+    const other = (
+      await rooms.createChatRoom.fetch(
+        {
+          params: { projectId: kit.projectId },
+          body: { name: "elsewhere", private: false },
+        },
+        { user: kit.owner },
+      )
+    ).data;
+    const elsewhere = await send(kit.owner, other.id, "in another room");
+    const read = (messageId: string) =>
+      messages.markChatRoomRead.fetch(
+        {
+          params: { projectId: kit.projectId, roomId: room.id },
+          body: { messageId },
+        },
+        { user: kit.owner },
+      );
+    const counts = async () =>
+      (
+        await messages.getChatUnreadCounts.fetch(
+          { params: { projectId: kit.projectId } },
+          { user: kit.owner },
+        )
+      ).data.items.filter((it) => it.roomId === room.id);
+
+    // A pending message's local id is a v4: it would sort past every
+    // later message and leave the room read for good.
+    expect(await status(read("f3a1c2d4-5b6e-4f70-8a91-b2c3d4e5f607"))).toBe(
+      404,
+    );
+    expect(await status(read(elsewhere.id))).toBe(404);
+
+    await send(kit.member, room.id, "still unread");
+    expect(await counts()).toEqual([
+      { roomId: room.id, unread: 1, mentions: 0, notifyLevel: "mentions" },
+    ]);
+  });
+
   it("keeps a notify level per member and room, mentions by default", async ({
     expect,
   }) => {
