@@ -376,26 +376,27 @@ describe("$ownsProject, measured", () => {
       200, 200, 200, 200, 200, 200, 200,
     ]);
 
-    // The control, and the before-figure for the epic's claim: EIGHT reads
-    // where the ported batch takes two.
+    // The control, and the before-figure for the epic's claim: eight reads
+    // on SQLite, fourteen on Postgres, where the ported batch takes two.
     //
     // `members` is 7: `assertMember` reads the membership row uncached, so
     // every entry pays for it. Only the request memo the ported endpoints go
     // through answers six of the seven from the first one's query.
     //
-    // `projects` is 1, and only on this spec's database. `assertMember` reads
-    // that row through the ORM's 30s cache, and this spec runs on in-memory
-    // `node:sqlite`, a synchronous driver: there `/api/_batch` runs its local
-    // entries one after another (#Q4965), so the first entry fills the cache
-    // and the next six hit it. On an async driver (Postgres, D1) the entries
-    // run concurrently and all seven miss before any of them fills it, so
-    // `projects` is 7 there: a TTL cache cannot answer the second entry of a
+    // `projects` depends on the driver. `assertMember` reads that row through
+    // the ORM's 30s cache. On a synchronous driver (`node:sqlite`, the
+    // default here) `/api/_batch` runs its local entries one after another
+    // (#Q4965), so the first entry fills the cache and the next six hit it:
+    // 1. On an async driver (Postgres, which CI's Postgres job runs this spec
+    // on, or D1) the entries run concurrently and all seven miss before any
+    // of them fills it: 7. A TTL cache cannot answer the second entry of a
     // batch already in flight. The memo can, because it caches the in-flight
     // PROMISE.
+    const sync = ctx.alepha.store.get("alepha.orm.sync") === true;
     expect({
       projects: ctx.counter.of("projects"),
       members: ctx.counter.of("organization_members"),
-    }).toEqual({ projects: 1, members: 7 });
+    }).toEqual({ projects: sync ? 1 : 7, members: 7 });
   });
 
   it("does not carry the resolution into the next request", async ({
