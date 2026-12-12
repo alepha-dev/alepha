@@ -871,12 +871,24 @@ func TestKickInventoryNeverAddsASeriesSample(t *testing.T) {
 	w["statsIntervalSeconds"] = 3600
 	s.send(t, w)
 
-	// Drain the welcome's own pair.
-	if _, ok := s.statsFrame(t, 2*time.Second); !ok {
-		t.Fatal("the welcome must push the gauge")
-	}
-	if _, ok := s.inventoryFrame(t, 2*time.Second); !ok {
-		t.Fatal("the welcome must push the inventory")
+	// Drain the welcome's own pair, in either order: the welcome kicks both
+	// channels at once, and the stats loop's select picks between them at
+	// random. statsFrame then inventoryFrame dropped an inventory that came
+	// first, and the wait for it timed out (#Q5020).
+	seen := map[string]bool{}
+	deadline := time.After(2 * time.Second)
+	for !seen["stats"] || !seen["inventory"] {
+		select {
+		case frame, open := <-s.frames:
+			if !open {
+				t.Fatal("session closed while draining the welcome's pair")
+			}
+			if kind, _ := frame["type"].(string); kind != "" {
+				seen[kind] = true
+			}
+		case <-deadline:
+			t.Fatalf("the welcome must push the gauge and the inventory, saw %v", seen)
+		}
 	}
 
 	f.client.KickInventory()
