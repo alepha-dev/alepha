@@ -309,4 +309,23 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     });
     expect(generalMessages).toHaveLength(0);
   });
+
+  it("posts nothing for a quiet reply, one whose last line is NOTHING_TO_REPORT (#Q4997)", async ({
+    expect,
+  }) => {
+    const runs = w.alepha.inject(PromptRunService);
+    const personal = w.alepha.inject(ChatPersonalRoomService);
+    const quiet = await runs.run(w.projectId, w.owner, "daily-brief", {
+      args: { room: "personal" },
+    });
+    await end(quiet.jobId, "done", {
+      result: "Checked every quest.\n\nNOTHING_TO_REPORT\n",
+    });
+    const room = await personal.defaultRoom(w.projectId, w.owner.id);
+    expect(
+      await w.repos.chatMessages.findMany({
+        where: { roomId: { eq: room.id } },
+      }),
+    ).toHaveLength(0);
+  });
 });

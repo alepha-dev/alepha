@@ -7,7 +7,7 @@ import {
   PromptRegistry,
   ReplyMarkdownHtml,
 } from "@lore/core/api";
-import { hostJobs, projects } from "@lore/core/schemas";
+import { hostJobs, isQuietReply, projects } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { $notification } from "alepha/api/notifications";
 import { users } from "alepha/api/users";
@@ -27,6 +27,8 @@ import { promptReplyNotificationSchema } from "../schemas/promptReplyNotificatio
  *   time; otherwise nothing is sent and the job's warning says why.
  * - A reply Bay cut is sent as cut, with the link for the rest; a job with
  *   no reply (a host whose Bay predates it) still sends, saying so.
+ * - A quiet reply, ending on `NOTHING_TO_REPORT` (#Q4997), sends nothing: a
+ *   nightly run mails only on the nights it has something to say.
  * - The chrome is in the instance's notification language (Lore keeps no
  *   language per member); the reply is the agent's words.
  * - Copy never emails: only a run's end does.
@@ -132,7 +134,7 @@ export class PromptReplyMail {
     handler: async ({ job }) => {
       if (job.kind !== "agent" || job.status !== "succeeded") return;
       const member = job.args?.find((it) => it.type === "member");
-      if (!member) return;
+      if (!member || isQuietReply(job.result)) return;
       // A job that ends after Prompts was turned off mails nothing (#Q4314).
       if (!(await this.agents.isOn(job.projectId))) return;
       await this.send(job, member.value).catch((error) =>

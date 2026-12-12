@@ -25,7 +25,7 @@ export const subscriptionSetParamsSchema = projectParamsSchema.extend({
     .string()
     .max(255)
     .describe(
-      "For set: only this host, app or monitor, by the event's filter field (a host id, an app name, a monitor id).",
+      "For set: only this host, app, monitor or prompt, by the event's filter field (a host id, an app name, a monitor id, a prompt name).",
     )
     .optional(),
   member_id: z

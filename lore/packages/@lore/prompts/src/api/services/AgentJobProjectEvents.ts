@@ -3,6 +3,7 @@ import {
   type HostJobSummary,
   LoreDatabase,
   ProjectEventCatalog,
+  ProjectEventFilters,
   ProjectEvents,
   PromptRegistry,
 } from "@lore/core/api";
@@ -13,6 +14,7 @@ import { $repository } from "alepha/orm";
 
 import { prompts } from "../entities/prompts.ts";
 import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
+import { PromptService } from "./PromptService.ts";
 
 /**
  * An agent job that ends (#E174, #Q4276): `agent.job.succeeded` and
@@ -48,6 +50,10 @@ import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
  *
  * Read with `host:read`, like the hosts, and offered only while the project
  * has the `prompts` capability (#E175): off, no agent job runs.
+ *
+ * A subscription narrows either to one prompt (#Q4997) by its `prompt`
+ * field: "email me when the nightly dependency update fails". The picker
+ * offers the prompts the project lists, built-ins first.
  */
 export class AgentJobProjectEvents {
   protected static readonly DEFINITIONS = [
@@ -64,6 +70,8 @@ export class AgentJobProjectEvents {
   ] as const;
 
   protected readonly catalog = $inject(ProjectEventCatalog);
+  protected readonly filters = $inject(ProjectEventFilters);
+  protected readonly service = $inject(PromptService);
   protected readonly events = $inject(ProjectEvents);
   protected readonly database = $inject(LoreDatabase);
   protected readonly registry = $inject(PromptRegistry);
@@ -73,6 +81,12 @@ export class AgentJobProjectEvents {
   protected readonly log = $logger();
 
   constructor() {
+    this.filters.register("prompt", async (projectId) =>
+      (await this.service.list(projectId)).map((prompt) => ({
+        value: prompt.name,
+        label: prompt.title || prompt.name,
+      })),
+    );
     for (const definition of AgentJobProjectEvents.DEFINITIONS)
       this.catalog.register({
         name: definition.name,
@@ -91,6 +105,7 @@ export class AgentJobProjectEvents {
         },
         permission: "host:read",
         needs: { capability: "prompts" },
+        filter: { field: "prompt", resource: "prompt" },
         message: (it) => this.message(it, definition.outcome),
       });
   }

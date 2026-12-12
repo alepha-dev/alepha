@@ -116,7 +116,7 @@ export class SubscriptionCommand {
         .text({ description: "The event, from lore event catalog." })
         .optional(),
       filter: z
-        .text({ description: "Only this host, app or monitor." })
+        .text({ description: "Only this host, app, monitor or prompt." })
         .optional(),
       member: z
         .text({

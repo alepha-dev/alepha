@@ -1,6 +1,20 @@
 import { type Infer, z } from "alepha";
 
 /**
+ * What a subscription's filter may name (#Q3892): one host, app, monitor,
+ * or prompt (#Q4997), each listed for the picker by the package that owns it.
+ */
+export const PROJECT_EVENT_FILTER_RESOURCES = [
+  "host",
+  "app",
+  "monitor",
+  "prompt",
+] as const;
+
+export type ProjectEventFilterResource =
+  (typeof PROJECT_EVENT_FILTER_RESOURCES)[number];
+
+/**
  * One event a project can emit, as the Notifications page, `event_catalog`
  * and `lore event catalog` read it (#Q3892, #Q3895). `available` is false
  * when the project lacks the capability or option the event needs, and
@@ -19,7 +33,10 @@ export const projectEventCatalogEntrySchema = z.object({
     })
     .optional(),
   filter: z
-    .object({ field: z.string(), resource: z.enum(["host", "app", "monitor"]) })
+    .object({
+      field: z.string(),
+      resource: z.enum(PROJECT_EVENT_FILTER_RESOURCES),
+    })
     .optional(),
   /**
    * Told only to the member it names, through their own subscription: a

@@ -91,9 +91,11 @@ to are still recorded, and an agent can read the recent ones (see
 | Prompts   | Prompt disabled, Prompt ceiling reached                                                | none                        |
 
 An event whose capability or option is off in the project shows as
-**Unavailable**, with the switch that turns it on. Deploy, monitor and host
-events can be narrowed to one app, one monitor or one host: **Only for this
-app** (or monitor, or host) in the form, or **Any**.
+**Unavailable**, with the switch that turns it on. Deploy, monitor, host and
+agent job events can be narrowed to one app, one monitor, one host or one
+prompt: **Only for this app** (or monitor, host, prompt) in the form, or
+**Any**. So **Agent job failed** only for **Dependency update** tells you the
+night that run fails, and no other.
 
 The message is fixed: Lore writes it from the event, in the recipient's
 language, with a link to what it is about. It cannot be edited.

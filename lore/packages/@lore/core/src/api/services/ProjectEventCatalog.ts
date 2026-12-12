@@ -2,6 +2,7 @@ import { $inject, AlephaError, z } from "alepha";
 import { $webhook, WebhookService } from "alepha/api/webhooks";
 
 import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
+import type { ProjectEventFilterResource } from "../schemas/projectEventCatalogEntrySchema.ts";
 import type { ProjectEventFields } from "../schemas/projectEventFieldsSchema.ts";
 
 /**
@@ -141,7 +142,7 @@ export interface ProjectEventDefinition {
    * The field a subscription's filter matches, and the resource its value
    * names: the app of a deployment, not the deployment.
    */
-  filter?: { field: string; resource: "host" | "app" | "monitor" };
+  filter?: { field: string; resource: ProjectEventFilterResource };
   /**
    * The event's fixed message (#Q3890), rendered from its fields: a title
    * (the inbox line, the email subject) and one sentence of text. No user

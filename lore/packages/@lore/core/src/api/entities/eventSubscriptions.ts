@@ -8,7 +8,7 @@ import { projects } from "./projects.ts";
 
 /**
  * Who is told when a project event happens (#E159, #Q3890): one event, an
- * optional filter (one host, app or monitor, by the catalog's filter field),
+ * optional filter (one host, app, monitor or prompt, by the catalog's filter field),
  * and a target: a member with the channels they are told on, or one of the
  * project's notification channels (#Q3891).
  *

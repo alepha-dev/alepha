@@ -1,5 +1,5 @@
 import { AgentJobs, ChatRoomPosts, type HostJobSummary } from "@lore/core/api";
-import { hostJobs } from "@lore/core/schemas";
+import { hostJobs, isQuietReply } from "@lore/core/schemas";
 import { $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
@@ -12,7 +12,8 @@ import { prompts } from "../entities/prompts.ts";
  * seeding the room's `chat_sessions` row with the job's session and exact
  * workspace so a member can continue the conversation in chat (#E202, #Q4900).
  *
- * - Only a succeeded agent job while Prompts is on.
+ * - Only a succeeded agent job while Prompts is on, and never a quiet reply,
+ *   one ending on `NOTHING_TO_REPORT` (#Q4997).
  * - Room access (including private-room membership) is verified at post time
  *   inside `@lore/chat`; a refusal writes a warning on the job instead of
  *   leaking or posting.
@@ -29,7 +30,7 @@ export class PromptReplyChat {
     handler: async ({ job }) => {
       if (job.kind !== "agent" || job.status !== "succeeded") return;
       const room = job.args?.find((it) => it.type === "room");
-      if (!room) return;
+      if (!room || isQuietReply(job.result)) return;
       if (!(await this.agents.isOn(job.projectId))) return;
       await this.post(job, room.value).catch((error) =>
         this.log.warn("A run's reply could not be posted to chat", {

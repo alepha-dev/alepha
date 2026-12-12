@@ -105,4 +105,22 @@ describe("a run's reply by email", () => {
     const [sent] = mail().records;
     expect(sent?.body).toContain("The reply was not captured");
   });
+
+  it("emails nothing for a quiet reply, one whose last line is NOTHING_TO_REPORT, and still emails one that only names it (#Q4997)", async ({
+    expect,
+  }) => {
+    const quiet = await run();
+    await end(quiet.jobId, "done", {
+      result: "Nothing merged tonight.\nNOTHING_TO_REPORT",
+    });
+    await deliver();
+    expect(mail().records).toHaveLength(0);
+
+    const told = await run();
+    await end(told.jobId, "done", {
+      result: "NOTHING_TO_REPORT was not tonight:\n\n- zod 4.1.0 -> 4.1.2",
+    });
+    await deliver();
+    expect(mail().records).toHaveLength(1);
+  });
 });
