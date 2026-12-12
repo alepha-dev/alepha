@@ -179,6 +179,7 @@ is:
 | Feedback list | nothing                |
 | Feedback view | the open feedback item |
 | Error list    | nothing                |
+| Error view    | the error              |
 
 With Plan's **Requirements** option on, its pages join the list:
 
@@ -187,6 +188,7 @@ With Plan's **Requirements** option on, its pages join the list:
 | Use case list    | nothing         |
 | Use case view    | the use case    |
 | Persona view     | the persona     |
+| Requirement list | nothing         |
 | Requirement view | the requirement |
 
 A page with something pinned shows a robot button: each pinned prompt opens on
@@ -347,8 +349,9 @@ args, the source, what **A second run** does while one is going, and the
 built-in included; the copy no longer follows the built-in.
 
 An arg has a name, a type (epic, quest, feedback item, pull request,
-member, use case, persona, requirement, folio, error or choice) and, for an epic, a
-quest, a feedback item or a use case, the statuses it accepts. A **choice**
+member, use case, persona, requirement, folio, error, room or choice) and, for
+an epic, a quest, a feedback item, a use case or an error, the statuses it
+accepts. A **choice**
 takes no item: its list is its options instead, at least two, each lowercase
 letters, digits and dashes (`minor, patch, major`, or
 `--arg bump:choice:minor|patch|major` from the command line). **Copy** and
@@ -453,8 +456,8 @@ A triggered prompt runs unattended, so it stops by itself:
   **Disable trigger** in the bar that appears. A prompt run by hand is left
   alone.
 - **Freezing the project's jobs** stops every trigger at once, and cancels
-  the jobs waiting in the queue: **Freeze jobs** on the **Jobs** tab. A run by
-  hand still works. See [Freezing the jobs](/lore/docs/agents-jobs#freezing-the-jobs).
+  the jobs waiting in the queue: the snowflake **Freeze jobs** button in the
+  **Jobs** tab's toolbar. A run by hand still works. See [Freezing the jobs](/lore/docs/agents-jobs#freezing-the-jobs).
 
 To hear about a run that ended, subscribe to **Agent job succeeded** or
 **Agent job failed** in **Settings ▸ Notifications**, for every prompt or
@@ -473,7 +476,7 @@ quests one pull request holds depends on how the work was handed over:
 | any other work prompt    | one per quest          |
 
 A run of **Work on loose quests** takes its list once, when it starts: at most
-10 to-do quests in no epic, by priority, all accepted before the first one is
+6 to-do quests in no epic, by priority, all accepted before the first one is
 worked, and never a draft. A quest filed while it runs waits for the next run,
 so a run always ends.
 
@@ -517,10 +520,15 @@ reverted alone. The flow:
    lands by itself once CI is green. When the repository refuses auto-merge
    (switched off, or a private repository on a GitHub plan without it), the
    agent watches the checks and merges the pull request itself once every
-   check is green and GitHub reports it mergeable. A conflict with main is
-   rebased and pushed again, and a red check fixed in its quest's commit, three
-   rounds at most. Only a CI still red after that leaves the pull request
-   open: the agent says why in a comment on its quests and tags them
+   check is green and GitHub reports it mergeable. After turning auto-merge
+   on, the agent reads the pull request's state on GitHub: a repository that
+   requires no check merges at once, red or running checks included, and a
+   pull request merged that way is not fixed on its branch. The agent files
+   the red as a ready quest of high priority and ends the run. A conflict
+   with main is rebased and pushed again, and a red check fixed in its quest's
+   commit, three rounds at most. Every wait on the checks is bounded to 20
+   minutes, and a wait that runs out counts as a round. Only a CI still red
+   after that leaves the pull request open: the agent says why in a comment on its quests and tags them
    `needs-answer`. The agent never merges while a check is red or running,
    never pushes to main, and never merges main into its branch: it rebases
    instead. A quest the agent left
