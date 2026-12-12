@@ -72,8 +72,8 @@ export class ProjectAgentAccountController {
       body: z.object({ name: z.string().trim().min(1).max(64) }),
       response: agentAccountResourceSchema,
     },
-    handler: async ({ params, body }) =>
-      this.service.rename(params.projectId, params.account, body.name),
+    handler: async ({ params, body, user }) =>
+      this.service.rename(params.projectId, params.account, body.name, user!),
   });
 
   revokeAgentAccount = $action({

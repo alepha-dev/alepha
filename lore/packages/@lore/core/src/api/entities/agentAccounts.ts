@@ -26,8 +26,11 @@ export {
  * them to other projects (`agent_account_projects`). Lending an account
  * hands its token to the borrower's jobs, on hosts the borrower trusts.
  *
+ * ⚠️ Read by `AgentAccountBackfill` only since #Q4960: agent accounts are
+ * rows of `accounts` now, and nothing writes here. #E207 drops it.
+ *
  * ⚠️ `secret` is sealed with `CredentialSealService` under
- * `AGENT_ACCOUNT_PURPOSE`, and is never returned: no schema, response, event
+ * `AgentAccountBackfill.LEGACY_PURPOSE`, and is never returned: no schema, response, event
  * or log carries it, to its creator neither. A resource carries `hint` at
  * most, the last four characters. It is opened only into the spec a host
  * pulls for a job (#Q4636).
@@ -59,4 +62,4 @@ export const agentAccounts = $entity({
   indexes: [{ columns: ["projectId", "name"], unique: true }],
 });
 
-export type AgentAccount = Infer<typeof agentAccounts.schema>;
+export type LegacyAgentAccount = Infer<typeof agentAccounts.schema>;

@@ -63,6 +63,7 @@ import { UserPreferenceController } from "./controllers/UserPreferenceController
 import { OrganizationHooks } from "./hooks/OrganizationHooks.ts";
 import { UserDeletionHook } from "./hooks/UserDeletionHook.ts";
 import { UserDockHooks } from "./hooks/UserDockHooks.ts";
+import { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 import { DefaultRankJobs } from "./jobs/DefaultRankJobs.ts";
 import { GitHubDeliveryJobs } from "./jobs/GitHubDeliveryJobs.ts";
 import { HostCommandJobs } from "./jobs/HostCommandJobs.ts";
@@ -100,7 +101,9 @@ import { AccountService } from "./services/AccountService.ts";
 import { AccountUsageRegistry } from "./services/AccountUsageRegistry.ts";
 import { ActivityChannel } from "./services/ActivityChannel.ts";
 import { ActivityFeedMetric } from "./services/ActivityFeedMetric.ts";
+import { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
 import { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
+import { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
 import { AgentAccountService } from "./services/AgentAccountService.ts";
 import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobs } from "./services/AgentJobs.ts";
@@ -441,6 +444,12 @@ export const LoreCoreApi = $module({
     // agent CLI in with, sealed, lent like hosts.
     ProjectAgentAccountController,
     AgentAccountService,
+    // Since #Q4960 they are accounts of provider claude or copilot: the
+    // providers register themselves, and the backfill copies the legacy
+    // table, at the first read and nightly.
+    AgentAccountProviders,
+    AgentAccountBackfill,
+    AgentAccountBackfillJobs,
     // Accounts (#E206, folio #F1596): every external provider's credential
     // a project holds, by capability. The registries are filled by the
     // modules that bring a provider or a use; the guard and the step
@@ -1075,6 +1084,9 @@ export { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
 export { ProjectHostController } from "./controllers/ProjectHostController.ts";
 export { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
 export { AgentAccountService } from "./services/AgentAccountService.ts";
+export { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
+export { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
+export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 export { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
 export type { LentHostResource } from "./controllers/ProjectHostController.ts";
 export { WebSocketHostCommandTransport } from "./services/WebSocketHostCommandTransport.ts";

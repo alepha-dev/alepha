@@ -402,8 +402,9 @@ export {
 } from "../api/schemas/updateAccountBodySchema.ts";
 export {
   agentAccounts,
-  type AgentAccount,
+  type LegacyAgentAccount,
 } from "../api/entities/agentAccounts.ts";
+export type { AgentAccount } from "../api/schemas/agentAccount.ts";
 export { agentAccountProjects } from "../api/entities/agentAccountProjects.ts";
 export {
   agentAccountResourceSchema,

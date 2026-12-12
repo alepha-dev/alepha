@@ -102,7 +102,7 @@ export class CredentialSealService {
    * An account's secret (#E206): a Cloudflare token, a Claude subscription,
    * a Copilot token. Opened only where it is spent (a deploy, a job spec, a
    * verification), never for a read. The agent accounts sealed before it
-   * keep their own label, `AgentAccountService.PURPOSE`, and are sealed
+   * keep their own label, `AgentAccountBackfill.LEGACY_PURPOSE`, and are sealed
    * again under this one when copied.
    */
   public static readonly ACCOUNTS_PURPOSE = "lore:accounts:v1";

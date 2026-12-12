@@ -8,7 +8,7 @@ import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { ProjectAgentAccountController } from "../src/api/controllers/ProjectAgentAccountController.ts";
-import { agentAccounts } from "../src/api/entities/agentAccounts.ts";
+import { accounts } from "../src/api/entities/accounts.ts";
 import { projectEvents } from "../src/api/entities/projectEvents.ts";
 import { projects } from "../src/api/entities/projects.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
@@ -20,7 +20,7 @@ import {
 } from "../src/testing/entities.ts";
 
 class Rows {
-  accounts = $repository(agentAccounts);
+  accounts = $repository(accounts);
   projects = $repository(projects);
   events = $repository(projectEvents);
 }
@@ -102,7 +102,8 @@ describe("agent accounts", () => {
     // Sealed at rest, and opened only through credentialOf.
     const row = await rows.accounts.getById(created.id);
     expect(row.secret).not.toContain(TOKEN);
-    expect(await alepha.inject(AgentAccountService).credentialOf(row)).toEqual({
+    const service = alepha.inject(AgentAccountService);
+    expect(await service.credentialOf(await service.get(row.id))).toEqual({
       env: "CLAUDE_CODE_OAUTH_TOKEN",
       value: TOKEN,
     });
@@ -318,7 +319,7 @@ describe("agent accounts", () => {
         },
         { user: me },
       ),
-    ).rejects.toThrow(/already has an agent account named "Copilot"/);
+    ).rejects.toThrow(/already has an account named "Copilot"/);
     await api.deleteAgentAccount(
       { params: { projectId: target.id, account: clash.id } },
       { user: me },
@@ -359,7 +360,9 @@ describe("agent accounts", () => {
     expect(after.projectId).toBe(target.id);
     expect(after.secret).toBe(before.secret);
     expect(after.lastUsedAt).toBe(before.lastUsedAt);
-    expect(await service.credentialOf(after)).toMatchObject({ value: TOKEN });
+    expect(
+      await service.credentialOf(await service.get(after.id)),
+    ).toMatchObject({ value: TOKEN });
 
     // The home it left no longer has it, and runs nothing with it.
     const left = await api.listAgentAccounts(

@@ -1,7 +1,4 @@
 import { $inject } from "alepha";
-import { RankService } from "alepha/api/organizations";
-import { users } from "alepha/api/users";
-import { DateTimeProvider } from "alepha/datetime";
 import { $repository, sql } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
@@ -11,119 +8,116 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import { agentAccountProjects } from "../entities/agentAccountProjects.ts";
-import { type AgentAccount, agentAccounts } from "../entities/agentAccounts.ts";
+import {
+  type AccountProject,
+  accountProjects,
+} from "../entities/accountProjects.ts";
+import { type Account, accounts } from "../entities/accounts.ts";
 import { projects } from "../entities/projects.ts";
+import type { AgentAccount } from "../schemas/agentAccount.ts";
 import type { AgentAccountMoveResult } from "../schemas/agentAccountMoveResultSchema.ts";
 import type {
   AgentAccountResource,
   CreateAgentAccountBody,
 } from "../schemas/agentAccountResourceSchema.ts";
 import {
+  AGENT_ACCOUNT_AGENTS,
   AGENT_ACCOUNT_KIND_SPECS,
   AGENT_IDS,
+  type AgentAccountAgent,
   type AgentAccountKind,
   agentSpecOf,
 } from "../schemas/agentRegistry.ts";
+import { AccountService } from "./AccountService.ts";
+import { AgentAccountBackfill } from "./AgentAccountBackfill.ts";
 import { AgentAccountProjectEvents } from "./AgentAccountProjectEvents.ts";
-import { CredentialSealService } from "./CredentialSealService.ts";
+import { AgentAccountProviders } from "./AgentAccountProviders.ts";
+import { BestEffort } from "./BestEffort.ts";
 import { GuardedBatch } from "./GuardedBatch.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
-import { ProjectSecurityService } from "./ProjectSecurityService.ts";
-import { SourceRepository } from "./SourceRepository.ts";
 
 /**
  * Agent accounts (#Q4635, epic #E187): what an agent CLI signs in with on an
- * Agent host, held by Lore. A project owns N and may lend them.
+ * Agent host, held by Lore. Since #Q4960 (epic #E206) they are rows of
+ * `accounts`, of provider `claude` or `copilot`, serving `agent`; this
+ * service is what the agent features read them through, in the shape they
+ * had, so the jobs, prompts, chat and the Agent Accounts screen work as
+ * before. Every write goes through `AccountService`: nothing is written to
+ * `agent_accounts` any more, which `AgentAccountBackfill` copies from, once
+ * per process, before the first read.
  *
  * ## The secret goes one way
  *
- * It arrives in a create's body, is sealed under {@link PURPOSE} and stored.
- * Nothing here answers it: {@link toResources} builds every read field by
- * field, the events carry the name and kind, and the audit nothing more. The
- * one way back out is {@link credentialOf}, which the job spec a host pulls
- * calls (#Q4636).
+ * It arrives in a create's body and `AccountService` seals it. Nothing here
+ * answers it: {@link toResources} builds every read field by field, the
+ * events carry the name and kind. The one way back out is
+ * {@link credentialOf}, which the job spec a host pulls calls (#Q4636).
  *
- * ## Who may do what
+ * ## Defaults (#Q4914)
  *
- * `agent_account:read` in a project lists its accounts, its own and the ones
- * lent to it. `agent_account:manage` in the account's home project creates,
- * renames, revokes and deletes it; lending needs it in the borrower too,
- * since a loan hands the token to the borrower's jobs. Either side ends a
- * loan.
+ * A project's default account is the one its row in `account_projects`
+ * marks `defaultFor: ["agent"]`, else the oldest usable one. A host agent
+ * set as default (`projects.defaultAgent`, `<Agent> (host)`) wins wherever
+ * a host agent can run; setting an account as default clears it, and
+ * setting it keeps the account's mark, which chat agents still use.
+ *
+ * `projects.defaultAgentAccountId` is no longer how a default resolves. It
+ * is still written beside the mark and cleared where it was, because one
+ * rule reads it (#Q4879, `AgentJobService.hasZeroAccounts`): a project
+ * whose default account was deleted must fail its unnamed runs, never fall
+ * back to the host's sign-in. #E207 drops it with the legacy tables.
  */
 export class AgentAccountService {
   /**
-   * The seal label of an account's secret: its own key space, so a
-   * ciphertext moved from another sealed column fails to open.
+   * The capability every agent account serves.
    */
-  public static readonly PURPOSE = "lore:agent-accounts:v1";
+  public static readonly CAPABILITY = "agent";
 
   /**
-   * Injected so the events this service records are in the catalog.
+   * Injected so the events this service records are in the catalog, and
+   * the providers registered.
    */
   protected readonly eventDefinitions = $inject(AgentAccountProjectEvents);
-  protected readonly accounts = $repository(agentAccounts);
-  protected readonly sources = $inject(SourceRepository.of(agentAccounts));
-  protected readonly loans = $repository(agentAccountProjects);
+  protected readonly providers = $inject(AgentAccountProviders);
+  protected readonly service = $inject(AccountService);
+  protected readonly backfill = $inject(AgentAccountBackfill);
+  protected readonly accounts = $repository(accounts);
+  protected readonly links = $repository(accountProjects);
   protected readonly projects = $repository(projects);
-  protected readonly users = $repository(users);
-  protected readonly seal = $inject(CredentialSealService);
-  protected readonly ranks = $inject(RankService);
-  protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly atomic = $inject(GuardedBatch);
   protected readonly projectEvents = $inject(ProjectEvents);
-  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly bestEffort = $inject(BestEffort);
 
   /**
    * A new account in its home project, with `agent_account.created`. A name
-   * is unique in its home project.
+   * is unique in its home project, among all of its accounts.
    */
   public async create(
     projectId: number,
     body: CreateAgentAccountBody,
     user: UserAccountToken,
   ): Promise<AgentAccountResource> {
-    const secret = body.secret.trim();
-    // What Bay passes to an agent (`accountValuePattern`): printable ASCII
-    // with no space and no quote or backslash, which a JSON log would escape
-    // past the redaction.
-    if (!/^[\x21-\x7e]{16,4096}$/.test(secret) || /["\\]/.test(secret)) {
-      throw new BadRequestError(
-        "A token or key is 16 to 4096 printable characters, with no space, quote or backslash",
-      );
-    }
+    await this.backfill.ensure();
     const agent = AGENT_ACCOUNT_KIND_SPECS[body.kind].agent;
     if (body.agent && body.agent !== agent) {
       throw new BadRequestError(
         `A ${body.kind} account signs in ${agent}, not ${body.agent}`,
       );
     }
-    const name = body.name.trim();
-    await this.assertNameFree(projectId, name);
-    const project = await this.projects.getById(projectId);
-    const account = await this.sources.sourceCreate(
+    const created = await this.service.create(
+      projectId,
       {
-        projectId,
-        name,
-        agent,
-        kind: body.kind,
-        secret: await this.seal.seal(secret, AgentAccountService.PURPOSE),
-        secretKeyVersion: CredentialSealService.KEY_VERSION,
-        hint: secret.slice(-4),
-        createdBy: user.id,
+        name: body.name,
+        provider: agent,
+        capabilities: [AgentAccountService.CAPABILITY],
+        config: { kind: body.kind },
+        secret: body.secret,
       },
-      { projectId: { eq: projectId }, name: { eq: name } },
-      {
-        projectId,
-        name: "agent_account.created",
-        subjectId: name,
-        actorId: user.id,
-        fields: this.eventFields(project, name, body.kind, user.id),
-      },
+      user,
     );
-    const [resource] = await this.toResources([account], projectId);
-    return resource!;
+    const account = await this.get(created.id);
+    await this.emit("agent_account.created", projectId, account, user);
+    return this.resourceOf(account, projectId);
   }
 
   /**
@@ -131,24 +125,17 @@ export class AgentAccountService {
    * it, newest first in each.
    */
   public async list(projectId: number): Promise<AgentAccountResource[]> {
-    const own = await this.accounts.findMany({
-      where: { projectId: { eq: projectId } },
-      orderBy: [{ column: "createdAt", direction: "desc" }],
-    });
-    const loans = await this.loans.findMany({
-      where: { projectId: { eq: projectId } },
-      orderBy: [{ column: "createdAt", direction: "desc" }],
-    });
-    const lent = loans.length
-      ? await this.accounts.findMany({
-          where: { id: { inArray: loans.map((loan) => loan.accountId) } },
-        })
-      : [];
-    const ordered = loans.flatMap((loan) => {
-      const account = lent.find((row) => row.id === loan.accountId);
-      return account ? [account] : [];
-    });
-    return this.toResources([...own, ...ordered], projectId);
+    const pairs = await this.pairsOf(projectId);
+    const own = pairs
+      .filter(({ account }) => account.projectId === projectId)
+      .sort((a, b) => this.newest(a.account.createdAt, b.account.createdAt));
+    const lent = pairs
+      .filter(({ account }) => account.projectId !== projectId)
+      .sort((a, b) => this.newest(a.link.createdAt, b.link.createdAt));
+    return this.toResources(
+      [...own, ...lent].map((it) => this.viewOf(it.account)),
+      projectId,
+    );
   }
 
   /**
@@ -157,33 +144,20 @@ export class AgentAccountService {
    */
   public async find(projectId: number, ref: string): Promise<AgentAccount> {
     const isId = /^[0-9a-f-]{36}$/i.test(ref);
-    const own = await this.accounts.findOne({
-      where: {
-        projectId: { eq: projectId },
-        ...(isId ? { id: { eq: ref } } : { name: { eq: ref } }),
-      },
-    });
-    if (own) return own;
-    const loans = await this.loans.findMany({
-      where: { projectId: { eq: projectId } },
-    });
-    const ids = loans
-      .map((loan) => loan.accountId)
-      .filter((id) => !isId || id === ref);
-    if (ids.length) {
-      const lent = await this.accounts.findOne({
-        where: {
-          id: { inArray: ids },
-          ...(isId ? {} : { name: { eq: ref } }),
-        },
-      });
-      if (lent) return lent;
+    const pairs = await this.pairsOf(projectId);
+    const match = (it: { account: Account }) =>
+      isId ? it.account.id === ref : it.account.name === ref;
+    const found =
+      pairs.find((it) => match(it) && it.account.projectId === projectId) ??
+      pairs.find(match);
+    if (!found) {
+      throw new NotFoundError(
+        isId
+          ? "Agent account not found"
+          : `No agent account "${ref}" in this project: it was renamed, deleted or is no longer lent here. Pick another one, or add one in Settings > Accounts`,
+      );
     }
-    throw new NotFoundError(
-      isId
-        ? "Agent account not found"
-        : `No agent account "${ref}" in this project: it was renamed, deleted or is no longer lent here. Pick another one, or add one in Settings > Accounts`,
-    );
+    return this.viewOf(found.account);
   }
 
   /**
@@ -193,18 +167,11 @@ export class AgentAccountService {
     projectId: number,
     ref: string,
     name: string,
+    user: UserAccountToken,
   ): Promise<AgentAccountResource> {
     const account = await this.ownOf(projectId, ref);
-    const next = name.trim();
-    if (next !== account.name) {
-      await this.assertNameFree(projectId, next);
-      await this.accounts.updateById(account.id, { name: next });
-    }
-    const [resource] = await this.toResources(
-      [await this.accounts.getById(account.id)],
-      projectId,
-    );
-    return resource!;
+    await this.service.update(projectId, account.id, { name }, user);
+    return this.resourceOf(await this.get(account.id), projectId);
   }
 
   /**
@@ -217,29 +184,15 @@ export class AgentAccountService {
     user: UserAccountToken,
   ): Promise<AgentAccountResource> {
     const account = await this.ownOf(projectId, ref);
-    if (account.revokedAt) {
-      throw new ConflictError(`"${account.name}" is already revoked`);
-    }
-    const project = await this.projects.getById(projectId);
-    const revoked = await this.sources.sourceUpdate(
-      { id: { eq: account.id }, revokedAt: { isNull: true } },
-      { revokedAt: this.dateTime.nowISOString() },
-      {
-        projectId,
-        name: "agent_account.revoked",
-        subjectId: account.name,
-        actorId: user.id,
-        resourceId: account.id,
-        fields: this.eventFields(project, account.name, account.kind, user.id),
-      },
-    );
-    const [resource] = await this.toResources([revoked], projectId);
-    return resource!;
+    await this.service.revoke(projectId, account.id, user);
+    const revoked = await this.get(account.id);
+    await this.emit("agent_account.revoked", projectId, revoked, user);
+    return this.resourceOf(revoked, projectId);
   }
 
   /**
-   * Deletes an account and its loans, with `agent_account.deleted` in the
-   * same batch. Jobs that ran with it keep its name (#Q4636).
+   * Deletes an account and its loans, with `agent_account.deleted`. Jobs that
+   * ran with it keep its name (#Q4636).
    */
   public async delete(
     projectId: number,
@@ -247,28 +200,13 @@ export class AgentAccountService {
     user: UserAccountToken,
   ): Promise<void> {
     const account = await this.ownOf(projectId, ref);
-    const project = await this.projects.getById(projectId);
-    const event = await this.projectEvents.emit({
-      projectId,
-      name: "agent_account.deleted",
-      subjectId: account.name,
-      actorId: user.id,
-      fields: this.eventFields(project, account.name, account.kind, user.id),
-    });
-    await this.atomic.guarded(
-      sql`EXISTS (SELECT 1 FROM agent_accounts WHERE id = ${account.id})`,
-      [
-        this.loans.deleteStatement({ accountId: { eq: account.id } }),
-        this.accounts.deleteStatement({ id: { eq: account.id } }),
-        ...event.statements,
-      ],
-    );
-    await event.committed();
+    await this.service.delete(projectId, account.id, user);
+    await this.emit("agent_account.deleted", projectId, account, user);
   }
 
   /**
-   * Lends an account of this, its home, project to another. Takes
-   * `agent_account:manage` here (the caller's gate) and in the borrower.
+   * Lends an account of this, its home, project to another, which needs
+   * `account:lend` there too (`AccountService.lend`).
    */
   public async lend(
     projectId: number,
@@ -277,44 +215,15 @@ export class AgentAccountService {
     user: UserAccountToken,
   ): Promise<AgentAccountResource> {
     const account = await this.ownOf(projectId, ref);
-    if (borrowerId === projectId) {
-      throw new BadRequestError("A project holds its own accounts already");
-    }
-    if (account.revokedAt) {
-      throw new ConflictError(`"${account.name}" is revoked`);
-    }
-    // ⚠️ ranks: imperative. A loan hands the token to the borrower's jobs:
-    // the borrower's rank is asked too, of a project the path does not name.
-    await this.ranks.assert(
-      await this.projectSecurity.organizationIdOf(borrowerId),
-      "agent_account:manage",
-      user,
-    );
-    const existing = await this.loans.findOne({
-      where: { accountId: { eq: account.id }, projectId: { eq: borrowerId } },
-    });
-    if (existing) {
-      throw new ConflictError(`"${account.name}" is already lent there`);
-    }
-    await this.loans.create({
-      accountId: account.id,
-      projectId: borrowerId,
-      createdBy: user.id,
-    });
-    const [resource] = await this.toResources([account], projectId);
-    return resource!;
+    await this.service.lend(projectId, account.id, borrowerId, user);
+    return this.resourceOf(account, projectId);
   }
 
   /**
-   * Gives an account of this, its home, project another home (#Q4672), as a
-   * host moves (#Q3280): same id, token, `lastUsedAt` and loans. Takes
-   * `agent_account:manage` here (the caller's gate) and in the target. A
-   * name already taken there is refused, never renamed. A loan to the
-   * target ends, since the account is now its own; the home it leaves
-   * has no loan of it, so it stops using it: when it was that project's
-   * default, its jobs fall to its next account (`defaultFor`), a default
-   * set by hand is cleared, and the answer says so. Its prompts and queued
-   * runs that name the account by name fail until they name another.
+   * Gives an account of this, its home, project another home (#Q4672): same
+   * id, token, `lastUsedAt` and loans (`AccountService.move`). The answer
+   * says whether it was the home's default, set by hand or standing in:
+   * its jobs fall to its next account.
    */
   public async move(
     projectId: number,
@@ -323,114 +232,39 @@ export class AgentAccountService {
     user: UserAccountToken,
   ): Promise<AgentAccountMoveResult> {
     const account = await this.ownOf(projectId, ref);
-    if (targetId === projectId) {
-      throw new BadRequestError("The account is already in this project");
-    }
-    const target = await this.projects.findById(targetId);
-    if (!target) {
-      throw new BadRequestError("No such project");
-    }
-    // ⚠️ ranks: imperative. The target is a project the path does not name.
-    await this.ranks.assert(
-      await this.projectSecurity.organizationIdOf(targetId),
-      "agent_account:manage",
+    const wasDefault = (await this.defaultFor(projectId))?.id === account.id;
+    const moved = await this.service.move(
+      projectId,
+      account.id,
+      targetId,
       user,
     );
-    const clash = await this.accounts.findOne({
-      where: { projectId: { eq: targetId }, name: { eq: account.name } },
-    });
-    if (clash) {
-      throw new ConflictError(
-        `${target.title} already has an agent account named "${account.name}": rename one of them first`,
-      );
-    }
-    const from = await this.projects.getById(projectId);
-    // Set by hand or the oldest usable one: either way, the account the
-    // home's jobs ran with when they named none. A home never borrows its
-    // own account, so after the move it has no loan of it to keep using.
-    const wasDefault = (await this.defaultFor(projectId))?.id === account.id;
-    const moved = await this.accounts.updateMany(
-      { id: { eq: account.id }, projectId: { eq: projectId } },
-      { projectId: targetId },
-    );
-    if (moved.length === 0) {
-      throw new ConflictError(
-        "The account changed project meanwhile; read it again",
-      );
-    }
-    await this.loans.deleteMany({
-      accountId: { eq: account.id },
-      projectId: { eq: targetId },
-    });
     // A default set by hand is cleared: kept, it would come back silently
     // the day the account is lent to its old home again.
-    if (from.defaultAgentAccountId === account.id) {
-      await this.projects.updateById(projectId, {
-        defaultAgentAccountId: null as never,
-      });
-    }
-    const [resource] = await this.toResources(
-      [await this.accounts.getById(account.id)],
-      targetId,
+    await this.projects.updateMany(
+      { id: { eq: projectId }, defaultAgentAccountId: { eq: account.id } },
+      { defaultAgentAccountId: null as never },
     );
     return {
-      account: resource!,
-      from: {
-        id: from.id,
-        title: from.title,
-        ...(from.slug ? { slug: from.slug } : {}),
-      },
+      account: await this.resourceOf(await this.get(account.id), targetId),
+      from: moved.from,
       wasDefault,
     };
   }
 
   /**
-   * Ends a loan, from either side: `agent_account:manage` in the home or in
-   * the borrower.
+   * Ends a loan, from either side (`AccountService.unlend`).
    */
   public async unlend(
     accountId: string,
     borrowerId: number,
     user: UserAccountToken,
   ): Promise<void> {
-    const account = await this.accounts.findById(accountId);
-    const loan = account
-      ? await this.loans.findOne({
-          where: {
-            accountId: { eq: accountId },
-            projectId: { eq: borrowerId },
-          },
-        })
-      : undefined;
-    if (!account || !loan) {
-      throw new NotFoundError("Agent account not lent to this project");
-    }
-    // ⚠️ ranks: imperative, an OR a middleware cannot express.
-    const mayHere = await this.ranks.can(
-      await this.projectSecurity.organizationIdOf(borrowerId),
-      "agent_account:manage",
-      user,
-    );
-    const mayHome =
-      !mayHere &&
-      (await this.ranks.can(
-        await this.projectSecurity.organizationIdOf(account.projectId),
-        "agent_account:manage",
-        user,
-      ));
-    if (!mayHere && !mayHome) {
-      throw new ForbiddenError(
-        "Ending a loan needs agent_account:manage in the borrowing project or in the account's home",
-      );
-    }
-    await this.loans.deleteById(loan.id);
-    // A default the borrower no longer holds is no default (#Q4914): its
-    // jobs fall to its next account, never to a stale id.
+    await this.backfill.ensure();
+    await this.service.unlend(borrowerId, accountId, borrowerId, user);
+    // A default the borrower no longer holds is no default (#Q4914).
     await this.projects.updateMany(
-      {
-        id: { eq: borrowerId },
-        defaultAgentAccountId: { eq: accountId },
-      },
+      { id: { eq: borrowerId }, defaultAgentAccountId: { eq: accountId } },
       { defaultAgentAccountId: null as never },
     );
   }
@@ -443,32 +277,17 @@ export class AgentAccountService {
   public async usable(
     projectId: number,
   ): Promise<Array<{ account: AgentAccount; addedAt: string }>> {
-    const own = await this.accounts.findMany({
-      where: { projectId: { eq: projectId }, revokedAt: { isNull: true } },
-    });
-    const loans = await this.loans.findMany({
-      where: { projectId: { eq: projectId } },
-    });
-    const lent = loans.length
-      ? await this.accounts.findMany({
-          where: {
-            id: { inArray: loans.map((loan) => loan.accountId) },
-            revokedAt: { isNull: true },
-          },
-        })
-      : [];
-    return [
-      ...own.map((account) => ({
-        account,
-        addedAt: String(account.createdAt),
-      })),
-      ...lent.map((account) => ({
-        account,
-        addedAt: String(
-          loans.find((loan) => loan.accountId === account.id)!.createdAt,
-        ),
-      })),
-    ].sort((a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt));
+    await this.backfill.ensure();
+    const usable = await this.service.usable(
+      projectId,
+      AgentAccountService.CAPABILITY,
+    );
+    return usable
+      .filter(({ account }) => this.isAgent(account))
+      .map(({ account, link }) => ({
+        account: this.viewOf(account),
+        addedAt: String(link.createdAt),
+      }));
   }
 
   /**
@@ -481,18 +300,23 @@ export class AgentAccountService {
   ): Promise<AgentAccount | undefined> {
     const usable = await this.usable(projectId);
     if (!usable.length) return undefined;
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
+    const marked = await this.links.findMany({
+      where: { projectId: { eq: projectId } },
+      columns: ["accountId", "defaultFor"],
     });
-    return (
-      usable.find((it) => it.account.id === project?.defaultAgentAccountId)
-        ?.account ?? usable[0]!.account
+    const chosen = usable.find((it) =>
+      marked.some(
+        (row) =>
+          row.accountId === it.account.id &&
+          row.defaultFor.includes(AgentAccountService.CAPABILITY),
+      ),
     );
+    return (chosen ?? usable[0]!).account;
   }
 
   /**
    * Makes an account the project's default: one of its own or lent ones,
-   * not revoked.
+   * not revoked. Clears a host agent default (#Q4914).
    */
   public async setDefault(
     projectId: number,
@@ -502,13 +326,16 @@ export class AgentAccountService {
     if (account.revokedAt) {
       throw new ConflictError(`"${account.name}" is revoked`);
     }
-    // Exclusive with a host agent default (#Q4914).
+    await this.service.setDefault(
+      projectId,
+      account.id,
+      AgentAccountService.CAPABILITY,
+    );
     await this.projects.updateById(projectId, {
       defaultAgentAccountId: account.id,
       defaultAgent: null as never,
     });
-    const [resource] = await this.toResources([account], projectId);
-    return resource!;
+    return this.resourceOf(account, projectId);
   }
 
   /**
@@ -527,7 +354,7 @@ export class AgentAccountService {
    * Makes a host-signed-in agent, `<Agent> (host)`, the project's default
    * (#Q4914): runs that name neither an account nor an agent take it on
    * their Agent host's own sign-in, and no account reads as the default.
-   * The saved default account id is kept: a chat agent, which runs on an
+   * The account's `defaultFor` mark is kept: a chat agent, which runs on an
    * account only, still takes that one rather than whichever is oldest.
    * `setDefault` on an account ends it.
    */
@@ -548,29 +375,19 @@ export class AgentAccountService {
 
   /**
    * Why a job's account cannot run it now (#Q4636), or undefined when it
-   * can: deleted, revoked, or no longer lent to the job's project. The job
-   * fails with this reason rather than switching to another account.
+   * can: deleted, revoked, expired, or no longer lent to the job's project.
+   * The job fails with this reason rather than switching to another account.
    */
   public async refusalFor(
     projectId: number,
     ref: { id: string; name: string },
   ): Promise<string | undefined> {
-    const account = await this.accounts.findById(ref.id);
-    if (!account) {
-      return `The agent account "${ref.name}" was deleted: pick another one, or add one in Settings > Accounts`;
-    }
-    if (account.revokedAt) {
-      return `The agent account "${account.name}" is revoked: pick another one, or add one in Settings > Accounts`;
-    }
-    if (account.projectId !== projectId) {
-      const loan = await this.loans.findOne({
-        where: { accountId: { eq: account.id }, projectId: { eq: projectId } },
-      });
-      if (!loan) {
-        return `The agent account "${account.name}" is no longer lent to this project`;
-      }
-    }
-    return undefined;
+    await this.backfill.ensure();
+    return this.service.refusalFor(
+      projectId,
+      ref,
+      AgentAccountService.CAPABILITY,
+    );
   }
 
   /**
@@ -578,16 +395,19 @@ export class AgentAccountService {
    * `refusalFor` said the job may use it.
    */
   public async get(id: string): Promise<AgentAccount> {
-    return this.accounts.getById(id);
+    await this.backfill.ensure();
+    const account = await this.service.get(id);
+    if (!this.isAgent(account)) {
+      throw new NotFoundError("Agent account not found");
+    }
+    return this.viewOf(account);
   }
 
   /**
    * Stamps an account's last use: a job pulled its spec with it.
    */
   public async touch(accountId: string): Promise<void> {
-    await this.accounts.updateById(accountId, {
-      lastUsedAt: this.dateTime.nowISOString(),
-    });
+    await this.service.touch(accountId);
   }
 
   /**
@@ -598,10 +418,58 @@ export class AgentAccountService {
   public async credentialOf(
     account: AgentAccount,
   ): Promise<{ env: string; value: string }> {
-    return {
-      env: AGENT_ACCOUNT_KIND_SPECS[account.kind].env,
-      value: await this.seal.open(account.secret, AgentAccountService.PURPOSE),
-    };
+    const value = await this.service.secretOf(
+      await this.service.get(account.id),
+    );
+    if (!value) {
+      throw new ConflictError(`The agent account "${account.name}" is revoked`);
+    }
+    return { env: AGENT_ACCOUNT_KIND_SPECS[account.kind].env, value };
+  }
+
+  /**
+   * What a member of `projectId` reads of each account: field by field,
+   * never the secret.
+   */
+  public async toResources(
+    rows: AgentAccount[],
+    projectId: number,
+  ): Promise<AgentAccountResource[]> {
+    if (rows.length === 0) return [];
+    const resources = await this.service.toResources(
+      await Promise.all(rows.map((row) => this.service.get(row.id))),
+      projectId,
+    );
+    // No account is the default while a host agent is (#Q4914).
+    const defaultId = (await this.defaultAgentOf(projectId))
+      ? undefined
+      : (await this.defaultFor(projectId))?.id;
+    return rows.map((row) => {
+      const resource = resources.find((it) => it.id === row.id)!;
+      return {
+        id: row.id,
+        name: row.name,
+        agent: row.agent,
+        kind: row.kind,
+        hint: row.hint,
+        createdAt: row.createdAt,
+        ...(resource.createdBy ? { createdBy: resource.createdBy } : {}),
+        ...(row.lastUsedAt ? { lastUsedAt: row.lastUsedAt } : {}),
+        ...(row.revokedAt ? { revokedAt: row.revokedAt } : {}),
+        home: resource.home,
+        isHome: resource.isHome,
+        isDefault: defaultId === row.id,
+        ...(resource.isHome
+          ? {
+              lentTo: (resource.lentTo ?? []).map((it) => ({
+                id: it.id,
+                title: it.title,
+                ...(it.slug ? { slug: it.slug } : {}),
+              })),
+            }
+          : {}),
+      };
+    });
   }
 
   /**
@@ -617,101 +485,93 @@ export class AgentAccountService {
     return account;
   }
 
-  protected async assertNameFree(projectId: number, name: string) {
-    const taken = await this.accounts.findOne({
-      where: { projectId: { eq: projectId }, name: { eq: name } },
+  /**
+   * Every agent account a project holds, with its row here.
+   */
+  protected async pairsOf(
+    projectId: number,
+  ): Promise<Array<{ account: Account; link: AccountProject }>> {
+    await this.backfill.ensure();
+    const links = await this.links.findMany({
+      where: { projectId: { eq: projectId } },
     });
-    if (taken) {
-      throw new ConflictError(`An agent account is already named "${name}"`);
-    }
+    if (links.length === 0) return [];
+    const rows = await this.accounts.findMany({
+      where: {
+        id: { inArray: links.map((link) => link.accountId) },
+        provider: { inArray: [...AGENT_ACCOUNT_AGENTS] },
+      },
+    });
+    return links.flatMap((link) => {
+      const account = rows.find((row) => row.id === link.accountId);
+      return account ? [{ account, link }] : [];
+    });
   }
 
-  protected eventFields(
-    project: { id: number; title: string; slug?: string | null },
-    name: string,
-    kind: AgentAccountKind,
-    actorId: string,
-  ): Record<string, unknown> {
+  protected isAgent(account: Account): boolean {
+    return (AGENT_ACCOUNT_AGENTS as readonly string[]).includes(
+      account.provider,
+    );
+  }
+
+  protected viewOf(account: Account): AgentAccount {
     return {
-      project: project.title,
-      title: name,
-      account: name,
-      kind,
-      actor_id: actorId,
-      url: `/${project.slug || `project-${project.id}`}/settings/agent-accounts`,
+      id: account.id,
+      projectId: account.projectId,
+      createdAt: String(account.createdAt),
+      ...(account.createdBy ? { createdBy: account.createdBy } : {}),
+      name: account.name,
+      agent: account.provider as AgentAccountAgent,
+      kind: account.config.kind as AgentAccountKind,
+      hint: account.hint ?? "",
+      ...(account.lastUsedAt ? { lastUsedAt: account.lastUsedAt } : {}),
+      ...(account.revokedAt ? { revokedAt: account.revokedAt } : {}),
     };
+  }
+
+  protected newest(a: unknown, b: unknown): number {
+    return Date.parse(String(b)) - Date.parse(String(a));
+  }
+
+  protected async resourceOf(
+    account: AgentAccount,
+    projectId: number,
+  ): Promise<AgentAccountResource> {
+    const [resource] = await this.toResources([account], projectId);
+    return resource!;
   }
 
   /**
-   * What a member of `projectId` reads of each account: field by field,
-   * never the secret.
+   * Records an account's event, best effort: the account changed already.
    */
-  public async toResources(
-    rows: AgentAccount[],
+  protected async emit(
+    name:
+      | "agent_account.created"
+      | "agent_account.revoked"
+      | "agent_account.deleted",
     projectId: number,
-  ): Promise<AgentAccountResource[]> {
-    if (rows.length === 0) return [];
-    const homeIds = [...new Set(rows.map((row) => row.projectId))];
-    const own = rows.filter((row) => row.projectId === projectId);
-    const loans = own.length
-      ? await this.loans.findMany({
-          where: { accountId: { inArray: own.map((row) => row.id) } },
-        })
-      : [];
-    const projectIds = [
-      ...new Set([...homeIds, ...loans.map((loan) => loan.projectId)]),
-    ];
-    const known = await this.projects.findMany({
-      where: { id: { inArray: projectIds } },
-      columns: ["id", "title", "slug"],
-    });
-    const creatorIds = [
-      ...new Set(rows.flatMap((row) => (row.createdBy ? [row.createdBy] : []))),
-    ];
-    const creators = creatorIds.length
-      ? await this.users.findMany({
-          where: { id: { inArray: creatorIds } },
-          columns: ["id", "username", "firstName"],
-        })
-      : [];
-    // No account is the default while a host agent is (#Q4914).
-    const defaultId = (await this.defaultAgentOf(projectId))
-      ? undefined
-      : (await this.defaultFor(projectId))?.id;
-    const ref = (id: number) => {
-      const project = known.find((row) => row.id === id);
-      return {
-        id,
-        title: project?.title ?? "",
-        ...(project?.slug ? { slug: project.slug } : {}),
-      };
-    };
-    return rows.map((row) => {
-      const creator = creators.find((user) => user.id === row.createdBy);
-      const name = creator?.firstName ?? creator?.username ?? undefined;
-      return {
-        id: row.id,
-        name: row.name,
-        agent: row.agent,
-        kind: row.kind,
-        hint: row.hint,
-        createdAt: String(row.createdAt),
-        ...(row.createdBy
-          ? { createdBy: { id: row.createdBy, ...(name ? { name } : {}) } }
-          : {}),
-        ...(row.lastUsedAt ? { lastUsedAt: row.lastUsedAt } : {}),
-        ...(row.revokedAt ? { revokedAt: row.revokedAt } : {}),
-        home: ref(row.projectId),
-        isHome: row.projectId === projectId,
-        isDefault: defaultId === row.id,
-        ...(row.projectId === projectId
-          ? {
-              lentTo: loans
-                .filter((loan) => loan.accountId === row.id)
-                .map((loan) => ref(loan.projectId)),
-            }
-          : {}),
-      };
+    account: AgentAccount,
+    user: UserAccountToken,
+  ): Promise<void> {
+    await this.bestEffort.run(name, async () => {
+      const project = await this.projects.getById(projectId);
+      const event = await this.projectEvents.emit({
+        projectId,
+        name,
+        subjectId: account.name,
+        actorId: user.id,
+        ...(name === "agent_account.deleted" ? {} : { resourceId: account.id }),
+        fields: {
+          project: project.title,
+          title: account.name,
+          account: account.name,
+          kind: account.kind,
+          actor_id: user.id,
+          url: `/${project.slug || `project-${project.id}`}/settings/agent-accounts`,
+        },
+      });
+      await this.atomic.guarded(sql`1 = 1`, event.statements);
+      await event.committed();
     });
   }
 }
