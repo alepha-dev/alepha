@@ -58,6 +58,7 @@ In a realm that offers [passkeys](/docs/guides-security-passkeys), a user who ho
     "status": 401,
     "challenge": "eyJzdWIiOi...",
     "methods": ["totp"],
+    "passkey": false,
     "sentTo": "a**@example.com"
   }
 }
@@ -101,7 +102,7 @@ try {
   await login("credentials", { username, password });
 } catch (error) {
   if (error instanceof MfaRequiredError) {
-    // error.data is typed: { challenge, methods, sentTo? }. Show a code field, then:
+    // error.data is typed: { challenge, methods, passkey, deviceTrust?, sentTo? }. Show a code field, then:
     await loginMfa(error.data.challenge, code);
   } else {
     throw error;
