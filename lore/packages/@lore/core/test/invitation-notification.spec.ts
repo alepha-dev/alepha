@@ -170,10 +170,12 @@ describe("a project invitation's notifications", () => {
 
     expect(await probe.inbox.findMany({})).toEqual([]);
     expect(mailsTo(email)).toHaveLength(1);
-    // Nothing queued at all: no skipped receipt per stranger.
+    // Nothing queued at all: no skipped receipt per stranger. A cron tick
+    // landing in the test records an execution with no payload, which
+    // `JSON.stringify` turns into `undefined` (#Q5016).
     expect(
       (await probe.executions.findMany({})).filter((it) =>
-        JSON.stringify(it.payload).includes("lore:invitation:received"),
+        (JSON.stringify(it.payload) ?? "").includes("lore:invitation:received"),
       ),
     ).toEqual([]);
   });
