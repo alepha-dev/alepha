@@ -13,9 +13,10 @@ work the same for a Rust service, a mobile app or a hardware product.
 
 ## What a project holds
 
-A project is made of four **capabilities**, one for each thing Lore does:
-**Plan**, **Remember**, **Ship** and **Chat**. You pick them when you create the project
-and you can switch any of them later, without losing anything. Your code stays
+A project is made of **capabilities**: three pillars, **Plan**, **Remember** and
+**Ship**, and four general ones, **Activity**, **Chat**, **Prompts** and
+**Reports** (Activity and Reports are on by default). You pick them when you
+create the project and you can switch any of them later, without losing anything. Your code stays
 on GitHub: name the repository in the project's settings and Lore links its
 commits and pull requests there.
 
@@ -25,11 +26,11 @@ commits and pull requests there.
 | **Remember** | **Folios**: linked notes in a tree, with files and history. The project's memory.                                                          | [Folios](/lore/docs/remember-folios)            |
 | **Ship**     | Your deployed apps: deploys, analytics, errors and healthchecks.                                                                           | [Apps and instances](/lore/docs/ship-instances) |
 | **Chat**     | Project rooms where members talk, mention each other and ask Lore's assistant.                                                             | [Chat](/lore/docs/project-chat)                 |
+| **Prompts**  | The project's prompts, their triggers, and the agent jobs they run.                                                                        | [Prompts](/lore/docs/agents-prompts)            |
+| **Reports**  | Charts over the project's history, with the [quality](/lore/docs/project-quality) your tests report as an option.                          | [Reports](/lore/docs/project-reports)           |
 
-Every project also has a [dashboard](/lore/docs/project-dashboard),
-[reports](/lore/docs/project-reports) (with the [quality](/lore/docs/project-quality)
-your tests report), members with
-[ranks](/lore/docs/project-members) and
+Every project also has a [dashboard](/lore/docs/project-dashboard), members with
+[ranks](/lore/docs/project-members), [hosts](/lore/docs/project-hosts) and
 [notifications](/lore/docs/project-notifications), whatever its capabilities.
 [Capabilities](/lore/docs/project-capabilities) explains each one and its
 options.
