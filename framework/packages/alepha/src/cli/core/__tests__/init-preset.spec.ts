@@ -326,7 +326,9 @@ describe("alepha init --preset", () => {
       );
       const manifest = JSON.parse(
         readFileSync(join(uiRoot, "package.json"), "utf8"),
-      ) as { exports: Record<string, string> };
+      ) as {
+        exports: Record<string, string>;
+      };
 
       for (const { name, subpath } of imports) {
         const target = manifest.exports[subpath];
@@ -360,8 +362,8 @@ describe("alepha init --preset", () => {
       await cli.run(cmd.init, { argv: "--preset=saas", root: "/project" });
 
       expect(fs.wasWritten("/project/tsconfig.json")).toBe(true);
-      expect(fs.wasWritten("/project/.oxlintrc.json")).toBe(true);
-      expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(true);
+      expect(fs.wasWritten("/project/.oxlintrc.json")).toBe(false);
+      expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(false);
       expect(fs.wasWritten("/project/src/main.server.ts")).toBe(true);
       expect(fs.wasWritten("/project/src/main.browser.ts")).toBe(true);
     });

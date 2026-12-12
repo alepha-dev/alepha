@@ -5,6 +5,8 @@ import { defineConfig } from "../../config/defineConfig.ts";
 import { StrictConfigSchema } from "../../config/StrictConfigSchema.ts";
 import { buildOptions } from "../atoms/buildOptions.ts";
 import { checkOptions } from "../atoms/checkOptions.ts";
+import { fmtOptions } from "../atoms/fmtOptions.ts";
+import { lintOptions } from "../atoms/lintOptions.ts";
 import { AlephaCliExtensionProvider } from "../providers/AlephaCliExtensionProvider.ts";
 
 class TestExtensionProvider extends AlephaCliExtensionProvider {
@@ -123,6 +125,34 @@ describe("CLI config validation", () => {
       expect(() =>
         defineConfig({ check: { rules: { "no-such-rule": "off" } } }),
       ).not.toThrow();
+    });
+  });
+
+  describe("lint and fmt", () => {
+    for (const [input, path] of [
+      [{ lint: "strict" }, "lint"],
+      [{ lint: [] }, "lint"],
+      [{ fmt: 100 }, "fmt"],
+      [{ fmt: [] }, "fmt"],
+    ] as const) {
+      it(`refuses a non-object value: ${JSON.stringify(input)}`, ({
+        expect,
+      }) => {
+        expect(() => defineConfig(input as never)).toThrow(path);
+      });
+    }
+
+    it("stores lint and fmt overrides in their atoms", ({ expect }) => {
+      const alepha = Alepha.create();
+      defineConfig({
+        lint: { rules: { "no-console": "error" } },
+        fmt: { printWidth: 100 },
+      })(alepha);
+
+      expect(alepha.get(lintOptions)).toEqual({
+        rules: { "no-console": "error" },
+      });
+      expect(alepha.get(fmtOptions)).toEqual({ printWidth: 100 });
     });
   });
 

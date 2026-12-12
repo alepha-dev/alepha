@@ -73,7 +73,6 @@ export class CapacitorInit {
         await this.project.writeConfig(root, options);
         await this.ensureWebDir(root);
         await this.ensureIgnoreRules(root);
-        await this.ensureFormatterIgnores(root);
       },
     });
 
@@ -209,29 +208,5 @@ export class CapacitorInit {
       path,
       `${current}${prefix}${current ? "\n" : ""}${header}\n${missing.join("\n")}\n`,
     );
-  }
-
-  /**
-   * Keep the formatter out of the native projects. oxfmt formats JSON, and the
-   * asset catalogs of `ios/` are JSON written by Xcode: a format pass would
-   * turn every `yarn lint` into a diff of files nobody edited. Only an app
-   * with its own `.oxfmtrc.json` (what `alepha init` writes) is touched; a
-   * workspace package inherits its repository's.
-   */
-  protected async ensureFormatterIgnores(root: string): Promise<void> {
-    const path = this.fs.join(root, ".oxfmtrc.json");
-    if (!(await this.fs.exists(path))) {
-      return;
-    }
-    const config = JSON.parse(await this.fs.readTextFile(path)) as {
-      ignorePatterns?: string[];
-    };
-    const patterns = config.ignorePatterns ?? [];
-    const missing = ["ios", "android"].filter((dir) => !patterns.includes(dir));
-    if (missing.length === 0) {
-      return;
-    }
-    config.ignorePatterns = [...patterns, ...missing];
-    await this.fs.writeFile(path, `${JSON.stringify(config, null, 2)}\n`);
   }
 }

@@ -14,7 +14,9 @@ import { buildOptions } from "./atoms/buildOptions.ts";
 import { checkOptions } from "./atoms/checkOptions.ts";
 import { desktopOptions } from "./atoms/desktopOptions.ts";
 import { devOptions } from "./atoms/devOptions.ts";
+import { fmtOptions } from "./atoms/fmtOptions.ts";
 import { imageOptions } from "./atoms/imageOptions.ts";
+import { lintOptions } from "./atoms/lintOptions.ts";
 import { metaOptions } from "./atoms/metaOptions.ts";
 import { BuildCommand } from "./commands/build.ts";
 import { CheckCommand } from "./commands/check.ts";
@@ -54,6 +56,7 @@ import { ConventionRunner } from "./services/ConventionRunner.ts";
 import { DesktopAdapterResolver } from "./services/DesktopAdapterResolver.ts";
 import { DockerImageBuilder } from "./services/DockerImageBuilder.ts";
 import { DocsLibrary } from "./services/DocsLibrary.ts";
+import { OxcConfigService } from "./services/OxcConfigService.ts";
 import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
@@ -76,7 +79,9 @@ export * from "./atoms/buildOptions.ts";
 export * from "./atoms/checkOptions.ts";
 export * from "./atoms/devOptions.ts";
 export * from "./atoms/desktopOptions.ts";
+export * from "./atoms/fmtOptions.ts";
 export * from "./atoms/imageOptions.ts";
+export * from "./atoms/lintOptions.ts";
 export * from "./atoms/metaOptions.ts";
 export * from "./commands/build.ts";
 export * from "./commands/check.ts";
@@ -125,6 +130,7 @@ export * from "./services/DockerImageBuilder.ts";
 export * from "./services/ViteUtils.ts";
 export * from "./services/DesktopAdapterResolver.ts";
 export * from "./services/DocsLibrary.ts";
+export * from "./services/OxcConfigService.ts";
 export * from "./services/WorkspaceCompiler.ts";
 export * from "./services/WorkspacePacker.ts";
 export * from "./tasks/BuildClientTask.ts";
@@ -168,7 +174,14 @@ export const AlephaCliServices = $module({
   // The tasks resolve `buildOptions`, so it belongs to whichever module
   // declares them. Left behind on `AlephaCli` it would read as unregistered
   // from a container that has the tasks and not the commands.
-  atoms: [buildOptions, checkOptions, desktopOptions, imageOptions],
+  atoms: [
+    buildOptions,
+    checkOptions,
+    desktopOptions,
+    fmtOptions,
+    imageOptions,
+    lintOptions,
+  ],
   services: [
     // Services & providers
     AlephaCliUtils,
@@ -184,6 +197,7 @@ export const AlephaCliServices = $module({
     DockerImageBuilder,
     DesktopAdapterResolver,
     DocsLibrary,
+    OxcConfigService,
     AppMapRenderer,
     WorkspaceCompiler,
     // Convention rules, and what reads them: `alepha check`, the docs

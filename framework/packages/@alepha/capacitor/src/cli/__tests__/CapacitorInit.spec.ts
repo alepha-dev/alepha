@@ -189,23 +189,6 @@ describe("alepha capacitor init", () => {
     expect(ignore).not.toMatch(/^\/?(ios|android)\/?$/m);
   });
 
-  it("keeps an app's own formatter out of the native projects", async ({
-    expect,
-  }) => {
-    const { fs, init } = await setup();
-    await fs.writeFile(
-      `${ROOT}/.oxfmtrc.json`,
-      JSON.stringify({ ignorePatterns: ["dist"] }),
-    );
-
-    await init();
-
-    expect(
-      JSON.parse(fs.getFileContent(`${ROOT}/.oxfmtrc.json`) ?? "{}")
-        .ignorePatterns,
-    ).toEqual(["dist", "ios", "android"]);
-  });
-
   it("registers the URL scheme in both native projects", async ({ expect }) => {
     const { fs, init, addNativeProjects } = await setup();
     await addNativeProjects();

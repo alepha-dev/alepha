@@ -18,6 +18,7 @@ import {
   AppEntryProvider,
 } from "../providers/AppEntryProvider.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
+import { OxcConfigService } from "../services/OxcConfigService.ts";
 import { ViteUtils } from "../services/ViteUtils.ts";
 
 export class DbCommand {
@@ -33,6 +34,7 @@ export class DbCommand {
   protected readonly log = $logger();
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly utils = $inject(AlephaCliUtils);
+  protected readonly oxcConfig = $inject(OxcConfigService);
   protected readonly entryProvider = $inject(AppEntryProvider);
   protected readonly viteUtil = $inject(ViteUtils);
 
@@ -283,9 +285,7 @@ export class DbCommand {
       }
       if (drifted.length > 0) {
         reasons.push(
-          `migrations are not up to date (${drifted
-            .map((d) => d.provider)
-            .join(", ")})`,
+          `migrations are not up to date (${drifted.map((d) => d.provider).join(", ")})`,
         );
       }
       if (reasons.length > 0) {
@@ -1296,9 +1296,14 @@ if (typeof registerHooks === "function") {
       .join(" ");
 
     try {
-      await this.utils.exec(`node "${oxfmt}" ${paths}`, {
-        root: rootDir,
-        global: true,
+      await this.oxcConfig.withFmtConfig(rootDir, async (configPath) => {
+        await this.utils.exec(
+          `node "${oxfmt}" -c "${configPath}" --disable-nested-config ${paths}`,
+          {
+            root: rootDir,
+            global: true,
+          },
+        );
       });
     } catch (error) {
       this.log.warn(

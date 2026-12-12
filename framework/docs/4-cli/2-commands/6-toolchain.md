@@ -39,7 +39,30 @@ alepha lint
 
 Lint findings in the `correctness` category are **errors**, so `alepha lint` exits non-zero on a real bug and CI stops. Formatting differences are never an error - they are just fixed.
 
-`.oxlintrc.json` and `.oxfmtrc.json` are created if missing, so the command works on a bare project. Both, or neither: a formatter with no linter silently stops gating, and a linter with no formatter reformats to oxfmt's Prettier defaults, tabs included.
+Alepha owns the base oxlint and oxfmt configurations, so projects carry no `.oxlintrc.json` or `.oxfmtrc.json` of their own and upgrading `alepha` brings updated rules automatically:
+
+- **Linter base**: `correctness` as errors across TypeScript, React, import, promise, unicorn and Vitest plugins, with `typeAware: true` (`tsgolint`, embedded in `alepha`) and a handful of rules tuned for Alepha's DI container and Vitest fixtures (`typescript/unbound-method` is off in spec files).
+- **Formatter base**: two spaces at 80 columns, double quotes, semicolons, trailing commas, and `sortImports`.
+
+To override rules or formatter options for one project, add `lint` or `fmt` to `alepha.config.ts`:
+
+```typescript check
+import { defineConfig } from "alepha/cli/config";
+
+export default defineConfig({
+  lint: {
+    rules: {
+      "no-console": "error",
+      "vitest/no-alias-methods": "off",
+    },
+  },
+  fmt: {
+    printWidth: 100,
+  },
+});
+```
+
+`lint.rules`, `lint.categories` and `lint.options` merge by key over the base (so you can turn a base rule off), `lint.plugins` unions with the base, and `ignorePatterns` and `overrides` append for both `lint` and `fmt`. Any existing `.oxlintrc.json` or `.oxfmtrc.json` in a project is ignored with a warning; move any overrides into `alepha.config.ts` and delete the files.
 
 ## check
 

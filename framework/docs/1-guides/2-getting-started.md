@@ -48,7 +48,6 @@ This creates a `my-app` directory with:
 - `tsconfig.json` configured for TypeScript
 - `alepha.config.ts` with documented build options (with `--infra cloudflare`, the
   Cloudflare `infra()` plugin is already enabled)
-- `.oxlintrc.json` and `.oxfmtrc.json` for linting and formatting
 - `src/api/` with an example controller
 - `src/web/` with a React router and page
 - `src/main.server.ts` and `src/main.browser.ts` as the entry files, plus `src/main.css`;
@@ -362,12 +361,10 @@ my-app/
   alepha.config.ts          # Build and entry point configuration
   package.json
   tsconfig.json
-  .oxlintrc.json
-  .oxfmtrc.json
   .editorconfig
   .env.example              # Documented env vars, copied to .env on the first `dev`
   .gitignore
-  .vscode/                  # Recommended extensions and settings
+  .vscode/                  # TypeScript workspace settings
   AGENTS.md                 # Conventions for AI assistants
   vite.config.ts            # Tailwind plugin + Vitest config
   public/

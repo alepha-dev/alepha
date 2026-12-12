@@ -1,28 +1,40 @@
 import { $inject } from "alepha";
 import { $command } from "alepha/command";
+import { $logger } from "alepha/logger";
+import { FileSystemProvider } from "alepha/system";
 
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
-import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
+import { OxcConfigService } from "../services/OxcConfigService.ts";
 
 export class LintCommand {
+  protected readonly log = $logger();
+  protected readonly fs = $inject(FileSystemProvider);
   protected readonly utils = $inject(AlephaCliUtils);
-  protected readonly scaffolder = $inject(ProjectScaffolder);
+  protected readonly oxcConfig = $inject(OxcConfigService);
 
   public readonly lint = $command({
     name: "lint",
     description: "Lint and format the codebase using oxlint and oxfmt",
     handler: async ({ run, root }) => {
-      await this.scaffolder.ensureConfig(root, {
-        oxc: true,
-        checkWorkspace: true,
-      });
+      const legacy: string[] = [];
+      if (await this.fs.exists(this.fs.join(root, ".oxlintrc.json"))) {
+        legacy.push(".oxlintrc.json");
+      }
+      if (await this.fs.exists(this.fs.join(root, ".oxfmtrc.json"))) {
+        legacy.push(".oxfmtrc.json");
+      }
+      if (legacy.length > 0) {
+        this.log.warn(
+          `Ignoring ${legacy.join(" and ")}: alepha lint uses Alepha's base config merged with lint/fmt in alepha.config.ts. Move any overrides there and delete ${legacy.length === 1 ? "that file" : "those files"}.`,
+        );
+      }
 
       // oxlint and oxfmt ship embedded in `alepha`: resolved and run from
       // alepha's own install, so the project never declares them.
       const oxlint = this.utils.resolveBin("oxlint");
       const oxfmt = this.utils.resolveBin("oxfmt");
 
-      // The type-aware rules, on when `.oxlintrc.json` sets `typeAware`.
+      // The type-aware rules, on when the merged lint config sets `typeAware`.
       this.utils.useEmbeddedTsgolint();
 
       // Lint first, format second, and the order matters: `oxlint --fix`
@@ -36,30 +48,31 @@ export class LintCommand {
       // unfixable lint error still gets formatted. Otherwise `lint` leaves the
       // tree half-done and the error it reports is buried under a diff the
       // user did not ask for.
+      //
       // `--ignore-pattern node_modules` is not made redundant by the
       // project's `.gitignore`. The two halves of the toolchain disagree here:
       // oxfmt skips `node_modules` unless asked not to
       // (`--with-node-modules`), while oxlint has no built-in exclusion at all
       // and honours only the ignore files it finds. With no `.gitignore` on
       // disk, `oxlint --fix` walks into the dependencies and *rewrites* them.
-      //
-      // Which is reachable with nothing exotic: `alepha init` runs this pass
-      // before `ensureGitRepo` writes the `.gitignore`, and nothing obliges a
-      // project to keep one afterwards. A fresh `--preset saas` scaffold
-      // reported 258k errors from `node_modules` and edited 460 files across
-      // drizzle-kit, react-dom and alepha's own installed `dist` - a regex
-      // rewritten in `drizzle-kit/bin.cjs` is not a diff anyone asked for.
-      //
-      // Passed on the command line rather than left to `.oxlintrc.json` so it
-      // also covers every project scaffolded before the template carried it.
       let unfixed: unknown;
       try {
-        await run(`node "${oxlint}" --fix --ignore-pattern node_modules`);
+        await this.oxcConfig.withLintConfig(root, async (configPath) => {
+          await run(
+            `node "${oxlint}" -c "${configPath}" --disable-nested-config --fix --ignore-pattern node_modules`,
+            { root },
+          );
+        });
       } catch (error) {
         unfixed = error;
       }
 
-      await run(`node "${oxfmt}"`);
+      await this.oxcConfig.withFmtConfig(root, async (configPath) => {
+        await run(
+          `node "${oxfmt}" -c "${configPath}" --disable-nested-config`,
+          { root },
+        );
+      });
 
       if (unfixed) {
         throw unfixed;

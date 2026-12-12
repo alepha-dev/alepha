@@ -28,7 +28,6 @@ export interface WorkspaceContext {
    * Config files present at workspace root.
    */
   config: {
-    oxlintrc: boolean;
     editorconfig: boolean;
     tsconfigJson: boolean;
   };
@@ -148,7 +147,7 @@ export class PackageManagerUtils {
       isPackage: false,
       workspaceRoot: null,
       packageManager: null,
-      config: { oxlintrc: false, editorconfig: false, tsconfigJson: false },
+      config: { editorconfig: false, tsconfigJson: false },
     };
 
     // Walk up 1 to 3 levels: `monorepo/pkg` (depth 1) was never checked, so a
@@ -243,13 +242,11 @@ export class PackageManagerUtils {
     const hasLockfile = hasYarnLock || hasPnpmLock || hasNpmLock || hasBunLock;
     if (!hasLockfile) return null;
 
-    const [hasOxlintrc, hasEditorConfig, hasTsConfig, hasPackageJson] =
-      await Promise.all([
-        this.fs.exists(this.fs.join(candidate, ".oxlintrc.json")),
-        this.fs.exists(this.fs.join(candidate, ".editorconfig")),
-        this.fs.exists(this.fs.join(candidate, "tsconfig.json")),
-        this.fs.exists(this.fs.join(candidate, "package.json")),
-      ]);
+    const [hasEditorConfig, hasTsConfig, hasPackageJson] = await Promise.all([
+      this.fs.exists(this.fs.join(candidate, ".editorconfig")),
+      this.fs.exists(this.fs.join(candidate, "tsconfig.json")),
+      this.fs.exists(this.fs.join(candidate, "package.json")),
+    ]);
 
     if (!hasPackageJson) return null;
 
@@ -264,7 +261,6 @@ export class PackageManagerUtils {
       workspaceRoot: candidate,
       packageManager,
       config: {
-        oxlintrc: hasOxlintrc,
         editorconfig: hasEditorConfig,
         tsconfigJson: hasTsConfig,
       },
