@@ -10,8 +10,12 @@ import {
   desktopOptions,
   type DevOptions,
   devOptions,
+  type FmtOptions,
+  fmtOptions,
   type ImageOptions,
   imageOptions,
+  type LintOptions,
+  lintOptions,
   type MetaOptions,
   metaOptions,
 } from "alepha/cli";
@@ -50,6 +54,28 @@ export interface AlephaCliConfig {
    * Configure Alepha dev command.
    */
   dev?: DevOptions;
+
+  /**
+   * Overrides merged over Alepha's base oxlint configuration for `alepha lint`
+   * and `alepha verify`.
+   *
+   * `rules` and `categories` merge by key (set a base rule to `"off"` to turn
+   * it off), `plugins` union, and `ignorePatterns` and `overrides` append.
+   *
+   * @example lint: { rules: { "no-console": "error" } }
+   */
+  lint?: LintOptions;
+
+  /**
+   * Overrides merged over Alepha's base oxfmt configuration for `alepha lint`
+   * and `alepha verify`.
+   *
+   * Scalar options replace the base, and `ignorePatterns` and `overrides`
+   * append.
+   *
+   * @example fmt: { printWidth: 100 }
+   */
+  fmt?: FmtOptions;
 
   /**
    * Configure `alepha image`: the base image, the tag, baked env, volumes,
@@ -119,6 +145,14 @@ export const defineConfig = (input: AlephaCliConfig) => {
 
     if (config.dev) {
       alepha.set(devOptions, config.dev);
+    }
+
+    if (config.lint) {
+      alepha.set(lintOptions, config.lint);
+    }
+
+    if (config.fmt) {
+      alepha.set(fmtOptions, config.fmt);
     }
 
     if (config.image) {

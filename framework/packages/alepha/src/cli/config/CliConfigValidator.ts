@@ -5,7 +5,9 @@ import {
   checkOptions,
   desktopOptions,
   devOptions,
+  fmtOptions,
   imageOptions,
+  lintOptions,
   metaOptions,
 } from "alepha/cli";
 
@@ -30,6 +32,8 @@ export class CliConfigValidator {
         checkOptions.schema.omit({ enabled: true }),
       ).optional(),
       dev: StrictConfigSchema.from(devOptions.schema).optional(),
+      lint: StrictConfigSchema.from(lintOptions.schema).optional(),
+      fmt: StrictConfigSchema.from(fmtOptions.schema).optional(),
       desktop: StrictConfigSchema.from(desktopOptions.schema).optional(),
       image: StrictConfigSchema.from(imageOptions.schema).optional(),
       meta: StrictConfigSchema.from(metaOptions.schema).optional(),

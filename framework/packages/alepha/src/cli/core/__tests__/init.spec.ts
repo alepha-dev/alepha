@@ -116,44 +116,16 @@ describe("alepha init", () => {
       );
     });
 
-    it("should create the oxlint and oxfmt configs", async () => {
+    it("should not create .oxlintrc.json or .oxfmtrc.json", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
-      // Both, or the project gets half a toolchain: a formatter with no linter
-      // silently stops gating, and a linter with no formatter reformats every
-      // file it touches to oxfmt's Prettier defaults, tabs included.
-      expect(fs.wasWritten("/project/.oxlintrc.json")).toBe(true);
-      expect(
-        fs.wasWrittenMatching("/project/.oxlintrc.json", /"correctness"/),
-      ).toBe(true);
-      expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(true);
-      expect(
-        fs.wasWrittenMatching("/project/.oxfmtrc.json", /"useTabs": false/),
-      ).toBe(true);
-    });
-
-    /**
-     * The editor's copy of the guard `alepha lint` passes on the command line.
-     * oxlint has no built-in `node_modules` exclusion (oxfmt does), and the
-     * scaffold both recommends the Oxc extension and turns on
-     * `source.fixAll.oxc`, so a project whose `.gitignore` is missing has its
-     * dependencies linted and fixed from inside the editor.
-     */
-    it("should keep the linter out of node_modules", async () => {
-      const { fs, cli, cmd, json } = createTestEnv();
-      await setupProject(fs, json);
-
-      await cli.run(cmd.init, { root: "/project" });
-
-      expect(
-        fs.wasWrittenMatching(
-          "/project/.oxlintrc.json",
-          /"ignorePatterns":.*"node_modules"/,
-        ),
-      ).toBe(true);
+      // Alepha carries the base oxlint/oxfmt configs inside the framework;
+      // projects override them in alepha.config.ts if needed.
+      expect(fs.wasWritten("/project/.oxlintrc.json")).toBe(false);
+      expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(false);
     });
 
     it("should create .editorconfig", async () => {
@@ -201,30 +173,16 @@ describe("alepha init", () => {
       ).toBe(true);
     });
 
-    it("should point the editor's formatter at Oxc, and recommend it", async () => {
+    it("should not write Oxc formatter settings or extensions.json", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
-      // The project ships an `.oxfmtrc.json` and `alepha lint` formats with
-      // oxfmt. Without this the editor formats with something else on save and
-      // the two undo each other.
       expect(
-        fs.wasWrittenMatching(
-          "/project/.vscode/settings.json",
-          /"\[typescript\]": \{ "editor\.defaultFormatter": "oxc\.oxc-vscode" \}/,
-        ),
-      ).toBe(true);
-
-      // Pointing `defaultFormatter` at an extension the user does not have
-      // makes VS Code complain on every save, so the recommendation ships too.
-      expect(
-        fs.wasWrittenMatching(
-          "/project/.vscode/extensions.json",
-          /oxc\.oxc-vscode/,
-        ),
-      ).toBe(true);
+        fs.wasWrittenMatching("/project/.vscode/settings.json", /oxc/),
+      ).toBe(false);
+      expect(fs.wasWritten("/project/.vscode/extensions.json")).toBe(false);
     });
 
     it("should carry the test config inside vite.config.ts", async () => {
@@ -792,7 +750,8 @@ describe("alepha init", () => {
       await cli.run(cmd.init, { argv: "subdir", root: "/project" });
 
       expect(fs.wasWritten("/project/subdir/tsconfig.json")).toBe(true);
-      expect(fs.wasWritten("/project/subdir/.oxlintrc.json")).toBe(true);
+      expect(fs.wasWritten("/project/subdir/alepha.config.ts")).toBe(true);
+      expect(fs.wasWritten("/project/subdir/.oxlintrc.json")).toBe(false);
     });
 
     it("should honour an absolute path instead of reparenting it under root", async () => {
@@ -1002,7 +961,6 @@ describe("alepha init", () => {
         "/workspace/package.json",
         json.stringify({ name: "monorepo", workspaces: ["packages/*"] }),
       );
-      await fs.writeFile("/workspace/.oxlintrc.json", "{}");
       await fs.writeFile("/workspace/.editorconfig", "root=true");
       await fs.writeFile("/workspace/tsconfig.json", "{}");
 
@@ -1022,17 +980,17 @@ describe("alepha init", () => {
       );
     };
 
-    it("should always create the oxc configs even when workspace root has them", async () => {
+    it("should not create oxc configs in a workspace package", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupWorkspace(fs, json);
 
       await cli.run(cmd.init, { root: "/workspace/packages/my-pkg" });
 
       expect(fs.wasWritten("/workspace/packages/my-pkg/.oxlintrc.json")).toBe(
-        true,
+        false,
       );
       expect(fs.wasWritten("/workspace/packages/my-pkg/.oxfmtrc.json")).toBe(
-        true,
+        false,
       );
     });
 

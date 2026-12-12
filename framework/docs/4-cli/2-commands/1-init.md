@@ -33,7 +33,7 @@ This is the one axis worth branching on because it is the one you cannot easily 
 
 ## What It Does
 
-1. **Creates configuration files**: `tsconfig.json`, `.oxlintrc.json`, `.oxfmtrc.json`, `alepha.config.ts`, `.editorconfig`, `.vscode/settings.json`
+1. **Creates configuration files**: `tsconfig.json`, `alepha.config.ts`, `.editorconfig`, `.vscode/settings.json`
 2. **Sets up package.json**: Adds Alepha dependencies and standard scripts
 3. **Configures your package manager**: Works with Yarn, pnpm, npm, or Bun
 4. **Installs dependencies**: Gets everything ready to run
@@ -92,8 +92,6 @@ my-app/
 ├── alepha.config.ts
 ├── vite.config.ts                   # Tailwind plugin + Vitest config
 ├── tsconfig.json
-├── .oxlintrc.json
-├── .oxfmtrc.json
 ├── .editorconfig
 ├── .vscode/settings.json
 └── AGENTS.md
@@ -232,15 +230,9 @@ export default defineConfig({
 
 Everything else about the Vite setup is handled internally by the Alepha CLI - this file exists so Tailwind can hook in and so Vitest has its config (`test.root` pins test discovery to the project; there is no separate Vitest config file).
 
-### .oxlintrc.json and .oxfmtrc.json
+### Linting and formatting
 
-The two halves of what `alepha lint` runs, written in Rust and fast enough that linting a large monorepo is under a second.
-
-`.oxlintrc.json` enables oxlint's `correctness` category as an **error** - code that is outright wrong, nothing about style - across the TypeScript, React, import, promise, unicorn and Vitest plugins. A handful of rules are turned off with the reason written next to each: the ones whose premise (React Compiler semantics, Jest's `expect` arity, a hook dependency the DI container guarantees is stable) does not hold in an Alepha app.
-
-It also turns on `typeAware`, so rules that need types (`no-floating-promises`, `unbound-method`) run through `tsgolint`, which ships embedded in `alepha` like oxlint itself. `unbound-method` is off in spec files, where reading a method without calling it is usually the point.
-
-`.oxfmtrc.json` is the formatter: two spaces at 80 columns, double quotes, semicolons, trailing commas, and `sortImports` for import organization. These are spelled out rather than left to oxfmt's defaults, because the defaults are Prettier's - and one of them (tabs) disagrees with the `.editorconfig` written next to it.
+`alepha init` writes no `.oxlintrc.json` or `.oxfmtrc.json`. Alepha carries the base oxlint and oxfmt configurations inside the framework, so upgrading `alepha` brings new rules and rule fixes to every project automatically. When a project needs to override a rule or formatter option, declare `lint` or `fmt` in `alepha.config.ts` - see [`alepha lint`](/docs/cli-commands-toolchain#lint).
 
 ### package.json Scripts
 

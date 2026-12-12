@@ -16,7 +16,7 @@
     "v": "yarn alepha verify",
     "verify": "yarn alepha verify",
     "clean": "yarn alepha clean",
-    "lint": "yarn alepha lint",
+    "lint": "../node_modules/.bin/oxlint --fix --ignore-pattern node_modules && ../node_modules/.bin/oxfmt",
     "typecheck": "tsc --noEmit && yarn workspaces foreach -Wpt --exclude lore-monorepo -j 4 run typecheck",
     "test": "yarn vitest run",
     "check:deps": "yarn workspaces foreach -Wpt exec depcheck .",

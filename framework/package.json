@@ -17,7 +17,7 @@
     "verify": "yarn alepha verify",
     "clean": "yarn alepha clean",
     "gen": "yarn workspace docs gen",
-    "lint": "yarn alepha lint",
+    "lint": "oxlint --fix --ignore-pattern node_modules && oxfmt",
     "typecheck": "tsc --noEmit && yarn workspaces foreach -Wpt --exclude alepha-monorepo -j 4 run typecheck",
     "test": "yarn vitest run",
     "check:deps": "yarn workspaces foreach -Wpt exec depcheck .",

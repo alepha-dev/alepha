@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 
 import { DbCommand } from "../commands/db.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
+import { OxcConfigService } from "../services/OxcConfigService.ts";
 
 /**
  * Exposes the destructive-migration guard so it can be driven without booting
@@ -1163,12 +1164,20 @@ describe("DbCommand", () => {
     });
 
     it("warns rather than fails when the formatter does, since the migration is already written", async () => {
+      class FixedOxcConfigService extends OxcConfigService {
+        protected override tempConfigFileName(
+          kind: "oxlint" | "oxfmt",
+        ): string {
+          return `.alepha-${kind}.test.json`;
+        }
+      }
       const alepha = Alepha.create()
         .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
-        .with({ provide: ShellProvider, use: MemoryShellProvider });
+        .with({ provide: ShellProvider, use: MemoryShellProvider })
+        .with({ provide: OxcConfigService, use: FixedOxcConfigService });
       const db = alepha.inject(TestDbCommand);
       const shell = alepha.inject(MemoryShellProvider);
-      const command = `node "${alepha.inject(AlephaCliUtils).resolveBin("oxfmt")}" '/app/migrations/sqlite/0001_new'`;
+      const command = `node "${alepha.inject(AlephaCliUtils).resolveBin("oxfmt")}" -c "/app/.alepha-oxfmt.test.json" --disable-nested-config '/app/migrations/sqlite/0001_new'`;
       shell.configure({ errors: { [command]: "oxfmt exploded" } });
 
       await expect(
