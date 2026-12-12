@@ -8,14 +8,14 @@ are verified by, and what a run checks.
 Use cases are part of the **Requirements** option of the **Plan** capability.
 See [Personas](/lore/docs/plan-personas) for turning it on.
 
-## The Use cases tab
+## The Use cases page
 
-The **Use cases** tab of the **Requirements** page lists every use case,
-numbered `#U1`, `#U2` and so on, grouped by **Epic** by default. **Group by**
-also offers **Persona**, **Status** and **None**, and a group folds with a
-click on its title.
+**Use cases** in the sidebar opens a page that lists every use case, numbered
+`#U1`, `#U2` and so on, grouped by **Persona** on a first visit. **Group by**
+also offers **Epic**, **Status** and **None**, and is remembered for the
+project. A group folds with a click on its title.
 
-![The Use cases tab](/screenshots/lore/requirements-use-cases-light.png)
+![The Use cases page](/screenshots/lore/requirements-use-cases-light.png)
 
 The counters at the top filter the list by **Last result**: **Passed**,
 **Failed**, **In development**, **Never run** and **Stale**. Each row shows
