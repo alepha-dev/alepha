@@ -12,7 +12,7 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import {
-  agentAccounts,
+  accounts,
   jobKeys,
   projects,
   hostJobs,
@@ -48,7 +48,7 @@ class Repos {
   hosts = $repository(hosts);
   projects = $repository(projects);
   keys = $repository(jobKeys);
-  accounts = $repository(agentAccounts);
+  accounts = $repository(accounts);
 }
 
 const setup = async () => {
