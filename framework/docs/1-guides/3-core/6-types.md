@@ -17,7 +17,15 @@ const userSchema = z.object({
 });
 ```
 
-`z` returns plain Zod schemas, so anything that accepts a Zod type accepts them - `.parse()`, `.safeParse()`, `.optional()`, and the rest of the Zod surface all work as usual.
+`z` returns Zod schemas, so anything that accepts a Zod type accepts them. They are built on `zod/mini` with the common chained methods added back: `.parse()`, `.safeParse()`, `.optional()`, `.nullable()`, `.default()`, `.min()`, `.max()`, `.refine()`, `.transform()`, `.extend()`, `.pick()`, `.omit()` and `.partial()` all work as usual (see [Accessing Zod Directly](#accessing-zod-directly) for what does not).
+
+`z` carries values only, so `z.infer<typeof schema>` does not resolve. Extract a schema's type with `Infer` instead:
+
+```typescript
+import type { Infer } from "alepha";
+
+type User = Infer<typeof userSchema>;
+```
 
 ## Strings
 
@@ -323,7 +331,7 @@ Validation is a thin wrapper over `schema.safeParse` - everything beyond type ch
 
 There is no extra coercion layer: `null` in a non-nullable field is a validation error, and a non-array value passed to an array schema is rejected, not wrapped.
 
-If validation fails, a `SchemaValidationError` is thrown with details about the first failing constraint: its message reads `Invalid input: <reason> at <path>` (for a missing field, the reason is `'<path>' is required`), and `error.data` carries `{ message, path, params }`, with `path` as a JSON pointer such as `/address/city` and `params` the raw Zod issue.
+If validation fails, a `SchemaValidationError` is thrown with details about the first failing constraint: its message reads `Invalid input: <reason> at <path>` (for a missing field, the reason is `'<path>' is required`), and `error.data` carries `{ message, path, issues, params }`, with `path` as a JSON pointer such as `/address/city` and `params` the raw Zod issue. A failure at the root has an empty `path`, and the message then drops the ` at <path>` part. `issues` lists every failing field as `{ path, message }` (at most 50), so a form can show every bad field after one submit; `message` and `path` are the first of them.
 
 ## Encoding
 
@@ -405,12 +413,18 @@ z.schema.defaultValue(order.shape.currency); // "EUR"
 
 ## Accessing Zod Directly
 
-Schemas built by `z` are ordinary Zod schemas, so for anything `z` does not
-wrap, the fluent API works on them directly:
+Schemas built by `z` are Zod schemas, so for anything `z` does not wrap, the
+common chained methods work on them directly:
 
 ```typescript
 schemaA.and(schemaB);
 ```
+
+Only a curated part of classic Zod's chain exists, though. Classic-only methods
+such as `.email()`, `.uuid()`, `.url()`, `.strip()`, `.isOptional()`,
+`.removeDefault()` or `.toJSONSchema()` type-check but throw "is not a function"
+at runtime. Use the `z` builders instead (`z.email()`, `z.uuid()`, `z.url()`,
+`z.toJSONSchema(schema)`), and the `z.schema` helpers to inspect a schema.
 
 Do not import the `zod` package directly for this - a second zod copy makes
 schemas structurally incompatible with every Alepha primitive. Stay on the
