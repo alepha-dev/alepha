@@ -9,12 +9,12 @@ on when you need it. See [Capabilities](/lore/docs/project-capabilities).
 
 ## What you can do with it
 
-| You want to                                         | Option           | Works with               | Page                                          |
-| --------------------------------------------------- | ---------------- | ------------------------ | --------------------------------------------- |
-| Know when a site, a port or a nightly job goes down | **Monitor apps** | Anything with an address | [Healthchecks](/lore/docs/ship-healthchecks)  |
-| Run services from a Compose file on your server     | **Stacks**       | Any Compose file         | [Stacks](/lore/docs/ship-stacks)              |
-| See visitors, page speed and errors                 | **Track apps**   | Apps built with Alepha   | [Telemetry](/lore/docs/ship-telemetry)        |
-| Build, deploy and roll back from Lore               | **Deploy apps**  | Apps built with Alepha   | [Deploying an app](/lore/docs/ship-deploying) |
+| You want to                                         | Option            | Works with               | Page                                          |
+| --------------------------------------------------- | ----------------- | ------------------------ | --------------------------------------------- |
+| Know when a site, a port or a nightly job goes down | **Monitor apps**  | Anything with an address | [Healthchecks](/lore/docs/ship-healthchecks)  |
+| Run services from a Compose file on your server     | **Deploy stacks** | Any Compose file         | [Stacks](/lore/docs/ship-stacks)              |
+| See visitors, page speed and errors                 | **Track apps**    | Apps built with Alepha   | [Telemetry](/lore/docs/ship-telemetry)        |
+| Build, deploy and roll back from Lore               | **Deploy apps**   | Apps built with Alepha   | [Deploying an app](/lore/docs/ship-deploying) |
 
 Healthchecks and stacks need nothing from this page: go straight to theirs.
 The rest of this page is for telemetry and deploys.
@@ -45,11 +45,11 @@ Creating an instance records that a copy runs somewhere. It changes nothing
 outside Lore. An instance's page then offers three optional next steps, and
 each one unlocks something:
 
-| Step               | What it is                                        | What it unlocks                                 |
-| ------------------ | ------------------------------------------------- | ----------------------------------------------- |
-| **Create a sigil** | The key this copy reports with.                   | The Analytics, Vitals, Errors and Explore tabs. |
-| **Pin an address** | Where this copy lives, if it will not say itself. | A link to it, and a healthcheck prefilled.      |
-| **Choose a host**  | The machine or account this copy deploys to.      | The Deploy and Environment tabs.                |
+| Step               | What it is                                        | What it unlocks                                             |
+| ------------------ | ------------------------------------------------- | ----------------------------------------------------------- |
+| **Create a sigil** | The key this copy reports with.                   | The Analytics, Vitals, Errors and Explore tabs.             |
+| **Pin an address** | Where this copy lives, if it will not say itself. | A link to it, and a healthcheck prefilled.                  |
+| **Choose a host**  | The machine or account this copy deploys to.      | The Deploy and Environment tabs, and Backups on a Bay host. |
 
 ## The sigil
 
@@ -71,17 +71,18 @@ its history stays.
 An instance's page has one tab per concern. A tab appears when there is
 something behind it.
 
-| Tab             | What it shows                                                             |
-| --------------- | ------------------------------------------------------------------------- |
-| **Overview**    | Its address, its last report, and what it sends beside what Lore accepts. |
-| **Analytics**   | Visitors and page views. See [Telemetry](/lore/docs/ship-telemetry).      |
-| **Vitals**      | Web Vitals, per page.                                                     |
-| **Errors**      | The errors this copy reported.                                            |
-| **Explore**     | The raw data, to slice by hand.                                           |
-| **Artifacts**   | The builds kept for this app. See [Artifacts](/lore/docs/ship-artifacts). |
-| **Deploy**      | Deploy and roll back. See [Deploying an app](/lore/docs/ship-deploying).  |
-| **Environment** | The variables and secrets the copy runs with.                             |
-| **Settings**    | Its names and address, its sigil, and the host it deploys to.             |
+| Tab             | What it shows                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| **Overview**    | Its address, its last report, and what it sends beside what Lore accepts.                            |
+| **Uptime**      | Its monitor's checks, while the copy is monitored. See [Healthchecks](/lore/docs/ship-healthchecks). |
+| **Analytics**   | Visitors and page views. See [Telemetry](/lore/docs/ship-telemetry).                                 |
+| **Vitals**      | Web Vitals, per page.                                                                                |
+| **Errors**      | The errors this copy reported.                                                                       |
+| **Explore**     | The raw data, to slice by hand.                                                                      |
+| **Deploy**      | Deploy and roll back. See [Deploying an app](/lore/docs/ship-deploying).                             |
+| **Environment** | The variables and secrets the copy runs with.                                                        |
+| **Backups**     | The backups of a copy deployed to a Bay host.                                                        |
+| **Settings**    | Its names and address, its sigil, and the host it deploys to.                                        |
 
 ## Which quests a copy runs
 
