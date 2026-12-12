@@ -43,6 +43,7 @@ import { $action, ValidationError } from "alepha/server";
 class UserApi {
   register = $action({
     method: "POST",
+    path: "/users/register",
     schema: { body: registerBodySchema, response: userSchema },
     handler: async ({ body }) => {
       if (await this.users.emailTaken(body.email)) {
@@ -90,18 +91,19 @@ Spread `form.props` on the `<form>` element and `form.input.<field>.props` on ea
 
 ## useForm Options
 
-| Option          | Type                                    | Description                                                                                                               |
-| --------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `schema`        | `ZObject`                               | Zod schema defining fields and validation.                                                                                |
-| `handler`       | `(values) => unknown`                   | Called on submit with validated values.                                                                                   |
-| `initialValues` | `Partial<Infer<T>>`                     | Pre-populate fields with existing data.                                                                                   |
-| `keepDirty`     | `boolean` (default `true`)              | When `initialValues` changes (a refetch after a save), keep the fields the user edited instead of overwriting them.       |
-| `validate`      | `"submit" \| "blur" \| "change"`        | When a field is checked against the schema (default `"submit"`). See [When Fields Are Checked](#when-fields-are-checked). |
-| `id`            | `string`                                | Prefix for field IDs and `data-testid` attributes.                                                                        |
-| `onChange`      | `(key, value, store) => void`           | Called on every field change.                                                                                             |
-| `onError`       | `(error) => void`                       | Called when submission throws an error. Marks the error handled, so `ActionErrorToaster` does not toast it.               |
-| `onReset`       | `() => void`                            | Called when the form is reset.                                                                                            |
-| `onCreateField` | `(name, schema) => InputHTMLAttributes` | Customize generated input attributes.                                                                                     |
+| Option          | Type                                      | Description                                                                                                                     |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `schema`        | `ZObject`                                 | Zod schema defining fields and validation.                                                                                      |
+| `handler`       | `(values) => unknown`                     | Called on submit with validated values.                                                                                         |
+| `beforeSubmit`  | `(values) => boolean \| Promise<boolean>` | Called with the valid values before `handler`. Returning `false` cancels the submit: the form keeps its values and stays dirty. |
+| `initialValues` | `Partial<Infer<T>>`                       | Pre-populate fields with existing data.                                                                                         |
+| `keepDirty`     | `boolean` (default `true`)                | When `initialValues` changes (a refetch after a save), keep the fields the user edited instead of overwriting them.             |
+| `validate`      | `"submit" \| "blur" \| "change"`          | When a field is checked against the schema (default `"submit"`). See [When Fields Are Checked](#when-fields-are-checked).       |
+| `id`            | `string`                                  | Prefix for field IDs and `data-testid` attributes.                                                                              |
+| `onChange`      | `(key, value, store) => void`             | Called on every field change.                                                                                                   |
+| `onError`       | `(error) => void`                         | Called when submission throws an error. Marks the error handled, so `ActionErrorToaster` does not toast it.                     |
+| `onReset`       | `() => void`                              | Called when the form is reset.                                                                                                  |
+| `onCreateField` | `(name, schema) => InputHTMLAttributes`   | Customize generated input attributes.                                                                                           |
 
 The second argument to `useForm` is a dependency array (defaults to `[]`). When dependencies change, the form is re-created. To switch the form to another record (editing A, then B), put the record id in the dependencies rather than swapping `initialValues`. The latest `handler`, `beforeSubmit`, `validate`, `onError`, `onChange`, `onReset` and `onCreateField` are always used, so a handler may close over render state.
 
@@ -295,6 +297,8 @@ All four are exported from `alepha/react/form`.
 ## With `@alepha/ui`
 
 Raw `<input {...props}>` is the bare layer. In an application using `@alepha/ui`, render each field with `Control` from `@alepha/ui/form`, which picks the widget from the schema (select, date, date range, number, upload, ...) and shows the label, description and field error. Flags force a variant (`<Control input={form.input.status} select />`). `AutoForm` renders a whole form from the schema.
+
+A date or datetime field takes `min` and `max` (a `Date` or an ISO string, `YYYY-MM-DD` read as a local date): the days outside them are disabled in the calendar, a time beyond a bound on its day is moved back to it, and the calendar's months stop at the bounds (`<Control input={form.input.startsAt} min={new Date()} />`).
 
 A boolean field is a Yes / No select: an `.optional()` one starts empty and its clear button puts it back to `undefined`, which a toggle cannot express; a `.default(x)` one starts on its default and has no clear button, since emptied it would submit the default anyway; a required one shows the required marker. Pass `switch` for an on/off toggle (`<Control input={form.input.enabled} switch />`, or `$control: { switch: true }` in the schema), which always holds `true` or `false`.
 
