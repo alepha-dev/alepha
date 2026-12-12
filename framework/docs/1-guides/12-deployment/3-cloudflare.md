@@ -68,7 +68,7 @@ The build produces:
 - `dist/main.cloudflare.js`: Worker entry point that bootstraps Alepha and handles `fetch`, `scheduled`, and `queue` events
 - `dist/index.workerd.js` and `dist/server/workerd/`: the workerd slice it imports. The upload rules match only these, so a `node` slice in the same `dist/` never reaches the Worker
 
-The `wrangler.jsonc` sets `compatibility_date` `2026-11-03`, the `nodejs_compat` compatibility flag and `no_bundle: true` (Alepha bundles the code itself).
+The `wrangler.jsonc` sets `compatibility_date` `2026-11-03`, the `nodejs_compat` and `enable_request_signal` compatibility flags (the latter left out when your own `compatibility_date` is `2026-11-17` or later, or your flags include `disable_request_signal`) and `no_bundle: true` (Alepha bundles the code itself).
 
 Each binding is written from what the build finds: an environment variable present at build time, or a module the app registers. `alepha deploy` sets the variables from the resources it provisioned; a manual build needs them in its environment or `.env.<mode>`.
 
@@ -248,9 +248,9 @@ This loads `.env` and `.env.production` before building.
 Apps registering `$websocket` or `$room` primitives get their realtime wiring automatically - the two are treated identically, so a rooms-only app needs no extra configuration:
 
 - the worker entry gets a WebSocket upgrade branch routing each registered channel path to a Durable Object
-- `wrangler.jsonc` gets the `ALEPHA_WEBSOCKET` Durable Object binding and its SQLite migration (skipped if your own `build.cloudflare.config.migrations` already declares `AlephaWebSocketDurableObject`; otherwise the first free `v<n>` tag is used)
+- `wrangler.jsonc` gets the `ALEPHA_WEBSOCKET` Durable Object binding and declares `AlephaWebSocketDurableObject` as a SQLite-backed Durable Object in `exports`. When your own `build.cloudflare.config` sets a `migrations` array instead, the class is appended to it as a `new_sqlite_classes` step tagged with the first free `alepha-hosts-v<n>` (skipped if your history already declares it)
 - the server bundle re-exports the `AlephaWebSocketDurableObject` class so wrangler can resolve it
-- `secure: true` on either primitive rejects unauthenticated upgrades with a 401
+- `use: [$secure()]` on `$websocket` and `secure: true` on `$room` reject unauthenticated upgrades with a 401
 
 ## Actors and Rate Limits
 
@@ -421,7 +421,7 @@ export default defineConfig({
 });
 ```
 
-`build.cloudflare.config` is merged over the generated config. `alepha deploy` sends only the fields its API upload knows: compatibility settings, `vars`, `triggers`, one custom-domain route, `assets` (`not_found_handling`, `run_worker_first`), `observability`, `placement`, `limits`, and the D1, R2, KV, queue, Analytics Engine, `send_email`, Workers AI, service, Hyperdrive, Artifacts (`artifacts: [{ binding, namespace }]`) and Durable Object bindings. Any other top-level field (`vectorize`, `browser`, `tail_consumers`...), a zone route or a second custom domain fails the deploy by name before anything is uploaded, rather than shipping a Worker without it.
+`build.cloudflare.config` is merged over the generated config. `alepha deploy` sends only the fields its API upload knows: compatibility settings, `vars`, `triggers`, custom-domain routes (the first is the app's domain, any others are attached beside it), `assets` (`not_found_handling`, `run_worker_first`), `observability`, `placement`, `limits`, and the D1, R2, KV, queue, Analytics Engine, `send_email`, Workers AI, service, Hyperdrive, Artifacts (`artifacts: [{ binding, namespace }]`) and Durable Object bindings. Any other top-level field (`vectorize`, `browser`, `tail_consumers`...), or a zone route fails the deploy by name before anything is uploaded, rather than shipping a Worker without it.
 
 `alepha deploy` uploads each server module's source map beside it, as `wrangler deploy` does since 4.150, so Workers Logs, real-time logs, Tail Workers and Workers Issues show your source files and lines instead of the bundle's. The maps cost no CPU, bundle size or cold start. A module whose map is missing, unreadable or over Cloudflare's size cap is uploaded without it. `upload_source_maps: false` in `build.cloudflare.config` leaves the maps out; `true` makes a missing map fail the deploy instead.
 
