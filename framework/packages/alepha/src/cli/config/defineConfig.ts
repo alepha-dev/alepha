@@ -18,6 +18,10 @@ import {
   lintOptions,
   type MetaOptions,
   metaOptions,
+  type TestOptions,
+  testOptions,
+  type ViteOptions,
+  viteOptions,
 } from "alepha/cli";
 
 import { CliConfigValidator } from "./CliConfigValidator.ts";
@@ -78,6 +82,25 @@ export interface AlephaCliConfig {
   fmt?: FmtOptions;
 
   /**
+   * Extra Vite configuration merged into `alepha dev`, `alepha build` and
+   * `alepha test`.
+   *
+   * Tailwind (`@tailwindcss/vite`) is wired in automatically when installed, so
+   * most projects need no `vite.config.ts` and nothing here.
+   *
+   * @example vite: { plugins: [myVitePlugin()] }
+   */
+  vite?: ViteOptions;
+
+  /**
+   * Vitest `test` options merged over Alepha's defaults (`root`, `globals: true`)
+   * when running `alepha test`.
+   *
+   * @example test: { env: { DATABASE_URL: "sqlite://:memory:" } }
+   */
+  test?: TestOptions;
+
+  /**
    * Configure `alepha image`: the base image, the tag, baked env, volumes,
    * OCI labels.
    *
@@ -120,7 +143,7 @@ export interface AlephaCliConfig {
 
 export const defineConfig = (input: AlephaCliConfig) => {
   const config = CliConfigValidator.parse(input);
-  return (alepha: Alepha) => {
+  const configure = (alepha: Alepha) => {
     if (config.plugins) {
       for (const it of config.plugins) {
         alepha.with(it);
@@ -155,6 +178,14 @@ export const defineConfig = (input: AlephaCliConfig) => {
       alepha.set(fmtOptions, config.fmt);
     }
 
+    if (config.vite) {
+      alepha.set(viteOptions, config.vite);
+    }
+
+    if (config.test) {
+      alepha.set(testOptions, config.test);
+    }
+
     if (config.image) {
       alepha.set(imageOptions, config.image);
     }
@@ -173,4 +204,13 @@ export const defineConfig = (input: AlephaCliConfig) => {
 
     return {};
   };
+
+  // Expose the validated config without executing `configure(alepha)` (so
+  // Vitest's config loader can read `vite.plugins` and `test` without applying
+  // `env` or registering CLI plugins).
+  Object.defineProperty(configure, Symbol.for("alepha.cli.config"), {
+    value: config,
+  });
+
+  return configure;
 };

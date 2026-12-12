@@ -78,6 +78,7 @@ export class BuildClientTask extends BuildTask {
         name: "build client",
         handler: async () => {
           await this.buildClient({
+            root: ctx.root,
             dist: `${distDir}/${publicDir}`,
             stats,
             silent: !isCI,
@@ -93,6 +94,7 @@ export class BuildClientTask extends BuildTask {
   }
 
   protected async buildClient(opts: {
+    root: string;
     dist: string;
     stats?: boolean | "json";
     silent?: boolean;
@@ -115,6 +117,14 @@ export class BuildClientTask extends BuildTask {
 
     const viteReact = await this.viteUtils.importViteReact();
     if (viteReact) plugins.push(viteReact());
+
+    plugins.push(
+      ...(await this.viteUtils.resolveProjectVitePlugins({
+        root: opts.root,
+        command: "build",
+        mode: "production",
+      })),
+    );
 
     plugins.push(this.viteUtils.createTsconfigPathsPlugin());
     plugins.push(this.viteUtils.createSsrPreloadPlugin());

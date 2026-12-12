@@ -2,7 +2,7 @@
  * Starter spec written by `alepha init`. It doubles as a worked example:
  * it shows the test location (`test/`), the `*.spec.ts` naming, and the
  * canonical Alepha entry point, `Alepha.create()` + `.inject(...)`, and the
- * `describe` + `it` shape. `vite.config.ts` turns on Vitest's globals, but
+ * `describe` + `it` shape. `alepha test` turns on Vitest's globals, but
  * the scaffold's tsconfig carries no `vitest/globals` types, so the spec
  * imports them and typechecks as it stands.
  *

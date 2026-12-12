@@ -14,16 +14,14 @@ npm install -D jsdom @testing-library/react @testing-library/dom axe-core
 
 ## File Naming Convention
 
-Browser test files use the `.browser.spec.ts` or `.browser.spec.tsx` extension. Route them to jsdom with `jsdomProject` from `alepha/testing/vitest`, in the `test` block of your `vite.config.ts`, beside a node project that excludes them:
+Browser test files use the `.browser.spec.ts` or `.browser.spec.tsx` extension. Route them to jsdom with `jsdomProject` from `alepha/testing/vitest`, in the `test` block of your `alepha.config.ts`, beside a node project that excludes them:
 
 ```typescript check
+import { defineConfig } from "alepha/cli/config";
 import { jsdomProject } from "alepha/testing/vitest";
-import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    root: ".",
-    globals: true,
     projects: [
       {
         extends: true,

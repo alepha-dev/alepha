@@ -115,7 +115,6 @@ my-app/
 │   └── main.css          # Tailwind entry (@import "tailwindcss")
 ├── test/                 # Vitest specs (*.spec.ts)
 ├── alepha.config.ts
-├── vite.config.ts        # Tailwind plugin
 ├── package.json
 └── tsconfig.json
 ```

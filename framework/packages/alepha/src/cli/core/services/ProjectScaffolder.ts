@@ -26,7 +26,6 @@ import { mainBrowserTs } from "../templates/mainBrowserTs.ts";
 import { mainCss } from "../templates/mainCss.ts";
 import { mainServerTs } from "../templates/mainServerTs.ts";
 import { tsconfigJson } from "../templates/tsconfigJson.ts";
-import { viteConfigTs } from "../templates/viteConfigTs.ts";
 import { vscodeSettingsJson } from "../templates/vscodeSettingsJson.ts";
 import { webAppRouterTs } from "../templates/webAppRouterTs.ts";
 import { webHomeComponentTsx } from "../templates/webHomeComponentTsx.ts";
@@ -649,7 +648,6 @@ export class ProjectScaffolder {
    * Creates:
    * - src/main.browser.ts
    * - src/main.css
-   * - vite.config.ts (Tailwind plugin)
    * - src/web/index.ts, src/web/AppRouter.ts, src/web/components/Home.tsx,
    *   src/web/components/Layout.tsx
    * - public/favicon.svg
@@ -680,9 +678,6 @@ export class ProjectScaffolder {
       mainCss({ ui: opts.saas }),
       opts.force,
     );
-
-    // vite.config.ts (Tailwind CSS plugin)
-    await this.ensureFile(root, "vite.config.ts", viteConfigTs(), opts.force);
 
     // Web structure
     await this.ensureFile(
@@ -726,9 +721,9 @@ export class ProjectScaffolder {
   /**
    * Ensure the test directory exists with a dummy spec.
    *
-   * No `vitest.config.ts` any more: Vitest falls back to `vite.config.ts`, and
-   * `viteConfigTs` carries the `test` block, `test.root` included. One file, so
-   * plugins and aliases cannot drift between the build and the tests.
+   * No `vitest.config.ts` or `vite.config.ts` needed: `alepha test` builds the
+   * Vitest config from Alepha's defaults (`root`, `globals: true`) and any
+   * `test` / `vite.plugins` overrides declared in `alepha.config.ts`.
    */
   public async ensureTestDir(root: string): Promise<void> {
     const testDir = this.fs.join(root, "test");

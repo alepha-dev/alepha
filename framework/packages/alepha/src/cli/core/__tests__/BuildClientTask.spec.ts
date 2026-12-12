@@ -2,6 +2,7 @@ import { Alepha } from "alepha";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, it } from "vitest";
 
+import { defineConfig } from "../../config/defineConfig.ts";
 import { ViteUtils } from "../services/ViteUtils.ts";
 import { BuildClientTask } from "../tasks/BuildClientTask.ts";
 import type { BuildTaskContext } from "../tasks/BuildTask.ts";
@@ -45,6 +46,7 @@ describe("BuildClientTask", () => {
       .with({ provide: ViteUtils, use: FakeViteUtils });
 
     return {
+      alepha,
       task: alepha.inject(BuildClientTask),
       fs: alepha.inject(MemoryFileSystemProvider),
       vite: alepha.inject(FakeViteUtils),
@@ -185,6 +187,97 @@ describe("BuildClientTask", () => {
       expect(vite.configs[0].define).toEqual({
         "process.env.NODE_ENV": '"production"',
       });
+    });
+  });
+
+  describe("Tailwind and vite.plugins from alepha.config.ts", () => {
+    it("wires @tailwindcss/vite by default and includes extra vite.plugins", async ({
+      expect,
+    }) => {
+      const { alepha, task, fs, vite } = setup();
+      await fs.mkdir("dist/public/node_modules/.alepha", { recursive: true });
+      await fs.writeFile(
+        "dist/public/.vite/manifest.json",
+        JSON.stringify({ "node_modules/.alepha/index.html": { file: "e.js" } }),
+      );
+      await fs.writeFile(
+        "dist/public/node_modules/.alepha/index.html",
+        "<html></html>",
+      );
+
+      defineConfig({
+        vite: { plugins: [{ name: "my-extra-plugin" }] },
+      })(alepha);
+
+      await task.run(createContext(undefined));
+
+      const names = (vite.configs[0].plugins ?? []).map((p: any) => p?.name);
+      expect(names).toContain("my-extra-plugin");
+      expect(
+        names.some((n: string) => n?.startsWith("@tailwindcss/vite")),
+      ).toBe(true);
+    });
+
+    it("does not duplicate @tailwindcss/vite when alepha.config.ts already registers it", async ({
+      expect,
+    }) => {
+      const { alepha, task, fs, vite } = setup();
+      await fs.mkdir("dist/public/node_modules/.alepha", { recursive: true });
+      await fs.writeFile(
+        "dist/public/.vite/manifest.json",
+        JSON.stringify({ "node_modules/.alepha/index.html": { file: "e.js" } }),
+      );
+      await fs.writeFile(
+        "dist/public/node_modules/.alepha/index.html",
+        "<html></html>",
+      );
+
+      defineConfig({
+        vite: { plugins: [{ name: "@tailwindcss/vite:scan" }] },
+      })(alepha);
+
+      await task.run(createContext(undefined));
+
+      const twPlugins = (vite.configs[0].plugins ?? []).filter((p: any) =>
+        p?.name?.startsWith("@tailwindcss/vite"),
+      );
+      expect(twPlugins).toHaveLength(1);
+    });
+
+    it("does not duplicate @tailwindcss/vite when a project's own vite.config.ts already registers it", async ({
+      expect,
+    }) => {
+      const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+
+      const root = mkdtempSync(join(tmpdir(), "alepha-vite-dedup-"));
+      try {
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ name: "vite-dedup", type: "module" }),
+        );
+        writeFileSync(
+          join(root, "vite.config.ts"),
+          `export default { plugins: [{ name: "@tailwindcss/vite:scan" }] };\n`,
+        );
+        const alepha = Alepha.create();
+        const viteUtils = alepha.inject(ViteUtils);
+        const plugins = await viteUtils.resolveProjectVitePlugins({
+          root,
+          command: "build",
+          mode: "production",
+        });
+
+        expect(
+          plugins.some(
+            (p: any) =>
+              typeof p === "object" && p?.name?.startsWith("@tailwindcss/vite"),
+          ),
+        ).toBe(false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     });
   });
 });

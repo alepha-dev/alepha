@@ -299,6 +299,15 @@ export class BuildServerTask extends BuildTask {
       plugins.push(viteReact());
     }
 
+    plugins.push(
+      ...(await this.viteUtils.resolveProjectVitePlugins({
+        root: opts.root,
+        command: "build",
+        mode: "production",
+        includeTailwind: !!opts.clientDir,
+      })),
+    );
+
     plugins.push(this.viteUtils.createTsconfigPathsPlugin());
     plugins.push(this.viteUtils.createSsrPreloadPlugin());
     plugins.push(this.viteUtils.createClientModulesPlugin());

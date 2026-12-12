@@ -18,6 +18,8 @@ import { fmtOptions } from "./atoms/fmtOptions.ts";
 import { imageOptions } from "./atoms/imageOptions.ts";
 import { lintOptions } from "./atoms/lintOptions.ts";
 import { metaOptions } from "./atoms/metaOptions.ts";
+import { testOptions } from "./atoms/testOptions.ts";
+import { viteOptions } from "./atoms/viteOptions.ts";
 import { BuildCommand } from "./commands/build.ts";
 import { CheckCommand } from "./commands/check.ts";
 import { CleanCommand } from "./commands/clean.ts";
@@ -83,6 +85,8 @@ export * from "./atoms/fmtOptions.ts";
 export * from "./atoms/imageOptions.ts";
 export * from "./atoms/lintOptions.ts";
 export * from "./atoms/metaOptions.ts";
+export * from "./atoms/testOptions.ts";
+export * from "./atoms/viteOptions.ts";
 export * from "./commands/build.ts";
 export * from "./commands/check.ts";
 export * from "./commands/clean.ts";
@@ -181,6 +185,8 @@ export const AlephaCliServices = $module({
     fmtOptions,
     imageOptions,
     lintOptions,
+    testOptions,
+    viteOptions,
   ],
   services: [
     // Services & providers

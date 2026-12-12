@@ -53,7 +53,6 @@ This creates a `my-app` directory with:
 - `src/main.server.ts` and `src/main.browser.ts` as the entry files, plus `src/main.css`;
   the server entry turns on a strict Content Security Policy
   (`contentSecurityPolicy: {}`, see [Middlewares](/docs/guides-server-middlewares))
-- `vite.config.ts` with the Tailwind plugin
 - `AGENTS.md` so AI assistants know the project's conventions
 - the supporting files: `.gitignore`, `.editorconfig`, `.env.example`,
   `.vscode/` settings, `public/favicon.svg`, and a starter `test/dummy.spec.ts`
@@ -366,7 +365,6 @@ my-app/
   .gitignore
   .vscode/                  # TypeScript workspace settings
   AGENTS.md                 # Conventions for AI assistants
-  vite.config.ts            # Tailwind plugin + Vitest config
   public/
     favicon.svg
   test/

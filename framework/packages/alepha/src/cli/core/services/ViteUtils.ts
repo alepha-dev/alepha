@@ -3,13 +3,21 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { $hook, $inject, type Alepha, AlephaError } from "alepha";
+import { $hook, $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import MagicString from "magic-string";
-import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
+import type {
+  InlineConfig,
+  Logger,
+  Plugin,
+  PluginOption,
+  ViteDevServer,
+} from "vite";
 
+import { viteOptions } from "../atoms/viteOptions.ts";
 import type { AppEntry } from "../providers/AppEntryProvider.ts";
 import { McpViewPlugin } from "./McpViewPlugin.ts";
 
@@ -83,6 +91,7 @@ export class ViteUtils {
    */
   public static readonly PLACEHOLDER_APP_SECRET = "alepha-cli-placeholder";
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly log = $logger();
   protected readonly mcpViewPlugin = $inject(McpViewPlugin);
@@ -146,6 +155,106 @@ export class ViteUtils {
     } catch {
       // @vitejs/plugin-react not installed, skip
     }
+  }
+
+  /**
+   * Lazy-load `@tailwindcss/vite` (optional).
+   *
+   * Resolved from the project root first (since `@tailwindcss/vite` lives in
+   * the project's `devDependencies`), falling back to `alepha`'s own install.
+   */
+  public async importTailwindcss(root = process.cwd()): Promise<any> {
+    const candidates = [join(root, "package.json"), import.meta.url];
+    for (const from of candidates) {
+      try {
+        const resolved = createRequire(from).resolve("@tailwindcss/vite");
+        const mod = await import(pathToFileURL(resolved).href);
+        return mod.default;
+      } catch {
+        // try next resolution origin
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Whether a Vite `plugins` list already registers `@tailwindcss/vite`.
+   */
+  public async hasTailwindPlugin(
+    plugins: PluginOption | PluginOption[] | undefined,
+  ): Promise<boolean> {
+    if (!plugins) return false;
+    const resolved = await plugins;
+    if (!resolved) return false;
+    if (Array.isArray(resolved)) {
+      for (const item of resolved) {
+        if (await this.hasTailwindPlugin(item)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    return (
+      typeof resolved === "object" &&
+      "name" in resolved &&
+      typeof resolved.name === "string" &&
+      resolved.name.startsWith("@tailwindcss/vite")
+    );
+  }
+
+  /**
+   * Resolve the project's Vite plugins: Alepha's default Tailwind plugin (when
+   * `@tailwindcss/vite` is installed and neither `alepha.config.ts` nor an
+   * existing `vite.config.*` already registers it) followed by any `vite.plugins`
+   * declared in `alepha.config.ts` and caller-supplied extra plugins.
+   */
+  public async resolveProjectVitePlugins(opts: {
+    root: string;
+    command: "serve" | "build";
+    mode: string;
+    extra?: PluginOption[];
+    includeTailwind?: boolean;
+  }): Promise<PluginOption[]> {
+    const configured = this.alepha.get(viteOptions)?.plugins ?? [];
+    const combined: PluginOption[] = [...configured, ...(opts.extra ?? [])];
+
+    if (opts.includeTailwind === false) {
+      return combined;
+    }
+
+    let hasTailwind = await this.hasTailwindPlugin(combined);
+    if (!hasTailwind) {
+      try {
+        const vite = await this.importVite();
+        if (typeof vite.loadConfigFromFile === "function") {
+          const loaded = await vite.loadConfigFromFile(
+            { command: opts.command, mode: opts.mode },
+            undefined,
+            opts.root,
+          );
+          if (loaded?.config?.plugins) {
+            hasTailwind = await this.hasTailwindPlugin(loaded.config.plugins);
+          }
+        }
+      } catch {
+        // No readable vite.config.* in root (or mocked Vite in unit tests).
+      }
+    }
+
+    if (hasTailwind) {
+      return combined;
+    }
+
+    const tailwindcss = await this.importTailwindcss(opts.root);
+    if (!tailwindcss) {
+      return combined;
+    }
+
+    const twPlugins = tailwindcss();
+    return [
+      ...(Array.isArray(twPlugins) ? twPlugins : [twPlugins]),
+      ...combined,
+    ];
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -675,6 +784,13 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
       this.log.warn("Failed to close the previous Vite dev server", error);
     });
 
+    const projectPlugins = await this.resolveProjectVitePlugins({
+      root: opts.entry.root ?? process.cwd(),
+      command: "serve",
+      mode: opts.mode,
+      includeTailwind: false,
+    });
+
     this.viteDevServer = await createServer({
       server: { middlewareMode: true },
       appType: "custom",
@@ -682,6 +798,7 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
       plugins: [
         this.createTsconfigPathsPlugin(),
         this.createClientModulesPlugin(),
+        ...projectPlugins,
         // Writes each MCP Apps view's source file on its tool, which is how
         // `alepha build` finds the views to build.
         this.mcpViewPlugin.annotate(),

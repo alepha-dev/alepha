@@ -1,12 +1,223 @@
-import { $inject, z } from "alepha";
-import { $command, CommandError } from "alepha/command";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 
+import { $inject, Alepha, z } from "alepha";
+import { $command, CommandError } from "alepha/command";
+import { FileSystemProvider } from "alepha/system";
+
+import { testOptions } from "../atoms/testOptions.ts";
+import { viteOptions } from "../atoms/viteOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
 
 export class TestCommand {
+  protected readonly alepha = $inject(Alepha);
+  protected readonly fs = $inject(FileSystemProvider);
   protected readonly utils = $inject(AlephaCliUtils);
   protected readonly scaffolder = $inject(ProjectScaffolder);
+
+  protected readonly configFileNames = [
+    "vitest.config.ts",
+    "vitest.config.mts",
+    "vitest.config.cts",
+    "vitest.config.js",
+    "vitest.config.mjs",
+    "vitest.config.cjs",
+    "vite.config.ts",
+    "vite.config.mts",
+    "vite.config.cts",
+    "vite.config.js",
+    "vite.config.mjs",
+    "vite.config.cjs",
+  ];
+
+  /**
+   * Find an existing `vitest.config.*` or `vite.config.*` in `root`, if any.
+   */
+  protected async findExistingConfig(
+    root: string,
+  ): Promise<string | undefined> {
+    for (const name of this.configFileNames) {
+      const candidate = this.fs.join(root, name);
+      if (await this.fs.exists(candidate)) {
+        return candidate;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Resolve the `--config` argument for Vitest.
+   *
+   * - Explicit `--config` / `-c` wins untouched.
+   * - A project that keeps its own `vitest.config.*` or `vite.config.*` and
+   *   declares neither `test` nor `vite.plugins` in `alepha.config.ts` lets
+   *   Vitest load that file directly.
+   * - Otherwise Alepha generates `node_modules/.alepha/vitest.config.mjs`
+   *   carrying Alepha's defaults (`root`, `globals: true`, tsconfig path
+   *   aliases, optional `@tailwindcss/vite`) merged with any existing
+   *   `vite.config.*` and with `alepha.config.ts`'s `vite.plugins` and `test`.
+   */
+  protected async resolveConfigArg(
+    root: string,
+    explicitConfig?: string,
+  ): Promise<string> {
+    if (explicitConfig) {
+      return `--config=${JSON.stringify(explicitConfig)}`;
+    }
+
+    const existingConfig = await this.findExistingConfig(root);
+    const hasTestOptions =
+      Object.keys(this.alepha.get(testOptions) ?? {}).length > 0;
+    const hasVitePlugins =
+      (this.alepha.get(viteOptions)?.plugins?.length ?? 0) > 0;
+
+    if (existingConfig && !hasTestOptions && !hasVitePlugins) {
+      return "";
+    }
+
+    const configPath = await this.writeVitestConfig(root, existingConfig);
+    return `--config=${JSON.stringify(configPath)}`;
+  }
+
+  /**
+   * Write the generated Vitest config under `node_modules/.alepha/`.
+   */
+  protected async writeVitestConfig(
+    root: string,
+    existingConfig?: string,
+  ): Promise<string> {
+    const viteEntry = createRequire(import.meta.url).resolve("vite");
+    const viteUrl = pathToFileURL(viteEntry).href;
+
+    const resolvedRoot = this.fs.resolve(root);
+    const alephaConfigPath = this.fs.join(resolvedRoot, "alepha.config.ts");
+    const hasAlephaConfig = await this.fs.exists(alephaConfigPath);
+
+    // Relative from `<root>/node_modules/.alepha/vitest.config.mjs`, so it
+    // works under both `bundle` and `native` config loaders on POSIX and
+    // Windows, whether `root` was relative or absolute.
+    const alephaConfigImport = hasAlephaConfig
+      ? `import alephaConfigExport from "../../alepha.config.ts";`
+      : `const alephaConfigExport = undefined;`;
+
+    const source = `import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(viteUrl)};
+${alephaConfigImport}
+
+const root = ${JSON.stringify(resolvedRoot)};
+const existingConfig = ${JSON.stringify(existingConfig ? this.fs.resolve(existingConfig) : null)};
+
+const createTsconfigPathsPlugin = () => ({
+  name: "alepha-tsconfig-paths",
+  async config(config) {
+    const base = config.root || root;
+    const tsconfigPath = join(base, "tsconfig.json");
+    let content;
+    try {
+      content = await readFile(tsconfigPath, "utf-8");
+    } catch {
+      return;
+    }
+    let tsconfig;
+    try {
+      tsconfig = JSON.parse(content);
+    } catch {
+      try {
+        tsconfig = JSON.parse(
+          content.replace(/\\/\\/.*$/gm, "").replace(/\\/\\*[\\s\\S]*?\\*\\//g, ""),
+        );
+      } catch {
+        return;
+      }
+    }
+    const paths = tsconfig?.compilerOptions?.paths;
+    if (!paths || typeof paths !== "object") return;
+    const alias = {};
+    for (const [pattern, targets] of Object.entries(paths)) {
+      if (!Array.isArray(targets) || targets.length === 0) continue;
+      const target = targets[0];
+      const aliasKey = pattern.replace(/\\*$/, "");
+      const aliasPath = target.replace(/\\*$/, "").replace(/^\\.\\//, "");
+      const resolved = resolve(base, aliasPath);
+      alias[aliasKey] = aliasKey.endsWith("/") ? \`\${resolved}/\` : resolved;
+    }
+    if (Object.keys(alias).length === 0) return;
+    return { resolve: { alias } };
+  },
+});
+
+const hasTailwindPlugin = async (plugins) => {
+  if (!plugins) return false;
+  const resolved = await plugins;
+  if (!resolved) return false;
+  if (Array.isArray(resolved)) {
+    for (const item of resolved) {
+      if (await hasTailwindPlugin(item)) return true;
+    }
+    return false;
+  }
+  return (
+    typeof resolved === "object" &&
+    "name" in resolved &&
+    typeof resolved.name === "string" &&
+    resolved.name.startsWith("@tailwindcss/vite")
+  );
+};
+
+const loadTailwindPlugin = async () => {
+  try {
+    const resolved = createRequire(join(root, "package.json")).resolve(
+      "@tailwindcss/vite",
+    );
+    const mod = await import(pathToFileURL(resolved).href);
+    return mod.default;
+  } catch {
+    return undefined;
+  }
+};
+
+export default async (env) => {
+  let config = {
+    root,
+    plugins: [createTsconfigPathsPlugin()],
+    test: {
+      root,
+      globals: true,
+    },
+  };
+
+  if (existingConfig) {
+    const loaded = await loadConfigFromFile(env, existingConfig, root);
+    if (loaded?.config) {
+      config = mergeConfig(config, loaded.config);
+    }
+  }
+
+  const alephaConfig = alephaConfigExport?.[Symbol.for("alepha.cli.config")];
+  if (alephaConfig?.vite?.plugins?.length) {
+    config = mergeConfig(config, { plugins: alephaConfig.vite.plugins });
+  }
+  if (alephaConfig?.test) {
+    config = mergeConfig(config, { test: alephaConfig.test });
+  }
+
+  if (!(await hasTailwindPlugin(config.plugins))) {
+    const tailwindcss = await loadTailwindPlugin();
+    if (tailwindcss) {
+      config = mergeConfig(config, { plugins: [tailwindcss()] });
+    }
+  }
+
+  return config;
+};
+`;
+
+    return await this.utils.writeConfigFile("vitest.config.mjs", source, root);
+  }
 
   /**
    * `--project` for each name in a comma-separated list.
@@ -128,9 +339,7 @@ export class TestCommand {
 
       // Quoted like the filter below: the command is one string, split on
       // spaces on its way to the child.
-      const config = flags.config
-        ? `--config=${JSON.stringify(flags.config)}`
-        : "";
+      const config = await this.resolveConfigArg(root, flags.config);
 
       // The run's children inherit the environment, and the ORM reads the
       // switch in each spec's container (#Q3473).
@@ -168,6 +377,7 @@ export class TestCommand {
         `node "${vitest}" run ${config} ${projects} ${shard} ${filter} ${reports} ${env.VITEST_ARGS}`
           .replace(/\s+/g, " ")
           .trim(),
+        { root },
       );
     },
   });
