@@ -419,19 +419,61 @@ export class ServerLinksProvider {
         );
       }
 
-      // Each entry is timed on its own, since they run together: the batch
-      // takes as long as its slowest entry, and the header names which one.
-      const durations: number[] = [];
-      const results = await Promise.allSettled(
-        body.map(async (entry, i) => {
-          const start = performance.now();
-          try {
-            return await this.followEntry(request, entry);
-          } finally {
-            durations[i] = performance.now() - start;
+      const durations: number[] = Array.from({ length: body.length }, () => 0);
+      const results: PromiseSettledResult<unknown>[] = Array.from({
+        length: body.length,
+      });
+
+      const runEntry = async (
+        entry: (typeof body)[number],
+        i: number,
+      ): Promise<void> => {
+        const start = performance.now();
+        try {
+          const value = await this.followEntry(request, entry);
+          results[i] = { status: "fulfilled", value };
+        } catch (reason) {
+          results[i] = { status: "rejected", reason };
+        } finally {
+          durations[i] = performance.now() - start;
+        }
+      };
+
+      if (this.shouldSerializeLocalBatch()) {
+        // Synchronous single-connection database drivers (`bun:sqlite`,
+        // `node:sqlite`) run every statement on the JS thread, so running local
+        // entries together with `Promise.allSettled` gains no DB concurrency
+        // while smearing one slow query across every in-flight sibling's
+        // `Server-Timing` duration (#Q4965). Run local entries one at a time so
+        // each metric reflects that entry's own cost; remote entries still run
+        // concurrently because they wait on network I/O.
+        const links = this.linkProvider.getServerLinks();
+        const local: Array<[number, (typeof body)[number]]> = [];
+        const remote: Array<[number, (typeof body)[number]]> = [];
+        for (const [i, entry] of body.entries()) {
+          const link = links.find((it) => it.name === entry.action);
+          if (link?.host) {
+            remote.push([i, entry]);
+          } else {
+            local.push([i, entry]);
           }
-        }),
-      );
+        }
+        await Promise.all([
+          (async () => {
+            for (const [i, entry] of local) {
+              await runEntry(entry, i);
+            }
+          })(),
+          ...remote.map(([i, entry]) => runEntry(entry, i)),
+        ]);
+      } else {
+        // Async I/O drivers (Postgres, D1, remote HTTP) overlap work across
+        // entries: each metric is wall-clock time from batch start to entry
+        // settlement. For async I/O this attributes each entry's own wait; note
+        // that synchronous JS event-loop blocking in one entry still shows up
+        // in concurrent siblings' wall times.
+        await Promise.all(body.map((entry, i) => runEntry(entry, i)));
+      }
       request.reply.headers["server-timing"] = this.batchTiming(
         request.reply.headers["server-timing"],
         body.map((entry) => entry.action),
@@ -500,22 +542,29 @@ export class ServerLinksProvider {
   });
 
   /**
-   * Run one batch entry. It reaches what a direct HTTP call to this server
-   * reaches and nothing more: this server's own actions, and a remote's
-   * actions only when the remote is published, with the credentials its
-   * proxy route forwards (see
-   * {@link RemotePrimitiveProvider.getPublishedRemotes}).
+   * Whether local batch entries should run sequentially rather than under
+   * `Promise.allSettled` (#Q4965).
    *
-   * The link map also holds the actions of every `$remote` declared without
-   * `proxy`, for this server's own code to call. Such a name is answered as
-   * one that does not exist.
+   * True when a synchronous single-connection database driver (`bun:sqlite`,
+   * `node:sqlite`) is active: its statements serialize on the JS thread anyway,
+   * so running local entries sequentially preserves throughput while ensuring
+   * each entry's `Server-Timing` reports its own cost instead of waiting behind
+   * a slow sibling.
    */
+  protected shouldSerializeLocalBatch(): boolean {
+    return this.alepha.store.getUntracked("alepha.orm.sync" as any) === true;
+  }
+
   /**
    * The `Server-Timing` value of a batch: one metric per entry, named by its
    * action, with its index as the description (an action may appear twice),
    * appended to what the request already carries. Sent in production too:
    * the actions are already in the URL, and a slow batch is read in the
    * browser's network panel of the deployed app, not in a dev build.
+   *
+   * On synchronous SQLite drivers local entries run one at a time, so each
+   * duration is that entry's own cost. On async drivers entries run
+   * concurrently and each duration is wall time from batch start to settlement.
    */
   protected batchTiming(
     existing: string | undefined,
@@ -529,6 +578,17 @@ export class ServerLinksProvider {
     return existing ? `${existing}, ${metrics.join(", ")}` : metrics.join(", ");
   }
 
+  /**
+   * Run one batch entry. It reaches what a direct HTTP call to this server
+   * reaches and nothing more: this server's own actions, and a remote's
+   * actions only when the remote is published, with the credentials its
+   * proxy route forwards (see
+   * {@link RemotePrimitiveProvider.getPublishedRemotes}).
+   *
+   * The link map also holds the actions of every `$remote` declared without
+   * `proxy`, for this server's own code to call. Such a name is answered as
+   * one that does not exist.
+   */
   protected async followEntry(
     request: ServerRequest,
     entry: {

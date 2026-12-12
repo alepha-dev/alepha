@@ -1,4 +1,5 @@
 import { Alepha, AlephaError, z } from "alepha";
+import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
 import {
   $action,
   BadRequestError,
@@ -448,10 +449,162 @@ describe("POST /api/_batch Server-Timing", () => {
     const timing = res.headers.get("server-timing") ?? "";
     const metric = (name: string, index: number) =>
       new RegExp(`${name};desc="#${index}";dur=([0-9.]+)`).exec(timing);
-    expect(metric("fast", 0)).not.toBeNull();
-    expect(metric("fast", 2)).not.toBeNull();
+    const fast0 = metric("fast", 0);
+    const fast2 = metric("fast", 2);
     const slow = metric("slow", 1);
+    expect(fast0).not.toBeNull();
+    expect(fast2).not.toBeNull();
     expect(slow).not.toBeNull();
     expect(Number(slow![1])).toBeGreaterThanOrEqual(50);
+    expect(Number(fast0![1])).toBeLessThan(30);
+    expect(Number(fast2![1])).toBeLessThan(30);
+  });
+
+  it("attributes a slow synchronous entry to itself, not its fast siblings, on a sync SQLite driver", async ({
+    expect,
+  }) => {
+    class App {
+      fastBefore = $action({
+        path: "/fast-before",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: async () => {
+          // Two awaits so concurrent execution would still have this entry
+          // in flight when `slowSync` blocks the event loop.
+          await Promise.resolve();
+          await Promise.resolve();
+          return "fast-before";
+        },
+      });
+      slowSync = $action({
+        path: "/slow-sync",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: async () => {
+          await Promise.resolve();
+          const until = performance.now() + 60;
+          while (performance.now() < until) {
+            // Simulates a synchronous SQLite query blocking the JS thread.
+          }
+          return "slow-sync";
+        },
+      });
+      fastAfter = $action({
+        path: "/fast-after",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: async () => {
+          await Promise.resolve();
+          return "fast-after";
+        },
+      });
+    }
+
+    const alepha = Alepha.create({
+      env: { DATABASE_URL: ":memory:", LOG_LEVEL: "error" },
+    })
+      .with({ provide: DatabaseProvider, use: NodeSqliteProvider })
+      .with(App)
+      .with(ServerLinksProvider);
+    await alepha.start();
+
+    try {
+      expect(alepha.get("alepha.orm.sync")).toBe(true);
+
+      const res = await fetch(
+        `${alepha.inject(ServerProvider).hostname}/api/_batch`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify([
+            { action: "fastBefore" },
+            { action: "slowSync" },
+            { action: "fastAfter" },
+          ]),
+        },
+      );
+      const data = await res.json();
+      expect(data.map((entry: any) => entry.data)).toStrictEqual([
+        "fast-before",
+        "slow-sync",
+        "fast-after",
+      ]);
+
+      const timing = res.headers.get("server-timing") ?? "";
+      const dur = (name: string, index: number) => {
+        const match = new RegExp(`${name};desc="#${index}";dur=([0-9.]+)`).exec(
+          timing,
+        );
+        expect(match).not.toBeNull();
+        return Number(match![1]);
+      };
+
+      expect(dur("fastBefore", 0)).toBeLessThan(30);
+      expect(dur("slowSync", 1)).toBeGreaterThanOrEqual(50);
+      expect(dur("fastAfter", 2)).toBeLessThan(30);
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("still isolates errors across entries when running sequentially", async ({
+    expect,
+  }) => {
+    class App {
+      first = $action({
+        path: "/first",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => "one",
+      });
+      boom = $action({
+        path: "/boom",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => {
+          throw new NotFoundError("Missing");
+        },
+      });
+      third = $action({
+        path: "/third",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => "three",
+      });
+    }
+
+    const alepha = Alepha.create().with(App).with(ServerLinksProvider);
+    alepha.store.set("alepha.orm.sync" as any, true, {
+      skipEvents: true,
+      skipContext: true,
+    });
+    await alepha.start();
+
+    const res = await fetch(
+      `${alepha.inject(ServerProvider).hostname}/api/_batch`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([
+          { action: "first" },
+          { action: "boom" },
+          { action: "third" },
+        ]),
+      },
+    );
+    const data = await res.json();
+
+    expect(data).toHaveLength(3);
+    expect(data[0]).toStrictEqual({
+      action: "first",
+      status: 200,
+      data: "one",
+    });
+    expect(data[1]).toMatchObject({ action: "boom", status: 404 });
+    expect(data[2]).toStrictEqual({
+      action: "third",
+      status: 200,
+      data: "three",
+    });
   });
 });
