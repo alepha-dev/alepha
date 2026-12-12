@@ -5,8 +5,10 @@ was completed, how long it took, what is waiting, how the apps behaved. The
 [dashboard](/lore/docs/project-dashboard) is a page you compose. Reports is
 fixed, and every figure says what it counts behind an info mark.
 
-Every project has **Reports** in its sidebar. Reading it needs the permission
-**Read the reports** (`stats:read`), which a **Member** has by default.
+**Reports** is a general capability, on by default: it can be switched off in
+**Settings ▸ General ▸ Capabilities**, which removes it from the sidebar.
+Reading it needs the permission **Read the reports** (`stats:read`), which a
+**Member** has by default.
 
 ![The Reports page on its Summary tab](/screenshots/lore/reports-light.png)
 
@@ -16,17 +18,17 @@ Each tab appears with the capability behind it, so a project with everything
 off still has Summary and Team. See
 [Capabilities](/lore/docs/project-capabilities).
 
-| Tab           | Needs          | Answers                                                                     |
-| ------------- | -------------- | --------------------------------------------------------------------------- |
-| **Summary**   | -              | Every capability's period against the one before, with a link to explain it |
-| **Flow**      | Work           | How work moved: throughput, cycle and lead time, WIP, what is aging         |
-| **Backlog**   | Work           | The open work as it stands: by area, tag, priority, size, age, blockers     |
-| **Planning**  | Work           | Epics and releases: timeline, burn-up, scope change, forecast, slip         |
-| **Support**   | Support        | Feedback from intake to shipped                                             |
-| **Knowledge** | Knowledge      | Folio activity, stale pages, orphans, the link graph                        |
-| **Delivery**  | Apps           | The four DORA keys and reliability: errors, errors, uptime                  |
-| **Quality**   | Quality option | Coverage and tests CI pushed: see [Quality](/lore/docs/project-quality)     |
-| **Team**      | -              | Load and contribution per member, how work arrives, agents                  |
+| Tab           | Needs           | Answers                                                                     |
+| ------------- | --------------- | --------------------------------------------------------------------------- |
+| **Summary**   | -               | Every capability's period against the one before, with a link to explain it |
+| **Flow**      | Plan            | How work moved: throughput, cycle and lead time, WIP, what is aging         |
+| **Backlog**   | Plan            | The open work as it stands: by area, tag, priority, size, age, blockers     |
+| **Planning**  | Plan            | Epics and releases: timeline, burn-up, scope change, forecast, slip         |
+| **Support**   | Plan (Feedback) | Feedback from intake to shipped                                             |
+| **Knowledge** | Remember        | Folio activity, stale pages, orphans, the link graph                        |
+| **Delivery**  | Ship            | The four DORA keys and reliability: errors, incidents, uptime               |
+| **Quality**   | Quality option  | Coverage and tests CI pushed: see [Quality](/lore/docs/project-quality)     |
+| **Team**      | -               | Load and contribution per member, how work arrives, agents                  |
 
 Start with **Summary**. Each of its lines links to the tab that explains it,
 and **Copy as status update** copies the whole summary as Markdown, ready to
@@ -153,10 +155,9 @@ the member table is the share of that member's writes that came over MCP.
 
 ## A weekly report
 
-Lore sends no report on a schedule. For one every Monday, schedule an agent
-session that runs the **Write the weekly status** prompt below and posts the
-result where your team reads it: see
-[What Lore does not do](/lore/docs/project-notifications#what-lore-does-not-do).
+For a report every Monday, give the built-in **Weekly status** prompt a
+trigger on a schedule: it reads the week's report and mails its answer to the
+member you pick. See [Prompts](/lore/docs/agents-prompts).
 
 ## From the command line
 
@@ -184,5 +185,5 @@ prompt builds on it, and can mail its answer every Monday: see
 - [Dashboard](/lore/docs/project-dashboard): pin the figures you check every
   day.
 - [Quests](/lore/docs/plan-quests): the work every figure counts.
-- [Telemetry](/lore/docs/ship-telemetry): the errors and errors the Delivery
-  tab counts.
+- [Telemetry](/lore/docs/ship-telemetry): the errors and occurrences the
+  Delivery tab counts.
