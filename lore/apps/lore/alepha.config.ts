@@ -2,9 +2,6 @@ import { defineConfig } from "alepha/cli/config";
 import { i18n } from "alepha/cli/i18n";
 import { bay, cloudflare, infra } from "alepha/cli/infra";
 
-// Lore's own version, since it left the Alepha monorepo (#E72): the release
-// workflow bumps `apps/lore` and `@alepha/lore` together. /version still
-// reports the framework it runs on, as `framework`.
 import { RehearseMigrationCommand } from "./scripts/rehearsal/RehearseMigrationCommand.ts";
 
 export default defineConfig({
