@@ -139,12 +139,16 @@ The **Add card** panel lists them in these groups.
 
 **Project**
 
-| Card          | What it shows                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------ |
-| **Needs you** | Held, stale and overdue work, crashes, feedback, and pull requests an agent job left open, in one list |
-| **Activity**  | The project's last recorded writes                                                                     |
-| **Momentum**  | Recorded writes per day, as bars                                                                       |
-| **Note**      | Markdown you write, for everyone who reads the dashboard                                               |
+| Card              | What it shows                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| **Needs you**     | Held, stale and overdue work, crashes, feedback, and pull requests an agent job left open, in one list |
+| **Activity**      | The project's last recorded writes                                                                     |
+| **Momentum**      | Recorded writes per day, as bars                                                                       |
+| **Note**          | Markdown you write, for everyone who reads the dashboard                                               |
+| **Hosts**         | The project's hosts, its own and lent ones: online or offline, and last heard                          |
+| **Host usage**    | One host's CPU, memory, disk or load now, and its daily means                                          |
+| **Watched units** | The systemd units a host watches, and their state now                                                  |
+| **Running jobs**  | The agent jobs queued or running now, their host and since when. Needs Prompts                         |
 
 **Quests**
 
@@ -171,14 +175,20 @@ The **Add card** panel lists them in these groups.
 
 **Epics & releases**
 
-| Card                 | What it shows                                         |
-| -------------------- | ----------------------------------------------------- |
-| **Epic progress**    | How far one epic has got                              |
-| **Release progress** | How far one release has got                           |
-| **Release**          | The release this project is heading for, and its pace |
-| **Ready to publish** | Open releases whose every quest is done               |
-| **Epics in flight**  | Epics in progress, with their bar                     |
-| **Draft epics**      | Epics still being specified                           |
+| Card                     | What it shows                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| **Epic progress**        | How far one epic has got                                                                          |
+| **Release progress**     | How far one release has got                                                                       |
+| **Release**              | The release this project is heading for, and its pace                                             |
+| **Ready to publish**     | Open releases whose every quest is done                                                           |
+| **Epics in flight**      | Epics in progress, with their bar                                                                 |
+| **Draft epics**          | Epics still being specified                                                                       |
+| **Requirement coverage** | Requirements verified, failing, planned in an epic, specified without development, or not covered |
+| **Release readiness**    | A release's Must and Should requirements verified, and its failing Musts                          |
+| **Use case health**      | Use cases passed, failed, in development and never run, with the stale ones                       |
+| **Not covered yet**      | Requirements not verified yet, Musts first                                                        |
+| **Personas**             | Each persona's use cases passed, and whether its scope changed since its last run                 |
+| **Coverage over time**   | The share of requirements verified, day by day                                                    |
 
 **Knowledge**
 
@@ -199,17 +209,21 @@ The **Add card** panel lists them in these groups.
 
 **Apps**
 
-| Card                | What it shows                                                                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **App health**      | One pill per app instance: its last deploy, and whether it reports                                                                                          |
-| **Errors**          | Occurrences per day, with a mark at each deployment                                                                                                         |
-| **Coverage**        | Line coverage over the recorded runs                                                                                                                        |
-| **Unique visitors** | Human visitors a day, averaged over the board's period, against the one before                                                                              |
-| **Web vitals**      | LCP, INP and CLS at p75 over the board's period, green, amber or red as on the Vitals page; grey with too few samples                                       |
-| **Deployments**     | The last deploys of each app instance, newest first: the version, failed or rolled back in colour, who and when                                             |
-| **Hosts**           | The project's hosts, its own and lent ones: online or offline, and last heard                                                                               |
-| **Uptime**          | Each monitor, up or down, with its availability over the last 24 hours as a bar                                                                             |
-| **Backups**         | Each app instance a Bay backs up: the size and age of its last backup, amber when stale or never backed up, red when the last one failed or a restore waits |
+| Card                                           | What it shows                                                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **App health**                                 | One pill per app instance: its last deploy, and whether it reports                                                                                          |
+| **Errors**                                     | Occurrences per day, with a mark at each deployment                                                                                                         |
+| **Coverage**                                   | Line coverage over the recorded runs                                                                                                                        |
+| **Line, Statement, Function, Branch coverage** | One coverage figure for yesterday on a branch, one card each                                                                                                |
+| **Total, Passed, Failed, Skipped tests**       | One test count for yesterday on a branch, one card each                                                                                                     |
+| **Unique visitors**                            | Human visitors a day, averaged over the board's period, against the one before                                                                              |
+| **Web vitals**                                 | LCP, INP and CLS at p75 over the board's period, green, amber or red as on the Vitals page; grey with too few samples                                       |
+| **Deployments**                                | The last deploys of each app instance, newest first: the version, failed or rolled back in colour, who and when                                             |
+| **Uptime**                                     | Each monitor, up or down, with its availability over the last 24 hours as a bar                                                                             |
+| **Response time**                              | One HTTP monitor's last check, and its mean response time per day                                                                                           |
+| **Certificates**                               | The TLS certificates the monitors read and your Bay hosts serve, and the days each has left                                                                 |
+| **Incidents**                                  | Outages and watched unit changes, so restarts and deploys show beside them                                                                                  |
+| **Backups**                                    | Each app instance a Bay backs up: the size and age of its last backup, amber when stale or never backed up, red when the last one failed or a restore waits |
 
 ### The Folio card
 
