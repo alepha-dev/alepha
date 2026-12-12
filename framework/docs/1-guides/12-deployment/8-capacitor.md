@@ -100,7 +100,7 @@ npx alepha capacitor sync
 untouched) and copies it into the native projects; `--web-only` stops after the shell. The shell
 renders no page on the server: it is the app's document with an empty root, `viewport-fit=cover`,
 and the public configuration baked in as a Vite `define`: `appId`, `variant`, `scheme`, `mode`,
-`apiUrl` and `env`, nothing else.
+`apiUrl`, `env` and, when live updates are configured, `ota` (its `url` only), nothing else.
 
 Syncing does not change an app already installed on a phone: the shell lives inside the binary, so
 rebuild it.
@@ -284,11 +284,14 @@ npx alepha capacitor open ios                 # Xcode
 ```
 
 `build` always syncs first, then compiles. A debug build installs without any store. A release
-build goes through `cap build` with explicit signing: on Android a keystore named by
+build uses explicit signing. On Android it goes through `cap build android`, with a keystore named by
 `CAPACITOR_ANDROID_KEYSTORE_PATH`, `CAPACITOR_ANDROID_KEYSTORE_PASSWORD`,
 `CAPACITOR_ANDROID_KEY_ALIAS` and `CAPACITOR_ANDROID_KEY_PASSWORD` (passed as arguments, never
-through a shell, masked in logs); on iOS an IPA exported with `--export-method`, `debugging` by
-default, never a store export unless asked. Nothing is uploaded to a store.
+through a shell, masked in logs). On iOS it runs `xcodebuild archive`, then `xcodebuild
+-exportArchive` with a generated `ExportOptions.plist`, both with `-allowProvisioningUpdates` so Xcode
+creates the team's certificate and profile when they are missing (`cap build ios` cannot pass that
+flag). The IPA is exported with `--export-method`, `debugging` by default, never a store export
+unless asked. Nothing is uploaded to a store.
 
 Every successful build appends a record to `capacitor.builds.json` (checked in): app id, platform,
 variant, the build number read from the native project (`CURRENT_PROJECT_VERSION`,
@@ -527,7 +530,7 @@ its views are built, and 4.8 asks an app offering third-party sign-in to also of
 privacy-preserving option, with listed exceptions. A password sign-in alone is not third-party
 sign-in. Sign in with Apple is the recommended way to add social login later. The
 [`cap build` reference](https://capacitorjs.com/docs/cli/commands/build) covers the signing options
-the release builds use.
+the Android release build uses.
 
 Live updates (`alepha capacitor release`) replace the web layer only, the HTML, JavaScript, CSS and
 assets the binary already runs, never its native code. Guideline 2.5.2 allows interpreted code
