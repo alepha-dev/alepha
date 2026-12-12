@@ -31,10 +31,10 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.3",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.0",
-    "wrangler": "^4.169.1"
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   }
 }
