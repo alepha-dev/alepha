@@ -78,25 +78,27 @@ Environment names are arbitrary explicit keys. The default is `production`; a pr
 
 From `alepha/cli/infra`. Node only.
 
-| Option         | Type                          | Description                                                                                                                 |
-| -------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `domain`       | `string`                      | Custom domain, attached as a Cloudflare Custom Domain. A plain host: a wildcard is refused. Omit to use `*.workers.dev`.    |
-| `name`         | `string`                      | The name this environment's resources take instead of `<app>-<env>`. See [Resource Naming](#resource-naming).               |
-| `services`     | `Array<{ binding, service }>` | Worker-to-worker service bindings, exposed on the runtime `env`.                                                            |
-| `jurisdiction` | `"eu" \| "us" \| "fedramp"`   | Cloudflare data jurisdiction for R2 buckets, D1 databases, KV namespaces and queues. See [Jurisdictions](#jurisdictions).   |
-| `accountId`    | `string`                      | Cloudflare account ID. Falls back to `CLOUDFLARE_ACCOUNT_ID`, then to the token's account when it is scoped to exactly one. |
+| Option         | Type                          | Description                                                                                                                                                                               |
+| -------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain`       | `string`                      | Custom domain, attached as a Cloudflare Custom Domain. A plain host: a wildcard is refused. Omit to use `*.workers.dev`.                                                                  |
+| `aliases`      | `string[]`                    | More hosts the same Worker answers on, each attached as its own Custom Domain beside `domain`. Plain hosts only, and only with a `domain`; `PUBLIC_URL` follows `domain`, never an alias. |
+| `name`         | `string`                      | The name this environment's resources take instead of `<app>-<env>`. See [Resource Naming](#resource-naming).                                                                             |
+| `services`     | `Array<{ binding, service }>` | Worker-to-worker service bindings, exposed on the runtime `env`.                                                                                                                          |
+| `jurisdiction` | `"eu" \| "us" \| "fedramp"`   | Cloudflare data jurisdiction for R2 buckets, D1 databases, KV namespaces and queues. See [Jurisdictions](#jurisdictions).                                                                 |
+| `accountId`    | `string`                      | Cloudflare account ID. Falls back to `CLOUDFLARE_ACCOUNT_ID`, then to the token's account when it is scoped to exactly one.                                                               |
 
 ### `bay()`
 
 From `alepha/cli/infra`. Node only.
 
-| Option   | Type     | Description                                                                                                                                                                                                                        |
-| -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`   | `string` | **Required**, here or through `BAY_HOST`. SSH destination of the Bay server (an ssh alias works). `BAY_HOST` overrides it.                                                                                                         |
-| `domain` | `string` | Domain Bay registers for the app, which answers ACME for it. A plain host.                                                                                                                                                         |
-| `socket` | `string` | Absolute path of Bay's control socket - required on any host whose Bay root isn't `$HOME/bay-data`. See the [Bay guide](/docs/guides-deployment-bay).                                                                              |
-| `stack`  | `string` | Bay stack the app is deployed into: redeploys only the service whose `x-lore: { app }` names it, in the stack environment named like this environment. `BAY_STACK` overrides it. See the [Bay guide](/docs/guides-deployment-bay). |
-| `backup` | `object` | This app's backup policy on the Bay (schedule, window, `onDeploy`, retention, restore test), sent with each deploy as `--backup-policy`. Unknown keys are refused. See the [Bay guide](/docs/guides-deployment-bay#backups).       |
+| Option    | Type              | Description                                                                                                                                                                                                                        |
+| --------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host`    | `string`          | **Required**, here or through `BAY_HOST`. SSH destination of the Bay server (an ssh alias works). `BAY_HOST` overrides it.                                                                                                         |
+| `domain`  | `string`          | Domain Bay registers for the app, which answers ACME for it. A plain host.                                                                                                                                                         |
+| `socket`  | `string`          | Absolute path of Bay's control socket - required on any host whose Bay root isn't `$HOME/bay-data`. See the [Bay guide](/docs/guides-deployment-bay).                                                                              |
+| `stack`   | `string`          | Bay stack the app is deployed into: redeploys only the service whose `x-lore: { app }` names it, in the stack environment named like this environment. `BAY_STACK` overrides it. See the [Bay guide](/docs/guides-deployment-bay). |
+| `runtime` | `"node" \| "bun"` | The runtime Bay runs the app on, `"node"` by default. `"bun"` builds and ships the `bun` slice, which Bay runs in its `oven/bun` image. Ignored for a static site.                                                                 |
+| `backup`  | `object`          | This app's backup policy on the Bay (schedule, window, `onDeploy`, retention, restore test), sent with each deploy as `--backup-policy`. Unknown keys are refused. See the [Bay guide](/docs/guides-deployment-bay#backups).       |
 
 ```typescript check filename=alepha.config.ts
 import { defineConfig } from "alepha/cli/config";
@@ -248,9 +250,9 @@ alepha infra build --env production
 
 ### infra deploy (granular)
 
-Authenticates, then calls the adapter's deploy step only. It skips the CLI's separate provision, build, migrate and secrets steps. Cloudflare requires a readable `dist/manifest.json` with a workerd slice, the generated Worker entry and `dist/wrangler.jsonc`. Bay requires a readable manifest with a Node entry or a static public directory. Missing or unsuitable artifacts fail before transport with build/full-deploy guidance. External adapters can use source context and are not forced to have local `dist/`.
+Authenticates, then calls the adapter's deploy step only. It skips the CLI's separate provision, build, migrate and secrets steps. Cloudflare requires a readable `dist/manifest.json` with a workerd slice, the generated Worker entry and `dist/wrangler.jsonc`. Bay requires a readable manifest with an entry for the environment's runtime (`node` by default, `bun` with `bay({ runtime: "bun" })`) or a static public directory. Missing or unsuitable artifacts fail before transport with build/full-deploy guidance. External adapters can use source context and are not forced to have local `dist/`.
 
-`--json` is accepted here but currently adds no CLI summary or synthesized URL; adapter output remains the deploy output. Root `alepha deploy --json` emits `status`, `project`, `env`, `urls` and an optional controlled `domain`.
+`--json` is accepted here but currently ignored: the command prints the URL the adapter reports as a plain summary, never JSON. Root `alepha deploy --json` emits `status`, `project`, `env`, `urls` and an optional controlled `domain`.
 
 This is a boundary on local orchestration, not remote behavior: Bay still packs/uploads and its host provisions resources and runs startup migrations. An external Lore adapter may still invoke remote latest-build and secret attachment behavior. Those policies are unchanged.
 
@@ -348,17 +350,20 @@ DATABASE_URL=postgres://user:pass@db.example.com:5432/mydb?sslmode=require
 
 The adapter runs `alepha build --runtime workerd` with environment variables injected from provisioned resources:
 
-| Variable                       | Set When                                   |
-| ------------------------------ | ------------------------------------------ |
-| `DATABASE_URL`                 | D1 provisioned (format: `d1://name:id`)    |
-| `HYPERDRIVE_ID`                | Hyperdrive provisioned                     |
-| `POSTGRES_SCHEMA`              | Hyperdrive, when set in `.env.{env}`       |
-| `R2_BUCKET_NAME`               | R2 provisioned                             |
-| `CLOUDFLARE_KV_NAME`           | KV provisioned                             |
-| `CLOUDFLARE_KV_ID`             | KV provisioned                             |
-| `CLOUDFLARE_QUEUE_NAME`        | Queue provisioned                          |
-| `CLOUDFLARE_ANALYTICS_DATASET` | `$analytics` detected (derived, see below) |
-| `CLOUDFLARE_DOMAIN`            | Domain configured                          |
+| Variable                       | Set When                                               |
+| ------------------------------ | ------------------------------------------------------ |
+| `DATABASE_URL`                 | D1 provisioned (format: `d1://name:id`)                |
+| `HYPERDRIVE_ID`                | Hyperdrive provisioned                                 |
+| `POSTGRES_SCHEMA`              | Hyperdrive, when set in `.env.{env}`                   |
+| `R2_BUCKET_NAME`               | R2 provisioned                                         |
+| `CLOUDFLARE_KV_NAME`           | KV provisioned                                         |
+| `CLOUDFLARE_KV_ID`             | KV provisioned                                         |
+| `CLOUDFLARE_QUEUE_NAME`        | Queue provisioned                                      |
+| `CLOUDFLARE_ANALYTICS_DATASET` | `$analytics` detected (derived, see below)             |
+| `CLOUDFLARE_DOMAIN`            | Domain configured                                      |
+| `CLOUDFLARE_DOMAIN_ALIASES`    | `aliases` configured beside a domain (comma-separated) |
+| `CLOUDFLARE_JURISDICTION`      | `jurisdiction` configured                              |
+| `CLOUDFLARE_SERVICES`          | `services` configured (JSON)                           |
 
 You do not set these manually. `CLOUDFLARE_ANALYTICS_DATASET` is the one the
 adapter derives rather than provisions: whenever a `$analytics` primitive is
