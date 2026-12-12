@@ -52,7 +52,7 @@ Runs `tsc --noEmit`. Catches type errors without producing output files.
 
 ### test
 
-Runs [Vitest](https://vitest.dev/). Specs live in `test/` or co-located as `*.spec.ts`; browser tests use the `*.browser.spec.ts(x)` extension with a jsdom project in `vite.config.ts` (see [React Tests](/docs/guides-testing-react-tests)).
+Runs [Vitest](https://vitest.dev/). Specs live in `test/` or co-located as `*.spec.ts`; browser tests use the `*.browser.spec.ts(x)` extension with a jsdom project under `test` in `alepha.config.ts` (see [React Tests](/docs/guides-testing-react-tests)).
 
 ### build
 

@@ -237,7 +237,7 @@ export const BANNED_DOC_SYMBOLS: Array<{
   {
     pattern: "vitest\\.config\\.ts",
     reason:
-      "init no longer writes `vitest.config.ts` - the `test` block lives in `vite.config.ts`",
+      "init no longer writes `vitest.config.ts` - `test` options live in `alepha.config.ts`",
   },
   {
     pattern: "AlephaServerHealth",

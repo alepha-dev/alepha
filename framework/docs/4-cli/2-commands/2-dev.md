@@ -155,17 +155,14 @@ Under the hood, the dev server is Vite, fully configured by the Alepha CLI:
 - **API Routes**: Define `$action` endpoints that work seamlessly
 - **Static Assets**: Import images, fonts, and other assets directly
 
-Your `vite.config.ts` stays minimal because the CLI does the heavy lifting - the file exists so extra Vite plugins (like Tailwind) can hook in, and so Vitest has its `test` block:
+You need no `vite.config.ts`: Alepha wires React, Tailwind (`@tailwindcss/vite`), tsconfig path aliases and the SSR pipeline automatically. To add extra Vite plugins, declare `vite.plugins` in `alepha.config.ts` (a project that keeps its own `vite.config.ts` still merges in too):
 
-```typescript
-import tailwindcss from "@tailwindcss/vite";
-import { defineConfig } from "vitest/config";
+```typescript check
+import { defineConfig } from "alepha/cli/config";
 
 export default defineConfig({
-  plugins: [tailwindcss()],
-  test: {
-    root: ".",
-    globals: true,
+  vite: {
+    plugins: [],
   },
 });
 ```

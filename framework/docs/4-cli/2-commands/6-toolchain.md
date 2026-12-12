@@ -25,7 +25,7 @@ Extra Vitest arguments go through the `VITEST_ARGS` environment variable:
 VITEST_ARGS="--coverage" alepha test
 ```
 
-Write specs in `test/` or co-locate them as `*.spec.ts` next to your source - both are picked up.
+Write specs in `test/` or co-locate them as `*.spec.ts` next to your source - both are picked up. `alepha test` supplies Alepha's Vitest defaults (`root`, `globals: true`, tsconfig path aliases, Tailwind) with no `vite.config.ts` required; override Vitest options under `test` in `alepha.config.ts` (or keep a `vite.config.ts`, which continues to work).
 
 ## lint
 

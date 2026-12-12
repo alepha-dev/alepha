@@ -14,7 +14,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { __alephaRef } from "alepha/internal";
 import { $logger, ConsoleColorProvider } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
-import type { Logger, Plugin, ViteDevServer } from "vite";
+import type { Logger, Plugin, PluginOption, ViteDevServer } from "vite";
 
 import { metaOptions } from "../atoms/metaOptions.ts";
 import { McpViewPlugin } from "../services/McpViewPlugin.ts";
@@ -326,7 +326,7 @@ export class ViteDevServerProvider {
       await this.viteUtils.importVite();
     const viteReact = await this.viteUtils.importViteReact();
 
-    const plugins: Plugin[] = [];
+    const plugins: PluginOption[] = [];
     if (viteReact && !this.options.noViteReactPlugin) plugins.push(viteReact());
     plugins.push(this.viteUtils.createTsconfigPathsPlugin());
     plugins.push(this.viteUtils.createSsrPreloadPlugin());
@@ -334,7 +334,13 @@ export class ViteDevServerProvider {
     // MCP Apps views: each one's source on its tool, and the virtual entry
     // the dev shell loads from this server.
     plugins.push(this.mcpViewPlugin.annotate());
-    plugins.push(...this.extraVitePlugins);
+    const projectPlugins = await this.viteUtils.resolveProjectVitePlugins({
+      root: this.options.root,
+      command: "serve",
+      mode: "development",
+      extra: this.extraVitePlugins,
+    });
+    plugins.push(...projectPlugins);
     plugins.push(this.createAlephaPlugin());
 
     // DEFAULT PORT

@@ -133,14 +133,15 @@ src/
 that groups everything below it: register new services there. The
 subdirectories are plain folders; they have no \`index.ts\` of their own.
 
-Tailwind is already wired up through \`vite.config.ts\`: style with utility
-classes, don't add another CSS framework. The scaffolded home page renders
-\`GettingStarted\` from the framework and carries no classes of its own, so
-there is no house style to match: the first component you write sets it.
+Tailwind is already wired up by Alepha: style with utility classes, don't add
+another CSS framework. The scaffolded home page renders \`GettingStarted\` from
+the framework and carries no classes of its own, so there is no house style to
+match: the first component you write sets it.
 
-\`vite.config.ts\` also holds the Vitest config, under \`test\`. Don't add a
-\`vitest.config.ts\`: one file keeps plugins and path aliases identical between
-the build and the tests.
+\`alepha test\` supplies the Vitest defaults (\`root\`, \`globals: true\`, path
+aliases, Tailwind). Put any extra Vite plugins under \`vite.plugins\` and any
+Vitest overrides under \`test\` in \`alepha.config.ts\` rather than adding a
+\`vite.config.ts\` or \`vitest.config.ts\`.
 
 ## Environment
 

@@ -82,6 +82,13 @@ export class BuildMcpViewsTask extends BuildTask {
     const viteReact = await this.viteUtils.importViteReact();
     const plugins: any[] = [];
     if (viteReact) plugins.push(viteReact());
+    plugins.push(
+      ...(await this.viteUtils.resolveProjectVitePlugins({
+        root,
+        command: "build",
+        mode: "production",
+      })),
+    );
     plugins.push(this.viteUtils.createTsconfigPathsPlugin());
     plugins.push(this.plugin.entry(source));
 

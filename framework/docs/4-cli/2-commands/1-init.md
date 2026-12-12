@@ -90,7 +90,6 @@ my-app/
 ├── public/favicon.svg
 ├── .env.example                     # committed template for .env
 ├── alepha.config.ts
-├── vite.config.ts                   # Tailwind plugin + Vitest config
 ├── tsconfig.json
 ├── .editorconfig
 ├── .vscode/settings.json
@@ -195,9 +194,9 @@ Step 3 reads `npm_config_user_agent`, which every package manager sets when it s
 
 ## Testing
 
-Vitest ships embedded in `alepha`, so `alepha test` works with nothing to install.
+Vitest ships embedded in `alepha`, so `alepha test` works with nothing to install or configure:
 
-- `vite.config.ts`: Carries the `test` block, with `test.root` pinned to the project directory. One file, so plugins and aliases can't drift between the build and the tests
+- `alepha test` supplies the Vitest defaults (`root`, `globals: true`, tsconfig path aliases, Tailwind) and merges any `test` or `vite.plugins` declared in `alepha.config.ts`
 - `test/dummy.spec.ts`: A starter test, also a worked example
 - a `"test": "alepha test"` script
 
@@ -211,24 +210,26 @@ A TypeScript configuration tuned for modern development:
 - Bundler module resolution
 - Strict mode enabled
 
-### vite.config.ts
+### Vite and Tailwind
 
-Registers the official Tailwind v4 Vite plugin and carries the Vitest `test` block:
+`alepha init` writes no `vite.config.ts`. Tailwind (`@tailwindcss/vite`) and the Vitest `test` defaults are wired in by Alepha automatically for `alepha dev`, `alepha build` and `alepha test`. Add extra Vite plugins or Vitest options in `alepha.config.ts` when needed:
 
 ```typescript check
-import tailwindcss from "@tailwindcss/vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "alepha/cli/config";
 
 export default defineConfig({
-  plugins: [tailwindcss()],
+  vite: {
+    plugins: [],
+  },
   test: {
-    root: ".",
-    globals: true,
+    env: {
+      DATABASE_URL: "sqlite://:memory:",
+    },
   },
 });
 ```
 
-Everything else about the Vite setup is handled internally by the Alepha CLI - this file exists so Tailwind can hook in and so Vitest has its config (`test.root` pins test discovery to the project; there is no separate Vitest config file).
+A project that keeps its own `vite.config.ts` still works: Vite loads and merges it as usual.
 
 ### Linting and formatting
 

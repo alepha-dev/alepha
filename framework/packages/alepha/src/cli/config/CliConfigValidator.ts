@@ -9,6 +9,8 @@ import {
   imageOptions,
   lintOptions,
   metaOptions,
+  testOptions,
+  viteOptions,
 } from "alepha/cli";
 
 import type { AlephaCliConfig } from "./defineConfig.ts";
@@ -34,6 +36,8 @@ export class CliConfigValidator {
       dev: StrictConfigSchema.from(devOptions.schema).optional(),
       lint: StrictConfigSchema.from(lintOptions.schema).optional(),
       fmt: StrictConfigSchema.from(fmtOptions.schema).optional(),
+      vite: StrictConfigSchema.from(viteOptions.schema).optional(),
+      test: StrictConfigSchema.from(testOptions.schema).optional(),
       desktop: StrictConfigSchema.from(desktopOptions.schema).optional(),
       image: StrictConfigSchema.from(imageOptions.schema).optional(),
       meta: StrictConfigSchema.from(metaOptions.schema).optional(),

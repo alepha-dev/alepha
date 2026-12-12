@@ -185,25 +185,16 @@ describe("alepha init", () => {
       expect(fs.wasWritten("/project/.vscode/extensions.json")).toBe(false);
     });
 
-    it("should carry the test config inside vite.config.ts", async () => {
+    it("should not create vite.config.ts or vitest.config.ts", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
-      // Vitest falls back to vite.config.ts, so one file drives both the build
-      // and the tests: plugins and aliases cannot drift apart.
+      // Tailwind and Vitest defaults live in Alepha; extra Vite plugins and
+      // Vitest test overrides go in alepha.config.ts.
       expect(fs.wasWritten("/project/vitest.config.ts")).toBe(false);
-      expect(
-        fs.wasWrittenMatching(
-          "/project/vite.config.ts",
-          /from "vitest\/config"/,
-        ),
-      ).toBe(true);
-      // `test.root` pins test discovery to the project directory.
-      expect(
-        fs.wasWrittenMatching("/project/vite.config.ts", /root: "\."/),
-      ).toBe(true);
+      expect(fs.wasWritten("/project/vite.config.ts")).toBe(false);
     });
   });
 
@@ -573,30 +564,13 @@ describe("alepha init", () => {
       expect(pkg.devDependencies?.["@tailwindcss/vite"]).toBeDefined();
     });
 
-    it("should create vite.config.ts with tailwind plugin", async () => {
+    it("should add @import tailwindcss to main.css without writing vite.config.ts", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
-      expect(fs.wasWritten("/project/vite.config.ts")).toBe(true);
-      expect(
-        fs.wasWrittenMatching("/project/vite.config.ts", /tailwindcss/),
-      ).toBe(true);
-      expect(
-        fs.wasWrittenMatching("/project/vite.config.ts", /@tailwindcss\/vite/),
-      ).toBe(true);
-      expect(
-        fs.wasWrittenMatching("/project/vite.config.ts", /defineConfig/),
-      ).toBe(true);
-    });
-
-    it("should add @import tailwindcss to main.css", async () => {
-      const { fs, cli, cmd, json } = createTestEnv();
-      await setupProject(fs, json);
-
-      await cli.run(cmd.init, { root: "/project" });
-
+      expect(fs.wasWritten("/project/vite.config.ts")).toBe(false);
       expect(fs.wasWritten("/project/src/main.css")).toBe(true);
       expect(
         fs.wasWrittenMatching("/project/src/main.css", /@import "tailwindcss"/),

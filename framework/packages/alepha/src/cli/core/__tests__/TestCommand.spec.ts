@@ -4,10 +4,13 @@ import {
   FileSystemProvider,
   MemoryFileSystemProvider,
   MemoryShellProvider,
+  NodeFileSystemProvider,
+  NodeShellProvider,
   ShellProvider,
 } from "alepha/system";
 import { describe, expect, it } from "vitest";
 
+import { defineConfig } from "../../config/defineConfig.ts";
 import { TestCommand } from "../commands/test.ts";
 
 describe("alepha test", () => {
@@ -17,6 +20,8 @@ describe("alepha test", () => {
       .with({ provide: ShellProvider, use: MemoryShellProvider });
 
     return {
+      alepha,
+      fs: alepha.inject(MemoryFileSystemProvider),
       shell: alepha.inject(MemoryShellProvider),
       cli: alepha.inject(CliProvider),
       cmd: alepha.inject(TestCommand),
@@ -29,6 +34,60 @@ describe("alepha test", () => {
     await cli.run(cmd.test, { root: "/project" });
 
     expect(shell.calls[0].command).not.toMatch(/--project/);
+  });
+
+  it("should generate a vitest config under node_modules/.alepha when no vite/vitest config exists", async () => {
+    const { fs, shell, cli, cmd } = createTestEnv();
+
+    await cli.run(cmd.test, { root: "/project" });
+
+    const generated = "/project/node_modules/.alepha/vitest.config.mjs";
+    expect(fs.wasWritten(generated)).toBe(true);
+    expect(shell.calls[0].command).toContain(`--config="${generated}"`);
+  });
+
+  it("should let Vitest load an existing vitest.config.ts or vite.config.ts directly when alepha.config.ts sets no test or vite plugins", async () => {
+    for (const file of ["vitest.config.ts", "vite.config.ts"]) {
+      const { fs, shell, cli, cmd } = createTestEnv();
+      await fs.writeFile(`/project/${file}`, "export default {};");
+
+      await cli.run(cmd.test, { root: "/project" });
+
+      expect(shell.calls[0].command).not.toMatch(/--config/);
+      expect(
+        fs.wasWritten("/project/node_modules/.alepha/vitest.config.mjs"),
+      ).toBe(false);
+    }
+  });
+
+  it("should generate a merged config when alepha.config.ts declares test options alongside an existing vite.config.ts", async () => {
+    const { alepha, fs, shell, cli, cmd } = createTestEnv();
+    await fs.writeFile("/project/vite.config.ts", "export default {};");
+    await fs.writeFile("/project/alepha.config.ts", "export default {};");
+    defineConfig({ test: { env: { FOO: "bar" } } })(alepha);
+
+    await cli.run(cmd.test, { root: "/project" });
+
+    const generated = "/project/node_modules/.alepha/vitest.config.mjs";
+    expect(fs.wasWritten(generated)).toBe(true);
+    expect(shell.calls[0].command).toContain(`--config="${generated}"`);
+    const content = await fs.readTextFile(generated);
+    expect(content).toContain("/project/vite.config.ts");
+    expect(content).toContain("../../alepha.config.ts");
+  });
+
+  it("should honour an explicit --config flag without generating one", async () => {
+    const { fs, shell, cli, cmd } = createTestEnv();
+
+    await cli.run(cmd.test, {
+      argv: "-c vitest.custom.ts",
+      root: "/project",
+    });
+
+    expect(shell.calls[0].command).toContain('--config="vitest.custom.ts"');
+    expect(
+      fs.wasWritten("/project/node_modules/.alepha/vitest.config.mjs"),
+    ).toBe(false);
   });
 
   /**
@@ -82,5 +141,86 @@ describe("alepha test", () => {
     await cli.run(cmd.test, { argv: "--project alepha,,", root: "/project" });
 
     expect(shell.calls[0].command.match(/--project/g)).toHaveLength(1);
+  });
+
+  describe("real Vitest execution without vite.config.ts", () => {
+    it("runs specs with globals, tsconfig paths, and test/vite overrides from alepha.config.ts", async () => {
+      const { mkdirSync, mkdtempSync, rmSync, writeFileSync } =
+        await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+
+      const root = mkdtempSync(join(tmpdir(), "alepha-test-no-vite-"));
+      try {
+        mkdirSync(join(root, "src"), { recursive: true });
+        mkdirSync(join(root, "test"), { recursive: true });
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ name: "no-vite-app", type: "module" }),
+        );
+        writeFileSync(
+          join(root, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              paths: { "@/*": ["./src/*"] },
+            },
+          }),
+        );
+        writeFileSync(
+          join(root, "src", "greet.ts"),
+          "export const greet = (who: string) => `hello ${who}`;\n",
+        );
+        writeFileSync(
+          join(root, "alepha.config.ts"),
+          `const virtualPlugin = {
+  name: "test-virtual",
+  resolveId(id: string) {
+    return id === "virtual:answer" ? "\\0virtual:answer" : undefined;
+  },
+  load(id: string) {
+    return id === "\\0virtual:answer" ? "export const answer = 42;" : undefined;
+  },
+};
+
+const configure = () => ({});
+Object.defineProperty(configure, Symbol.for("alepha.cli.config"), {
+  value: {
+    vite: { plugins: [virtualPlugin] },
+    test: { env: { TEST_GREETING_TARGET: "alepha" } },
+  },
+});
+export default configure;
+`,
+        );
+        // Uses globals (describe/it/expect without importing vitest), `@/`
+        // tsconfig alias, test.env from alepha.config.ts, and the virtual Vite
+        // plugin from alepha.config.ts — with NO vite.config.ts or vitest.config.ts.
+        writeFileSync(
+          join(root, "test", "app.spec.ts"),
+          `import { greet } from "@/greet.ts";
+// @ts-expect-error virtual module provided by alepha.config.ts vite.plugins
+import { answer } from "virtual:answer";
+
+describe("no vite.config.ts", () => {
+  it("resolves globals, tsconfig paths, test.env and vite.plugins", () => {
+    expect(greet(process.env.TEST_GREETING_TARGET ?? "")).toBe("hello alepha");
+    expect(answer).toBe(42);
+  });
+});
+`,
+        );
+
+        const alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
+          .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
+          .with({ provide: ShellProvider, use: NodeShellProvider });
+
+        const cli = alepha.inject(CliProvider);
+        const cmd = alepha.inject(TestCommand);
+
+        await expect(cli.run(cmd.test, { root })).resolves.toBeUndefined();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 });

@@ -7,6 +7,8 @@ import { buildOptions } from "../atoms/buildOptions.ts";
 import { checkOptions } from "../atoms/checkOptions.ts";
 import { fmtOptions } from "../atoms/fmtOptions.ts";
 import { lintOptions } from "../atoms/lintOptions.ts";
+import { testOptions } from "../atoms/testOptions.ts";
+import { viteOptions } from "../atoms/viteOptions.ts";
 import { AlephaCliExtensionProvider } from "../providers/AlephaCliExtensionProvider.ts";
 
 class TestExtensionProvider extends AlephaCliExtensionProvider {
@@ -153,6 +155,41 @@ describe("CLI config validation", () => {
         rules: { "no-console": "error" },
       });
       expect(alepha.get(fmtOptions)).toEqual({ printWidth: 100 });
+    });
+  });
+
+  describe("vite and test", () => {
+    for (const [input, path] of [
+      [{ vite: { unknown: true } }, "vite.unknown"],
+      [{ vite: { plugins: "not-an-array" } }, "vite.plugins"],
+      [{ test: "bad" }, "test"],
+      [{ test: [] }, "test"],
+    ] as const) {
+      it(`refuses a wrong shape: ${JSON.stringify(input)}`, ({ expect }) => {
+        expect(() => defineConfig(input as never)).toThrow(path);
+      });
+    }
+
+    it("stores vite.plugins and test in their atoms and attaches the validated config symbol", ({
+      expect,
+    }) => {
+      const plugin = { name: "custom" };
+      const configure = defineConfig({
+        vite: { plugins: [plugin] },
+        test: { globals: true, env: { FOO: "bar" } },
+      });
+
+      const attached = (configure as any)[Symbol.for("alepha.cli.config")];
+      expect(attached.vite).toEqual({ plugins: [plugin] });
+      expect(attached.test).toEqual({ globals: true, env: { FOO: "bar" } });
+
+      const alepha = Alepha.create();
+      configure(alepha);
+      expect(alepha.get(viteOptions)).toEqual({ plugins: [plugin] });
+      expect(alepha.get(testOptions)).toEqual({
+        globals: true,
+        env: { FOO: "bar" },
+      });
     });
   });
 

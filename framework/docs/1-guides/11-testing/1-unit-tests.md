@@ -1,8 +1,8 @@
 # Unit Tests
 
-Alepha uses Vitest as the test runner. Every new project scaffolds a Vitest config and a sample test file - Vitest ships embedded in `alepha`, so there is nothing to install.
+Alepha uses Vitest as the test runner. Every new project works out of the box with a starter test file - Vitest ships embedded in `alepha`, and `alepha test` provides its defaults without a separate Vite or Vitest config file.
 
-The scaffolded config turns on Vitest's `globals: true`, and Alepha relies on it at runtime: that is how `Alepha.create()` finds `beforeAll` and `afterAll` (see [Lifecycle Management](#lifecycle-management)). The scaffolded `tsconfig.json` does not declare the global types, though, so specs import what they use, as the starter spec does:
+Alepha's test defaults turn on Vitest's `globals: true`, and Alepha relies on it at runtime: that is how `Alepha.create()` finds `beforeAll` and `afterAll` (see [Lifecycle Management](#lifecycle-management)). The scaffolded `tsconfig.json` does not declare the global types, though, so specs import what they use, as the starter spec does:
 
 ```typescript
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ Every Alepha project is scaffolded with test support - no flag needed:
 npm create alepha my-app
 ```
 
-The scaffold writes the Vitest `test` block into `vite.config.ts` (it pins `test.root` to the project directory) and a starter `test/dummy.spec.ts` - there is no separate Vitest config file. Specs live in `test/`, named `*.spec.ts`.
+`alepha test` supplies the Vitest `test` defaults (`root` pinned to the project directory, `globals: true`) and merges any `test` or `vite.plugins` declared in `alepha.config.ts`; the scaffold writes a starter `test/dummy.spec.ts` and no separate Vitest or Vite config file. Specs live in `test/`, named `*.spec.ts`.
 
 Run tests with `alepha test`. An optional positional argument is forwarded to Vitest as a filename filter:
 
@@ -30,7 +30,7 @@ alepha test test/user.spec.ts  # A single file
 
 | Flag              | Effect                                                                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--config`, `-c`  | Use another Vitest config file than `vite.config.ts`.                                                                                                   |
+| `--config`, `-c`  | Use an explicit Vitest config file instead of Alepha's defaults.                                                                                        |
 | `--project`, `-p` | Run only these Vitest projects, comma-separated. Globs work: `-p web*` also picks up `web:jsdom` (see [React Tests](/docs/guides-testing-react-tests)). |
 | `--shard <i>/<n>` | Run one slice of the spec files, e.g. `--shard 2/6` as one leg of a CI matrix. Files are split by count, not by duration.                               |
 | `--coverage`      | Measure coverage and write the reports below.                                                                                                           |
@@ -353,12 +353,18 @@ Without a `DATABASE_URL`, a test container uses an in-memory SQLite database, fr
 
 Alepha can also run tests against real Postgres: set `DATABASE_URL` to a `postgres://` URL for the whole run, or register `AlephaOrmTestPostgres` (from `alepha/orm`) in one spec to run it on the server `POSTGRES_TEST_URL` names. Under test, each container creates its own throwaway schema (`test_alepha_<epoch>_<random>`), runs the migrations into it, and drops it on stop; schemas older than an hour left by a crashed run are swept on the next start. `alepha test --dialect postgres` moves a whole SQLite suite onto the `POSTGRES_TEST_URL` server at once (see [Specs on Postgres](/docs/guides-persistence-sqlite-or-postgres#specs-on-postgres)).
 
-Point `DATABASE_URL` at your test database via the `env` block of `vite.config.ts`'s `test` section (the scaffolded config doesn't set one):
+Point `DATABASE_URL` at your test database via the `test.env` block of `alepha.config.ts`:
 
-```typescript
-env: {
-  DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
-}
+```typescript check
+import { defineConfig } from "alepha/cli/config";
+
+export default defineConfig({
+  test: {
+    env: {
+      DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
+    },
+  },
+});
 ```
 
 ### Without transactions, as on D1
