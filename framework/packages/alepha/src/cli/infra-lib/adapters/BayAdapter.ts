@@ -704,9 +704,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       megabytes Bay never runs. Naming one keeps the artifact the size of
       what it is for.
     */
-    const runtime = this.slices.isStaticBuild(this.buildOptions)
-      ? "static"
-      : "node";
+    const runtime = this.runtime(ctx);
 
     await run({
       name: "build (bay)",
@@ -720,30 +718,49 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * Bay packs an existing node/static artifact and never bundles here.
+   * The one slice this environment ships: `static` for a static site, else
+   * the server runtime `bay({ runtime })` names, `node` by default.
+   */
+  protected runtime(
+    ctx: InfraContext<BayEnvironmentOptions>,
+  ): "node" | "bun" | "static" {
+    if (this.slices.isStaticBuild(this.buildOptions)) {
+      return "static";
+    }
+    return ctx.options?.runtime === "bun" ? "bun" : "node";
+  }
+
+  /**
+   * Bay packs an existing node, bun or static artifact and never bundles
+   * here. The slice must be the one this environment ships.
    */
   protected async validateDeployArtifact(ctx: InfraContext): Promise<void> {
+    const wanted = this.runtime(ctx as InfraContext<BayEnvironmentOptions>);
     try {
       const dist = this.fs.join(ctx.root, "dist");
       const manifest = await this.manifestReader.read(
         this.fs.join(dist, "manifest.json"),
       );
       const slice = manifest.runtimes.find(
-        (entry) => entry.runtime === "node" || entry.runtime === "static",
+        (entry) =>
+          entry.runtime === wanted ||
+          (wanted !== "static" && entry.runtime === "static"),
       );
       if (
         !slice ||
-        (slice.runtime === "node" &&
+        (slice.runtime !== "static" &&
           (!slice.entry ||
             !(await this.fs.exists(this.fs.join(dist, slice.entry))))) ||
         (slice.runtime === "static" &&
           !(await this.fs.exists(this.fs.join(dist, "public"))))
       ) {
-        throw new AlephaError("Missing supported node/static artifact.");
+        throw new AlephaError(
+          `Missing supported ${wanted === "bun" ? "bun" : "node"}/static artifact.`,
+        );
       }
     } catch (error) {
       throw new AlephaError(
-        `Cannot deploy the local Bay artifact: ${error instanceof Error ? error.message : String(error)} Build it with alepha build --runtime node (or static), or run alepha deploy for the full pipeline.`,
+        `Cannot deploy the local Bay artifact: ${error instanceof Error ? error.message : String(error)} Build it with alepha build --runtime ${wanted === "bun" ? "bun" : "node"} (or static), or run alepha deploy for the full pipeline.`,
       );
     }
   }

@@ -906,7 +906,10 @@ describe("BayAdapter, the runtime it builds for", () => {
     ⚠️ It is `--runtime` now, not `--target`: the build is described by what it
     produces, and Bay wants exactly one node slice.
   */
-  const buildWith = async (runtime?: BuildRuntimeDeclaration) => {
+  const buildWith = async (
+    runtime?: BuildRuntimeDeclaration,
+    bayRuntime?: "node" | "bun",
+  ) => {
     // Its own container, and the store is mutated BEFORE the adapter is
     // injected  -  the order the previous version of this suite used, because
     // `$store` is resolved at injection.
@@ -923,7 +926,12 @@ describe("BayAdapter, the runtime it builds for", () => {
       alepha.store.mut(buildOptions, (current) => ({ ...current, runtime }));
     }
     const adapter = alepha.inject(BayAdapter);
-    await adapter.build(context(), run);
+    await adapter.build(
+      context({
+        options: { host: "deploy@bay.example.com", runtime: bayRuntime },
+      }),
+      run,
+    );
     return alepha.inject(MemoryShellProvider);
   };
 
@@ -937,6 +945,18 @@ describe("BayAdapter, the runtime it builds for", () => {
     const shell = await buildWith();
 
     expect(shell.wasCalled("yarn alepha build --runtime=node")).toBe(true);
+  });
+
+  it("should build the bun slice when the environment asks for bun", async () => {
+    const shell = await buildWith(["node", "workerd"], "bun");
+
+    expect(shell.wasCalled("yarn alepha build --runtime=bun")).toBe(true);
+  });
+
+  it("should keep a static site static even when the environment asks for bun", async () => {
+    const shell = await buildWith("static", "bun");
+
+    expect(shell.wasCalled("yarn alepha build --runtime=static")).toBe(true);
   });
 
   it("should refuse to inherit a workerd declaration", async () => {
