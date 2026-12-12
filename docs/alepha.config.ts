@@ -2,12 +2,18 @@ import { lore } from "@alepha/lore/cli";
 import { defineConfig } from "alepha/cli/config";
 import { infra } from "alepha/cli/infra";
 
+import { repoFmt, repoLint } from "../framework/scripts/lint.config.ts";
 import { CheckDocsCommand } from "./scripts/check-docs.ts";
 import { DocsCommand } from "./scripts/gen-docs.ts";
 import { LlmsCommand } from "./scripts/gen-llms.ts";
 import { TreeCommand } from "./scripts/gen-tree.ts";
 
 export default defineConfig({
+  lint: repoLint,
+  fmt: {
+    ...repoFmt,
+    ignorePatterns: [".gen", ".content"],
+  },
   // Dev ports live in the 33xx band, which `playwright.port.ts` keeps strictly
   // DISJOINT from the 4300-4999 e2e band. The two used to be the same number,
   // and a running `yarn dev` was then adopted by the e2e suite. Every app

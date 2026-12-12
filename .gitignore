@@ -15,4 +15,5 @@ node_modules
 .env
 .env.production
 .gen
+.alepha-ox*.json
 /docs/superpowers/

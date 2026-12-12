@@ -1,10 +1,13 @@
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  // The vendored framework is linted where it is developed, alepha-dev/alepha,
-  // and stays byte-identical to it here.
-  "ignorePatterns": [".vendor/**"],
-  // `correctness` (code that is outright wrong) and `perf`, both errors, so
-  // `yarn lint` and the CI `checks` job fail on a new finding.
+import type { FmtOptions, LintOptions } from "alepha/cli";
+
+/**
+ * Repository-wide oxlint overrides merged over Alepha's base config
+ * (`OxcConfigService.getBaseLintConfig()`). Shared by `framework/`, `lore/`
+ * and `docs/`.
+ */
+export const repoLint: LintOptions = {
+  // Add `perf` alongside the base `correctness`, both errors, so `yarn lint`
+  // and the CI `checks` job fail on a new finding.
   //
   // The wider categories were measured, not guessed. `suspicious` reports 7018
   // findings on this repo and 5769 of them are `react/react-in-jsx-scope`
@@ -12,35 +15,20 @@
   // with; `pedantic` is 9036, `style` 114300, `restriction` 45102. The handful
   // of `suspicious` rules that do earn their keep are enabled by name below
   // instead. A gate nobody can pass is a gate nobody keeps.
-  "categories": {
-    "correctness": "error",
-    "perf": "error"
+  categories: {
+    perf: "error",
   },
-  "options": {
-    // Type-aware rules, via the `oxlint-tsgolint` binary that ships alongside
-    // oxlint. This is the one thing the previous toolchain could not do at
-    // all: Biome is type-agnostic, so `no-floating-promises`,
-    // `require-array-sort-compare` and `no-base-to-string` had no equivalent.
-    // It costs about 4s across this repo.
-    "typeAware": true,
+  options: {
     // A suppression that no longer suppresses anything is a lie about the code
     // under it. Biome accumulated 60 of these before anyone noticed, and 17
     // dead `eslint-disable` comments were still in the tree years after ESLint
     // left. Reported as an error so they get deleted rather than re-read.
-    "reportUnusedDisableDirectives": "error"
+    reportUnusedDisableDirectives: "error",
   },
-  "plugins": [
-    "typescript",
-    "unicorn",
-    "oxc",
-    "react",
-    "react-hooks",
-    "import",
-    "promise",
-    "vitest",
-    "jsx-a11y"
-  ],
-  "rules": {
+  // `react` (already in the base) includes oxlint's `react-hooks/*` rules;
+  // `jsx-a11y` is the one extra plugin this repository enables.
+  plugins: ["jsx-a11y"],
+  rules: {
     // New in the `correctness` category with oxlint 1.95. Its fix turns
     // `void unused;`, this repo's way of marking a value unused on purpose,
     // into a bare `unused;`, which `no-unused-expressions` then refuses.
@@ -79,7 +67,7 @@
     // (`props.filters.render(form)`), never mounted, so no remount can happen.
     // With the option set the rule reports zero here — which is the point: it
     // now guards the real pattern instead of drowning it.
-    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }],
+    "react/no-unstable-nested-components": ["error", { allowAsProps: true }],
     // A `.then()` branch that returns nothing silently resolves the chain to
     // `undefined`, so the next link receives nothing and the bug surfaces
     // somewhere else entirely.
@@ -89,12 +77,12 @@
     // hand on and no one to hand it to. Without the option the rule reports 51
     // findings here, 43 of them terminal callbacks; with it, the 8 that remain
     // are all genuine mid-chain swallows.
-    "promise/always-return": ["error", { "ignoreLastCallback": true }],
+    "promise/always-return": ["error", { ignoreLastCallback: true }],
     // `unicorn/no-array-reverse` and friends stay; `react/memo-dependencies`
     // does not. It is `exhaustive-deps` for `useMemo`/`useCallback`, so it
-    // rests on the same premise as `react-hooks/exhaustive-deps` below and
-    // fails for the same reason: every one of its 41 findings here was a
-    // `useMemo` closing over a DI primitive (`alepha.inject(service)`,
+    // rests on the same premise as `react-hooks/exhaustive-deps` (off in the
+    // base) and fails for the same reason: every one of its 41 findings here
+    // was a `useMemo` closing over a DI primitive (`alepha.inject(service)`,
     // `linkProvider.client(scope)`) that is stable for the lifetime of the
     // container, or a dep list chosen deliberately with the reason written
     // above it. Enabling one while disabling the other would be incoherent.
@@ -106,7 +94,7 @@
     // register themselves onto the shared dayjs instance by being imported.
     "import/no-unassigned-import": [
       "error",
-      { "allow": ["**/*.css", "dayjs/plugin/*", "dayjs/locale/*"] }
+      { allow: ["**/*.css", "dayjs/plugin/*", "dayjs/locale/*"] },
     ],
     // `reverse()` mutates in place; `toReversed()` is what almost every call
     // site meant.
@@ -136,28 +124,6 @@
     // `perf`, and was `noArrayIndexKey: off` under Biome for the same reason:
     // the lists that use an index key are positional and never reordered.
     "react/no-array-index-key": "off",
-    // Every one of the 40 sites was deliberate. Three shapes: the latest-ref
-    // pattern (`ref.current = props.onChange`), which exists so a subscription
-    // made once can reach the newest closure and which an effect assigns too
-    // late for; refs that cache a value across renders precisely so
-    // re-rendering is NOT triggered; and plain false positives, a ref object
-    // passed down as a `ref` prop and a ref read inside a `useState` lazy
-    // initializer, neither of which is a render-phase read at all. The rule
-    // encodes React Compiler semantics, which this codebase does not opt into.
-    "react/refs": "off",
-    // Every site is `{Icon && <Icon />}` where `Icon` came out of a
-    // module-level registry (`ICONS[name] ?? CircleDashed`). The rule cannot
-    // follow the lookup, so it reads a capitalised local as a component built
-    // during render.
-    "react/static-components": "off",
-    // Not a correctness rule at all: it reports where React Compiler would
-    // have to skip a component because its inferred deps differ from the
-    // hand-written ones. This repo does not compile with React Compiler.
-    "react/preserve-manual-memoization": "off",
-    // Was `useExhaustiveDependencies: off` under Biome. Alepha's hooks take
-    // primitives from the DI container, which are stable for the lifetime of
-    // the container and which the rule cannot know are stable.
-    "react-hooks/exhaustive-deps": "off",
     // Biome split unused bindings in two: `noUnusedImports` was an error with
     // a safe fix, `noUnusedVariables` and `noUnusedFunctionParameters` were
     // off. oxlint has no rule that separates the import half from the variable
@@ -170,17 +136,12 @@
     "no-unused-vars": [
       "error",
       {
-        "args": "none",
-        "caughtErrors": "none",
-        "varsIgnorePattern": "^_",
-        "ignoreRestSiblings": true
-      }
+        args: "none",
+        caughtErrors: "none",
+        varsIgnorePattern: "^_",
+        ignoreRestSiblings: true,
+      },
     ],
-    // Every spec in this repo takes `expect` from the Vitest fixture
-    // (`test("…", async ({ expect }) => …)`) rather than importing it, and the
-    // rule counts assertions by identifier — so it reports 477 tests full of
-    // assertions as having none.
-    "vitest/expect-expect": "off",
     // Style, not correctness: `expect(fn).toThrow()` without a message is the
     // documented pattern in AGENTS.md and reads fine.
     "vitest/require-to-throw-message": "off",
@@ -190,15 +151,6 @@
     // Fires on the retry/timeout specs, which legitimately assert different
     // things per branch.
     "vitest/no-conditional-expect": "off",
-    // Vitest's `expect` takes an optional message as its second argument
-    // (`expect(value, "which key failed")`), which Jest's does not. The rule
-    // defaults to Jest's arity and reports every use of it.
-    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
-    // Jest-era aliases, `toThrowError` above all: Vitest 5 marks it
-    // `@deprecated Use toThrow instead`, and it is the same matcher, so the
-    // fixer's rewrite changes no behaviour. A rule rather than a one-off
-    // find-and-replace, so the alias cannot come back one call site at a time.
-    "vitest/no-alias-methods": "error",
     // Lexicographic `.sort()` on numbers is the bug this catches
     // (`[1, 2, 10]` sorts to `[1, 10, 2]`), and it found five latent ones here,
     // each passing only because every value happened to be a single digit.
@@ -208,7 +160,7 @@
     // `(string | undefined)[]`, but it keeps the rule honest as those get typed.
     "typescript/require-array-sort-compare": [
       "error",
-      { "ignoreStringArrays": true }
+      { ignoreStringArrays: true },
     ],
     // Numbers and booleans in a template are unambiguous and universal in log
     // and error messages. What the rule is worth having for is objects and
@@ -220,11 +172,11 @@
     "typescript/restrict-template-expressions": [
       "error",
       {
-        "allowNumber": true,
-        "allowBoolean": true,
-        "allowRegExp": true,
-        "allowNever": true
-      }
+        allowNumber: true,
+        allowBoolean: true,
+        allowRegExp: true,
+        allowNever: true,
+      },
     ],
     // The `perf` category's one bad rule here. Every finding is the standard
     // immutable map (`rows.map(r => ({ ...r, extra }))`), and its only
@@ -259,30 +211,42 @@
     "jsx-a11y/prefer-tag-over-role": "off",
     // Control characters in regexes are intentional here — ANSI stripping and
     // the log formatters. Biome's equivalent was suppressed at four sites.
-    "no-control-regex": "off"
+    "no-control-regex": "off",
   },
-  "overrides": [
+  overrides: [
     {
       // `unbound-method` guards a real bug — a method passed as a callback
       // loses its `this` — but nothing in a spec file does that. What specs DO
       // do is name a method without calling it, three ways the rule cannot
       // tell apart from the bug: `expect(mockLogger.error).toHaveBeenCalled()`,
       // save-and-restore patching (`const original = process.stdout.write`),
-      // and pulling one method off a prototype to test it in isolation. All 13
-      // findings in specs were one of those; the rule stays on for src/.
-      "files": [
+      // and pulling one method off a prototype to test it in isolation. The
+      // base covers `*.spec.*` and `**/test/**`; this adds `**/__tests__/**`
+      // and `**/e2e/**`, plus `jsx-no-constructed-context-values` across tests.
+      files: [
         "**/*.spec.ts",
         "**/*.spec.tsx",
         "**/__tests__/**",
         "**/test/**",
-        "**/e2e/**"
+        "**/e2e/**",
       ],
-      "rules": {
+      rules: {
         "typescript/unbound-method": "off",
         // A test harness builds a fresh container per render on purpose; there
         // are no consumers to spare a re-render.
-        "react/jsx-no-constructed-context-values": "off"
-      }
-    }
-  ]
-}
+        "react/jsx-no-constructed-context-values": "off",
+      },
+    },
+  ],
+};
+
+/**
+ * Repository-wide oxfmt overrides merged over Alepha's base config
+ * (`OxcConfigService.getBaseFmtConfig()`). Shared by `framework/`, `lore/`
+ * and `docs/`.
+ */
+export const repoFmt: FmtOptions = {
+  sortTailwindcss: {
+    functions: ["cn", "clsx", "cva", "tw"],
+  },
+};
