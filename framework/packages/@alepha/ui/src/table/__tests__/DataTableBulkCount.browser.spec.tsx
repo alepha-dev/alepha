@@ -4,6 +4,7 @@ import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
+import { Archive, Download } from "lucide-react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { DataTable } from "../DataTable.tsx";
@@ -110,5 +111,62 @@ describe("DataTable (bulk action count and pending state)", () => {
           .disabled,
       ).toBe(false),
     );
+  });
+
+  it("carries count in aria-label and tooltip for icon-only actions and holds the pill while pending", async () => {
+    let settle: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const unshelved = (selected: Row[]) =>
+      selected.filter((row) => !row.shelved).length;
+    await mount([
+      {
+        icon: Archive,
+        label: "Shelve",
+        count: unshelved,
+        visible: (selected) => unshelved(selected) > 0,
+        onClick: () => pending,
+      },
+      { icon: Download, label: "Export", onClick: () => undefined },
+    ]);
+
+    selectRow(0);
+    selectRow(1);
+
+    const shelveBtn = screen.getByRole("button", {
+      name: "Shelve 1",
+    }) as HTMLButtonElement;
+    const exportBtn = screen.getByRole("button", {
+      name: "Export",
+    }) as HTMLButtonElement;
+
+    expect(shelveBtn.textContent).toBe("");
+    expect(shelveBtn.getAttribute("aria-label")).toBe("Shelve 1");
+    expect(exportBtn.textContent).toBe("");
+    expect(exportBtn.getAttribute("aria-label")).toBe("Export");
+
+    fireEvent.pointerEnter(shelveBtn, { pointerType: "mouse" });
+    fireEvent.mouseEnter(shelveBtn);
+    fireEvent.pointerMove(shelveBtn, { pointerType: "mouse" });
+    fireEvent.mouseMove(shelveBtn);
+    await waitFor(
+      () =>
+        expect(
+          document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+        ).toBe("Shelve 1"),
+      { timeout: 2000 },
+    );
+
+    fireEvent.click(shelveBtn);
+
+    await waitFor(() => expect(exportBtn.disabled).toBe(true));
+    expect(shelveBtn.disabled).toBe(true);
+    expect(shelveBtn.getAttribute("aria-busy")).toBe("true");
+
+    settle();
+
+    await waitFor(() => expect(exportBtn.disabled).toBe(false));
+    expect(shelveBtn.getAttribute("aria-busy")).toBeNull();
   });
 });

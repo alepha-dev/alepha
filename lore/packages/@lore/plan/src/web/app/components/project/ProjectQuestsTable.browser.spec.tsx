@@ -500,6 +500,57 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     expect(screen.getByRole("button", { name: "Release" })).toBeTruthy();
   });
 
+  it("places Shelve and Unshelve immediately before Delete and uses Play for Mark as ready (#Q5008)", async () => {
+    const draft = {
+      ...questOf(1, "Draft quest"),
+      draftAt: "2026-09-02T10:00:00.000Z",
+      metadata: { ...questOf(1, "Draft quest").metadata, status: "draft" },
+    } as QuestResource;
+    const shelvedDraft = {
+      ...questOf(2, "Shelved draft", true),
+      draftAt: "2026-09-02T10:00:00.000Z",
+      metadata: {
+        ...questOf(2, "Shelved draft", true).metadata,
+        status: "draft",
+      },
+    } as QuestResource;
+    await mount([draft, shelvedDraft]);
+
+    selectRow(1);
+    selectRow(2);
+
+    const markReadyBtn = await screen.findByRole("button", {
+      name: "Mark as ready",
+    });
+    expect(markReadyBtn.textContent).toBe("");
+    expect(markReadyBtn.querySelector("svg.lucide-play")).not.toBeNull();
+
+    // Every button inside the floating bulk bar pill, in rendered order.
+    const pill = markReadyBtn.closest("div");
+    expect(pill).not.toBeNull();
+    const names = within(pill!)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"));
+
+    const shelveIndex = names.indexOf("Shelve");
+    const unshelveIndex = names.indexOf("Unshelve");
+    const deleteIndex = names.indexOf("Delete");
+    expect(names[0]).toBe("Mark as ready");
+    expect(shelveIndex).toBeGreaterThan(-1);
+    expect(unshelveIndex).toBe(shelveIndex + 1);
+    expect(deleteIndex).toBe(unshelveIndex + 1);
+    expect(names.slice(0, deleteIndex + 1)).toEqual([
+      "Mark as ready",
+      "Release",
+      "Assign",
+      "Epic",
+      "Export",
+      "Shelve",
+      "Unshelve",
+      "Delete",
+    ]);
+  });
+
   describe("Assign and Epic (#Q3714)", () => {
     const assignedQuest = (id: number, title: string) => ({
       ...questOf(id, title),
