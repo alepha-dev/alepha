@@ -47,8 +47,8 @@ Ship, and turning Ship off in a project never touches its hosts.
    already exists, see [Lending](#lending-a-host-to-another-project).)
 3. Pick the kind, **Bay** or **Cloudflare**, and give the host a **Name**:
    lowercase letters, digits and hyphens, such as `ovh-1`. The name appears in
-   URLs and commands and never changes afterwards. It is unique inside its
-   home project, so two projects may both have an `ovh-1`.
+   URLs and commands, and can be [renamed](#renaming-a-host) later. It is
+   unique inside its home project, so two projects may both have an `ovh-1`.
 4. Read the warning under the form, then click **Create and lend**.
 
 ⚠️ The warning says what you are granting: everyone who can deploy in the
@@ -312,16 +312,19 @@ delete them first. Turning Ship off is allowed: the hosts stay.
 ## The console of a Bay host
 
 Clicking a Bay host in the list opens its console, at
-`/<project>/hosts/<host>`, with these tabs (Processes only while the project
-has Ship on):
+`/<project>/hosts/<host>`, with these tabs (Processes and Front door only
+while the project has Ship on):
 
-| Tab       | What it shows                                                                                  |
-| --------- | ---------------------------------------------------------------------------------------------- |
-| Overview  | Whether the server is online, when it last reported, its memory, disk and CPU, and its stacks. |
-| Processes | What runs on it, beside what Lore expected, with **Restart**, **Stop** and **Start**.          |
-| Commands  | What Lore has asked it to do, and how each went.                                               |
-| Jobs      | Every [agent job](/lore/docs/agents-jobs) that ran on it, whatever its project.                |
-| Settings  | The host's own settings.                                                                       |
+| Tab        | What it shows                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| Overview   | Whether the server is online, when it last reported, its memory, disk and CPU, and its stacks. |
+| Processes  | What runs on it, beside what Lore expected, with **Restart**, **Stop** and **Start**.          |
+| Front door | The Cloudflare Tunnel in front of the server: its state, its public ports and its domains.     |
+| Commands   | What Lore has asked it to do, and how each went.                                               |
+| Stats      | Its CPU, memory and disk over a range of time.                                                 |
+| Agent      | What running agent jobs on the server needs: the jobs user's tools and the agent host switch.  |
+| Jobs       | Every [agent job](/lore/docs/agents-jobs) that ran on it, whatever its project.                |
+| Settings   | The host's own settings.                                                                       |
 
 Every member of the home project can open the console and look. Acting on it
 (a restart, a switch, a rotation, reading logs) takes `host:update`. From a
@@ -347,9 +350,13 @@ The **Settings** tab holds, for whoever the rank allows:
 
 - the host's home project and who added it, with **Rename** and **Move to
   another project**;
-- **Allow deploys**;
+- **Allow deploys** and **Allow jobs**;
 - **Keep a history of CPU and memory** and **Stats interval**, for the
   server's stats;
+- **Watched units**, the systemd units the server reports on (`lore host
+  update --watch-units`);
+- **Resource alerts**, a disk and a memory percentage that raise an alert
+  when use reaches them (`--alert-disk`, `--alert-memory`);
 - the projects it is lent to, each with **Detach**;
 - **Rotate secret** and **Delete**.
 
@@ -420,7 +427,7 @@ invalid**, and deploys are refused until it is replaced.
 
 ## Who is told
 
-Four events are recorded in the host's home project, once per occurrence,
+Eight events are recorded in the host's home project, once per occurrence,
 never in the projects it is lent to:
 
 - a Cloudflare token stops working.
@@ -433,12 +440,18 @@ never in the projects it is lent to:
   reconnects in seconds and raises nothing. A host past its TTL is not
   reported, since going away is what it was meant to do.
 - that host comes **back online**, once per outage.
+- a watched unit **failed**, or the server no longer has it.
+- that unit is **active again** after such a failure. A unit restarted by a
+  deploy raises nothing.
+- a host's disk or memory use **reaches its resource alert**.
+- that use falls back **5 points under the limit**, which clears the alert.
 
 Nobody is told until someone asks: the bell on a host's console subscribes you
 to that host, the one on **Settings** > **Hosts** to every host of the project.
-Each bell's dialog can leave any of the four events out. **Settings ▸
-Notifications** can also notify anyone of them, or post them to a Discord or
-webhook channel. See [Notifications](/lore/docs/project-notifications).
+Both bells offer the first four events, and each bell's dialog can leave any of
+them out. **Settings ▸ Notifications** can notify anyone of any of the eight,
+or post them to a Discord or webhook channel. See
+[Notifications](/lore/docs/project-notifications).
 
 ## For an instance admin
 
