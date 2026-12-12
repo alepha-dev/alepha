@@ -121,4 +121,32 @@ describe("local deployment artifact checks", () => {
       await expect(adapter.validate(ctx)).resolves.toBeUndefined();
     }
   });
+
+  it("requires the bun entry when the environment runs on bun", async ({
+    expect,
+  }) => {
+    const { alepha, fs } = setup();
+    const ctx = {
+      root: "/project",
+      options: { runtime: "bun" },
+    } as InfraContext;
+    const adapter = alepha.inject(BayProbe);
+    await fs.writeFile(
+      "/project/dist/manifest.json",
+      JSON.stringify(manifest("node")),
+    );
+    await fs.writeFile("/project/dist/index.node.js", "");
+    await expect(adapter.validate(ctx)).rejects.toThrow(
+      /alepha build --runtime bun/,
+    );
+    await fs.writeFile(
+      "/project/dist/manifest.json",
+      JSON.stringify(manifest("bun")),
+    );
+    await expect(adapter.validate(ctx)).rejects.toThrow(
+      /supported bun\/static/,
+    );
+    await fs.writeFile("/project/dist/index.bun.js", "");
+    await expect(adapter.validate(ctx)).resolves.toBeUndefined();
+  });
 });

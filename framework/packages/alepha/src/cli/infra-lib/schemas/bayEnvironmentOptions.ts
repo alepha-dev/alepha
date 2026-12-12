@@ -66,6 +66,16 @@ export const bayEnvironmentOptionsSchema = environmentOptionsSchema.extend({
    */
   stack: z.text().optional(),
   /**
+   * The runtime Bay runs this app on: `"node"` (the default) or `"bun"`.
+   *
+   * The deploy builds that one server slice (`alepha build --runtime bun`)
+   * and ships it alone, and Bay runs it in its pinned `oven/bun` image
+   * instead of `node`. A workerd slice is never shipped: it has no entry
+   * point either runtime can spawn. Ignored for a static site, which spawns
+   * nothing.
+   */
+  runtime: z.enum(["node", "bun"]).optional(),
+  /**
    * This app's own backup policy on the Bay, sent with each deploy
    * (`bay deploy --backup-policy`).
    *

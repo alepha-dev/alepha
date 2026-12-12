@@ -1,6 +1,6 @@
 import { defineConfig } from "alepha/cli/config";
 import { i18n } from "alepha/cli/i18n";
-import { cloudflare, infra } from "alepha/cli/infra";
+import { bay, cloudflare, infra } from "alepha/cli/infra";
 
 // Lore's own version, since it left the Alepha monorepo (#E72): the release
 // workflow bumps `apps/lore` and `@alepha/lore` together. /version still
@@ -235,6 +235,17 @@ export default defineConfig({
         production: cloudflare({
           domain: "lore.alepha.app",
           aliases: ["lore.alepha.dev"],
+        }),
+        // lore-next.alepha.app, the breakable sandbox of the Bay rewrite
+        // (#Q4983, folio #F1597): the `web` service of the Bay stack
+        // `lore/next` on a VPS, beside its Postgres and Redis, on Bun. Deploy
+        // goes to it while `main` must not reach production, until the
+        // cutover (#Q4956). Its secrets live in the stack environment, so the
+        // deploy job passes none.
+        next: bay({
+          host: "ubuntu@51.255.160.17",
+          stack: "lore",
+          runtime: "bun",
         }),
       },
     }),
