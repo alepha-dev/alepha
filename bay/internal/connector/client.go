@@ -629,7 +629,6 @@ func (c *Client) session(ctx context.Context, cfg Config, outage *bool) bool {
 
 	c.eventsOK.Store(false)
 	c.generation.Add(1)
-	c.setConn(conn)
 	defer c.dropConn(conn)
 	// Cancelling closes the socket. Nothing else wakes the read below, which
 	// otherwise waits for a frame or the keepalive's deadline, 40 s out by
@@ -655,6 +654,18 @@ func (c *Client) session(ctx context.Context, cfg Config, outage *bool) bool {
 		deadline()
 		return nil
 	})
+
+	// The machine speaks first, and on the socket itself, before Send can
+	// reach it: Lore drops a connection whose first frame is not hello. A
+	// stats push on a kick left over from the last session's welcome, an ack
+	// or an inventory, all from other goroutines, used to win that race
+	// whenever the socket was published before hello went out (#Q5019).
+	if err := conn.WriteJSON(map[string]string{"type": "hello"}); err != nil {
+		c.dropWith(cfg, outage, err)
+		return true
+	}
+	c.setConn(conn)
+
 	pingCtx, stopPings := context.WithCancel(ctx)
 	defer stopPings()
 	go c.pingLoop(pingCtx, conn)
@@ -673,12 +684,6 @@ func (c *Client) session(ctx context.Context, cfg Config, outage *bool) bool {
 			_ = conn.Close()
 		}
 	}()
-
-	// The machine speaks first.
-	if err := c.Send(map[string]string{"type": "hello"}); err != nil {
-		c.dropWith(cfg, outage, err)
-		return true
-	}
 
 	for {
 		var frame serverFrame
