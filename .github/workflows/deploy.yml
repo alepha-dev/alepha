@@ -227,6 +227,11 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           echo "51.255.160.17 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEp2sh75UREdArjX/qlBhntvjuYejwCslN7N+1sZqRkc" > ~/.ssh/known_hosts
           yarn alepha deploy --env next
+          # ⚠️ Bay 1.1.0 forgets the service's `x-lore.app` when a deploy
+          # replaces it, and the next deploy then finds no service running
+          # `lore`. Reapplying the stack restores it and keeps the release
+          # just deployed. The TypeScript Bay (#E205) must not need this.
+          ssh ubuntu@51.255.160.17 bay stack deploy lore/next > /dev/null
           curl -fsS https://lore-next.alepha.app/version
         env:
           LORE_NEXT_SSH_KEY: ${{ secrets.LORE_NEXT_SSH_KEY }}
