@@ -63,6 +63,7 @@ there.
 ```bash
 lore attachments push <file> --project <slug> --quest <number>
 lore attachments push <file> --project <slug> --folio <number>
+lore attachments push <file> --project <slug> --run <id>
 ```
 
 ```bash
@@ -77,19 +78,24 @@ for f in ./out/*.png; do
 done
 ```
 
-| Flag        | Meaning                                                                                                         |
-| ----------- | --------------------------------------------------------------------------------------------------------------- |
-| `--project` | The project's slug, as it appears in Lore's URLs. Falls back to `LORE_PROJECT`. A numeric project id works too. |
-| `--quest`   | The quest's number: the one in its URL and in `#Q1208`, written bare.                                           |
-| `--folio`   | The folio's number, written bare. Exactly one of `--quest` and `--folio` is required.                           |
-| `--name`    | Store the file under a different name. Defaults to its name on disk.                                            |
-| `--type`    | Override the media type. Defaults to a guess from the extension.                                                |
+| Flag          | Meaning                                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--project`   | The project's slug, as it appears in Lore's URLs. Falls back to `LORE_PROJECT`. A numeric project id works too. |
+| `--quest`     | The quest's number: the one in its URL and in `#Q1208`, written bare.                                           |
+| `--folio`     | The folio's number, written bare.                                                                               |
+| `--run`       | A use case run's id, as `lore usecase run record` prints it: the file is evidence of that run.                  |
+| `--criterion` | With `--run`: the criterion the file shows, `C2`.                                                               |
+| `--step`      | With `--run`: the scenario step the file shows.                                                                 |
+| `--name`      | Store the file under a different name. Defaults to its name on disk.                                            |
+| `--type`      | Override the media type. Defaults to a guess from the extension.                                                |
+
+Exactly one of `--quest`, `--folio` and `--run` is required.
 
 The command needs a credential, like every `lore` command: `lore login` on a
 machine with a browser, or `LORE_API_KEY` in CI. See
 [Connecting an agent](/lore/docs/agents-connecting).
 
-A quest takes files up to 10 MB. A folio sets no limit of its own.
+Quests and folios take files up to 10 MB each, and a use case run up to 50 MB.
 
 For a folio, the command prints the reference to paste into the body:
 
