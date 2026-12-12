@@ -1,6 +1,6 @@
 # @alepha/payments-stripe
 
-Stripe payment provider for alepha/payments.
+Stripe payment provider for alepha/api/payments.
 
 ## Installation
 

@@ -1,7 +1,7 @@
 {
   "name": "@alepha/payments-stripe",
   "version": "0.37.0",
-  "description": "Stripe payment provider for alepha/payments.",
+  "description": "Stripe payment provider for alepha/api/payments.",
   "keywords": [
     "alepha",
     "payments",
