@@ -241,8 +241,8 @@ A quest waiting on _another quest_ is not on hold: set **Depends on** instead,
 which also draws the link between the two.
 
 A completed quest does not reopen. Its name, description and objectives are
-frozen, and only its area, tags, release and completion summary can still
-change. Follow-up work is a new quest.
+frozen, and only its area, tags, release, linked feedback and completion
+summary can still change. Follow-up work is a new quest.
 
 Quests inside an epic follow its workflow too: they can be accepted only while
 the epic is ready or in progress. See [Epics](/lore/docs/plan-epics).
@@ -264,11 +264,12 @@ columns. The page reopens on the tab you used last.
 
 ![The Kanban board, with quests as cards in columns](/screenshots/lore/board-light.png)
 
-The board starts with **Draft**, **To do** and **Completed**. Someone whose
-rank may change the project's settings (the owner, by default) adds up to five
-columns between To do and Completed, with **Add a column** on the board or in
-**Settings ▸ Plan ▸ Board**. A column's menu on the board renames it, colours
-it or deletes it once it is empty. The settings page orders the columns and
+The board starts with **Draft**, **To do**, **In Progress** and **Completed**.
+Someone whose rank may change the project's settings (the owner and Admins, by
+default) keeps one to five columns between To do and Completed, adding them
+with **Add a column** on the board or in **Settings ▸ Plan ▸ Board**. A
+column's menu on the board renames it, colours it or deletes it once it is
+empty, as long as another column remains. The settings page orders the columns and
 sets, for each one:
 
 - what a card dropped there means (**Maps to**): **Draft**, **To do**, **In
@@ -279,8 +280,8 @@ sets, for each one:
 Dragging a card is the same move as on the quest page. From To do into an
 in-progress column accepts the quest, and into a completed column completes it.
 Back to To do stops it: it is no longer started, and it stays with its
-assignee, as up next. To free it, unassign it from the assignee picker or the
-row menu. A quest still to do has to be accepted before it
+assignee, as up next. To free it, unassign it from the assignee picker. A
+quest still to do has to be accepted before it
 can be completed, and a completed card cannot be moved.
 
 The **Draft** column holds the [drafts](#drafts), held ones included, and its
