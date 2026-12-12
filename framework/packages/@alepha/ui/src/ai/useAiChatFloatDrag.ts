@@ -73,7 +73,11 @@ export const useAiChatFloatDrag = (): UseAiChatFloatDrag => {
     const card = event.currentTarget.closest("[data-ai-chat-float]");
     if (!card) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Throws for a pointer that is no longer active (or synthetic events in jsdom).
+    }
     start.current = {
       pointerX: event.clientX,
       pointerY: event.clientY,
@@ -108,7 +112,11 @@ export const useAiChatFloatDrag = (): UseAiChatFloatDrag => {
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
     if (!start.current) return;
     start.current = undefined;
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+    } catch {
+      // Already released or never captured.
+    }
   };
 
   return {

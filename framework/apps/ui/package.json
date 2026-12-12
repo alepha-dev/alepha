@@ -15,21 +15,21 @@
   },
   "dependencies": {
     "@alepha/ui": "workspace:^",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/space-grotesk": "^5.3.0",
-    "@fontsource/spectral": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@fontsource/spectral": "^5.3.1",
     "alepha": "workspace:^",
-    "lucide-react": "^1.84.0",
+    "lucide-react": "^1.90.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@alepha/lore": "workspace:*",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.0",
-    "wrangler": "^4.169.1"
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   }
 }
