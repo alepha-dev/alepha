@@ -747,7 +747,7 @@ const Product = (props: ProductProps) => (
 
 ## Link Prefetching
 
-`prefetch` fetches a page's code before the click: the `lazy` chunk of the page and those of its layouts, never its loader data.
+`prefetch` fetches a page's code before the click: the `lazy` chunk of the page and those of its layouts. Its loader runs too only when the page opts in with `prefetch: true` (see [Loader data](#loader-data)).
 
 ```tsx
 <Link href="/invoices" prefetch="hover">Invoices</Link>
