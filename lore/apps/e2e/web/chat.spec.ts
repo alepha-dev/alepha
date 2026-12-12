@@ -106,6 +106,12 @@ test.describe("Chat", () => {
         timeout: 15_000,
       });
 
+      // The member can see the message before the owner's send has
+      // answered: until it does, the owner's tab also draws its pending copy.
+      await expect(
+        page.locator('[data-testid="chat-message"][data-pending="true"]'),
+      ).toHaveCount(0, { timeout: 15_000 });
+
       // Edit, from the message's hover bar, by keyboard: live for the member.
       const mine = page
         .getByTestId("chat-message")
