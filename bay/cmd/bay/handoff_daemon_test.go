@@ -71,14 +71,21 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-func freeTCPPort(t *testing.T) int {
+// freeTCPPorts answers n distinct free ports. Every listener stays open until
+// all n are picked: closing each one first lets the kernel hand the same port
+// out twice, and the proxy and the raw TCP port then collide (#Q5018).
+func freeTCPPorts(t *testing.T, n int) []int {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	ports := make([]int, n)
+	for i := range ports {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		ports[i] = ln.Addr().(*net.TCPAddr).Port
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	return ports
 }
 
 // startHandoffBay runs `bay serve` with one raw TCP port forwarded to
@@ -93,13 +100,14 @@ func startHandoffBay(t *testing.T, tcpTarget int) *handoffBay {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(short) })
+	ports := freeTCPPorts(t, 2)
 	b := &handoffBay{
 		t:       t,
 		root:    filepath.Join(dir, "data"),
 		run:     filepath.Join(dir, "run"),
 		socket:  filepath.Join(short, "c.sock"),
-		addr:    "127.0.0.1:" + strconv.Itoa(freeTCPPort(t)),
-		tcpPort: freeTCPPort(t),
+		addr:    "127.0.0.1:" + strconv.Itoa(ports[0]),
+		tcpPort: ports[1],
 		log:     &fileLog{path: filepath.Join(dir, "bay.log")},
 	}
 	for _, d := range []string{b.root, b.run} {
