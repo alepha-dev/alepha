@@ -223,3 +223,21 @@ export type PromptCheck = (typeof PROMPT_CHECKS)[number];
  * event never fills a `quest` arg with a quest carrying it.
  */
 export const PROMPT_NEEDS_HUMAN_TAG = "needs-human";
+
+/**
+ * The line a run ends its reply with when it has nothing to tell (#Q4997):
+ * a nightly dependency update that merged nothing, a CVE check that found
+ * nothing. Its `member` arg is not emailed and its `room` arg is not posted
+ * to; the job and its reply stay on the job's page.
+ */
+export const PROMPT_QUIET_REPLY = "NOTHING_TO_REPORT";
+
+/**
+ * Whether a run's reply is quiet: its last non-empty line is exactly
+ * {@link PROMPT_QUIET_REPLY}, so an agent may write what it checked above it.
+ */
+export const isQuietReply = (reply: string | undefined): boolean =>
+  (reply ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .findLast(Boolean) === PROMPT_QUIET_REPLY;

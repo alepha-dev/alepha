@@ -1,6 +1,7 @@
 import { $inject, z } from "alepha";
 import { $action } from "alepha/server";
 
+import { PROJECT_EVENT_FILTER_RESOURCES } from "../schemas/projectEventCatalogEntrySchema.ts";
 import { projectEventCatalogPageSchema } from "../schemas/projectEventCatalogPageSchema.ts";
 import { projectEventFilterOptionsSchema } from "../schemas/projectEventFilterOptionsSchema.ts";
 import { projectEventListQuerySchema } from "../schemas/projectEventListQuerySchema.ts";
@@ -40,7 +41,7 @@ export class ProjectEventController {
     schema: {
       params: z.object({
         projectId: z.integer(),
-        resource: z.enum(["host", "app", "monitor"]),
+        resource: z.enum(PROJECT_EVENT_FILTER_RESOURCES),
       }),
       response: projectEventFilterOptionsSchema,
     },

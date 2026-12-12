@@ -259,6 +259,16 @@ A prompt that takes a **member** emails its final reply to that member when
 the run succeeds: **Weekly status** run every Monday lands in your mailbox.
 The member is you unless you pick another.
 
+A run with nothing to tell ends its reply with the line `NOTHING_TO_REPORT`:
+then neither its **member** nor its **room** hears of it, and the reply stays
+on the job's page. A scheduled prompt that says so in its words writes only
+on the nights something happened:
+
+```md
+When you merged nothing, end your reply with the line NOTHING_TO_REPORT.
+Otherwise reply with one line per package: `name from -> to`.
+```
+
 ### A second run while one is going
 
 A prompt runs once at a time for the same args: **Work on quest** on #Q12 and
@@ -447,8 +457,9 @@ A triggered prompt runs unattended, so it stops by itself:
   hand still works. See [Freezing the jobs](/lore/docs/agents-jobs#freezing-the-jobs).
 
 To hear about a run that ended, subscribe to **Agent job succeeded** or
-**Agent job failed** in **Settings ▸ Notifications**. Nobody is told without
-a subscription, not even for a run you started by hand.
+**Agent job failed** in **Settings ▸ Notifications**, for every prompt or
+only one. Nobody is told without a subscription, not even for a run you
+started by hand.
 
 ## How the work lands
 

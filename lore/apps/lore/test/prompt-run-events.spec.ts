@@ -1,4 +1,8 @@
-import { HostCommandService } from "@lore/core/api";
+import {
+  HostCommandService,
+  ProjectEventCatalogService,
+  ProjectEventFilters,
+} from "@lore/core/api";
 import { EpicController, QuestController } from "@lore/plan/api";
 import { createTestQuest } from "@lore/plan/testing";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
@@ -99,6 +103,45 @@ describe("prompt run events", () => {
     expect(inbox).toHaveLength(1);
     expect(inbox[0]?.title ?? "").toContain("Security check failed in");
     expect(inbox[0]?.href ?? "").toMatch(new RegExp(`/jobs/${second.jobId}$`));
+  });
+
+  it("narrows a subscription to one prompt, and lists the project's prompts for the picker (#Q4997)", async ({
+    expect,
+  }) => {
+    const options = await w.alepha
+      .inject(ProjectEventFilters)
+      .options(w.projectId, "prompt");
+    expect(options).toContainEqual({
+      value: "security-check",
+      label: "Security check",
+    });
+    const catalog = await w.alepha
+      .inject(ProjectEventCatalogService)
+      .describe(w.projectId);
+    expect(
+      catalog.find((it) => it.name === "agent.job.failed")?.filter,
+    ).toEqual({ field: "prompt", resource: "prompt" });
+
+    await w.repos.subscriptions.create({
+      projectId: w.projectId,
+      key: `member:${w.owner.id}:agent.job.failed:security-check`,
+      event: "agent.job.failed",
+      filter: "security-check",
+      memberId: w.owner.id,
+      channels: ["inapp"],
+    } as never);
+    const runs = w.alepha.inject(PromptRunService);
+    const other = await runs.run(w.projectId, w.owner, "weekly-status", {});
+    await end(other.jobId, "failed", { exitCode: 1 });
+    const watched = await runs.run(w.projectId, w.owner, "security-check", {});
+    await end(watched.jobId, "failed", { exitCode: 1 });
+    await deliver();
+    const inbox = await w.repos.inbox.findMany({
+      where: { userId: { eq: w.owner.id } },
+    });
+    expect(inbox.map((it) => it.title)).toEqual([
+      expect.stringContaining("Security check failed in"),
+    ]);
   });
 
   it("tells nobody of a triggered run's end unless someone subscribed, and a cancelled job raises nothing", async ({
