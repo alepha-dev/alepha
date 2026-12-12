@@ -5389,6 +5389,12 @@ export default {
     "See the agent accounts the project's jobs sign in with",
   "permission.agent_account.manage":
     "Add, lend, revoke and delete agent accounts",
+  "permission.group.account": "Accounts",
+  "permission.account.read":
+    "See the accounts the project holds: providers, capabilities, never a secret",
+  "permission.account.manage":
+    "Add, change, rotate, revoke, move and delete accounts",
+  "permission.account.lend": "Lend accounts to other projects, and end loans",
   "permission.prompt.manage":
     "Create, change and delete the project's prompts, their triggers and where they are pinned",
   "permission.group.feedback": "Feedback",

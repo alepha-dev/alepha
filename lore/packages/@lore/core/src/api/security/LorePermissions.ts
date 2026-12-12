@@ -108,6 +108,9 @@ export class LorePermissions {
     // Which agent accounts the project's jobs may sign in with (#Q4635):
     // their names and kinds, never a secret.
     "agent_account:read",
+    // Which accounts the project holds (#E206): their names, providers and
+    // capabilities, never a secret.
+    "account:read",
     "feedback:read",
     // Plan's Requirements (#E153): every member writes personas (answer 75).
     "persona:read",
@@ -160,6 +163,12 @@ export class LorePermissions {
     // who may spend a subscription or lend its token is not who manages
     // machines. The migration gives it to the ranks holding `host:update`.
     "agent_account:manage",
+    // Accounts (#E206): adding, changing, rotating, revoking, moving and
+    // deleting the project's external credentials, and lending them, which
+    // hands one to another project. The migration maps them from the
+    // agent_account and host permissions a rank holds.
+    "account:manage",
+    "account:lend",
     // Prompts (#E174): the project's prompts, their triggers and pins, which
     // run on its Agent hosts, unattended, on whose subscription. Reading and
     // copying one is every member's.
@@ -612,6 +621,40 @@ export class LorePermissions {
     group: "agent_account",
     name: "manage",
     label: "permission.agent_account.manage",
+  });
+
+  /**
+   * The project's accounts (#E206): reading their names, providers,
+   * capabilities and hints. No secret is ever readable, with any
+   * permission.
+   */
+  accountRead = $permission({
+    group: "account",
+    name: "read",
+    label: "permission.account.read",
+    groupLabel: "permission.group.account",
+    groupOrder: 36,
+  });
+
+  /**
+   * Adding, changing, rotating, revoking, moving and deleting them. Moving
+   * asks it in the target project too.
+   */
+  accountManage = $permission({
+    group: "account",
+    name: "manage",
+    label: "permission.account.manage",
+  });
+
+  /**
+   * Lending one to another project, and ending a loan. Asked in both
+   * projects to lend, since a loan hands the credential over; in either to
+   * end one.
+   */
+  accountLend = $permission({
+    group: "account",
+    name: "lend",
+    label: "permission.account.lend",
   });
 
   /**

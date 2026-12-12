@@ -367,6 +367,40 @@ export type { HostEvent } from "../api/entities/hostEvents.ts";
 export { hostInventories } from "../api/entities/hostInventories.ts";
 export { hostProjects } from "../api/entities/hostProjects.ts";
 export {
+  type Account,
+  ACCOUNT_STATUSES,
+  accounts,
+} from "../api/entities/accounts.ts";
+export {
+  type AccountProject,
+  accountProjects,
+} from "../api/entities/accountProjects.ts";
+export type { AccountStatus } from "../api/schemas/accountStatuses.ts";
+export {
+  type AccountResource,
+  accountResourceSchema,
+} from "../api/schemas/accountResourceSchema.ts";
+export {
+  type AccountMoveResult,
+  accountMoveResultSchema,
+} from "../api/schemas/accountMoveResultSchema.ts";
+export {
+  type AdminAccountResource,
+  adminAccountResourceSchema,
+} from "../api/schemas/adminAccountResourceSchema.ts";
+export {
+  type CreateAccountBody,
+  createAccountBodySchema,
+} from "../api/schemas/createAccountBodySchema.ts";
+export {
+  type RotateAccountBody,
+  rotateAccountBodySchema,
+} from "../api/schemas/rotateAccountBodySchema.ts";
+export {
+  type UpdateAccountBody,
+  updateAccountBodySchema,
+} from "../api/schemas/updateAccountBodySchema.ts";
+export {
   agentAccounts,
   type AgentAccount,
 } from "../api/entities/agentAccounts.ts";

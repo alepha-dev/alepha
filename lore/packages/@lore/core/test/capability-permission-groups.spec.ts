@@ -39,6 +39,9 @@ const ALWAYS_SHOWN = [
   // Agent accounts are Core like hosts (#Q4635): what an Agent host's jobs
   // sign in with.
   "agent_account",
+  // Accounts are Core like hosts (#E206): every external provider's
+  // credential, by capability.
+  "account",
 ];
 
 /**

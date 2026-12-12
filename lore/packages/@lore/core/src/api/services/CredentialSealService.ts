@@ -98,6 +98,15 @@ export class CredentialSealService {
    */
   public static readonly TUNNEL_PURPOSE = "lore:tunnel-tokens:v1";
 
+  /**
+   * An account's secret (#E206): a Cloudflare token, a Claude subscription,
+   * a Copilot token. Opened only where it is spent (a deploy, a job spec, a
+   * verification), never for a read. The agent accounts sealed before it
+   * keep their own label, `AgentAccountService.PURPOSE`, and are sealed
+   * again under this one when copied.
+   */
+  public static readonly ACCOUNTS_PURPOSE = "lore:accounts:v1";
+
   public static readonly KEY_VERSION = 1;
 
   protected readonly crypto = $inject(CryptoProvider);

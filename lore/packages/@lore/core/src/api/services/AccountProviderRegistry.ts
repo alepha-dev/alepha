@@ -1,0 +1,123 @@
+import { BadRequestError } from "alepha/server";
+
+/**
+ * The providers an account may be of (#E206, folio #F1596), each with the
+ * capabilities it serves. Core holds none: a module registers its own at
+ * boot (`@lore/ship` the `cloudflare` provider, core's agent accounts
+ * `claude` and `copilot`), since core cannot import Ship and a provider
+ * knows how to check its own credential.
+ *
+ * `accounts.provider` and `accounts.capabilities` are plain columns: what
+ * is valid is decided here, on every write, so a provider or a capability a
+ * later module adds needs no migration.
+ */
+export class AccountProviderRegistry {
+  protected readonly providers = new Map<string, AccountProvider>();
+
+  public register(provider: AccountProvider): void {
+    this.providers.set(provider.id, provider);
+  }
+
+  public get(id: string): AccountProvider | undefined {
+    return this.providers.get(id);
+  }
+
+  public list(): AccountProvider[] {
+    return [...this.providers.values()];
+  }
+
+  /**
+   * The provider of this id, or the 400 naming the ones there are.
+   */
+  public require(id: string): AccountProvider {
+    const provider = this.providers.get(id);
+    if (!provider) {
+      const known = [...this.providers.keys()];
+      throw new BadRequestError(
+        `Unknown account provider "${id}"${known.length ? `: expected one of ${known.join(", ")}` : ""}`,
+      );
+    }
+    return provider;
+  }
+
+  /**
+   * The capabilities asked of a provider, checked: every one is the
+   * provider's, none twice, at least one. Omitted, all of the provider's.
+   */
+  public capabilitiesOf(
+    provider: AccountProvider,
+    asked: string[] | undefined,
+  ): string[] {
+    if (asked === undefined) return [...provider.capabilities];
+    const unique = [...new Set(asked.map((it) => it.trim()))];
+    if (unique.length === 0) {
+      throw new BadRequestError("An account serves at least one capability");
+    }
+    const foreign = unique.filter((it) => !provider.capabilities.includes(it));
+    if (foreign.length) {
+      throw new BadRequestError(
+        `A ${provider.label} account serves ${provider.capabilities.join(", ")}, not ${foreign.join(", ")}`,
+      );
+    }
+    return provider.capabilities.filter((it) => unique.includes(it));
+  }
+}
+
+/**
+ * One kind of external account.
+ */
+export interface AccountProvider {
+  /**
+   * Stored in `accounts.provider`: never renamed once rows exist.
+   */
+  id: string;
+  /**
+   * How a sentence names it ("Cloudflare", "Claude").
+   */
+  label: string;
+  /**
+   * What an account of it may serve (`agent`, `deploy`, `ingress`, ...).
+   */
+  capabilities: string[];
+  /**
+   * Whether an account holds a secret: `required` (a token), `optional`, or
+   * `none` (an installation is named by its config alone).
+   */
+  secret: "required" | "optional" | "none";
+  /**
+   * Checks and normalizes the non-secret config, throwing a 400 on a bad
+   * one. Absent, the config is stored as given.
+   */
+  config?: (
+    config: Record<string, unknown>,
+    capabilities: string[],
+  ) => Record<string, unknown>;
+  /**
+   * Checks a secret's shape before it is sealed, throwing a 400. Absent,
+   * any printable secret of 16 to 4096 characters with no space, quote or
+   * backslash.
+   */
+  validateSecret?: (secret: string) => void;
+  /**
+   * Proves the credential against the provider, for the capabilities asked.
+   * Absent, an account is `active` as created.
+   */
+  verify?: (input: AccountVerifyInput) => Promise<AccountVerification>;
+}
+
+export interface AccountVerifyInput {
+  secret?: string;
+  config: Record<string, unknown>;
+  capabilities: string[];
+}
+
+/**
+ * What a verification found. `config` merges into the stored config (an
+ * account name the provider answered), `expiresAt` replaces the stored one.
+ */
+export interface AccountVerification {
+  status: "active" | "invalid" | "inconclusive";
+  message?: string;
+  expiresAt?: string;
+  config?: Record<string, unknown>;
+}
