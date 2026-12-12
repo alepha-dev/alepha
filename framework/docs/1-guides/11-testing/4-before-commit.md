@@ -10,7 +10,7 @@ Run these three commands after every modification:
 
 ```bash
 npm run lint       # Lint with oxlint, then format with oxfmt (auto-fixes)
-npm run typecheck  # TypeScript type checking (tsc --noEmit)
+npm run typecheck  # TypeScript type checking, no emit
 npm run test       # Run Vitest test suite
 ```
 
@@ -48,7 +48,7 @@ Uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [o
 
 ### typecheck
 
-Runs `tsc --noEmit`. Catches type errors without producing output files.
+Runs the TypeScript 7 checker through the `tsgolint` binary embedded in `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
 
 ### test
 
@@ -66,4 +66,4 @@ For detailed output from any Alepha CLI command, pass `--verbose`:
 npx alepha build --verbose
 ```
 
-It raises the log level to `trace` (framework internals included), switches to the `pretty` format, and streams the output of each step (oxlint, tsc, Vitest, Vite) live instead of capturing it. Failures keep their stack trace. It is opt-in: nothing turns it on for you, an agent session included. See [Logging](/docs/guides-core-logging) for the formats and levels.
+It raises the log level to `trace` (framework internals included), switches to the `pretty` format, and streams the output of each step (oxlint, the type checker, Vitest, Vite) live instead of capturing it. Failures keep their stack trace. It is opt-in: nothing turns it on for you, an agent session included. See [Logging](/docs/guides-core-logging) for the formats and levels.
