@@ -131,7 +131,7 @@ private or personal chat rooms are hidden from other members even if they hold
 
 To enable chat agents on a project:
 
-1. Turn on the **Chat** capability in **Settings > Capabilities**.
+1. Turn on the **Chat** capability in **Settings > General > Capabilities**.
 2. Connect an **Agent host** running Bay with at least one session-capable
    agent account (**Claude Code** or **GitHub Copilot CLI**) in
    **Settings > Hosts > Accounts** and mark the host as the project's default
