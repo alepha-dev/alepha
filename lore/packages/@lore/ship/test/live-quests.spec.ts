@@ -19,6 +19,7 @@ import {
   AppController,
   ArtifactController,
   CommitQuestSetService,
+  DeployGate,
   DeployService,
   LiveQuestController,
   LiveQuestService,
@@ -904,9 +905,14 @@ describe("live quests", () => {
         createdAt: "2026-11-02T00:00:00.000Z",
       } as never);
       const service = alepha.inject(RollbackService);
-      Object.assign(service as unknown as Record<string, unknown>, {
-        seal: { open: () => "token" },
-      });
+      // The token is opened by the gate since a copy may deploy through an
+      // account (#Q4959).
+      Object.assign(
+        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+        {
+          seal: { open: () => "token" },
+        },
+      );
       const listVersions = CloudflareDeployClient.prototype.listVersions;
       const rollbackTo = CloudflareDeployClient.prototype.rollbackTo;
       CloudflareDeployClient.prototype.listVersions = async () => [

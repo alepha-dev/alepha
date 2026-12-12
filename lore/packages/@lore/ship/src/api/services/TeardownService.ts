@@ -1,4 +1,3 @@
-import { CredentialSealService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import {
   AlephaInfraLibPlugin,
@@ -69,7 +68,6 @@ export class TeardownService {
   protected readonly log = $logger();
   protected readonly instances = $repository(appInstances);
   protected readonly gate = $inject(DeployGate);
-  protected readonly seal = $inject(CredentialSealService);
 
   /**
    * What this copy still holds, or nothing when it was never recorded.
@@ -166,20 +164,14 @@ export class TeardownService {
     // Cloudflare resources. Refused by name rather than cast through, because
     // the alternative is a teardown that reports success having called
     // nothing.
-    if (!host.credential || !host.accountId) {
+    if (host.type !== "cloudflare") {
       throw new BadRequestError(
         `The host '${host.slug}' has no Cloudflare credential, so Lore cannot remove what ${instance.app}/${instance.env} holds there.`,
       );
     }
 
     const result = await this.adapter()
-      .use({
-        apiToken: await this.seal.open(
-          host.credential,
-          CredentialSealService.HOST_PURPOSE,
-        ),
-        accountId: host.accountId,
-      })
+      .use(await this.gate.cloudflareCredential(host))
       .teardownRecorded(record, {
         // ⚠️ The instance's own claim, made at creation and never revisable.
         // A copy that did not declare itself ephemeral keeps its database and

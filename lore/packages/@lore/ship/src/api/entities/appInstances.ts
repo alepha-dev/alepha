@@ -1,4 +1,4 @@
-import { projects, users, hosts } from "@lore/core/schemas";
+import { accounts, projects, users, hosts } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
@@ -306,6 +306,28 @@ export const appInstances = $entity({
         onDelete: "set null",
       },
     ),
+    /**
+     * The account this copy deploys to (#Q4959, epic #E206): a Cloudflare
+     * account serving `deploy`, in place of a Cloudflare host. Exclusive
+     * with {@link hostId}: `AppService.setTarget` sets one and clears the
+     * other, checking the account is held by the project and serves
+     * `deploy` there; the deploy resolves it server-side from this row, as
+     * it resolves a host.
+     *
+     * `set null`, one nullable `ADD COLUMN` with an inline `REFERENCES`:
+     * never a rebuild of this cascade parent.
+     */
+    accountId: db.ref(z.uuid().optional(), () => accounts.cols.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * The account-side twin of {@link resourceHostId}: the account whose
+     * Cloudflare holds this copy's Worker, D1 and R2 under its stored
+     * names. A repoint from a legacy Cloudflare host to an account of the
+     * same Cloudflare account carries it over, so the next deploy finds
+     * every resource where it was. A logical reference, like its twin.
+     */
+    resourceAccountId: z.uuid().optional(),
   }),
   indexes: [
     // The pair IS the row: one `production` copy of `acme` per project.
@@ -317,6 +339,8 @@ export const appInstances = $entity({
     // `HostService.assertUnreferenced` counts through this one.
     { columns: ["hostId"] },
     { columns: ["stackEnvironmentId"] },
+    // `AccountUsageRegistry`'s references count through this one.
+    { columns: ["accountId"] },
   ],
 });
 

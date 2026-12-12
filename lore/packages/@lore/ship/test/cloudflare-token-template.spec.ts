@@ -116,4 +116,54 @@ describe("the Cloudflare token template", () => {
       "zoneId",
     ]);
   });
+
+  describe("split by account capability (#Q4959)", () => {
+    const keysOf = (capabilities: string[]) =>
+      JSON.parse(
+        new URL(cloudflareTokenTemplateUrl(capabilities)).searchParams.get(
+          "permissionGroupKeys",
+        ) ?? "[]",
+      ).map((it: { key: string }) => it.key);
+
+    it("asks only for what deploy needs", () => {
+      expect(keysOf(["deploy"])).toEqual([
+        "account_settings",
+        "workers_scripts",
+        "d1",
+        "workers_kv_storage",
+        "workers_r2",
+        "queues",
+      ]);
+    });
+
+    it("asks only for what ingress needs, DNS included", () => {
+      expect(keysOf(["ingress"])).toEqual([
+        "account_settings",
+        "argotunnel",
+        "notification",
+        "dns",
+      ]);
+    });
+
+    it("asks for every row with both, and with none named", () => {
+      const all = CLOUDFLARE_TOKEN_TEMPLATE.map((row) => row.key);
+      expect(keysOf(["deploy", "ingress"])).toEqual(all);
+      expect(cloudflareTokenTemplateUrl(["deploy", "ingress"])).toBe(
+        cloudflareTokenTemplateUrl(),
+      );
+    });
+
+    it("probes exactly the rows each capability asks for", () => {
+      for (const capability of ["deploy", "ingress"] as const) {
+        const probed = CLOUDFLARE_TOKEN_TEMPLATE.filter(
+          (row) => row.probe && row.capabilities.includes(capability),
+        )
+          .map((row) => row.probe)
+          .sort((a, b) => String(a).localeCompare(String(b)));
+        expect(
+          [...HostCloudflareService.CAPABILITY_PROBES[capability]].sort(),
+        ).toEqual(probed);
+      }
+    });
+  });
 });

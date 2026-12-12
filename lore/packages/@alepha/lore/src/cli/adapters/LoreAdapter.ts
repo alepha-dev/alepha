@@ -279,7 +279,11 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
       return state;
     }
 
-    const where = instance.host?.slug ? ` on host '${instance.host.slug}'` : "";
+    const where = instance.host?.slug
+      ? ` on host '${instance.host.slug}'`
+      : instance.account?.name
+        ? ` on account '${instance.account.name}'`
+        : "";
     state.workers.push({
       name: instance.resourceName || name,
       exists: true,

@@ -1,8 +1,4 @@
-import {
-  CredentialSealService,
-  HostCommandService,
-  HostService,
-} from "@lore/core/api";
+import { HostCommandService, HostService } from "@lore/core/api";
 import { type Host, hosts } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -56,7 +52,6 @@ export class DeployService {
   protected readonly instances = $repository(appInstances);
   protected readonly artifacts = $repository(artifacts);
   protected readonly hosts = $repository(hosts);
-  protected readonly seal = $inject(CredentialSealService);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly apps = $inject(AppService);
   protected readonly gate = $inject(DeployGate);
@@ -259,8 +254,8 @@ export class DeployService {
     // A Bay machine pulls its work from the command queue: `run` below only
     // deploys to Cloudflare, and on a Bay host it failed every app deploy
     // with "names no Cloudflare account" (#Q2706).
-    if (host.type === "bay") {
-      return await this.queueOnMachine(instance, host, artifact, input);
+    if (host.kind === "host" && host.type === "bay") {
+      return await this.queueOnMachine(instance, host.host, artifact, input);
     }
 
     return await this.rows.create({
@@ -506,15 +501,9 @@ export class DeployService {
       // being resolved a second way, so nothing here can pass the gate and then
       // deploy somewhere else.
       const host = await this.gate.assert(instance);
-
-      if (!host.accountId) {
+      if (host.type !== "cloudflare") {
         throw new BadRequestError(
-          `The host '${host.slug}' names no Cloudflare account.`,
-        );
-      }
-      if (!host.credential) {
-        throw new BadRequestError(
-          `The host '${host.slug}' holds no credential to deploy with.`,
+          `'${host.slug}' (${host.type}) does not run a Workers deploy.`,
         );
       }
 
@@ -578,13 +567,7 @@ export class DeployService {
           // configured and fails as whatever that variable was holding
           // together.
           secrets: await this.openSecrets(instance, name),
-          credential: {
-            apiToken: await this.seal.open(
-              host.credential,
-              CredentialSealService.HOST_PURPOSE,
-            ),
-            accountId: host.accountId,
-          },
+          credential: await this.gate.cloudflareCredential(host),
         }),
       );
 

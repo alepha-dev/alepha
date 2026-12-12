@@ -2923,11 +2923,12 @@ export default {
     "Où cette copie est déployée. Le choisir est un fait à propos de la copie ; y déployer viendra plus tard.",
   "app.settings.host.label": "Déploie vers",
   "app.settings.host.rowDescription":
-    "Seuls les hôtes prêtés à ce projet sont proposés.",
+    "Les hôtes prêtés à ce projet et les comptes qui y déploient.",
   "app.settings.host.none":
-    "Aucun hôte n\u2019est prêté à ce projet pour l\u2019instant.",
+    "Aucun hôte n\u2019est prêté à ce projet et aucun compte n\u2019y déploie pour l\u2019instant.",
   "app.settings.host.manage": "Gérer les hôtes",
   "app.settings.host.clear": "Aucun",
+  "app.settings.host.account": "$1 (compte)",
   "app.settings.host.member":
     "Cette copie fait partie de l'environnement de stack $1 : elle s'y déploie, sur l'hôte qu'utilise cet environnement, et seul son propre service est redéployé. L'hôte se règle dans les paramètres de la stack.",
   "app.settings.host.saved": "Cible de déploiement enregistrée",

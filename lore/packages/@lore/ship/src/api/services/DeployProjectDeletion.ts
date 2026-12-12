@@ -40,6 +40,11 @@ export class DeployProjectDeletion {
       { projectId: { eq: projectId }, hostId: { isNotNull: true } },
       { hostId: null },
     );
+    // An account target is forgotten the same way (#Q4959).
+    await this.instances.updateMany(
+      { projectId: { eq: projectId }, accountId: { isNotNull: true } },
+      { accountId: null },
+    );
     const owned = await this.stacks.findMany({
       where: { projectId: { eq: projectId } },
       columns: ["id"],

@@ -1,7 +1,7 @@
 import { useToast, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import type { ProjectHostController } from "@lore/core/api";
+import type { AccountController, ProjectHostController } from "@lore/core/api";
 import {
   capabilityOption,
   currentProjectAtom,
@@ -27,6 +27,21 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  * host had been chosen.
  */
 const CLEARED = "__none__";
+
+/**
+ * The prefix an account's value carries in the select (#Q4959): hosts and
+ * accounts share one list, and their ids one namespace of uuids.
+ */
+const ACCOUNT = "account:";
+
+/**
+ * The select's value for where an instance deploys: its account, its host,
+ * or nothing.
+ */
+const valueOf = (instance?: { hostId?: string; accountId?: string }) =>
+  instance?.accountId
+    ? `${ACCOUNT}${instance.accountId}`
+    : (instance?.hostId ?? CLEARED);
 
 /**
  * The one field this row is. Required, so `Control` does not make it
@@ -68,6 +83,7 @@ const AppSettingsHost = () => {
   const toaster = useToast();
   const appApi = useClient<AppController>();
   const hostApi = useClient<ProjectHostController>();
+  const accountApi = useClient<AccountController>();
 
   const [project] = useStore(currentProjectAtom);
   const [instance, setInstance] = useStore(currentInstanceAtom);
@@ -79,12 +95,11 @@ const AppSettingsHost = () => {
     // ⚠️ Re-seeded from the ATOM, which `select` writes on a successful save:
     // the field follows the server, and a refusal leaves it showing the host
     // this instance actually points at.
-    initialValues: { hostId: instance?.hostId ?? CLEARED },
+    initialValues: { hostId: valueOf(instance) },
     // Saves on change - "which host" is one choice with nothing else to
     // submit beside it - so the form's own submit is never reached.
     handler: () => {},
-    onChange: (_key, value) =>
-      void select(value === CLEARED ? undefined : String(value)),
+    onChange: (_key, value) => void select(String(value)),
   });
 
   const { data } = useQuery(
@@ -96,6 +111,25 @@ const AppSettingsHost = () => {
         return await hostApi.listProjectHosts({
           params: { projectId: project.id },
         });
+      },
+    },
+    [project?.id],
+  );
+
+  // The accounts that can take a deploy here (#Q4959): a copy may deploy
+  // through one instead of a host. A key without `account:read` reads none.
+  const { data: accountData } = useQuery(
+    {
+      enabled: Boolean(project),
+      key: ["project-deploy-accounts", project?.id],
+      handler: async () => {
+        if (!project) return undefined;
+        return await accountApi
+          .listAccounts({
+            params: { projectId: project.id },
+            query: { capability: "deploy" },
+          })
+          .catch(() => ({ items: [] }));
       },
     },
     [project?.id],
@@ -132,11 +166,14 @@ const AppSettingsHost = () => {
 
   const isOwner = can("host:lend");
   const hosts = data?.items ?? [];
+  const accounts = (accountData?.items ?? []).filter(
+    (account) => account.status !== "revoked",
+  );
 
-  const select = async (hostId: string | undefined) => {
+  const select = async (value: string) => {
     // ⚠️ Also the re-entrancy guard for the restore below: putting the field
     // back calls this again, and this line ends it.
-    if ((hostId ?? CLEARED) === (instance.hostId ?? CLEARED)) return;
+    if (value === valueOf(instance)) return;
     setBusy(true);
     try {
       const updated = await appApi.updateApp({
@@ -147,7 +184,14 @@ const AppSettingsHost = () => {
         },
         // `null` clears it, which is a real operation: an instance that was
         // pointed at the wrong host has to be able to stop pointing anywhere.
-        body: { hostId: hostId ?? null },
+        // Choosing an account clears the host on the server, and a host the
+        // account (#Q4959).
+        body:
+          value === CLEARED
+            ? { hostId: null, accountId: null }
+            : value.startsWith(ACCOUNT)
+              ? { accountId: value.slice(ACCOUNT.length) }
+              : { hostId: value },
       });
       setInstance(updated);
       setInstances(
@@ -158,7 +202,7 @@ const AppSettingsHost = () => {
       // Back to what the instance still points at: nothing re-seeds the field
       // on a refusal, so it would otherwise keep showing a host this copy
       // does not deploy to.
-      form.input.hostId.set(instance.hostId ?? CLEARED);
+      form.input.hostId.set(valueOf(instance));
       toaster.error(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
@@ -174,12 +218,12 @@ const AppSettingsHost = () => {
       <SettingsRow
         label={tr("app.settings.host.label")}
         description={
-          hosts.length === 0
+          hosts.length === 0 && accounts.length === 0
             ? tr("app.settings.host.none")
             : tr("app.settings.host.rowDescription")
         }
       >
-        {hosts.length === 0 ? (
+        {hosts.length === 0 && accounts.length === 0 ? (
           <Link
             className={cn(
               textLinkUnderlineClassName,
@@ -211,6 +255,12 @@ const AppSettingsHost = () => {
               ...hosts.map((host) => ({
                 value: host.id,
                 label: host.label ? `${host.slug} (${host.label})` : host.slug,
+              })),
+              ...accounts.map((account) => ({
+                value: `${ACCOUNT}${account.id}`,
+                label: tr("app.settings.host.account", {
+                  args: [account.name],
+                }),
               })),
             ]}
           />

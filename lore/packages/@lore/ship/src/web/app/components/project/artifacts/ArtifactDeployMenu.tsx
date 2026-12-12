@@ -79,13 +79,16 @@ const ArtifactDeployMenu = (props: ArtifactDeployMenuProps) => {
     return null;
   }
 
-  const targets = detail.copies.filter(
-    (copy) =>
-      copy.host &&
-      acceptedRuntimes(copy.host.type).some((runtime) =>
+  // A copy deploying through an account runs on Cloudflare (#Q4959).
+  const targets = detail.copies.filter((copy) => {
+    const type = copy.host?.type ?? (copy.account ? "cloudflare" : undefined);
+    return (
+      !!type &&
+      acceptedRuntimes(type).some((runtime) =>
         variant.runtimes.includes(runtime),
-      ),
-  );
+      )
+    );
+  });
 
   return (
     <>

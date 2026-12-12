@@ -1,7 +1,9 @@
+import { AccountService } from "@lore/core/api";
 import {
   APP_NAME_PATTERN,
   SIGIL_NAME_PAIR_MAX_LENGTH,
   hostProjects,
+  hosts,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { $repository, DbConflictError } from "alepha/orm";
@@ -33,6 +35,8 @@ export class AppService {
   protected readonly instances = $repository(appInstances);
   protected readonly sigils = $repository(sigils);
   protected readonly grants = $repository(hostProjects);
+  protected readonly hosts = $repository(hosts);
+  protected readonly accounts = $inject(AccountService);
   protected readonly tokens = $inject(SigilTokenService);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly alepha = $inject(Alepha);
@@ -440,8 +444,86 @@ export class AppService {
     if (hostId === instance.hostId) {
       return instance;
     }
-    await this.instances.updateById(instance.id, { hostId });
-    return { ...instance, hostId };
+    // A copy deploys to a host or to an account (#Q4959): the host replaces
+    // the account, whose `resourceAccountId` stays, as `resourceHostId` does.
+    await this.instances.updateById(instance.id, { hostId, accountId: null });
+    return { ...instance, hostId, accountId: undefined };
+  }
+
+  /**
+   * Points this instance at an account serving `deploy` in its project
+   * (#Q4959, epic #E206), or clears it. Exclusive with {@link setHost}.
+   *
+   * Refused, as a 404 for the reason {@link setHost} gives, unless the
+   * account is held by or lent to the project with `deploy`, and refused
+   * when revoked or expired.
+   *
+   * ## ⚠️ Repointing a deployed copy from a Cloudflare host
+   *
+   * The two production Cloudflare hosts are not migrated (#E206's review):
+   * an account is created for the same Cloudflare account and each copy is
+   * repointed by hand. The copy keeps its `resourceName`, so its next deploy
+   * finds every Worker, D1 and R2 by name, which holds only when the account
+   * writes into the SAME Cloudflare account as the host: any other is refused.
+   * `resourceHostId` is carried into `resourceAccountId`, so the name stays
+   * held where it runs.
+   */
+  async setAccount(
+    instance: AppInstance,
+    accountId: string | null,
+  ): Promise<AppInstance> {
+    if (accountId === null) {
+      await this.instances.updateById(instance.id, { accountId: null });
+      return { ...instance, accountId: undefined };
+    }
+    if (accountId === instance.accountId) {
+      return instance;
+    }
+
+    const refusal = await this.accounts.refusalFor(
+      instance.projectId,
+      { id: accountId },
+      "deploy",
+    );
+    if (refusal) {
+      throw new NotFoundError(refusal);
+    }
+    const account = await this.accounts.get(accountId);
+    if (account.provider !== "cloudflare") {
+      throw new BadRequestError(
+        `The account '${account.name}' is not a Cloudflare account, so it cannot run a Workers deploy.`,
+      );
+    }
+
+    const host = instance.hostId
+      ? await this.hosts.findById(instance.hostId)
+      : undefined;
+    if (host?.type === "bay") {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} deploys to the Bay machine '${host.slug}'. A Cloudflare account runs Workers only: create a new copy for it.`,
+      );
+    }
+    if (
+      host?.accountId &&
+      instance.resourceName &&
+      (typeof account.config.accountId === "string"
+        ? account.config.accountId
+        : "") !== host.accountId
+    ) {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} runs in the Cloudflare account of '${host.slug}', and '${account.name}' writes into another one: its next deploy would create an empty Worker, database and bucket. Choose an account for the same Cloudflare account.`,
+      );
+    }
+
+    const carried = instance.resourceHostId
+      ? { resourceAccountId: accountId }
+      : {};
+    await this.instances.updateById(instance.id, {
+      accountId,
+      hostId: null,
+      ...carried,
+    });
+    return { ...instance, accountId, hostId: undefined, ...carried };
   }
 
   /**

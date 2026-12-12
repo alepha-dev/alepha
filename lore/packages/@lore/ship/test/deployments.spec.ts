@@ -1356,8 +1356,15 @@ describe("a deployment", () => {
       } as never);
 
       const service = alepha.inject(DeployService);
+      // The token is opened by the gate since a copy may deploy through an
+      // account (#Q4959).
+      Object.assign(
+        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+        {
+          seal: { open: () => "token" },
+        },
+      );
       Object.assign(service as unknown as Record<string, unknown>, {
-        seal: { open: () => "token" },
         artifacts: {
           findOne: async () => ({
             id: "x",
@@ -1499,8 +1506,15 @@ describe("a deployment", () => {
       } as never);
       const asked: Array<{ name: string }> = [];
       const service = alepha.inject(DeployService);
+      // The token is opened by the gate since a copy may deploy through an
+      // account (#Q4959).
+      Object.assign(
+        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+        {
+          seal: { open: () => "token" },
+        },
+      );
       Object.assign(service as unknown as Record<string, unknown>, {
-        seal: { open: () => "token" },
         artifacts: {
           findOne: async () => ({ id: "x", sha256: "y", runtime: "workerd" }),
         },
@@ -1595,8 +1609,15 @@ describe("a deployment", () => {
         sha256: "a".repeat(64),
         status: "queued",
       } as never);
+      // The token is opened by the gate since a copy may deploy through an
+      // account (#Q4959).
+      Object.assign(
+        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+        {
+          seal: { open: () => "token" },
+        },
+      );
       Object.assign(service as unknown as Record<string, unknown>, {
-        seal: { open: () => "token" },
         artifacts: {
           findOne: async () => ({ id: "x", sha256: "y", runtime: "workerd" }),
         },
@@ -1930,16 +1951,25 @@ describe("the deploy limits", () => {
       gate: {
         assert: async () => {
           gated++;
-          return { slug: "e", accountId: "a", credential: "c" };
+          return {
+            kind: "host",
+            id: "h",
+            slug: "e",
+            type: "cloudflare",
+            cloudflareAccountId: "a",
+          };
         },
         assertRuntime: () => {},
+        cloudflareCredential: async () => ({
+          apiToken: "token",
+          accountId: "a",
+        }),
       },
       instances: { findById: async () => ({ id: "i", app: "a", env: "e" }) },
       // The invented copy has no row to store a name on, and naming is not
       // what this test is about.
       names: { resolve: async () => "p-a-e" },
       artifacts: { findOne: async () => ({ id: "x", sha256: "y" }) },
-      seal: { open: () => "token" },
       // Stubbed like every other collaborator here: this test is about the
       // cap, and the copy it invents has an id no query would accept.
       secrets: {
@@ -1997,11 +2027,20 @@ describe("the deploy limits", () => {
     Object.assign(service as unknown as Record<string, unknown>, {
       limits: { concurrency: async () => 4, timeoutMs: async () => 20 },
       gate: {
-        assert: async () => ({ slug: "e", accountId: "a", credential: "c" }),
+        assert: async () => ({
+          kind: "host",
+          id: "h",
+          slug: "e",
+          type: "cloudflare",
+          cloudflareAccountId: "a",
+        }),
+        cloudflareCredential: async () => ({
+          apiToken: "token",
+          accountId: "a",
+        }),
         assertRuntime: () => {},
       },
       artifacts: { findOne: async () => ({ id: "x", sha256: "y" }) },
-      seal: { open: () => "token" },
       runner: {
         run: () => new Promise(() => {}),
       },
@@ -2314,9 +2353,14 @@ describe("rolling back", () => {
       .inject(TestRows)
       .instances.updateById(instance.id, { resourceName: "zug-my-app" });
     const service = alepha.inject(RollbackService);
-    Object.assign(service as unknown as Record<string, unknown>, {
-      seal: { open: () => "token" },
-    });
+    // The token is opened by the gate since a copy may deploy through an
+    // account (#Q4959).
+    Object.assign(
+      alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+      {
+        seal: { open: () => "token" },
+      },
+    );
     // The client is constructed per call, so the seam is the listing itself.
     const original = CloudflareDeployClient.prototype.listVersions;
     CloudflareDeployClient.prototype.listVersions = async () => [
@@ -2361,9 +2405,14 @@ describe("rolling back", () => {
     });
 
     const service = alepha.inject(RollbackService);
-    Object.assign(service as unknown as Record<string, unknown>, {
-      seal: { open: () => "token" },
-    });
+    // The token is opened by the gate since a copy may deploy through an
+    // account (#Q4959).
+    Object.assign(
+      alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+      {
+        seal: { open: () => "token" },
+      },
+    );
     const original = CloudflareDeployClient.prototype.listVersions;
     CloudflareDeployClient.prototype.listVersions = async () => [
       { id: "v1" },
@@ -2636,9 +2685,14 @@ describe("rolling back", () => {
       resourceName: "old-slug-my-app-east-preview",
     });
     const service = alepha.inject(RollbackService);
-    Object.assign(service as unknown as Record<string, unknown>, {
-      seal: { open: () => "token" },
-    });
+    // The token is opened by the gate since a copy may deploy through an
+    // account (#Q4959).
+    Object.assign(
+      alepha.inject(DeployGate) as unknown as Record<string, unknown>,
+      {
+        seal: { open: () => "token" },
+      },
+    );
     const asked: string[] = [];
     const original = CloudflareDeployClient.prototype.listVersions;
     CloudflareDeployClient.prototype.listVersions = async (worker: string) => {
