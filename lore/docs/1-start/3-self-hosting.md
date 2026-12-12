@@ -87,18 +87,19 @@ defaults**: the first time an administrator opens **Admin ▸ Parameters**,
 every one of these settings is saved, and from that moment the saved value
 wins over the environment.
 
-That covers `REGISTRATION_ALLOWED`, `ADMIN_EMAIL`, `TURNSTILE_SITE_KEY` and the
-four settings derived from the email configuration (`verifyEmailRequired`,
+That covers `REGISTRATION_ALLOWED`, `TURNSTILE_SITE_KEY` and the four settings
+derived from the email configuration (`verifyEmailRequired`,
 `resetPasswordAllowed`, `signIn` and `deviceTrust`).
 
 **Adding one of them to a running instance does nothing.** Adding a mail server
-a week after setup means setting `EMAIL_HOST` _and_ turning email verification,
-password reset, the email code (`"code"` in `signIn`) and `deviceTrust` on in
-**Admin ▸ Parameters**. Otherwise it looks as if the
-container ignores its environment.
+a week after setup means setting `EMAIL_HOST` (or the Cloudflare pair below)
+_and_ turning email verification, password reset, the email code (`"code"` in
+`signIn`) and `deviceTrust` on in **Admin ▸ Parameters**. Otherwise it looks as
+if the container ignores its environment.
 
-Everything else on this page (`DATABASE_URL`, `S3_*`, the sign-in provider
-credentials, `SERVER_PORT`) is read on every boot and is not affected.
+Everything else on this page (`DATABASE_URL`, `S3_*`, `ADMIN_EMAIL`, the
+sign-in provider credentials, `SERVER_PORT`) is read on every boot and is not
+affected.
 
 ### Email
 
@@ -111,9 +112,15 @@ credentials, `SERVER_PORT`) is read on every boot and is not affected.
 | `EMAIL_FROM`   | -       | Default sender address                         |
 | `EMAIL_SECURE` | `false` | Use TLS on connect                             |
 
-With no `EMAIL_HOST` there is no email verification, no password reset and no
-sign-in by email code. All three finish by sending a code, so all three stay
-off: otherwise a new account would wait on a "check your inbox" screen forever.
+Without a mail server, Lore can send through Cloudflare Email Sending over its
+REST API instead: set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (a token
+with the Email Sending scope) and `EMAIL_FROM`, an address on a domain set up
+for Email Sending. That pair enables the same features as `EMAIL_HOST`.
+
+With neither `EMAIL_HOST` nor the Cloudflare pair there is no email
+verification, no password reset and no sign-in by email code. All three finish
+by sending a code, so all three stay off: otherwise a new account would wait
+on a "check your inbox" screen forever.
 
 `EMAIL_ENABLED` overrides that judgement in either direction. It is for a setup
 whose mail transport the container cannot see for itself: mail relayed by a
