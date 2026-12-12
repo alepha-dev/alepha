@@ -278,6 +278,10 @@ export class BunSqliteProvider extends DatabaseProvider {
       this.sqlite.close();
       this.sqlite = undefined;
       this.bunDb = undefined;
+      this.alepha.store.set("alepha.orm.sync", undefined, {
+        skipEvents: true,
+        skipContext: true,
+      });
       this.log.info("Bun SQLite connection closed");
     }
   }

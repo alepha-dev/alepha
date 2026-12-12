@@ -35,6 +35,14 @@ import { TestPostgresRegistration } from "./testing/AlephaOrmTestPostgres.ts";
 declare module "alepha" {
   interface State {
     /**
+     * Set by synchronous single-connection SQLite drivers (`BunSqliteProvider`,
+     * `NodeSqliteProvider`) once connected (#Q4965). Read by
+     * `ServerLinksProvider` without importing `alepha/orm`, so `/api/_batch`
+     * runs local entries sequentially when DB statements already serialize on
+     * the JS thread.
+     */
+    "alepha.orm.sync"?: boolean;
+    /**
      * The transaction of the current `$transactional` block.
      */
     "alepha.orm.tx"?: DbTransaction;

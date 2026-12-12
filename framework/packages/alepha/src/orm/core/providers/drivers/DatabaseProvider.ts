@@ -781,6 +781,12 @@ export abstract class DatabaseProvider {
   protected gateSyncSession(session: {
     prepareQuery: (...args: any[]) => any;
   }): void {
+    // Signal to the HTTP batch layer that queries run synchronously on one
+    // connection (#Q4965). App-scoped so every request fork reads it.
+    this.alepha.store.set("alepha.orm.sync", true, {
+      skipEvents: true,
+      skipContext: true,
+    });
     const prepare = session.prepareQuery.bind(session);
     session.prepareQuery = (...args: any[]) => {
       const prepared = prepare(...args);

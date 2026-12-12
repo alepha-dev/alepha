@@ -376,24 +376,26 @@ describe("$ownsProject, measured", () => {
       200, 200, 200, 200, 200, 200, 200,
     ]);
 
-    // The control, and the before-figure for the epic's claim: FOURTEEN
-    // reads where the ported batch takes two.
+    // The control, and the before-figure for the epic's claim: EIGHT reads
+    // where the ported batch takes two.
     //
-    // `projects` is 7 and not 1, which is worth stating because the obvious
-    // guess is otherwise: `assertMember` reads that row through the ORM's
-    // 30s cache, so it looks as though six of the seven should hit it. They
-    // do not. A batch runs its entries CONCURRENTLY, and the cache is
-    // populated when a read resolves - so all seven miss before any of them
-    // fills it. Inside one batch the TTL saves nothing at all.
+    // `members` is 7: `assertMember` reads the membership row uncached, so
+    // every entry pays for it. Only the request memo the ported endpoints go
+    // through answers six of the seven from the first one's query.
     //
-    // That is the difference the epic named between the two mechanisms, and
-    // this is where it is visible: the memo caches the in-flight PROMISE, so
-    // six entries await the first one's query; a TTL cache can only help a
-    // LATER request.
+    // `projects` is 1, and only on this spec's database. `assertMember` reads
+    // that row through the ORM's 30s cache, and this spec runs on in-memory
+    // `node:sqlite`, a synchronous driver: there `/api/_batch` runs its local
+    // entries one after another (#Q4965), so the first entry fills the cache
+    // and the next six hit it. On an async driver (Postgres, D1) the entries
+    // run concurrently and all seven miss before any of them fills it, so
+    // `projects` is 7 there: a TTL cache cannot answer the second entry of a
+    // batch already in flight. The memo can, because it caches the in-flight
+    // PROMISE.
     expect({
       projects: ctx.counter.of("projects"),
       members: ctx.counter.of("organization_members"),
-    }).toEqual({ projects: 7, members: 7 });
+    }).toEqual({ projects: 1, members: 7 });
   });
 
   it("does not carry the resolution into the next request", async ({
