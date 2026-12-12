@@ -346,7 +346,7 @@ the **Agent account** picker alongside the project's agent accounts as
   on `lore prompt run`, `lore prompt update`, and `lore agent run` (or `agent`
   in `prompt_run`, `prompt_update`, and `agent_run`). `--agent` and
   `--agent-account` are strictly mutually exclusive.
-- **As the project's default**: **Settings ▸ Accounts** lists, under the
+- **As the project's default**: **Settings ▸ Hosts ▸ Accounts** lists, under the
   accounts, the agents signed in on the project's default Agent host, each with
   its quota. **Set as default** on one (or
   `lore agent account default --agent antigravity`, or `agent` in
@@ -492,7 +492,7 @@ or Escape; opening the assistant closes it, and the reverse.
 
 **Settings ▸ Prompts ▸ Jobs** lists every job of the project, newest first:
 its prompt and the items it was given, what started it (you, an event, the
-schedule), its host, status, duration and tokens. Filter by prompt, status or
+schedule, or an automatic continuation), its host, status, duration and tokens. Filter by prompt, status or
 host. A queued or running job has **Cancel** in its row's **Actions**, asked
 first, as on its page. A job belongs to the project. The **Jobs** tab of a
 [host's console](/lore/docs/project-hosts#the-console-of-a-bay-host) lists
@@ -600,6 +600,12 @@ one left there, and its pull request. When the agent CLI keeps its sessions
 other choice: a new workspace, a new branch and a new session, as for a job
 started from its prompt.
 
+A job working on a quest or an epic that fails because the agent ran out of
+its model's context window continues on its own: Lore queues a new job on the
+same host, with the same agent account and model, in the same workspace and on
+the same branch, with a fresh session. Its row says **Auto-continued**. A chain
+of such cutoffs is continued 3 times at most.
+
 A quest a job accepts records the job, and shows it while the job runs. When
 the job ends, every quest it accepted and did not complete goes back to
 **To do**, whatever the job's end. On a failure, a timeout or a cancel, the
@@ -694,17 +700,19 @@ prompt of its own would, besides `host:read`.
 
 Jobs start on their own: a prompt's trigger, a follow-up that lands a job's
 pull request. To release, or to upgrade Bay on a host, freeze them first:
-**Freeze jobs** on **Settings ▸ Prompts ▸ Jobs**.
+the snowflake **Freeze jobs** button in the toolbar of
+**Settings ▸ Prompts ▸ Jobs**.
 
 - Every job waiting in the queue is cancelled.
 - A running job is left to finish.
 - Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
   prompt, `lore prompt run`, `lore agent run`, a chat message, **Land the PR**.
   Triggers and follow-ups start nothing.
-- **Unfreeze jobs** lets them start again. Nothing cancelled is replayed.
+- Clicking the snowflake again (**Unfreeze jobs**) lets them start again.
+  Nothing cancelled is replayed.
 
-While the jobs are frozen, the line above the table says since when. Freezing
-needs `prompt:manage`.
+While the jobs are frozen, the snowflake turns blue and spins, and its tooltip
+says since when. Freezing needs `prompt:manage`.
 
 ```bash
 lore job freeze
