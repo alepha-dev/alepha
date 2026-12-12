@@ -195,6 +195,62 @@ func TestNeverReordersTheSlices(t *testing.T) {
 	}
 }
 
+// The universal archive (#Q5007): one build carries node, workerd and bun,
+// and the deploy names the slice. Without a name it is still declared order.
+const universal = `{
+	"project": "lore",
+	"runtimes": [
+		{"runtime": "node", "entry": "index.node.js", "runtimeVersion": "26"},
+		{"runtime": "workerd", "entry": "index.workerd.js"},
+		{"runtime": "bun", "entry": "index.bun.js", "runtimeVersion": "1"}
+	]
+}`
+
+func TestTakesTheSliceADeployNames(t *testing.T) {
+	m, err := LoadFromReleaseFor(write(t, universal), "bun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Runtime != "bun" || m.Entry != "index.bun.js" || m.RuntimeVersion != "1" {
+		t.Fatalf("asked for bun, got %q %q %q", m.Runtime, m.Entry, m.RuntimeVersion)
+	}
+	m, err = LoadFromReleaseFor(write(t, universal), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Runtime != "node" {
+		t.Fatalf("no name must keep declared order, got %q", m.Runtime)
+	}
+}
+
+func TestRefusesASliceTheArtifactLacks(t *testing.T) {
+	_, err := LoadFromReleaseFor(write(t, `{
+		"project": "lore",
+		"runtimes": [{"runtime": "node", "entry": "index.node.js"}]
+	}`), "bun")
+	if err == nil || !strings.Contains(err.Error(), `no "bun" slice`) {
+		t.Fatalf("a missing slice must refuse the deploy by name, got %v", err)
+	}
+}
+
+func TestARestartFallsBackWhenTheRecordedSliceIsGone(t *testing.T) {
+	// A rollback onto a node-only release of an instance recorded as bun.
+	m, err := LoadFromReleasePrefer(write(t, `{
+		"project": "lore",
+		"runtimes": [{"runtime": "node", "entry": "index.node.js"}]
+	}`), "bun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Runtime != "node" {
+		t.Fatalf("got %q", m.Runtime)
+	}
+	m, err = LoadFromReleasePrefer(write(t, universal), "bun")
+	if err != nil || m.Runtime != "bun" {
+		t.Fatalf("the recorded slice must win when present, got %v %v", m, err)
+	}
+}
+
 func TestSkipsASliceItCannotRun(t *testing.T) {
 	// A node+workerd artifact is the common one: workerd is declared first
 	// because Cloudflare is the primary target, and Bay still has a slice.

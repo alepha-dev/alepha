@@ -1963,6 +1963,62 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
   });
 });
 
+describe("BayAdapter  -  the slice of a universal artifact", () => {
+  // One build for node, workerd and bun (#Q5007): Bay runs the first node or
+  // bun slice in declared order, so the deploy names the slice only when that
+  // order would not land on it.
+  const withSlices = async (runtimes: string[]) => {
+    const it = await setup();
+    await it.fs.writeFile(
+      "/project/dist/manifest.json",
+      JSON.stringify({
+        manifestVersion: 2,
+        runtimes: runtimes.map((runtime) => ({
+          runtime,
+          entry: `index.${runtime}.js`,
+        })),
+        resources: {
+          hasDatabase: false,
+          hasBucket: false,
+          hasAnalytics: false,
+          hasKV: false,
+          hasQueue: false,
+          hasCron: false,
+          hasWebSocket: false,
+        },
+        crons: [],
+        project: "demo",
+        secrets: [],
+        variables: [],
+      }),
+    );
+    return it;
+  };
+  const on = (runtime?: "node" | "bun") =>
+    context({ options: { host: "deploy@bay.example.com", runtime } });
+
+  it("names bun when the artifact declares node first", async () => {
+    const { adapter, shell } = await withSlices(["node", "workerd", "bun"]);
+
+    await adapter.deploy(on("bun"), run);
+
+    const [call] = shell.getCallsMatching(/bay deploy -/);
+    expect(call.command).toContain("--runtime bun");
+  });
+
+  it("names nothing when the declared order already lands on it", async () => {
+    const { adapter, shell } = await withSlices(["node", "workerd", "bun"]);
+    await adapter.deploy(on("node"), run);
+    await adapter.deploy(on(), run);
+
+    const bun = await withSlices(["bun"]);
+    await bun.adapter.deploy(on("bun"), run);
+
+    expect(shell.wasCalledMatching(/--runtime/)).toBe(false);
+    expect(bun.shell.wasCalledMatching(/--runtime/)).toBe(false);
+  });
+});
+
 describe("BayAdapter  -  the backup policy that rides the deploy", () => {
   const withBackup = (backup: unknown) =>
     context({ options: { host: "deploy@bay.example.com", backup } });

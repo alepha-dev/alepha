@@ -31,7 +31,7 @@ func (s *server) runtimeSelection(app state.App) (runtimes.Selection, error) {
 		return runtimes.Selection{Ref: app.Image, Override: true}, nil
 	}
 	instance := filepath.Join(s.root, "apps", naming.Instance(app.Name, app.Env))
-	m, err := manifest.LoadFromRelease(filepath.Join(instance, "current"))
+	m, err := manifest.LoadFromReleasePrefer(filepath.Join(instance, "current"), app.Runtime)
 	if err != nil {
 		return runtimes.Selection{}, err
 	}

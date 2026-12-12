@@ -34,7 +34,7 @@ stack's service is the instance `stack.service/env`, as in
 
 | Command                                                     | Does                                                                     |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `bay deploy (FILE\|-) [--name N] [--env E] [--domain D]... [--secrets-file F]` | deploy an artifact; `-` reads stdin            |
+| `bay deploy (FILE\|-) [--name N] [--env E] [--domain D]... [--secrets-file F] [--runtime node\|bun]` | deploy an artifact; `-` reads stdin; `--runtime` picks the slice |
 | `bay deploy --image REF@sha256:... --port N --name N [--health /path] [--env E] [--domain D]... [--secrets-file F]` | deploy a container image, by digest |
 | `bay deploy <stack>/<env>/<service> (FILE\|-\|--image ...)`                 | deploy into a stack's app service                |
 | `bay list`                                                  | every instance, as a JSON array                                          |

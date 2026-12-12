@@ -39,4 +39,14 @@ func TestReadsARealPackedArtifact(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dest, m.Entry)); err != nil {
 		t.Fatalf("the entry the manifest names must exist: %v", err)
 	}
+	// A universal artifact (#Q5007) also carries a bun slice a deploy can name.
+	if _, err := os.Stat(filepath.Join(dest, "index.bun.js")); err == nil {
+		bun, err := manifest.LoadFromReleaseFor(dest, "bun")
+		if err != nil {
+			t.Fatalf("LoadFromReleaseFor bun: %v", err)
+		}
+		if bun.Runtime != "bun" || bun.Entry != "index.bun.js" || bun.RuntimeVersion == "" {
+			t.Fatalf("the bun slice must be named with its major, got %q %q %q", bun.Runtime, bun.Entry, bun.RuntimeVersion)
+		}
+	}
 }

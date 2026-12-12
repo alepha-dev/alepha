@@ -72,6 +72,10 @@ type Options struct {
 	Domains    []string
 	BaseDomain string
 	Runtime    string // absolute path to the node/bun binary
+	// Slice names the runtime slice of the artifact to run ("node", "bun"),
+	// for an artifact that carries several. Empty takes the first runnable
+	// one in declared order; a name the artifact lacks refuses the deploy.
+	Slice string
 	// Storage is the bucket hosted apps write blobs to, nil when this Bay has
 	// none configured. Handed to an app only when its manifest declares a
 	// bucket, and never the credentials backups use.
@@ -167,7 +171,7 @@ func Run(opts Options, store *state.Store) (*Result, error) {
 		return nil, fmt.Errorf("unpack: %w", err)
 	}
 
-	m, err := manifest.LoadFromRelease(staging)
+	m, err := manifest.LoadFromReleaseFor(staging, opts.Slice)
 	if err != nil {
 		return nil, err
 	}

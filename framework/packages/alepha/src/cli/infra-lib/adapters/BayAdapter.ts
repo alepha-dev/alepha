@@ -766,6 +766,32 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
+   * The slice to name with `bay deploy --runtime`, when Bay would not take it
+   * on its own: Bay runs the first node or bun slice in declared order, so a
+   * universal `dist/` (node, workerd, bun) deployed to a `bay({ runtime:
+   * "bun" })` environment has to say `bun`. Undefined when the declared order
+   * already lands on it, which keeps the deploy valid on a Bay that predates
+   * the flag.
+   */
+  protected async sliceToName(
+    ctx: InfraContext,
+  ): Promise<"node" | "bun" | undefined> {
+    const wanted = this.runtime(ctx as InfraContext<BayEnvironmentOptions>);
+    if (wanted === "static") {
+      return undefined;
+    }
+    const path = this.fs.join(ctx.root, "dist", "manifest.json");
+    if (!(await this.fs.exists(path))) {
+      return undefined;
+    }
+    const manifest = await this.manifestReader.read(path);
+    const first = manifest.runtimes.find(
+      (entry) => entry.runtime === "node" || entry.runtime === "bun",
+    );
+    return first && first.runtime !== wanted ? wanted : undefined;
+  }
+
+  /**
    * Packs the artifact and pipes it into `bay deploy -` in one ssh invocation.
    *
    * With a `stack`, into `bay deploy <stack>/<env>/<service> -` instead: only
@@ -792,6 +818,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     const backupPolicy = this.backupPolicy(ctx);
 
     await this.validateDeployArtifact(ctx);
+    const slice = await this.sliceToName(ctx);
 
     // In a stack, the target is the service that runs this app, asked of the
     // Bay before the pack for the same reason: a stack that is not there, or
@@ -856,6 +883,9 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
         }
         if (backupPolicy) {
           args.push("--backup-policy", backupPolicy);
+        }
+        if (slice) {
+          args.push("--runtime", slice);
         }
 
         let answer: string;

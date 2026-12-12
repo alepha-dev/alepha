@@ -370,9 +370,21 @@ export class DeployService {
     instance: AppInstance,
     host: Host,
     artifact: Artifact,
-    input: { projectId: number; createdBy?: string; reason?: string },
+    input: {
+      projectId: number;
+      createdBy?: string;
+      reason?: string;
+      runtime?: string;
+    },
   ): Promise<Deployment> {
     const { fileId, size } = artifact;
+    // The slice Bay runs, sent only when the deploy named one: a universal
+    // archive (node, workerd, bun) runs node by its declared order, and Bay
+    // takes `bun` only when told (#Q5007).
+    const runtime =
+      input.runtime === "node" || input.runtime === "bun"
+        ? input.runtime
+        : undefined;
     if (!fileId || size === undefined) {
       throw new BadRequestError(
         `${artifact.app} ${artifact.tag} stores no packed build to send to '${host.slug}'. Push one with \`lore artifacts push\`.`,
@@ -390,6 +402,7 @@ export class DeployService {
           environment: instance.env,
           ...(segment ? { project: segment } : {}),
           artifact: { id: artifact.id, sha256: artifact.sha256, size },
+          ...(runtime ? { runtime } : {}),
           // The copy's domains as set from Lore, sent on every deploy so Bay
           // converges on them; none set leaves Bay's own (#Q3796).
           ...(instance.domains?.length ? { domains: instance.domains } : {}),

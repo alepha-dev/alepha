@@ -636,6 +636,9 @@ export class HostCommandService {
       ...(command.payload.artifact
         ? { artifact: command.payload.artifact }
         : {}),
+      ...(command.kind === "deploy" && command.payload.runtime
+        ? { runtime: command.payload.runtime }
+        : {}),
       ...(command.payload.stack ? { stack: command.payload.stack } : {}),
       ...(command.payload.revision
         ? { revision: command.payload.revision }

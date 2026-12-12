@@ -115,6 +115,12 @@ its node slice; a workerd-only build is refused at deploy and the message says
 why, rather than deploying something that never boots. A static site is one
 `static` slice with no process: Bay serves its files and nothing else.
 
+`--runtime node|bun` names the slice instead, for one artifact built for
+several runtimes: a `node` + `workerd` + `bun` build runs its bun slice with
+`bay deploy app.tar.zst --runtime bun`. A slice the artifact lacks refuses the
+deploy. Bay records the choice, so a restart runs the same slice. A Lore
+deploy that names a runtime sends it the same way.
+
 The runtime image comes from the slice: `node:<major>-slim` or
 `oven/bun:<major>-slim`, pinned by digest. See
 [Runtimes](/bay/docs/guides-operating#runtimes) to list or update them.

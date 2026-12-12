@@ -45,7 +45,9 @@ describe("an app deploy to a Bay host", () => {
     await alepha.stop();
   });
 
-  const arrange = async () => {
+  const arrange = async (
+    runtimes: Array<{ runtime: string }> = [{ runtime: "node" }],
+  ) => {
     const w = await stackWorld(alepha);
     const minted = await createTestHost(
       alepha,
@@ -76,7 +78,7 @@ describe("an app deploy to a Bay host", () => {
       { user: w.user },
     );
     const file = await packedArtifact({
-      manifest: { runtimes: [{ runtime: "node" }] },
+      manifest: { runtimes },
     });
     await alepha.inject(ArtifactController).pushArtifact.fetch(
       {
@@ -136,6 +138,37 @@ describe("an app deploy to a Bay host", () => {
         .sort(),
     ).toEqual(Object.keys(wire("command-deploy.json")).sort());
     expect(frame).not.toHaveProperty("stack");
+  });
+
+  it("names the bun slice of a universal archive only when the deploy asked for it", async ({
+    expect,
+  }) => {
+    // One archive for every runtime (#Q5007): Bay runs its declared order,
+    // node, unless the command names the slice.
+    const a = await arrange([
+      { runtime: "node" },
+      { runtime: "workerd" },
+      { runtime: "bun" },
+    ]);
+    const queue = alepha.inject(HostCommandService);
+    const frameOf = async (row: { commandId?: string | null }) =>
+      queue.frameOf(
+        await a.w.rows.commands.getOne({
+          where: { id: { eq: row.commandId ?? "" } },
+        }),
+      );
+
+    const bun = await alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "latest",
+      runtime: "bun",
+    });
+    expect((await frameOf(bun)).runtime).toBe("bun");
+
+    const plain = await deploy(a);
+    expect(plain.artifactId).toBe(bun.artifactId);
+    expect(await frameOf(plain)).not.toHaveProperty("runtime");
   });
 
   it("follows the machine's acks to succeeded, and the run job leaves the row alone", async ({

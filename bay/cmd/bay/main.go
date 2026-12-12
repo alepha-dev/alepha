@@ -298,6 +298,11 @@ func usageText() string {
               # before anything is staged: an unknown field, every < 5m or
               # > 31d, keep 0 or > 365 refuse the deploy. Replaced by each
               # deploy; the operator's "bay backup config" still wins.
+              [--runtime node|bun]
+              # the slice to run, for an artifact built for several runtimes
+              # (node, workerd, bun): absent takes the first runnable one in
+              # the order the build declared; one the artifact lacks refuses
+              # the deploy. Recorded, so a restart runs the same slice.
   bay deploy  <stack>/<env>/<service> (<app.tar.zst>|-|--image REF ...)
               # into a stack's app service: blue/green, only that service
   bay stack ...                   # stacks: see "bay stack" for the commands
@@ -1739,7 +1744,7 @@ func (s *server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out, derr := s.deployArtifact(ctx, deployArtifactOptions{
 		Artifact: tmp.Name(), Name: name, Env: env, Domains: domains,
-		SecretsFile: secretsFile, BackupPolicy: declared,
+		SecretsFile: secretsFile, BackupPolicy: declared, Slice: q.Get("runtime"),
 	})
 	if derr != nil {
 		writeError(w, derr.Status, derr.Error(), derr.Detail)
@@ -1822,6 +1827,9 @@ type deployArtifactOptions struct {
 	// artifact pushed from the Lore console): it keeps the one the last
 	// deploy declared instead of reading its silence as "none".
 	KeepBackupPolicy bool
+	// Slice is the runtime slice the deploy asked for (`--runtime bun`),
+	// empty for the artifact's declared order (see deploy.Options.Slice).
+	Slice string
 	// AppSecretCandidate is the key Lore holds for this copy, pulled only
 	// for an instance with no key of its own and passed in memory, never
 	// through the secrets file. Used only when the instance has no key
@@ -1973,6 +1981,7 @@ func (s *server) deployArtifact(ctx context.Context, opts deployArtifactOptions)
 		StackVars:          stackVars,
 		BackupPolicy:       opts.BackupPolicy,
 		AppSecretCandidate: opts.AppSecretCandidate,
+		Slice:              opts.Slice,
 	}, s.store)
 	if err != nil {
 		if blueGreen {
@@ -2531,11 +2540,12 @@ func cmdDeploy(args []string) error {
 	if err := checkFlags(args[1:],
 		map[string]bool{},
 		map[string]bool{"--name": true, "--env": true, "--domain": true,
-			"--secrets-file": true, "--control-socket": true, "--backup-policy": true}); err != nil {
+			"--secrets-file": true, "--control-socket": true, "--backup-policy": true,
+			"--runtime": true}); err != nil {
 		return err
 	}
 	name, env := "", "production"
-	secretsFile, backupPolicy := "", ""
+	secretsFile, backupPolicy, slice := "", "", ""
 	var domains []string
 	for i := 1; i < len(args); i++ {
 		if i >= len(args)-1 {
@@ -2546,6 +2556,8 @@ func cmdDeploy(args []string) error {
 			name = args[i+1]
 		case "--env":
 			env = args[i+1]
+		case "--runtime":
+			slice = args[i+1]
 		case "--secrets-file":
 			// Absolute, because the server resolves it. This command runs as the
 			// deploying user with cwd $HOME; `bay serve` is a different process
@@ -2589,6 +2601,9 @@ func cmdDeploy(args []string) error {
 	}
 	if backupPolicy != "" {
 		query.Set("backupPolicy", backupPolicy)
+	}
+	if slice != "" {
+		query.Set("runtime", slice)
 	}
 	url := controlHost + "/apps?" + query.Encode()
 	res, err := call(http.MethodPost, url, body)
