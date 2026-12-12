@@ -21,11 +21,11 @@ So the client bundle, the prerender, the compression, the headers, the PWA manif
 
 Then three commands turn that one `dist/` into the format you need:
 
-| format  | command                                        | runtimes                                             |
-| ------- | ---------------------------------------------- | ---------------------------------------------------- |
-| binary  | [`alepha compile`](/docs/cli-commands-compile) | bun                                                  |
-| archive | [`alepha pack`](/docs/cli-commands-pack)       | node, bun, workerd                                   |
-| image   | [`alepha image`](/docs/cli-commands-image)     | node, bun, and bun via `--compile` for a small image |
+| format  | command                                        | runtimes                                                     |
+| ------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| binary  | [`alepha compile`](/docs/cli-commands-compile) | bun                                                          |
+| archive | [`alepha pack`](/docs/cli-commands-pack)       | node, bun, workerd                                           |
+| image   | [`alepha image`](/docs/cli-commands-image)     | node, bun, static, and bun via `--compile` for a small image |
 
 ⚠️ **There is no `--target`.** The build is described by what it produces: declaring a `workerd` slice is what writes the Cloudflare config, `runtime: ["static"]` is what makes a static site, and Docker is its own command.
 
@@ -136,7 +136,7 @@ alepha image --tag=1.3.4     # tag:1.3.4
 
 The generated image runs as uid `1000`, not root (`image.user` overrides it). `image.env` and `image.volumes` bake `ENV` defaults and `VOLUME` declarations into it, so a self-contained image needs no `docker run` flags - see the [Docker deployment guide](/docs/guides-deployment-docker).
 
-`alepha image --compile` compiles the bun slice first and ships an image holding the binary and nothing else, on `gcr.io/distroless/cc-debian12` (`image.from` overrides it). That variant stays root: the base has no shell to prepare a volume with.
+`alepha image --compile` compiles the bun slice first and ships an image holding the binary and nothing else, on `gcr.io/distroless/cc-debian12` (`image.from` overrides it). That variant runs as `65532:65532`, distroless's `nonroot` (`image.user` overrides it, `"root"` included): with no shell on the base, `/app` and every declared volume are prepared by a `COPY --chown` of an empty directory instead of a `RUN chown`.
 
 ⚠️ A Bun `--compile` binary is **not static**, whatever triple it is built for: it needs an interpreter, `libstdc++` and `libgcc`. `alepha image` derives the triple from the base for that reason, and refuses a base with no libc (`scratch`, `distroless/static`) rather than producing a container that exits immediately.
 
@@ -250,7 +250,7 @@ API_URL=https://api.myapp.com
 
 > **Read at runtime, not baked in**
 >
-> The server bundle does not embed your variables: a server slice reads its environment when it starts, so one `dist/` serves every environment. Only `process.env.NODE_ENV` and the build metadata behind `alepha.meta` are compiled in as constants, in both bundles, along with the `VITE_*` variables Vite inlines into the client bundle. `alepha.env` is empty in the browser. What a prerendered page displays is fixed at build time, like the rest of its HTML.
+> The server bundle does not embed your variables: a server slice reads its environment when it starts, so one `dist/` serves every environment. Only `process.env.NODE_ENV` and the build metadata behind `alepha.meta` are compiled in as constants, in both bundles, along with the `VITE_*` variables Vite inlines into the client bundle. In the browser, `alepha.env` holds only the `$env` keys whose schema says `browser: true` (`z.text({ browser: true })`), delivered by `config.js` (a static build, a prerendered page) or the page's head payload (a server-rendered one); server secrets never reach it. What a prerendered page displays is fixed at build time, like the rest of its HTML.
 
 ## Build Configuration
 
