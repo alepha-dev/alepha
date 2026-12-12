@@ -65,6 +65,11 @@ const NOT_MOVED: Record<string, string> = {
   // the target.
   agent_accounts: "the source's tokens, handed over only by its owner",
   agent_account_projects: "loans of the source's accounts, which stay",
+  // An account is a credential its home project hands over (#E206): moved
+  // by a merge, the target's members would spend one nobody lent them. The
+  // owner moves it, or lends it, to the target with the account's own move.
+  accounts: "the source's credentials, handed over only by their owner",
+  account_projects: "the source's accounts' home rows and loans, which stay",
   // A job key is pinned to the project it was minted for (#Q3995), and dies
   // with its job: moved, it would widen to the target.
   job_keys: "the source's keys, pinned to the source",

@@ -18,6 +18,8 @@ import { AlephaRateLimit } from "alepha/rate-limit";
 import { AlephaWebSocket } from "alepha/websocket";
 
 import { LoreDiscordNotificationChannel } from "./channels/LoreDiscordNotificationChannel.ts";
+import { AccountController } from "./controllers/AccountController.ts";
+import { AdminAccountController } from "./controllers/AdminAccountController.ts";
 import { AdminGitHubController } from "./controllers/AdminGitHubController.ts";
 import { AdminHostController } from "./controllers/AdminHostController.ts";
 import { AdminMcpController } from "./controllers/AdminMcpController.ts";
@@ -91,6 +93,11 @@ import { QualityNumericCatalog } from "./schemas/QualityNumericCatalog.ts";
 import { LorePermissions } from "./security/LorePermissions.ts";
 import { LoreRankBounds } from "./security/LoreRankBounds.ts";
 import { ProjectRankPresets } from "./security/ProjectRankPresets.ts";
+import { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
+import { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";
+import { AccountProviderRegistry } from "./services/AccountProviderRegistry.ts";
+import { AccountService } from "./services/AccountService.ts";
+import { AccountUsageRegistry } from "./services/AccountUsageRegistry.ts";
 import { ActivityChannel } from "./services/ActivityChannel.ts";
 import { ActivityFeedMetric } from "./services/ActivityFeedMetric.ts";
 import { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
@@ -434,6 +441,17 @@ export const LoreCoreApi = $module({
     // agent CLI in with, sealed, lent like hosts.
     ProjectAgentAccountController,
     AgentAccountService,
+    // Accounts (#E206, folio #F1596): every external provider's credential
+    // a project holds, by capability. The registries are filled by the
+    // modules that bring a provider or a use; the guard and the step
+    // register themselves.
+    AccountProviderRegistry,
+    AccountUsageRegistry,
+    AccountService,
+    AccountController,
+    AdminAccountController,
+    AccountHomeGuards,
+    AccountProjectDeletion,
     AdminHostController,
     HostEnrolController,
     HostSocketController,
@@ -1027,6 +1045,24 @@ export { batchGuards, type BatchGuard } from "./entities/batchGuards.ts";
 
 // ---- hosts (#E166) ----
 export { AdminHostController } from "./controllers/AdminHostController.ts";
+export { AccountController } from "./controllers/AccountController.ts";
+export { AdminAccountController } from "./controllers/AdminAccountController.ts";
+export { AccountService } from "./services/AccountService.ts";
+export { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
+export { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";
+export {
+  type AccountProvider,
+  AccountProviderRegistry,
+  type AccountVerification,
+  type AccountVerifyInput,
+} from "./services/AccountProviderRegistry.ts";
+export {
+  type AccountReference,
+  type AccountReferenceReader,
+  type AccountRevokedHook,
+  type AccountUnlentHook,
+  AccountUsageRegistry,
+} from "./services/AccountUsageRegistry.ts";
 export { HostCommandController } from "./controllers/HostCommandController.ts";
 export { HostController } from "./controllers/HostController.ts";
 export type { HostResource } from "./controllers/HostController.ts";

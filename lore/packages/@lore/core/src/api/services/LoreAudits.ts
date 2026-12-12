@@ -381,6 +381,28 @@ export class LoreAudits {
   });
 
   /**
+   * An account is a credential (#E206): a Cloudflare token, a Claude
+   * subscription. Its whole life is kept as long as a host's, scoped to the
+   * project it happened in: lending and moving carry the other project in
+   * the metadata.
+   */
+  readonly account = $audit({
+    type: "account",
+    description: "External provider accounts and their credentials",
+    actions: [
+      "create",
+      "update",
+      "rotate",
+      "revoke",
+      "delete",
+      "lend",
+      "unlend",
+      "move",
+    ],
+    retentionDays: 730,
+  });
+
+  /**
    * An uptime monitor going down or recovering (#Q3596), written by the minute
    * tick on a confirmed transition only: a failed probe under the monitor's
    * confirmation threshold is not a change and writes nothing. No actor, since
@@ -453,6 +475,7 @@ export class LoreAudits {
       this.app,
       this.sigil,
       this.host,
+      this.account,
       this.monitor,
       this.github,
       this.assistant,

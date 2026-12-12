@@ -65,6 +65,10 @@ export class DefaultRankService {
     // Prompts (#E174, `automation:manage` before): a snapshot written before
     // them lacks it.
     "prompt:manage",
+    // Accounts (#E206): a snapshot written before them lacks these.
+    "account:read",
+    "account:manage",
+    "account:lend",
   ];
 
   /**

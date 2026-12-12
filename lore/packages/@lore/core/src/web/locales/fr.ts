@@ -5435,6 +5435,13 @@ export default {
     "Voir les comptes d'agent avec lesquels les tâches du projet se connectent",
   "permission.agent_account.manage":
     "Ajouter, prêter, révoquer et supprimer des comptes d'agent",
+  "permission.group.account": "Comptes",
+  "permission.account.read":
+    "Voir les comptes du projet : fournisseurs, capacités, jamais un secret",
+  "permission.account.manage":
+    "Ajouter, modifier, renouveler, révoquer, déplacer et supprimer des comptes",
+  "permission.account.lend":
+    "Prêter des comptes à d'autres projets, et mettre fin aux prêts",
   "permission.prompt.manage":
     "Créer, modifier et supprimer les prompts du projet, leurs déclencheurs et les pages où ils sont épinglés",
   "permission.group.feedback": "Retours",
