@@ -132,10 +132,15 @@ without it was created by a Bay older than the label.
 const dockerSpecLabel = "dev.alepha.bay.spec"
 
 // Timeouts for calls to the daemon. A pull is the one call that legitimately
-// takes minutes; everything else answers in milliseconds or is broken.
+// takes minutes. Creating and starting a container is the daemon's real work
+// (a writable layer, a network namespace, the runtime's spawn), and on a busy
+// host it outlasted 30 s with nothing wrong: a deploy failed on a start that
+// would have succeeded (#Q5021). Everything else is metadata, and answers in
+// milliseconds or is broken.
 const (
-	dockerCallTimeout = 30 * time.Second
-	dockerPullTimeout = 10 * time.Minute
+	dockerCallTimeout  = 30 * time.Second
+	dockerStartTimeout = 2 * time.Minute
+	dockerPullTimeout  = 10 * time.Minute
 )
 
 /*
@@ -207,10 +212,10 @@ func (d *Docker) create(name string, spec Spec, c Container) error {
 	}
 	// After the hash, so the hash covers what Bay asks of Docker and not itself.
 	body["Labels"].(map[string]string)[dockerSpecLabel] = hash
-	if err := d.api.do("POST", "/containers/create", url.Values{"name": {name}}, body, nil, dockerCallTimeout); err != nil {
+	if err := d.api.do("POST", "/containers/create", url.Values{"name": {name}}, body, nil, dockerStartTimeout); err != nil {
 		return fmt.Errorf("create %s: %w", name, err)
 	}
-	if err := d.api.do("POST", "/containers/"+name+"/start", nil, nil, nil, dockerCallTimeout); err != nil {
+	if err := d.api.do("POST", "/containers/"+name+"/start", nil, nil, nil, dockerStartTimeout); err != nil {
 		return fmt.Errorf("start %s: %w", name, err)
 	}
 	return nil
@@ -905,12 +910,12 @@ func (d *Docker) RunOnce(image string, cmd []string, mounts []Mount, timeout tim
 	var created struct {
 		ID string `json:"Id"`
 	}
-	if err := d.api.do("POST", "/containers/create", nil, body, &created, dockerCallTimeout); err != nil {
+	if err := d.api.do("POST", "/containers/create", nil, body, &created, dockerStartTimeout); err != nil {
 		return nil, fmt.Errorf("create task container: %w", err)
 	}
 	defer d.api.do("DELETE", "/containers/"+created.ID, url.Values{"force": {"true"}}, nil, nil, dockerCallTimeout)
 
-	if err := d.api.do("POST", "/containers/"+created.ID+"/start", nil, nil, nil, dockerCallTimeout); err != nil {
+	if err := d.api.do("POST", "/containers/"+created.ID+"/start", nil, nil, nil, dockerStartTimeout); err != nil {
 		return nil, fmt.Errorf("start task container: %w", err)
 	}
 	var waited struct {
