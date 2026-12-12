@@ -16,7 +16,7 @@ class AuthService {
 }
 ```
 
-`signIn` lists the ways a person signs in, in the order the login page offers them; `"passkey"` in it turns passkeys on. The default is `["password"]`, so an upgrade changes nothing. A project made with `alepha init --preset saas` starts with `["password", "passkey"]`.
+`signIn` lists the ways a person signs in, as a set whose order changes nothing; `"passkey"` in it turns passkeys on. The default is `["password"]`, so an upgrade changes nothing. A project made with `alepha init --preset saas` starts with `["password", "passkey"]`.
 
 Nothing else is needed: the account page, the login page and the second-factor step of `@alepha/ui` pick it up from the realm config.
 
@@ -88,7 +88,7 @@ Verification uses WebCrypto alone (ES256, RS256 and EdDSA) and runs on Node, Bun
 ## Limits
 
 - Attestation is not verified: the realm asks for `attestation: "none"` and trusts no manufacturer chain.
-- Passkey-only realms are not offered: `passkeys` has no `"required"`.
+- A realm cannot require every account to enroll a passkey. `signIn: ["passkey"]` alone is refused at startup unless an OAuth provider can create the account, since nothing else could make the first one.
 - Native apps are not covered yet.
 
 ## Testing your own flows
