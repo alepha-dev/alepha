@@ -58,11 +58,14 @@ preset decides what is mounted, never where it lives.
 
 ## Options
 
-| Flag              | Description                                              |
-| ----------------- | -------------------------------------------------------- |
-| `--preset <name>` | `default` (the default) or `saas`                        |
-| `--pm <manager>`  | Force a package manager: `yarn`, `npm`, `pnpm`, or `bun` |
-| `--yes`, `-y`     | Take the default for every remaining question            |
+| Flag                    | Description                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `--preset <name>`       | `default` (the default) or `saas`                                                       |
+| `--pm <manager>`        | Force a package manager: `yarn`, `npm`, `pnpm`, or `bun`                                |
+| `--infra <provider>`    | Optional production infra: `cloudflare` (or `cf`), or `lore` to deploy through Lore     |
+| `--lore-project <slug>` | With `--infra lore`: the Lore project slug. Defaults to the project's name              |
+| `--lore-url <url>`      | With `--infra lore`: the Lore instance. Else `LORE_URL`, else `https://lore.alepha.app` |
+| `--yes`, `-y`           | Take the default for every remaining question                                           |
 
 ## After creating
 
