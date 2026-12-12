@@ -26,17 +26,15 @@ filter opens the same form.
 
 ![The feedback request form](/screenshots/lore/feedback-form-light.png)
 
-The form is one text field and its attachments. The attachment limits are on
-the info icon beside **Attachments**.
-
 ⚠️ **The form needs a sign-in.** There is no anonymous report. A visitor who is
 not signed in sees a sign-in prompt instead of the form. Any Lore account can
 submit, and it does not have to be a member of the project.
 
-The form is one text field and a list of attachments. The first non-empty line
-of the text becomes the report's title, cut at 120 characters, and the whole
-text is its description, up to 10,000 characters. Files can be picked, dropped
-on the form, or pasted anywhere on the page.
+The form is one text field and its attachments. The first non-empty line of
+the text becomes the report's title, cut at 120 characters, and the whole text
+is its description, up to 10,000 characters. Files can be picked with the
+**+** button (**Files**), dropped on the form, or pasted anywhere on the page.
+Where the browser supports it, the microphone button dictates into the text.
 
 | Limit                                        | Value                                                     |
 | -------------------------------------------- | --------------------------------------------------------- |
@@ -89,9 +87,6 @@ See [Members](/lore/docs/project-members).
 ⚠️ **Deleting a report cannot be undone.** Reject it instead when you want to
 keep the record.
 
-Accepting and rejecting both tell the reporter, unless they took the decision
-themselves.
-
 A report written by someone outside the team carries a shield: no agent reads
 it until a member who can triage clicks **Trust**. The **...** beside it trusts
 the reporter instead, in this project: their pending reports now, and what
@@ -116,7 +111,7 @@ reporter can read and write in it without being a member.
 Comments are plain text, and can carry attachments: use **Attach files**, or
 paste a screenshot into the box. They follow the same limits as a report's.
 
-- **Writing** needs Support to be on.
+- **Writing** needs the Feedback option to be on.
 - **Deleting** a comment is for its author, or anyone who may triage.
 - **`@name`** in a member's comment reaches that member's
   [mentions](/lore/docs/project-notifications#mentions). In a comment from
@@ -225,7 +220,7 @@ Notifications**: see [Notifications](/lore/docs/project-notifications).
 lore feedback list --project acme
 lore feedback get 12
 lore feedback accept 12
-lore quest create --feedback 12
+lore quest create --title "Fix the checkout button" --area web --priority medium --feedback 12
 ```
 
 `list` shows the pending inbox unless `--status` says otherwise. Accepting
@@ -243,8 +238,8 @@ An agent triages with `feedback_list`, `feedback_get`, `feedback_comment_add`,
   `feedback_get` returns one report with its tags, `context`, attachments,
   linked quests and its last 50 comments.
 - `feedback_attachment_get` reads one attachment, on the report or a comment.
-- `feedback_accept` and `feedback_reject` need `feedback:triage` and Support
-  on, and are refused on a report already triaged.
+- `feedback_accept` and `feedback_reject` need `feedback:triage` and the
+  Feedback option on, and are refused on a report already triaged.
 - Accepting creates no quest. File one with `quest_create` and
   `feedback_shortId`, or set `feedback_shortId` on an existing quest with
   `quest_update`. Linking needs `feedback:triage` and an accepted report.
