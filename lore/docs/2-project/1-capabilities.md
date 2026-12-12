@@ -20,11 +20,11 @@ General**, and its commits link there.
 
 ## The three pillars
 
-| Capability   | Sidebar entries                   | What it is for                                                 |
-| ------------ | --------------------------------- | -------------------------------------------------------------- |
-| **Plan**     | Quests, Epics, Releases, Feedback | The work: what is planned, in progress, shipped and asked for. |
-| **Remember** | Folios                            | The memory: linked notes, files and their history.             |
-| **Ship**     | Apps, Errors, Stacks, Artifacts   | What you run: deploys, analytics, errors and checks.           |
+| Capability   | Sidebar entries                                                      | What it is for                                                 |
+| ------------ | -------------------------------------------------------------------- | -------------------------------------------------------------- |
+| **Plan**     | Quests, Epics, Releases, Feedback, Personas, Use cases, Requirements | The work: what is planned, in progress, shipped and asked for. |
+| **Remember** | Folios                                                               | The memory: linked notes, files and their history.             |
+| **Ship**     | Apps, Errors, Stacks, Artifacts                                      | What you run: deploys, analytics, errors and checks.           |
 
 A capability is the pillar; the things inside it keep their own names. A quest
 is still a quest and a deploy is still a deploy: Ship is where deploys live.
@@ -45,14 +45,16 @@ will never use. An option that is off hides its menu entry and its fields.
 A list of quests and a board are always there when Plan is on. See
 [Quests](/lore/docs/plan-quests).
 
-| Option        | What it adds                                                                                                   |
-| ------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Epics**     | Bounded initiatives that group quests. See [Epics](/lore/docs/plan-epics).                                     |
-| **Releases**  | Named versions that ship. See [Releases](/lore/docs/plan-releases).                                            |
-| **Estimates** | A planned duration on each quest.                                                                              |
-| **Timer**     | The time a quest actually took.                                                                                |
-| **Reminders** | A nudge to whoever holds a quest that has gone quiet.                                                          |
-| **Feedback**  | A request form for your users and an inbox to triage what they send. See [Feedback](/lore/docs/plan-feedback). |
+| Option                                | What it adds                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Epics**                             | Bounded initiatives that group quests. See [Epics](/lore/docs/plan-epics).                                                |
+| **Releases**                          | Named versions that ship. See [Releases](/lore/docs/plan-releases).                                                       |
+| **Estimates**                         | A planned duration on each quest.                                                                                         |
+| **Timer**                             | The time a quest actually took.                                                                                           |
+| **Reminders**                         | A nudge to whoever holds a quest that has gone quiet.                                                                     |
+| **Feedback**                          | A request form for your users and an inbox to triage what they send. See [Feedback](/lore/docs/plan-feedback).            |
+| **Requirements**                      | Personas, use cases and requirements, verified by runs. See [Requirements](/lore/docs/plan-requirements).                 |
+| **Block a release on a failing Must** | Refuses to publish a release while one of its Must requirements fails; off, it is only a warning. Needs **Requirements**. |
 
 **Remember** has no option: everything it adds comes with the capability.
 
@@ -76,7 +78,8 @@ A list of quests and a board are always there when Plan is on. See
 Open **Settings ▸ General ▸ Capabilities**. The page opens with **General**:
 Activity, Chat, Prompts and Reports, with Reports' Quality option. Each pillar follows,
 a switch with the options that add a sidebar entry beneath it; Ship lists all
-its options there. Plan's other options are on **Settings ▸ Quests**.
+its options there. Plan's other options are on **Settings ▸ Plan ▸ Quests**,
+and **Block a release on a failing Must** on **Settings ▸ Plan ▸ Requirements**.
 
 ![The Capabilities tab of a project's settings](/screenshots/lore/capabilities-light.png)
 
@@ -115,8 +118,10 @@ given that right in the **Ranks** tab ("Turn capabilities on and off").
 ⚠️ **Delete this project** removes the project and everything in it, for good.
 Only the owner can do it.
 
-Each capability then has its own settings section, named after it: **Plan**,
-**Remember**, **Ship**.
+**Plan** and **Prompts** then have their own settings section, named after
+them. The others add a tab to another section: Ship adds **Errors** under
+**Plan**, Chat adds **Bots** under **Hosts**, and Reports' Quality option adds
+**Quality** under **General**.
 
 ## From the command line
 
