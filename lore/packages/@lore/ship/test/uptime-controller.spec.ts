@@ -2,6 +2,7 @@ import { createTestProject } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { afterEach, describe, it } from "vitest";
 
 import { AppController } from "../src/api/controllers/AppController.ts";
@@ -60,6 +61,12 @@ describe("Monitor API", () => {
     clock.pause();
     await alepha.start();
     containers.push(alepha);
+    // No cron ticks in these specs (#Q5014): the clock pauses at the wall
+    // clock's instant, but a cron's timer is real, so a spec that straddles
+    // a minute boundary ran `uptime.tick` midway, and the tick probed the
+    // monitors the spec had just shaped.
+    const cron = alepha.inject(CronProvider);
+    for (const job of cron.getCronJobs()) cron.abort(job);
     const project = await createTestProject(alepha, {
       capabilities: [{ key: "ship", options: { uptime: true } }],
     });
