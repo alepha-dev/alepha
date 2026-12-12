@@ -732,14 +732,15 @@ send time** - a renamed project keeps the name it had when it pinged you.
 
 ### Reading it back
 
-`NotificationInboxController` serves four actions behind a bare `$secure()`:
+`NotificationInboxController` serves five actions behind a bare `$secure()`:
 
-| action             | route                      | does                                                             |
-| ------------------ | -------------------------- | ---------------------------------------------------------------- |
-| `listInbox`        | `GET /api/inbox`           | a page of messages, with `scope`, `limit` (max 100) and `cursor` |
-| `countInbox`       | `GET /api/inbox/count`     | `{ unread }`, optionally within one `scope`                      |
-| `markAllInboxRead` | `POST /api/inbox/read`     | marks every message read, optionally within one `scope`          |
-| `markInboxRead`    | `POST /api/inbox/:id/read` | marks one message read                                           |
+| action             | route                      | does                                                                           |
+| ------------------ | -------------------------- | ------------------------------------------------------------------------------ |
+| `listInbox`        | `GET /api/inbox`           | a page of messages, with `scope`, `unreadOnly`, `limit` (max 100) and `cursor` |
+| `countInbox`       | `GET /api/inbox/count`     | `{ unread }`, optionally within one `scope`                                    |
+| `countInboxScopes` | `POST /api/inbox/counts`   | `{ counts: [{ scope, unread }] }` for the 1 to 50 `scopes` in the body         |
+| `markAllInboxRead` | `POST /api/inbox/read`     | marks every message read, optionally within one `scope`                        |
+| `markInboxRead`    | `POST /api/inbox/:id/read` | marks one message read                                                         |
 
 There is **no user id in any of their signatures**. Every row is filtered by
 the session's own, which is what makes the surface safe to leave
