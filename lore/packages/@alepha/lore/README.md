@@ -8,7 +8,7 @@ The Lore client for Alepha apps: the sigil reporter, and the CLI that talks to a
 npm install @alepha/lore
 ```
 
-Everything an Alepha app needs to talk to [Lore](https://alepha.dev/lore), in three
+Everything an Alepha app needs to talk to [Lore](https://alepha.dev/lore), in
 subpaths that no host installs for the same reason.
 
 |                                    |                                                                                           |
@@ -16,6 +16,7 @@ subpaths that no host installs for the same reason.
 | `@alepha/lore/sigil`               | the reporting half. A running app pushes page views, Web Vitals and errors to a sink.     |
 | `@alepha/lore/cli`                 | the command half. A build or a CI job pushes a record of what it produced into a project. |
 | `@alepha/lore/client`              | a typed client of a Lore instance, for provisioning from code.                            |
+| `@alepha/lore/csv`                 | CSV in and out of a table folio (`FolioCsv`), the format Lore and the CLI share.          |
 | `@alepha/lore/personas`            | persona sign-in: the route Lore's sign-in links open, and the account each persona gets.  |
 | `@alepha/lore/personas/cards`      | the persona picker a public demo shows on its login page (needs `@alepha/ui`).            |
 | `@alepha/lore/playwright`          | the reporter that records tagged end-to-end tests as use case runs.                       |
@@ -442,5 +443,5 @@ stores its key; an env file carrying an older one would point the copy at
 another sigil. `set SIGIL_KEY=...` one by one still overrides it.
 
 A value is never printed, by any of the three. When Lore refuses a key (a name
-the platform owns, like `DATABASE_URL`, or an oversized value), the rest of a
+the platform owns, like `R2_BUCKET_NAME`, or an oversized value), the rest of a
 file is still set and the command then fails naming each refusal.
