@@ -1,16 +1,20 @@
 # Pipelines
 
 Every primitive with a `handler` in Alepha is a pipeline: a handler with a list
-of middleware wrapped around it. `$action`, `$job` and `$page` all extend the
-same base, which is why they all take a `use` array, and `$pipeline` is that
-base exposed on its own for the functions that are not any of those.
+of middleware wrapped around it. `$action`, `$job`, `$route`, `$sse` and
+`$subscriber` all extend the same base, which is why they all take a `use`
+array, and `$pipeline` is that base exposed on its own for the functions that
+are not any of those. `$page` takes the same `use` array and composes it the
+same way, without extending that base.
 
 ```typescript check
 import { $pipeline } from "alepha";
 ```
 
 That shared shape is what makes a middleware one topic instead of one per
-primitive: each works anywhere a `use` array does.
+primitive: each works anywhere a `use` array does. The one exception is
+`$cache` on a `$page`, which is refused at startup: a page is cached
+automatically, and its `cache` option sets the lifetime.
 
 ## `$pipeline`
 
@@ -48,7 +52,7 @@ Only one is what you meant.
 
 ## Writing a middleware
 
-A middleware is a function that takes the next handler and returns a wrapped one. `createMiddleware` builds it with the container already resolved, and attaches the `name` and `options` that tooling reads back from `primitive.middlewares`:
+A middleware is a function that takes the next handler and returns a wrapped one. `createMiddleware` builds it with the container already resolved, and attaches the `name` and `options` that tooling reads back from `primitive.middlewares` (on every primitive that extends the pipeline base):
 
 ```typescript check
 import { $inject, $pipeline, createMiddleware, type Middleware } from "alepha";
