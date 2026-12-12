@@ -47,7 +47,7 @@ const AppDeploy = () => {
 
   // A stack member deploys through its stack environment, which holds the
   // host (#Q2695).
-  if (!instance.hostId && !instance.stackEnvironmentId) {
+  if (!instance.hostId && !instance.accountId && !instance.stackEnvironmentId) {
     return (
       <div className="flex flex-col gap-4 p-4">
         <Card data-testid="app-deploy-no-host">

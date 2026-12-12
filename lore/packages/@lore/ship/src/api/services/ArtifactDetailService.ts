@@ -1,5 +1,5 @@
 import { ProjectRoster } from "@lore/core/api";
-import { hosts } from "@lore/core/schemas";
+import { accounts, hosts } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -25,6 +25,7 @@ export class ArtifactDetailService {
   protected readonly instances = $repository(appInstances);
   protected readonly deployments = $repository(deployments);
   protected readonly hosts = $repository(hosts);
+  protected readonly accounts = $repository(accounts);
   protected readonly builds = $inject(DeployedBuildService);
   protected readonly roster = $inject(ProjectRoster);
 
@@ -40,9 +41,20 @@ export class ArtifactDetailService {
     const hostIds = [
       ...new Set(instances.flatMap((it) => (it.hostId ? [it.hostId] : []))),
     ];
-    const [hostRows, builds, runs, members] = await Promise.all([
+    const accountIds = [
+      ...new Set(
+        instances.flatMap((it) => (it.accountId ? [it.accountId] : [])),
+      ),
+    ];
+    const [hostRows, accountRows, builds, runs, members] = await Promise.all([
       hostIds.length
         ? this.hosts.findMany({ where: { id: { inArray: hostIds } } })
+        : Promise.resolve([]),
+      accountIds.length
+        ? this.accounts.findMany({
+            where: { id: { inArray: accountIds } },
+            columns: ["id", "name", "provider"],
+          })
         : Promise.resolve([]),
       this.builds.latest(instances.map((it) => it.id)),
       this.deployments.findMany({
@@ -73,6 +85,7 @@ export class ArtifactDetailService {
     ]);
 
     const byHost = new Map(hostRows.map((row) => [row.id, row]));
+    const byAccount = new Map(accountRows.map((row) => [row.id, row]));
     const envs = new Map(instances.map((row) => [row.id, row.env]));
     const names = new Map(members.map((it) => [it.userId, it.label]));
 
@@ -81,6 +94,9 @@ export class ArtifactDetailService {
         .map((instance) => {
           const host = instance.hostId
             ? byHost.get(instance.hostId)
+            : undefined;
+          const account = instance.accountId
+            ? byAccount.get(instance.accountId)
             : undefined;
           const build = builds.get(instance.id);
           return {
@@ -94,6 +110,9 @@ export class ArtifactDetailService {
                     label: host.label,
                   },
                 }
+              : {}),
+            ...(account
+              ? { account: { name: account.name, provider: account.provider } }
               : {}),
             ...(build
               ? {

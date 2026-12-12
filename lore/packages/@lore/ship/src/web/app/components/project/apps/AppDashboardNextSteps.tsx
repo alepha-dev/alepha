@@ -80,7 +80,7 @@ const AppDashboardNextSteps = () => {
       icon: Server,
       title: tr("app.nextSteps.host.title"),
       description: tr("app.nextSteps.host.description"),
-      done: Boolean(instance.hostId),
+      done: Boolean(instance.hostId || instance.accountId),
     },
   ].filter((step) => step.offered);
 

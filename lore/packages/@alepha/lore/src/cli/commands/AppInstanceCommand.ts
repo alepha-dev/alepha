@@ -1,4 +1,4 @@
-import type { ProjectHostController } from "@lore/core/api";
+import type { AccountController, ProjectHostController } from "@lore/core/api";
 import type { AppController } from "@lore/ship/api";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
@@ -50,6 +50,9 @@ export class AppInstanceCommand {
    */
   protected readonly appApi = $client<AppController>(this.client.scope());
   protected readonly hostApi = $client<ProjectHostController>(
+    this.client.scope(),
+  );
+  protected readonly accountApi = $client<AccountController>(
     this.client.scope(),
   );
 
@@ -113,6 +116,7 @@ export class AppInstanceCommand {
             fields: [
               instance.sigilId ? "sigil" : undefined,
               instance.hostId ? "host" : undefined,
+              instance.accountId ? "account" : undefined,
             ],
           })),
           undefined,
@@ -166,6 +170,7 @@ export class AppInstanceCommand {
             ["Url", instance.url],
             ["Sigil", instance.sigilId],
             ["Host", instance.hostId],
+            ["Account", instance.accountId],
             ["Persona sign-in", instance.personaMode],
             [
               "Protected",
@@ -273,6 +278,12 @@ export class AppInstanceCommand {
         })
         .optional(),
       ...AppInstanceCommand.HOST_FLAG,
+      account: z
+        .text({
+          description:
+            "Deploy through this account instead of a host: a Cloudflare account serving deploy in the project, by name or id (lore account list). 0 clears it.",
+        })
+        .optional(),
       "persona-mode": z
         .enum(["off", "agents", "public"])
         .describe(
@@ -313,7 +324,21 @@ export class AppInstanceCommand {
             "Pass --host (a slug) or --host-id (an id), not both.",
           );
         }
+        if (
+          flags.account !== undefined &&
+          flags.account !== "0" &&
+          (flags.host !== undefined ||
+            (flags["host-id"] !== undefined && flags["host-id"] !== "0"))
+        ) {
+          throw new UsageError(
+            "A copy deploys to a host or to an account: pass --account or --host, not both.",
+          );
+        }
         const { projectId } = await this.projects.named(flags.project, context);
+        const account =
+          flags.account === undefined || flags.account === "0"
+            ? flags.account
+            : await this.accountIdOf(projectId, flags.account);
         const host =
           flags.host === undefined
             ? flags["host-id"]
@@ -327,6 +352,9 @@ export class AppInstanceCommand {
           ...(flags["new-env"] === undefined ? {} : { env: flags["new-env"] }),
           ...(flags.url === undefined ? {} : { url: flags.url }),
           ...(host === undefined ? {} : { hostId: host === "0" ? null : host }),
+          ...(account === undefined
+            ? {}
+            : { accountId: account === "0" ? null : account }),
           ...(flags["persona-mode"] === undefined
             ? {}
             : { personaMode: flags["persona-mode"] }),
@@ -337,7 +365,7 @@ export class AppInstanceCommand {
         ];
         if (changed.length === 0) {
           throw new UsageError(
-            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id, --persona-mode or --site-gate.",
+            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id, --account, --persona-mode or --site-gate.",
           );
         }
 
@@ -437,6 +465,26 @@ export class AppInstanceCommand {
       help();
     },
   });
+
+  /**
+   * The id of the account `ref` names (its name or id) among those serving
+   * `deploy` in the project, or a refusal naming the ones that do.
+   */
+  protected async accountIdOf(projectId: number, ref: string): Promise<string> {
+    const { items } = await this.accountApi.listAccounts({
+      params: { projectId },
+      query: { capability: "deploy" },
+    });
+    const found = items.find((it) => it.id === ref || it.name === ref);
+    if (found) {
+      return found.id;
+    }
+    throw new UsageError(
+      items.length
+        ? `No account '${ref}' serves deploy in this project. It has: ${items.map((it) => it.name).join(", ")}.`
+        : `No account serves deploy in this project. Add one with lore account create.`,
+    );
+  }
 
   /**
    * The id of the host `slug` names among those lent to the project,

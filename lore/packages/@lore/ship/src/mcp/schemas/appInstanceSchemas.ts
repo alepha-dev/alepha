@@ -138,6 +138,13 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .describe(
       "Where this copy deploys to. Must be a host LENT to this project (see the project's hosts); anything else is a 404, because a project cannot learn about hosts it was never given. `null` clears it, omit to leave it alone.",
     ),
+  accountId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Deploy this copy through an account instead of a host: a Cloudflare account serving `deploy` in this project. Exclusive with `hostId`, setting one clears the other. A deployed copy on a Cloudflare host moves only to an account for the same Cloudflare account. `null` clears it, omit to leave it alone.",
+    ),
   personaMode: z
     .enum(["off", "agents", "public"])
     .optional()

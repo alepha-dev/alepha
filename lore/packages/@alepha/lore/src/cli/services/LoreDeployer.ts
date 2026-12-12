@@ -1,4 +1,4 @@
-import type { ProjectHostController } from "@lore/core/api";
+import type { AccountController, ProjectHostController } from "@lore/core/api";
 import type {
   AppController,
   DeployController,
@@ -25,6 +25,12 @@ import { LoreClientService } from "./LoreClientService.ts";
 export interface LoreInstance {
   id: string;
   hostId?: string;
+  /**
+   * The account the copy deploys through instead of a host (#Q4959): a
+   * Cloudflare account, so a Workers build.
+   */
+  accountId?: string;
+  account?: { name?: string; provider?: string };
   /**
    * The stack environment this copy is a member of, when it is one: it then
    * deploys through it, on that environment's host (#Q2703).
@@ -104,6 +110,7 @@ export class LoreDeployer {
   protected readonly hosts = $client<ProjectHostController>(
     this.client.scope(),
   );
+  protected readonly accounts = $client<AccountController>(this.client.scope());
   protected readonly deploys = $client<DeployController>(this.client.scope());
   protected readonly stacks = $client<StackController>(this.client.scope());
 
@@ -274,6 +281,9 @@ export class LoreDeployer {
     if (instance.stackEnvironmentId) {
       return undefined;
     }
+    if (instance.accountId) {
+      return `account '${instance.account?.name ?? instance.accountId}'`;
+    }
     if (!instance.hostId) {
       return undefined;
     }
@@ -334,11 +344,14 @@ export class LoreDeployer {
     const lent = await this.hosts.listProjectHosts({
       params: { projectId },
     });
-    const chosen = LoreHostChoice.pick(
-      (lent?.items ?? []) as LentHost[],
-      undefined,
-      `${app}/${env}`,
-    );
+    const hosts = (lent?.items ?? []) as LentHost[];
+    // With no host lent, the project's deploy account takes it (#Q4959):
+    // its default for `deploy`, else the only one serving it.
+    const account =
+      hosts.length === 0 ? await this.deployAccountOf(projectId) : undefined;
+    const chosen = account
+      ? undefined
+      : LoreHostChoice.pick(hosts, undefined, `${app}/${env}`);
 
     const created = (await this.apps.createApp({
       params: { projectId },
@@ -346,12 +359,41 @@ export class LoreDeployer {
     })) as LoreInstance & { app: string; env: string };
     const linked = (await this.apps.updateApp({
       params: { projectId, app: created.app, env: created.env },
-      body: { hostId: chosen.id },
+      body: account ? { accountId: account.id } : { hostId: chosen?.id },
     })) as LoreInstance;
 
     // On its own line: a first deploy made something that outlives it.
-    this.log.info(`Created ${app}/${env} on host '${chosen.slug}'`);
+    this.log.info(
+      account
+        ? `Created ${app}/${env} on account '${account.name}'`
+        : `Created ${app}/${env} on host '${chosen?.slug}'`,
+    );
     return linked;
+  }
+
+  /**
+   * The account a new copy deploys through when no host is lent: the
+   * project's default for `deploy`, else the only account serving it.
+   * Undefined when there is none, or several and no default, so the host
+   * refusal names what to do.
+   */
+  protected async deployAccountOf(
+    projectId: number,
+  ): Promise<{ id: string; name: string } | undefined> {
+    // A server older than accounts, or a key without `account:read`, has
+    // none to offer: the host refusal then says what to do.
+    const items = await this.accounts
+      .listAccounts({
+        params: { projectId },
+        query: { capability: "deploy" },
+      })
+      .then((it) => it.items)
+      .catch(() => []);
+    const usable = items.filter((it) => it.status !== "revoked");
+    const chosen =
+      usable.find((it) => it.defaultFor?.includes("deploy")) ??
+      (usable.length === 1 ? usable[0] : undefined);
+    return chosen ? { id: chosen.id, name: chosen.name } : undefined;
   }
 
   /**
@@ -420,19 +462,26 @@ export class LoreDeployer {
     projectId: number,
     app: string,
     env: string,
-    instance: { hostId?: string; stackEnvironmentId?: string } | undefined,
+    instance:
+      | { hostId?: string; accountId?: string; stackEnvironmentId?: string }
+      | undefined,
   ): Promise<string> {
     // A stack member runs where its stack does, and only a Bay runs stacks:
     // the node build, whatever the copy's own (absent) host would say.
     if (instance?.stackEnvironmentId) {
       return LoreDeployer.TARGET_FOR_RUNTIME.node;
     }
+    // An account deploys Workers: a Cloudflare account is the only provider
+    // serving `deploy` (#Q4959).
+    if (instance?.accountId) {
+      return LoreDeployer.TARGET_FOR_RUNTIME.workerd;
+    }
     if (!instance?.hostId) {
       // ⚠️ Refused, not fallen back on. Building every target for an
       // environment that names no host produces bytes nobody asked for and
       // hides the real problem, which is that the copy has nowhere to deploy.
       throw new AlephaError(
-        `${app}/${env} has no host, so there is nothing to say what it can run. Choose one on its Settings tab, or pass --target.`,
+        `${app}/${env} has no host or account, so there is nothing to say what it can run. Choose one on its Settings tab, or pass --target.`,
       );
     }
 
@@ -509,7 +558,7 @@ export class LoreDeployer {
     tag: string;
     root: string;
     run: RunnerMethod;
-    instance: { hostId?: string };
+    instance: { hostId?: string; accountId?: string };
     runtime?: "node" | "bun" | "workerd" | "static";
     alepha?: string;
   }): Promise<void> {

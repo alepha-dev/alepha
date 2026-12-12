@@ -146,7 +146,9 @@ export const APP_TABS: AppTab[] = [
     route: "appDeploy",
     labelKey: "app.tab.deploy",
     unlockedBy: (instance) =>
-      !!instance.hostId || !!instance.stackEnvironmentId,
+      !!instance.hostId ||
+      !!instance.accountId ||
+      !!instance.stackEnvironmentId,
     option: "deploy",
   },
   // Beside Deploy, and after it: this configures what a deploy ships.
@@ -154,7 +156,9 @@ export const APP_TABS: AppTab[] = [
     route: "appEnvironment",
     labelKey: "app.tab.environment",
     unlockedBy: (instance) =>
-      !!instance.hostId || !!instance.stackEnvironmentId,
+      !!instance.hostId ||
+      !!instance.accountId ||
+      !!instance.stackEnvironmentId,
     option: "deploy",
   },
   // After Environment: what a deploy leaves behind. A Bay host only:
@@ -178,7 +182,8 @@ export const APP_TABS: AppTab[] = [
  * the project's `ship.deploy` option, since it is a deploy setting.
  */
 export const sigilConfigurable = (instance: AppInstanceResource): boolean =>
-  !!instance.sigil && (!!instance.hostId || !!instance.stackEnvironmentId);
+  !!instance.sigil &&
+  (!!instance.hostId || !!instance.accountId || !!instance.stackEnvironmentId);
 
 /**
  * Whether this instance's credential is allowed to collect one kind.

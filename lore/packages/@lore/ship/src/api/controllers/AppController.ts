@@ -4,6 +4,8 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import {
+  type Account,
+  accounts,
   appNameSchema,
   type Host,
   hosts,
@@ -82,6 +84,7 @@ export class AppController {
   protected readonly monitorOwners = $inject(UptimeMonitorOwners);
   protected readonly bay = $inject(BayRemovalService);
   protected readonly log = $logger();
+  protected readonly accountRows = $repository(accounts);
   protected audits = $inject(LoreAudits);
 
   /**
@@ -303,6 +306,13 @@ export class AppController {
          */
         hostId: z.uuid().nullable().optional(),
         /**
+         * `null` clears the deploy target. An account serving `deploy` in
+         * this project (#Q4959), exclusive with `hostId`: setting one clears
+         * the other. Moving a deployed copy from a Cloudflare host is refused
+         * unless the account writes into the same Cloudflare account.
+         */
+        accountId: z.uuid().nullable().optional(),
+        /**
          * The hosts a Bay copy answers on, canonical first, sent on its next
          * deploy. `null` or `[]` clears them, leaving the domains to Bay
          * (#Q3796).
@@ -344,8 +354,16 @@ export class AppController {
         instance = await this.service.setUrl(instance, body.url);
         await this.monitorOwners.followAddress(instance);
       }
+      if (body.hostId && body.accountId) {
+        throw new BadRequestError(
+          "A copy deploys to a host or to an account, not both.",
+        );
+      }
       if (body.hostId !== undefined) {
         instance = await this.service.setHost(instance, body.hostId);
+      }
+      if (body.accountId !== undefined) {
+        instance = await this.service.setAccount(instance, body.accountId);
       }
       if (body.domains !== undefined) {
         instance = await this.service.setDomains(instance, body.domains);
@@ -867,6 +885,9 @@ export class AppController {
     const hostIds = [
       ...new Set(rows.flatMap((row) => (row.hostId ? [row.hostId] : []))),
     ];
+    const accountIds = [
+      ...new Set(rows.flatMap((row) => (row.accountId ? [row.accountId] : []))),
+    ];
 
     const environmentIds = [
       ...new Set(
@@ -879,6 +900,7 @@ export class AppController {
     const [
       sigilRows,
       hostRows,
+      accountRows,
       deployedBuilds,
       stackSummaries,
       monitors,
@@ -890,6 +912,12 @@ export class AppController {
         : Promise.resolve([]),
       hostIds.length
         ? this.hosts.findMany({ where: { id: { inArray: hostIds } } })
+        : Promise.resolve([]),
+      accountIds.length
+        ? this.accountRows.findMany({
+            where: { id: { inArray: accountIds } },
+            columns: ["id", "name", "provider"],
+          })
         : Promise.resolve([]),
       this.builds.latest(rows.map((row) => row.id)),
       this.stackSummaries(environmentIds),
@@ -919,6 +947,7 @@ export class AppController {
 
     const bySigil = new Map(sigilRows.map((row) => [row.id, row]));
     const byHost = new Map(hostRows.map((row) => [row.id, row]));
+    const byAccount = new Map(accountRows.map((row) => [row.id, row]));
 
     return rows.map((row) => {
       const resource = this.project(
@@ -929,6 +958,7 @@ export class AppController {
         row.stackEnvironmentId
           ? stackSummaries.get(row.stackEnvironmentId)
           : undefined,
+        row.accountId ? byAccount.get(row.accountId) : undefined,
       );
       const monitor = monitors.get(row.id);
       const count = behind.get(row.id);
@@ -1036,6 +1066,7 @@ export class AppController {
     host?: Host,
     build?: DeployedBuild,
     stack?: { id: string; name: string; environmentId: string; env: string },
+    account?: Pick<Account, "id" | "name" | "provider">,
   ): AppInstanceResource {
     return {
       id: instance.id,
@@ -1048,6 +1079,7 @@ export class AppController {
       ...(instance.domains?.length ? { domains: instance.domains } : {}),
       sigilId: instance.sigilId,
       hostId: instance.hostId,
+      accountId: instance.accountId,
       stackEnvironmentId: instance.stackEnvironmentId,
       ...(stack ? { stack } : {}),
       // Exposed on purpose: whether a destroy may take this copy's database is
@@ -1089,6 +1121,15 @@ export class AppController {
               slug: host.slug,
               type: host.type,
               label: host.label,
+            },
+          }
+        : {}),
+      ...(account
+        ? {
+            account: {
+              id: account.id,
+              name: account.name,
+              provider: account.provider,
             },
           }
         : {}),

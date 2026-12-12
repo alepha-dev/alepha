@@ -1,9 +1,20 @@
-import { projects, type Host, hosts } from "@lore/core/schemas";
+import { accounts, projects, type Host, hosts } from "@lore/core/schemas";
 import { $hook } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
+import type { DeployTarget } from "./DeployGate.ts";
+
+/**
+ * What naming reads of a deploy target: a host or an account (#Q4959).
+ */
+type NameTarget = {
+  kind: "host" | "account";
+  id: string;
+  type: Host["type"];
+  cloudflareAccountId?: string;
+};
 
 /**
  * The name a deployed copy carries in its host, decided on its first deploy
@@ -30,6 +41,7 @@ import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 export class ResourceNameService {
   protected readonly instances = $repository(appInstances);
   protected readonly hosts = $repository(hosts);
+  protected readonly accounts = $repository(accounts);
   protected readonly projects = $repository(projects);
 
   /**
@@ -40,13 +52,45 @@ export class ResourceNameService {
    * Written first, the retry comes back to it even if the project was renamed
    * in between; written after success, it would not.
    */
-  public async resolve(instance: AppInstance, host: Host): Promise<string> {
-    const name = instance.resourceName ?? (await this.derive(instance, host));
-    await this.assertFree(instance, host, name);
-    if (!instance.resourceName) {
-      await this.instances.updateById(instance.id, { resourceName: name });
+  public async resolve(
+    instance: AppInstance,
+    where: Host | DeployTarget,
+  ): Promise<string> {
+    const target = this.targetOf(where);
+    const name = instance.resourceName ?? (await this.derive(instance, target));
+    await this.assertFree(instance, target, name);
+    // An account target is vouched for with the name (#Q4959): the
+    // Cloudflare account it writes into is the place the name lives, so the
+    // copy keeps holding it there even after it is pointed elsewhere.
+    const vouch =
+      target.kind === "account" && instance.resourceAccountId !== target.id;
+    if (!instance.resourceName || vouch) {
+      await this.instances.updateById(instance.id, {
+        resourceName: name,
+        ...(vouch ? { resourceAccountId: target.id } : {}),
+      });
     }
     return name;
+  }
+
+  /**
+   * A host or a deploy target, as the one shape naming reads.
+   */
+  protected targetOf(where: Host | DeployTarget): NameTarget {
+    if ("kind" in where) {
+      return {
+        kind: where.kind,
+        id: where.id,
+        type: where.type,
+        cloudflareAccountId: where.cloudflareAccountId,
+      };
+    }
+    return {
+      kind: "host",
+      id: where.id,
+      type: where.type,
+      cloudflareAccountId: where.accountId ?? undefined,
+    };
   }
 
   /**
@@ -130,7 +174,10 @@ export class ResourceNameService {
    * has been composing. A project with no slug sent no segment before this
    * existed, and still sends none, so its live instance does not move.
    */
-  protected async derive(instance: AppInstance, host: Host): Promise<string> {
+  protected async derive(
+    instance: AppInstance,
+    host: NameTarget,
+  ): Promise<string> {
     const project = await this.projects.findById(instance.projectId);
     if (host.type === "bay") {
       return project?.slug
@@ -155,35 +202,63 @@ export class ResourceNameService {
    * instance. Moving a copy to a host that already holds its name ends the
    * same way.
    *
-   * The place is the Cloudflare ACCOUNT for a Cloudflare host, because two
-   * hosts may lend one account, and the host itself for a Bay machine. The
-   * other copy is not named: it may belong to a project the caller cannot see.
+   * The place is the Cloudflare ACCOUNT for a Cloudflare target, because two
+   * hosts, two Lore accounts, or a host and an account may hold one
+   * (#Q4959), and the host itself for a Bay machine. The other copy is not
+   * named: it may belong to a project the caller cannot see.
    */
   protected async assertFree(
     instance: AppInstance,
-    host: Host,
+    host: NameTarget,
     name: string,
   ): Promise<void> {
-    const scope = host.accountId
+    const cloudflareAccountId = host.cloudflareAccountId;
+    const hostScope = cloudflareAccountId
       ? (
           await this.hosts.findMany({
-            where: { accountId: { eq: host.accountId } },
+            where: { accountId: { eq: cloudflareAccountId } },
             columns: ["id"],
           })
         ).map((it) => it.id)
-      : [host.id];
-    if (scope.length === 0) {
+      : host.kind === "host"
+        ? [host.id]
+        : [];
+    // `config` is JSON, so the Cloudflare account id is matched here rather
+    // than in the query; Cloudflare accounts are few.
+    const accountScope = cloudflareAccountId
+      ? (
+          await this.accounts.findMany({
+            where: { provider: { eq: "cloudflare" } },
+            columns: ["id", "config"],
+          })
+        )
+          .filter((it) => it.config?.accountId === cloudflareAccountId)
+          .map((it) => it.id)
+      : [];
+    // A copy moved away keeps running under its name where it last deployed
+    // (`resourceHostId`, `resourceAccountId`) until somebody removes it
+    // there: that name is not free either. `inArray` refuses an empty list,
+    // so each scope joins only when it holds something.
+    const or = [
+      ...(hostScope.length > 0
+        ? [
+            { hostId: { inArray: hostScope } },
+            { resourceHostId: { inArray: hostScope } },
+          ]
+        : []),
+      ...(accountScope.length > 0
+        ? [
+            { accountId: { inArray: accountScope } },
+            { resourceAccountId: { inArray: accountScope } },
+          ]
+        : []),
+    ];
+    if (or.length === 0) {
       return;
     }
-    // A copy moved away keeps running under its name where it last deployed
-    // (`resourceHostId`) until somebody removes it there: that name is not
-    // free either.
     const holder = await this.instances.findOne({
       where: {
-        or: [
-          { hostId: { inArray: scope } },
-          { resourceHostId: { inArray: scope } },
-        ],
+        or,
         resourceName: { eq: name },
         id: { ne: instance.id },
       },
@@ -192,8 +267,8 @@ export class ResourceNameService {
       return;
     }
     throw new BadRequestError(
-      host.accountId
-        ? `Another copy in this Cloudflare account is already named \`${name}\`, and deploying would share its Worker, database and bucket. Point ${instance.app}/${instance.env} at another host, or rename this project before its first deploy.`
+      cloudflareAccountId
+        ? `Another copy in this Cloudflare account is already named \`${name}\`, and deploying would share its Worker, database and bucket. Point ${instance.app}/${instance.env} at another host or account, or rename this project before its first deploy.`
         : `Another copy on this Bay machine is already named \`${name}\`, and deploying would replace its instance. Point ${instance.app}/${instance.env} at another host, or rename this project before its first deploy.`,
     );
   }

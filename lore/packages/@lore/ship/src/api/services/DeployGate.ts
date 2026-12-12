@@ -1,11 +1,47 @@
-import { HostService } from "@lore/core/api";
-import { hostProjects, type Host, hosts } from "@lore/core/schemas";
+import {
+  AccountService,
+  CredentialSealService,
+  HostService,
+} from "@lore/core/api";
+import {
+  type Account,
+  hostProjects,
+  type Host,
+  hosts,
+} from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
 import { HostCloudflareService } from "./HostCloudflareService.ts";
+
+/**
+ * Where a copy deploys (#Q4959, epic #E206): a host (a Bay machine, or a
+ * legacy Cloudflare host until #E207) or an account serving `deploy` (a
+ * Cloudflare account). The fields every caller reads are on both arms:
+ * `slug` names it in a sentence, `type` says what runs there, and
+ * `cloudflareAccountId` is the Cloudflare account a Workers deploy writes
+ * into. The credential is opened by {@link DeployGate.cloudflareCredential},
+ * never read off the target.
+ */
+export type DeployTarget =
+  | {
+      kind: "host";
+      id: string;
+      slug: string;
+      type: Host["type"];
+      cloudflareAccountId?: string;
+      host: Host;
+    }
+  | {
+      kind: "account";
+      id: string;
+      slug: string;
+      type: "cloudflare";
+      cloudflareAccountId: string;
+      account: Account;
+    };
 
 /**
  * Everything that has to be true before a deploy has a single side effect.
@@ -63,17 +99,129 @@ export class DeployGate {
   protected readonly grants = $repository(hostProjects);
   protected readonly cloudflare = $inject(HostCloudflareService);
   protected readonly hostService = $inject(HostService);
+  protected readonly accounts = $inject(AccountService);
+  protected readonly seal = $inject(CredentialSealService);
 
   /**
-   * The host this instance may deploy to, or a refusal saying why not.
+   * Where this instance may deploy, or a refusal saying why not.
    *
-   * ⚠️ Returns the host rather than a boolean, so a caller cannot pass the
-   * gate and then resolve the host a second way. One read, one answer.
+   * ⚠️ Returns the target rather than a boolean, so a caller cannot pass the
+   * gate and then resolve it a second way. One read, one answer.
    */
-  public async assert(instance: AppInstance): Promise<Host> {
+  public async assert(instance: AppInstance): Promise<DeployTarget> {
+    if (instance.accountId) {
+      return this.assertAccount(instance, instance.accountId);
+    }
+    return this.hostTarget(await this.assertHost(instance));
+  }
+
+  /**
+   * The Cloudflare token and account id a Workers deploy, rollback or
+   * teardown writes with, opened at the last moment and never before the
+   * gate passed. Refused for a target with none.
+   */
+  public async cloudflareCredential(
+    target: DeployTarget,
+  ): Promise<{ apiToken: string; accountId: string }> {
+    if (target.kind === "account") {
+      const apiToken = await this.accounts.secretOf(target.account);
+      if (!apiToken) {
+        throw new BadRequestError(
+          `The account '${target.slug}' holds no token to deploy with.`,
+        );
+      }
+      await this.accounts.touch(target.account.id);
+      return { apiToken, accountId: target.cloudflareAccountId };
+    }
+    if (!target.host.accountId) {
+      throw new BadRequestError(
+        `The host '${target.slug}' names no Cloudflare account.`,
+      );
+    }
+    if (!target.host.credential) {
+      throw new BadRequestError(
+        `The host '${target.slug}' holds no credential to deploy with.`,
+      );
+    }
+    return {
+      apiToken: await this.seal.open(
+        target.host.credential,
+        CredentialSealService.HOST_PURPOSE,
+      ),
+      accountId: target.host.accountId,
+    };
+  }
+
+  /**
+   * A host as a deploy target.
+   */
+  public hostTarget(host: Host): DeployTarget {
+    return {
+      kind: "host",
+      id: host.id,
+      slug: host.slug,
+      type: host.type,
+      ...(host.accountId ? { cloudflareAccountId: host.accountId } : {}),
+      host,
+    };
+  }
+
+  /**
+   * The account arm: held by the copy's project, serving `deploy` there,
+   * neither revoked nor expired (`AccountService.refusalFor`), a Cloudflare
+   * account, and not refused by its last verification.
+   */
+  protected async assertAccount(
+    instance: AppInstance,
+    accountId: string,
+  ): Promise<DeployTarget> {
+    const refusal = await this.accounts.refusalFor(
+      instance.projectId,
+      { id: accountId },
+      "deploy",
+    );
+    if (refusal) {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} cannot deploy: ${refusal}`,
+      );
+    }
+    const account = await this.accounts.get(accountId);
+    if (account.provider !== "cloudflare") {
+      throw new BadRequestError(
+        `The account '${account.name}' is not a Cloudflare account, so it cannot run a Workers deploy.`,
+      );
+    }
+    if (this.accounts.statusOf(account) === "invalid") {
+      throw new BadRequestError(
+        `The account '${account.name}' does not have a usable Cloudflare token${account.statusMessage ? `: ${account.statusMessage}` : ""}. Somebody with account:manage in its home project can verify or rotate it in Settings > Accounts.`,
+      );
+    }
+    const cloudflareAccountId =
+      typeof account.config.accountId === "string"
+        ? account.config.accountId
+        : "";
+    if (!cloudflareAccountId) {
+      throw new BadRequestError(
+        `The account '${account.name}' names no Cloudflare account.`,
+      );
+    }
+    return {
+      kind: "account",
+      id: account.id,
+      slug: account.name,
+      type: "cloudflare",
+      cloudflareAccountId,
+      account,
+    };
+  }
+
+  /**
+   * The host arm, as it always was.
+   */
+  protected async assertHost(instance: AppInstance): Promise<Host> {
     if (!instance.hostId) {
       throw new BadRequestError(
-        `${instance.app}/${instance.env} has no host, so there is nowhere to deploy it. Choose one on its Settings tab.`,
+        `${instance.app}/${instance.env} has no host or account, so there is nowhere to deploy it. Choose one on its Settings tab.`,
       );
     }
 
@@ -153,7 +301,7 @@ export class DeployGate {
    * row.
    */
   public assertRuntime(input: {
-    host: Host;
+    host: { slug: string; type: Host["type"] };
     app: string;
     tag: string;
     /**
@@ -212,7 +360,7 @@ export class DeployGate {
    * learns about it.
    */
   public assertDeployable(input: {
-    host: Host;
+    host: { slug: string; type: Host["type"] };
     app: string;
     tag: string;
     /**

@@ -2921,10 +2921,12 @@ export default {
     "Where this copy deploys to. Selecting one is a fact about the copy; deploying through it arrives later.",
   "app.settings.host.label": "Deploys to",
   "app.settings.host.rowDescription":
-    "Only hosts lent to this project are offered.",
-  "app.settings.host.none": "No host is lent to this project yet.",
+    "The hosts lent to this project and the accounts that deploy here.",
+  "app.settings.host.none":
+    "No host is lent to this project and no account deploys here yet.",
   "app.settings.host.manage": "Manage hosts",
   "app.settings.host.clear": "None",
+  "app.settings.host.account": "$1 (account)",
   "app.settings.host.member":
     "This copy is a member of the stack environment $1: it deploys there, to the host that environment uses, and only its own service is redeployed. The host is set on the stack's settings.",
   "app.settings.host.saved": "Deploy target saved",

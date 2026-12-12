@@ -1,4 +1,3 @@
-import { CredentialSealService } from "@lore/core/api";
 import { $inject, AlephaError } from "alepha";
 import { CloudflareDeployClient } from "alepha/cli/infra-lib";
 import { $logger } from "alepha/logger";
@@ -101,7 +100,6 @@ export class RollbackService {
   protected readonly instances = $repository(appInstances);
   protected readonly artifacts = $repository(artifacts);
   protected readonly gate = $inject(DeployGate);
-  protected readonly seal = $inject(CredentialSealService);
   protected readonly registry = $inject(DeployRegistry);
   protected readonly schemas = $inject(ArtifactSchemaStore);
   protected readonly compatibility = $inject(SchemaCompatibility);
@@ -190,13 +188,9 @@ export class RollbackService {
     // gone - the Worker was deleted and recreated, or the account pruned it -
     // and offering a fast rollback onto a version that is not there fails after
     // the operator has already confirmed.
-    const client = new CloudflareDeployClient({
-      apiToken: await this.seal.open(
-        host.credential as string,
-        CredentialSealService.HOST_PURPOSE,
-      ),
-      accountId: host.accountId as string,
-    });
+    const client = new CloudflareDeployClient(
+      await this.gate.cloudflareCredential(host),
+    );
     const versions = await client
       .listVersions(instance.resourceName)
       .catch(() => [] as Array<{ id: string }>);
@@ -244,13 +238,9 @@ export class RollbackService {
 
     const instance = await this.instances.findById(plan.deployment.instanceId);
     const host = await this.gate.assert(instance as never);
-    const client = new CloudflareDeployClient({
-      apiToken: await this.seal.open(
-        host.credential as string,
-        CredentialSealService.HOST_PURPOSE,
-      ),
-      accountId: host.accountId as string,
-    });
+    const client = new CloudflareDeployClient(
+      await this.gate.cloudflareCredential(host),
+    );
 
     const row = await this.rows.create({
       projectId,

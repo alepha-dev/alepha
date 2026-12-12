@@ -1,4 +1,5 @@
-import { hosts } from "@lore/core/schemas";
+import { AccountService } from "@lore/core/api";
+import { accounts, hosts } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { $logger } from "alepha/logger";
@@ -48,6 +49,8 @@ export class HostCredentialJobs {
   protected readonly log = $logger();
   protected readonly hosts = $repository(hosts);
   protected readonly cloudflare = $inject(HostCloudflareService);
+  protected readonly accountRows = $repository(accounts);
+  protected readonly accounts = $inject(AccountService);
 
   /**
    * The fan-out. Reads ids and pushes; it contacts nothing itself.
@@ -140,6 +143,63 @@ export class HostCredentialJobs {
       // is the subscriptions' job (#Q3890).
       if (check.outcome === "failed" && wasValid)
         this.log.info("A host credential went invalid", { slug: host.slug });
+    },
+  });
+
+  /**
+   * The same sweep for Cloudflare accounts (#Q4959, epic #E206), beside the
+   * hosts' until #E207 retires them: one push per account that is not
+   * revoked, on the same tick. The shape and the reasons are the hosts'.
+   */
+  public readonly recheckCloudflareAccounts = $job({
+    name: "accounts.recheck-cloudflare",
+    description:
+      "Pushes one credential re-check per Cloudflare account, nightly.",
+    cron: "0 3 * * *",
+    timeout: [60, "seconds"],
+    retry: { retries: 2 },
+    handler: async () => {
+      const rows = await this.accountRows.findMany({
+        where: { provider: { eq: "cloudflare" }, revokedAt: { isNull: true } },
+        columns: ["id"],
+        orderBy: [{ column: "createdAt", direction: "asc" }],
+      });
+      if (rows.length === 0) {
+        return;
+      }
+      await this.recheckCloudflareAccount.pushMany(
+        rows.map((account) => ({ payload: { accountId: account.id } })),
+      );
+      this.log.info("Queued cloudflare account credential re-checks", {
+        accounts: rows.length,
+      });
+    },
+  });
+
+  /**
+   * One account's re-check, through `AccountService.reverify`: an
+   * `inconclusive` answer keeps the account as it was, with the reason.
+   */
+  public readonly recheckCloudflareAccount = $job({
+    name: "accounts.recheck-cloudflare-one",
+    description: "Re-checks one Cloudflare account token.",
+    schema: z.object({ accountId: accounts.schema.shape.id }),
+    retry: { retries: 2 },
+    timeout: [30, "seconds"],
+    handler: async ({ payload }) => {
+      const account = await this.accountRows.findOne({
+        where: { id: { eq: payload.accountId } },
+      });
+      if (!account || account.revokedAt) {
+        // Deleted or revoked between the fan-out and here.
+        return;
+      }
+      const status = await this.accounts.reverify(account);
+      if (status === "invalid" && account.status === "active") {
+        this.log.info("An account credential went invalid", {
+          accountId: account.id,
+        });
+      }
     },
   });
 }

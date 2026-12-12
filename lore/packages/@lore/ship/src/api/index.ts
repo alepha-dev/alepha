@@ -44,10 +44,13 @@ import { ArtifactTarReader } from "./services/ArtifactTarReader.ts";
 import { BackupFreshnessMetric } from "./services/BackupFreshnessMetric.ts";
 import { BayRemovalService } from "./services/BayRemovalService.ts";
 import { CertExpiryMetric } from "./services/CertExpiryMetric.ts";
+import { CloudflareAccountProvider } from "./services/CloudflareAccountProvider.ts";
+import { CloudflareAccountService } from "./services/CloudflareAccountService.ts";
 import { CloudflareProbeService } from "./services/CloudflareProbeService.ts";
 import { CloudflareTunnelApi } from "./services/CloudflareTunnelApi.ts";
 import { CommitQuestSetService } from "./services/CommitQuestSetService.ts";
 import { DailyVisitorsService } from "./services/DailyVisitorsService.ts";
+import { DeployAccountUsage } from "./services/DeployAccountUsage.ts";
 import { DeployAppsDashboardMetrics } from "./services/DeployAppsDashboardMetrics.ts";
 import { DeployAttentionSources } from "./services/DeployAttentionSources.ts";
 import { DeployBuckets } from "./services/DeployBuckets.ts";
@@ -254,6 +257,9 @@ export const LoreShipApi = $module({
     // What Ship deploys to a host and the commands it sends one, told to
     // core's host registries (#E166); nothing injects either.
     DeployHostUsage,
+    DeployAccountUsage,
+    CloudflareAccountProvider,
+    CloudflareAccountService,
     ShipHostCommands,
     // A host's front door (#E200): the Cloudflare side, told to core's
     // front-door registry; the controller turns it on, off and rotates it.
@@ -392,4 +398,7 @@ export { CredentialSealService } from "@lore/core/api";
 
 export { RunErrorService } from "./services/RunErrorService.ts";
 export { ErrorThreshold } from "./services/ErrorThreshold.ts";
+export { CloudflareAccountProvider } from "./services/CloudflareAccountProvider.ts";
+export { CloudflareAccountService } from "./services/CloudflareAccountService.ts";
+export { DeployAccountUsage } from "./services/DeployAccountUsage.ts";
 export { DeployHostUsage } from "./services/DeployHostUsage.ts";

@@ -1,4 +1,4 @@
-import { hosts } from "@lore/core/schemas";
+import { accounts, hosts } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { appInstances } from "../entities/appInstances.ts";
@@ -55,6 +55,13 @@ export const appInstanceResourceSchema = appInstances.schema
      */
     host: hosts.schema
       .pick({ id: true, slug: true, type: true, label: true })
+      .optional(),
+    /**
+     * Where this instance deploys to when its target is an account rather
+     * than a host (#Q4959): its name and provider, never its secret.
+     */
+    account: accounts.schema
+      .pick({ id: true, name: true, provider: true })
       .optional(),
     /**
      * What this copy is RUNNING: the tag of its newest successful deployment.

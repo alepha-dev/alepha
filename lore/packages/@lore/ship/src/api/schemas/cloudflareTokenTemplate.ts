@@ -43,24 +43,55 @@ export interface CloudflareTokenTemplateRow {
    */
   key: string;
   type: "read" | "edit";
+  /**
+   * The account capabilities that need it (#E206): `deploy` for a Workers
+   * copy, `ingress` for a machine's tunnel and DNS. Both for the account
+   * row, which every Cloudflare account needs.
+   */
+  capabilities: readonly ("deploy" | "ingress")[];
 }
 
 export const CLOUDFLARE_TOKEN_TEMPLATE: readonly CloudflareTokenTemplateRow[] =
   [
-    { probe: "account", key: "account_settings", type: "read" },
-    { probe: "workers", key: "workers_scripts", type: "edit" },
-    { probe: "d1", key: "d1", type: "edit" },
-    { probe: "kv", key: "workers_kv_storage", type: "edit" },
-    { probe: "r2", key: "workers_r2", type: "edit" },
-    { probe: "queues", key: "queues", type: "edit" },
+    {
+      probe: "account",
+      key: "account_settings",
+      type: "read",
+      capabilities: ["deploy", "ingress"],
+    },
+    {
+      probe: "workers",
+      key: "workers_scripts",
+      type: "edit",
+      capabilities: ["deploy"],
+    },
+    { probe: "d1", key: "d1", type: "edit", capabilities: ["deploy"] },
+    {
+      probe: "kv",
+      key: "workers_kv_storage",
+      type: "edit",
+      capabilities: ["deploy"],
+    },
+    { probe: "r2", key: "workers_r2", type: "edit", capabilities: ["deploy"] },
+    { probe: "queues", key: "queues", type: "edit", capabilities: ["deploy"] },
     // The front door (#E200). ⚠️ `argotunnel` and `notification` are the
     // template namespace's keys as Cloudflare's own prefilled links spell
     // them, not tested against a live dashboard: a key the form does not
     // know is dropped silently, and the guide's table is what a person
     // checks the form against.
-    { probe: "tunnel", key: "argotunnel", type: "edit" },
-    { probe: "notifications", key: "notification", type: "edit" },
-    { scope: "zone", key: "dns", type: "edit" },
+    {
+      probe: "tunnel",
+      key: "argotunnel",
+      type: "edit",
+      capabilities: ["ingress"],
+    },
+    {
+      probe: "notifications",
+      key: "notification",
+      type: "edit",
+      capabilities: ["ingress"],
+    },
+    { scope: "zone", key: "dns", type: "edit", capabilities: ["ingress"] },
   ];
 
 /**
@@ -85,8 +116,19 @@ const CLOUDFLARE_TOKEN_NAME = "lore-deploy";
  * Nothing here is a secret and nothing here may become one: a query string
  * lands in browser history, in a referrer and in any proxy's log.
  */
-export const cloudflareTokenTemplateUrl = (): string => {
-  const permissions = CLOUDFLARE_TOKEN_TEMPLATE.map((row) => ({
+export const cloudflareTokenTemplateUrl = (
+  capabilities?: readonly string[],
+): string => {
+  // Split per capability (#E206): an account lent for `ingress` only needs
+  // no Workers permission, and a token that holds none is a smaller key to
+  // lose. Without capabilities, every row: the host dialog's and the
+  // guide's link.
+  const rows = capabilities
+    ? CLOUDFLARE_TOKEN_TEMPLATE.filter((row) =>
+        row.capabilities.some((it) => capabilities.includes(it)),
+      )
+    : CLOUDFLARE_TOKEN_TEMPLATE;
+  const permissions = rows.map((row) => ({
     key: row.key,
     type: row.type,
   }));
@@ -94,7 +136,10 @@ export const cloudflareTokenTemplateUrl = (): string => {
     permissionGroupKeys: JSON.stringify(permissions),
     accountId: "*",
     zoneId: "all",
-    name: CLOUDFLARE_TOKEN_NAME,
+    name:
+      capabilities && rows.length !== CLOUDFLARE_TOKEN_TEMPLATE.length
+        ? `lore-${[...capabilities].sort().join("-")}`
+        : CLOUDFLARE_TOKEN_NAME,
   });
   return `https://dash.cloudflare.com/profile/api-tokens?${query.toString()}`;
 };

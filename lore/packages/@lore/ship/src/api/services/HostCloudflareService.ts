@@ -195,6 +195,19 @@ export class HostCloudflareService {
     ];
 
   /**
+   * The probes each account capability needs (#E206): an account lent for
+   * `ingress` only is not refused for a missing Workers permission, nor a
+   * deploy account for a missing tunnel one. The account probe is both's.
+   * A host's check runs every probe, as it always did.
+   */
+  public static readonly CAPABILITY_PROBES: Readonly<
+    Record<string, readonly string[]>
+  > = {
+    deploy: ["account", "workers", "d1", "kv", "r2", "queues"],
+    ingress: ["account", "tunnel", "notifications"],
+  };
+
+  /**
    * What the three callers say when Cloudflare could not be reached. One
    * sentence, so the form, the drawer and the log agree.
    */
@@ -243,16 +256,25 @@ export class HostCloudflareService {
    * on a replace, on demand from the owner's drawer, and every night by
    * {@link recheck}.
    */
-  async check(input: {
-    accountId: string;
-    token: string;
-  }): Promise<HostCredentialCheck> {
+  async check(
+    input: {
+      accountId: string;
+      token: string;
+    },
+    /**
+     * Only these probe keys (an account's capabilities, #E206); every probe
+     * when absent.
+     */
+    keys?: readonly string[],
+  ): Promise<HostCredentialCheck> {
     const identity = await this.checkIdentity(input);
     if (identity.outcome !== "passed") {
       return identity;
     }
 
-    for (const probe of HostCloudflareService.PERMISSION_PROBES) {
+    for (const probe of HostCloudflareService.PERMISSION_PROBES.filter(
+      (it) => !keys || keys.includes(it.key),
+    )) {
       const answer = await this.probes.get(
         `/accounts/${input.accountId}${probe.path}`,
         input.token,
