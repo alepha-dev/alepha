@@ -314,6 +314,11 @@ Lore which copies of this app exist. With one, it takes it. With several, it
 refuses and names them: `docs has production, preview. Pass --env <name>.`
 An explicit `--env` or `LORE_ENV` always wins.
 
+When a tag holds several builds the host can run, such as `node` and `bun`
+for a Bay machine, `--runtime` picks one:
+`lore deploy --tag 1.2.3 --runtime bun`. Without it, a Bay machine takes
+`node`.
+
 `lore apps deploy` is the same command.
 
 No way of deploying names a cloud account. You name a project, an app and an
@@ -503,7 +508,9 @@ often not the person who can fix it.
 About the missing build: an artifact is identified by its app, its tag **and
 its runtime**, so `1.2.3` built for Cloudflare and `1.2.3` built for a Bay
 machine are two stored builds, not a collision. A deploy looks up the one the
-host can run.
+host can run. A Bay machine runs both `node` and `bun` builds, and takes
+`node` when a tag holds both: pick the other with `--runtime bun`, or from
+the build's variants in the deploy dialog.
 
 ## From the command line
 
@@ -524,6 +531,8 @@ The full list is in [The lore CLI](/lore/docs/reference-cli).
 
 An agent deploys a stored build with `deploy_start`, follows it with
 `deploy_status` and goes back with `deploy_rollback`. It never builds.
+`deploy_start` takes `runtime` to pick a variant, `bun` beside `node` on a
+Bay machine.
 `app_instance_create` creates a copy, and is the one tool that can mark it
 ephemeral. `app_instance_update` protects a copy (`siteGate`) and sets its
 persona sign-in (`personaMode`); `app_instance_get` with `revealSiteGate`
