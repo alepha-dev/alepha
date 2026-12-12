@@ -248,7 +248,12 @@ const ChatPage = () => {
     },
     [messagesApi, projectId],
   );
-  const newest = conversation.messages.at(-1)?.id;
+  // A message still being sent carries a local random id, not a server one:
+  // as a read state it would sort past every later message, and the room
+  // would never read as unread again. Only a delivered message marks it.
+  const newest = conversation.messages.findLast(
+    (message) => !conversation.sending.has(message.id),
+  )?.id;
   const marked = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!room || !newest || newest === marked.current) return;
