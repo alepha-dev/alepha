@@ -127,7 +127,7 @@ Such an app names its stack in `alepha.config.ts`:
 lore({ stack: "crm" });
 ```
 
-`alepha deploy staging` then puts the app into `crm/staging`, creating the
+`alepha deploy -e staging` then puts the app into `crm/staging`, creating the
 instance if needed and making it a member. The stack and the environment must
 already exist, so deploy the stack there once first.
 
