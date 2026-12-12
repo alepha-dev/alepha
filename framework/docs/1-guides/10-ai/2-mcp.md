@@ -208,6 +208,9 @@ Parameters and results are validated automatically. Invalid parameters come back
 screenshot = $tool({
   description: "Capture the current page as a PNG.",
   // No `schema.result` - the handler returns content blocks directly.
+  schema: {
+    params: z.object({ url: z.text() }),
+  },
   handler: async ({ params }) => {
     const png = await this.capture(params.url); // Buffer
     return {
