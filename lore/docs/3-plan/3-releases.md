@@ -222,7 +222,7 @@ default included. What a delete costs:
 ## From the command line
 
 ```bash
-lore releases create --tag 0.31.0 --target-date 2026-12-01
+lore releases create --tag 0.31.0 --target-date 2026-12-01T00:00:00Z
 lore releases attach --tag 0.31.0 --epic 22
 lore releases publish --tag 0.31.0
 ```
