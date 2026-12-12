@@ -3,6 +3,12 @@ import { X } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../core/Button.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "../core/Tooltip.tsx";
 import { DataTableBulkMenu } from "./DataTableBulkMenu.tsx";
 import type {
   BulkAction,
@@ -57,78 +63,128 @@ export const DataTableBulkBar = <T,>(props: DataTableBulkBarProps<T>) => {
     }
   };
 
+  const clearLabel = tr("dataTable.clearSelection", {
+    default: "Clear selection",
+  });
+
   return (
     // Linear-style floating action pill: fixed at the bottom-center of
     // the viewport, dark surface that stays readable in both themes
     // because the colors are hard-coded (theme-relative `bg-foreground`
     // inverts awkwardly against a white container in dark mode).
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
-      <div className="animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-2 rounded-full bg-zinc-900 px-3 py-1.5 text-zinc-100 shadow-lg ring-1 ring-white/10 duration-150">
-        <span className="ps-2 text-sm">
-          {tr("dataTable.selected", {
-            count: selection.size,
-            default: "{count} selected",
-          })}
-        </span>
-        <span className="mx-1 h-4 w-px bg-white/20" />
-        {visibleBulkActions.map((action) => {
-          if ("items" in action) {
+    <TooltipProvider>
+      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
+        <div className="animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-1 rounded-full bg-zinc-900 px-3 py-1.5 text-zinc-100 shadow-lg ring-1 ring-white/10 duration-150">
+          <span className="ps-2 pe-1 text-sm tabular-nums">
+            {tr("dataTable.selected", {
+              count: selection.size,
+              default: "{count} selected",
+            })}
+          </span>
+          <span className="mx-1 h-4 w-px bg-white/20" />
+          {visibleBulkActions.map((action) => {
+            if ("items" in action) {
+              return (
+                <DataTableBulkMenu<T>
+                  key={action.label}
+                  action={action}
+                  selected={selectedItems}
+                  ctx={bulkCtx}
+                />
+              );
+            }
+            const ActionIcon = action.icon;
+            const count = action.count?.(selectedItems);
+            const accessibleLabel =
+              count !== undefined ? `${action.label} ${count}` : action.label;
+            // Never the default solid primary: its darker-than-fill border,
+            // gradient and top highlight survive a `bg-*` override and draw a
+            // blue ring on this dark pill. `minimal` carries none of them, so a
+            // destructive action paints its red fill onto that instead.
+            if (ActionIcon) {
+              return (
+                <Tooltip key={action.label}>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="minimal"
+                        intent={action.destructive ? "danger" : "none"}
+                        className={
+                          action.destructive
+                            ? "rounded-full bg-red-600 text-white hover:bg-red-500 hover:text-white"
+                            : "rounded-full text-zinc-100 hover:bg-white/10 hover:text-zinc-100"
+                        }
+                        aria-label={accessibleLabel}
+                        disabled={running !== undefined}
+                        loading={running === action.label}
+                        onClick={() => void run(action)}
+                      />
+                    }
+                  >
+                    <ActionIcon className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {action.label}
+                    {count !== undefined && (
+                      <>
+                        {" "}
+                        <span className="tabular-nums opacity-70">{count}</span>
+                      </>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            }
             return (
-              <DataTableBulkMenu<T>
+              <Button
                 key={action.label}
-                action={action}
-                selected={selectedItems}
-                ctx={bulkCtx}
-              />
+                type="button"
+                size="sm"
+                variant="minimal"
+                intent={action.destructive ? "danger" : "none"}
+                className={
+                  action.destructive
+                    ? "h-8 rounded-full bg-red-600 text-white hover:bg-red-500 hover:text-white"
+                    : "h-8 rounded-full text-zinc-100 hover:bg-white/10 hover:text-zinc-100"
+                }
+                disabled={running !== undefined}
+                loading={running === action.label}
+                onClick={() => void run(action)}
+              >
+                {action.label}
+                {count !== undefined && (
+                  // The space keeps the accessible name "Shelve 3", not
+                  // "Shelve3"; the flex gap does the visual spacing.
+                  <>
+                    {" "}
+                    <span className="tabular-nums opacity-70">{count}</span>
+                  </>
+                )}
+              </Button>
             );
-          }
-          const ActionIcon = action.icon;
-          const count = action.count?.(selectedItems);
-          // Never the default solid primary: its darker-than-fill border,
-          // gradient and top highlight survive a `bg-*` override and draw a
-          // blue ring on this dark pill. `minimal` carries none of them, so a
-          // destructive action paints its red fill onto that instead.
-          return (
-            <Button
-              key={action.label}
-              size="sm"
-              variant="minimal"
-              intent={action.destructive ? "danger" : "none"}
-              className={
-                action.destructive
-                  ? "h-8 bg-red-600 text-white hover:bg-red-500 hover:text-white"
-                  : "h-8 text-zinc-100 hover:bg-white/10 hover:text-zinc-100"
-              }
-              disabled={running !== undefined}
-              loading={running === action.label}
-              onClick={() => void run(action)}
-            >
-              {ActionIcon && <ActionIcon className="size-4" />}
-              {action.label}
-              {count !== undefined && (
-                // The space keeps the accessible name "Shelve 3", not
-                // "Shelve3"; the flex gap does the visual spacing.
-                <>
-                  {" "}
-                  <span className="tabular-nums opacity-70">{count}</span>
-                </>
-              )}
-            </Button>
-          );
-        })}
-        <span className="mx-1 h-4 w-px bg-white/20" />
-        <Button
-          size="icon"
-          variant="minimal"
-          className="size-8 rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-          onClick={clearSelection}
-          aria-label={tr("dataTable.clearSelection", {
-            default: "Clear selection",
           })}
-        >
-          <X className="size-4" />
-        </Button>
+          <span className="mx-1 h-4 w-px bg-white/20" />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="minimal"
+                  className="size-8 rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+                  onClick={clearSelection}
+                  aria-label={clearLabel}
+                />
+              }
+            >
+              <X className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent side="top">{clearLabel}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 };

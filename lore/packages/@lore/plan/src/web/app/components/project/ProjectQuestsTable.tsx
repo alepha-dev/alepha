@@ -58,7 +58,6 @@ import {
   Archive,
   ArchiveRestore,
   CalendarCheck,
-  Circle,
   CircleCheck,
   CircleDashed,
   CircleDot,
@@ -67,6 +66,7 @@ import {
   Hourglass,
   Inbox,
   MessageCircleQuestion,
+  Play,
   Rocket,
   UserRound,
   Hash,
@@ -832,34 +832,10 @@ const ProjectQuestsTable = () => {
     BulkAction<QuestResource> | BulkMenuAction<QuestResource>
   > = [];
 
-  if (questApi.shelveQuest.can()) {
-    bulkActions.push({
-      icon: Archive,
-      label: tr("board.bulk.shelve"),
-      // Offered only when something in the selection is not shelved yet; a
-      // selection of shelved rows has nothing for it to do (feedback #2063).
-      visible: (selected) =>
-        !busy && selected.some((quest) => !quest.shelvedAt),
-      onClick: (selected, ctx) => shelveMany(selected, ctx),
-    });
-  }
-
-  if (questApi.unshelveQuest.can()) {
-    bulkActions.push({
-      icon: ArchiveRestore,
-      label: tr("board.bulk.unshelve"),
-      // And this one only when at least one selected row is shelved. A mixed
-      // selection shows both, each acting on the rows it fits.
-      visible: (selected) => !busy && selected.some((quest) => quest.shelvedAt),
-      onClick: (selected, ctx) => unshelveMany(selected, ctx),
-    });
-  }
-
   if (questApi.readyQuest.can()) {
     bulkActions.push({
-      // The quest page's Mark as ready icon, not `CircleCheck`, which is
-      // this table's Done.
-      icon: Circle,
+      // Matches ProjectEpics' Mark as ready icon.
+      icon: Play,
       label: tr("board.bulk.ready"),
       // Only on a selection of drafts, holding at least one the server will
       // ready: loose and not shelved.
@@ -938,6 +914,29 @@ const ProjectQuestsTable = () => {
           kinds: ["quests"],
           filters: { quests: selected.map((quest) => quest.shortId) },
         }),
+    });
+  }
+
+  if (questApi.shelveQuest.can()) {
+    bulkActions.push({
+      icon: Archive,
+      label: tr("board.bulk.shelve"),
+      // Offered only when something in the selection is not shelved yet; a
+      // selection of shelved rows has nothing for it to do (feedback #2063).
+      visible: (selected) =>
+        !busy && selected.some((quest) => !quest.shelvedAt),
+      onClick: (selected, ctx) => shelveMany(selected, ctx),
+    });
+  }
+
+  if (questApi.unshelveQuest.can()) {
+    bulkActions.push({
+      icon: ArchiveRestore,
+      label: tr("board.bulk.unshelve"),
+      // And this one only when at least one selected row is shelved. A mixed
+      // selection shows both, each acting on the rows it fits.
+      visible: (selected) => !busy && selected.some((quest) => quest.shelvedAt),
+      onClick: (selected, ctx) => unshelveMany(selected, ctx),
     });
   }
 

@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../core/DropdownMenu.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
 import type {
   BulkAction,
   BulkActionContext,
@@ -110,22 +111,46 @@ export const DataTableBulkMenu = <T,>(props: DataTableBulkMenuProps<T>) => {
         }
       }}
     >
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            size="sm"
-            variant="minimal"
-            className="h-8 text-zinc-100 hover:bg-white/10 hover:text-zinc-100 aria-expanded:bg-white/10 aria-expanded:text-zinc-100"
-            onPointerEnter={resolve}
-            onFocus={resolve}
-          />
-        }
-      >
-        {Icon && <Icon className="size-4" />}
-        {props.action.label}
-        <ChevronUp className="size-3.5 opacity-70" />
-      </DropdownMenuTrigger>
+      {Icon ? (
+        <Tooltip>
+          <DropdownMenuTrigger
+            render={
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="minimal"
+                    className="rounded-full text-zinc-100 hover:bg-white/10 hover:text-zinc-100 aria-expanded:bg-white/10 aria-expanded:text-zinc-100"
+                    aria-label={props.action.label}
+                    onPointerEnter={resolve}
+                    onFocus={resolve}
+                  />
+                }
+              />
+            }
+          >
+            <Icon className="size-4" />
+          </DropdownMenuTrigger>
+          <TooltipContent side="top">{props.action.label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              size="sm"
+              variant="minimal"
+              className="h-8 rounded-full text-zinc-100 hover:bg-white/10 hover:text-zinc-100 aria-expanded:bg-white/10 aria-expanded:text-zinc-100"
+              onPointerEnter={resolve}
+              onFocus={resolve}
+            />
+          }
+        >
+          {props.action.label}
+          <ChevronUp className="size-3.5 opacity-70" />
+        </DropdownMenuTrigger>
+      )}
       {/*
         Above the trigger: the pill is pinned to the bottom of the viewport,
         so below it there is nowhere to go.

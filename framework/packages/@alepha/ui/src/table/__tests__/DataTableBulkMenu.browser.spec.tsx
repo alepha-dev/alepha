@@ -10,6 +10,7 @@ import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
+import { Flag } from "lucide-react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { DataTable } from "../DataTable.tsx";
@@ -166,5 +167,53 @@ describe("DataTable (bulk menu action)", () => {
     trigger = await screen.findByRole("button", { name: /Add to release/ });
     fireEvent.pointerEnter(trigger);
     expect(produced).toBe(2);
+  });
+
+  it("renders an icon-bearing menu trigger as an icon-only button with tooltip, no chevron, and open-intent resolution", async () => {
+    let produced = 0;
+    let picked: Row[] = [];
+    await mount({
+      icon: Flag,
+      label: "Add to release",
+      items: () => {
+        produced += 1;
+        return [
+          { label: "0.28.0", onClick: (selected) => void (picked = selected) },
+        ];
+      },
+    });
+
+    selectFirstRow();
+    const trigger = await screen.findByRole("button", {
+      name: "Add to release",
+    });
+
+    // Icon-only: no visible label text and no chevron (only the one icon svg).
+    expect(trigger.textContent).toBe("");
+    expect(trigger.className).toContain("size-8");
+    expect(trigger.querySelectorAll("svg")).toHaveLength(1);
+    expect(trigger.getAttribute("aria-label")).toBe("Add to release");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+
+    // Hover resolves once and opens the tooltip.
+    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.focus(trigger);
+    expect(produced).toBe(1);
+
+    await waitFor(
+      () =>
+        expect(
+          document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+        ).toBe("Add to release"),
+      { timeout: 2000 },
+    );
+
+    openMenu(trigger);
+    const item = await screen.findByRole("menuitem", { name: "0.28.0" });
+    expect(produced).toBe(1);
+
+    fireEvent.click(item);
+    expect(picked.map((row) => row.id)).toEqual([1]);
   });
 });

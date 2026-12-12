@@ -4,6 +4,7 @@ import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
+import { Download, Trash2 } from "lucide-react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { DataTable } from "../DataTable.tsx";
@@ -83,5 +84,45 @@ describe("DataTable (bulk bar chrome)", () => {
       .split(/\s+/)
       .filter((name) => name.startsWith("bg-") && name !== "bg-clip-padding");
     expect(fills).toEqual([]);
+  });
+
+  it("renders icon-bearing actions and Clear selection as icon-only tooltip buttons", async () => {
+    await mount([
+      { icon: Download, label: "Export", onClick: () => undefined },
+      {
+        icon: Trash2,
+        label: "Delete",
+        destructive: true,
+        onClick: () => undefined,
+      },
+    ]);
+
+    const exportBtn = screen.getByRole("button", { name: "Export" });
+    const deleteBtn = screen.getByRole("button", { name: "Delete" });
+    const closeBtn = screen.getByRole("button", { name: "Clear selection" });
+
+    for (const button of [exportBtn, deleteBtn, closeBtn]) {
+      expect(button.textContent).toBe("");
+      expect(button.className).toContain("size-8");
+      expect(button.getAttribute("data-slot")).toBe("tooltip-trigger");
+      expect(solidChrome(button)).toEqual([]);
+    }
+
+    expect(deleteBtn.className).toContain("bg-red-600");
+    expect(exportBtn.getAttribute("aria-label")).toBe("Export");
+    expect(deleteBtn.getAttribute("aria-label")).toBe("Delete");
+    expect(closeBtn.getAttribute("aria-label")).toBe("Clear selection");
+
+    fireEvent.pointerEnter(exportBtn, { pointerType: "mouse" });
+    fireEvent.mouseEnter(exportBtn);
+    fireEvent.pointerMove(exportBtn, { pointerType: "mouse" });
+    fireEvent.mouseMove(exportBtn);
+    await waitFor(
+      () =>
+        expect(
+          document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+        ).toBe("Export"),
+      { timeout: 2000 },
+    );
   });
 });
