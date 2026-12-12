@@ -53,7 +53,8 @@ This creates a `my-app` directory with:
 - `src/main.server.ts` and `src/main.browser.ts` as the entry files, plus `src/main.css`;
   the server entry turns on a strict Content Security Policy
   (`contentSecurityPolicy: {}`, see [Middlewares](/docs/guides-server-middlewares))
-- `AGENTS.md` so AI assistants know the project's conventions
+- `AGENTS.md` so AI assistants know the project's conventions, and `.mcp.json`
+  registering `alepha mcp` for coding agents that read it
 - the supporting files: `.gitignore`, `.editorconfig`, `.env.example`,
   `.vscode/` settings, `public/favicon.svg`, and a starter `test/dummy.spec.ts`
 
@@ -135,7 +136,7 @@ Development mode gives you:
 2. **TypeScript support**: no build step required.
 3. **Pretty logs**: readable, structured output.
 
-The port is `SERVER_PORT` (in `.env`), else `dev.port` in `alepha.config.ts`, else Vite's `server.port`, else 5173.
+The port is `--port`, else `SERVER_PORT` (in `.env`), else `dev.port` in `alepha.config.ts`, else Vite's `server.port`, else 5173.
 
 ## Your First Server
 
@@ -143,11 +144,20 @@ Open the entry file. It wires up the two generated modules:
 
 ```typescript filename="src/main.server.ts"
 import { Alepha, run } from "alepha";
+import { helmetOptions } from "alepha/server";
 
 import { ApiModule } from "./api/index.ts";
 import { WebModule } from "./web/index.ts";
 
 const alepha = Alepha.create();
+
+// A strict Content Security Policy: no inline script the framework did not
+// hash or nonce, no third-party host it was not told about. Allow a host with
+// alepha.inject(ServerHelmetProvider).addCspSource("script-src", "https://...").
+alepha.store.mut(helmetOptions, (old) => ({
+  ...old,
+  contentSecurityPolicy: {},
+}));
 
 alepha.with(ApiModule);
 alepha.with(WebModule);
@@ -364,6 +374,7 @@ my-app/
   .env.example              # Documented env vars, copied to .env on the first `dev`
   .gitignore
   .vscode/                  # TypeScript workspace settings
+  .mcp.json                 # Registers `alepha mcp` for coding agents
   AGENTS.md                 # Conventions for AI assistants
   public/
     favicon.svg
@@ -396,7 +407,8 @@ npm create alepha my-app -- --preset=saas
 
 `saas` adds `@alepha/ui` with sign-in at `/auth/*`, the account as a dialog
 over the page, and an admin console at `/admin/*`, plus the `$realm` in
-`src/api/Realm.ts` that configures them. Nothing moves; you get that one extra source file,
+`src/api/Realm.ts` that configures them and the `src/web/components/Layout.tsx` that
+frames the pages. Nothing moves; you get those two extra source files,
 longer `src/api/index.ts` and `src/web/index.ts` modules (the API one adds the ORM and
 the user API), an initial database migration under `migrations/`, and a gitignored
 `.env` carrying `ADMIN_EMAIL` (your `git config user.email`).
