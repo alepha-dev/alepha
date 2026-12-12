@@ -40,6 +40,8 @@ fix:
   use cases it needs.
 - **Use cases without a requirement**.
 - **Personas without a passing use case**.
+- **Personas with a role their copy does not run**: pick one of the roles
+  the app copy reports.
 - **Epics without a use case**: draft their use cases the same way
   (**Draft an epic's use cases**), or
   **Mark as technical** an epic that has none on purpose (a migration, a
@@ -74,7 +76,7 @@ See [The lore CLI](/lore/docs/reference-cli).
 ## From an agent
 
 `requirement_coverage` answers the readiness counts, the failing Musts and
-the four gap lists, for a release or the whole project, and `prompt_render`
+the five gap lists, for a release or the whole project, and `prompt_render`
 or `prompt_run` on `draft-use-cases` (a requirement) or `draft-epic-use-cases`
 (an epic) drafts the use cases a gap lacks. The full list is in
 [MCP tools](/lore/docs/reference-mcp-tools).
