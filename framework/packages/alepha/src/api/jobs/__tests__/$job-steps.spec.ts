@@ -335,6 +335,7 @@ describe.each(jobStepsDialects)("job steps, step.run on $name", (dialect) => {
     );
     let tries = 0;
     let renewalsAfterWrite = 0;
+    let stopsDuringRun = -1;
     class App {
       provider = $repository(jobExecutionEntity);
       work = $job({
@@ -359,6 +360,10 @@ describe.each(jobStepsDialects)("job steps, step.run on $name", (dialect) => {
             await new Promise((r) => setTimeout(r, 50));
           }
           renewalsAfterWrite = provider.renewals - before;
+          // Read while the row is still `running`: once the handler returns
+          // the row turns `ok`, and a renewal already in flight then misses
+          // and stops the heartbeat, as it should (#Q5013).
+          stopsDuringRun = provider.stops;
         },
       });
     }
@@ -374,7 +379,7 @@ describe.each(jobStepsDialects)("job steps, step.run on $name", (dialect) => {
     );
 
     expect(ok?.attempt).toBe(1);
-    expect(provider.stops).toBe(0);
+    expect(stopsDuringRun).toBe(0);
     expect(renewalsAfterWrite).toBeGreaterThanOrEqual(2);
     await alepha.stop();
   });
