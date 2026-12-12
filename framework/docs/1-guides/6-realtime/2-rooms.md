@@ -22,12 +22,12 @@ flowchart LR
 ```
 
 A headless room brought to life by `call()` never had a socket, so it never
-reaches that last step. On Node it is disposed, without `onEmpty`, after five
-minutes with no `call()`; on Cloudflare its state lives until the host is
+reaches that last step. On Node and Bun it is disposed, without `onEmpty`, after
+five minutes with no `call()`; on Cloudflare its state lives until the host is
 recreated.
 
-The **same code runs on both runtimes.** On a Node VPS the room is a plain
-object in a `Map` driven by `setInterval`. On Cloudflare it is one Durable
+The **same code runs on every runtime.** On a Node or Bun VPS the room is a
+plain object in a `Map` driven by `setInterval`. On Cloudflare it is one Durable
 Object per `channelPath:roomId`, with its loop running inside that host. The
 framework owns the native host and socket lifecycle. Host recreation starts a new
 room engine, even when accepted sockets survive.
@@ -90,26 +90,27 @@ Key points:
   keeps ticking. The tick loop is the speed limit; flooding messages buys no
   extra ticks. An async `onTick` slower than the period does not pile up: the
   beats that land while it still runs are skipped, with a warning.
-- **A `state` factory that throws** fails that join (on Node the socket is
-  closed with `1011 Room join failed`) and is retried on the next join or call,
+- **A `state` factory that throws** fails that join (on Node and Bun the socket
+  is closed with `1011 Room join failed`) and is retried on the next join or call,
   rather than latching the room broken.
 
 ## Options
 
-| Option                  | Description                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| `channel`               | Required. The `$channel` whose `path` the room serves and whose schemas type its messages. |
-| `state`                 | `({ roomId }) => state`, may be async. Runs once when the room comes to life.              |
-| `tickHz`                | Ticks per second. Omit (or `0`) for a headless room with no loop.                          |
-| `onJoin`                | `(room, conn)` after a socket is admitted.                                                 |
-| `onMessage`             | `(room, conn, message)` for each valid client message.                                     |
-| `onTick`                | `(room, dt)` on every beat while a socket is connected; `dt` in milliseconds.              |
-| `onLeave`               | `(room, conn)` when a socket closes.                                                       |
-| `onEmpty`               | `(room)` when the last socket has left, before the state is discarded.                     |
-| `methods`               | Server-side functions `(room, ...args)`, reached through `call(roomId, name, ...args)`.    |
-| `secure`                | `true` to require a signed-in user. See [Admission](#admission).                           |
-| `authorize`             | Machine admission hook returning the room to join. See [Admission](#admission).            |
-| `maxConnectionsPerUser` | Cap on one user's sockets. See [Admission](#admission).                                    |
+| Option                  | Description                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `channel`               | Required. The `$channel` whose `path` the room serves and whose schemas type its messages.                                       |
+| `state`                 | `({ roomId }) => state`, may be async. Runs once when the room comes to life.                                                    |
+| `tickHz`                | Ticks per second. Omit (or `0`) for a headless room with no loop.                                                                |
+| `onJoin`                | `(room, conn)` after a socket is admitted.                                                                                       |
+| `onMessage`             | `(room, conn, message)` for each valid client message.                                                                           |
+| `onTick`                | `(room, dt)` on every beat while a socket is connected; `dt` in milliseconds.                                                    |
+| `onLeave`               | `(room, conn)` when a socket closes.                                                                                             |
+| `onEmpty`               | `(room)` when the last socket has left, before the state is discarded.                                                           |
+| `methods`               | Server-side functions `(room, ...args)`, reached through `call(roomId, name, ...args)`.                                          |
+| `secure`                | `true` to require a signed-in user. See [Admission](#admission).                                                                 |
+| `authorize`             | Machine admission hook returning the room to join. See [Admission](#admission).                                                  |
+| `canJoin`               | `({ userId, roomId, handshake })` deciding whether a signed-in user may join the room they ask for. See [Admission](#admission). |
+| `maxConnectionsPerUser` | Cap on one user's sockets. See [Admission](#admission).                                                                          |
 
 ## Headless coordinators and presence (`methods`)
 
@@ -144,8 +145,8 @@ class Party {
 }
 ```
 
-On Cloudflare `call()` is a Durable Object RPC; on Node it is a direct in-process
-call. Either way the room comes to life lazily on its first call. `call()`
+On Cloudflare `call()` is a Durable Object RPC; on Node and Bun it is a direct
+in-process call. Either way the room comes to life lazily on its first call. `call()`
 resolves `Promise<unknown>`: the method's return type is not carried through, so
 cast what you read back. Calling a method the room does not declare throws an
 `AlephaError` (`Room method '...' is not defined on this room.`). The primitive's
@@ -154,11 +155,14 @@ live room and is a no-op when that room holds none.
 
 ## Admission
 
-`$room` takes the same admission options as `$websocket` (see
-[Authentication](/docs/guides-realtime-websocket#authentication)): `secure: true`
-to require a signed-in user, `maxConnectionsPerUser` to cap their sockets, or an
-`authorize` hook whose returned `roomId` is the room the socket joins. `secure`
-and `authorize` together are refused at registration.
+`$room` admits sockets the way `$websocket` does (see
+[Authentication](/docs/guides-realtime-websocket#authentication)), except that it
+takes no `use` array: where a `$websocket` writes `use: [$secure()]`, a `$room`
+writes `secure: true` to require a signed-in user. `canJoin` then decides whether
+that user may join the room they ask for, `maxConnectionsPerUser` caps their
+sockets, and an `authorize` hook instead admits a machine, its returned `roomId`
+being the room the socket joins. `authorize` cannot be combined with `secure` or
+`canJoin`: either is refused at registration.
 
 ## Mapping a sharded game server onto `$room`
 
@@ -175,9 +179,9 @@ The pure simulation (`step()`, reconciliation, the wire protocol) stays in your
 own runtime-free package and is called from `onTick`/`onMessage` - Alepha never
 touches it.
 
-## Node vs Cloudflare: what differs
+## Node / Bun vs Cloudflare: what differs
 
-|                      | Node (VPS)          | Cloudflare                                            |
+|                      | Node / Bun (VPS)    | Cloudflare                                            |
 | -------------------- | ------------------- | ----------------------------------------------------- |
 | Room instance        | object in a `Map`   | one Durable Object per `channel:room`                 |
 | Tick loop            | `setInterval`       | `setInterval` inside the DO; restarted after recovery |
