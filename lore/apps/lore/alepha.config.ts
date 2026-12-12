@@ -86,10 +86,12 @@ export default defineConfig({
     // only in the server link, so the client bundle, the prerender and the
     // asset compression are done once and the artifact carries both.
     //
-    // Order decides the primary, and node is first on purpose: it is what
-    // `dist/package.json` points at, what `alepha image` packages, and what a
-    // self-hosted deployer spawns. The Worker takes its slice by name.
-    runtime: ["node", "workerd"],
+    // One universal archive (#Q5007). Order decides the primary, and node is
+    // first on purpose: it is what `dist/package.json` points at, what
+    // `alepha image` packages, and what a self-hosted deployer spawns. The
+    // Worker takes its slice by name, and a Bay deploy that asks for `bun`
+    // names that slice to Bay.
+    runtime: ["node", "workerd", "bun"],
     // `dist/sbom.cdx.json`, for the image's SBOM attestation (#E134). At the
     // root of `dist/`, outside `public/`: neither the Worker's assets nor the
     // Node server's static files serve it, and `lore artifacts push` archives

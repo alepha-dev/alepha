@@ -45,6 +45,13 @@ export const hostCommandPayloadSchema = z.object({
    * sent none: absent degrades to `<app>-<env>`, the previous behaviour.
    */
   project: z.string().min(1).max(100).optional(),
+  /**
+   * The slice of the artifact a `deploy` runs, when the deploy named one
+   * (#Q5007): one archive built for node, workerd and bun serves a node copy
+   * and a bun copy alike, and only the deploy knows which this is. Absent
+   * runs the archive's declared order, and an older Bay ignores it.
+   */
+  runtime: z.enum(["node", "bun"]).optional(),
   artifact: z
     .object({
       id: z.uuid(),

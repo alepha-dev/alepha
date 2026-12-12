@@ -118,6 +118,32 @@ func (b *buildManifest) pick() slice {
 	return b.Runtimes[0]
 }
 
+// pickFor chooses the slice a deploy asked for by name, ahead of the declared
+// order: one universal archive (`["node", "workerd", "bun"]`) serves a node
+// host and a bun host alike, and only the deploy knows which it is. Empty
+// falls back to `pick`.
+//
+// Strict when the slice is missing: a deploy that asked for bun and got node
+// would run on a runtime nobody chose, and say nothing.
+func (b *buildManifest) pickFor(runtime string) (slice, error) {
+	if runtime == "" {
+		return b.pick(), nil
+	}
+	for _, s := range b.Runtimes {
+		if s.Runtime == runtime {
+			return s, nil
+		}
+	}
+	declared := make([]string, 0, len(b.Runtimes))
+	for _, s := range b.Runtimes {
+		declared = append(declared, s.Runtime)
+	}
+	return slice{}, fmt.Errorf(
+		"artifact has no %q slice (it declares: %s); rebuild it with that runtime in `build.runtime`, or deploy without naming one",
+		runtime, strings.Join(declared, ", "),
+	)
+}
+
 // Resources is what Bay acts on: each true value becomes a directory the app is
 // allowed to write to, and nothing else is.
 type Resources struct {
@@ -151,10 +177,26 @@ type Manifest struct {
 // pre-`dist/` location after the move, and neither the compiler nor a passing
 // test suite noticed. Making the path uncomposable closes the class.
 func LoadFromRelease(releaseDir string) (*Manifest, error) {
-	return load(filepath.Join(releaseDir, filepath.FromSlash(Path)))
+	return load(filepath.Join(releaseDir, filepath.FromSlash(Path)), "", true)
 }
 
-func load(path string) (*Manifest, error) {
+// LoadFromReleaseFor reads the manifest of an unpacked release and takes the
+// slice named `runtime`, refusing the release when it has none. Empty is
+// [LoadFromRelease]. What a deploy calls with the runtime it was asked for.
+func LoadFromReleaseFor(releaseDir, runtime string) (*Manifest, error) {
+	return load(filepath.Join(releaseDir, filepath.FromSlash(Path)), runtime, true)
+}
+
+// LoadFromReleasePrefer reads the manifest of an unpacked release and takes
+// the slice named `runtime` when it has one, else the declared order. What a
+// restart calls with the runtime the instance records: a rollback can make
+// `current` an older release that never had that slice, and the app must
+// still come back.
+func LoadFromReleasePrefer(releaseDir, runtime string) (*Manifest, error) {
+	return load(filepath.Join(releaseDir, filepath.FromSlash(Path)), runtime, false)
+}
+
+func load(path, runtime string, strict bool) (*Manifest, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		// A release unpacked by an older Bay carries a hand-written manifest at
@@ -184,7 +226,13 @@ func load(path string) (*Manifest, error) {
 			"manifest declares no runtimes; this artifact predates manifest v2, rebuild it with a current `alepha build`",
 		)
 	}
-	picked := b.pick()
+	picked, err := b.pickFor(runtime)
+	if err != nil {
+		if strict {
+			return nil, err
+		}
+		picked = b.pick()
+	}
 	m := &Manifest{
 		Name:           b.Project,
 		Runtime:        picked.Runtime,

@@ -725,6 +725,7 @@ func (a *actions) deploy(ctx context.Context, cmd connector.Command, send func(c
 		// A console deploy pushes an artifact, which carries no backup policy.
 		KeepBackupPolicy:   true,
 		AppSecretCandidate: candidate,
+		Slice:              cmd.Runtime,
 	})
 	if derr != nil {
 		return "failed", "deploying", derr.Error()

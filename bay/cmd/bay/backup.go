@@ -100,7 +100,7 @@ func (s *server) appPaths(app state.App) (runtime backup.Interpreter, dataDir st
 		return nil, "", fmt.Errorf("%s: backups run in the app's runtime image, and this runner cannot run one", app.Key())
 	}
 	instance := filepath.Join(s.root, "apps", naming.Instance(app.Name, app.Env))
-	m, err := manifest.LoadFromRelease(filepath.Join(instance, "current"))
+	m, err := manifest.LoadFromReleasePrefer(filepath.Join(instance, "current"), app.Runtime)
 	if err != nil {
 		return nil, "", err
 	}

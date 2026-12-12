@@ -43,7 +43,7 @@ func (s *server) specFor(app state.App) (runner.Spec, runtimeChoice, error) {
 	if app.Image != "" {
 		spec, choice = imageSpec(app, env), runtimeChoice{Ref: app.Image}
 	} else {
-		m, err := manifest.LoadFromRelease(filepath.Join(instance, "current"))
+		m, err := manifest.LoadFromReleasePrefer(filepath.Join(instance, "current"), app.Runtime)
 		if err != nil {
 			return runner.Spec{}, runtimeChoice{}, err
 		}

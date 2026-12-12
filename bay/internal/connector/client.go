@@ -57,7 +57,11 @@ type Command struct {
 	// behaviour rather than to a wrong one.
 	Project  string    `json:"project,omitempty"`
 	Artifact *Artifact `json:"artifact,omitempty"`
-	Logs     *LogsAsk  `json:"logs,omitempty"`
+	// Runtime names the slice of a multi-runtime artifact a `deploy` runs
+	// ("node", "bun"), the one the Lore deploy asked for. Empty takes the
+	// artifact's declared order, which is what an older Lore sends.
+	Runtime string   `json:"runtime,omitempty"`
+	Logs    *LogsAsk `json:"logs,omitempty"`
 	// Stack names the stack environment of a `stack-deploy`, with
 	// Environment. Its Artifact is the revision bundle, or Revision names an
 	// earlier revision to roll back to.
