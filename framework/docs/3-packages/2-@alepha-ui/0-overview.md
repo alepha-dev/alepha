@@ -20,7 +20,7 @@ bugfixes arrive through normal dependency updates.
 
 ## Import paths
 
-The package is nineteen modules, one subpath each. The primitives are the package
+The package is twenty-one modules, one subpath each. The primitives are the package
 root; everything heavier is a subpath of its own, so an app loads only what it
 renders:
 
@@ -44,37 +44,41 @@ the module map and that `@alepha/ui` (the root) imports no other module.
 
 ## What's inside
 
-| Subpath                | What it holds                                                                                                                                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@alepha/ui`           | The primitives (`Button`, `Input`, `Card`, `Badge`, `Dialog`, `Sheet`, `Tooltip`, `Sidebar`, and the rest), `cn`, `useToast` + `Toaster`, `useDialog` + `DialogProvider`, `useIsMobile`, `TimeAgo`, `UserAvatar` |
-| `@alepha/ui/form`      | `AutoForm`, `Control` and the per-type renderers (`ControlSelect`, `ControlDate`, `ControlUpload`, ...), `FormField`, `resizeImage`                                                                              |
-| `@alepha/ui/settings`  | The settings kit: `$settingsDialog`, `$settingsSection`, `useSettingsDialog`, `SettingsSection`, `SettingsRow`, `SettingsDangerSection`                                                                          |
-| `@alepha/ui/table`     | `DataTable` and its parts, `paginateLocal`, `useTableSelection`, `PermissionMatrix`                                                                                                                              |
-| `@alepha/ui/tree`      | `TreeView`, `useTreeState`, and the tree model (`buildTree`, `flattenTree`, `resolveDrop`, ...); the pane handle is `PaneResizer`, in the core entry                                                             |
-| `@alepha/ui/markdown`  | `MarkdownView` and the diagram parsers. See the section below                                                                                                                                                    |
-| `@alepha/ui/shell`     | `AppShell`, `NavShell` and its `Spotlight`, `PlateLayout`, `DetailLayout`, `AppActions`, the header buttons, `ActionErrorToaster`                                                                                |
-| `@alepha/ui/auth`      | `AuthRouter` and its pages, `TurnstileWidget`                                                                                                                                                                    |
-| `@alepha/ui/account`   | `AccountDialog`, `accountDialogOptionsAtom`, and the account sections                                                                                                                                            |
-| `@alepha/ui/admin`     | `AdminRouter`, `$pageAdmin`, the admin pages and `AdminAnalytics`                                                                                                                                                |
-| `@alepha/ui/swagger`   | `$uiSwagger`, the API explorer page over the app's OpenAPI document, and its parts. See the section below                                                                                                        |
-| `@alepha/ui/chart`     | The recharts wrapper (`ChartContainer` and its parts). Opt-in                                                                                                                                                    |
-| `@alepha/ui/command`   | The command palette on Base UI's `Autocomplete` (`Command`, `CommandDialog`), ranked by cmdk's scorer. Opt-in                                                                                                    |
-| `@alepha/ui/calendar`  | The react-day-picker wrapper (`Calendar`). Opt-in                                                                                                                                                                |
-| `@alepha/ui/otp`       | The input-otp wrapper (`InputOTP`). Opt-in                                                                                                                                                                       |
-| `@alepha/ui/resizable` | The react-resizable-panels wrapper. Opt-in                                                                                                                                                                       |
-| `@alepha/ui/sortable`  | `useSortableList` and `useSortableItem`: a vertical list reordered by dragging or from the keyboard, on `@dnd-kit`. Opt-in                                                                                       |
-| `@alepha/ui/i18n/en`   | `uiEn`, the English catalogue, for an app whose fallback language is not English                                                                                                                                 |
-| `@alepha/ui/i18n/fr`   | `uiFr`, the French catalogue for every key the package asks for                                                                                                                                                  |
+| Subpath                    | What it holds                                                                                                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@alepha/ui`               | The primitives (`Button`, `Input`, `Card`, `Badge`, `Dialog`, `Sheet`, `Tooltip`, `Sidebar`, and the rest), `cn`, `useToast` + `Toaster`, `useDialog` + `DialogProvider`, `useIsMobile`, `TimeAgo`, `UserAvatar` |
+| `@alepha/ui/form`          | `AutoForm`, `Control` and the per-type renderers (`ControlSelect`, `ControlDate`, `ControlUpload`, ...), `FormField`, `resizeImage`                                                                              |
+| `@alepha/ui/settings`      | The settings kit: `$settingsDialog`, `$settingsSection`, `useSettingsDialog`, `SettingsSection`, `SettingsRow`, `SettingsDangerSection`                                                                          |
+| `@alepha/ui/table`         | `DataTable` and its parts, `paginateLocal`, `useTableSelection`, `PermissionMatrix`                                                                                                                              |
+| `@alepha/ui/tree`          | `TreeView`, `useTreeState`, and the tree model (`buildTree`, `flattenTree`, `resolveDrop`, ...); the pane handle is `PaneResizer`, in the core entry                                                             |
+| `@alepha/ui/markdown`      | `MarkdownView` and the diagram parsers. See the section below                                                                                                                                                    |
+| `@alepha/ui/shell`         | `AppShell`, `NavShell` and its `Spotlight`, `PlateLayout`, `DetailLayout`, `AppActions`, the header buttons, `ActionErrorToaster`                                                                                |
+| `@alepha/ui/auth`          | `AuthRouter` and its pages, `TurnstileWidget`                                                                                                                                                                    |
+| `@alepha/ui/account`       | `AccountDialog`, `accountDialogOptionsAtom`, and the account sections                                                                                                                                            |
+| `@alepha/ui/admin`         | `AdminRouter`, `$pageAdmin`, the admin pages and `AdminAnalytics`                                                                                                                                                |
+| `@alepha/ui/organizations` | The organization screens: `MyOrganizations`, `MyOrganizationInvitations`, `OrganizationMembers`, `OrganizationRanks`, `OrganizationInviteDialog`, `OrganizationTransferOwnershipDialog`, and their parts         |
+| `@alepha/ui/ai`            | The in-app assistant over `alepha/api/ai`: `AiChat` in a drawer, docked or floating, the headless `useAiChat`, and `useAiContext` for a page to declare what it shows                                            |
+| `@alepha/ui/swagger`       | `$uiSwagger`, the API explorer page over the app's OpenAPI document, and its parts. See the section below                                                                                                        |
+| `@alepha/ui/chart`         | The recharts wrapper (`ChartContainer` and its parts). Opt-in                                                                                                                                                    |
+| `@alepha/ui/command`       | The command palette on Base UI's `Autocomplete` (`Command`, `CommandDialog`), ranked by cmdk's scorer. Opt-in                                                                                                    |
+| `@alepha/ui/calendar`      | The react-day-picker wrapper (`Calendar`). Opt-in                                                                                                                                                                |
+| `@alepha/ui/otp`           | The input-otp wrapper (`InputOTP`). Opt-in                                                                                                                                                                       |
+| `@alepha/ui/resizable`     | The react-resizable-panels wrapper. Opt-in                                                                                                                                                                       |
+| `@alepha/ui/sortable`      | `useSortableList` and `useSortableItem`: a vertical list reordered by dragging or from the keyboard, on `@dnd-kit`. Opt-in                                                                                       |
+| `@alepha/ui/i18n/en`       | `uiEn`, the English catalogue, for an app whose fallback language is not English                                                                                                                                 |
+| `@alepha/ui/i18n/fr`       | `uiFr`, the French catalogue for every key the package asks for                                                                                                                                                  |
 
 The six opt-in wrappers import only the root, so a heavy dependency (recharts,
 react-day-picker, input-otp, react-resizable-panels, `@dnd-kit`) is loaded by the app
 that imports its subpath and by nothing else.
 
 > `useDialog()` throws without a `<DialogProvider>` above it, and toasts need a
-> `<Toaster />`. `AppShell` mounts both. The account and admin routers do
-> **not** - a second `<Toaster />` under an app that already has one shows every
-> toast twice - so a standalone mount (or `AppShell` with `embedded`) has to
-> wrap them itself.
+> `<Toaster />`. `AppShell` mounts both unless it is `embedded`, and so do
+> `NavShell` and the admin layout, which render it. `AccountDialog` registers no
+> route: it is drawn by the `<DialogProvider>` of the shell around it.
+> `AuthRouter`'s pages, a standalone mount and an `embedded` `AppShell` mount
+> neither, so the layout around them has to (only one `<Toaster />`, or every
+> toast shows twice).
 
 ## Example
 
