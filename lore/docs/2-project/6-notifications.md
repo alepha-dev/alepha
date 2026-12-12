@@ -72,23 +72,26 @@ your mentions aside. Events you are not subscribed
 to are still recorded, and an agent can read the recent ones (see
 [From an agent](#from-an-agent)).
 
-| Resource  | Events                                                                                 | Needs                       |
-| --------- | -------------------------------------------------------------------------------------- | --------------------------- |
-| Mentions  | You are mentioned                                                                      | none                        |
-| Quests    | Quest created, Quest accepted or assigned, Quest put on hold, Quest completed          | Plan                        |
-| Quests    | Quest reminder due                                                                     | Plan, with **Reminders**    |
-| Epics     | Epic created, Epic marked ready, Epic completed                                        | Plan, with **Epics**        |
-| Quests    | Pull request added                                                                     | Plan                        |
-| Releases  | Release published                                                                      | Plan, with **Releases**     |
-| Feedback  | New feedback                                                                           | Plan, with **Feedback**     |
-| Use cases | Use case validation requested                                                          | Plan, with **Requirements** |
-| Apps      | Deploy failed, Deploy succeeded                                                        | Ship, with **Deploy**       |
-| Monitors  | Monitor down, Monitor recovered                                                        | Ship, with **Uptime**       |
-| Hosts     | Host token stopped working, Host past its time to live, Host offline, Host back online | Ship                        |
-| Quality   | Coverage under its threshold                                                           | Reports, with **Quality**   |
-| Errors    | Open errors over their threshold                                                       | Ship                        |
-| Jobs      | Agent job succeeded, Agent job failed                                                  | none                        |
-| Prompts   | Prompt disabled, Prompt ceiling reached                                                | none                        |
+| Resource  | Events                                                                                                                                                                                                    | Needs                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Mentions  | You are mentioned                                                                                                                                                                                         | none                                                     |
+| Quests    | Quest created, Quest accepted or assigned, Quest put on hold, Quest completed                                                                                                                             | Plan                                                     |
+| Quests    | Quest reminder due                                                                                                                                                                                        | Plan, with **Reminders**                                 |
+| Epics     | Epic created, Epic marked ready, Epic completed                                                                                                                                                           | Plan, with **Epics**                                     |
+| Quests    | Pull request added                                                                                                                                                                                        | Plan                                                     |
+| Quests    | Pull request opened on GitHub, ready for review, merged, closed unmerged, review requested, reviewed, checks failed, checks passed or trusted; Workflow run failed on the default branch                  | Plan, with [GitHub](/lore/docs/project-github) connected |
+| Releases  | Release published                                                                                                                                                                                         | Plan, with **Releases**                                  |
+| Feedback  | New feedback, Feedback commented, Feedback trusted                                                                                                                                                        | Plan, with **Feedback**                                  |
+| Use cases | Use case validation requested                                                                                                                                                                             | Plan, with **Requirements**                              |
+| Apps      | Deploy failed, Deploy succeeded                                                                                                                                                                           | Ship, with **Deploy**                                    |
+| Monitors  | Monitor down, Monitor recovered                                                                                                                                                                           | Ship, with **Uptime**                                    |
+| Hosts     | Host token stopped working, Host past its time to live, Host offline, Host back online, Watched unit failed, Watched unit recovered, Host over a resource threshold, Host back under a resource threshold | none                                                     |
+| Hosts     | Agent account added, Agent account revoked, Agent account deleted                                                                                                                                         | none                                                     |
+| Quality   | Coverage under its threshold                                                                                                                                                                              | Reports, with **Quality**                                |
+| Errors    | Open errors over their threshold                                                                                                                                                                          | Ship                                                     |
+| Errors    | Error trusted                                                                                                                                                                                             | Ship, with **Track apps**                                |
+| Jobs      | Agent job succeeded, Agent job failed                                                                                                                                                                     | Prompts                                                  |
+| Prompts   | Prompt disabled, Prompt ceiling reached                                                                                                                                                                   | Prompts                                                  |
 
 An event whose capability or option is off in the project shows as
 **Unavailable**, with the switch that turns it on. Deploy, monitor, host and
@@ -285,8 +288,8 @@ Two events fire when a number crosses a line you set:
 
 - **Coverage under its threshold**: set on **Settings ▸ General ▸ Quality**. It is checked
   when a push on `main` reports its coverage.
-- **Open errors over their threshold**: set on **Settings ▸ Errors**. It is
-  checked every hour.
+- **Open errors over their threshold**: set on **Settings ▸ Plan ▸ Errors**. It
+  is checked every hour.
 
 Each fires once when the line is crossed, and again only after the value has
 come back to the right side of it. An empty threshold means no alert. Who is
