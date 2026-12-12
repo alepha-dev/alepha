@@ -46,76 +46,94 @@ const scriptAssistant = async (
     "**/api/projects/*/chat/assistant/conversations**",
     (route) => route.fulfill({ json: scripted.listAssistantConversations }),
   );
-  await page.route("**/api/_batch**", async (route: Route) => {
-    const calls = (route.request().postDataJSON() ?? []) as Array<{
-      action: string;
-    }>;
-    if (!calls.some((call) => call.action in scripted)) {
-      return route.continue();
-    }
-    let response: Awaited<ReturnType<Route["fetch"]>>;
-    let results: Array<Record<string, unknown>>;
-    try {
-      response = await route.fetch();
-      results = (await response.json()) as Array<Record<string, unknown>>;
-    } catch {
-      return;
-    }
-    await route
-      .fulfill({
-        response,
-        json: results.map((result, index) =>
-          calls[index].action in scripted
-            ? {
-                action: calls[index].action,
-                status: 200,
-                data: scripted[calls[index].action],
-              }
-            : result,
-        ),
-      })
-      .catch(() => {});
-  });
-  await page.route("**/api/projects/*/chat/assistant/send", async (route) => {
-    const payload = route.request().postDataJSON() as { body?: string };
+  // The scripted turn, whichever way the browser sends it.
+  const answer = async (payload: { body?: string }) => {
     sent.push(payload);
     // A held turn is one still running, for as long as the spec wants.
     await hold;
     const now = new Date().toISOString();
     const roomId = "00000000-0000-4000-8000-000000000001";
-    return route.fulfill({
-      status: 200,
-      json: {
+    return {
+      roomId,
+      message: {
+        id: "00000000-0000-4000-8000-000000000011",
         roomId,
-        message: {
-          id: "00000000-0000-4000-8000-000000000011",
-          roomId,
-          createdAt: now,
-          authorId: "00000000-0000-4000-8000-000000000099",
-          body: payload.body ?? "",
-          references: [],
-          mentions: [],
-          reactions: [],
-          attachments: [],
-        },
-        answer: {
-          id: "00000000-0000-4000-8000-000000000012",
-          roomId,
-          createdAt: now,
-          agent: "lore",
-          body: reply,
-          references: [],
-          agentRun: {
-            status: "done",
-            mentionerId: "00000000-0000-4000-8000-000000000099",
-          },
-          mentions: [],
-          reactions: [],
-          attachments: [],
-        },
+        createdAt: now,
+        authorId: "00000000-0000-4000-8000-000000000099",
+        body: payload.body ?? "",
+        references: [],
+        mentions: [],
+        reactions: [],
+        attachments: [],
       },
-    });
+      answer: {
+        id: "00000000-0000-4000-8000-000000000012",
+        roomId,
+        createdAt: now,
+        agent: "lore",
+        body: reply,
+        references: [],
+        agentRun: {
+          status: "done",
+          mentionerId: "00000000-0000-4000-8000-000000000099",
+        },
+        mentions: [],
+        reactions: [],
+        attachments: [],
+      },
+    };
+  };
+  // A call made within 10 ms of another joins it in one `/api/_batch`
+  // request, the send included: a send batched with a read the panel made
+  // as it opened went to the real server, which has no host engine, and no
+  // reply ever came (#Q5017). Every scripted action is answered here too, and
+  // only the others reach the server.
+  const isScripted = (action: string) =>
+    action in scripted || action === "sendAssistantMessage";
+  await page.route("**/api/_batch**", async (route: Route) => {
+    const calls = (route.request().postDataJSON() ?? []) as Array<{
+      action: string;
+      body?: { body?: string };
+    }>;
+    if (!calls.some((call) => isScripted(call.action))) {
+      return route.continue();
+    }
+    const forward = calls.filter((call) => !isScripted(call.action));
+    let response: Awaited<ReturnType<Route["fetch"]>> | undefined;
+    let forwarded: Array<Record<string, unknown>> = [];
+    if (forward.length > 0) {
+      try {
+        response = await route.fetch({ postData: JSON.stringify(forward) });
+        forwarded = (await response.json()) as Array<Record<string, unknown>>;
+      } catch {
+        return;
+      }
+    }
+    const results: Array<Record<string, unknown>> = [];
+    for (const call of calls) {
+      if (!isScripted(call.action)) {
+        results.push(forwarded.shift() ?? {});
+        continue;
+      }
+      results.push({
+        action: call.action,
+        status: 200,
+        data:
+          call.action === "sendAssistantMessage"
+            ? await answer(call.body ?? {})
+            : scripted[call.action],
+      });
+    }
+    await route
+      .fulfill(response ? { response, json: results } : { json: results })
+      .catch(() => {});
   });
+  await page.route("**/api/projects/*/chat/assistant/send", async (route) =>
+    route.fulfill({
+      status: 200,
+      json: await answer(route.request().postDataJSON() as { body?: string }),
+    }),
+  );
 };
 
 test.describe("the assistant", () => {
@@ -218,8 +236,11 @@ test.describe("the assistant", () => {
     const dock = page.getByTestId("ai-chat-float");
     await expect(dock).toBeVisible();
     const composer = dock.getByTestId("ai-chat-composer").locator("textarea");
+    await expect(composer).toBeFocused();
     await composer.fill("What is missing in this use case?");
     await composer.press("Enter");
+    // Sent first, then rendered: a missed send and a slow render fail apart.
+    await expect.poll(() => sent.length).toBe(1);
     await expect(
       dock.getByText("It lacks an expired-code criterion."),
     ).toBeVisible();
