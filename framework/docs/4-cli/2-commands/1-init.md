@@ -39,16 +39,18 @@ This is the one axis worth branching on because it is the one you cannot easily 
 4. **Installs dependencies**: Gets everything ready to run
 5. **Scaffolds the project**: `src/api/`, `src/web/`, both entry points, and a starter test
 6. **Initializes git**: Runs `git init` and writes a `.gitignore` if you're not already in a repo
-7. **Writes agent docs**: `AGENTS.md`, which coding agents read on their own, so they understand the project. It carries the conventions `alepha check` enforces, generated from the installed version's rule list
+7. **Writes agent docs**: `AGENTS.md`, which coding agents read on their own, so they understand the project. It carries the conventions `alepha check` enforces, generated from the installed version's rule list. It also registers `alepha mcp` in `.mcp.json`, merged into an existing file rather than replacing it
 
 ## Options
 
-| Flag                 | Description                                             |
-| -------------------- | ------------------------------------------------------- |
-| `--infra <provider>` | Optional Cloudflare infra: `cf` or `cloudflare`         |
-| `--preset <name>`    | Project shape: `default` (the default) or `saas`        |
-| `--pm <manager>`     | Package manager to use: `yarn`, `npm`, `pnpm`, or `bun` |
-| `--force`, `-f`      | Override existing files                                 |
+| Flag                    | Description                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `--infra <provider>`    | Optional production infra: `cloudflare` (or `cf`), or `lore` to deploy through Lore     |
+| `--lore-project <slug>` | With `--infra lore`: the Lore project slug. Defaults to the target directory's name     |
+| `--lore-url <url>`      | With `--infra lore`: the Lore instance. Else `LORE_URL`, else `https://lore.alepha.app` |
+| `--preset <name>`       | Project shape: `default` (the default) or `saas`                                        |
+| `--pm <manager>`        | Package manager to use: `yarn`, `npm`, `pnpm`, or `bun`                                 |
+| `--force`, `-f`         | Override existing files                                                                 |
 
 The first positional argument is the target path:
 
@@ -93,6 +95,7 @@ my-app/
 ├── tsconfig.json
 ├── .editorconfig
 ├── .vscode/settings.json
+├── .mcp.json                        # registers `alepha mcp`
 └── AGENTS.md
 ```
 
@@ -138,7 +141,7 @@ Per deployed environment, set `ADMIN_EMAIL` where that environment's variables l
 
 ### What's on, and what isn't
 
-`Realm.ts` enables only what the database alone can back - `audits` and `apiKeys`. Everything else (`jobs`, `notifications`, `avatars`, `parameters`, `oauth`) needs a queue, a mailer or a bucket, so it stays off until you have wired the provider.
+`Realm.ts` turns on one feature, `apiKeys`, which the database alone can back. Audits and the session purge are not features: they always run. The other features (`notifications`, `avatars`, `parameters`, `oauth`) need a mailer, a bucket or their own configuration, so they stay off until you have wired the provider.
 
 That is also why `verifyEmailRequired` and `resetPasswordAllowed` are `false`: both can only complete by sending a code, and a realm that asks for either while `notifications` is off is refused at boot. Turn on `notifications`, configure a mail provider, then turn them on.
 
@@ -168,11 +171,21 @@ alepha deploy
 
 `--infra cf` is equivalent. Both `default` and `saas` presets support it. The flag writes an active `infra({ environments: { production: cloudflare() } })` plugin and the canonical imports from `alepha/cli/config` and `alepha/cli/infra`. It does not force a general build runtime. With no flag, the optional plugin stays commented out. Init never authenticates or calls Cloudflare.
 
-`npm create alepha my-app -- --yes --infra cloudflare` forwards the same typed choice without a provider question. Other providers and the old `--platform` and `--deploy` flags are rejected. `create-alepha` does not forward a force flag.
+`npm create alepha my-app -- --yes --infra cloudflare` forwards the same typed choice without a provider question (`--infra lore` and its flags are forwarded the same way). Other providers and the old `--platform` and `--deploy` flags are rejected. `create-alepha` does not forward a force flag.
 
 `--infra` only writes a fresh `alepha.config.ts`. When the file already exists, `alepha init --infra cloudflare` refuses before scaffolding anything or installing, and prints the canonical configuration to add by hand: an in-place edit would need a parser for your imports and plugin list, and the TypeScript compiler as a dependency, for a change made once. Naming an existing nonempty target still requires `--force`, and so does replacing the config: force is the broad scaffold replacement mode, `alepha.config.ts` included, while an existing `.env` is preserved.
 
 See [Infra](/docs/cli-plugins-infra) for auth, full versus granular deployment, and arbitrary environment names.
+
+## Lore Infra
+
+```bash
+alepha init my-app --infra lore --lore-project my-app --lore-url https://lore.example.com
+```
+
+`--infra lore` writes an active `infra({ environments: { production: lore({ project, url }) } })` plugin, importing `lore` from `@alepha/lore/cli`, and adds `@alepha/lore` to `package.json`. It also mounts `AlephaSigil` from `@alepha/lore/sigil` in both entry points, for telemetry. `--lore-project` defaults to the target directory's name, and `--lore-url` to `LORE_URL`, else `https://lore.alepha.app`.
+
+After installing, `init` writes the instance to `.alepha/lore.json` and runs the project's own `lore project link <project>`. When that cannot complete (no login yet, or no such project), it prints the `lore login` and `lore project link` steps to run instead. The same rule as Cloudflare holds for an existing `alepha.config.ts`: it is refused without `--force`, with the configuration to add by hand.
 
 ## Empty Directory Check
 
@@ -258,9 +271,9 @@ Every script delegates to the `alepha` CLI - there are no raw `tsc` / `vite` / `
 
 If you run `alepha init` inside a monorepo workspace package (i.e. there's a workspace root above with its own `package.json`), the command adapts:
 
-- Skips workspace-level configs (`tsconfig.json`, `.editorconfig`, `.vscode/settings.json`) if they already exist higher up
+- Skips `tsconfig.json` and `.editorconfig` if the workspace root already has them
 - Skips package-manager bootstrapping (the workspace already owns it)
-- Skips git init and `AGENTS.md` (those belong at the workspace root)
+- Always skips the project-root files: git init, `AGENTS.md`, `.mcp.json`, `.env.example` and `.vscode/settings.json` (those belong at the workspace root)
 - Runs install from the workspace root, not the package
 
 ## Expo Detection
