@@ -7,18 +7,17 @@ exists at all.
 
 Personas are part of the **Requirements** option of the **Plan** capability, a
 switch under **Plan** in **Settings ▸ General ▸ Capabilities**. It is off until
-you turn it on. Turning it off hides **Requirements** in the sidebar and
-deletes nothing.
+you turn it on. Turning it off hides **Personas**, **Use cases** and
+**Requirements** in the sidebar and deletes nothing.
 
-## The Personas tab
+## The Personas page
 
-**Requirements** in the sidebar opens a page with three tabs: **Requirements**,
-**Use cases** and **Personas**. The **Personas** tab draws one card per
+**Personas** in the sidebar opens a page that draws one card per
 persona, numbered `#A1`, `#A2` and so on, with its kind, its role and the
 first line of its goals. The kind filter at the top shows **Human**,
 **System** or **Agent** personas only.
 
-![The Personas tab](/screenshots/lore/requirements-personas-light.png)
+![The Personas page](/screenshots/lore/requirements-personas-light.png)
 
 A banner says what is left **to cover**: the personas with no passing use
 case, and the use cases never run.
@@ -37,7 +36,9 @@ case, and the use cases never run.
 | **Alepha role**                 | The role the app gives them, among those the copy reports. |
 | **Attributes**                  | `key=value` lines handed to the app when they sign in.     |
 | **Demo account**, **Demo seed** | The e-mail they sign in with, and the seed of their data.  |
-| **Areas**                       | The areas of the project they touch.                       |
+
+The areas of the project a persona touches are set from the command line, with
+`--area` on `lore persona create` or `update`, not in this form.
 
 On edit, the form also takes a **picture**, which their card shows on a
 public demo's login page.
@@ -62,6 +63,8 @@ Opening a card shows the persona's identity card on the left and its tabs:
 
 - **Overview**: who they are, their goals and frustrations, and a **Changes**
   card when their scope changed.
+- **Use cases**: every use case they act in, with its status, its priority,
+  their role in it and its last result.
 - **Changes**: the quests completed since the persona's last run that touch
   them, each saying how it was found: through an epic covering one of their
   use cases, or because it mentions them (`[[#A2]]`). Below, **What's new for**
