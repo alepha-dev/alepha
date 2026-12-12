@@ -18,7 +18,9 @@ lore quality push
 It reads `coverage/coverage-summary.json` and `coverage/test-results.json`,
 the two files `alepha test --coverage` writes, and files the run under the
 checked-out branch; `--branch` names another. In CI, set `LORE_API_KEY` to an
-API key of the project. Lore keeps one run per branch and per day.
+account API key of a member whose rank may **Record coverage and test totals**
+(`quality:push`), which a **Member** may by default. Lore keeps one run per
+branch and per day.
 
 ## The Quality report
 
@@ -36,9 +38,15 @@ Until a run arrives, the report says how to push one.
 
 ## A coverage target
 
-Set the target on **Settings ▸ General ▸ Quality**, under **Coverage target (%)**. The
-report draws it, and Lore tells you once when a push on `main` reports
-coverage under it, then again only after coverage has come back above it.
+**Settings ▸ General ▸ Quality** holds two separate fields:
+
+- **Coverage target (%)** is drawn as a line on the coverage chart of the
+  report. It alerts no one.
+- **Coverage alert threshold (%)** is the alert: Lore tells you once when a
+  push on `main` reports line coverage under it, then again only after
+  coverage has come back above it. `lore threshold set --coverage-min` sets it
+  from the command line.
+
 Who is told is set on **Settings ▸ Notifications**. See
 [Notifications](/lore/docs/project-notifications).
 
