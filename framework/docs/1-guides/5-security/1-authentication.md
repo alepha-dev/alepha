@@ -847,18 +847,20 @@ authentication rather than at startup.
 `provider` names the identity (`credentials`, `google`, ...); `realm` is needed
 only when several realms register a provider under the same name.
 
-| Route                                             | What it does                                                                                                                                  |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /_auth/token?provider=credentials`          | Checks `username` and `password`, sets the `tokens` cookie, and answers the tokens with `user` and `api` for clients that keep no cookie      |
-| `POST /_auth/mfa`                                 | Clears a second-factor challenge, see [Two-factor authentication](/docs/guides-security-two-factor-authentication)                            |
-| `POST /_auth/code`                                | Sends a sign-in code to `email` (or the "no account here" mail) and sets the `codeSignIn` cookie, see [Sign-in Methods](#sign-in-methods)     |
-| `POST /_auth/code/verify`                         | Checks `code` against the cookie's address and answers as `/_auth/token` does                                                                 |
-| `POST /_auth/code/resend`                         | Sends the code again within a started attempt                                                                                                 |
-| `GET /oauth/login?provider=google&redirect_uri=/` | Redirects (302) to the provider                                                                                                               |
-| `GET` or `POST /oauth/callback`                   | Exchanges the code, links the account, sets the `tokens` cookie and redirects to `redirect_uri` (`POST` serves Apple's `form_post`)           |
-| `POST /_auth/refresh?provider=...`                | Trades `refresh_token` (plus `access_token` for an issuer without sessions) for new tokens                                                    |
-| `GET /_auth/userinfo`                             | The current user and the API links it may call                                                                                                |
-| `POST /oauth/logout`                              | Deletes the cookie and the session, then redirects to `post_logout_redirect_uri`, through the provider's end-session endpoint when it has one |
+| Route                                             | What it does                                                                                                                                               |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /_auth/token?provider=credentials`          | Checks `username` and `password`, sets the `tokens` cookie, and answers the tokens with `user` and `api` for clients that keep no cookie                   |
+| `POST /_auth/mfa`                                 | Clears a second-factor challenge, see [Two-factor authentication](/docs/guides-security-two-factor-authentication)                                         |
+| `POST /_auth/start`                               | Answers what the account behind an address offers (`next` and `others`), sending the code when `next` is `"code"`, see [Sign-in Methods](#sign-in-methods) |
+| `POST /_auth/code`                                | Sends a sign-in code to `email` (or the "no account here" mail) and sets the `codeSignIn` cookie, see [Sign-in Methods](#sign-in-methods)                  |
+| `POST /_auth/code/verify`                         | Checks `code` against the cookie's address and answers as `/_auth/token` does                                                                              |
+| `POST /_auth/code/resend`                         | Sends the code again within a started attempt                                                                                                              |
+| `POST /_auth/code/complete`                       | Takes `{ username?, firstName?, lastName? }` after a `PROFILE_REQUIRED` answer, creates the account and opens the session                                  |
+| `GET /oauth/login?provider=google&redirect_uri=/` | Redirects (302) to the provider                                                                                                                            |
+| `GET` or `POST /oauth/callback`                   | Exchanges the code, links the account, sets the `tokens` cookie and redirects to `redirect_uri` (`POST` serves Apple's `form_post`)                        |
+| `POST /_auth/refresh?provider=...`                | Trades `refresh_token` (plus `access_token` for an issuer without sessions) for new tokens                                                                 |
+| `GET /_auth/userinfo`                             | The current user and the API links it may call                                                                                                             |
+| `POST /oauth/logout`                              | Deletes the cookie and the session, then redirects to `post_logout_redirect_uri`, through the provider's end-session endpoint when it has one              |
 
 When a second factor is due, `/_auth/token` answers 401 `MFA_REQUIRED` with a
 signed challenge instead of tokens. `redirect_uri` and
@@ -931,7 +933,7 @@ Declared paths are shown; as `$action`s they serve under the `/api` prefix
 
 | Controller               | Endpoints                                                                                                                                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MyProfileController`    | `GET`/`PATCH /users/me`                                                                                                                                          |
+| `MyProfileController`    | `GET`/`PATCH /users/me`, `POST /users/me/email-verification`, `POST /users/me/email-verification/verify`                                                         |
 | `MyAvatarController`     | `POST`/`DELETE /users/me/avatar`                                                                                                                                 |
 | `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                              |
 | `MyPasswordController`   | `POST /users/me/password`, `DELETE /users/me/password`                                                                                                           |
