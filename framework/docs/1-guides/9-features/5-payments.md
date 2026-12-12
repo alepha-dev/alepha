@@ -273,3 +273,22 @@ describe("checkout", () => {
 ```
 
 Besides `getCharges()` and `getRefunds()`, the provider answers `wasCharged(providerRef)`, `wasRefunded(providerRef)` and `wasExpired(providerRef)`. `wasCharged` reflects what the mock session was opened as, not the intent: it is already `true` once a non-authorize session exists, so assert on the intent status for the outcome. `retrieveSessionStatus()` always returns `null` on the memory provider, so the sweep expires every intent left in `processing`.
+
+`MemoryPaymentProvider` keeps its state in process memory, so on a runtime with several isolates (Cloudflare Workers) a session or a saved card may be gone by the next request. For a deployed QA environment, bind `DatabaseMemoryPaymentProvider` instead: the same mock, mock pages included, with its state in the database (`cache_entries`, kept 30 days). It needs `AlephaCacheDatabase`, and its sync helpers (`wasCharged`, `getCharges`, ...) see nothing, so assert on the database:
+
+```typescript check
+import { Alepha } from "alepha";
+import {
+  AlephaApiPayments,
+  DatabaseMemoryPaymentProvider,
+  PaymentProvider,
+} from "alepha/api/payments";
+import { AlephaCacheDatabase } from "alepha/cache/database";
+
+const alepha = Alepha.create()
+  .with(AlephaCacheDatabase)
+  .with({ provide: PaymentProvider, use: DatabaseMemoryPaymentProvider })
+  .with(AlephaApiPayments);
+```
+
+It is still a mock: every checkout is paid and no money moves, so keep it out of production like its parent.
