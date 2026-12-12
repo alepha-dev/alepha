@@ -20,7 +20,7 @@ while you are there, and its button brings it back.
 - **Create a room** with the **+** above the list: a name (lowercase letters,
   digits and hyphens) and whether it is private. You are its first member.
 - The list shows every room in one flat list, in the order set by dragging or
-  by creation date. **All**, **Unread** and **Private** filter it.
+  by creation date.
 - The room's name at the top of the conversation opens a list of every room
   you can see, to jump to another.
 - A room's link is `/<project>/chat/<room>`.
