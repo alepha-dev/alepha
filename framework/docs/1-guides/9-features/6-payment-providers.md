@@ -127,7 +127,7 @@ Stripe's tokenize-then-attach model maps directly: the client tokenizes a card v
 
 ## Writing your own provider
 
-Implement the contract and register it the same way. Both shipped providers (`MemoryPaymentProvider` and `StripePaymentProvider`) use `implements` rather than `extends` - note that with `implements`, the normally-optional `retrieveSessionStatus` becomes required, which is a feature: it forces the reconciliation path to exist.
+Implement the contract and register it the same way. `MemoryPaymentProvider` and `StripePaymentProvider` use `implements` rather than `extends` (`DatabaseMemoryPaymentProvider` only extends `MemoryPaymentProvider` to move its state into the database). Note that with `implements`, the normally-optional `retrieveSessionStatus` becomes required, which is a feature: it forces the reconciliation path to exist.
 
 ```typescript
 import { $module } from "alepha";
