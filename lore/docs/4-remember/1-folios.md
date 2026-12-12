@@ -45,7 +45,8 @@ The **Folio** menu also holds **Duplicate**, **Move to…**, **Export as .md**
 (a folio with files exports as a `.zip`, the files beside the Markdown) and
 **Delete folio**.
 
-⚠️ **Deleting a folio cannot be undone.**
+A deleted folio can be restored for 30 days from **Folio ▸ Recently
+deleted…**, see [Recently deleted](#recently-deleted).
 
 A few habits keep folios useful:
 
@@ -95,6 +96,9 @@ reference between double brackets:
 | `[[#E3]]`   | epic 3            |
 | `[[#R12]]`  | release 12        |
 | `[[#P120]]` | feedback item 120 |
+| `[[#A1]]`   | persona 1         |
+| `[[#U1]]`   | use case 1        |
+| `[[#S1]]`   | requirement 1     |
 
 The number is the per-project one shown beside each item. Nothing else between
 `[[` and `]]` is a reference: a title, a path or an anchor renders as a broken
@@ -212,7 +216,8 @@ every session starts from nothing.
 
 A good habit to give your agent: orient with `project_context`, read what is
 relevant with `folio_get`, and when a session produced a decision that was not
-obvious, write a folio about it before finishing. `folio_delete` is permanent,
+obvious, write a folio about it before finishing. `folio_delete` hides a folio,
+which **Folio ▸ Recently deleted…** restores for 30 days before it is purged,
 and `directory_delete` refuses a directory that is not empty unless it passes
 `cascade: true`. The tools for history, directories and files are listed in
 [MCP tools](/lore/docs/reference-mcp-tools).
