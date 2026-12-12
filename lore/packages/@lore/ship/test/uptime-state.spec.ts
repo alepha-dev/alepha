@@ -357,15 +357,27 @@ describe("The uptime tick and state machine", () => {
     ctx.prober.plans.set(monitor.id, [down, up]);
     await ctx.clock.travel(1, "minute");
     await expect
-      .poll(async () => (await ctx.repos.monitors.getById(monitor.id)).status)
+      .poll(
+        async () => (await ctx.repos.monitors.getById(monitor.id)).status,
+        UptimeTickWatch.poll,
+      )
       .toBe("down");
+    // The status is saved before the failed incident insert, so the tick
+    // still runs here: a second minute travelled onto its lock was skipped
+    // for good, and no incident was ever repaired (#Q5015).
+    await UptimeTickWatch.settled(ctx.clock);
     const failedAt = (await ctx.repos.monitors.getById(monitor.id)).statusSince;
     expect(await ctx.repos.incidents.count()).toBe(0);
     await ctx.clock.travel(1, "minute");
-    await expect.poll(() => ctx.repos.incidents.count()).toBe(1);
+    await expect
+      .poll(() => ctx.repos.incidents.count(), UptimeTickWatch.poll)
+      .toBe(1);
     expect((await ctx.repos.incidents.findMany())[0]?.startedAt).toBe(failedAt);
     await expect
-      .poll(async () => (await ctx.repos.incidents.findMany())[0]?.endedAt)
+      .poll(
+        async () => (await ctx.repos.incidents.findMany())[0]?.endedAt,
+        UptimeTickWatch.poll,
+      )
       .toBeDefined();
   });
   it("holds a failure while the named unit restarts, and counts it again past the grace", async ({
