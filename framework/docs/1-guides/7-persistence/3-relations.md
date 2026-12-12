@@ -73,7 +73,7 @@ export const relations = $relations(schema, (r) => ({
 }));
 ```
 
-Both sides of every join are typed. Swap `r.teams.id` for `r.teams.name` in the `players` relation and it stops compiling, because a text column cannot pair with `players.teamId`.
+Both sides of every join are typed: `from` and `to` must carry the same value type, so pairing a `string` column with an `integer` one does not compile. The check compares TypeScript types, not SQL types: a uuid and a text column are both `string`, so swapping `r.teams.id` for `r.teams.name` in the `players` relation still compiles.
 
 ### Why relations are a separate statement
 
