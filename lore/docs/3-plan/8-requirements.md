@@ -8,14 +8,14 @@ or by a measure from your app, and ships in a release.
 Requirements are part of the **Requirements** option of the **Plan**
 capability. See [Personas](/lore/docs/plan-personas) for turning it on.
 
-## The Requirements tab
+## The Requirements page
 
-The **Requirements** tab lists every requirement, numbered `#S1`, `#S2` and so
-on, grouped by chapter. The counters at the top filter by status; below them,
-**Type**, **Verified by** and **Release** narrow the list further. Each starts
-empty and shows everything.
+**Requirements** in the sidebar opens a page whose **List** tab lists every
+requirement, numbered `#S1`, `#S2` and so on, grouped by chapter. The
+counters at the top filter by status; below them, **Type**, **Verified by** and
+**Release** narrow the list further. Each starts empty and shows everything.
 
-![The Requirements tab with a requirement open](/screenshots/lore/requirements-list-light.png)
+![The Requirements page with a requirement open](/screenshots/lore/requirements-list-light.png)
 
 | Status             | Means                                                                           |
 | ------------------ | ------------------------------------------------------------------------------- |
@@ -48,7 +48,7 @@ A requirement can name the folio it comes from, and the heading of its
 section. When that section changes, the requirement shows **Source changed**
 and the pane shows what changed. **Update the requirement** takes the new
 text, **Keep** dismisses the change. **Import a specification** is a prompt
-on the robot button of the Requirements tab: its dialog asks the folio, and
+on the robot button of the Requirements page: its dialog asks the folio, and
 the agent splits it into requirements.
 
 ## Agent prompts need Prompts
@@ -63,18 +63,21 @@ page.
 
 A non-functional requirement is verified by a measure rather than a use case.
 In the form, **Verified by** offers **A web vital**, **A monitor's
-availability** and **A monitor's latency**:
+availability**, **A monitor's latency** and **An API's latency**:
 
 - a web vital (LCP, INP or CLS) at a percentile, for a path pattern of the
   app's sigil (`/checkout/*`);
 - the availability of a monitor, in percent;
-- the latency of a monitor, at a percentile.
+- the latency of a monitor, at a percentile;
+- the latency of the app's server at a percentile, on the routes a pattern
+  matches (`/api/orders/*`), for one HTTP method or all of them. Only
+  successful answers count.
 
 Each is read on an app copy (production by default), against a threshold,
 over a window (7 days by default). Lore evaluates every measure once an hour
 and when you save it, and the pane shows the value, since when it holds, and
-the last 14 days. A vital needs Ship's **Track** option, a monitor needs
-**Uptime**; without them, or without a point in the window, the requirement
+the last 14 days. A vital and an API latency need Ship's **Track** option, a
+monitor needs **Uptime**; without them, or without a point in the window, the requirement
 shows **No data**. These measures need an app built with Alepha, whose sigil
 and monitors report them.
 
