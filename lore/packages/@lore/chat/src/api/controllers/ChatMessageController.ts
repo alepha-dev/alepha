@@ -202,7 +202,8 @@ export class ChatMessageController {
     method: "POST",
     path: "/projects/:projectId/chat/rooms/:roomId/read",
     use: [this.ownsProject("chat:read")],
-    description: "Mark a room read up to a message.",
+    description:
+      "Mark a room read up to a message. The message must be one of the room's: any other id is refused with a 404 and the read state does not move.",
     schema: {
       params: this.roomParams,
       body: z.object({ messageId: z.uuid() }),

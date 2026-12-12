@@ -406,6 +406,11 @@ export class ChatMessageService {
     messageId: string,
   ): Promise<void> {
     const room = await this.rooms.visibleRoom(projectId, roomId, userId);
+    // Only a message of this room moves the read state (#Q4986): ids are
+    // compared as time-ordered v7 strings, so a stray id (a pending
+    // message's local v4, another room's) could sort past every later
+    // message and leave the room read for good.
+    await this.messageIn(room, messageId);
     const membership = await this.rooms.membershipOf(room.id, userId);
     if (!membership) {
       return;
