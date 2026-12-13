@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 import { $inject, z } from "alepha";
-import { $command } from "alepha/command";
+import { $command, CommandError } from "alepha/command";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
@@ -66,7 +66,7 @@ export class RunnersCommand {
     handler: async ({ flags }) => {
       const paths = this.paths.resolve();
       if (!this.runner.switchUser && flags.user) {
-        throw new Error(
+        throw new CommandError(
           "--user is for a Bay running as root: a Bay running as you runs its jobs as you",
         );
       }
@@ -74,7 +74,7 @@ export class RunnersCommand {
         const name =
           flags.user ?? (await this.store.load(paths.config)).runners.user;
         if (!name) {
-          throw new Error(
+          throw new CommandError(
             "name the jobs user: sudo bay runners setup --user bay-agent",
           );
         }
@@ -84,7 +84,8 @@ export class RunnersCommand {
           const made = spawnSync("useradd", ["--create-home", "--", name], {
             stdio: "inherit",
           });
-          if (made.status !== 0) throw new Error(`useradd ${name} failed`);
+          if (made.status !== 0)
+            throw new CommandError(`useradd ${name} failed`);
           user = await this.runner.lookupUser(name);
         }
         checkJobsUser(user, this.runner.selfUid);
@@ -125,7 +126,7 @@ export class RunnersCommand {
         );
       }
       if (agents.length === 0) {
-        throw new Error(
+        throw new CommandError(
           `no agent CLI is installed for ${user.name}: install claude, copilot or agy as that user, then run setup again`,
         );
       }

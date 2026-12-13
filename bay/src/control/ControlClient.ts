@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
 
+import { CommandError } from "alepha/command";
+
 /**
- * Talks to a running Bay over its control socket: HTTP on a Unix socket,
- * JSON in and out.
+ * Bay's refusal, carried as a `CommandError` so the CLI prints its sentence
+ * on one line and exits 1, rather than a boot failure with a stack.
  */
-export class ControlError extends Error {
+export class ControlError extends CommandError {
   public readonly status: number;
 
   constructor(message: string, status: number) {
@@ -43,7 +45,27 @@ export class ControlClient {
       init.headers = { "content-type": "application/json" };
       init.body = JSON.stringify(body);
     }
-    const response = await fetch(`http://bay${path}`, init);
+    let response: Response;
+    try {
+      response = await fetch(`http://bay${path}`, init);
+    } catch (error) {
+      // The two a deploy user meets, said in words a person (and the
+      // framework's Bay adapter) can act on, not a fetch stack.
+      const code = (error as { code?: string }).code ?? String(error);
+      if (/ENOENT|ECONNREFUSED/.test(code)) {
+        throw new ControlError(
+          `no Bay answers at ${socket}: no such file or directory (is it running? BAY_SOCKET names another)`,
+          503,
+        );
+      }
+      if (/EACCES|EPERM/.test(code)) {
+        throw new ControlError(
+          `permission denied on ${socket}: this user is not in the bay-control group`,
+          403,
+        );
+      }
+      throw error;
+    }
     const text = await response.text();
     const json = text ? JSON.parse(text) : undefined;
     if (!response.ok) {

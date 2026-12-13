@@ -49,11 +49,11 @@ export const EXCLUDED_SECRET_KEYS: ReadonlySet<string> = new Set([
 /**
  * The keys Bay writes into every instance's `.env` itself.
  *
- * A mirror of `bayOwnedKeys` in Bay's `internal/deploy/deploy.go` (`bay/` in
+ * A mirror of `BAY_OWNED_KEYS` in Bay's `src/apps/appEnv.ts` (`bay/` in
  * this repository), which is the authority: Bay REFUSES a secrets file holding
  * one of these, naming it, and the refusal fails the whole deploy. The same
  * keys reach an app in a container or a stack service. `BayAdapter.spec.ts`
- * reads the Go source and fails if the two lists diverge.
+ * reads Bay's source and fails if the two lists diverge.
  *
  * Here rather than on `BayAdapter` because Lore reads it too, under
  * workerd, when it answers a Bay machine's secret pull - and `BayAdapter`

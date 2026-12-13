@@ -107,7 +107,7 @@ const BayHome = () => {
                     { kind: "cmd", text: "alepha deploy" },
                     {
                       kind: "dim",
-                      text: "  ssh host bay deploy -    artifact on stdin",
+                      text: "  ssh host bay apps deploy -    artifact on stdin",
                     },
                     { kind: "out", text: "  unpack     manifest.json" },
                     {

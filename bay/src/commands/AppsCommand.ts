@@ -1,9 +1,16 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  createWriteStream,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 
 import { $inject, z } from "alepha";
-import { $command } from "alepha/command";
+import { $command, UsageError } from "alepha/command";
 
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
@@ -46,7 +53,7 @@ export class AppsCommand {
     body?: unknown,
   ): Promise<T> {
     return this.control.request<T>(
-      this.paths.resolve(user).socket,
+      this.paths.controlSocket(user),
       method,
       path,
       body,
@@ -164,17 +171,25 @@ export class AppsCommand {
       secretsFile: z
         .text({ description: "A file of KEY=VALUE lines merged into its .env" })
         .optional(),
+      backupPolicy: z
+        .text({
+          description: "The backup policy the app declares, as JSON",
+        })
+        .optional(),
       json: z.boolean().optional(),
     }),
     handler: async ({ args, flags }) => {
+      const backupPolicy = flags.backupPolicy
+        ? (JSON.parse(flags.backupPolicy) as Record<string, unknown>)
+        : undefined;
       const secretsText = flags.secretsFile
         ? readFileSync(flags.secretsFile, "utf8")
         : undefined;
       let spooled: string | undefined;
       let body: Record<string, unknown>;
       if (flags.image) {
-        if (args) throw new Error("give an artifact or --image, not both");
-        if (!flags.name) throw new Error("an image deploy needs --name");
+        if (args) throw new UsageError("give an artifact or --image, not both");
+        if (!flags.name) throw new UsageError("an image deploy needs --name");
         body = {
           image: flags.image,
           port: flags.port,
@@ -186,7 +201,7 @@ export class AppsCommand {
         };
       } else {
         if (!args)
-          throw new Error(
+          throw new UsageError(
             "give the artifact to deploy, - for stdin, or --image",
           );
         let artifact = resolve(args);
@@ -194,7 +209,9 @@ export class AppsCommand {
           // Spooled where Bay can read it, then removed whatever happens.
           const dir = mkdtempSync(join(tmpdir(), "bay-deploy-"));
           spooled = join(dir, "artifact.tar.zst");
-          await Bun.write(spooled, Bun.stdin);
+          // Streamed: `Bun.write(path, Bun.stdin)` refuses a pipe, which is
+          // what `ssh host 'bay apps deploy -' < app.tar.zst` hands over.
+          await pipeline(process.stdin, createWriteStream(spooled));
           chmodSync(dir, 0o755);
           chmodSync(spooled, 0o644);
           artifact = spooled;
@@ -206,6 +223,7 @@ export class AppsCommand {
           domains: flags.domain,
           slice: flags.runtime,
           secretsText,
+          backupPolicy,
         };
       }
       let result: Record<string, any>;
@@ -295,13 +313,18 @@ export class AppsCommand {
       set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
       unset: z.array(z.text()).describe("KEY (repeatable)").optional(),
       json: z.boolean().optional(),
+      names: z
+        .boolean()
+        .describe("Only the names of its own variables, as JSON")
+        .optional(),
     }),
     handler: async ({ args, flags }) => {
       if (flags.set?.length || flags.unset?.length) {
         const set: Record<string, string> = {};
         for (const pair of flags.set ?? []) {
           const eq = pair.indexOf("=");
-          if (eq <= 0) throw new Error(`--set ${pair}: expected KEY=VALUE`);
+          if (eq <= 0)
+            throw new UsageError(`--set ${pair}: expected KEY=VALUE`);
           set[pair.slice(0, eq)] = pair.slice(eq + 1);
         }
         const { changed } = await this.call<{ changed: string[] }>(
@@ -325,6 +348,15 @@ export class AppsCommand {
         values: Record<string, string>;
         owned: string[];
       }>(flags.user, "POST", "/v1/apps/env", { key: args });
+      if (flags.names) {
+        // Names only, never a value: what a deploy tool reports back.
+        this.out.json({
+          app: Object.keys(env.values)
+            .filter((k) => !env.owned.includes(k))
+            .sort(),
+        });
+        return;
+      }
       if (flags.json) {
         this.out.json(env);
         return;

@@ -95,3 +95,21 @@ describe("control socket", () => {
     expect(() => server.route("GET", "/v1/a", () => ({}))).toThrow("twice");
   });
 });
+
+describe("control client errors", () => {
+  it("says no Bay answers when the socket is missing", async () => {
+    const p = await paths();
+    try {
+      await new ControlClient().request(p.socket, "GET", "/v1/status");
+      throw new Error("expected a refusal");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ControlError);
+      expect((error as ControlError).status).toBe(503);
+      expect((error as Error).message).toBe(
+        `no Bay answers at ${p.socket}: no such file or directory (is it running? BAY_SOCKET names another)`,
+      );
+    } finally {
+      await rm(p.dataDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -37,9 +37,9 @@ export class ArchiveCompressor {
    * JavaScript because workerd has no native zstd; a frame declaring a 128 MiB
    * window would ask that isolate for its whole budget to read a 5.69 MB file.
    *
-   * ⚠️ **Every decoder must allow at least this much.** Bay caps itself with
-   * `maxZstdWindow` in `internal/deploy/deploy.go`, and a decoder unwilling to
-   * allocate a window this large refuses the archive outright.
+   * ⚠️ **Every decoder must allow at least this much.** Bay decodes with
+   * `node:zlib`'s zstd under Bun (`bay/src/apps/untar.ts`), and a decoder
+   * unwilling to allocate a window this large refuses the archive outright.
    */
   public static readonly WINDOW_LOG = 25;
 

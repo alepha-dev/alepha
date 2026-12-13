@@ -297,6 +297,35 @@ describe("a stack's app service", () => {
       ),
     ).toContain("is not one Bay can use");
   });
+
+  it("deploys an app service the stack routes nothing to, with no base domain", async () => {
+    // Routes belong to the stack: a member with none answers inside the
+    // stack only, and a deploy into it needs no domain of its own.
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    await alepha.inject(AppStore).upsert({
+      name: "crm.web",
+      env: "staging",
+      domains: [],
+      release: "",
+      port: 40101,
+      runtime: "node",
+      static: false,
+      stack: "crm",
+      service: "web",
+      serviceKind: "app",
+      stackApp: "acme",
+    });
+    const artifact = join(dir, "b.tar.zst");
+    writeFileSync(artifact, serverArtifact({}));
+    const result = await alepha.inject(AppDeployer).run({
+      root: join(dir, "data"),
+      artifact,
+      name: "crm.web",
+      env: "staging",
+    });
+    expect(result.app).toMatchObject({ stackApp: "acme", domains: [] });
+  });
 });
 
 describe("stack variables", () => {

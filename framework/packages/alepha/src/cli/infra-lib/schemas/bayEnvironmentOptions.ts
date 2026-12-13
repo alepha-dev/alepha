@@ -5,8 +5,8 @@ import { environmentOptionsSchema } from "./environmentOptions.ts";
 
 /**
  * What `bay()` takes: the shared `domain`, plus the ssh destination of the
- * machine, the path of Bay's control socket on it, and the stack the app is
- * deployed into, if any.
+ * machine, the path of Bay's control socket on it when `bay` would not find
+ * it, the stack the app is deployed into, if any, and its limits.
  */
 export const bayEnvironmentOptionsSchema = environmentOptionsSchema.extend({
   /**
@@ -27,40 +27,37 @@ export const bayEnvironmentOptionsSchema = environmentOptionsSchema.extend({
    */
   host: z.text().optional(),
   /**
-   * Absolute path to Bay's control socket on the host, e.g.
-   * `"/var/lib/bay/control.sock"`.
+   * Absolute path to Bay's control socket on the host, when it is not the
+   * one `bay` finds by itself.
    *
-   * Bay's default root is the *relative* path `./bay-data`, and an ssh
-   * command runs non-interactively with cwd `$HOME`, so on any host
-   * whose Bay root is not `$HOME/bay-data` (every `--root /var/lib/bay`
-   * install, for one), Bay's own guess at the socket path misses and
-   * every command this adapter sends fails to find it. `$BAY_SOCKET` on
-   * the Bay host is Bay's own escape hatch for this, but it cannot be
-   * relied on here: a non-interactive ssh command reads neither
-   * `~/.profile` nor, on Debian/Ubuntu's default, `~/.bashrc`, so there
-   * is nowhere reliable to export it from.
+   * A deploy user of the system Bay needs nothing here: `bay` dials
+   * `/run/bay/control.sock`, which the `bay-control` group may open. Set it
+   * for a Bay run by another user in user mode, e.g.
+   * `"/home/apps/.local/share/bay/control.sock"`.
    *
-   * `$BAY_SOCKET` in the CLI's own environment overrides this value,
-   * the same way `$BAY_HOST` overrides `host`.
+   * Sent as `BAY_SOCKET=<path>` in front of every `bay` command, since a
+   * non-interactive ssh command reads no shell profile to export it from.
+   * `$BAY_SOCKET` in the CLI's own environment overrides this value, the
+   * same way `$BAY_HOST` overrides `host`.
    */
   socket: z.text().optional(),
   /**
    * The Bay stack this app is deployed into, e.g. `"crm"`.
    *
-   * A stack is a `compose.yml` applied on the Bay (`bay stack deploy`, or
+   * A stack is a `compose.yml` applied on the Bay (`bay stacks deploy`, or
    * `lore stack deploy`): the app runs as the service whose
    * `x-lore: { app: <name> }` names it, next to Postgres, Redis or anything
    * else the file declares. The environment's name is the stack
    * environment's, so `alepha deploy staging` deploys into `crm/staging`
-   * and redeploys only this app's service, as
-   * `bay deploy crm/staging/<service> -`.
+   * and redeploys only this app's service, the Bay app `crm.<service>`.
    *
    * The stack must have been deployed first: the service is found by asking
    * the Bay, and a stack environment that does not exist yet has none. With
    * a stack, `domain` is not used: the service's routes come from the
-   * stack (`x-lore.routes`, `bay stack route`).
+   * stack (`x-lore.routes`, `bay stacks route`).
    *
-   * Without it, the app is deployed on its own, as `bay deploy - --name <app>`.
+   * Without it, the app is deployed on its own, as
+   * `bay apps deploy - --name <app>`.
    *
    * `$BAY_STACK` overrides, the same way `$BAY_HOST` overrides `host`.
    */
@@ -69,28 +66,40 @@ export const bayEnvironmentOptionsSchema = environmentOptionsSchema.extend({
    * The runtime Bay runs this app on: `"node"` (the default) or `"bun"`.
    *
    * The deploy builds that one server slice (`alepha build --runtime bun`)
-   * and ships it alone, and Bay runs it in its pinned `oven/bun` image
-   * instead of `node`. A workerd slice is never shipped: it has no entry
+   * and ships it alone, and Bay runs it on its pinned Bun image instead of
+   * Node. A workerd slice is never shipped: it has no entry
    * point either runtime can spawn. Ignored for a static site, which spawns
    * nothing.
    */
   runtime: z.enum(["node", "bun"]).optional(),
   /**
    * This app's own backup policy on the Bay, sent with each deploy
-   * (`bay deploy --backup-policy`).
+   * (`bay apps deploy --backup-policy`).
    *
    * Bay backs up the SQLite databases under the app's `data/` to the host's
    * bucket by itself; this sets when and how many are kept, e.g.
    * `{ enabled: true, schedule: { every: "6h" }, onDeploy: true,
    * retention: { keep: 10, daily: 7, weekly: 4 } }`. Anything left out
-   * comes from the host's defaults (`bay config backup`), and an operator
-   * override (`bay backup config`, or Lore) still wins over it.
-   *
-   * It describes this release: removing it and deploying again drops the
-   * app's earlier declaration. Refused for a static site, which has no
-   * database.
+   * comes from the host's defaults (`bay config set apps.backup...`), and
+   * an operator override (`bay apps backup --policy`, or Lore) still wins
+   * over it. Refused for a static site, which has no database.
    */
   backup: bayBackupOptionsSchema.optional(),
+  /**
+   * The app's memory limit, e.g. `"384m"` or `"1g"`, applied with
+   * `bay apps harden --memory` after every deploy, so a small host's cap
+   * lives in the app's config rather than in a command someone has to
+   * remember. `"default"` gives the limit back to Bay's own.
+   */
+  memory: z
+    .text()
+    .regex(/^(default|[0-9]+[kmg])$/)
+    .optional(),
+  /**
+   * The app's process limit (64 to 32768), applied with
+   * `bay apps harden --pids` after every deploy.
+   */
+  pids: z.integer().min(64).max(32768).optional(),
 });
 
 export type BayEnvironmentOptions = Infer<typeof bayEnvironmentOptionsSchema>;
