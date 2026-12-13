@@ -1,0 +1,151 @@
+import { type Infer, z } from "alepha";
+
+import { DURATION_PATTERN } from "./duration.ts";
+
+/**
+ * `config.json`: what this machine is meant to do. Written by `bay set` and
+ * by Lore's remote sync, read by the daemon, never by hand-edit only (an
+ * edit by hand is fine; `bay set` validates first and reloads the daemon).
+ *
+ * Four namespaces, one per concern: `lore` (the link), `metrics`, `apps`,
+ * `runners`. No `version` key: the file is validated against the running
+ * Bay's schema, and a key a newer Bay wrote is kept, not refused (the
+ * objects are loose), so a rollback never breaks on it.
+ *
+ * A string that may be long (a token, a key) is `z.string()`, not
+ * `z.text()`: `z.text()` stops at 255 characters, and a Cloudflare tunnel
+ * token is longer.
+ */
+const duration = z
+  .string()
+  .regex(DURATION_PATTERN, "a duration is a number and a unit: 30s, 1m, 2h");
+
+export const loreConfigSchema = z
+  .object({
+    /** Lore's address, `https://lore.alepha.app`. No link without it. */
+    url: z.url().optional(),
+    /** This machine's bearer, `mch_live_...`, minted at enrolment. */
+    token: z.string().optional(),
+    /**
+     * The npm registry Bay installs itself from: npmjs by default, a mirror
+     * behind a proxy.
+     */
+    registry: z.url().optional(),
+  })
+  .loose();
+
+export const metricsConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    interval: duration.default("1m"),
+    /** systemd units to watch, reported when they fail or recover. */
+    units: z.array(z.string()).default([]),
+  })
+  .loose();
+
+export const ingressModeSchema = z.enum(["cloudflare", "caddy", "none"]);
+
+export const appsConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    dataDir: z.string().optional(),
+    proxy: z
+      .object({
+        bind: z.string().default("127.0.0.1"),
+        port: z.number().int().min(1).max(65535).default(8080),
+      })
+      .loose()
+      .prefault({}),
+    ingress: z
+      .object({
+        mode: ingressModeSchema.default("none"),
+        cloudflare: z
+          .object({
+            tunnelToken: z.string().optional(),
+            replicas: z.number().int().min(1).max(4).default(2),
+          })
+          .loose()
+          .prefault({}),
+        caddy: z
+          .object({
+            acmeEmail: z.email().optional(),
+            acmeCa: z.url().optional(),
+            httpPort: z.number().int().min(1).max(65535).default(80),
+            httpsPort: z.number().int().min(1).max(65535).default(443),
+          })
+          .loose()
+          .prefault({}),
+      })
+      .loose()
+      .prefault({}),
+    backup: z
+      .object({
+        enabled: z.boolean().default(false),
+        target: z.enum(["s3", "dir"]).default("s3"),
+        /** The folder of a `dir` target, on another disk than `dataDir`. */
+        path: z.string().optional(),
+        endpoint: z.url().optional(),
+        bucket: z.string().optional(),
+        prefix: z.string().default("apps"),
+        region: z.string().default("auto"),
+        accessKeyId: z.string().optional(),
+        secretAccessKey: z.string().optional(),
+        schedule: z.string().default("0 3 * * *"),
+      })
+      .loose()
+      .prefault({}),
+  })
+  .loose();
+
+export const runnersConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /**
+     * The unprivileged user agent jobs run as. Required when Bay runs as root:
+     * a job never runs as uid 0.
+     */
+    user: z.string().optional(),
+    workDir: z.string().optional(),
+    /** The PATH jobs see, captured by `bay runners setup`. */
+    path: z.string().optional(),
+    /** A GitHub Enterprise host for Copilot (data residency). */
+    copilotHost: z.string().nullable().default(null),
+    fetchTtlSeconds: z.number().int().min(0).default(300),
+    concurrency: z
+      .object({
+        write: z.number().int().min(0).default(1),
+        read: z.number().int().min(0).default(8),
+        chat: z.number().int().min(0).default(4),
+      })
+      .loose()
+      .prefault({}),
+    idleTimeout: duration.default("30m"),
+  })
+  .loose();
+
+export const configSchema = z
+  .object({
+    lore: loreConfigSchema.prefault({}),
+    metrics: metricsConfigSchema.prefault({}),
+    apps: appsConfigSchema.prefault({}),
+    runners: runnersConfigSchema.prefault({}),
+  })
+  .loose();
+
+export type BayConfig = Infer<typeof configSchema>;
+
+/**
+ * The keys whose values `bay get` masks unless `--reveal`, as colon paths.
+ */
+export const SECRET_KEYS = [
+  "lore:token",
+  "apps:ingress:cloudflare:tunnelToken",
+  "apps:backup:accessKeyId",
+  "apps:backup:secretAccessKey",
+];
+
+/**
+ * `bay set apps true` means `bay set apps:enabled true`: a module name alone
+ * is its `enabled` switch.
+ */
+export const MODULE_SHORTHANDS = ["metrics", "apps", "runners"];

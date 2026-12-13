@@ -1,5 +1,7 @@
 import { $inject } from "alepha";
 
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { ControlClient } from "../control/ControlClient.ts";
 import { BayDoctor } from "./BayDoctor.ts";
 import { BayInfo } from "./BayInfo.ts";
 import { BayPaths } from "./BayPaths.ts";
@@ -14,6 +16,8 @@ export class CoreDoctorChecks {
   protected readonly info = $inject(BayInfo);
   protected readonly paths = $inject(BayPaths);
   protected readonly services = $inject(ServiceManager);
+  protected readonly config = $inject(ConfigStore);
+  protected readonly control = $inject(ControlClient);
 
   constructor() {
     this.doctor.register({
@@ -68,6 +72,33 @@ export class CoreDoctorChecks {
         return {
           status: "ok",
           detail: `${supervisor} unit ${this.services.unitPath(mode)}`,
+        };
+      },
+    });
+
+    this.doctor.register({
+      name: "config",
+      run: async ({ user }) => {
+        const { config } = this.paths.resolve(user);
+        this.config.parse(await this.config.readRaw(config));
+        return { status: "ok", detail: `${config} is valid` };
+      },
+    });
+
+    this.doctor.register({
+      name: "daemon",
+      run: async ({ user }) => {
+        const { socket } = this.paths.resolve(user);
+        if (!(await this.control.alive(socket))) {
+          return { status: "warn", detail: `no Bay answers on ${socket}` };
+        }
+        const status = await this.control.request<{
+          version: string;
+          pid: number;
+        }>(socket, "GET", "/v1/status");
+        return {
+          status: "ok",
+          detail: `Bay ${status.version} running (pid ${status.pid}) on ${socket}`,
         };
       },
     });
