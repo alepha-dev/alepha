@@ -58,13 +58,13 @@ export class BackupController {
       query: z.object({ limit: z.integer().min(1).max(200).optional() }),
       response: appBackupViewSchema,
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, query }) => {
       const instance = await this.apps.load(
         params.projectId,
         params.app,
         params.env,
       );
-      return await this.machineView(instance);
+      return await this.machineView(instance, query.limit ?? 50);
     },
   });
 
@@ -188,11 +188,11 @@ export class BackupController {
   }
 
   /**
-   * A machine copy's Backups tab (#Q5091): whether the machine reports the
-   * instance, from its last inventory. A machine reports no backup state
-   * and no backup events yet, so the tab reads the commands' results.
+   * A machine copy's Backups tab (#Q5091): the instance as the machine
+   * last reported it, its backups in a Bay host's shape, and the backup
+   * events the machine sent for it (#Q5104).
    */
-  protected async machineView(instance: AppInstance) {
+  protected async machineView(instance: AppInstance, limit: number) {
     const target = await this.bay.machineTarget(instance);
     if (target.status !== "ok") {
       return {
@@ -203,16 +203,27 @@ export class BackupController {
           : {}),
       };
     }
-    const reported = await this.onMachines.appsOf(target.machine.id);
-    const found = reported?.apps.some(
-      (app) => app.name === target.machineApp && app.env === instance.env,
-    );
+    const [inventory, row, events] = await Promise.all([
+      this.onMachines.appsOf(target.machine.id),
+      this.onMachines.reportedApp(
+        target.machine.id,
+        target.machineApp,
+        instance.env,
+      ),
+      this.onMachines.backupEvents(
+        target.machine.id,
+        target.machineApp,
+        instance.env,
+        limit,
+      ),
+    ]);
     return {
-      status: found ? ("reported" as const) : ("not-reported" as const),
+      status: row ? ("reported" as const) : ("not-reported" as const),
       host: this.describeMachine(target.machine),
       machineApp: target.machineApp,
-      ...(reported ? { reportedAt: reported.reportedAt } : {}),
-      events: [],
+      ...(inventory ? { reportedAt: inventory.reportedAt } : {}),
+      ...(row ? { instance: row.instance } : {}),
+      events,
     };
   }
 

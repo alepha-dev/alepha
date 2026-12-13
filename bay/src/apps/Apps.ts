@@ -676,7 +676,18 @@ export class Apps {
     Record<string, unknown> | undefined
   > {
     if (!this.config.current.apps.enabled || !this.root) return undefined;
-    return { list: await this.status().catch(() => []) };
+    const now = new Date();
+    const list = await this.status().catch(() => []);
+    // Each app's backups in the host shape (#Q5104), so Lore reads a
+    // machine copy's Backups tab and freshness tile like a Bay host's.
+    return {
+      list: list.map((row) => {
+        const app = this.store.get(row.key);
+        return app
+          ? { ...row, ...this.backups.inventoryFields(app, now) }
+          : row;
+      }),
+    };
   }
 
   // ---------------------------------------------------------------- the link

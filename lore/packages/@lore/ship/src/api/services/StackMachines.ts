@@ -1,9 +1,12 @@
 import { MachineCommandService, MachineService } from "@lore/core/api";
 import {
   type HostCommand,
+  type HostInventoryApp,
+  hostInventoryBackupSchema,
   type Machine,
   type MachineCommand,
   machineCommands,
+  machineEvents,
   machineInventories,
   machineProjects,
   machines,
@@ -13,6 +16,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
+import type { AppBackupEvent } from "../schemas/appBackupEventSchema.ts";
 import type { StackModel } from "../schemas/stackModelSchema.ts";
 
 type Tree = Record<string, any>;
@@ -35,6 +39,7 @@ export class StackMachines {
   protected readonly loans = $repository(machineProjects);
   protected readonly commands = $repository(machineCommands);
   protected readonly inventories = $repository(machineInventories);
+  protected readonly events = $repository(machineEvents);
   protected readonly queue = $inject(MachineCommandService);
   protected readonly machineService = $inject(MachineService);
 
@@ -134,6 +139,131 @@ export class StackMachines {
         })),
     };
   }
+
+  /**
+   * One app as the machine last reported it, shaped as a Bay host's
+   * inventory row (`hostInventoryAppSchema`), with its backups (#Q5104).
+   * `backups` is undefined when the machine reports no backup state for it
+   * (a Bay older than #Q5104): a copy the console then lists untoned,
+   * never as fresh. Undefined when the machine never reported the app.
+   */
+  async reportedApp(
+    machineId: string,
+    name: string,
+    env: string,
+  ): Promise<
+    | { reportedAt: string; instance: HostInventoryApp; backups?: boolean }
+    | undefined
+  > {
+    const [row] = await this.inventories.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: { column: "at", direction: "desc" },
+      limit: 1,
+    });
+    const list = (row?.data as Tree | undefined)?.apps?.list;
+    if (!row || !Array.isArray(list)) {
+      return undefined;
+    }
+    const it = (list as Tree[]).find(
+      (app) => !app.stack && app.name === name && app.env === env,
+    );
+    if (!it) {
+      return undefined;
+    }
+    const text = (value: unknown, max: number) =>
+      typeof value === "string" && value.length > 0
+        ? value.slice(0, max)
+        : undefined;
+    const state = text(it.state, 100);
+    const parsedBackup =
+      it.backup && typeof it.backup === "object"
+        ? hostInventoryBackupSchema.safeParse(it.backup)
+        : undefined;
+    const port =
+      Number.isInteger(it.port) && it.port >= 0 && it.port <= 65535
+        ? (it.port as number)
+        : undefined;
+    const instance: HostInventoryApp = {
+      app: name,
+      env,
+      running: state === "running" || state === "serving",
+      backups: it.backups === true,
+      problems: [],
+      ...(text(it.runtime, 100) ? { runtime: text(it.runtime, 100) } : {}),
+      ...(text(it.release, 100) ? { release: text(it.release, 100) } : {}),
+      ...(port !== undefined ? { port } : {}),
+      ...(Array.isArray(it.domains)
+        ? {
+            domains: (it.domains as unknown[])
+              .filter((d): d is string => typeof d === "string")
+              .slice(0, 20)
+              .map((d) => d.slice(0, 253)),
+          }
+        : {}),
+      ...(state ? { state } : {}),
+      ...(it.stopped === true ? { stopped: true } : {}),
+      ...(it.static === true ? { static: true } : {}),
+      ...(text(it.lastBackupAt, 40)
+        ? { lastBackupAt: text(it.lastBackupAt, 40) }
+        : {}),
+      ...(it.backupStale === true ? { backupStale: true } : {}),
+      ...(text(it.lastBackupError, 2000)
+        ? { lastBackupError: text(it.lastBackupError, 2000) }
+        : {}),
+      ...(parsedBackup?.success ? { backup: parsedBackup.data } : {}),
+      ...(text(it.lastRequestAt, 40)
+        ? { lastRequestAt: text(it.lastRequestAt, 40) }
+        : {}),
+    };
+    return {
+      reportedAt: row.at,
+      instance,
+      ...(typeof it.backups === "boolean" ? { backups: it.backups } : {}),
+    };
+  }
+
+  /**
+   * The backup events a machine sent for one app (#Q5104), newest first,
+   * shaped as a Bay host's (`host_events`): the machine names the app and
+   * its environment in `data`, and `hostId` holds the machine's id.
+   */
+  async backupEvents(
+    machineId: string,
+    name: string,
+    env: string,
+    limit: number,
+  ): Promise<AppBackupEvent[]> {
+    const rows = await this.events.findMany({
+      where: {
+        machineId: { eq: machineId },
+        or: StackMachines.BACKUP_EVENT_PREFIXES.map((prefix) => ({
+          kind: { like: `${prefix}%` },
+        })),
+      },
+      orderBy: { column: "at", direction: "desc" },
+      limit: StackMachines.BACKUP_EVENTS_READ,
+    });
+    return rows
+      .filter((row) => row.data?.app === name && row.data?.env === env)
+      .slice(0, limit)
+      .map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        app: name,
+        env,
+        at: row.at,
+        ...(row.data ? { data: row.data } : {}),
+      }));
+  }
+
+  /** The kinds a machine's backup events carry: Bay's `emit` in `Backups`. */
+  static readonly BACKUP_EVENT_PREFIXES = ["backup.", "restore.", "verify."];
+
+  /**
+   * How many of a machine's backup events are read to find one app's: the
+   * app is in `data`, so the filter on it runs here, over the newest.
+   */
+  static readonly BACKUP_EVENTS_READ = 1000;
 
   /**
    * Whether the machine's link is open now: `MachineService`'s rule.

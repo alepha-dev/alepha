@@ -547,6 +547,7 @@ export {
 export {
   BACKUP_STATE_RISK,
   type HostInventoryBackup,
+  hostInventoryBackupSchema,
 } from "../api/schemas/hostInventoryBackupSchema.ts";
 
 // ---- Quality (#Q3070), core's since #Q4217 ----
