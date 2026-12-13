@@ -57,9 +57,15 @@ export const accountResourceSchema = z.object({
   }),
   isHome: z.boolean(),
   /**
-   * The capabilities this account is the project's default for.
+   * The capabilities this account is the project's default for, as a use
+   * resolves them: a mark set by hand, else the oldest usable account.
    */
   defaultFor: z.array(z.string()),
+  /**
+   * The capabilities it was set as the default for by hand: what a caller
+   * reads that must not guess between several accounts.
+   */
+  defaultSetFor: z.array(z.string()).optional(),
   /**
    * The projects it is lent to, each with what it was lent: on a home
    * project's own accounts only.

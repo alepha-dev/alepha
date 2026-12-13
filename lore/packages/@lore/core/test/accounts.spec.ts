@@ -91,6 +91,7 @@ describe("accounts", () => {
         expiresAt: expiry,
         config: { accountName: "Acme" },
       }),
+      fixedConfig: ["accountId"],
     });
     providers.register({
       id: "installation",
@@ -610,6 +611,90 @@ describe("accounts", () => {
         { user: me },
       ),
     ).rejects.toThrow(/repoint them before it leaves this project/);
+  });
+
+  it("checks a widened account again, keeps its loans at what they had, and never moves a used one to another provider account", async ({
+    expect,
+  }) => {
+    const me = await user();
+    const home = await createTestProject(alepha, { createdBy: me.id });
+    const borrower = await createTestProject(alepha, { createdBy: me.id });
+    const created = await api.createAccount(
+      {
+        params: { projectId: home.id },
+        body: { ...acme(), capabilities: ["ingress"] },
+      },
+      { user: me },
+    );
+    await api.lendAccount(
+      {
+        params: { projectId: home.id, account: "Acme" },
+        body: { projectId: borrower.id },
+      },
+      { user: me },
+    );
+
+    // The only account stands in as the default, and was never set as one.
+    const [listed] = (
+      await api.listAccounts(
+        { params: { projectId: home.id }, query: {} },
+        { user: me },
+      )
+    ).items;
+    expect(listed).toMatchObject({
+      defaultFor: ["ingress"],
+      defaultSetFor: [],
+    });
+
+    // The token lacks what deploy needs: widening says so.
+    verdict = "invalid";
+    const widened = await api.updateAccount(
+      {
+        params: { projectId: home.id, account: "Acme" },
+        body: { capabilities: ["ingress", "deploy"] },
+      },
+      { user: me },
+    );
+    expect(widened).toMatchObject({
+      capabilities: ["deploy", "ingress"],
+      status: "invalid",
+    });
+    // Widening is not lending: the borrower keeps ingress only.
+    const loan = await rows.links.findOne({
+      where: {
+        accountId: { eq: created.id },
+        projectId: { eq: borrower.id },
+      },
+    });
+    expect(loan?.capabilities).toEqual(["ingress"]);
+
+    // In use, it stays on its provider account.
+    uses.push({
+      name: `${created.id} acme/production`,
+      projectId: home.id,
+      capability: "ingress",
+    });
+    await expect(
+      api.updateAccount(
+        {
+          params: { projectId: home.id, account: "Acme" },
+          body: { config: { accountId: "a2" } },
+        },
+        { user: me },
+      ),
+    ).rejects.toThrow(/repoint them before its accountId changes/);
+    uses.length = 0;
+    expect(
+      (
+        await api.updateAccount(
+          {
+            params: { projectId: home.id, account: "Acme" },
+            body: { config: { accountId: "a2" } },
+          },
+          { user: me },
+        )
+      ).config,
+    ).toMatchObject({ accountId: "a2" });
   });
 
   it("refuses a delete, and a narrowing, while a registered use holds the account, and guards its home project", async ({
