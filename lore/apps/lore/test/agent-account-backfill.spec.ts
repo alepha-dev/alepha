@@ -220,6 +220,34 @@ describe("agent accounts in accounts (#Q4960)", () => {
     ).toBe(before);
   });
 
+  it("never brings back an account deleted, a loan ended or a home moved since the copy, even for a row an earlier run left open", async ({
+    expect,
+  }) => {
+    const { older, newer } = await seedLegacy(w);
+    await w.backfill.run();
+    // Each copied row is closed, so nothing reads it again.
+    expect((await w.repos.legacy.getById(older.id)).revokedAt).toBeDefined();
+    expect((await w.repos.legacy.getById(newer.id)).revokedAt).toBeDefined();
+
+    await w.service.delete(w.projectId, newer.id, w.owner);
+    await w.service.unlend(older.id, w.borrowerId, w.owner);
+    expect(await w.backfill.run()).toEqual({ accounts: 0, links: 0 });
+    expect(await w.repos.accounts.findById(newer.id)).toBeUndefined();
+
+    // A row an earlier run copied and left open, as runs did before rows
+    // were closed: its links are not made again, and it is closed now.
+    await w.repos.legacy.updateById(older.id, { revokedAt: null as never });
+    expect(await w.backfill.run()).toEqual({ accounts: 0, links: 0 });
+    expect(
+      (
+        await w.repos.links.findMany({
+          where: { accountId: { eq: older.id } },
+        })
+      ).map((it) => it.projectId),
+    ).toEqual([w.projectId]);
+    expect((await w.repos.legacy.getById(older.id)).revokedAt).toBeDefined();
+  });
+
   it("resolves a copied account by its name in a run and in a host job's spec, and by its id in a chat agent", async ({
     expect,
   }) => {

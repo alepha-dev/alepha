@@ -1,4 +1,5 @@
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
@@ -27,9 +28,12 @@ import { CredentialSealService } from "./CredentialSealService.ts";
  *   account is still the one that stands in for a project with no default.
  *   `projects.defaultAgentAccountId` becomes `defaultFor: ["agent"]` on that
  *   project's row; the column stays, unread, until #E207.
- * - **Idempotent**: an account already in `accounts` and a row already in
- *   `account_projects` are left as they are, so a second run writes
- *   nothing, and a run cut short is finished by the next.
+ * - **Once**: a legacy row is closed (`revokedAt`) once its account and
+ *   loans are copied, or once it is found already copied. Nothing writes
+ *   the legacy tables any more, so a row read again would bring back an
+ *   account deleted since, a loan ended since, or a home moved since. A run
+ *   cut short leaves its rows open, and the next one finishes them; a row
+ *   whose name is taken in its home stays open, for its owner.
  * - **Active rows only**: a revoked account is not copied.
  *
  * {@link ensure} runs it once per process before the first agent account
@@ -48,6 +52,7 @@ export class AgentAccountBackfill {
   protected readonly links = $repository(accountProjects);
   protected readonly projects = $repository(projects);
   protected readonly seal = $inject(CredentialSealService);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected done?: Promise<void>;
 
   /**
@@ -110,10 +115,14 @@ export class AgentAccountBackfill {
     let copied = 0;
     let links = 0;
     for (const row of rows) {
-      if (!present.has(row.id)) {
-        if (!(await this.copy(row))) continue;
-        copied += 1;
+      // Already copied by an earlier run that closed nothing: its rows in
+      // `account_projects` are the truth now, whatever was ended since.
+      if (present.has(row.id)) {
+        await this.close(row.id);
+        continue;
       }
+      if (!(await this.copy(row))) continue;
+      copied += 1;
       const rowsOf = [
         {
           projectId: row.projectId,
@@ -140,6 +149,7 @@ export class AgentAccountBackfill {
         linked.add(`${row.id}:${link.projectId}`);
         links += 1;
       }
+      await this.close(row.id);
     }
     if (copied || links) {
       this.log.info("agent accounts copied into accounts", {
@@ -148,6 +158,15 @@ export class AgentAccountBackfill {
       });
     }
     return { accounts: copied, links };
+  }
+
+  /**
+   * Closes a legacy row, so no later run reads it again.
+   */
+  protected async close(id: string): Promise<void> {
+    await this.legacy.updateById(id, {
+      revokedAt: this.dateTime.nowISOString(),
+    });
   }
 
   /**
@@ -169,24 +188,34 @@ export class AgentAccountBackfill {
       row.secret,
       AgentAccountBackfill.LEGACY_PURPOSE,
     );
-    await this.accounts.create({
-      id: row.id,
-      createdAt: String(row.createdAt) as never,
-      projectId: row.projectId,
-      ...(row.createdBy ? { createdBy: row.createdBy } : {}),
-      name: row.name,
-      provider: row.agent,
-      capabilities: ["agent"],
-      config: { kind: row.kind },
-      secret: await this.seal.seal(
-        secret,
-        CredentialSealService.ACCOUNTS_PURPOSE,
-      ),
-      secretKeyVersion: CredentialSealService.KEY_VERSION,
-      hint: row.hint,
-      status: "active",
-      ...(row.lastUsedAt ? { lastUsedAt: row.lastUsedAt } : {}),
-    });
-    return true;
+    const created = await this.accounts
+      .create({
+        id: row.id,
+        createdAt: String(row.createdAt) as never,
+        projectId: row.projectId,
+        ...(row.createdBy ? { createdBy: row.createdBy } : {}),
+        name: row.name,
+        provider: row.agent,
+        capabilities: ["agent"],
+        config: { kind: row.kind },
+        secret: await this.seal.seal(
+          secret,
+          CredentialSealService.ACCOUNTS_PURPOSE,
+        ),
+        secretKeyVersion: CredentialSealService.KEY_VERSION,
+        hint: row.hint,
+        status: "active",
+        ...(row.lastUsedAt ? { lastUsedAt: row.lastUsedAt } : {}),
+      })
+      .then(
+        () => true,
+        async (error: unknown) => {
+          // Another process copied it first, on the same first boot: its run
+          // makes the links and closes the row.
+          if (await this.accounts.findById(row.id)) return false;
+          throw error;
+        },
+      );
+    return created;
   }
 }
