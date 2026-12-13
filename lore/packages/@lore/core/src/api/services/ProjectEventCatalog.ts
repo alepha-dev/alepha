@@ -90,6 +90,7 @@ export type ProjectEventResource =
   | "apps"
   | "monitors"
   | "hosts"
+  | "accounts"
   | "prompts"
   | "jobs";
 

@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c1c557a6-0d5b-4a58-8023-a217e1e8394d",
+  "prevIds": ["05b7e92e-5a81-4e32-9534-57670c1b4662"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "projects", "landing_due_at"],
+      "writes": [
+        "s|col|public.projects.landing_due_at",
+        "n|col|public.projects.landing_due_at",
+        "e|col|public.projects.landing_due_at"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "landing_due_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

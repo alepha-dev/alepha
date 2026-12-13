@@ -93,6 +93,7 @@ import { LoreRankBounds } from "./security/LoreRankBounds.ts";
 import { ProjectRankPresets } from "./security/ProjectRankPresets.ts";
 import { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
 import { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";
+import { AccountProjectEvents } from "./services/AccountProjectEvents.ts";
 import { AccountProviderRegistry } from "./services/AccountProviderRegistry.ts";
 import { AccountQuotaService } from "./services/AccountQuotaService.ts";
 import { AccountService } from "./services/AccountService.ts";
@@ -279,7 +280,8 @@ export const LoreCoreApi = $module({
     // The Bay release a host upgrade targets (#E152), core's since #E166.
     BayReleaseTarget,
     // The host project events (#Q4115): Core, so they exist with Ship off.
-    // The agent account project events (#Q4635).
+    // The account project events, every provider (#Q5082).
+    AccountProjectEvents,
     // A host's machine secret, minted and verified (#E166). Deliberately not
     // `SigilTokenService` with a different table, see its doc: the two
     // credentials are one grep apart and mean different things.
@@ -1099,6 +1101,7 @@ export { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
 export { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
 export { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
+export { AccountProjectEvents } from "./services/AccountProjectEvents.ts";
 export { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
 export { MachineAlerts } from "./services/MachineAlerts.ts";
 export { MachineAuth } from "./services/MachineAuth.ts";
