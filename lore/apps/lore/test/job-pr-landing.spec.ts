@@ -588,6 +588,75 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     expect(ctx.merges()).toHaveLength(1);
   });
 
+  it("reads again the checks a row still reads as pending, and merges it once GitHub says green (#Q5089)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    // Suite 82's completion never reached the row: lost, or overwritten by
+    // a check run of it handled at the same time.
+    const data = ctx.pr();
+    ctx.live.set(118, { ...data, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    await ctx.deliver("check_run", {
+      action: "created",
+      check_run: {
+        id: 501,
+        name: "test",
+        head_sha: HEAD,
+        status: "in_progress",
+        check_suite: { id: 82 },
+      },
+    });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 81,
+        head_sha: HEAD,
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    const row = async () =>
+      (
+        await ctx.rows.pullRequests.findMany({
+          where: { number: { eq: 118 } },
+        })
+      )[0]!;
+    expect((await row()).checks).toBe("pending");
+
+    // GitHub, asked, says every run finished green.
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/a+\/statuses$/, {
+      json: [],
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/a+\/check-runs$/, {
+      json: {
+        total_count: 2,
+        check_runs: [
+          {
+            id: 500,
+            name: "checks",
+            status: "completed",
+            conclusion: "success",
+            check_suite: { id: 81 },
+          },
+          {
+            id: 501,
+            name: "test",
+            status: "completed",
+            conclusion: "success",
+            check_suite: { id: 82 },
+          },
+        ],
+      },
+    });
+    expect(await ctx.expire()).toBe("merged");
+    expect((await row()).checks).toBe("passing");
+    const sent = ctx.merges();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toContain("/repos/acme/web/pulls/118/merge");
+  });
+
   it("refuses a draft, a person's pull request, a fork and a job that failed, and lands nothing under the review policy", async ({
     expect,
   }) => {

@@ -840,6 +840,8 @@ export class JobPullRequestLander {
   /**
    * GitHub's view of a pull request, read now (no delivery says when its
    * mergeable state settles), kept on the row silently.
+   * Checks still pending on the row are read again from GitHub too: the
+   * deliveries that keep them can be lost or interleaved (#Q5089).
    */
   protected async refresh(
     connection: ProjectRepository,
@@ -862,9 +864,16 @@ export class JobPullRequestLander {
       silent: true,
     });
     if (fresh.state !== "open" || fresh.draft === true) return undefined;
+    // Checks the row still reads as pending are read again from GitHub
+    // (#Q5089): a lost or interleaved check delivery left a pull request
+    // green on GitHub and pending here, never merged.
+    const checked =
+      kept && kept.checks === "pending" && kept.headSha === row.headSha
+        ? await this.states.refreshChecks(connection, kept)
+        : kept;
     return {
       headSha: String(fresh.head?.sha ?? ""),
-      checks: kept?.checks ?? row.checks,
+      checks: checked?.checks ?? row.checks,
       mergeable: String(fresh.mergeable_state ?? "unknown"),
       autoMerge: !!fresh.auto_merge,
     };
