@@ -29,6 +29,8 @@ export class ChatToolPolicy {
     "Connects the project to its forge through an install and a sign-in in the browser: stays on the settings page.";
   public static readonly SETTINGS =
     "Turns a project's capabilities on and off, which widens or narrows what every rank may do: stays on Settings > Capabilities (#Q4727).";
+  public static readonly MACHINE =
+    "Enrols, upgrades, reconfigures, lends or deletes a machine running Bay (#Q4951): a member does it on the Machines page, never a chat agent.";
   public static readonly TRUST =
     "Trusts a pull request's text for agents (#Q4233): a member decides it on the page, never a model reading that text.";
 
@@ -83,6 +85,20 @@ export class ChatToolPolicy {
     job_freeze: ChatToolPolicy.AGENTS,
     job_poke: ChatToolPolicy.HOST,
     job_unfreeze: ChatToolPolicy.AGENTS,
+    machine_commands: ChatToolPolicy.MACHINE,
+    machine_config_set: ChatToolPolicy.MACHINE,
+    machine_create: ChatToolPolicy.MACHINE,
+    machine_delete: ChatToolPolicy.MACHINE,
+    machine_enrol: ChatToolPolicy.MACHINE,
+    machine_get: ChatToolPolicy.MACHINE,
+    machine_ingress_get: ChatToolPolicy.MACHINE,
+    machine_ingress_set: ChatToolPolicy.MACHINE,
+    machine_lend: ChatToolPolicy.MACHINE,
+    machine_list: ChatToolPolicy.MACHINE,
+    machine_unlend: ChatToolPolicy.MACHINE,
+    machine_update: ChatToolPolicy.MACHINE,
+    machine_upgrade: ChatToolPolicy.MACHINE,
+    machine_upgrade_all: ChatToolPolicy.MACHINE,
     persona_create: ChatToolPolicy.REDEPLOYS,
     persona_delete: ChatToolPolicy.REDEPLOYS,
     persona_signin_url: ChatToolPolicy.SECRET,

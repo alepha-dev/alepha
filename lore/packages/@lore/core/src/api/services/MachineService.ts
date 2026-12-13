@@ -23,6 +23,7 @@ import { machineStats } from "../entities/machineStats.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
 import { MachineTokenService } from "./MachineTokenService.ts";
+import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
 
 type Tree = Record<string, unknown>;
 
@@ -43,6 +44,7 @@ export class MachineService {
   protected readonly tokens = $inject(MachineTokenService);
   protected readonly seal = $inject(CredentialSealService);
   protected readonly transport = $inject(MachineCommandTransport);
+  protected readonly usage = $inject(MachineUsageRegistry);
   protected readonly machines = $repository(machines);
   protected readonly projects = $repository(machineProjects);
   protected readonly events = $repository(machineEvents);
@@ -98,6 +100,42 @@ export class MachineService {
     });
     this.log.info("Machine enrolled", { machineId: machine.id });
     return minted.secret;
+  }
+
+  /**
+   * A new one-time token for a machine: its bearer is retired now, so a Bay
+   * still holding it is refused at its next link and must enrol again.
+   */
+  async reenrol(
+    machine: Machine,
+  ): Promise<{ secret: string; expiresAt: string }> {
+    const enrolment = await this.tokens.mintEnrolment();
+    await this.machines.updateById(machine.id, {
+      enrolmentHash: enrolment.hash,
+      enrolmentExpiresAt: enrolment.expiresAt,
+      secretHash: null,
+      secretPrefix: null,
+    });
+    this.log.info("Machine re-enrolment token minted", {
+      machineId: machine.id,
+    });
+    return { secret: enrolment.secret, expiresAt: enrolment.expiresAt };
+  }
+
+  /** What still names the machine: app instances, stacks, jobs. */
+  async usages(machineId: string): Promise<string[]> {
+    return this.usage.references(machineId);
+  }
+
+  /** The configuration secrets Lore holds for a machine, opened. */
+  async openSecrets(machine: Machine): Promise<Record<string, string>> {
+    if (!machine.configSecrets) return {};
+    return JSON.parse(
+      await this.seal.open(
+        machine.configSecrets,
+        CredentialSealService.MACHINE_PURPOSE,
+      ),
+    ) as Record<string, string>;
   }
 
   async connected(

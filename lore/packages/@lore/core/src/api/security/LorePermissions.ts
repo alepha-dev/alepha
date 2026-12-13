@@ -105,6 +105,9 @@ export class LorePermissions {
     "quality:read",
     "quality:push",
     "host:read",
+    // Which machines (#E205) the project holds or may use, and whether
+    // they are up: every member's, like `host:read`.
+    "machine:read",
     // Which agent accounts the project's jobs may sign in with (#Q4635):
     // their names and kinds, never a secret.
     "agent_account:read",
@@ -158,6 +161,12 @@ export class LorePermissions {
     "host:create",
     "host:update",
     "host:delete",
+    // Machines (#E205), the TypeScript Bay's: enrolling, configuring,
+    // upgrading, lending and deleting them. A rank question, like hosts.
+    "machine:create",
+    "machine:update",
+    "machine:delete",
+    "machine:lend",
     // Agent accounts (#Q4635): adding, renaming, lending, revoking and
     // deleting what the project's jobs spend. Its own pair, not `host:*`:
     // who may spend a subscription or lend its token is not who manages
@@ -599,6 +608,51 @@ export class LorePermissions {
     group: "host",
     name: "delete",
     label: "permission.host.delete",
+  });
+
+  /**
+   * The project's machines (#E205): which ones it holds or may use, their
+   * version, modules and state. No machine secret is ever readable.
+   */
+  machineRead = $permission({
+    group: "machine",
+    name: "read",
+    label: "permission.machine.read",
+    groupLabel: "permission.group.machine",
+    groupOrder: 36,
+  });
+
+  /** Enrolling a machine in the project: mints its one-time token. */
+  machineCreate = $permission({
+    group: "machine",
+    name: "create",
+    label: "permission.machine.create",
+  });
+
+  /**
+   * Renaming, configuring, upgrading and sending commands to a machine of
+   * the project.
+   */
+  machineUpdate = $permission({
+    group: "machine",
+    name: "update",
+    label: "permission.machine.update",
+  });
+
+  machineDelete = $permission({
+    group: "machine",
+    name: "delete",
+    label: "permission.machine.delete",
+  });
+
+  /**
+   * Lending a machine to another project, and taking it back: asked in
+   * both, like `host:lend`.
+   */
+  machineLend = $permission({
+    group: "machine",
+    name: "lend",
+    label: "permission.machine.lend",
   });
 
   /**

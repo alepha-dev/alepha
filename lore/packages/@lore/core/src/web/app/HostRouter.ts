@@ -147,6 +147,20 @@ export class HostRouter {
   });
 
   /**
+   * Settings > Hosts > Machines (#Q4951, epic #E205): the machines running
+   * the TypeScript Bay, beside the Go Bay's hosts until #E207.
+   */
+  projectSettingsMachines = $pageProjectSettings({
+    name: "projectSettingsMachines",
+    path: "/machines",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Machines`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsMachinesPage.tsx"),
+  });
+
+  /**
    * Settings > Hosts > Accounts (#Q4961, epic #E206): every credential the
    * project deploys, routes and runs agents with, beside the hosts its jobs
    * run on.

@@ -1,0 +1,307 @@
+import { $inject, z } from "alepha";
+import { $tool } from "alepha/mcp";
+import { okSchema } from "alepha/server";
+
+import { ProjectMachineController } from "../../api/controllers/ProjectMachineController.ts";
+import {
+  machineCommandResourceSchema,
+  machineDetailSchema,
+  machineIngressBodySchema,
+  machineIngressSchema,
+  machineResourceSchema,
+  machineUpgradeAllSchema,
+  mintedMachineSchema,
+} from "../../api/schemas/machineResourceSchema.ts";
+import { projectParamsSchema } from "../schemas/projectParamsSchema.ts";
+import { ProjectTools } from "./ProjectTools.ts";
+
+const machineParams = projectParamsSchema.extend({
+  machine: z
+    .string()
+    .min(1)
+    .max(64)
+    .describe("The machine's slug in the project, or its id."),
+});
+
+/**
+ * The machines of a project (#Q4951), for agents: the twins of `lore
+ * machine` (and `lore machine ingress`), one tool per command. Each goes
+ * through the action the page calls, so it answers the same `machine:*`
+ * refusals.
+ *
+ * ⚠️ Every one of them is in `ChatToolPolicy.EXCLUDED`: a chat agent never
+ * enrols, upgrades, reconfigures or deletes a machine.
+ */
+export class MachineTools {
+  protected readonly machines = $inject(ProjectMachineController);
+  protected readonly projects = $inject(ProjectTools);
+
+  protected project(params: { project?: number; project_name?: string }) {
+    return this.projects.resolveProjectId(params.project, params.project_name);
+  }
+
+  machine_list = $tool({
+    title: "List machines",
+    description:
+      "The machines running Bay that a project holds or borrows: online or not, Bay version and the one this Lore installs, modules, ingress. Needs machine:read.",
+    annotations: { readOnlyHint: true },
+    schema: {
+      params: projectParamsSchema,
+      result: z.object({ items: z.array(machineResourceSchema) }),
+    },
+    handler: async ({ params }) =>
+      this.machines.listMachines({
+        params: { projectId: await this.project(params) },
+      }),
+  });
+
+  machine_get = $tool({
+    title: "Read a machine",
+    description:
+      "One machine: what it reported (inventory, stats, events), its configuration without secrets, and its last commands. Needs machine:read.",
+    annotations: { readOnlyHint: true },
+    schema: { params: machineParams, result: machineDetailSchema },
+    handler: async ({ params }) =>
+      this.machines.getMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+      }),
+  });
+
+  machine_create = $tool({
+    title: "Enrol a machine",
+    description:
+      "Create a machine in the project and mint its one-time enrolment token (valid 30 minutes, shown once): run Bay's installer on the machine with LORE_URL and LORE_TOKEN. Needs machine:create.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: projectParamsSchema.extend({
+        slug: z.string().min(1).max(64).describe("The machine's slug."),
+        label: z.string().max(100).optional().describe("A free label."),
+      }),
+      result: mintedMachineSchema,
+    },
+    handler: async ({ params }) =>
+      this.machines.createMachine({
+        params: { projectId: await this.project(params) },
+        body: {
+          slug: params.slug,
+          ...(params.label ? { label: params.label } : {}),
+        },
+      }),
+  });
+
+  machine_enrol = $tool({
+    title: "Re-enrol a machine",
+    description:
+      "A new one-time enrolment token for a machine; the bearer it held stops working. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: { params: machineParams, result: mintedMachineSchema },
+    handler: async ({ params }) =>
+      this.machines.reenrolMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+      }),
+  });
+
+  machine_update = $tool({
+    title: "Rename a machine",
+    description:
+      "Change a machine's slug or label. Needs machine:update in its home project.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams.extend({
+        name: z.string().min(1).max(64).optional().describe("Its new slug."),
+        label: z
+          .string()
+          .max(100)
+          .nullable()
+          .optional()
+          .describe("Its new label; null clears it."),
+      }),
+      result: machineResourceSchema,
+    },
+    handler: async ({ params }) =>
+      this.machines.updateMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: {
+          ...(params.name !== undefined ? { slug: params.name } : {}),
+          ...(params.label !== undefined ? { label: params.label } : {}),
+        },
+      }),
+  });
+
+  machine_delete = $tool({
+    title: "Delete a machine",
+    description:
+      "Delete a machine; refused while an app, a stack or a job names it. Nothing on the machine stops. Needs machine:delete.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: { params: machineParams, result: okSchema },
+    handler: async ({ params }) =>
+      this.machines.deleteMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+      }),
+  });
+
+  machine_upgrade = $tool({
+    title: "Upgrade a machine's Bay",
+    description:
+      "Upgrade a machine's Bay to the version this Lore installs, or to `version`. Refused offline, on a downgrade, or when it already runs it. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams.extend({
+        version: z.string().max(32).optional().describe("The release, x.y.z."),
+      }),
+      result: z.object({ commandId: z.uuid(), version: z.string() }),
+    },
+    handler: async ({ params }) =>
+      this.machines.upgradeMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: params.version ? { version: params.version } : {},
+      }),
+  });
+
+  machine_upgrade_all = $tool({
+    title: "Upgrade every machine",
+    description:
+      "Upgrade every machine of the project that runs an older Bay than this Lore installs; the others are listed with the reason. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: { params: projectParamsSchema, result: machineUpgradeAllSchema },
+    handler: async ({ params }) =>
+      this.machines.upgradeAllMachines({
+        params: { projectId: await this.project(params) },
+      }),
+  });
+
+  machine_commands = $tool({
+    title: "List a machine's commands",
+    description:
+      "The commands a machine was sent, newest first, with their status. Needs machine:read.",
+    annotations: { readOnlyHint: true },
+    schema: {
+      params: machineParams.extend({
+        limit: z.integer().min(1).max(200).optional(),
+      }),
+      result: z.object({ items: z.array(machineCommandResourceSchema) }),
+    },
+    handler: async ({ params }) =>
+      this.machines.listMachineCommands({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        query: params.limit ? { limit: params.limit } : {},
+      }),
+  });
+
+  machine_lend = $tool({
+    title: "Lend a machine",
+    description:
+      "Lend a machine to another project, which may then deploy onto it. Needs machine:lend in both projects.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams.extend({
+        to: z.integer().describe("The project to lend it to, by id."),
+      }),
+      result: machineResourceSchema,
+    },
+    handler: async ({ params }) =>
+      this.machines.lendMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: { projectId: params.to },
+      }),
+  });
+
+  machine_unlend = $tool({
+    title: "Take a machine back",
+    description:
+      "Take a machine's loan to another project back. Needs machine:lend.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: {
+      params: machineParams.extend({
+        from: z.integer().describe("The borrowing project, by id."),
+      }),
+      result: okSchema,
+    },
+    handler: async ({ params }) =>
+      this.machines.unlendMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+          otherProjectId: params.from,
+        },
+      }),
+  });
+
+  machine_config_set = $tool({
+    title: "Configure a machine",
+    description:
+      "Replace the configuration Lore holds for a machine (metrics, apps, runners); its lore section is the machine's own, and secrets left out are kept. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: {
+      params: machineParams.extend({
+        config: z.record(z.string(), z.any()),
+      }),
+      result: z.object({ revision: z.integer() }),
+    },
+    handler: async ({ params }) =>
+      this.machines.configureMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: { config: params.config },
+      }),
+  });
+
+  machine_ingress_get = $tool({
+    title: "Read a machine's ingress",
+    description:
+      "How a machine takes public traffic: cloudflare (through an Account), caddy (ACME) or none, and what it last reported. Never a token. Needs machine:read.",
+    annotations: { readOnlyHint: true },
+    schema: { params: machineParams, result: machineIngressSchema },
+    handler: async ({ params }) =>
+      this.machines.getMachineIngress({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+      }),
+  });
+
+  machine_ingress_set = $tool({
+    title: "Set a machine's ingress",
+    description:
+      "Set how a machine takes public traffic: cloudflare (accountId or tunnelToken), caddy (acmeEmail) or none. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: {
+      params: machineParams.extend(machineIngressBodySchema.shape),
+      result: machineIngressSchema,
+    },
+    handler: async ({ params }) => {
+      const { project, project_name, machine, ...body } = params;
+      return this.machines.setMachineIngress({
+        params: {
+          projectId: await this.project({ project, project_name }),
+          machine,
+        },
+        body,
+      });
+    },
+  });
+}

@@ -11,10 +11,10 @@ import { ProjectEventFilters } from "./ProjectEventFilters.ts";
  * recover, or crosses a disk or memory threshold. A filter narrows each to
  * one machine of the project.
  *
- * Read under `host:read` until #Q4951 declares the `machine:*` permissions.
+ * Read under `machine:read` (#Q4951).
  */
 export class MachineProjectEvents {
-  public static readonly PERMISSION = "host:read";
+  public static readonly PERMISSION = "machine:read";
 
   protected static readonly TITLES: Record<string, string> = {
     "machine.expired": "is past its time to live",

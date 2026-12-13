@@ -42,6 +42,8 @@ const ALWAYS_SHOWN = [
   // Accounts are Core like hosts (#E206): every external provider's
   // credential, by capability.
   "account",
+  // Machines are Core like hosts (#E205): the TypeScript Bay's.
+  "machine",
 ];
 
 /**

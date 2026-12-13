@@ -1,4 +1,4 @@
-import { HostUsageRegistry } from "@lore/core/api";
+import { HostUsageRegistry, MachineUsageRegistry } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -17,6 +17,7 @@ import { stacks } from "../entities/stacks.ts";
  */
 export class DeployHostUsage {
   protected readonly usage = $inject(HostUsageRegistry);
+  protected readonly machineUsage = $inject(MachineUsageRegistry);
   protected readonly instances = $repository(appInstances);
   protected readonly stacks = $repository(stacks);
   protected readonly stackEnvironments = $repository(stackEnvironments);
@@ -24,6 +25,10 @@ export class DeployHostUsage {
   protected readonly monitors = $repository(monitors);
 
   constructor() {
+    // A machine (#E205) is never deleted from under an app or a stack.
+    this.machineUsage.registerReferences((machineId) =>
+      this.machineReferences(machineId),
+    );
     this.usage.registerReferences((hostId, projectId) =>
       this.references(hostId, projectId),
     );
@@ -36,6 +41,29 @@ export class DeployHostUsage {
     this.usage.registerPinRenames((from, to, projectId) =>
       this.renameGraceHosts(from, to, projectId),
     );
+  }
+
+  /** The app instances and stacks deployed onto a machine. */
+  async machineReferences(machineId: string): Promise<string[]> {
+    const [apps, stacks, environments] = await Promise.all([
+      this.instances.findMany({
+        where: { machineId: { eq: machineId } },
+        columns: ["app", "env"],
+      }),
+      this.stacks.findMany({
+        where: { machineId: { eq: machineId } },
+        columns: ["name"],
+      }),
+      this.stackEnvironments.findMany({
+        where: { machineId: { eq: machineId } },
+        columns: ["stackId", "env"],
+      }),
+    ]);
+    return [
+      ...apps.map((it) => `app ${it.app}/${it.env}`),
+      ...stacks.map((it) => `stack ${it.name}`),
+      ...environments.map((it) => `stack environment ${it.env}`),
+    ];
   }
 
   /**

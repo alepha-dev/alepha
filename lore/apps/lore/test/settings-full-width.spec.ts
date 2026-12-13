@@ -67,6 +67,7 @@ describe("settings tabs fullWidth", () => {
     expect(hostsSection?.labelKey).toBe("project.settings.nav.hosts");
     expect(hostsSection?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsHosts",
+      "projectSettingsMachines",
       "projectSettingsAccounts",
       "projectSettingsChatAgents",
     ]);

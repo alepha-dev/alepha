@@ -101,6 +101,7 @@ const ROUTES_SETTINGS = [
   "projectSettingsPromptJobs",
   "projectSettingsKnowledge",
   "projectSettingsHosts",
+  "projectSettingsMachines",
   "projectSettingsAccounts",
   // The old Accounts path, a redirect since #Q4961, still a settings page.
   "projectSettingsAgentAccounts",
