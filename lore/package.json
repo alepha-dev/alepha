@@ -25,7 +25,8 @@
     "check:migrations": "yarn workspaces foreach -Wpt run check:migrations",
     "build": "yarn workspaces foreach -Wpt run build",
     "e2e": "yarn w e2e web",
-    "e2e-cli": "yarn w e2e cli"
+    "e2e-cli": "yarn w e2e cli",
+    "e2e-machine": "yarn w e2e machine"
   },
   "devDependencies": {
     "@alepha/lore": "workspace:*",

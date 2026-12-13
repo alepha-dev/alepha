@@ -46,6 +46,7 @@ import {
   refuseBayOwned,
   writeEnvFile,
 } from "./appEnv.ts";
+import { appsRestartOn } from "./appsRestartOn.ts";
 import {
   type AppRecord,
   AppStore,
@@ -142,6 +143,7 @@ export class Apps {
   constructor() {
     this.daemon.register({
       name: "apps",
+      restartOn: appsRestartOn,
       start: async ({ paths }) => {
         if (!this.config.current.apps.enabled) return;
         this.root = this.config.current.apps.dataDir ?? paths.dataDir;

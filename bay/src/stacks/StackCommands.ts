@@ -6,6 +6,7 @@ import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { Apps } from "../apps/Apps.ts";
+import { appsRestartOn } from "../apps/appsRestartOn.ts";
 import { Backups } from "../backups/Backups.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
@@ -62,6 +63,7 @@ export class StackCommands {
   constructor() {
     this.daemon.register({
       name: "stacks",
+      restartOn: appsRestartOn,
       start: async ({ paths }) => {
         if (!this.config.current.apps.enabled) return;
         this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);

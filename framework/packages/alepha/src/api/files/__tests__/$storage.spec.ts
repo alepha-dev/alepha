@@ -129,6 +129,35 @@ describe("$storage", () => {
     expect(error.status).toBe(400);
   });
 
+  it("accepts an allowed MIME type that carries a charset", async ({
+    expect,
+  }) => {
+    class J {
+      results = $storage({
+        name: randomUUID(),
+        mimeTypes: ["application/json"],
+      });
+    }
+
+    const alepha = Alepha.create()
+      .with(AlephaOrmTestPostgres)
+      .with({ provide: FileStorageProvider, use: MemoryFileStorageProvider })
+      .with(AlephaApiFiles);
+
+    const app = alepha.inject(J);
+    const fs = alepha.inject(FileSystemProvider);
+    await alepha.start();
+
+    const stored = await app.results.upload(
+      fs.createFile({
+        text: "{}",
+        name: "outcome.json",
+        type: "application/json;charset=utf-8",
+      }),
+    );
+    expect(stored.id).toBeDefined();
+  });
+
   it("rejects a file larger than maxSize", async ({ expect }) => {
     class C {
       // 1 MB cap

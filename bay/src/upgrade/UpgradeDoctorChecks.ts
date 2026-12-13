@@ -6,7 +6,7 @@ import { BayInfo } from "../core/BayInfo.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { BunInstaller } from "./BunInstaller.ts";
 import { BAY_PACKAGE } from "./InstallLayout.ts";
-import { DEFAULT_REGISTRY } from "./VersionInstaller.ts";
+import { DEFAULT_REGISTRY, insecureRegistry } from "./VersionInstaller.ts";
 
 /**
  * `bay doctor`'s upgrade checks: the two places an upgrade downloads from
@@ -30,6 +30,17 @@ export class UpgradeDoctorChecks {
           process.env.BAY_REGISTRY ??
           DEFAULT_REGISTRY
         ).replace(/\/$/, "");
+        if (process.env.BAY_INSECURE_REGISTRY) {
+          try {
+            if (insecureRegistry(registry))
+              return {
+                status: "warn",
+                detail: `BAY_INSECURE_REGISTRY is set: upgrades from ${registry} skip the provenance check (for a test registry only)`,
+              };
+          } catch (error) {
+            return { status: "fail", detail: (error as Error).message };
+          }
+        }
         return reach(
           `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/latest`,
           `${registry} serves ${BAY_PACKAGE}`,

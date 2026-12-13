@@ -9,6 +9,7 @@ import type { Server, ServerWebSocket } from "bun";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { appsRestartOn } from "./appsRestartOn.ts";
 import { type AppRecord, AppStore, appKey, upstreamPort } from "./AppStore.ts";
 import { AppSupervisor } from "./AppSupervisor.ts";
 import { PUBLIC_DIR } from "./manifest.ts";
@@ -142,6 +143,7 @@ export class AppProxy {
   constructor() {
     this.daemon.register({
       name: "proxy",
+      restartOn: appsRestartOn,
       overlap: true,
       start: ({ paths }) => {
         const apps = this.config.current.apps;
