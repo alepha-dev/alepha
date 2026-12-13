@@ -340,6 +340,121 @@ export class GitHubClient {
   }
 
   /**
+   * Comments on a pull request (#Q5106): the conversation of a pull request
+   * is its issue's.
+   */
+  async commentOnPullRequest(
+    token: string,
+    repo: { owner: string; name: string },
+    number: number,
+    body: string,
+  ): Promise<void> {
+    await this.request(
+      "POST",
+      `/repos/${this.slug(repo)}/issues/${number}/comments`,
+      { auth: { as: "token", token }, body: { body } },
+    );
+  }
+
+  /**
+   * Closes a pull request unmerged (#Q5106).
+   */
+  async closePullRequest(
+    token: string,
+    repo: { owner: string; name: string },
+    number: number,
+  ): Promise<void> {
+    await this.request("PATCH", `/repos/${this.slug(repo)}/pulls/${number}`, {
+      auth: { as: "token", token },
+      body: { state: "closed" },
+    });
+  }
+
+  /**
+   * Deletes a job's branch (#Q5106): a `lore/*` branch only, never another,
+   * and never `lore/land` (the landing job's, which the caller keeps while a
+   * batch is open). A branch already gone is not an error.
+   */
+  async deleteBranch(
+    token: string,
+    repo: { owner: string; name: string },
+    branch: string,
+  ): Promise<void> {
+    if (
+      !branch.startsWith("lore/") ||
+      branch === "lore/land" ||
+      branch.includes("..") ||
+      branch.includes(":")
+    ) {
+      throw new BadRequestError(
+        `Lore deletes only a job's branch (lore/*), not ${branch.slice(0, 255)}`,
+      );
+    }
+    const ref = branch.split("/").map(encodeURIComponent).join("/");
+    try {
+      await this.request(
+        "DELETE",
+        `/repos/${this.slug(repo)}/git/refs/heads/${ref}`,
+        { auth: { as: "token", token } },
+      );
+    } catch (error) {
+      // 422 "Reference does not exist", or a 404: already deleted.
+      if (
+        error instanceof HttpError &&
+        (error.status === 404 || error.status === 422)
+      ) {
+        return;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Turns on auto-merge with the rebase method (#Q5106): GraphQL only, with
+   * the pull request's node id read from GitHub now, since the row keeps
+   * none. GitHub's refusal (auto-merge off in the repository's settings, a
+   * plan without it, a pull request already clean) is answered, never
+   * thrown away: the caller decides what it means.
+   */
+  async enableAutoMerge(
+    token: string,
+    repo: { owner: string; name: string },
+    number: number,
+  ): Promise<{ enabled: true } | { enabled: false; refusal: string }> {
+    const pull = await this.getPullRequest(token, repo, number);
+    const nodeId = this.text(pull?.node_id, 200);
+    if (!nodeId) {
+      return {
+        enabled: false,
+        refusal: `GitHub did not give pull request #${number}'s node id`,
+      };
+    }
+    const answer = await this.request<{
+      data?: unknown;
+      errors?: Array<{ message?: string }>;
+    }>("POST", "/graphql", {
+      auth: { as: "token", token },
+      body: {
+        query:
+          "mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: REBASE }) { pullRequest { number } } }",
+        variables: { id: nodeId },
+      },
+    });
+    const errors = answer.data?.errors ?? [];
+    if (errors.length > 0) {
+      return {
+        enabled: false,
+        refusal:
+          errors
+            .map((it) => this.text(it?.message, 300))
+            .filter(Boolean)
+            .join("; ") || "GitHub refused auto-merge",
+      };
+    }
+    return { enabled: true };
+  }
+
+  /**
    * A user's permission on the repository: `admin`, `maintain`, `write`,
    * `triage`, `read` or `none`.
    */

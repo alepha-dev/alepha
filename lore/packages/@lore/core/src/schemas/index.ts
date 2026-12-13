@@ -186,6 +186,18 @@ export {
   PULL_REQUEST_REVIEWS,
 } from "../api/entities/pullRequests.ts";
 export {
+  landingBatches,
+  type LandingBatch,
+  type LandingBatchStatus,
+  LANDING_BATCH_STATUSES,
+} from "../api/entities/landingBatches.ts";
+export {
+  landingBatchSources,
+  type LandingBatchSource,
+  type LandingSourceOutcome,
+  LANDING_SOURCE_OUTCOMES,
+} from "../api/entities/landingBatchSources.ts";
+export {
   pullRequestStateSchema,
   type PullRequestState,
 } from "../api/schemas/pullRequestStateSchema.ts";

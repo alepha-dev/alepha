@@ -1,0 +1,306 @@
+import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $repository, DbConflictError } from "alepha/orm";
+
+import {
+  type LandingBatch,
+  type LandingBatchStatus,
+  landingBatches,
+} from "../entities/landingBatches.ts";
+import {
+  type LandingBatchSource,
+  landingBatchSources,
+} from "../entities/landingBatchSources.ts";
+
+/**
+ * A source as the lander hands it to {@link LandingBatchService.open}.
+ */
+export interface LandingSourceInput {
+  pullRequestId: string;
+  headSha: string;
+  questIds?: number[];
+  epicIds?: number[];
+  note?: string;
+}
+
+/**
+ * A batch with its sources.
+ */
+export interface LandingBatchWithSources {
+  batch: LandingBatch;
+  sources: LandingBatchSource[];
+}
+
+/**
+ * The landing batches of a project (#Q5106, epic #E211): the one place that
+ * writes `landing_batches` and `landing_batch_sources`.
+ *
+ * - {@link open} is the claim: one open batch per project, enforced by the
+ *   unique index on `openProjectId`, so two isolates opening at once get
+ *   one batch and one `undefined`, never two batches.
+ * - Only an `open` batch holds its sources ({@link holding}): a batch that
+ *   ended frees them for the next one.
+ * - {@link skippedAt} is what the lander's readiness reads: a pull request
+ *   skipped at its current head sha is not ready again until it moves or a
+ *   member clears the skip ({@link clearSkip}).
+ * - {@link rerun} counts a landing run, refused past {@link MAX_RUNS}.
+ */
+export class LandingBatchService {
+  /**
+   * Landing runs per batch: the first, then two more when its landing pull
+   * request stops being mergeable after a run ended (#Q5101, review 26).
+   */
+  public static readonly MAX_RUNS = 3;
+
+  protected readonly batches = $repository(landingBatches);
+  protected readonly sources = $repository(landingBatchSources);
+  protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * The project's open batch, if any.
+   */
+  async openOf(projectId: number): Promise<LandingBatch | undefined> {
+    return (
+      (await this.batches.findOne({
+        where: { openProjectId: { eq: projectId } },
+      })) ?? undefined
+    );
+  }
+
+  /**
+   * One batch by id, with its sources.
+   */
+  async get(batchId: string): Promise<LandingBatchWithSources | undefined> {
+    const batch = await this.batches.findOne({
+      where: { id: { eq: batchId } },
+    });
+    if (!batch) return undefined;
+    return { batch, sources: await this.sourcesOf(batchId) };
+  }
+
+  /**
+   * A batch's sources, in the order they were taken.
+   */
+  async sourcesOf(batchId: string): Promise<LandingBatchSource[]> {
+    return await this.sources.findMany({
+      where: { batchId: { eq: batchId } },
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+      limit: 200,
+    });
+  }
+
+  /**
+   * The batch whose latest landing run is this job.
+   */
+  async ofJob(jobId: string): Promise<LandingBatch | undefined> {
+    return (
+      (await this.batches.findOne({ where: { jobId: { eq: jobId } } })) ??
+      undefined
+    );
+  }
+
+  /**
+   * The batch whose landing pull request is this row.
+   */
+  async ofLandingPullRequest(rowId: string): Promise<LandingBatch | undefined> {
+    return (
+      (
+        await this.batches.findMany({
+          where: { landingPullRequestId: { eq: rowId } },
+          orderBy: [{ column: "createdAt", direction: "desc" }],
+          limit: 1,
+        })
+      )[0] ?? undefined
+    );
+  }
+
+  /**
+   * Open a batch for the project with these sources: the claim. Answers
+   * `undefined` when the project already has an open batch, whoever opened
+   * it, without writing anything.
+   */
+  async open(
+    projectId: number,
+    sources: LandingSourceInput[],
+  ): Promise<LandingBatchWithSources | undefined> {
+    let batch: LandingBatch;
+    try {
+      batch = await this.batches.create({
+        projectId,
+        status: "open",
+        openProjectId: projectId,
+        runs: 0,
+      });
+    } catch (error) {
+      if (error instanceof DbConflictError) return undefined;
+      throw error;
+    }
+    const rows: LandingBatchSource[] = [];
+    for (const source of sources) {
+      rows.push(
+        await this.sources.create({
+          batchId: batch.id,
+          projectId,
+          pullRequestId: source.pullRequestId,
+          headSha: source.headSha,
+          outcome: "taken",
+          questIds: source.questIds ?? [],
+          epicIds: source.epicIds ?? [],
+          ...(source.note ? { note: source.note.slice(0, 2000) } : {}),
+        }),
+      );
+    }
+    return { batch, sources: rows };
+  }
+
+  /**
+   * The open batch holding this pull request row as a source, if any. A
+   * batch that ended holds nothing.
+   */
+  async holding(rowId: string): Promise<LandingBatch | undefined> {
+    const taken = await this.sources.findMany({
+      where: { pullRequestId: { eq: rowId } },
+      columns: ["batchId"],
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit: 20,
+    });
+    if (taken.length === 0) return undefined;
+    return (
+      (await this.batches.findOne({
+        where: {
+          id: { inArray: taken.map((it) => it.batchId) },
+          status: { eq: "open" },
+        },
+      })) ?? undefined
+    );
+  }
+
+  /**
+   * Whether this pull request was skipped at this head sha and nobody
+   * cleared the skip since.
+   */
+  async skippedAt(rowId: string, headSha: string): Promise<boolean> {
+    const found = await this.sources.findOne({
+      where: {
+        pullRequestId: { eq: rowId },
+        headSha: { eq: headSha },
+        outcome: { eq: "skipped" },
+        skippedAt: { isNotNull: true },
+      },
+    });
+    return !!found;
+  }
+
+  /**
+   * Record a skip on a source of the batch: the landing job's
+   * `landing_skip`. Answers the source, or `undefined` when the pull
+   * request is not a source of that batch.
+   */
+  async skip(
+    batchId: string,
+    rowId: string,
+    reason: string,
+  ): Promise<LandingBatchSource | undefined> {
+    const source = await this.sources.findOne({
+      where: { batchId: { eq: batchId }, pullRequestId: { eq: rowId } },
+    });
+    if (!source) return undefined;
+    return await this.sources.updateById(source.id, {
+      outcome: "skipped",
+      reason: reason.slice(0, 2000),
+      skippedAt: this.dateTime.nowISOString(),
+    });
+  }
+
+  /**
+   * Land the PR on a skipped pull request: the skip no longer keeps it out.
+   * The source keeps its outcome and reason, as a record.
+   */
+  async clearSkip(rowId: string): Promise<void> {
+    await this.sources.updateMany(
+      {
+        pullRequestId: { eq: rowId },
+        outcome: { eq: "skipped" },
+        skippedAt: { isNotNull: true },
+      },
+      { skippedAt: null as never },
+    );
+  }
+
+  /**
+   * Count one more landing run of the batch, with its job: refused (false)
+   * past {@link MAX_RUNS} or once the batch ended. A conditional write on
+   * the count it read, so two isolates never both count the same run.
+   */
+  async rerun(batchId: string, jobId?: string): Promise<boolean> {
+    const batch = await this.batches.findOne({
+      where: { id: { eq: batchId } },
+    });
+    if (!batch || batch.status !== "open") return false;
+    if (batch.runs >= LandingBatchService.MAX_RUNS) return false;
+    const counted = await this.batches.updateMany(
+      { id: { eq: batchId }, status: { eq: "open" }, runs: { eq: batch.runs } },
+      { runs: batch.runs + 1, ...(jobId ? { jobId } : {}) },
+    );
+    return counted.length === 1;
+  }
+
+  /**
+   * The job of the batch's latest run, once it started.
+   */
+  async setJob(batchId: string, jobId: string): Promise<void> {
+    await this.batches.updateById(batchId, { jobId });
+  }
+
+  /**
+   * The batch's landing pull request, once its job opened it.
+   */
+  async setLandingPullRequest(batchId: string, rowId: string): Promise<void> {
+    await this.batches.updateById(batchId, { landingPullRequestId: rowId });
+  }
+
+  /**
+   * End an open batch: it frees the claim and its sources. `merged` marks
+   * every source not skipped `landed`. Answers the batch as it ended, or
+   * `undefined` when it had already ended (a second delivery, another
+   * isolate): only one caller acts on an end.
+   */
+  async end(
+    batchId: string,
+    status: Exclude<LandingBatchStatus, "open">,
+    reason?: string,
+  ): Promise<LandingBatch | undefined> {
+    const ended = await this.batches.updateMany(
+      { id: { eq: batchId }, status: { eq: "open" } },
+      {
+        status,
+        openProjectId: null as never,
+        endedAt: this.dateTime.nowISOString(),
+        ...(reason ? { reason: reason.slice(0, 1000) } : {}),
+      },
+    );
+    if (ended.length === 0) return undefined;
+    if (status === "merged") {
+      await this.sources.updateMany(
+        { batchId: { eq: batchId }, outcome: { eq: "taken" } },
+        { outcome: "landed" },
+      );
+    }
+    return (
+      (await this.batches.findOne({ where: { id: { eq: batchId } } })) ??
+      undefined
+    );
+  }
+
+  /**
+   * The project's latest batches, newest first: a job page and the
+   * project's landing history.
+   */
+  async recent(projectId: number, limit = 20): Promise<LandingBatch[]> {
+    return await this.batches.findMany({
+      where: { projectId: { eq: projectId } },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit,
+    });
+  }
+}

@@ -1,0 +1,789 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b69bc097-932a-45fc-8d52-c5cec8e32b5a",
+  "prevIds": ["6fa5da2a-bc54-4f6c-bc0c-2f811886505d"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "landing_batch_sources"],
+      "writes": [
+        "s|tbl|public.landing_batch_sources",
+        "n|tbl|public.landing_batch_sources",
+        "e|tbl|public.landing_batch_sources",
+        "n|rel|public.landing_batch_sources",
+        "n|type|public.landing_batch_sources",
+        "n|rel|public.landing_batch_sources_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "landing_batches"],
+      "writes": [
+        "s|tbl|public.landing_batches",
+        "n|tbl|public.landing_batches",
+        "e|tbl|public.landing_batches",
+        "n|rel|public.landing_batches",
+        "n|type|public.landing_batches",
+        "n|rel|public.landing_batches_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "landing_batch_sources",
+        "landing_batch_sources_batch_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.landing_batch_sources_batch_id_idx",
+        "n|idx|public.landing_batch_sources_batch_id_idx",
+        "e|idx|public.landing_batch_sources_batch_id_idx",
+        "n|rel|public.landing_batch_sources_batch_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batch_sources",
+        "n|sch|public",
+        "n|col|public.landing_batch_sources.batch_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "landing_batch_sources",
+        "landing_batch_sources_pull_request_id_head_sha_idx"
+      ],
+      "writes": [
+        "s|idx|public.landing_batch_sources_pull_request_id_head_sha_idx",
+        "n|idx|public.landing_batch_sources_pull_request_id_head_sha_idx",
+        "e|idx|public.landing_batch_sources_pull_request_id_head_sha_idx",
+        "n|rel|public.landing_batch_sources_pull_request_id_head_sha_idx"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batch_sources",
+        "n|sch|public",
+        "n|col|public.landing_batch_sources.pull_request_id",
+        "n|col|public.landing_batch_sources.head_sha"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "landing_batches",
+        "landing_batches_open_project_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.landing_batches_open_project_id_idx",
+        "n|idx|public.landing_batches_open_project_id_idx",
+        "e|idx|public.landing_batches_open_project_id_idx",
+        "n|rel|public.landing_batches_open_project_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batches",
+        "n|sch|public",
+        "n|col|public.landing_batches.open_project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "landing_batches",
+        "landing_batches_project_id_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.landing_batches_project_id_created_at_idx",
+        "n|idx|public.landing_batches_project_id_created_at_idx",
+        "e|idx|public.landing_batches_project_id_created_at_idx",
+        "n|rel|public.landing_batches_project_id_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batches",
+        "n|sch|public",
+        "n|col|public.landing_batches.project_id",
+        "n|col|public.landing_batches.created_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "landing_batch_sources"],
+      "writes": [
+        "s|fk|public.landing_batch_sources.landing_batch_sources_batch_id_landing_batches_id_fkey",
+        "n|fk|public.landing_batch_sources.landing_batch_sources_batch_id_landing_batches_id_fkey",
+        "e|fk|public.landing_batch_sources.landing_batch_sources_batch_id_landing_batches_id_fkey",
+        "n|con|public.landing_batch_sources.landing_batch_sources_batch_id_landing_batches_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batch_sources",
+        "n|sch|public",
+        "n|tbl|public.landing_batches",
+        "n|sch|public",
+        "n|col|public.landing_batch_sources.batch_id",
+        "n|col|public.landing_batches.id",
+        "e|uniqueness|public.landing_batches.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "landing_batch_sources"],
+      "writes": [
+        "s|fk|public.landing_batch_sources.landing_batch_sources_pull_request_id_pull_requests_id_fkey",
+        "n|fk|public.landing_batch_sources.landing_batch_sources_pull_request_id_pull_requests_id_fkey",
+        "e|fk|public.landing_batch_sources.landing_batch_sources_pull_request_id_pull_requests_id_fkey",
+        "n|con|public.landing_batch_sources.landing_batch_sources_pull_request_id_pull_requests_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batch_sources",
+        "n|sch|public",
+        "n|tbl|public.pull_requests",
+        "n|sch|public",
+        "n|col|public.landing_batch_sources.pull_request_id",
+        "n|col|public.pull_requests.id",
+        "e|uniqueness|public.pull_requests.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "landing_batches"],
+      "writes": [
+        "s|fk|public.landing_batches.landing_batches_project_id_projects_id_fkey",
+        "n|fk|public.landing_batches.landing_batches_project_id_projects_id_fkey",
+        "e|fk|public.landing_batches.landing_batches_project_id_projects_id_fkey",
+        "n|con|public.landing_batches.landing_batches_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batches",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.landing_batches.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "landing_batches"],
+      "writes": [
+        "s|fk|public.landing_batches.landing_batches_landing_pull_request_id_pull_requests_id_fkey",
+        "n|fk|public.landing_batches.landing_batches_landing_pull_request_id_pull_requests_id_fkey",
+        "e|fk|public.landing_batches.landing_batches_landing_pull_request_id_pull_requests_id_fkey",
+        "n|con|public.landing_batches.landing_batches_landing_pull_request_id_pull_requests_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.landing_batches",
+        "n|sch|public",
+        "n|tbl|public.pull_requests",
+        "n|sch|public",
+        "n|col|public.landing_batches.landing_pull_request_id",
+        "n|col|public.pull_requests.id",
+        "e|uniqueness|public.pull_requests.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "landing_batch_sources",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "landing_batches",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "batch_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "pull_request_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "head_sha",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "outcome",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'taken'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "skipped_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "quest_ids",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "epic_ids",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'open'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "open_project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "runs",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "landing_pull_request_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "ended_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "landing_batch_sources_batch_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "batch_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "landing_batch_sources_pull_request_id_head_sha_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "pull_request_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "head_sha",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "landing_batches_open_project_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "open_project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "landing_batches_project_id_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "landing_batch_sources_batch_id_landing_batches_id_fkey",
+        "nameExplicit": false,
+        "columns": ["batch_id"],
+        "schemaTo": "public",
+        "tableTo": "landing_batches",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "landing_batch_sources_pull_request_id_pull_requests_id_fkey",
+        "nameExplicit": false,
+        "columns": ["pull_request_id"],
+        "schemaTo": "public",
+        "tableTo": "pull_requests",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "landing_batches_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "landing_batches_landing_pull_request_id_pull_requests_id_fkey",
+        "nameExplicit": false,
+        "columns": ["landing_pull_request_id"],
+        "schemaTo": "public",
+        "tableTo": "pull_requests",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batch_sources",
+        "name": "landing_batch_sources_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "landing_batches_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
