@@ -8,6 +8,7 @@ import {
   hostProjects,
   type Host,
   hosts,
+  type Machine,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -15,6 +16,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
 import { HostCloudflareService } from "./HostCloudflareService.ts";
+import { StackMachines } from "./StackMachines.ts";
 
 /**
  * Where a copy deploys (#Q4959, epic #E206): a host (a Bay machine, or a
@@ -41,6 +43,19 @@ export type DeployTarget =
       type: "cloudflare";
       cloudflareAccountId: string;
       account: Account;
+    }
+  | {
+      /**
+       * A machine running the TypeScript Bay (#Q5091): it pulls a `deploy`
+       * command from its queue (`MachineCommandService`), like a legacy Bay
+       * host does from the host queue, and runs what a Bay runs.
+       */
+      kind: "machine";
+      id: string;
+      slug: string;
+      type: "bay";
+      cloudflareAccountId?: undefined;
+      machine: Machine;
     };
 
 /**
@@ -101,6 +116,7 @@ export class DeployGate {
   protected readonly hostService = $inject(HostService);
   protected readonly accounts = $inject(AccountService);
   protected readonly seal = $inject(CredentialSealService);
+  protected readonly onMachines = $inject(StackMachines);
 
   /**
    * Where this instance may deploy, or a refusal saying why not.
@@ -109,6 +125,16 @@ export class DeployGate {
    * gate and then resolve it a second way. One read, one answer.
    */
   public async assert(instance: AppInstance): Promise<DeployTarget> {
+    if (instance.machineId) {
+      return this.machineTarget(
+        await this.onMachines.machineFor(
+          instance.projectId,
+          instance.machineId,
+          `${instance.app}/${instance.env}`,
+          { deploy: true },
+        ),
+      );
+    }
     if (instance.accountId) {
       return this.assertAccount(instance, instance.accountId);
     }
@@ -132,6 +158,11 @@ export class DeployGate {
       }
       await this.accounts.touch(target.account.id);
       return { apiToken, accountId: target.cloudflareAccountId };
+    }
+    if (target.kind === "machine") {
+      throw new BadRequestError(
+        `The machine '${target.slug}' runs apps itself: it holds no Cloudflare account to deploy with.`,
+      );
     }
     if (!target.host.accountId) {
       throw new BadRequestError(
@@ -163,6 +194,20 @@ export class DeployGate {
       type: host.type,
       ...(host.accountId ? { cloudflareAccountId: host.accountId } : {}),
       host,
+    };
+  }
+
+  /**
+   * A machine as a deploy target (#Q5091): lent to the copy's project and
+   * running apps, which `StackMachines.machineFor` proved.
+   */
+  public machineTarget(machine: Machine): DeployTarget {
+    return {
+      kind: "machine",
+      id: machine.id,
+      slug: machine.slug,
+      type: "bay",
+      machine,
     };
   }
 

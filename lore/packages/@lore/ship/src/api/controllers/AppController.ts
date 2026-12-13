@@ -313,6 +313,13 @@ export class AppController {
          */
         accountId: z.uuid().nullable().optional(),
         /**
+         * `null` clears the deploy target. A machine lent to this project
+         * (the TypeScript Bay), exclusive with `hostId` and `accountId`:
+         * setting one clears the others. A copy that runs as a Cloudflare
+         * Worker is refused.
+         */
+        machineId: z.uuid().nullable().optional(),
+        /**
          * The hosts a Bay copy answers on, canonical first, sent on its next
          * deploy. `null` or `[]` clears them, leaving the domains to Bay
          * (#Q3796).
@@ -354,10 +361,15 @@ export class AppController {
         instance = await this.service.setUrl(instance, body.url);
         await this.monitorOwners.followAddress(instance);
       }
-      if (body.hostId && body.accountId) {
+      if (
+        [body.hostId, body.accountId, body.machineId].filter(Boolean).length > 1
+      ) {
         throw new BadRequestError(
-          "A copy deploys to a host or to an account, not both.",
+          "A copy deploys to one host, account or machine, not several.",
         );
+      }
+      if (body.machineId !== undefined) {
+        instance = await this.service.setMachine(instance, body.machineId);
       }
       if (body.hostId !== undefined) {
         instance = await this.service.setHost(instance, body.hostId);
@@ -706,7 +718,8 @@ export class AppController {
       const host = instance.hostId
         ? await this.hosts.findById(instance.hostId)
         : undefined;
-      const onBay = host?.type === "bay";
+      // A machine runs the TypeScript Bay (#Q5091): removed the same way.
+      const onBay = host?.type === "bay" || Boolean(instance.machineId);
 
       const expected = `${instance.app}/${instance.env}`;
       if (body.confirm.trim() !== expected) {
@@ -1080,6 +1093,7 @@ export class AppController {
       sigilId: instance.sigilId,
       hostId: instance.hostId,
       accountId: instance.accountId,
+      machineId: instance.machineId,
       stackEnvironmentId: instance.stackEnvironmentId,
       ...(stack ? { stack } : {}),
       // Exposed on purpose: whether a destroy may take this copy's database is

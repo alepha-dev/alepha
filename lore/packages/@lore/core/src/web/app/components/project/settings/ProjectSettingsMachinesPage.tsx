@@ -1,7 +1,15 @@
-import { Badge, TimeAgo, useDialog, useToast } from "@alepha/ui";
+import {
+  Badge,
+  cn,
+  TimeAgo,
+  textLinkUnderlineClassName,
+  useDialog,
+  useToast,
+} from "@alepha/ui";
 import { DataTable, type RowActionEntry } from "@alepha/ui/table";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { Link, useRouter } from "alepha/react/router";
 import { ArrowUpCircle, Cpu, KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -32,6 +40,7 @@ const ProjectSettingsMachinesPage = () => {
   const dialog = useDialog();
   const api = useClient<ProjectMachineController>();
   const [project] = useStore(currentProjectAtom);
+  const router = useRouter();
   const [install, setInstall] = useState<string | undefined>();
 
   const list = useQuery(
@@ -238,9 +247,28 @@ const ProjectSettingsMachinesPage = () => {
             sortable: true,
             cell: (row) => (
               <span className="flex items-center gap-2">
-                <span className="font-medium" data-testid="machine-slug">
-                  {row.slug}
-                </span>
+                {/* The machine's console (#Q5091), under this project. */}
+                {project?.slug ? (
+                  <Link
+                    href={router.path("machineOverview", {
+                      params: {
+                        projectSlug: project.slug,
+                        machineSlug: row.slug,
+                      },
+                    })}
+                    className={cn(
+                      textLinkUnderlineClassName,
+                      "hover:text-foreground font-medium",
+                    )}
+                    data-testid="machine-slug"
+                  >
+                    {row.slug}
+                  </Link>
+                ) : (
+                  <span className="font-medium" data-testid="machine-slug">
+                    {row.slug}
+                  </span>
+                )}
                 {!row.home && (
                   <Badge variant="outline">
                     {tr("machines.lentBy", {

@@ -12,6 +12,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -42,6 +43,17 @@ const machine = (over: Record<string, unknown>) => ({
   can: { update: true, delete: true, lend: true },
   ...over,
 });
+
+/**
+ * The console each row links to (#Q5091).
+ */
+class Routes {
+  machineOverview = $page({
+    name: "machineOverview",
+    path: "/:projectSlug/machines/:machineSlug",
+    component: () => null,
+  });
+}
 
 const world = { calls: [] as Array<{ action: string; request: unknown }> };
 
@@ -113,8 +125,10 @@ describe("ProjectSettingsMachinesPage", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n);
+    alepha.inject(Routes);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(
@@ -154,6 +168,10 @@ describe("ProjectSettingsMachinesPage", () => {
     expect(lent).toContain("Offline");
     expect(lent).toContain("Lent by infra");
     expect(within(rowOf("box")).queryByTestId("machine-ingress")).toBeNull();
+    // Each row opens the machine's console (#Q5091).
+    expect(
+      within(rowOf("ovh-2")).getByRole("link", { name: "ovh-2" }),
+    ).toHaveProperty("pathname", "/acme/machines/ovh-2");
   });
 
   it("enrols a machine and shows its install command once", async ({

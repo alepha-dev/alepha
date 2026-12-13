@@ -1,0 +1,311 @@
+import { MachineCommandService } from "@lore/core/api";
+import type { HostCommand } from "@lore/core/schemas";
+import { machineCommands, machineProjects, machines } from "@lore/core/schemas";
+import type { Alepha } from "alepha";
+import { $repository } from "alepha/orm";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import { MachinePullController } from "../src/api/controllers/MachinePullController.ts";
+import {
+  AppController,
+  ArtifactController,
+  BackupController,
+  BayRemovalService,
+  DeployService,
+} from "../src/api/index.ts";
+import { packedArtifact } from "../src/testing/index.ts";
+import {
+  bootStackSpec,
+  createInstance,
+  stackWorld,
+  type StackWorld,
+} from "./support/stackWorld.ts";
+
+/**
+ * A copy pointed at a machine, the TypeScript Bay (#Q5091): set through
+ * `updateApp`, deployed, followed, backed up and removed through the
+ * machine's command queue, with the payloads a Bay host gets, and only on a
+ * machine lent to the project that runs apps.
+ */
+/**
+ * The machine's pull door, its copy lookup reachable without a machine's
+ * token.
+ */
+class TestMachinePull extends MachinePullController {
+  public copyFor = (command: HostCommand, machineId: string) =>
+    this.copyOf(command, machineId);
+}
+
+class MachineRows {
+  machines = $repository(machines);
+  loans = $repository(machineProjects);
+  commands = $repository(machineCommands);
+}
+
+describe("an app deploy to a machine", () => {
+  let alepha: Alepha;
+
+  beforeEach(async () => {
+    alepha = await bootStackSpec((a) =>
+      a
+        .with(MachineRows)
+        .with({ provide: MachinePullController, use: TestMachinePull }),
+    );
+  });
+
+  afterEach(async () => {
+    await alepha.stop();
+  });
+
+  const rows = () => alepha.inject(MachineRows);
+
+  const machine = async (
+    w: StackWorld,
+    options: { apps?: boolean; lend?: boolean } = {},
+  ) => {
+    const row = await rows().machines.create({
+      projectId: w.project.id,
+      createdBy: w.user.id,
+      slug: `box-${crypto.randomUUID().slice(0, 6)}`,
+      config: { apps: { enabled: options.apps ?? true } },
+    });
+    if (options.lend ?? true) {
+      await rows().loans.create({ machineId: row.id, projectId: w.project.id });
+    }
+    return row;
+  };
+
+  const point = (w: StackWorld, body: Record<string, unknown>) =>
+    alepha.inject(AppController).updateApp.fetch(
+      {
+        params: { projectId: w.project.id, app: "shop", env: "production" },
+        body,
+      },
+      { user: w.user },
+    );
+
+  const arrange = async (options: { apps?: boolean } = {}) => {
+    const w = await stackWorld(alepha);
+    const box = await machine(w, options);
+    const instance = await createInstance(alepha, w, "shop", "production");
+    await point(w, { machineId: box.id });
+    await alepha.inject(ArtifactController).pushArtifact.fetch(
+      {
+        params: { projectId: w.project.id },
+        body: {
+          app: "shop",
+          tag: "latest",
+          file: await packedArtifact({
+            manifest: { runtimes: [{ runtime: "node" }] },
+          }),
+        },
+      },
+      { user: w.user },
+    );
+    return { w, box, instance };
+  };
+
+  const deploy = (a: Awaited<ReturnType<typeof arrange>>) =>
+    alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "latest",
+    });
+
+  const queued = async (machineId: string) =>
+    await rows().commands.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: { column: "createdAt", direction: "asc" },
+    });
+
+  it("points a copy at a lent machine only, one target at a time", async ({
+    expect,
+  }) => {
+    const w = await stackWorld(alepha);
+    const box = await machine(w);
+    const stranger = await machine(w, { lend: false });
+    await createInstance(alepha, w, "shop", "production");
+
+    const set = await point(w, { machineId: box.id });
+    expect(set.data).toMatchObject({ machineId: box.id });
+    expect(set.data.hostId).toBeUndefined();
+    await expect(point(w, { machineId: stranger.id })).rejects.toThrow(
+      "no such machine",
+    );
+    await expect(
+      point(w, { machineId: box.id, accountId: crypto.randomUUID() }),
+    ).rejects.toThrow("not several");
+    const cleared = await point(w, { machineId: null });
+    expect(cleared.data.machineId).toBeUndefined();
+  });
+
+  it("queues the deploy on the machine, follows its acknowledgement, and vouches for the name", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const row = await deploy(a);
+    const [command] = await queued(a.box.id);
+    expect(command).toMatchObject({
+      id: row.commandId,
+      kind: "deploy",
+      payload: {
+        app: "shop",
+        environment: "production",
+        project: a.w.project.slug,
+        artifact: { id: row.artifactId, sha256: row.sha256 },
+      },
+    });
+    expect(row.log.at(-1)?.text).toBe(`Queued on ${a.box.slug}`);
+
+    await alepha.inject(MachineCommandService).ack(a.box.id, {
+      id: command.id,
+      status: "done",
+    } as never);
+    const done = await a.w.rows.deployments.getById(row.id);
+    expect(done.status).toBe("succeeded");
+    const copy = await a.w.rows.instances.getById(a.instance.id);
+    expect(copy.resourceHostId).toBe(a.box.id);
+    expect(copy.resourceName).toBe(`${a.w.project.slug}-shop-production`);
+  });
+
+  it("refuses a machine that does not run apps, or is no longer lent", async ({
+    expect,
+  }) => {
+    const a = await arrange({ apps: false });
+    await expect(deploy(a)).rejects.toThrow("does not run apps");
+    await rows().machines.updateById(a.box.id, {
+      config: { apps: { enabled: true } },
+    });
+    await rows().loans.deleteMany({ machineId: { eq: a.box.id } });
+    await expect(deploy(a)).rejects.toThrow("no longer lent");
+    expect(await queued(a.box.id)).toEqual([]);
+  });
+
+  it("backs up and removes a deployed copy through the machine, aimed at its own name", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const params = {
+      projectId: a.w.project.id,
+      app: "shop",
+      env: "production",
+    };
+    const backups = alepha.inject(BackupController);
+    // Never deployed: nothing on the machine to back up or remove.
+    await expect(
+      backups.sendAppBackupCommand.fetch(
+        { params, body: { kind: "backup" } } as never,
+        { user: a.w.user },
+      ),
+    ).rejects.toThrow("not been deployed");
+    await expect(
+      alepha
+        .inject(BayRemovalService)
+        .removeCopy(await a.w.rows.instances.getById(a.instance.id)),
+    ).rejects.toThrow("not been deployed");
+
+    const row = await deploy(a);
+    await alepha.inject(MachineCommandService).ack(a.box.id, {
+      id: row.commandId,
+      status: "done",
+    } as never);
+    const name = `${a.w.project.slug}-shop`;
+
+    const view = await backups.getAppBackup.fetch(
+      { params, query: {} } as never,
+      { user: a.w.user },
+    );
+    expect(view.data).toMatchObject({
+      status: "not-reported",
+      machineApp: name,
+      host: { id: a.box.id, slug: a.box.slug, deployAllowed: true },
+    });
+
+    // Offline: a restore waits for the machine rather than running later.
+    await expect(
+      backups.sendAppBackupCommand.fetch(
+        {
+          params,
+          body: { kind: "restore", restore: { reason: "a bad migration" } },
+        } as never,
+        { user: a.w.user },
+      ),
+    ).rejects.toThrow("not connected");
+    const backup = (
+      await backups.sendAppBackupCommand.fetch(
+        { params, body: { kind: "backup" } } as never,
+        { user: a.w.user },
+      )
+    ).data;
+    expect(backup).toMatchObject({
+      kind: "backup",
+      payload: { app: name, environment: "production" },
+    });
+    const read = await backups.getAppBackupCommand.fetch(
+      { params: { ...params, commandId: backup.id } } as never,
+      { user: a.w.user },
+    );
+    expect(read.data.id).toBe(backup.id);
+
+    const removal = await alepha
+      .inject(BayRemovalService)
+      .removeCopy(await a.w.rows.instances.getById(a.instance.id));
+    expect(removal.host.slug).toBe(a.box.slug);
+    expect((await queued(a.box.id)).at(-1)).toMatchObject({
+      kind: "remove",
+      payload: { app: name, environment: "production" },
+    });
+  });
+
+  it("refuses the name another project's copy holds on the same machine", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const other = await createInstance(alepha, a.w, "shop", "staging");
+    await a.w.rows.instances.updateById(other.id, {
+      machineId: a.box.id,
+      resourceName: `${a.w.project.slug}-shop-production`,
+    });
+    await expect(deploy(a)).rejects.toThrow("already named");
+  });
+
+  it("hands a deploy the secrets of the copy it deploys, never another project's copy of the same name (#Q5091)", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    // Another project borrows the machine, with its own shop/production.
+    const b = await stackWorld(alepha);
+    await rows().loans.create({ machineId: a.box.id, projectId: b.project.id });
+    const theirs = await createInstance(alepha, b, "shop", "production");
+    await alepha.inject(AppController).updateApp.fetch(
+      {
+        params: { projectId: b.project.id, app: "shop", env: "production" },
+        body: { machineId: a.box.id },
+      },
+      { user: b.user },
+    );
+    const row = await deploy(a);
+    const [command] = await queued(a.box.id);
+    const pull = alepha.inject(TestMachinePull);
+    const asHost = (it: typeof command) =>
+      ({ ...it, hostId: it.machineId }) as unknown as HostCommand;
+    // A deploy is the copy its row names, whichever else shares the name.
+    expect(await pull.copyFor(asHost(command), a.box.id)).toBe(a.instance.id);
+    expect(row.instanceId).toBe(a.instance.id);
+    // Any other command goes by the name the copy runs under.
+    await a.w.rows.instances.updateById(theirs.id, {
+      resourceName: `${b.project.slug}-shop-production`,
+    });
+    const restart = {
+      ...asHost(command),
+      id: crypto.randomUUID(),
+      kind: "restart",
+      payload: {
+        app: "shop",
+        environment: "production",
+        project: b.project.slug,
+      },
+    } as HostCommand;
+    expect(await pull.copyFor(restart, a.box.id)).toBe(theirs.id);
+  });
+});

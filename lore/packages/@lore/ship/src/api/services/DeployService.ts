@@ -13,12 +13,13 @@ import { AppPersonaModeService } from "./AppPersonaModeService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { AppService } from "./AppService.ts";
 import { ArtifactService } from "./ArtifactService.ts";
-import { DeployGate } from "./DeployGate.ts";
+import { DeployGate, type DeployTarget } from "./DeployGate.ts";
 import { DeployLimits } from "./DeployLimits.ts";
 import { DeployRegistry } from "./DeployRegistry.ts";
 import { type DeployRequest, DeployRunner } from "./DeployRunner.ts";
 import { ResourceNameService } from "./ResourceNameService.ts";
 import { StackDeployService } from "./StackDeployService.ts";
+import { StackMachines } from "./StackMachines.ts";
 
 /**
  * Starting a deploy, and running one.
@@ -62,6 +63,7 @@ export class DeployService {
   protected readonly names = $inject(ResourceNameService);
   protected readonly stackDeploys = $inject(StackDeployService);
   protected readonly commands = $inject(HostCommandService);
+  protected readonly onMachines = $inject(StackMachines);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -257,6 +259,11 @@ export class DeployService {
     if (host.kind === "host" && host.type === "bay") {
       return await this.queueOnMachine(instance, host.host, artifact, input);
     }
+    // A machine (the TypeScript Bay, #Q5091) pulls the same command from its
+    // own queue.
+    if (host.kind === "machine") {
+      return await this.queueOnMachine(instance, host, artifact, input);
+    }
 
     return await this.rows.create({
       projectId: input.projectId,
@@ -363,7 +370,7 @@ export class DeployService {
    */
   protected async queueOnMachine(
     instance: AppInstance,
-    host: Host,
+    where: Host | Extract<DeployTarget, { kind: "machine" }>,
     artifact: Artifact,
     input: {
       projectId: number;
@@ -376,35 +383,37 @@ export class DeployService {
     // The slice Bay runs, sent only when the deploy named one: a universal
     // archive (node, workerd, bun) runs node by its declared order, and Bay
     // takes `bun` only when told (#Q5007).
-    const runtime =
+    const runtime: "node" | "bun" | undefined =
       input.runtime === "node" || input.runtime === "bun"
         ? input.runtime
         : undefined;
     if (!fileId || size === undefined) {
       throw new BadRequestError(
-        `${artifact.app} ${artifact.tag} stores no packed build to send to '${host.slug}'. Push one with \`lore artifacts push\`.`,
+        `${artifact.app} ${artifact.tag} stores no packed build to send to '${where.slug}'. Push one with \`lore artifacts push\`.`,
       );
     }
-    this.commands.assertAccepts(host, "deploy");
-    const name = await this.names.resolve(instance, host);
+    const onMachine = "kind" in where;
+    if (!onMachine) {
+      this.commands.assertAccepts(where, "deploy");
+    }
+    const name = await this.names.resolve(instance, where);
     const segment = this.names.projectSegmentOf(instance, name);
-    const command = await this.commands.enqueue(
-      host,
-      {
-        kind: "deploy",
-        payload: {
-          app: artifact.app,
-          environment: instance.env,
-          ...(segment ? { project: segment } : {}),
-          artifact: { id: artifact.id, sha256: artifact.sha256, size },
-          ...(runtime ? { runtime } : {}),
-          // The copy's domains as set from Lore, sent on every deploy so Bay
-          // converges on them; none set leaves Bay's own (#Q3796).
-          ...(instance.domains?.length ? { domains: instance.domains } : {}),
-        },
+    const order = {
+      kind: "deploy" as const,
+      payload: {
+        app: artifact.app,
+        environment: instance.env,
+        ...(segment ? { project: segment } : {}),
+        artifact: { id: artifact.id, sha256: artifact.sha256, size },
+        ...(runtime ? { runtime } : {}),
+        // The copy's domains as set from Lore, sent on every deploy so Bay
+        // converges on them; none set leaves Bay's own (#Q3796).
+        ...(instance.domains?.length ? { domains: instance.domains } : {}),
       },
-      input.createdBy,
-    );
+    };
+    const command = onMachine
+      ? await this.onMachines.enqueue(where.machine, order, input.createdBy)
+      : await this.commands.enqueue(where, order, input.createdBy);
     return await this.rows.create({
       projectId: input.projectId,
       instanceId: instance.id,
@@ -428,7 +437,7 @@ export class DeployService {
           : []),
         {
           at: new Date(this.dateTime.nowMillis()).toISOString(),
-          text: `Queued on ${host.slug}`,
+          text: `Queued on ${where.slug}`,
         },
       ],
     });

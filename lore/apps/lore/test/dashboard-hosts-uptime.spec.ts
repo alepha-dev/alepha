@@ -7,6 +7,11 @@ import {
   hostInventories,
   hostProjects,
   hosts,
+  machineEvents,
+  machineInventories,
+  machineProjects,
+  machines,
+  machineStats,
 } from "@lore/core/schemas";
 import { DeployAnalytics } from "@lore/ship/api";
 import { monitorIncidents, monitors } from "@lore/ship/schemas";
@@ -35,6 +40,11 @@ class ShipRepositories {
   incidents = $repository(monitorIncidents);
   hostEvents = $repository(hostEvents);
   monitors = $repository(monitors);
+  machines = $repository(machines);
+  machineLoans = $repository(machineProjects);
+  machineStats = $repository(machineStats);
+  machineInventories = $repository(machineInventories);
+  machineEvents = $repository(machineEvents);
 }
 
 const token = (id: string): UserAccountToken => ({ id, roles: ["user"] });
@@ -589,6 +599,157 @@ describe("dashboard hosts and uptime cards", () => {
       expect((value.rows ?? []).every((row) => row.id === undefined)).toBe(
         true,
       );
+    });
+  });
+
+  describe("machines (#Q5091)", () => {
+    const machine = async (
+      project: Project,
+      over: Record<string, unknown> = {},
+    ) =>
+      await repos.machines.create({
+        projectId: project.id,
+        createdBy: project.createdBy!,
+        slug: `box-${crypto.randomUUID().slice(0, 6)}`,
+        ...over,
+      });
+
+    it("hosts lists the project's own and lent machines, linking its own machine's console", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha);
+      const home = await createTestProject(alepha);
+      const now = dateTime.nowISOString();
+      const own = await machine(project, {
+        slug: "alpha",
+        connectedAt: now,
+        lastSeenAt: now,
+      });
+      const lent = await machine(home, { slug: "beta" });
+      await repos.machineLoans.create({
+        machineId: lent.id,
+        projectId: project.id,
+      });
+      const value = await resolve(project, "hosts");
+      expect(value.value).toBe(1);
+      expect(value.rows).toEqual([
+        {
+          id: `machine:${own.id}`,
+          title: "alpha",
+          badge: "online",
+          state: "ok",
+          at: now,
+          link: {
+            route: "machine",
+            params: { projectSlug: project.slug, machineSlug: own.slug },
+          },
+        },
+        {
+          id: `machine:${lent.id}`,
+          title: "beta",
+          badge: "offline",
+          state: "bad",
+        },
+      ]);
+    });
+
+    it("hostStats reads a machine's last gauges and their daily means", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha);
+      const box = await machine(project, { slug: "alpha" });
+      const now = dateTime.nowMillis();
+      const at = (hoursAgo: number) =>
+        new Date(now - hoursAgo * 3600_000).toISOString();
+      await repos.machineStats.create({
+        machineId: box.id,
+        at: at(2),
+        gauges: { "cpu.percent": 20, "disk.percent": 40 },
+      });
+      await repos.machineStats.create({
+        machineId: box.id,
+        at: at(1),
+        gauges: { "cpu.percent": 40, "disk.percent": 42.5 },
+      });
+      const cpu = await resolve(project, "hostStats", undefined, {
+        host: "alpha",
+      });
+      expect(cpu).toMatchObject({
+        value: 40,
+        unit: "percent",
+        detail: { host: "alpha", measure: "cpu", collecting: true },
+        link: {
+          route: "machine",
+          params: { projectSlug: project.slug, machineSlug: "alpha" },
+        },
+      });
+      expect(cpu.series?.at(-1)?.value).toBeGreaterThan(0);
+      const disk = await resolve(project, "hostStats", undefined, {
+        host: "alpha",
+        measure: "disk",
+      });
+      expect(disk.value).toBe(42.5);
+    });
+
+    it("hostUnits lists the units a machine watches, in their last reported state", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha);
+      const box = await machine(project, {
+        config: { metrics: { units: ["docker.service", "caddy.service"] } },
+      });
+      await repos.machineEvents.create({
+        machineId: box.id,
+        eventId: "e1",
+        kind: "unit.changed",
+        at: dateTime.nowISOString(),
+        data: { unit: "docker.service", from: "activating", to: "active" },
+      });
+      const value = await resolve(project, "hostUnits");
+      expect(value.value).toBe(1);
+      expect(value.rows?.map((row) => [row.id, row.meta, row.state])).toEqual([
+        ["docker.service", "active", "ok"],
+        ["caddy.service", "unknown", "warn"],
+      ]);
+    });
+
+    it("certExpiry lists the certificates Caddy holds on the project's machines", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha, {
+        capabilities: [
+          { key: "plan" },
+          { key: "ship", options: { track: true, uptime: true } },
+        ],
+      });
+      const box = await machine(project, { slug: "alpha" });
+      const in10 = new Date(
+        dateTime.nowMillis() + 10.5 * 24 * 3600_000,
+      ).toISOString();
+      await repos.machineInventories.create({
+        machineId: box.id,
+        at: dateTime.nowISOString(),
+        data: {
+          ingress: {
+            mode: "caddy",
+            certs: [{ domain: "shop.example.test", notAfter: in10 }],
+          },
+        },
+      });
+      const value = await resolve(project, "certExpiry");
+      expect(value.rows).toEqual([
+        {
+          id: "alpha:shop.example.test",
+          title: "shop.example.test",
+          value: 10,
+          meta: "10 d",
+          state: "warn",
+          link: {
+            route: "machine",
+            params: { projectSlug: project.slug, machineSlug: "alpha" },
+          },
+        },
+      ]);
     });
   });
 });

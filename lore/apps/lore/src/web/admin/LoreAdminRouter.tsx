@@ -5,11 +5,14 @@ import type {
   AdminMcpController,
   AdminProjectController,
   AdminHostController,
+  AdminMachineController,
 } from "@lore/core/api";
+import { z } from "alepha";
 import { $client } from "alepha/server/links";
 import {
   FolderKanban,
   GitPullRequest,
+  Cpu,
   KeyRound,
   Plug,
   Server,
@@ -31,6 +34,7 @@ import {
 export class LoreAdminRouter {
   protected readonly projectApi = $client<AdminProjectController>();
   protected readonly hostApi = $client<AdminHostController>();
+  protected readonly machineApi = $client<AdminMachineController>();
   protected readonly accountApi = $client<AdminAccountController>();
   protected readonly mcpApi = $client<AdminMcpController>();
   protected readonly githubApi = $client<AdminGitHubController>();
@@ -69,6 +73,36 @@ export class LoreAdminRouter {
     },
     can: () => this.hostApi.findHosts.can(),
     lazy: () => import("./AdminHosts.tsx"),
+  });
+
+  /**
+   * Every machine on the instance (#Q5091), the TypeScript Bay, beside
+   * Hosts until #E207. Read-only. Same gate as above: the action.
+   */
+  adminMachines = $pageAdmin({
+    path: "/machines",
+    head: { title: "Machines" },
+    nav: {
+      label: "Machines",
+      icon: <Cpu />,
+      group: "Lore",
+      order: 103,
+    },
+    can: () => this.machineApi.findMachines.can(),
+    lazy: () => import("./AdminMachines.tsx"),
+  });
+
+  /**
+   * One machine (#Q5091), opened from the list. Hidden from the sidebar:
+   * it carries a `nav` only so its crumb has a label.
+   */
+  adminMachine = $pageAdmin({
+    path: "/machines/:machineId",
+    head: { title: "Machine" },
+    nav: { hidden: true, label: "Machine" },
+    schema: { params: z.object({ machineId: z.uuid() }) },
+    can: () => this.machineApi.getMachineAdmin.can(),
+    lazy: () => import("./AdminMachine.tsx"),
   });
 
   /**

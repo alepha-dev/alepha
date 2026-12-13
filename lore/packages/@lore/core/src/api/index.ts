@@ -175,6 +175,7 @@ import { MachineCommandService } from "./services/MachineCommandService.ts";
 import { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 import { MachineConsoleService } from "./services/MachineConsoleService.ts";
 import { MachineHomeGuards } from "./services/MachineHomeGuards.ts";
+import { MachineMetrics } from "./services/MachineMetrics.ts";
 import { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 import { MachineProjectMerge } from "./services/MachineProjectMerge.ts";
 import { MachineService } from "./services/MachineService.ts";
@@ -492,6 +493,7 @@ export const LoreCoreApi = $module({
     MachineAuth,
     MachineCommandTransport,
     MachineCommandService,
+    MachineMetrics,
     MachineService,
     MachineProjectEvents,
     MachineAlerts,
@@ -1144,6 +1146,7 @@ export { MachineAlerts } from "./services/MachineAlerts.ts";
 export { MachineAuth } from "./services/MachineAuth.ts";
 export { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 export { MachineCommandService } from "./services/MachineCommandService.ts";
+export { MachineMetrics } from "./services/MachineMetrics.ts";
 export { MachineService } from "./services/MachineService.ts";
 export { MachineConsoleService } from "./services/MachineConsoleService.ts";
 export { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";

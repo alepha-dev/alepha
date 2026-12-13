@@ -21,13 +21,14 @@ be deployed to without a rebuild: a preview per branch, or a copy per customer.
 
 ## The pieces
 
-| Thing            | What it is                                                                                |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| **Host**         | A Bay machine. It belongs to a project and is lent to the ones that deploy onto it.       |
-| **Account**      | A Cloudflare account Lore holds a token for, serving `deploy`. Lent like a host.          |
-| **App instance** | One deployed copy, named by a pair: an app and an environment. `my-app` in `production`.  |
-| **Artifact**     | A build somebody pushed, named by a tag. It never changes, except under the tag `latest`. |
-| **Deployment**   | One run of "put this build on that copy", with its log.                                   |
+| Thing            | What it is                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| **Host**         | A Bay machine. It belongs to a project and is lent to the ones that deploy onto it.          |
+| **Account**      | A Cloudflare account Lore holds a token for, serving `deploy`. Lent like a host.             |
+| **Machine**      | A server running the new Bay, enrolled in **Settings ▸ Hosts ▸ Machines**. Lent like a host. |
+| **App instance** | One deployed copy, named by a pair: an app and an environment. `my-app` in `production`.     |
+| **Artifact**     | A build somebody pushed, named by a tag. It never changes, except under the tag `latest`.    |
+| **Deployment**   | One run of "put this build on that copy", with its log.                                      |
 
 See [Apps and instances](/lore/docs/ship-instances),
 [Hosts](/lore/docs/project-hosts) and [Artifacts](/lore/docs/ship-artifacts).
@@ -67,16 +68,23 @@ checked with Cloudflare before anything is saved. See
 Everything else about hosts, lending included, is in
 [Hosts](/lore/docs/project-hosts).
 
+A **machine** runs the new Bay. Enrol one in **Settings ▸ Hosts ▸ Machines**,
+then turn its apps on (`apps:enabled` in its configuration) from its page's
+**Settings** tab. A copy deploys to it, is backed up and is removed there the
+way it is on a Bay host. The machine's page shows what it runs, its ingress,
+its metrics and what was asked of it.
+
 ## 3. Create the copy
 
 1. Open **Apps** and choose **New app**.
 2. Type the app and the environment. Both are free names: `production`,
    `staging`, `eu-staging` and `pr-1841` are all fine, so you slice a fleet as
    finely as you want.
-3. Open the copy's **Settings** tab and pick its host or account under
-   **Deploys to**. Only the hosts lent to the project, and the Cloudflare
-   accounts serving `deploy` in it, are offered. From a terminal,
-   `lore apps instance update` takes `--host` or `--account`.
+3. Open the copy's **Settings** tab and pick its host, machine or account
+   under **Deploys to**. Only the hosts and machines lent to the project, and
+   the Cloudflare accounts serving `deploy` in it, are offered. From a
+   terminal, `lore apps instance update` takes `--host`, `--machine` or
+   `--account`.
 
 Creating the copy creates nothing in your cloud account. Choosing its host
 is what makes its **Deploy** and **Environment** tabs appear.

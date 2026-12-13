@@ -18,7 +18,7 @@ import { Alepha } from "alepha";
 import { loadEnvFile, writeEnvFile } from "../src/apps/appEnv.ts";
 import { type AppRecord, AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
-import { anomalies, Backups } from "../src/backups/Backups.ts";
+import { anomalies, Backups, flatRestore } from "../src/backups/Backups.ts";
 import { BackupStore, installBundle } from "../src/backups/BackupStore.ts";
 import { S3Target } from "../src/backups/BackupTarget.ts";
 import {
@@ -785,5 +785,25 @@ describe("StorageMigrator", () => {
     });
     expect(store.get("crm/production")!.storageBackend).toBe("s3");
     expect(migrator.migrate("crm/production")).rejects.toThrow(/already live/);
+  });
+});
+
+describe("Lore's restore payload", () => {
+  it("flattens a restore sent in the host vocabulary, the copy's own keys winning", () => {
+    expect(
+      flatRestore({
+        app: "acme-shop",
+        environment: "production",
+        restore: { key: "k1", reason: "bad migration", dryRun: true, app: "x" },
+      }),
+    ).toEqual({
+      key: "k1",
+      reason: "bad migration",
+      dryRun: true,
+      app: "acme-shop",
+      environment: "production",
+    });
+    const flat = { app: "a", environment: "e", key: "k" };
+    expect(flatRestore(flat)).toBe(flat);
   });
 });

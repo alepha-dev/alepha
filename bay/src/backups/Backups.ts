@@ -1090,7 +1090,7 @@ export class Backups {
         pruneSuspended: r.pruneSuspended,
       };
     });
-    handle("backups", async (payload) => {
+    const listBackups = async (payload: unknown) => {
       const cmd = machineAppPayloadSchema.parse(payload);
       const key = keyOf(cmd);
       const member = this.composeMember(key);
@@ -1102,9 +1102,13 @@ export class Backups {
           )
         : await this.list(key);
       return { count: backups.length, backups: backups.slice(0, 500) };
-    });
+    };
+    handle("backups", listBackups);
+    // Lore's names for the same verbs (#Q5091): a copy's Backups tab sends
+    // the host vocabulary, `backups-list` and `target-probe`, to a machine.
+    handle("backups-list", listBackups);
     handle("restore", async (payload) => {
-      const cmd = machineAppRestorePayloadSchema.parse(payload);
+      const cmd = machineAppRestorePayloadSchema.parse(flatRestore(payload));
       if (!cmd.dryRun && !cmd.reason)
         throw new Error(
           "a restore overwrites the live database: say why (reason), or ask for a dry run",
@@ -1134,6 +1138,7 @@ export class Backups {
       };
     });
     handle("backup-probe", async () => ({ ...(await this.probe()) }));
+    handle("target-probe", async () => ({ ...(await this.probe()) }));
   }
 
   /** For the machine inventory: the target's health. */
@@ -1141,6 +1146,18 @@ export class Backups {
     return { target: this.health };
   }
 }
+
+/**
+ * A restore as Lore's host vocabulary sends it (#Q5091): its fields under
+ * `restore`, beside the copy's `app` and `environment`. Flattened, the
+ * fields at the top level winning; anything else passes as it is.
+ */
+export const flatRestore = (payload: unknown): unknown => {
+  if (!payload || typeof payload !== "object") return payload;
+  const { restore, ...rest } = payload as Record<string, unknown>;
+  if (!restore || typeof restore !== "object") return payload;
+  return { ...(restore as Record<string, unknown>), ...rest };
+};
 
 /**
  * What changed for the worse since the previous backup: a database gone,

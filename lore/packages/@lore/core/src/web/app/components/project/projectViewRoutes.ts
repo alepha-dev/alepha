@@ -81,6 +81,21 @@ export const ROUTES_HOST = [
   "baySettings",
 ];
 
+/**
+ * A machine's console and its tabs (#Q5091), a page of the project: they
+ * read "Machines" in the crumb and climb back to Settings > Machines.
+ */
+export const ROUTES_MACHINE = [
+  "machine",
+  "machineOverview",
+  "machineApps",
+  "machineIngress",
+  "machineMetrics",
+  "machineRunners",
+  "machineCommands",
+  "machineSettings",
+];
+
 const ROUTES_SETTINGS = [
   "projectSettings",
   "projectSettingsBanner",
@@ -120,6 +135,7 @@ export const ROUTES_FULL_WIDTH = new Set([
   ...ROUTES_STACK,
   // A host's console (#E126): a plate over route tabs, as an app's is.
   ...ROUTES_HOST,
+  ...ROUTES_MACHINE,
   // The project's landing page since #Q2104. Full width because it is a grid
   // that lays its own columns out from the space it is given (`auto-fill` over
   // a container query), and a centred 1024px column would both cap the tiles
@@ -284,6 +300,9 @@ export const SECTION_HREF_ROUTES: Record<
   ...Object.fromEntries(
     ROUTES_HOST.map((route) => [route, "projectSettingsHosts" as const]),
   ),
+  ...Object.fromEntries(
+    ROUTES_MACHINE.map((route) => [route, "projectSettingsMachines" as const]),
+  ),
 };
 
 export const SECTION_LABEL_KEYS: Record<string, string> = {
@@ -370,6 +389,9 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   ),
   ...Object.fromEntries(
     ROUTES_HOST.map((route) => [route, "hosts.project.title"]),
+  ),
+  ...Object.fromEntries(
+    ROUTES_MACHINE.map((route) => [route, "project.settings.nav.machines"]),
   ),
 };
 

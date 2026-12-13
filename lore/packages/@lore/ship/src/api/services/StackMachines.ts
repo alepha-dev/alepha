@@ -1,4 +1,4 @@
-import { MachineCommandService } from "@lore/core/api";
+import { MachineCommandService, MachineService } from "@lore/core/api";
 import {
   type HostCommand,
   type Machine,
@@ -36,6 +36,7 @@ export class StackMachines {
   protected readonly commands = $repository(machineCommands);
   protected readonly inventories = $repository(machineInventories);
   protected readonly queue = $inject(MachineCommandService);
+  protected readonly machineService = $inject(MachineService);
 
   /** The machine id an environment runs on, or undefined when it is a host's. */
   machineIdOf(
@@ -81,6 +82,71 @@ export class StackMachines {
       );
     }
     return machine;
+  }
+
+  /**
+   * The machine, when it is still lent to the project; undefined otherwise.
+   * A read, never a refusal: what a copy's Backups tab asks (#Q5091).
+   */
+  async lent(
+    projectId: number,
+    machineId: string,
+  ): Promise<Machine | undefined> {
+    const machine = await this.machines.findById(machineId);
+    if (!machine) {
+      return undefined;
+    }
+    const loan = await this.loans.findOne({
+      where: { machineId: { eq: machine.id }, projectId: { eq: projectId } },
+    });
+    return loan ? machine : undefined;
+  }
+
+  /**
+   * The apps a machine last reported (`machine_inventories`, Bay's `apps`
+   * part): its instance name (`<project>-<app>`), environment and state.
+   * Undefined when it never reported them.
+   */
+  async appsOf(machineId: string): Promise<
+    | {
+        reportedAt: string;
+        apps: Array<{ name: string; env: string; state?: string }>;
+      }
+    | undefined
+  > {
+    const [row] = await this.inventories.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: { column: "at", direction: "desc" },
+      limit: 1,
+    });
+    const list = (row?.data as Tree | undefined)?.apps?.list;
+    if (!row || !Array.isArray(list)) {
+      return undefined;
+    }
+    return {
+      reportedAt: row.at,
+      apps: (list as Tree[])
+        .filter((it) => !it.stack)
+        .map((it) => ({
+          name: String(it.name ?? ""),
+          env: String(it.env ?? ""),
+          ...(typeof it.state === "string" ? { state: it.state } : {}),
+        })),
+    };
+  }
+
+  /**
+   * Whether the machine's link is open now: `MachineService`'s rule.
+   */
+  isOnline(machine: Machine): boolean {
+    return this.machineService.isOnline(machine);
+  }
+
+  /**
+   * Whether the machine runs apps, in the configuration Lore holds.
+   */
+  runsApps(machine: Machine): boolean {
+    return (machine.config as Tree | undefined)?.apps?.enabled === true;
   }
 
   /** Lend-check a machine a stack or an environment is pointed at. */

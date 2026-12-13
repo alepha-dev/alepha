@@ -623,9 +623,46 @@ export class StackDeployService {
     handler: async ({ command }) => {
       await this.progressed({
         command: this.onMachines.asHostCommand(command),
+        ...(await this.outcomeOf(command)),
       });
     },
   });
+
+  /**
+   * What a machine's app `deploy` reports beyond its ack (#Q5091): the
+   * address it serves, where the app key came from, and a warning, read
+   * from the `outcome.json` Bay uploads before its last ack. A host carries
+   * them on the ack itself. Best effort: an unreadable outcome moves the row
+   * on its status alone.
+   */
+  protected async outcomeOf(command: {
+    kind: string;
+    status: string;
+    resultFileId?: string;
+  }): Promise<{ url?: string; appSecretSource?: string; warning?: string }> {
+    if (
+      command.kind !== "deploy" ||
+      (command.status !== "done" && command.status !== "failed") ||
+      !command.resultFileId
+    ) {
+      return {};
+    }
+    try {
+      const file = await this.files.streamFile(command.resultFileId);
+      const outcome = machineAppOutcomeSchema.parse(
+        JSON.parse(await file.text()),
+      );
+      return {
+        ...(outcome.url ? { url: outcome.url } : {}),
+        ...(outcome.appSecretSource
+          ? { appSecretSource: outcome.appSecretSource }
+          : {}),
+        ...(outcome.warning ? { warning: outcome.warning } : {}),
+      };
+    } catch {
+      return {};
+    }
+  }
 
   protected readonly onCommandProgressed = $hook({
     on: "host:command:progressed",

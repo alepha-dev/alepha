@@ -106,6 +106,16 @@ const NAV_ROUTE_NAMES = [
   "bayApp",
   "bayCommands",
   "baySettings",
+  // A machine's console (#Q5091): MachineLayout.tsx's tabs, and the host
+  // tiles' row links (`HostsMetric`, `HostStatsMetric`, ...).
+  "machine",
+  "machineOverview",
+  "machineApps",
+  "machineIngress",
+  "machineMetrics",
+  "machineRunners",
+  "machineCommands",
+  "machineSettings",
   // Reports tab bar — ReportsLayout.tsx
   "reportsQuests",
   "reportsMembers",
@@ -292,6 +302,15 @@ describe("the route table", () => {
     );
   });
 
+  it("puts a machine's console under its project (#Q5091)", ({ expect }) => {
+    const params = { projectSlug: "demo", machineSlug: "ovh-2" };
+
+    expect(router.path("machine", { params })).toBe("/demo/machines/ovh-2");
+    expect(router.path("machineIngress", { params })).toBe(
+      "/demo/machines/ovh-2/ingress",
+    );
+  });
+
   it("resolves every name the navs pass as a plain string", ({ expect }) => {
     // A superset of the params any of these routes declares, so a surviving
     // `:segment` in the result means the route's shape changed — not that this
@@ -309,6 +328,7 @@ describe("the route table", () => {
       analyticsDimension: "path",
       monitorId: "b0a1c2d3-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
       hostSlug: "ovh-1",
+      machineSlug: "ovh-2",
       repoSlug: "api",
       stack: "shop",
     };

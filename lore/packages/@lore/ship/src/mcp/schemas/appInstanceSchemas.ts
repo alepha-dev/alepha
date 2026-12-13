@@ -145,6 +145,13 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .describe(
       "Deploy this copy through an account instead of a host: a Cloudflare account serving `deploy` in this project. Exclusive with `hostId`, setting one clears the other. A deployed copy on a Cloudflare host moves only to an account for the same Cloudflare account. `null` clears it, omit to leave it alone.",
     ),
+  machineId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Deploy this copy to a machine (the TypeScript Bay) instead of a host or an account: one lent to this project (see `machine_list`). Exclusive with `hostId` and `accountId`, setting one clears the others; a copy that runs as a Cloudflare Worker is refused. `null` clears it, omit to leave it alone.",
+    ),
   personaMode: z
     .enum(["off", "agents", "public"])
     .optional()

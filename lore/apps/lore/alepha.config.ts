@@ -315,6 +315,11 @@ export default defineConfig({
         // A host's Stats tab (#Q4528): the range picker and the chart's title.
         "bay.stats.range.",
         "bay.chart.title.",
+        // A machine's console (#Q5091): its Metrics range and chart titles,
+        // and its Ingress modes, by value.
+        "machine.stats.range.",
+        "machine.chart.title.",
+        "machine.ingress.mode.",
         // The Reports bar (#Q2996): its period and grain, built from the value.
         "reports.filter.range.",
         "reports.filter.grain.",

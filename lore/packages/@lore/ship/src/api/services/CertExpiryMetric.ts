@@ -1,5 +1,6 @@
 import {
   DashboardMetricRegistry,
+  MachineMetrics,
   type DashboardMetricResolver,
   type DashboardResolvable,
 } from "@lore/core/api";
@@ -46,6 +47,7 @@ export class CertExpiryMetric implements DashboardMetricResolver {
   protected readonly monitors = $repository(monitors);
   protected readonly hosts = $repository(hosts);
   protected readonly inventories = $repository(hostInventories);
+  protected readonly machineMetrics = $inject(MachineMetrics);
 
   async resolveAll(
     cards: DashboardResolvable[],
@@ -87,6 +89,7 @@ export class CertExpiryMetric implements DashboardMetricResolver {
         };
       });
       rows.push(...(await this.bayRows(project.id, project.slug)));
+      rows.push(...(await this.machineRows(project.id, project.slug)));
       rows.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
       rows.splice(this.maxRows);
       if (rows.length === 0) {
@@ -131,6 +134,37 @@ export class CertExpiryMetric implements DashboardMetricResolver {
                 link: {
                   route: "bay",
                   params: { projectSlug, hostSlug: host.slug },
+                },
+              }
+            : {}),
+        });
+      }
+    }
+    return rows;
+  }
+
+  /**
+   * The certificates Caddy holds on the project's own machines (#Q5091),
+   * from each one's last inventory, linked to its console.
+   */
+  protected async machineRows(projectId: number, projectSlug?: string) {
+    const { owned } = await this.machineMetrics.ofProject(projectId);
+    const rows: CardRow[] = [];
+    for (const machine of owned) {
+      for (const cert of await this.machineMetrics.certificates(machine.id)) {
+        if (Number.isNaN(Date.parse(cert.notAfter))) continue;
+        const days = this.daysLeft(cert.notAfter);
+        rows.push({
+          id: `${machine.slug}:${cert.domain}`,
+          title: cert.domain,
+          value: days,
+          meta: `${days} d`,
+          state: this.state(days, 14),
+          ...(projectSlug
+            ? {
+                link: {
+                  route: "machine",
+                  params: { projectSlug, machineSlug: machine.slug },
                 },
               }
             : {}),

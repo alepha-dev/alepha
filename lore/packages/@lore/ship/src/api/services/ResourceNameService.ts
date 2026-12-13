@@ -10,7 +10,7 @@ import type { DeployTarget } from "./DeployGate.ts";
  * What naming reads of a deploy target: a host or an account (#Q4959).
  */
 type NameTarget = {
-  kind: "host" | "account";
+  kind: "host" | "account" | "machine";
   id: string;
   type: Host["type"];
   cloudflareAccountId?: string;
@@ -131,6 +131,40 @@ export class ResourceNameService {
   });
 
   /**
+   * The machine twin of {@link onCommandProgressed} (#Q5091): a machine's
+   * `deploy` that came back `done` vouches for its copy on that machine.
+   * `resourceHostId` holds the machine's id, a soft reference like the
+   * `hostId` a stack deploy writes for a machine: ids never collide, and
+   * every reader compares it with the id of the target it holds.
+   */
+  protected readonly onMachineCommandProgressed = $hook({
+    on: "machine:command:progressed",
+    handler: async ({ command }) => {
+      if (command.kind !== "deploy" || command.status !== "done") {
+        return;
+      }
+      const { app, environment, project, stack } = command.payload;
+      if (!app || !environment || stack) {
+        return;
+      }
+      const name = project
+        ? `${project}-${app}-${environment}`
+        : `${app}-${environment}`;
+      const copy = await this.instances.findOne({
+        where: {
+          machineId: { eq: command.machineId },
+          resourceName: { eq: name },
+        },
+      });
+      if (copy && copy.resourceHostId !== command.machineId) {
+        await this.instances.updateById(copy.id, {
+          resourceHostId: command.machineId,
+        });
+      }
+    },
+  });
+
+  /**
    * The project segment a Bay deploy sends, taken from the stored name.
    *
    * Bay composes `<project>-<app>` from the command's three strings, so the
@@ -223,6 +257,10 @@ export class ResourceNameService {
       : host.kind === "host"
         ? [host.id]
         : [];
+    // A machine is its own place (#Q5091), as a Bay host is: the copies
+    // pointed at it, and those last deployed there (`resourceHostId` holds
+    // the machine's id for a machine, see `onMachineCommandProgressed`).
+    const machineScope = host.kind === "machine" ? [host.id] : [];
     // `config` is JSON, so the Cloudflare account id is matched here rather
     // than in the query; Cloudflare accounts are few.
     const accountScope = cloudflareAccountId
@@ -244,6 +282,12 @@ export class ResourceNameService {
         ? [
             { hostId: { inArray: hostScope } },
             { resourceHostId: { inArray: hostScope } },
+          ]
+        : []),
+      ...(machineScope.length > 0
+        ? [
+            { machineId: { inArray: machineScope } },
+            { resourceHostId: { inArray: machineScope } },
           ]
         : []),
       ...(accountScope.length > 0

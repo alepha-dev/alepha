@@ -14,6 +14,7 @@ import { SIGIL_KINDS, sigils, type Sigil } from "../entities/sigils.ts";
 import { defaultAppInstance } from "../schemas/defaultAppInstance.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { SigilTokenService } from "./SigilTokenService.ts";
+import { StackMachines } from "./StackMachines.ts";
 
 /**
  * What an app instance IS, stated once: how its two names are normalised, what
@@ -37,6 +38,7 @@ export class AppService {
   protected readonly grants = $repository(hostProjects);
   protected readonly hosts = $repository(hosts);
   protected readonly accounts = $inject(AccountService);
+  protected readonly onMachines = $inject(StackMachines);
   protected readonly tokens = $inject(SigilTokenService);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly alepha = $inject(Alepha);
@@ -446,8 +448,67 @@ export class AppService {
     }
     // A copy deploys to a host or to an account (#Q4959): the host replaces
     // the account, whose `resourceAccountId` stays, as `resourceHostId` does.
-    await this.instances.updateById(instance.id, { hostId, accountId: null });
-    return { ...instance, hostId, accountId: undefined };
+    await this.instances.updateById(instance.id, {
+      hostId,
+      accountId: null,
+      machineId: null,
+    });
+    return { ...instance, hostId, accountId: undefined, machineId: undefined };
+  }
+
+  /**
+   * Points this instance at a machine (the TypeScript Bay, #Q5091) lent to
+   * its project, or clears it. Exclusive with {@link setHost} and
+   * {@link setAccount}: setting one clears the others.
+   *
+   * Refused as a 404, for the reason {@link setHost} gives, unless the
+   * machine is lent to the project (`machine_projects`, its home included).
+   * Whether it runs apps is the deploy's question (`DeployGate`), so a copy
+   * can be pointed at a machine before apps are turned on there. A copy
+   * whose resources live in a Cloudflare account is refused: a machine runs
+   * what a Bay runs.
+   */
+  async setMachine(
+    instance: AppInstance,
+    machineId: string | null,
+  ): Promise<AppInstance> {
+    if (machineId === null) {
+      await this.instances.updateById(instance.id, { machineId: null });
+      return { ...instance, machineId: undefined };
+    }
+    if (machineId === instance.machineId) {
+      return instance;
+    }
+    const machine = await this.onMachines.lent(instance.projectId, machineId);
+    if (!machine) {
+      throw new NotFoundError("This project has no such machine");
+    }
+    const host = instance.hostId
+      ? await this.hosts.findById(instance.hostId)
+      : undefined;
+    const home = instance.resourceName
+      ? await this.resourceHomeOf(instance)
+      : undefined;
+    if (
+      instance.accountId ||
+      host?.type === "cloudflare" ||
+      home?.cloudflareAccountId
+    ) {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} runs as a Cloudflare Worker. A machine runs Node and Bun builds: create a new copy for it.`,
+      );
+    }
+    await this.instances.updateById(instance.id, {
+      machineId,
+      hostId: null,
+      accountId: null,
+    });
+    return {
+      ...instance,
+      machineId,
+      hostId: undefined,
+      accountId: undefined,
+    };
   }
 
   /**
@@ -506,6 +567,11 @@ export class AppService {
         `${instance.app}/${instance.env} deploys to the Bay machine '${host.slug}'. A Cloudflare account runs Workers only: create a new copy for it.`,
       );
     }
+    if (instance.machineId) {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} deploys to a machine. A Cloudflare account runs Workers only: create a new copy for it.`,
+      );
+    }
     const home = instance.resourceName
       ? await this.resourceHomeOf(instance)
       : undefined;
@@ -532,9 +598,16 @@ export class AppService {
     await this.instances.updateById(instance.id, {
       accountId,
       hostId: null,
+      machineId: null,
       ...carried,
     });
-    return { ...instance, accountId, hostId: undefined, ...carried };
+    return {
+      ...instance,
+      accountId,
+      hostId: undefined,
+      machineId: undefined,
+      ...carried,
+    };
   }
 
   /**
@@ -569,6 +642,14 @@ export class AppService {
           cloudflareAccountId: host.accountId ?? undefined,
           bay: host.type === "bay",
         };
+      }
+      // A machine's id, for a copy last deployed on one (#Q5091).
+      const machine = await this.onMachines.lent(
+        instance.projectId,
+        instance.resourceHostId,
+      );
+      if (machine) {
+        return { label: machine.slug, bay: true };
       }
     }
     return undefined;

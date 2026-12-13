@@ -136,6 +136,91 @@ export class HostRouter {
     lazy: () => import("./components/bay/BaySettings.tsx"),
   });
 
+  /**
+   * The console for one machine, the TypeScript Bay (#Q5091), under the
+   * project at `/:projectSlug/machines/:machineSlug`: Overview, Apps,
+   * Ingress, Metrics, Runners, Commands and Settings, on the Machine API
+   * (`ProjectMachineController`). A lent machine opens too, read-only: what
+   * a member may change is the API's answer (`can`), the home project's.
+   *
+   * ⚠️ `:machineSlug`, never `:slug`: one param name per tree position.
+   */
+  machine = $pageProject({
+    loading: ProjectPageSkeleton,
+    name: "machine",
+    path: "/machines/:machineSlug",
+    schema: { params: z.object({ machineSlug: z.string() }) },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Machine`,
+    }),
+    lazy: () => import("./components/machine/MachineLayout.tsx"),
+    errorHandler: (error) => {
+      if (isHttpError(error, 404)) {
+        return createElement(NotFound, { style: { height: "100%" } });
+      }
+    },
+  });
+
+  machineOverview = $page({
+    parent: this.machine,
+    name: "machineOverview",
+    nav: { hidden: true, label: "Overview" },
+    path: "/",
+    lazy: () => import("./components/machine/MachineOverview.tsx"),
+  });
+
+  machineApps = $page({
+    parent: this.machine,
+    name: "machineApps",
+    nav: { hidden: true, label: "Apps" },
+    path: "/apps",
+    lazy: () => import("./components/machine/MachineApps.tsx"),
+  });
+
+  machineIngress = $page({
+    parent: this.machine,
+    name: "machineIngress",
+    nav: { hidden: true, label: "Ingress" },
+    path: "/ingress",
+    lazy: () => import("./components/machine/MachineIngress.tsx"),
+  });
+
+  /**
+   * CPU, memory, disk and load from the frames the machine sent, over the
+   * range in `?range=`.
+   */
+  machineMetrics = $page({
+    parent: this.machine,
+    name: "machineMetrics",
+    nav: { hidden: true, label: "Metrics" },
+    path: "/metrics",
+    lazy: () => import("./components/machine/MachineMetrics.tsx"),
+  });
+
+  machineRunners = $page({
+    parent: this.machine,
+    name: "machineRunners",
+    nav: { hidden: true, label: "Runners" },
+    path: "/runners",
+    lazy: () => import("./components/machine/MachineRunners.tsx"),
+  });
+
+  machineCommands = $page({
+    parent: this.machine,
+    name: "machineCommands",
+    nav: { hidden: true, label: "Commands" },
+    path: "/commands",
+    lazy: () => import("./components/machine/MachineCommands.tsx"),
+  });
+
+  machineSettings = $page({
+    parent: this.machine,
+    name: "machineSettings",
+    nav: { hidden: true, label: "Settings" },
+    path: "/settings",
+    lazy: () => import("./components/machine/MachineSettings.tsx"),
+  });
+
   projectSettingsHosts = $pageProjectSettings({
     name: "projectSettingsHosts",
     path: "/hosts",
