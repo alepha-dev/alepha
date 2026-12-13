@@ -62,6 +62,7 @@ describe("the Lore CLI command surface", () => {
       .sort();
 
     expect(names).toEqual([
+      "account",
       "agent",
       "apps",
       "area",
@@ -147,6 +148,20 @@ describe("the Lore CLI command surface", () => {
         ]),
       ),
     ).toEqual({
+      account: [
+        "list",
+        "get",
+        "create",
+        "update",
+        "rotate",
+        "verify",
+        "default",
+        "lend",
+        "unlend",
+        "move",
+        "revoke",
+        "delete",
+      ],
       apps: ["build", "deploy", "redeploy", "destroy", "instance"],
       area: ["delete"],
       artifacts: ["push", "push-image", "list", "get"],
@@ -385,21 +400,14 @@ describe("the Lore CLI command surface", () => {
    * is where the command sits - a leaked `alepha build` is TOP-LEVEL, and ours
    * is a child of `apps`.
    */
-  it.each([
-    "clean",
-    "db",
-    "dev",
-    "gen",
-    "init",
-    "lint",
-    "pack",
-    "typecheck",
-    "verify",
-  ])("does not carry the Alepha CLI's `%s`", (leaked) => {
-    const names = setup().commands.map((command) => command.name);
+  it.each(["clean", "db", "dev", "gen", "init", "lint", "pack", "typecheck"])(
+    "does not carry the Alepha CLI's `%s`",
+    (leaked) => {
+      const names = setup().commands.map((command) => command.name);
 
-    expect(names).not.toContain(leaked);
-  });
+      expect(names).not.toContain(leaked);
+    },
+  );
 
   /**
    * A leaked `alepha test` would be top-level.
@@ -427,5 +435,21 @@ describe("the Lore CLI command surface", () => {
         .find((command) => command.name === "apps")
         ?.children.map((child) => child.name),
     ).toEqual(["build", "deploy", "redeploy", "destroy", "instance"]);
+  });
+
+  it("carries no top-level `verify`, which is the framework's", () => {
+    // Checked by parent as `build` is: `lore account verify` registers a
+    // command called `verify` (#Q4961), and a leaked `alepha verify` would
+    // be top-level.
+    const cli = setup();
+    const top = cli.testGetTopLevelCommands().map((command) => command.name);
+
+    expect(top).not.toContain("verify");
+    expect(
+      cli
+        .testGetTopLevelCommands()
+        .find((command) => command.name === "account")
+        ?.children.map((child) => child.name),
+    ).toContain("verify");
   });
 });

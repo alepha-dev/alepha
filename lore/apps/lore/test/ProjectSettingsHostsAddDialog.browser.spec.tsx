@@ -2,13 +2,13 @@ import { projectFixture } from "@lore/core/testing";
 import { ProjectSettingsHostsAddDialog } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import { DeployHostConsole, DeployHostRoles } from "@lore/ship/web";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -48,9 +48,16 @@ class RecordingLinkProvider extends LinkProvider {
 // them, which is what this dialog would see in practice.
 const aProject = projectFixture({ id: 1, title: "Alepha", slug: "alepha" });
 
-const CF_ACCOUNT = "0123456789abcdef0123456789abcdef";
-
-const CF_TOKEN = `cfut_${"a1B2c3D4e5".repeat(4)}0123abcd`;
+/**
+ * The page a retired host type's line links (#Q4961).
+ */
+class Routes {
+  projectSettingsAccounts = $page({
+    name: "projectSettingsAccounts",
+    path: "/:projectSlug/settings/accounts",
+    component: () => null,
+  });
+}
 
 /**
  * The create-and-lend half of the same form.
@@ -88,6 +95,7 @@ describe("ProjectSettingsHostsAddDialog", () => {
     // Ship's host type, role and console entries (#E166).
     alepha.inject(DeployHostConsole);
     alepha.inject(DeployHostRoles);
+    alepha.with(Routes);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, aProject);
@@ -110,52 +118,17 @@ describe("ProjectSettingsHostsAddDialog", () => {
     };
   };
 
-  it("creates and lends a cloudflare host in one call", async ({ expect }) => {
-    const { links, findByRole, findByTestId, getByTestId } = await show({
-      createProjectHost: {
-        id: "00000000-0000-4000-8000-000000000001",
-        slug: "cf-1",
-        type: "cloudflare",
-        online: false,
-        deployAllowed: true,
-        acceptedRuntimes: ["workerd"],
-        credentialStatus: "valid",
-        owner: { id: "00000000-0000-4000-8000-0000000000ff", name: "Ada" },
-        lentAt: "2026-09-06T00:00:00.000Z",
-      },
-    });
+  it("offers no Cloudflare host any more, and points to Accounts instead (#Q4961)", async ({
+    expect,
+  }) => {
+    const { queryByRole, findByTestId } = await show();
 
-    // The owner has nothing to lend, so the dialog is already in "new" mode.
-    fireEvent.click(await findByRole("radio", { name: "Cloudflare" }));
-    fireEvent.change(getByTestId("host-create-slug"), {
-      target: { value: "cf-1" },
-    });
-    fireEvent.change(getByTestId("host-create-account"), {
-      target: { value: CF_ACCOUNT },
-    });
-    fireEvent.change(getByTestId("host-create-token"), {
-      target: { value: CF_TOKEN },
-    });
-
-    // The trust sentence names an account, not a machine: what is granted is
-    // that account's storage and secrets, and the wording is what somebody
-    // reads before clicking.
-    const warning = await findByTestId("host-add-trust");
-    expect(warning.textContent).toContain("Cloudflare account");
-    expect(warning.textContent).not.toContain("machine");
-
-    fireEvent.click(getByTestId("host-add-submit"));
-
-    // One call, carrying the discriminated body: create-and-lend stays a
-    // single step for a cloudflare host too.
-    await waitFor(() =>
-      expect(links.bodies.createProjectHost).toEqual({
-        type: "cloudflare",
-        slug: "cf-1",
-        accountId: CF_ACCOUNT,
-        token: CF_TOKEN,
-      }),
+    const line = await findByTestId("host-create-retired");
+    expect(line.textContent).toContain("Cloudflare deploys through an account");
+    expect(line.querySelector("a")?.getAttribute("href")).toBe(
+      "/alepha/settings/accounts",
     );
+    expect(queryByRole("radio", { name: "Cloudflare" })).toBeNull();
   });
 
   it("keeps saying machine for a bay host", async ({ expect }) => {

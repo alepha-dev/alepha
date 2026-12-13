@@ -201,10 +201,16 @@ const commandOf = (tool: string, all: any[]): any => {
     (command) =>
       command.name === name && (verbs.length === 0 || command.hasChildren),
   );
+  // `lore account` and `lore agent account` share a word too (#Q4961): a
+  // subject at the top of the CLI wins over one nested in another.
+  const nested = new Set(all.flatMap((command) => command.children ?? []));
+  const withVerb = candidates.filter((command) =>
+    command.children?.some((child: any) => child.name === verbs[0]),
+  );
   let found =
-    candidates.find((command) =>
-      command.children?.some((child: any) => child.name === verbs[0]),
-    ) ?? candidates[0];
+    withVerb.find((command) => !nested.has(command)) ??
+    withVerb[0] ??
+    candidates[0];
   for (const verb of verbs) {
     found = found?.children.find((child: any) => child.name === verb);
   }

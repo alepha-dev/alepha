@@ -417,7 +417,7 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
               {tr("prompts.run.noAccount")}{" "}
               {project?.slug && (
                 <Link
-                  href={router.path("projectSettingsAgentAccounts", {
+                  href={router.path("projectSettingsAccounts", {
                     params: { projectSlug: project.slug },
                   })}
                   className="text-foreground underline underline-offset-2"

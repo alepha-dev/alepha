@@ -3,11 +3,18 @@ import { $action, okSchema } from "alepha/server";
 
 import { accountMoveResultSchema } from "../schemas/accountMoveResultSchema.ts";
 import { accountResourceSchema } from "../schemas/accountResourceSchema.ts";
+import {
+  AGENT_ACCOUNT_AGENTS,
+  AGENT_ACCOUNT_KIND_SPECS,
+  type AgentAccountAgent,
+  type AgentAccountKind,
+} from "../schemas/agentRegistry.ts";
 import { createAccountBodySchema } from "../schemas/createAccountBodySchema.ts";
 import { rotateAccountBodySchema } from "../schemas/rotateAccountBodySchema.ts";
 import { updateAccountBodySchema } from "../schemas/updateAccountBodySchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { AccountService } from "../services/AccountService.ts";
+import { AgentAccountService } from "../services/AgentAccountService.ts";
 
 /**
  * A project's accounts (#E206, design folio #F1596): the external
@@ -22,6 +29,26 @@ import { AccountService } from "../services/AccountService.ts";
  */
 export class AccountController {
   protected readonly service = $inject(AccountService);
+  protected readonly agentAccounts = $inject(AgentAccountService);
+
+  /**
+   * An agent provider's account (`claude`, `copilot`) is written through
+   * `AgentAccountService` (#Q4961): its `agent_account.*` events, and the
+   * project's host-agent default a default account replaces (#Q4914).
+   */
+  protected isAgent(provider: string): provider is AgentAccountAgent {
+    return (AGENT_ACCOUNT_AGENTS as readonly string[]).includes(provider);
+  }
+
+  protected async resourceOf(projectId: number, ref: string) {
+    const { account } = await this.service.find(projectId, ref);
+    const [resource] = await this.service.toResources([account], projectId);
+    return resource!;
+  }
+
+  protected async providerOf(projectId: number, ref: string) {
+    return (await this.service.find(projectId, ref)).account.provider;
+  }
 
   listAccounts = $action({
     use: [$ownsProject({ requires: "account:read", param: "projectId" })],
@@ -73,8 +100,22 @@ export class AccountController {
       body: createAccountBodySchema,
       response: accountResourceSchema,
     },
-    handler: async ({ params, body, user }) =>
-      this.service.create(params.projectId, body, user!),
+    handler: async ({ params, body, user }) => {
+      if (!this.isAgent(body.provider)) {
+        return this.service.create(params.projectId, body, user!);
+      }
+      const agent = body.provider;
+      const kind = (body.config?.kind ??
+        Object.values(AGENT_ACCOUNT_KIND_SPECS).find(
+          (spec) => spec.agent === agent,
+        )?.kind) as AgentAccountKind;
+      const created = await this.agentAccounts.create(
+        params.projectId,
+        { name: body.name, agent, kind, secret: body.secret ?? "" },
+        user!,
+      );
+      return this.resourceOf(params.projectId, created.id);
+    },
   });
 
   updateAccount = $action({
@@ -127,8 +168,19 @@ export class AccountController {
       params: z.object({ projectId: z.integer(), account: z.string() }),
       response: accountResourceSchema,
     },
-    handler: async ({ params, user }) =>
-      this.service.revoke(params.projectId, params.account, user!),
+    handler: async ({ params, user }) => {
+      if (
+        this.isAgent(await this.providerOf(params.projectId, params.account))
+      ) {
+        const revoked = await this.agentAccounts.revoke(
+          params.projectId,
+          params.account,
+          user!,
+        );
+        return this.resourceOf(params.projectId, revoked.id);
+      }
+      return this.service.revoke(params.projectId, params.account, user!);
+    },
   });
 
   deleteAccount = $action({
@@ -140,7 +192,17 @@ export class AccountController {
       response: okSchema,
     },
     handler: async ({ params, user }) => {
-      await this.service.delete(params.projectId, params.account, user!);
+      if (
+        this.isAgent(await this.providerOf(params.projectId, params.account))
+      ) {
+        await this.agentAccounts.delete(
+          params.projectId,
+          params.account,
+          user!,
+        );
+      } else {
+        await this.service.delete(params.projectId, params.account, user!);
+      }
       return { ok: true };
     },
   });
@@ -158,12 +220,20 @@ export class AccountController {
       body: z.object({ capability: z.string().min(1).max(32) }),
       response: accountResourceSchema,
     },
-    handler: async ({ params, body }) =>
-      this.service.setDefault(
+    handler: async ({ params, body }) => {
+      if (body.capability === AgentAccountService.CAPABILITY) {
+        const set = await this.agentAccounts.setDefault(
+          params.projectId,
+          params.account,
+        );
+        return this.resourceOf(params.projectId, set.id);
+      }
+      return this.service.setDefault(
         params.projectId,
         params.account,
         body.capability,
-      ),
+      );
+    },
   });
 
   /**
@@ -210,12 +280,21 @@ export class AccountController {
       response: okSchema,
     },
     handler: async ({ params, user }) => {
-      await this.service.unlend(
+      const { account } = await this.service.find(
         params.projectId,
         params.account,
-        params.borrowerId,
-        user!,
       );
+      if (this.isAgent(account.provider)) {
+        // Clears the borrower's agent default with the loan.
+        await this.agentAccounts.unlend(account.id, params.borrowerId, user!);
+      } else {
+        await this.service.unlend(
+          params.projectId,
+          params.account,
+          params.borrowerId,
+          user!,
+        );
+      }
       return { ok: true };
     },
   });
@@ -233,12 +312,29 @@ export class AccountController {
       body: z.object({ projectId: z.integer() }),
       response: accountMoveResultSchema,
     },
-    handler: async ({ params, body, user }) =>
-      this.service.move(
+    handler: async ({ params, body, user }) => {
+      if (
+        !this.isAgent(await this.providerOf(params.projectId, params.account))
+      ) {
+        return this.service.move(
+          params.projectId,
+          params.account,
+          body.projectId,
+          user!,
+        );
+      }
+      // Clears the old home's agent default with the move.
+      const moved = await this.agentAccounts.move(
         params.projectId,
         params.account,
         body.projectId,
         user!,
-      ),
+      );
+      return {
+        account: await this.resourceOf(body.projectId, moved.account.id),
+        from: moved.from,
+        wasDefaultFor: moved.wasDefault ? [AgentAccountService.CAPABILITY] : [],
+      };
+    },
   });
 }

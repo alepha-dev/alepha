@@ -1,12 +1,19 @@
 import { $pageAdmin } from "@alepha/ui/admin";
 import type {
+  AdminAccountController,
   AdminGitHubController,
   AdminMcpController,
   AdminProjectController,
   AdminHostController,
 } from "@lore/core/api";
 import { $client } from "alepha/server/links";
-import { FolderKanban, GitPullRequest, Plug, Server } from "lucide-react";
+import {
+  FolderKanban,
+  GitPullRequest,
+  KeyRound,
+  Plug,
+  Server,
+} from "lucide-react";
 
 /**
  * Lore's own pages inside the shared admin shell.
@@ -24,6 +31,7 @@ import { FolderKanban, GitPullRequest, Plug, Server } from "lucide-react";
 export class LoreAdminRouter {
   protected readonly projectApi = $client<AdminProjectController>();
   protected readonly hostApi = $client<AdminHostController>();
+  protected readonly accountApi = $client<AdminAccountController>();
   protected readonly mcpApi = $client<AdminMcpController>();
   protected readonly githubApi = $client<AdminGitHubController>();
   /**
@@ -61,6 +69,23 @@ export class LoreAdminRouter {
     },
     can: () => this.hostApi.findHosts.can(),
     lazy: () => import("./AdminHosts.tsx"),
+  });
+
+  /**
+   * Every account on the instance (#Q4961): Cloudflare, Claude and Copilot
+   * credentials, read-only and never a secret. Same gate as above.
+   */
+  adminAccounts = $pageAdmin({
+    path: "/accounts",
+    head: { title: "Accounts" },
+    nav: {
+      label: "Accounts",
+      icon: <KeyRound />,
+      group: "Lore",
+      order: 103,
+    },
+    can: () => this.accountApi.findAccounts.can(),
+    lazy: () => import("./AdminAccounts.tsx"),
   });
 
   /**

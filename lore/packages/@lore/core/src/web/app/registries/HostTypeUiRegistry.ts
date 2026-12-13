@@ -59,6 +59,12 @@ export interface HostTypeUi {
    * This type's section of a host's drawer.
    */
   DrawerSection?: ComponentType<HostTypeDrawerSectionProps>;
+  /**
+   * A type no host is created as any more (#Q4961): its hosts stay listed
+   * and detachable, and the create offers in its place a line saying where
+   * that work went, with a link to the settings page named.
+   */
+  retired?: { messageKey: string; linkKey: string; route: string };
 }
 
 export interface HostTypeCreateFieldsProps {

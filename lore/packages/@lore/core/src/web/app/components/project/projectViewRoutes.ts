@@ -101,6 +101,8 @@ const ROUTES_SETTINGS = [
   "projectSettingsPromptJobs",
   "projectSettingsKnowledge",
   "projectSettingsHosts",
+  "projectSettingsAccounts",
+  // The old Accounts path, a redirect since #Q4961, still a settings page.
   "projectSettingsAgentAccounts",
   // Ship's page under Plan's section (#Q3703), missed here until #Q4063:
   // it rendered in the centred column under a "Plan" crumb.

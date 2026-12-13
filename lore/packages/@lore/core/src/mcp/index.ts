@@ -7,6 +7,7 @@ import { ProjectResources } from "./resources/ProjectResources.ts";
 import { AttachmentContentService } from "./services/AttachmentContentService.ts";
 import { AttachmentPushCommand } from "./services/AttachmentPushCommand.ts";
 import { LoreMcpIdentity } from "./services/LoreMcpIdentity.ts";
+import { AccountTools } from "./tools/AccountTools.ts";
 import { CapabilityTools } from "./tools/CapabilityTools.ts";
 import { DashboardTools } from "./tools/DashboardTools.ts";
 import { GitHubTools } from "./tools/GitHubTools.ts";
@@ -53,6 +54,8 @@ export const LoreCoreMcp = $module({
     GitHubTools,
     // A project's dashboards and their cards (#Q4206).
     DashboardTools,
+    // A project's accounts, never their secrets (#Q4961).
+    AccountTools,
     ProjectResources,
     AttachmentContentService,
     AttachmentPushCommand,
@@ -78,6 +81,7 @@ export { NotificationTools } from "./tools/NotificationTools.ts";
 export { DashboardTools } from "./tools/DashboardTools.ts";
 export { GitHubTools } from "./tools/GitHubTools.ts";
 export { ThresholdTools } from "./tools/ThresholdTools.ts";
+export { AccountTools } from "./tools/AccountTools.ts";
 
 // ---- hosts (#E166) ----
 export { HostTools } from "./tools/HostTools.ts";

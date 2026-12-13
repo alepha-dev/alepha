@@ -22,6 +22,7 @@ import { CoreWebBoot } from "./app/CoreWebBoot.ts";
 import { HostRouter } from "./app/HostRouter.ts";
 import { ProjectRouter } from "./app/ProjectRouter.ts";
 import { QualityRouter } from "./app/QualityRouter.ts";
+import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiRegistry.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
 import { HostConsoleRegistry } from "./app/registries/HostConsoleRegistry.ts";
@@ -100,6 +101,7 @@ export const LoreCoreWeb = $module({
     // Read by the host console (#E166), whatever registers on it.
     alepha.inject(HostConsoleRegistry);
     alepha.inject(HostTypeUiRegistry);
+    alepha.inject(AccountProviderUiRegistry);
     // Core's web slots for Prompts (#E175), read by Plan's and Ship's pages
     // and the spotlight whether or not `@lore/prompts` fills them.
     alepha.inject(PinnedPromptsSlot);
@@ -391,6 +393,11 @@ export {
   type HostTypeDrawerSectionProps,
   type HostTypeUi,
 } from "./app/registries/HostTypeUiRegistry.ts";
+export {
+  AccountProviderUiRegistry,
+  type AccountProviderConfigFieldsProps,
+  type AccountProviderUi,
+} from "./app/registries/AccountProviderUiRegistry.ts";
 export {
   HostConsoleRegistry,
   type HostConsoleProject,
