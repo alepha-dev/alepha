@@ -28,6 +28,7 @@ import { HostCommand } from "./commands/HostCommand.ts";
 import { InboxCommand } from "./commands/InboxCommand.ts";
 import { JobCommand } from "./commands/JobCommand.ts";
 import { LoginCommand } from "./commands/LoginCommand.ts";
+import { MachineCommand } from "./commands/MachineCommand.ts";
 import { MonitorCommand } from "./commands/MonitorCommand.ts";
 import { PersonaCommand } from "./commands/PersonaCommand.ts";
 import { ProjectCommand } from "./commands/ProjectCommand.ts";
@@ -165,6 +166,7 @@ export const AlephaLoreCli = $module({
     ReleaseCommand,
     SecretsCommand,
     SigilCommand,
+    MachineCommand,
     MonitorCommand,
     HostCommand,
     // A project's host jobs (#Q3984).

@@ -1,0 +1,384 @@
+import {
+  BayReleaseTarget,
+  MachineService,
+  ProjectMachineController,
+  ProjectSecurityService,
+} from "@lore/core/api";
+import { machineCommands, machineProjects, machines } from "@lore/core/schemas";
+import {
+  createTestMemberByProjectId,
+  createTestProject,
+} from "@lore/core/testing";
+import { LoreShipApi } from "@lore/ship/api";
+import { appInstances } from "@lore/ship/schemas";
+import { DeployTestEntities } from "@lore/ship/testing";
+import { Alepha } from "alepha";
+import { RankService } from "alepha/api/organizations";
+import { AlephaApiUsers } from "alepha/api/users";
+import { AlephaEmail } from "alepha/email";
+import { $repository, AlephaOrm } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { AlephaSecurity } from "alepha/security";
+import {
+  AlephaServer,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+} from "alepha/server";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+/**
+ * A project's machines from the member's side (#Q4951): enrol, list, rename,
+ * upgrade (one and all), configure with its secrets kept, set the ingress,
+ * lend, delete, and the `machine:*` ranks in front of each.
+ */
+class FixedReleaseTarget extends BayReleaseTarget {
+  override version() {
+    return "1.4.0";
+  }
+}
+
+class Repos {
+  machines = $repository(machines);
+  loans = $repository(machineProjects);
+  commands = $repository(machineCommands);
+  instances = $repository(appInstances);
+}
+
+interface Ctx {
+  alepha: Alepha;
+  api: ProjectMachineController;
+  repos: Repos;
+  entities: DeployTestEntities;
+}
+
+const setup = async (): Promise<Ctx> => {
+  const alepha = Alepha.create({
+    env: {
+      LOG_LEVEL: "error",
+      DATABASE_URL: ":memory:",
+      APP_SECRET: "a-strong-and-unique-app-secret-for-tests",
+    },
+  });
+  alepha.with(AlephaOrm);
+  alepha.with(AlephaServer);
+  alepha.with(AlephaSecurity);
+  alepha.with(AlephaEmail);
+  alepha.with(AlephaApiUsers);
+  alepha.with({ provide: BayReleaseTarget, use: FixedReleaseTarget });
+  alepha.with(LoreShipApi);
+  const entities = alepha.inject(DeployTestEntities);
+  const repos = alepha.inject(Repos);
+  await alepha.start();
+  return {
+    alepha,
+    api: alepha.inject(ProjectMachineController),
+    repos,
+    entities,
+  };
+};
+
+const user = async (ctx: Ctx, username: string): Promise<UserAccountToken> => {
+  const row = await ctx.entities.users.create({ username });
+  return { id: row.id, roles: ["user"] };
+};
+
+const online = (ctx: Ctx, id: string, version: string) =>
+  ctx.repos.machines.updateById(id, {
+    secretHash: `hash-${id}`,
+    connectedAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+    version,
+    modules: ["metrics", "apps"],
+  });
+
+describe("ProjectMachineController", () => {
+  let ctx: Ctx;
+  beforeEach(async () => {
+    ctx = await setup();
+  });
+  afterEach(async () => {
+    await ctx.alepha.stop();
+  });
+
+  it("enrols a machine once per slug and lists it with what it may be upgraded to", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: project.id };
+
+    const minted = await ctx.api.createMachine(
+      { params, body: { slug: "OVH-2", label: "the big one" } },
+      { user: ada },
+    );
+    expect(minted.machine.slug).toBe("ovh-2");
+    expect(minted.enrolmentToken.startsWith("mch_enr_")).toBe(true);
+    expect(minted.machine.enrolled).toBe(false);
+    await expect(
+      ctx.api.createMachine({ params, body: { slug: "ovh-2" } }, { user: ada }),
+    ).rejects.toThrow(ConflictError);
+    await expect(
+      ctx.api.createMachine(
+        { params, body: { slug: "not a slug" } },
+        { user: ada },
+      ),
+    ).rejects.toThrow(BadRequestError);
+
+    await online(ctx, minted.machine.id, "1.3.0");
+    const { items } = await ctx.api.listMachines({ params }, { user: ada });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      slug: "ovh-2",
+      online: true,
+      enrolled: true,
+      version: "1.3.0",
+      targetVersion: "1.4.0",
+      upgradable: true,
+      modules: ["metrics", "apps"],
+      can: { update: true, delete: true, lend: true },
+    });
+    expect(items[0]).not.toHaveProperty("secretHash");
+  });
+
+  it("upgrades one machine, and every one that can be, naming the rest", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: project.id };
+    const old = await ctx.api.createMachine(
+      { params, body: { slug: "old" } },
+      { user: ada },
+    );
+    const fresh = await ctx.api.createMachine(
+      { params, body: { slug: "fresh" } },
+      { user: ada },
+    );
+    await ctx.api.createMachine(
+      { params, body: { slug: "away" } },
+      { user: ada },
+    );
+    await online(ctx, old.machine.id, "1.3.0");
+    await online(ctx, fresh.machine.id, "1.4.0");
+
+    const all = await ctx.api.upgradeAllMachines({ params }, { user: ada });
+    expect(all.queued).toEqual([{ slug: "old", version: "1.4.0" }]);
+    expect(all.skipped.map((it) => it.slug)).toEqual(["away", "fresh"]);
+    expect(all.skipped[0]!.reason).toMatch(/not connected/);
+    expect(all.skipped[1]!.reason).toMatch(/already runs Bay 1.4.0/);
+
+    const [command] = await ctx.repos.commands.findMany({
+      where: { machineId: { eq: old.machine.id } },
+    });
+    expect(command).toMatchObject({ kind: "upgrade" });
+    expect(command!.payload.version).toBe("1.4.0");
+
+    await expect(
+      ctx.api.upgradeMachine(
+        { params: { ...params, machine: "old" }, body: { version: "1.2.0" } },
+        { user: ada },
+      ),
+    ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("keeps the configuration secrets a new tree leaves out, and sets the ingress", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const at = { projectId: project.id, machine: "box" };
+
+    await ctx.api.configureMachine(
+      {
+        params: at,
+        body: {
+          config: {
+            apps: {
+              enabled: true,
+              backup: { bucket: "b", secretAccessKey: "s3-secret" },
+            },
+          },
+        },
+      },
+      { user: ada },
+    );
+    const second = await ctx.api.configureMachine(
+      {
+        params: at,
+        body: { config: { apps: { enabled: true, backup: { bucket: "b2" } } } },
+      },
+      { user: ada },
+    );
+    expect(second.revision).toBe(2);
+    const service = ctx.alepha.inject(MachineService);
+    const row = (await ctx.repos.machines.findById(minted.machine.id))!;
+    expect(await service.openSecrets(row)).toEqual({
+      "apps:backup:secretAccessKey": "s3-secret",
+    });
+    expect(JSON.stringify(row.config)).not.toContain("s3-secret");
+
+    await expect(
+      ctx.api.setMachineIngress(
+        { params: at, body: { mode: "caddy" } },
+        { user: ada },
+      ),
+    ).rejects.toThrow(/ACME email/);
+    const ingress = await ctx.api.setMachineIngress(
+      { params: at, body: { mode: "cloudflare", tunnelToken: "eyJ-token" } },
+      { user: ada },
+    );
+    expect(ingress).toMatchObject({ mode: "cloudflare", tunnelTokenSet: true });
+    expect(JSON.stringify(ingress)).not.toContain("eyJ-token");
+    const detail = await ctx.api.getMachine({ params: at }, { user: ada });
+    expect(detail.configSecretKeys).toEqual([
+      "apps:ingress:cloudflare:tunnelToken",
+      "apps:backup:secretAccessKey",
+    ]);
+    expect(detail.ingress).toBe("cloudflare");
+    expect(detail.config?.apps?.backup?.bucket).toBe("b2");
+  });
+
+  it("gates every act on machine:* in the home project, and reading on machine:read", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const grace = await user(ctx, "grace");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    await createTestMemberByProjectId(ctx.alepha, project.id, grace.id);
+    const params = { projectId: project.id };
+    await ctx.api.createMachine(
+      { params, body: { slug: "box" } },
+      { user: ada },
+    );
+
+    // A member reads, and is told they may do nothing else.
+    const { items } = await ctx.api.listMachines({ params }, { user: grace });
+    expect(items[0]!.can).toEqual({
+      update: false,
+      delete: false,
+      lend: false,
+    });
+    await expect(
+      ctx.api.createMachine(
+        { params, body: { slug: "mine" } },
+        { user: grace },
+      ),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
+      ctx.api.upgradeAllMachines({ params }, { user: grace }),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
+      ctx.api.deleteMachine(
+        { params: { ...params, machine: "box" } },
+        { user: grace },
+      ),
+    ).rejects.toThrow(ForbiddenError);
+
+    // A rank carrying machine:update does it.
+    await ctx.alepha.inject(RankService).save(
+      await ctx.alepha
+        .inject(ProjectSecurityService)
+        .organizationIdOf(project.id),
+      {
+        key: "ops",
+        name: "Ops",
+        permissions: ["project:read", "machine:read", "machine:update"],
+      },
+      ada,
+    );
+    await createTestMemberByProjectId(ctx.alepha, project.id, grace.id, {
+      rank: "ops",
+    });
+    const renamed = await ctx.api.updateMachine(
+      { params: { ...params, machine: "box" }, body: { slug: "box-2" } },
+      { user: grace },
+    );
+    expect(renamed.slug).toBe("box-2");
+  });
+
+  it("lends with machine:lend in both projects, and never deletes one an app uses", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const grace = await user(ctx, "grace");
+    const home = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const theirs = await createTestProject(ctx.alepha, {
+      createdBy: grace.id,
+    });
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: home.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const at = { projectId: home.id, machine: "box" };
+
+    // Ada is not in Grace's project: the loan is refused there.
+    await expect(
+      ctx.api.lendMachine(
+        { params: at, body: { projectId: theirs.id } },
+        { user: ada },
+      ),
+    ).rejects.toThrow(ForbiddenError);
+    await createTestMemberByProjectId(ctx.alepha, theirs.id, ada.id, {
+      rank: "admin",
+    });
+    const lent = await ctx.api.lendMachine(
+      { params: at, body: { projectId: theirs.id } },
+      { user: ada },
+    );
+    expect(lent.projectIds.toSorted((a, b) => a - b)).toEqual(
+      [home.id, theirs.id].toSorted((a, b) => a - b),
+    );
+
+    // The borrower sees it, cannot manage it.
+    const borrowed = await ctx.api.listMachines(
+      { params: { projectId: theirs.id } },
+      { user: grace },
+    );
+    expect(borrowed.items[0]).toMatchObject({ slug: "box", home: false });
+    await expect(
+      ctx.api.updateMachine(
+        {
+          params: { projectId: theirs.id, machine: "box" },
+          body: { label: "mine now" },
+        },
+        { user: grace },
+      ),
+    ).rejects.toThrow(/belongs to another project/);
+
+    await ctx.repos.instances.create({
+      projectId: home.id,
+      app: "crm",
+      env: "production",
+      machineId: minted.machine.id,
+    } as never);
+    await expect(
+      ctx.api.deleteMachine({ params: at }, { user: ada }),
+    ).rejects.toThrow(/app crm\/production/);
+    await ctx.repos.instances.deleteMany({ app: { eq: "crm" } });
+    await ctx.api.deleteMachine({ params: at }, { user: ada });
+    expect(await ctx.repos.machines.count()).toBe(0);
+  });
+
+  it("mints a new enrolment token and retires the bearer", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    await online(ctx, minted.machine.id, "1.3.0");
+    const again = await ctx.api.reenrolMachine(
+      { params: { projectId: project.id, machine: "box" } },
+      { user: ada },
+    );
+    expect(again.enrolmentToken).not.toBe(minted.enrolmentToken);
+    expect(again.machine.enrolled).toBe(false);
+  });
+});

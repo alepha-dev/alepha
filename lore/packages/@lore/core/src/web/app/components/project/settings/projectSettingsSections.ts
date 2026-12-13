@@ -157,6 +157,13 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         fullWidth: true,
       },
       {
+        // The machines running the TypeScript Bay (#Q4951).
+        route: "projectSettingsMachines",
+        labelKey: "project.settings.nav.machines",
+        requires: "machine:read",
+        fullWidth: true,
+      },
+      {
         // Every credential the project deploys, routes and runs agents
         // with (#Q4961), beside the hosts its jobs run on.
         route: "projectSettingsAccounts",

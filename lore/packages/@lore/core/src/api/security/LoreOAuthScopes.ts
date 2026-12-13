@@ -80,6 +80,8 @@ export class LoreOAuthScopes {
     "artifact",
     "deploy",
     "host",
+    // Machines (#Q4951): the CLI and the MCP manage them like hosts.
+    "machine",
     // Agent accounts (#Q4635): listed and managed from the CLI and the MCP,
     // never a secret through either.
     "agent_account",

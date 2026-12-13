@@ -1,0 +1,423 @@
+import { $inject, z } from "alepha";
+import { $repository } from "alepha/orm";
+import { $secure } from "alepha/security";
+import { $action, NotFoundError, okSchema } from "alepha/server";
+
+import { machines } from "../entities/machines.ts";
+import {
+  machineCommandResourceSchema,
+  machineDetailSchema,
+  machineIngressBodySchema,
+  machineIngressSchema,
+  machineResourceSchema,
+  machineUpgradeAllSchema,
+  mintedMachineSchema,
+} from "../schemas/machineResourceSchema.ts";
+import { $ownsProject } from "../security/$ownsProject.ts";
+import { LoreAudits } from "../services/LoreAudits.ts";
+import { MachineConsoleService } from "../services/MachineConsoleService.ts";
+
+/**
+ * A project's machines (#Q4951): the computers running the TypeScript Bay
+ * that it holds or borrows. Reading is every member's (`machine:read`);
+ * enrolling, configuring, upgrading and deleting take the home project's
+ * `machine:*`, and lending takes `machine:lend` on both sides.
+ *
+ * `:machine` is the machine's id or its slug in this project.
+ */
+export class ProjectMachineController {
+  protected static readonly PROJECT = z.object({ projectId: z.integer() });
+  protected static readonly ONE = z.object({
+    projectId: z.integer(),
+    machine: z.string(),
+  });
+
+  protected readonly console = $inject(MachineConsoleService);
+  protected readonly audits = $inject(LoreAudits);
+
+  listMachines = $action({
+    use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines",
+    description: "The machines this project holds or borrows",
+    schema: {
+      params: ProjectMachineController.PROJECT,
+      response: z.object({ items: z.array(machineResourceSchema) }),
+    },
+    handler: async ({ params, user }) => ({
+      items: await this.console.list(params.projectId, user!),
+    }),
+  });
+
+  getMachine = $action({
+    use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines/:machine",
+    description:
+      "One machine: what it reported (inventory, stats, events) and its last commands",
+    schema: {
+      params: ProjectMachineController.ONE,
+      response: machineDetailSchema,
+    },
+    handler: async ({ params, user }) => {
+      const machine = await this.console.find(params.projectId, params.machine);
+      return this.console.detail(machine, params.projectId, user!);
+    },
+  });
+
+  createMachine = $action({
+    use: [$ownsProject({ requires: "machine:create", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines",
+    description:
+      "Enrol a machine: its one-time token, valid 30 minutes, shown this once",
+    schema: {
+      params: ProjectMachineController.PROJECT,
+      body: z.object({
+        slug: z.string().min(1).max(64),
+        label: z.string().max(100).optional(),
+      }),
+      response: mintedMachineSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const minted = await this.console.create(params.projectId, body, user!);
+      await this.audits.machine.logSuccess("create", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: minted.machine.id,
+        description: minted.machine.slug,
+      });
+      return minted;
+    },
+  });
+
+  reenrolMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/:machine/enrolment",
+    description:
+      "A new one-time token for a machine; the bearer it held stops working",
+    schema: {
+      params: ProjectMachineController.ONE,
+      response: mintedMachineSchema,
+    },
+    handler: async ({ params, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const minted = await this.console.reenrol(
+        machine,
+        user!,
+        params.projectId,
+      );
+      await this.audits.machine.logSuccess("enrol", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+      });
+      return minted;
+    },
+  });
+
+  updateMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "PATCH",
+    path: "/projects/:projectId/machines/:machine",
+    description: "Rename a machine, or change its label",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: z.object({
+        slug: z.string().min(1).max(64).optional(),
+        label: z.string().max(100).nullable().optional(),
+      }),
+      response: machineResourceSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const updated = await this.console.rename(machine, body);
+      await this.audits.machine.logSuccess("update", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: updated.slug,
+      });
+      return this.console.resource(updated, params.projectId, user!);
+    },
+  });
+
+  deleteMachine = $action({
+    use: [$ownsProject({ requires: "machine:delete", param: "projectId" })],
+    method: "DELETE",
+    path: "/projects/:projectId/machines/:machine",
+    description:
+      "Delete a machine; refused while an app, a stack or a job names it",
+    schema: { params: ProjectMachineController.ONE, response: okSchema },
+    handler: async ({ params, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      await this.console.delete(machine);
+      await this.audits.machine.logSuccess("delete", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+      });
+      return { ok: true };
+    },
+  });
+
+  upgradeMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/:machine/upgrade",
+    description:
+      "Upgrade a machine's Bay, to the version this Lore installs unless one is named",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: z.object({ version: z.string().max(32).optional() }).optional(),
+      response: z.object({ commandId: z.uuid(), version: z.string() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const { command, version } = await this.console.upgrade(
+        machine,
+        body?.version,
+        user!.id,
+      );
+      await this.audits.machine.logSuccess("upgrade", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { from: machine.version, to: version },
+      });
+      return { commandId: command.id, version };
+    },
+  });
+
+  upgradeAllMachines = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/upgrade",
+    description:
+      "Upgrade every machine of the project that runs an older Bay than this Lore installs",
+    schema: {
+      params: ProjectMachineController.PROJECT,
+      response: machineUpgradeAllSchema,
+    },
+    handler: async ({ params, user }) => {
+      const result = await this.console.upgradeAll(params.projectId, user!.id);
+      for (const queued of result.queued) {
+        await this.audits.machine.logSuccess("upgrade", {
+          ...this.audits.actor(user!),
+          ...this.audits.scope(params.projectId),
+          resourceType: "machine",
+          description: queued.slug,
+          metadata: { to: queued.version },
+        });
+      }
+      return result;
+    },
+  });
+
+  configureMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "PUT",
+    path: "/projects/:projectId/machines/:machine/config",
+    description:
+      "Replace the configuration Lore holds for a machine (its lore section excepted); secrets left out are kept",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: z.object({ config: z.record(z.string(), z.any()) }),
+      response: z.object({ revision: z.integer() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const revision = await this.console.configure(machine, body.config);
+      await this.audits.machine.logSuccess("configure", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { revision },
+      });
+      return { revision };
+    },
+  });
+
+  getMachineIngress = $action({
+    use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines/:machine/ingress",
+    description:
+      "How a machine takes public traffic: cloudflare, caddy or none, never a token",
+    schema: {
+      params: ProjectMachineController.ONE,
+      response: machineIngressSchema,
+    },
+    handler: async ({ params }) =>
+      this.console.readIngress(
+        await this.console.find(params.projectId, params.machine),
+      ),
+  });
+
+  setMachineIngress = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "PUT",
+    path: "/projects/:projectId/machines/:machine/ingress",
+    description: "Set how a machine takes public traffic",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: machineIngressBodySchema,
+      response: machineIngressSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const ingress = await this.console.setIngress(machine, body);
+      await this.audits.machine.logSuccess("configure", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { ingress: body.mode },
+      });
+      return ingress;
+    },
+  });
+
+  listMachineCommands = $action({
+    use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines/:machine/commands",
+    description: "The commands a machine was sent, newest first",
+    schema: {
+      params: ProjectMachineController.ONE,
+      query: z.object({ limit: z.integer().min(1).max(200).optional() }),
+      response: z.object({ items: z.array(machineCommandResourceSchema) }),
+    },
+    handler: async ({ params, query }) => ({
+      items: await this.console.commandList(
+        await this.console.find(params.projectId, params.machine),
+        query.limit ?? 50,
+      ),
+    }),
+  });
+
+  lendMachine = $action({
+    use: [$ownsProject({ requires: "machine:lend", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/:machine/projects",
+    description:
+      "Lend a machine of this project to another; machine:lend in both",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: z.object({ projectId: z.integer() }),
+      response: machineResourceSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      await this.console.lend(machine, body.projectId, user!);
+      await this.audits.machine.logSuccess("attach", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { projectId: body.projectId },
+      });
+      return this.console.resource(machine, params.projectId, user!);
+    },
+  });
+
+  unlendMachine = $action({
+    use: [$ownsProject({ requires: "machine:lend", param: "projectId" })],
+    method: "DELETE",
+    path: "/projects/:projectId/machines/:machine/projects/:otherProjectId",
+    description: "Take a machine's loan to another project back",
+    schema: {
+      params: ProjectMachineController.ONE.extend({
+        otherProjectId: z.integer(),
+      }),
+      response: okSchema,
+    },
+    handler: async ({ params, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      await this.console.unlend(machine, params.otherProjectId);
+      await this.audits.machine.logSuccess("detach", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { projectId: params.otherProjectId },
+      });
+      return { ok: true };
+    },
+  });
+}
+
+/**
+ * Every machine of the instance, for the admin page: read only, like the
+ * admin's view of hosts. Managing one happens in its home project.
+ */
+export class AdminMachineController {
+  protected readonly console = $inject(MachineConsoleService);
+  protected readonly machines = $repository(machines);
+
+  findMachines = $action({
+    method: "GET",
+    path: "/admin/machines",
+    group: "admin:machines",
+    use: [$secure({ permissions: ["admin:machine:read"] })],
+    description: "List every machine on this instance, newest first",
+    schema: {
+      response: z.object({ items: z.array(machineResourceSchema) }),
+    },
+    handler: async () => ({ items: await this.console.listAll() }),
+  });
+
+  getMachineAdmin = $action({
+    method: "GET",
+    path: "/admin/machines/:id",
+    group: "admin:machines",
+    use: [$secure({ permissions: ["admin:machine:read"] })],
+    schema: {
+      params: z.object({ id: z.uuid() }),
+      response: machineResourceSchema,
+    },
+    handler: async ({ params }) => {
+      const machine = await this.machines.findById(params.id);
+      if (!machine) throw new NotFoundError("Machine not found");
+      return this.console.resource(machine, undefined, undefined);
+    },
+  });
+}

@@ -429,6 +429,26 @@ export { machines } from "../api/entities/machines.ts";
 export type { Machine } from "../api/entities/machines.ts";
 export { machineStats } from "../api/entities/machineStats.ts";
 export type { HostInventoryStack } from "../api/schemas/hostInventoryStackSchema.ts";
+export {
+  machineCommandResourceSchema,
+  machineDetailSchema,
+  machineIngressBodySchema,
+  machineIngressModeSchema,
+  machineIngressSchema,
+  machineResourceSchema,
+  machineUpgradeAllSchema,
+  mintedMachineSchema,
+} from "../api/schemas/machineResourceSchema.ts";
+export type {
+  MachineCommandResource,
+  MachineDetail,
+  MachineIngress,
+  MachineIngressBody,
+  MachineIngressMode,
+  MachineResource,
+  MachineUpgradeAll,
+  MintedMachine,
+} from "../api/schemas/machineResourceSchema.ts";
 export { adminHostResourceSchema } from "../api/schemas/adminHostResourceSchema.ts";
 export type { AdminHostResource } from "../api/schemas/adminHostResourceSchema.ts";
 export { createHostBodySchema } from "../api/schemas/createHostBodySchema.ts";

@@ -13,6 +13,7 @@ import { DashboardTools } from "./tools/DashboardTools.ts";
 import { GitHubTools } from "./tools/GitHubTools.ts";
 import { HostTools } from "./tools/HostTools.ts";
 import { JobTools } from "./tools/JobTools.ts";
+import { MachineTools } from "./tools/MachineTools.ts";
 import { NotificationTools } from "./tools/NotificationTools.ts";
 import { ProjectTools } from "./tools/ProjectTools.ts";
 import { ThresholdTools } from "./tools/ThresholdTools.ts";
@@ -46,6 +47,7 @@ export const LoreCoreMcp = $module({
     // A host's stats, read-only, for the members of its home project
     // (#Q3047), core's since #E166.
     HostTools,
+    MachineTools,
     NotificationTools,
     // The alert thresholds (#Q3914), core's since #E162: coverage is Build's,
     // open errors Ship's.
@@ -85,4 +87,5 @@ export { AccountTools } from "./tools/AccountTools.ts";
 
 // ---- hosts (#E166) ----
 export { HostTools } from "./tools/HostTools.ts";
+export { MachineTools } from "./tools/MachineTools.ts";
 export { JobTools } from "./tools/JobTools.ts";

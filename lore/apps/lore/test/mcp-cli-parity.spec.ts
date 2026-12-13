@@ -1,4 +1,5 @@
 import { AlephaLoreCli } from "@alepha/lore/cli";
+import { ChatToolPolicy } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -67,6 +68,8 @@ const ALIASES: Record<string, string> = {
   host_front_door_close: "host front-door close",
   host_front_door_reopen: "host front-door reopen",
   host_front_door_sync: "host front-door sync",
+  // One hyphenated verb, `lore machine upgrade-all` (#Q4951).
+  machine_upgrade_all: "machine upgrade-all",
 };
 
 const GAPS: string[] = [];
@@ -101,6 +104,8 @@ const POSITIONAL = new Set([
   "service",
   "section",
   "host",
+  // `lore machine <verb> <machine>` (#Q4951).
+  "machine",
   "slug",
   // `lore chat message list <room>` and `send <room> <text>` (#Q3933).
   "room",
@@ -120,6 +125,8 @@ const POSITIONAL = new Set([
  * The params that have no flag, each for a reason.
  */
 const NOT_A_FLAG: Record<string, string[]> = {
+  // Positional: `lore machine config set <machine> <config>` (#Q4951).
+  machine_config_set: ["config"],
   // Positional: `lore quest assign <ref> <member>` (#Q4819).
   quest_assign: ["user"],
   // `enabled: false` is `lore project capability disable <key>` (#Q4727).
@@ -286,6 +293,14 @@ describe("MCP and the CLI", () => {
     for (const [tool, reason] of Object.entries(JOB_KEY_ONLY)) {
       expect(tools).toContain(tool);
       expect(reason.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("keeps every machine tool out of a chat (#Q4951)", ({ expect }) => {
+    const machine = toolNames().filter((name) => name.startsWith("machine_"));
+    expect(machine.length).toBeGreaterThanOrEqual(14);
+    for (const name of machine) {
+      expect(ChatToolPolicy.EXCLUDED, name).toHaveProperty(name);
     }
   });
 });

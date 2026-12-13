@@ -381,6 +381,26 @@ export class LoreAudits {
   });
 
   /**
+   * A machine (#E205): enrolling, renaming, configuring, upgrading, lending
+   * and deleting a computer running the TypeScript Bay.
+   */
+  readonly machine = $audit({
+    type: "machine",
+    description: "Machines running Bay, their configuration and loans",
+    actions: [
+      "create",
+      "update",
+      "enrol",
+      "configure",
+      "upgrade",
+      "delete",
+      "attach",
+      "detach",
+    ],
+    retentionDays: 730,
+  });
+
+  /**
    * An account is a credential (#E206): a Cloudflare token, a Claude
    * subscription. Its whole life is kept as long as a host's, scoped to the
    * project it happened in: lending and moving carry the other project in

@@ -50,6 +50,10 @@ import { ProjectEventController } from "./controllers/ProjectEventController.ts"
 import { ProjectExportController } from "./controllers/ProjectExportController.ts";
 import { ProjectGitHubController } from "./controllers/ProjectGitHubController.ts";
 import { ProjectHostController } from "./controllers/ProjectHostController.ts";
+import {
+  AdminMachineController,
+  ProjectMachineController,
+} from "./controllers/ProjectMachineController.ts";
 import { ProjectMergeController } from "./controllers/ProjectMergeController.ts";
 import { ProjectRankController } from "./controllers/ProjectRankController.ts";
 import { ProjectReportController } from "./controllers/ProjectReportController.ts";
@@ -169,11 +173,13 @@ import { MachineAlerts } from "./services/MachineAlerts.ts";
 import { MachineAuth } from "./services/MachineAuth.ts";
 import { MachineCommandService } from "./services/MachineCommandService.ts";
 import { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
+import { MachineConsoleService } from "./services/MachineConsoleService.ts";
 import { MachineHomeGuards } from "./services/MachineHomeGuards.ts";
 import { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 import { MachineProjectMerge } from "./services/MachineProjectMerge.ts";
 import { MachineService } from "./services/MachineService.ts";
 import { MachineTokenService } from "./services/MachineTokenService.ts";
+import { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
 import { McpProjectScope } from "./services/McpProjectScope.ts";
 import { MemberFeed } from "./services/MemberFeed.ts";
 import { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
@@ -494,6 +500,11 @@ export const LoreCoreApi = $module({
     MachineSocketController,
     MachineProjectMerge,
     MachineHomeGuards,
+    // What members do with machines (#Q4951): the page, the CLI, the MCP.
+    MachineUsageRegistry,
+    MachineConsoleService,
+    ProjectMachineController,
+    AdminMachineController,
     // A member's live feed (#Q4759): one socket per tab, every package.
     MemberFeedChannels,
     MemberFeedSocketController,
@@ -1133,6 +1144,12 @@ export { MachineAuth } from "./services/MachineAuth.ts";
 export { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 export { MachineCommandService } from "./services/MachineCommandService.ts";
 export { MachineService } from "./services/MachineService.ts";
+export { MachineConsoleService } from "./services/MachineConsoleService.ts";
+export { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
+export {
+  AdminMachineController,
+  ProjectMachineController,
+} from "./controllers/ProjectMachineController.ts";
 export { MachineTokenService } from "./services/MachineTokenService.ts";
 export { $machineAuth } from "./security/$machineAuth.ts";
 export { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
