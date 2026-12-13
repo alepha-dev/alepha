@@ -250,7 +250,7 @@ interface ColumnRowProps {
    * Which lifecycle state this column collapses to. The triple stays the
    * truth; a column only maps onto it (#1227).
    */
-  status: ColumnKind;
+  status: Exclude<ColumnKind, "landing">;
   wipLimit?: number;
   onRename: (next: string) => void;
   onDelete: () => void;

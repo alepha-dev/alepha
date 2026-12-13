@@ -1179,6 +1179,15 @@ export default {
   "quest.status.completed": "Completed",
   "quest.status.shelved": "Shelved",
   "quest.status.landing": "Landing",
+  "landing.markLanded.action": "Mark landed",
+  "landing.markLanded.title": "Mark $1 landed?",
+  "landing.markLanded.confirm":
+    "$1 completes now, without waiting for $2 to merge. The pull request is left as it is: close it on GitHub if it is not needed.",
+  "landing.markLanded.confirmNone":
+    "$1 completes now, without waiting for its pull request to merge.",
+  "kanban.column.landing": "Landing",
+  "kanban.error.landingDrop":
+    "Lore lands this quest when its pull request merges. Drop it on Completed to mark it landed by hand.",
   "quest.status.onHold": "On hold",
   "quest.rail.estimate": "Estimate",
   "quest.rail.assign.unassigned": "Unassigned",
@@ -1245,6 +1254,16 @@ export default {
   "jobs.land.close": "Cancel",
   "jobs.land.started": "Follow-up job started",
   "jobs.land.busy": "A job is at work on its branch",
+  "jobs.land.via": "in landing pull request #$1",
+  "jobs.field.landingBatch": "Landing batch",
+  "jobs.landingBatch.runs": "Runs: $1",
+  "jobs.landingBatch.status.open": "Landing",
+  "jobs.landingBatch.status.merged": "Merged",
+  "jobs.landingBatch.status.closed": "Closed",
+  "jobs.landingBatch.status.abandoned": "Abandoned",
+  "jobs.landingBatch.outcome.taken": "Taken",
+  "jobs.landingBatch.outcome.landed": "Landed",
+  "jobs.landingBatch.outcome.skipped": "Skipped",
   "project.github.title": "GitHub",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",
@@ -1253,11 +1272,20 @@ export default {
   "project.github.installed": "Already installed on GitHub",
   "project.github.disconnect": "Disconnect",
   "project.github.mergePolicy": "Job pull requests",
-  "project.github.mergePolicy.description":
-    "How a pull request an agent job opened lands once its checks are green.",
   "project.github.mergePolicy.lore": "Lore merges when green",
   "project.github.mergePolicy.github": "GitHub auto-merge",
   "project.github.mergePolicy.review": "Leave for review",
+  "project.github.mergePolicy.lore.description":
+    "Lore merges a job's pull request through its GitHub App once green, and turns on auto-merge where a merge queue refuses it.",
+  "project.github.mergePolicy.github.description":
+    "Lore turns on GitHub's auto-merge once a job's pull request is ready, and GitHub merges it.",
+  "project.github.mergePolicy.review.description":
+    "Nobody merges a job's pull request: it waits for you.",
+  "project.github.landNow": "Land now",
+  "project.github.landNow.busy":
+    "A batch is landing: Lore takes the next one once it ends.",
+  "project.github.landNow.busyPr":
+    "A batch is landing in pull request #$1: Lore takes the next one once it ends.",
   "project.github.disconnect.confirm": "Disconnect $1?",
   "project.github.defaultBranch": "Default branch $1",
   "project.github.connectedBy": "connected by $1",
@@ -4195,6 +4223,8 @@ export default {
   "epic.start.blocked": "Blocked by Epic $1",
   "epic.start.blockedWhy":
     "Its predecessor is not completed, so no quest of this epic can be accepted until it is.",
+  "epic.start.blockedWhyLanding":
+    "Its predecessor is landing: its work is done, and its pull request has not merged yet. No quest of this epic can be accepted until it does.",
   "epic.start.blockedOpen": "Open Epic $1",
   "epic.status.actions.markReady": "Mark as ready",
   "epic.status.actions.backToDraft": "Back to draft",
@@ -4485,7 +4515,10 @@ export default {
   "dashboard.badge.unassigned": "unassigned",
   "dashboard.badge.error": "crash",
   "dashboard.badge.untriaged": "untriaged",
-  "dashboard.badge.jobPullRequestOpen": "PR open, job finished",
+  "dashboard.badge.jobPullRequestSkipped": "Left out of a landing",
+  "dashboard.badge.jobPullRequestReview": "PR waiting for review",
+  "dashboard.badge.jobPullRequestAbandoned": "Landing abandoned",
+  "dashboard.badge.jobPullRequestLanding": "Landing PR open, run ended",
   "dashboard.badge.online": "online",
   "dashboard.badge.offline": "offline",
   "dashboard.badge.connected": "connected",

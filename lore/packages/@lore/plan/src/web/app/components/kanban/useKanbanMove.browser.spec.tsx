@@ -68,6 +68,10 @@ class FakeLinkProvider extends LinkProvider {
         );
         return { id: req.params.id, metadata: { status: "todo" } };
       },
+      markQuestLanded: async (req: { params: { id: number } }) => {
+        this.calls.push(`markQuestLanded:${req.params.id}`);
+        return { id: req.params.id, metadata: { status: "completed" } };
+      },
       countOpenQuests: async () => ({ count: 0 }),
     });
   }
@@ -75,7 +79,13 @@ class FakeLinkProvider extends LinkProvider {
 
 const quest = (
   id: number,
-  status: "draft" | "todo" | "in_progress" | "on_hold" | "completed",
+  status:
+    | "draft"
+    | "todo"
+    | "in_progress"
+    | "on_hold"
+    | "landing"
+    | "completed",
   kanbanColumn?: string,
   epicId?: number,
 ): QuestResource =>
@@ -105,6 +115,8 @@ const COLUMNS: ColumnDescriptor[] = [
     subColumn: "Review",
     label: "Review",
   },
+  { key: "column:Landing", kind: "landing", label: "Landing" },
+  { key: "column:Completed", kind: "completed", label: "Completed" },
 ] as unknown as ColumnDescriptor[];
 
 /**
@@ -448,6 +460,69 @@ describe("useKanbanMove", () => {
 
       await expectOneToast(
         "This draft belongs to #E12, and its quests become ready together: drop it on To do to mark the whole epic ready.",
+      );
+      expect(fake.calls).toEqual([]);
+    });
+  });
+
+  /**
+   * #Q5103: the Landing column takes no card, and a landing card's one door
+   * is Completed, where its drop is Mark landed, confirmed.
+   */
+  describe("the Landing column", () => {
+    it("marks a landing card landed when it is dropped on Completed, once confirmed", async () => {
+      const l = {
+        ...quest(5, "landing"),
+        pullRequests: [
+          {
+            url: "https://github.com/acme/web/pull/118",
+            number: 118,
+            repo: "acme/web",
+          },
+        ],
+      } as QuestResource;
+      const { view, fake, reloads } = await mount([l]);
+
+      let run: Promise<unknown> | undefined;
+      act(() => {
+        run = view.result.current.move.run(
+          drop(l, { type: "column", kind: "completed" }),
+        );
+      });
+      await screen.findByText(/without waiting for acme\/web#118 to merge/);
+      const confirm = await screen.findByRole("button", {
+        name: "Mark landed",
+      });
+      expect(fake.calls).toEqual([]);
+      await act(async () => {
+        fireEvent.click(confirm);
+        await run;
+      });
+      expect(fake.calls).toEqual(["markQuestLanded:5"]);
+      expect(reloads()).toBe(1);
+    });
+
+    it("refuses a landing card dropped anywhere but Completed, and any card dropped on Landing", async () => {
+      const l = quest(5, "landing");
+      const a = quest(1, "in_progress", "In Progress");
+      const { view, fake } = await mount([l, a]);
+
+      await act(async () => {
+        await view.result.current.move.run(
+          drop(l, { type: "column", kind: "todo" }),
+        );
+      });
+      await act(async () => {
+        await view.result.current.move.run(
+          drop(a, { type: "column", kind: "landing" }),
+        );
+      });
+      await waitFor(() =>
+        expect(
+          screen.getAllByText(
+            /Lore lands this quest when its pull request merges/,
+          ),
+        ).toHaveLength(2),
       );
       expect(fake.calls).toEqual([]);
     });

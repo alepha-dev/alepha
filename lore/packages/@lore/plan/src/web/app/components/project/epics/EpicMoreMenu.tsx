@@ -125,6 +125,7 @@ const EpicMoreMenu = (props: EpicMoreMenuProps) => {
 
   const canMove =
     props.epic.status !== "completed" &&
+    props.epic.status !== "landing" &&
     (shelving ? epicApi.shelveEpic.can() : epicApi.unshelveEpic.can());
   const canDelete = isDeletable(props.epic) && epicApi.deleteEpic.can();
   if (!canMove && !canDelete && !exporter.can) return null;

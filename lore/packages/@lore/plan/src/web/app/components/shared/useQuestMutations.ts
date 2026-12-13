@@ -160,6 +160,7 @@ export const useQuestMutations = (): QuestMutations => {
       accept: questApi.acceptQuest.can(),
       unassign: questApi.unassignQuest.can(),
       complete: questApi.completeQuest.can(),
+      markLanded: questApi.markQuestLanded.can(),
       shelve: questApi.shelveQuest.can(),
       unshelve: questApi.unshelveQuest.can(),
       hold: questApi.holdQuest.can(),
@@ -223,6 +224,12 @@ export const useQuestMutations = (): QuestMutations => {
       if (landed) {
         toaster.success(tr("quest.complete.landedIn", { args: [landed] }));
       }
+      return quest;
+    },
+    markLanded: async (id) => {
+      const quest = await questApi.markQuestLanded({ params: { id } });
+      syncQuestCache(quest);
+      await refreshCount();
       return quest;
     },
     shelve: async (id) => {
@@ -357,6 +364,7 @@ export interface QuestMutations {
     accept: boolean;
     unassign: boolean;
     complete: boolean;
+    markLanded: boolean;
     shelve: boolean;
     unshelve: boolean;
     hold: boolean;
@@ -380,6 +388,11 @@ export interface QuestMutations {
    */
   stop: (id: number) => Promise<QuestResource>;
   complete: (id: number, body: CompleteQuestBody) => Promise<QuestResource>;
+  /**
+   * Mark landed (#Q5099): clear a `landing` quest, which then completes.
+   * Its pull request is left alone. Callers confirm first (`useMarkLanded`).
+   */
+  markLanded: (id: number) => Promise<QuestResource>;
   shelve: (id: number) => Promise<QuestResource>;
   unshelve: (id: number) => Promise<QuestResource>;
   /**

@@ -242,4 +242,49 @@ describe("KanbanColumnConfig", () => {
       ).toEqual({ color: "amber", wipLimit: 3 });
     });
   });
+
+  /**
+   * #Q5103: the board's Landing lane, synthesized whatever the project
+   * configured, before the first done column; never in the settings frame.
+   */
+  describe("the Landing lane", () => {
+    const BOARD = { ...LABELS, landing: "Landing" };
+
+    it("sits before Completed on the board, and nowhere without its label", () => {
+      expect(
+        config
+          .resolve(project(["In Progress"]), BOARD)
+          .map((c) => [c.name, c.status, c.synthesized]),
+      ).toEqual([
+        ["Draft", "draft", true],
+        ["To do", "todo", true],
+        ["In Progress", "in_progress", false],
+        ["Landing", "landing", true],
+        ["Completed", "completed", true],
+      ]);
+      expect(
+        config
+          .resolve(project(["In Progress"]), LABELS)
+          .some((c) => c.status === "landing"),
+      ).toBe(false);
+    });
+
+    it("sits before the first of the project's own done columns", () => {
+      const columns = config.resolve(
+        project(["Doing", "Shipped", "Archived"], {
+          Shipped: { status: "completed" },
+          Archived: { status: "completed" },
+        }),
+        BOARD,
+      );
+      expect(columns.map((c) => c.name)).toEqual([
+        "Draft",
+        "To do",
+        "Doing",
+        "Landing",
+        "Shipped",
+        "Archived",
+      ]);
+    });
+  });
 });

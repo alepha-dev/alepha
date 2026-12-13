@@ -127,8 +127,8 @@ or **The host's gh login**, which means the jobs user's own credentials.
 
 ### How a job's pull request lands
 
-A job's pull request lands once its checks are green. **Settings > General >
-GitHub > Job pull requests** says who merges it:
+No job merges its own pull request: Lore lands them. **Settings > General >
+GitHub > Job pull requests** says what Lore does once one is green:
 
 - **Lore merges when green**, the default. Lore merges through the App, at
   the commit the checks ran on. This needs no paid GitHub feature, and no
@@ -137,8 +137,8 @@ GitHub > Job pull requests** says who merges it:
 - **GitHub auto-merge**: Lore turns auto-merge on and GitHub lands it.
 - **Leave for review**: nobody merges it. It waits for you.
 
-The job is told the policy when it starts, so under the default it may land
-its own pull request before it ends, and Lore lands only what it left open.
+Under every policy the job opens its pull request, waits on its own checks,
+fixes what is its own, and ends: never merging, never turning auto-merge on.
 
 #### One batch at a time
 
@@ -179,15 +179,19 @@ Lore only ever lands a pull request a job of the project opened: on the
 repository's own branch that a job worked, into its default branch, by an
 author on the team or one a member trusted. A pull request opened by a person,
 or from a fork, is never merged, nor one whose job failed, timed out or was
-cancelled. A pull request still open after its job ended is listed in **Needs
-you** on the dashboard as **PR open, job finished**. Once it merges, the
+cancelled. **Needs you** on the dashboard lists only the job pull requests a person must
+act on: one **Left out of a landing** (skipped, with the landing job's
+reason), one of a **Landing abandoned**, every one under **Leave for review**,
+and a landing pull request still open after its run ended. The others are
+Lore's to land. Once it merges, the
 commits the default branch received are recorded on their quests, as for any
 push.
 
 #### Landing by hand
 
-**Land now** skips the five minutes and lands what is ready:
-`lore job land-now`, or the `job_landing_now` MCP tool. It is refused while a
+**Land now** skips the five minutes and lands what is ready: the button
+beside the policy in Settings, `lore job land-now`, or the `job_landing_now`
+MCP tool. It is refused while a
 batch is landing (naming its landing pull request), or when nothing is ready.
 
 To land one pull request, open its job's page (the **Needs you** row leads
@@ -198,6 +202,11 @@ to ignore. The same action takes the pull request's number alone, from a
 shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
 tool. A chat agent asked about a stuck pull request can call either, with the
 rights of the member who asked.
+
+A landing run's own page shows its batch: each pull request it took, landed or
+skipped with the reason, the member's notes, its runs and its landing pull
+request. The page of a job whose pull request a batch holds links that landing
+pull request.
 
 Both are refused, with the reason, when a batch is landing, the project leaves
 its pull requests for review, has no Agent host, or Prompts is off.

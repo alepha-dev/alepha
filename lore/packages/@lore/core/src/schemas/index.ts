@@ -497,6 +497,10 @@ export {
 export { hostJobLogSchema } from "../api/schemas/hostJobLogSchema.ts";
 export type { HostJobLogResource } from "../api/schemas/hostJobLogSchema.ts";
 export { hostJobResourceSchema } from "../api/schemas/hostJobResourceSchema.ts";
+export {
+  type LandingBatchView,
+  landingBatchViewSchema,
+} from "../api/schemas/landingBatchViewSchema.ts";
 export { hostJobUsualSchema } from "../api/schemas/hostJobUsualSchema.ts";
 export type { HostJobUsual } from "../api/schemas/hostJobUsualSchema.ts";
 export { agentJobStepsSchema } from "../api/schemas/agentJobStepsSchema.ts";

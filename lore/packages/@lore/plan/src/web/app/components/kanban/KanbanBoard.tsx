@@ -361,11 +361,16 @@ const KanbanBoard = (props: KanbanBoardProps) => {
    * onto it, and everything downstream keeps reading the timestamps. Draft
    * is the leftmost lane unless the project placed its own (#Q4376).
    */
+  // The Landing lane (#Q5103) shows while a quest of the board is landing:
+  // it takes no drop, so empty it would only be noise, on a project with no
+  // GitHub connection above all.
+  const anyLanding = quests.some((q) => q.metadata.status === "landing");
   const columns: ColumnDescriptor[] = useMemo(() => {
     const resolved = columnConfig.resolve(project, {
       draft: tr("kanban.column.draft"),
       todo: tr("kanban.column.todo"),
       completed: tr("kanban.column.completed"),
+      ...(anyLanding ? { landing: tr("kanban.column.landing") } : {}),
     });
     // Each untinted in-progress column takes the next derived dot, in order.
     const derivedTint = new Map(
@@ -403,9 +408,11 @@ const KanbanBoard = (props: KanbanBoardProps) => {
             ? "bg-blue-500"
             : column.status === "completed"
               ? "bg-green-500"
-              : (derivedTint.get(column) ?? SUB_COLUMN_DOTS[0]),
+              : column.status === "landing"
+                ? "bg-sky-500"
+                : (derivedTint.get(column) ?? SUB_COLUMN_DOTS[0]),
     }));
-  }, [project.kanbanColumns, project.kanbanColumnConfig, tr]);
+  }, [project.kanbanColumns, project.kanbanColumnConfig, tr, anyLanding]);
 
   const laneQuests = useMemo(
     () =>
@@ -982,7 +989,8 @@ const KanbanBoard = (props: KanbanBoardProps) => {
                             })
                           }
                           onCompose={
-                            descriptor.kind === "completed"
+                            descriptor.kind === "completed" ||
+                            descriptor.kind === "landing"
                               ? undefined
                               : async (title, position) => {
                                   const result = await composeAction.run(

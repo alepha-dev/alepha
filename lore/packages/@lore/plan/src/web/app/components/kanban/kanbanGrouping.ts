@@ -54,7 +54,7 @@ export class KanbanGrouping {
     // Most-recently-touched first in a done column, so it reads as a log of
     // what was finished rather than whatever order the server returned.
     for (const col of columns) {
-      if (col.kind !== "completed") continue;
+      if (col.kind !== "completed" && col.kind !== "landing") continue;
       byKey[col.key]?.sort(
         (a, b) =>
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
@@ -83,8 +83,8 @@ export class KanbanGrouping {
     // the window between the mutation and the next load.
     if (status === "shelved") return undefined;
 
-    // Landing (#Q5099) sits with the completed cards: its work is done.
-    if (status === "landing") return "completed";
+    // Landing (#Q5099) has a lane of its own, before the done ones (#Q5103).
+    if (status === "landing") return "landing";
 
     if (status !== "on_hold") return status;
 
