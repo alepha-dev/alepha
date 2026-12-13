@@ -65,6 +65,10 @@ const NOT_MOVED: Record<string, string> = {
   // the target.
   agent_accounts: "the source's tokens, handed over only by its owner",
   agent_account_projects: "loans of the source's accounts, which stay",
+  // A landing run of the source (#Q5106): its sources are the source's
+  // pull requests and quest numbers, as they were when it ran.
+  landing_batches: "the source's landing runs, as they ran",
+  landing_batch_sources: "the pull requests of the source's landing runs",
   // An account is a credential its home project hands over (#E206): moved
   // by a merge, the target's members would spend one nobody lent them. The
   // owner moves it, or lends it, to the target with the account's own move.

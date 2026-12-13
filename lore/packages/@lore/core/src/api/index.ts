@@ -136,7 +136,9 @@ import { HostStatsMetric } from "./services/HostStatsMetric.ts";
 import { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
 import { HourlyChecks } from "./services/HourlyChecks.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
+import { JobPullRequestApp } from "./services/JobPullRequestApp.ts";
 import { JobPullRequestLander } from "./services/JobPullRequestLander.ts";
+import { LandingBatchService } from "./services/LandingBatchService.ts";
 import { LegalPages } from "./services/LegalPages.ts";
 import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
 import { LoreAudits } from "./services/LoreAudits.ts";
@@ -410,6 +412,9 @@ export const LoreCoreApi = $module({
     // Lore lands the pull requests its jobs leave open (#Q4690).
     JobPullRequestLander,
     JobPullRequestJobs,
+    // The landing batches and the App's pull request verbs (#Q5106).
+    LandingBatchService,
+    JobPullRequestApp,
     HostsMetric,
     HostStatsMetric,
     HostUnitsMetric,
@@ -673,6 +678,12 @@ export {
   type JobPullRequest,
   JobPullRequestService,
 } from "./services/JobPullRequestService.ts";
+export { JobPullRequestApp } from "./services/JobPullRequestApp.ts";
+export {
+  LandingBatchService,
+  type LandingBatchWithSources,
+  type LandingSourceInput,
+} from "./services/LandingBatchService.ts";
 export {
   GitHubAppService,
   type GitHubAppCredentials,
