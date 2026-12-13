@@ -21,6 +21,11 @@ export const accountQuotaWindowSchema = z.object({
    */
   utilization: z.number().min(0).max(1).optional(),
   resetsAt: z.string().max(40).optional(),
+  /**
+   * The plan is paying past this window (`isUsingOverage`): a rejected
+   * window then refuses nothing.
+   */
+  overage: z.boolean().optional(),
   seenAt: z.string().max(40),
 });
 

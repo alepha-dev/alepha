@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   AccountController,
   AccountQuotaService,
+  AccountService,
   AgentAccountService,
   HostCommandTransport,
 } from "@lore/core/api";
@@ -250,6 +251,57 @@ describe("account quota from job logs", () => {
     expect(
       await quota.limitedRefusal({ id: w.account.id, name: "team-max" }),
     ).toBeUndefined();
+  });
+
+  it("refuses only for an account-wide window it believes, without overage, and forgets the quota on a new secret", async ({
+    expect,
+  }) => {
+    const job = await jobOf();
+    const quota = w.alepha.inject(AccountQuotaService);
+    const now = Math.floor(
+      w.alepha.inject(DateTimeProvider).nowMillis() / 1000,
+    );
+    const event = (info: Record<string, unknown>) =>
+      JSON.stringify({
+        type: "rate_limit_event",
+        rate_limit_info: { status: "rejected", utilization: 1, ...info },
+      });
+    const refusal = () =>
+      quota.limitedRefusal({ id: w.account.id, name: "team-max" });
+
+    // A per-model window says nothing about a job on another model.
+    await log(
+      job.id,
+      event({ rateLimitType: "seven_day_opus", resetsAt: now + 3600 }),
+    );
+    expect(await refusal()).toBeUndefined();
+    // Paying past the window: nothing refuses.
+    await log(
+      job.id,
+      event({
+        rateLimitType: "five_hour",
+        resetsAt: now + 3600,
+        isUsingOverage: true,
+      }),
+    );
+    expect(await refusal()).toBeUndefined();
+    // A reset a year away is not believed.
+    await log(
+      job.id,
+      event({ rateLimitType: "seven_day", resetsAt: now + 365 * 86_400 }),
+    );
+    expect(await refusal()).toBeUndefined();
+
+    await log(
+      job.id,
+      event({ rateLimitType: "five_hour", resetsAt: now + 3600 }),
+    );
+    expect(await refusal()).toBeDefined();
+    await w.alepha
+      .inject(AccountService)
+      .rotate(w.host.projectId, "team-max", `${TOKEN}-new`, w.owner);
+    expect(await refusal()).toBeUndefined();
+    expect((await listed())?.quota).toBeUndefined();
   });
 });
 

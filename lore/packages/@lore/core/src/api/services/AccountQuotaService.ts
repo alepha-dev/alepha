@@ -68,6 +68,17 @@ export class AccountQuotaService {
     return found;
   }
 
+  /**
+   * Eight days: the weekly window, and a day of slack.
+   */
+  public static readonly LONGEST_WINDOW_MS = 8 * 24 * 3600 * 1000;
+
+  /**
+   * The windows that refuse the whole account: a per-model window
+   * (`seven_day_opus`) says nothing about a job on another model.
+   */
+  public static readonly ACCOUNT_WINDOWS = ["five_hour", "seven_day"];
+
   protected static windowOf(
     window: string,
     value: any,
@@ -83,16 +94,24 @@ export class AccountQuotaService {
       value.utilization <= 1
         ? value.utilization
         : undefined;
-    // Epoch seconds on the wire.
-    const resetsAt =
+    // Epoch seconds on the wire. A window is a week at most: a reset
+    // further than that from when it was seen is not believed, so a bogus
+    // value can never hold the account back for long.
+    const seen = Date.parse(seenAt);
+    const at =
       typeof value.resetsAt === "number" && Number.isFinite(value.resetsAt)
-        ? new Date(value.resetsAt * 1000).toISOString()
+        ? value.resetsAt * 1000
+        : Number.NaN;
+    const resetsAt =
+      at > 0 && at <= seen + AccountQuotaService.LONGEST_WINDOW_MS
+        ? new Date(at).toISOString()
         : undefined;
     return {
       window,
       status: value.status.slice(0, 32),
       ...(utilization !== undefined ? { utilization } : {}),
       ...(resetsAt ? { resetsAt } : {}),
+      ...(value.isUsingOverage === true ? { overage: true } : {}),
       seenAt,
     };
   }
@@ -114,8 +133,11 @@ export class AccountQuotaService {
         !(
           last.resetsAt && Date.parse(last.resetsAt) <= Date.parse(next.seenAt)
         );
+      // Whether the plan pays past a window is the latest event's word,
+      // never carried over.
+      const { overage: _overage, ...kept } = last ?? { overage: undefined };
       byWindow.set(next.window, {
-        ...(lastHolds ? last : {}),
+        ...(lastHolds ? kept : {}),
         ...next,
       });
     }
@@ -134,6 +156,8 @@ export class AccountQuotaService {
       const job = await this.jobs.findOne({ where: { id: { eq: jobId } } });
       const accountId = job?.input?.agentAccount?.id;
       if (!accountId) return;
+      // Only Claude Code prints these events.
+      if (job?.input?.agent && job.input.agent !== "claude") return;
       const seen = AccountQuotaService.windowsOf(
         chunk,
         this.dateTime.nowISOString(),
@@ -170,6 +194,10 @@ export class AccountQuotaService {
     let until: string | undefined;
     for (const window of quota ?? []) {
       if (window.status !== "rejected" || !window.resetsAt) continue;
+      if (window.overage) continue;
+      if (!AccountQuotaService.ACCOUNT_WINDOWS.includes(window.window)) {
+        continue;
+      }
       const at = Date.parse(window.resetsAt);
       if (at <= now) continue;
       if (!until || at > Date.parse(until)) until = window.resetsAt;
