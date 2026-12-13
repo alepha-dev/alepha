@@ -29,7 +29,8 @@ import { WorkEventSources } from "./WorkEventSources.ts";
  *   that quest's commit trail, with the dedupe of `quest_commit_add`. Ship's
  *   commit quest sets stay `lore commits push`'s.
  *
- * Never automatic here: completing or reopening a quest from a merge.
+ * Never here: what a merge or a close does to a `landing` quest is
+ * `QuestLandingService`'s (#Q5099), on the same pull request changes.
  */
 export class PlanGitHubTrail {
   /**

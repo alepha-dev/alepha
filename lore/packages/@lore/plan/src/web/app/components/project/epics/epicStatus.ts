@@ -19,7 +19,7 @@ export type EpicStatusLabelKey =
   | "epic.status.inProgress"
   | "epic.status.completed"
   | "epic.status.shelved"
-  | "epic.status.awaitingMerge";
+  | "epic.status.landing";
 
 /**
  * Badge copy for an epic's current status. Shared by every surface that
@@ -34,6 +34,7 @@ export const STATUS_LABEL_KEYS: Record<EpicStatus, EpicStatusLabelKey> = {
   draft: "epic.status.draft",
   ready: "epic.status.ready",
   in_progress: "epic.status.inProgress",
+  landing: "epic.status.landing",
   completed: "epic.status.completed",
   shelved: "epic.status.shelved",
 };
@@ -60,6 +61,7 @@ export const STATUS_TONE: Record<EpicStatus, BadgeTone> = {
   draft: "neutral",
   ready: "info",
   in_progress: "warning",
+  landing: "info",
   completed: "success",
   shelved: "violet",
 };
@@ -76,30 +78,23 @@ export const STATUS_ICONS: Record<EpicStatus, LucideIcon> = {
   draft: CircleDashed,
   ready: Circle,
   in_progress: CircleDotDashed,
+  landing: GitPullRequestArrow,
   completed: CircleCheck,
   shelved: CircleSlash,
 };
 
 /**
- * An epic's status chip as drawn (#Q4691): a completed epic whose pull
- * request is still open reads "awaiting merge", `info` with the pull
- * request glyph, rather than the green tick. It completed when its last
- * quest did, which says the work is done, not that it shipped.
+ * An epic's status chip as drawn. A `landing` epic (#Q5099) reads
+ * "Landing", `info` with the pull request glyph, rather than the green
+ * tick: its work is done, its pull request has not merged.
  */
 export const epicStatusChip = (
-  epic: Pick<EpicResource, "status" | "awaitingMerge">,
-): { tone: BadgeTone; icon: LucideIcon; labelKey: EpicStatusLabelKey } =>
-  epic.awaitingMerge
-    ? {
-        tone: "info",
-        icon: GitPullRequestArrow,
-        labelKey: "epic.status.awaitingMerge",
-      }
-    : {
-        tone: STATUS_TONE[epic.status],
-        icon: STATUS_ICONS[epic.status],
-        labelKey: STATUS_LABEL_KEYS[epic.status],
-      };
+  epic: Pick<EpicResource, "status">,
+): { tone: BadgeTone; icon: LucideIcon; labelKey: EpicStatusLabelKey } => ({
+  tone: STATUS_TONE[epic.status],
+  icon: STATUS_ICONS[epic.status],
+  labelKey: STATUS_LABEL_KEYS[epic.status],
+});
 
 /**
  * The display order of the statuses, which is the lifecycle's order, with
@@ -111,8 +106,9 @@ export const STATUS_ORDER: Record<EpicStatus, number> = {
   draft: 0,
   ready: 1,
   in_progress: 2,
-  completed: 3,
-  shelved: 4,
+  landing: 3,
+  completed: 4,
+  shelved: 5,
 };
 
 /**

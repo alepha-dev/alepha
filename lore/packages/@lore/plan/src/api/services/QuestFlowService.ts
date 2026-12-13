@@ -280,6 +280,7 @@ export class QuestFlowService {
           "createdAt",
           "acceptedAt",
           "completedAt",
+          "landingAt",
           "heldAt",
           "shelvedAt",
           "draftAt",

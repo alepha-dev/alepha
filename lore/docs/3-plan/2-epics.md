@@ -45,15 +45,16 @@ and the areas it touches. An epic is written `#E4`, and `[[#E4]]` links to it fr
 ## The statuses
 
 An epic's status decides what can be done with everything inside it, and
-what its quests are. You set the first two; the next two follow from the work.
+what its quests are. You set the first two; the next three follow from the work.
 
-| Status          | How it gets there                                             | What it means                                                           | Its quests                                                                     |
-| --------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **Draft**       | Every new epic.                                               | The plan is being written. Nothing in it can be started.                | Every one nobody has taken is a **Draft**.                                     |
-| **Ready**       | You click **Mark as ready**.                                  | The plan is done, and can still be edited.                              | Its drafts are **To do**, open to anyone.                                      |
-| **In progress** | On its own, when its first quest is accepted.                 | Work has started. The list of quests is frozen.                         | Worked one by one, with the usual [statuses](/lore/docs/plan-quests#statuses). |
-| **Completed**   | On its own, when its last open quest is completed or shelved. | Final. Nothing reopens.                                                 | Completed or shelved.                                                          |
-| **Shelved**     | You click **Shelve**.                                         | The whole plan is set aside. See [Shelving an epic](#shelving-an-epic). | Its open ones are shelved with it.                                             |
+| Status          | How it gets there                                                                  | What it means                                                           | Its quests                                                                     |
+| --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Draft**       | Every new epic.                                                                    | The plan is being written. Nothing in it can be started.                | Every one nobody has taken is a **Draft**.                                     |
+| **Ready**       | You click **Mark as ready**.                                                       | The plan is done, and can still be edited.                              | Its drafts are **To do**, open to anyone.                                      |
+| **In progress** | On its own, when its first quest is accepted.                                      | Work has started. The list of quests is frozen.                         | Worked one by one, with the usual [statuses](/lore/docs/plan-quests#statuses). |
+| **Landing**     | On its own, when its last open quest is resolved and one of its quests is landing. | The work is done, a pull request is not merged yet.                     | Completed, landing or shelved.                                                 |
+| **Completed**   | On its own, when its last open quest is completed or shelved.                      | Final. Nothing reopens.                                                 | Completed or shelved.                                                          |
+| **Shelved**     | You click **Shelve**.                                                              | The whole plan is set aside. See [Shelving an epic](#shelving-an-epic). | Its open ones are shelved with it.                                             |
 
 **Draft.** Quests are filed into the epic, moved in and out, reworded, shelved
 and brought back, and the whole plan can be deleted. Its quests are
@@ -88,13 +89,25 @@ it is completed or shelved. Shelving a quest records that the work was planned
 and declined, the way skipping an objective does on a quest. A quest somebody
 accepted and will not finish is shelved too: shelving unassigns it.
 
-Completed says the work is done, not that it shipped. While a pull request
-recorded on the epic is still open or a draft on GitHub, the epic reads
-**Awaiting merge** in the list and on its page, and so do its completed quests
-that record no pull request of their own, on the board and in the lists. It
-reads completed again once the pull request merges, and once it is closed
-unmerged, whose chip then says so. A quest with its own pull request works the
-same way. This needs the project connected to GitHub.
+**Landing.** A quest completed while it carries an open or draft pull request
+on GitHub (its own, or the epic's when it records none) is **Landing**: its
+work is done and not on the default branch yet. An epic whose last open quest
+is resolved while one of its quests is landing is **Landing** too, and
+completes once its last landing quest is cleared:
+
+- the pull request merges: its quests complete, and their epic once none is
+  landing;
+- a person's pull request is closed unmerged: its quests read completed, as
+  the work was kept;
+- an agent job's pull request is closed unmerged: its quests go back to
+  **To do**, with a comment, since their work is not on the default branch,
+  and the epic goes back to **In progress**;
+- a member marks it landed, when the work reached the default branch another
+  way: `lore quest landed 12`, or `lore quest landed E3` for every landing
+  quest of an epic. An agent job cannot.
+
+A landing epic is refused, like a completed one, by delete, shelve, a status
+move and a new quest. This needs the project connected to GitHub.
 
 A ready epic never completes this way, even if all its quests get shelved:
 nothing in it was worked, and its plan is still open for a quest that will be.
@@ -124,13 +137,15 @@ Adding a quest to an epic in progress is refused with the first two named:
 
 ## Depending on another epic
 
-**An epic cannot start while the epic it depends on is not completed.** An
+**An epic cannot start while the epic it depends on is not completed.** A
+landing predecessor still blocks: its work is done, and not merged yet. An
 epic may name one predecessor. The epic page shows it in the side panel, as
 "Blocked by Epic 7" while it blocks and "After Epic 7" once it does not.
 
 You can still mark the dependent epic ready, which lets you plan a whole chain
 at once. What waits is its first quest: accepting it is refused until the
-predecessor completes.
+predecessor completes. A quest that depends on another quest is different: it
+can start once that quest is completed or landing.
 
 > Cannot accept quest #Q412: Epic #E22 depends on Epic #E20, which is not
 > completed.

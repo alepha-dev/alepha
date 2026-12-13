@@ -59,6 +59,7 @@ export class QuestResourceKind {
               "title",
               "acceptedAt",
               "completedAt",
+              "landingAt",
               "shelvedAt",
               "heldAt",
               "draftAt",

@@ -352,6 +352,7 @@ describe("the Lore CLI command surface", () => {
         "unassign",
         "reminder",
         "complete",
+        "landed",
         "delete",
         "tags",
         "attachment",

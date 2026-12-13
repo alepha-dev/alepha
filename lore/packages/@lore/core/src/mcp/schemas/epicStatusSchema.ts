@@ -1,8 +1,10 @@
 import { z } from "alepha";
 
 /**
- * Epic lifecycle status: `draft`, `ready`, `in_progress`, `completed`
- * (#Q2223), and `shelved` (#E78). The first two are set by hand, both ways
+ * Epic lifecycle status: `draft`, `ready`, `in_progress`, `landing`,
+ * `completed` (#Q2223), and `shelved` (#E78). `landing` (#Q5099, epic #E211)
+ * is an epic whose work ended while a pull request it carries is still open:
+ * the server moves it to `completed` when that pull request merges. The first two are set by hand, both ways
  * (`epic_set_status`); the next two are written by the quest requests that
  * make them true, and `completed` is terminal. `shelved` has its own pair of
  * verbs (`shelveEpic`, `unshelveEpic`) and is NOT done: a dependent epic
@@ -18,6 +20,7 @@ export const epicStatusSchema = z.enum([
   "draft",
   "ready",
   "in_progress",
+  "landing",
   "completed",
   "shelved",
 ]);

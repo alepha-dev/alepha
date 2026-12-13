@@ -24,6 +24,7 @@ export const exportFiltersSchema = z.object({
         "todo",
         "in_progress",
         "on_hold",
+        "landing",
         "completed",
         "shelved",
       ]),

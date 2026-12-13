@@ -424,7 +424,11 @@ export class ContextLimitContinuation {
           userId,
         });
         if (!item || item.gone) return false;
-        if (item.status === "completed" || item.status === "shelved") {
+        if (
+          item.status === "completed" ||
+          item.status === "landing" ||
+          item.status === "shelved"
+        ) {
           return false;
         }
         const spec = prompt.args.find((it) => it.name === arg.name);

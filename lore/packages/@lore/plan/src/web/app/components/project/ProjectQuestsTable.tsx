@@ -972,12 +972,12 @@ const ProjectQuestsTable = () => {
           todo: "rounded-full bg-blue-500",
           in_progress: "rounded-full bg-orange-500",
           on_hold: "justify-between",
+          // Landing (#Q5099): completed, its pull request still open, a
+          // ring rather than the filled dot.
+          landing: "rounded-full border-2 border-blue-500",
           completed: "rounded-full bg-green-500",
           shelved: "rounded-full bg-muted-foreground/50",
         };
-        // Completed, its pull request still open (#Q4691): a green ring
-        // rather than the filled dot, labelled "Awaiting merge".
-        const awaiting = quest.metadata.awaitingMerge === true;
         const label = tr(questStatusChip(quest).labelKey);
         return (
           <Tooltip>
@@ -987,7 +987,7 @@ const ProjectQuestsTable = () => {
                   role="img"
                   aria-label={label}
                   data-testid={`quest-status-dot-${quest.shortId}`}
-                  className={`inline-flex size-2.5 align-middle ${awaiting ? "rounded-full border-2 border-green-500" : colors[status]}`}
+                  className={`inline-flex size-2.5 align-middle ${colors[status]}`}
                 >
                   {status === "on_hold" && (
                     <>

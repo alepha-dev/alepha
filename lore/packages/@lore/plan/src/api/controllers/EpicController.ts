@@ -38,7 +38,6 @@ import {
   type ReleaseCascade,
   releaseCascadeSchema,
 } from "../schemas/releaseCascadeSchema.ts";
-import { AwaitingMergeService } from "../services/AwaitingMergeService.ts";
 import { EpicDependencyService } from "../services/EpicDependencyService.ts";
 import {
   type EpicProgress,
@@ -48,6 +47,7 @@ import { EpicReviewService } from "../services/EpicReviewService.ts";
 import { EpicWorkflowService } from "../services/EpicWorkflowService.ts";
 import { QuestDeletionService } from "../services/QuestDeletionService.ts";
 import { QuestDraftService } from "../services/QuestDraftService.ts";
+import { QuestLandingService } from "../services/QuestLandingService.ts";
 import { QuestShelvingService } from "../services/QuestShelvingService.ts";
 import { ReleaseAttachmentService } from "../services/ReleaseAttachmentService.ts";
 import { ReleaseCascadeService } from "../services/ReleaseCascadeService.ts";
@@ -102,13 +102,13 @@ export class EpicController {
    * automatic transitions the quest actions trigger.
    */
   workflow = $inject(EpicWorkflowService);
+  protected readonly landing = $inject(QuestLandingService);
   audits = $inject(LoreAudits);
   owned = $inject(OwnedResourceProvider);
   questDeletion = $inject(QuestDeletionService);
   shelving = $inject(QuestShelvingService);
   drafts = $inject(QuestDraftService);
   reviews = $inject(EpicReviewService);
-  protected readonly awaitingMerge = $inject(AwaitingMergeService);
   protected readonly ranks = $inject(RankService);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -242,22 +242,14 @@ export class EpicController {
       // predecessor is in `allEpics` already (a dependency cannot leave its
       // project), so this reads off the rows in hand.
       const byId = new Map(allEpics.map((epic) => [epic.id, epic]));
-      // Completed, pull request still open (#Q4691): one read for the list.
-      const awaiting = await this.awaitingMerge
-        .epicsOf(params.projectId, allEpics)
-        .catch(() => new Set<number>());
-
       return allEpics.map((epic) => {
-        const built = this.toEpicResource(
+        const resource = this.toEpicResource(
           epic,
           progress.get(epic.id) ?? this.zeroProgress(),
           epic.dependsOn != null ? byId.get(epic.dependsOn) : undefined,
           open.get(epic.id) ?? { questions: 0, blockers: 0 },
           reviewed.get(epic.id) ?? 0,
         );
-        const resource = awaiting.has(epic.id)
-          ? { ...built, awaitingMerge: true }
-          : built;
         return query.brief
           ? { ...resource, description: this.briefOf(resource.description) }
           : resource;
@@ -719,6 +711,26 @@ export class EpicController {
   });
 
   /**
+   * Mark landed (#Q5099, review 27): a member clears `landing` on every
+   * landing quest of the epic, which then completes. Its pull request is
+   * left alone. Refused to job keys.
+   */
+  markEpicLanded = $action({
+    method: "POST",
+    path: "/markEpicLanded/:id",
+    use: [this.ownsEpicForWork("epic:write")],
+    schema: {
+      params: z.object({ id: z.integer() }),
+      response: epicResourceSchema,
+    },
+    handler: async ({ params, user }) => {
+      const epic = this.owned.get<Epic>();
+      await this.landing.markLanded({ epic }, user);
+      return await this.buildEpicResource(await this.epics.getById(params.id));
+    },
+  });
+
+  /**
    * Unshelve the epic and exactly the quests its shelve set aside (#E78).
    *
    * Only from `shelved`. The quests carrying `shelvedWithEpic` come back as
@@ -1079,19 +1091,14 @@ export class EpicController {
     // no quests, for which `aggregate()` returns no row at all.
     //
     // The two in one step (#Q2636): neither needs the other.
-    const [predecessor, progress, open, reviewCount, awaiting] =
-      await Promise.all([
-        epic.dependsOn != null
-          ? this.epics.findOne({ where: { id: { eq: epic.dependsOn } } })
-          : undefined,
-        this.computeProgressOf([epic.id]),
-        this.reviews.countOpen(epic.id),
-        this.reviews.countReviews(epic.id),
-        // Completed, pull request still open (#Q4691).
-        this.awaitingMerge
-          .epicsOf(epic.projectId, [epic])
-          .catch(() => new Set<number>()),
-      ]);
+    const [predecessor, progress, open, reviewCount] = await Promise.all([
+      epic.dependsOn != null
+        ? this.epics.findOne({ where: { id: { eq: epic.dependsOn } } })
+        : undefined,
+      this.computeProgressOf([epic.id]),
+      this.reviews.countOpen(epic.id),
+      this.reviews.countReviews(epic.id),
+    ]);
 
     const resource = this.toEpicResource(
       epic,
@@ -1100,9 +1107,7 @@ export class EpicController {
       open,
       reviewCount,
     );
-    return awaiting.has(epic.id)
-      ? { ...resource, awaitingMerge: true }
-      : resource;
+    return resource;
   }
 
   /**

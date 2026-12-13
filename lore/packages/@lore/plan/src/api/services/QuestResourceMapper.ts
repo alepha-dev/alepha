@@ -19,7 +19,12 @@ export class QuestResourceMapper {
   questStatus(
     quest: Pick<
       Quest,
-      "acceptedAt" | "completedAt" | "shelvedAt" | "heldAt" | "draftAt"
+      | "acceptedAt"
+      | "completedAt"
+      | "landingAt"
+      | "shelvedAt"
+      | "heldAt"
+      | "draftAt"
     >,
   ): QuestStatus {
     // Shelving is only reachable from "todo", so `shelvedAt` never
@@ -42,8 +47,13 @@ export class QuestResourceMapper {
     // `draft` again with nothing to restore. Accept and hold refuse a quest
     // carrying it, so it never sits under `acceptedAt` legitimately, and if
     // it ever does, the accept is the one that happened.
+    //
+    // `landingAt` only ever sits beside `completedAt` (#Q5099): a completed
+    // quest whose pull request is still open reads `landing`.
     return quest.completedAt
-      ? "completed"
+      ? quest.landingAt
+        ? "landing"
+        : "completed"
       : quest.heldAt
         ? "on_hold"
         : quest.acceptedAt

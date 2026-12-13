@@ -94,7 +94,10 @@ export const questPresetQuery = (
       // Open leaves drafts out, as the list does.
       return { status: "draft", epic: QUEST_EPIC_NONE };
     case "done":
-      return { status: "completed", completed: String(QUEST_DONE_DAYS) };
+      return {
+        status: "landing,completed",
+        completed: String(QUEST_DONE_DAYS),
+      };
     case "asks":
       // Any of the two (#Q4335): both wait on a person, an answer or a
       // hand. A comma list is read as any of.

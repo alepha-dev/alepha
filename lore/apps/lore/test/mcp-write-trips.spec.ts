@@ -206,7 +206,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // It was sixteen, the epic read four times. Nine since #Q3890: the
     // quest's and the epic's completions each read whether anyone is
     // subscribed before recording their event.
-    expect(completed.trips).toBe(9);
+    // Ten since #Q5099: the last quest of the epic reads whether one of its
+    // quests is landing, which decides `landing` or `completed`.
+    expect(completed.trips).toBe(10);
     expect(
       completed.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);

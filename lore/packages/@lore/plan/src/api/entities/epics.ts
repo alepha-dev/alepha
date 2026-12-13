@@ -20,14 +20,16 @@ import { releases } from "./releases.ts";
  * (`quests.draftAt`, #E178): the epic's status writes them through
  * `QuestDraftService`, and every default view leaves a draft out.
  *
- * ## Four statuses, and only the first two are set by hand (#Q2223)
+ * ## Five statuses, and only the first two are set by hand (#Q2223)
  *
  * | status        | meaning                                   | reached by                           |
  * | ------------- | ----------------------------------------- | ------------------------------------ |
  * | `draft`     | being specified, quests draft, no work    | creation; `ready` can move back      |
  * | `ready`       | specified, quests in the backlog, editable | `setEpicStatus`, by hand             |
  * | `in_progress` | the plan is frozen, quests are worked      | the first quest accepted or assigned |
- * | `completed`   | the record, terminal                       | the last open quest resolved         |
+ * | `landing`     | every quest done, a pull request unmerged  | the last open quest resolved landing |
+ * | `completed`   | the record, terminal                       | the last open quest resolved, or the |
+ * |               |                                            | last landing quest landed (#Q5099)   |
  *
  * It replaced epic #31's `planned | active | done` ratchet, whose two clicks
  * (Begin, Conclude) turned out to carry no decision: the Work-on-it prompt

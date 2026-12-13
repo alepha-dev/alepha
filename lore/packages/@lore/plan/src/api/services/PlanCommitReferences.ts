@@ -63,6 +63,7 @@ export class PlanCommitReferences {
         "commits",
         "acceptedAt",
         "completedAt",
+        "landingAt",
         "shelvedAt",
         "heldAt",
         "draftAt",
