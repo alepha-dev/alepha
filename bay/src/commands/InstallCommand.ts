@@ -1,0 +1,255 @@
+import { existsSync } from "node:fs";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+
+import { $inject, AlephaError, z } from "alepha";
+import { $command } from "alepha/command";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { ControlClient } from "../control/ControlClient.ts";
+import { ControlServer } from "../control/ControlServer.ts";
+import { BayInfo } from "../core/BayInfo.ts";
+import { BayOutput } from "../core/BayOutput.ts";
+import { type BayPathSet, BayPaths } from "../core/BayPaths.ts";
+import { ServiceManager } from "../core/ServiceManager.ts";
+import { BunInstaller } from "../upgrade/BunInstaller.ts";
+import { BAY_PACKAGE, InstallLayout } from "../upgrade/InstallLayout.ts";
+import { SERVICE_MARKER, ServiceFiles } from "../upgrade/ServiceFiles.ts";
+import { Upgrader } from "../upgrade/Upgrader.ts";
+import {
+  EXACT_VERSION,
+  VersionInstaller,
+} from "../upgrade/VersionInstaller.ts";
+
+const userFlag = z
+  .boolean()
+  .describe("Install the user-mode Bay, even as root")
+  .optional();
+
+/**
+ * `bay install` and `bay upgrade`.
+ *
+ * `bay install` is what `install.sh` runs once it has a Bun: the same
+ * install path as a self-upgrade (registry, provenance, pinned Bun, exact
+ * version), then the links, the shim, the `bay-control` group, and the
+ * service. Re-run on a machine whose Bay is running, it asks that Bay to
+ * upgrade itself instead (a handoff, no dropped connection). It never
+ * rewrites `config.json`: it only sets `lore:url` and `lore:token` when
+ * `LORE_URL` and `LORE_TOKEN` are given.
+ *
+ * `bay upgrade <x.y.z>` asks the running Bay to upgrade, as Lore's
+ * `upgrade` command does.
+ */
+export class InstallCommand {
+  protected readonly paths = $inject(BayPaths);
+  protected readonly layout = $inject(InstallLayout);
+  protected readonly installer = $inject(VersionInstaller);
+  protected readonly buns = $inject(BunInstaller);
+  protected readonly files = $inject(ServiceFiles);
+  protected readonly services = $inject(ServiceManager);
+  protected readonly config = $inject(ConfigStore);
+  protected readonly control = $inject(ControlClient);
+  protected readonly upgrader = $inject(Upgrader);
+  protected readonly info = $inject(BayInfo);
+  protected readonly out = $inject(BayOutput);
+
+  public readonly install = $command({
+    name: "install",
+    description:
+      "Install a Bay version from npm, with its Bun, its shim and its service",
+    flags: z.object({
+      user: userFlag,
+      version: z
+        .text({ description: "The exact version, x.y.z (default: latest)" })
+        .optional(),
+      skipService: z
+        .boolean()
+        .describe("Write no service unit and start nothing")
+        .optional(),
+    }),
+    handler: async ({ flags }) => {
+      const paths = this.paths.resolve(flags.user);
+      await this.run(paths, flags.version, flags.skipService === true);
+    },
+  });
+
+  public readonly upgrade = $command({
+    name: "upgrade",
+    description: "Upgrade the running Bay to a version (x.y.z)",
+    flags: z.object({ user: userFlag }),
+    args: z.text({ title: "version", description: "The exact version, x.y.z" }),
+    handler: async ({ args, flags }) => {
+      const paths = this.paths.resolve(flags.user);
+      if (!(await this.control.alive(paths.socket))) {
+        throw new AlephaError(
+          `No Bay runs here (${paths.socket}): install a version with bay install --version ${args}`,
+        );
+      }
+      const answer = await this.control.request<{ outcome: string }>(
+        paths.socket,
+        "POST",
+        "/v1/upgrade",
+        { version: args },
+        5 * 60_000,
+      );
+      this.out.line(
+        answer.outcome === "current"
+          ? `Bay ${args} already runs`
+          : `Bay is moving to ${args} (${answer.outcome})`,
+      );
+    },
+  });
+
+  protected async run(
+    paths: BayPathSet,
+    wanted: string | undefined,
+    skipService: boolean,
+  ): Promise<void> {
+    if (process.env.LORE_ESTATE_SECRET) {
+      throw new AlephaError(
+        "LORE_ESTATE_SECRET is the Go Bay's enrolment secret: this Bay takes a machine token instead. Create one in Lore (Settings, Machines) and pass LORE_TOKEN.",
+      );
+    }
+    // Refuses a platform Bun has no build for, before anything is written.
+    this.buns.asset();
+
+    const install = this.layout.resolve(paths.mode);
+    const goBay = this.files.goBay(paths.mode, install);
+    if (goBay) {
+      throw new AlephaError(
+        `A Go Bay is installed here: ${goBay}. Remove it first, then run the installer again:\n${this.files.goBayRemoval(paths.mode, install)}`,
+      );
+    }
+
+    await this.config.load(paths.config);
+    if (process.env.LORE_URL) {
+      await this.config.set(paths.config, "lore:url", process.env.LORE_URL);
+    }
+    if (process.env.LORE_TOKEN) {
+      await this.config.set(paths.config, "lore:token", process.env.LORE_TOKEN);
+    }
+    await this.config.reload();
+
+    const version = wanted ?? (await this.latest());
+    if (!EXACT_VERSION.test(version)) {
+      throw new AlephaError(`"${version}" is not an exact x.y.z version`);
+    }
+
+    // A Bay already serving here upgrades itself: same path as from Lore.
+    if (await this.control.alive(paths.socket)) {
+      const answer = await this.control.request<{ outcome: string }>(
+        paths.socket,
+        "POST",
+        "/v1/upgrade",
+        { version },
+        5 * 60_000,
+      );
+      this.out.line(
+        answer.outcome === "current"
+          ? `Bay ${version} already runs`
+          : `The running Bay is moving to ${version} (${answer.outcome})`,
+      );
+      return;
+    }
+
+    const previous = await this.layout.active(install);
+    const target = await this.installer.install(install, version);
+    await this.layout.activate(install, version, target.bun);
+    await mkdir(dirname(install.shim), { recursive: true });
+    await writeFile(install.shim, this.layout.shimScript(install));
+    await chmod(install.shim, 0o755);
+    await this.upgrader.prune(install, [version, previous]);
+    this.out.line(
+      `Bay ${version} installed (Bun ${target.bun}), ${install.shim}`,
+    );
+
+    if (paths.mode === "system" && process.platform === "linux") {
+      await this.ensureGroup();
+    }
+    if (!skipService) {
+      await this.service(paths, install);
+    }
+  }
+
+  protected async latest(): Promise<string> {
+    const registry = this.installer.registry();
+    const url = `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/latest`;
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) {
+      throw new AlephaError(
+        `${registry} has no latest ${BAY_PACKAGE} (GET ${url} answered ${response.status})`,
+      );
+    }
+    return ((await response.json()) as { version: string }).version;
+  }
+
+  protected async ensureGroup(): Promise<void> {
+    const groups = await readFile("/etc/group", "utf8").catch(() => "");
+    if (
+      groups
+        .split("\n")
+        .some((line) => line.startsWith(`${ControlServer.GROUP}:`))
+    ) {
+      return;
+    }
+    const proc = Bun.spawn(["groupadd", "--system", ControlServer.GROUP], {
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    if ((await proc.exited) !== 0) {
+      throw new AlephaError(`groupadd ${ControlServer.GROUP} failed`);
+    }
+    this.out.line(
+      `Group ${ControlServer.GROUP} created: add a deploy user to it to reach the control socket`,
+    );
+  }
+
+  protected async service(
+    paths: BayPathSet,
+    install: ReturnType<InstallLayout["resolve"]>,
+  ): Promise<void> {
+    const supervisor = this.services.supervisor();
+    if (supervisor === "none") {
+      this.out.line(
+        `No supervisor here: run Bay with ${install.shim} start --foreground${paths.mode === "user" ? " --user" : ""}`,
+      );
+      return;
+    }
+    const unit = this.services.unitPath(paths.mode);
+    const text =
+      supervisor === "launchd"
+        ? this.files.launchAgent(install, paths)
+        : this.files.systemdUnit(install, paths);
+    const current = existsSync(unit) ? await readFile(unit, "utf8") : undefined;
+    if (current === undefined || current.includes(SERVICE_MARKER)) {
+      await mkdir(dirname(unit), { recursive: true });
+      await writeFile(unit, text);
+    }
+
+    if (supervisor === "launchd") {
+      const domain = `gui/${process.getuid?.() ?? 0}`;
+      // bootout fails when it is not loaded, which is fine.
+      await Bun.spawn(
+        ["launchctl", "bootout", `${domain}/${ServiceManager.LAUNCHD_LABEL}`],
+        {
+          stdout: "ignore",
+          stderr: "ignore",
+        },
+      ).exited;
+      await this.services.run({
+        cmd: ["launchctl", "bootstrap", domain, unit],
+      });
+    } else {
+      const scope = paths.mode === "user" ? ["--user"] : [];
+      await this.services.run({
+        cmd: ["systemctl", ...scope, "daemon-reload"],
+      });
+      await this.services.run({
+        cmd: ["systemctl", ...scope, "enable", "--now", ServiceManager.UNIT],
+      });
+    }
+    this.out.line(`Bay service started (${unit})`);
+  }
+}

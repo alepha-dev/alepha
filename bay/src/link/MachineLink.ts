@@ -31,10 +31,14 @@ export interface CommandContext {
   ) => void;
 }
 
+/**
+ * A handler resolves once the command is done, or with `"deferred"` when
+ * another process acknowledges it (the Bay an upgrade hands over to).
+ */
 export type CommandHandler = (
   command: MachineCommandFrame,
   context: CommandContext,
-) => Promise<void>;
+) => Promise<void | "deferred">;
 
 /**
  * The link to Lore: one outbound WebSocket on `/ws/machines`, held open with
@@ -264,6 +268,7 @@ export class MachineLink {
         state.lore.connected = true;
         state.lore.lastConnectedAt = new Date().toISOString();
       });
+      await this.settleUpgrade();
       return;
     }
     if (message.type === "config") {
@@ -303,8 +308,8 @@ export class MachineLink {
     this.running.add(command.id);
     try {
       ack("running");
-      await handler(command, { api: this.api(), ack });
-      if (!this.settled.has(command.id)) {
+      const outcome = await handler(command, { api: this.api(), ack });
+      if (outcome !== "deferred" && !this.settled.has(command.id)) {
         ack("done");
       }
     } catch (error) {
@@ -354,6 +359,38 @@ export class MachineLink {
         ),
       });
     }
+  }
+
+  /**
+   * After an upgrade, the Bay that comes up says how it went: the one at the
+   * target version acknowledges Lore's command, any other reports a failure.
+   */
+  protected async settleUpgrade(): Promise<void> {
+    const upgrade = this.state.current.upgrade;
+    if (!upgrade) return;
+    const succeeded = upgrade.to === this.info.version;
+    if (upgrade.commandId) {
+      const frame: MachineClientFrame = succeeded
+        ? { type: "ack", id: upgrade.commandId, status: "done" }
+        : {
+            type: "ack",
+            id: upgrade.commandId,
+            status: "failed",
+            reason: `Bay ${this.info.version} came back instead of ${upgrade.to}`,
+          };
+      this.settled.set(upgrade.commandId, frame);
+      this.send(frame);
+    }
+    this.send({
+      type: "event",
+      id: crypto.randomUUID(),
+      kind: succeeded ? "upgraded" : "upgrade-failed",
+      at: new Date().toISOString(),
+      data: { from: upgrade.from, to: upgrade.to, running: this.info.version },
+    });
+    await this.state.update((state) => {
+      state.upgrade = undefined;
+    });
   }
 
   protected modules(): string[] {

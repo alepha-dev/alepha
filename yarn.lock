@@ -20,6 +20,10 @@ __metadata:
   resolution: "@alepha/bay@workspace:bay"
   dependencies:
     "@lore/core": "workspace:*"
+    "@sigstore/bundle": "npm:^5.0.1"
+    "@sigstore/core": "npm:^4.0.2"
+    "@sigstore/protobuf-specs": "npm:^0.5.2"
+    "@sigstore/verify": "npm:^4.1.5"
     "@types/bun": "npm:^1.4.5"
     alepha: "workspace:*"
     typescript: "npm:^7.0.2"
@@ -3477,6 +3481,40 @@ __metadata:
   version: 2.4.0
   resolution: "@rrweb/types@npm:2.4.0"
   checksum: 10c0/18ef6c90c67e0922f9353d2618e8b8bb974e831979033a1b9ded990ae6bd55658ffb1ef5daa2c7ba1174ebcdbb2dfff057add9002dad314609bce17c12dd9312
+  languageName: node
+  linkType: hard
+
+"@sigstore/bundle@npm:^5.0.1":
+  version: 5.0.1
+  resolution: "@sigstore/bundle@npm:5.0.1"
+  dependencies:
+    "@sigstore/protobuf-specs": "npm:^0.5.2"
+  checksum: 10c0/cbe71b0eadd91dddd2fff61b0af82eef96dd315efef2d82fa101b94407291bf1d1ad4685f26ad9d2cc1d89fbb922b43c17d77f33b7c1edbd67ec9c1416da6f17
+  languageName: node
+  linkType: hard
+
+"@sigstore/core@npm:^4.0.2":
+  version: 4.0.2
+  resolution: "@sigstore/core@npm:4.0.2"
+  checksum: 10c0/801503bb57473dbad7b0f062eef535f10e7b1acdc8e3882828b018810f0347645c62eb4aeec2ff40822819c9ebca604c6559af2b38c43617d67e2b2a52213f2a
+  languageName: node
+  linkType: hard
+
+"@sigstore/protobuf-specs@npm:^0.5.2":
+  version: 0.5.2
+  resolution: "@sigstore/protobuf-specs@npm:0.5.2"
+  checksum: 10c0/c0c5da18bdaf84e65236ff4eb04fd49273c1f62134e9c0e2622e69316293d9a6dd79801d556c23aa95994bd8b9084a1ba47901005ffc96047e654a39f86e6e05
+  languageName: node
+  linkType: hard
+
+"@sigstore/verify@npm:^4.1.5":
+  version: 4.1.5
+  resolution: "@sigstore/verify@npm:4.1.5"
+  dependencies:
+    "@sigstore/bundle": "npm:^5.0.1"
+    "@sigstore/core": "npm:^4.0.2"
+    "@sigstore/protobuf-specs": "npm:^0.5.2"
+  checksum: 10c0/28c073f3c131e042e1cae76011eb8433bbbbb9c23f60d0eb2223e74481f6408bab868fc496feb62d14dfe113685d059e5cdc69058bd018247c88b6f804f4d433
   languageName: node
   linkType: hard
 

@@ -1,0 +1,252 @@
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { BunInstaller, exists } from "./BunInstaller.ts";
+import {
+  BAY_PACKAGE,
+  InstallLayout,
+  type InstallPaths,
+} from "./InstallLayout.ts";
+import { type AttestationList, Provenance } from "./Provenance.ts";
+
+export const DEFAULT_REGISTRY = "https://registry.npmjs.org";
+
+/** A strict `x.y.z`: no range, no tag, no prerelease. */
+export const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+export interface InstalledVersion {
+  version: string;
+  /** The Bun this version pins, installed beside it. */
+  bun: string;
+  dir: string;
+}
+
+/**
+ * Installs one Bay version into `<root>/versions/<x.y.z>/`, the way both the
+ * self-upgrade and `install.sh` do it:
+ *
+ * 1. the registry's metadata for that exact version (its `dist.integrity`);
+ * 2. its npm provenance, verified ({@link Provenance}): signed by Alepha's
+ *    release workflow, for this very tarball, or refused;
+ * 3. `bun add @alepha/bay@x.y.z --exact` into a fresh folder, with the
+ *    registry from `lore:registry` (npmjs by default; `HTTPS_PROXY` is
+ *    honoured by Bun). Bun checks the tarball against the integrity, and the
+ *    lockfile must record the integrity the provenance covers;
+ * 4. the Bun it pins (`bay.bun`), installed if missing ({@link BunInstaller});
+ * 5. `<its bun> <its bay.js> version --json` must answer the exact version.
+ *
+ * Only then is the folder renamed into place: a version folder that exists
+ * is a version that passed every check.
+ */
+export class VersionInstaller {
+  protected readonly log = $logger();
+  protected readonly layout = $inject(InstallLayout);
+  protected readonly bun = $inject(BunInstaller);
+  protected readonly provenance = $inject(Provenance);
+  protected readonly config = $inject(ConfigStore);
+
+  public registry(): string {
+    return (
+      this.config.current.lore.registry ??
+      process.env.BAY_REGISTRY ??
+      DEFAULT_REGISTRY
+    ).replace(/\/$/, "");
+  }
+
+  public async install(
+    paths: InstallPaths,
+    version: string,
+  ): Promise<InstalledVersion> {
+    if (!EXACT_VERSION.test(version)) {
+      throw new Error(`"${version}" is not an exact x.y.z version`);
+    }
+    const dir = this.layout.versionDir(paths, version);
+    const ready = await this.installed(dir, version);
+    if (ready) {
+      await this.bun.ensure(paths, ready);
+      return { version, bun: ready, dir };
+    }
+
+    const registry = this.registry();
+    const meta = await this.metadata(registry, version);
+    this.provenance.verify(
+      { name: BAY_PACKAGE, version, integrity: meta.integrity },
+      await this.attestations(registry, version, meta.attestationsUrl),
+    );
+
+    await mkdir(paths.versions, { recursive: true });
+    const work = join(paths.versions, `.${version}-${process.pid}`);
+    await rm(work, { recursive: true, force: true });
+    await mkdir(work, { recursive: true });
+    try {
+      await writeFile(
+        join(work, "package.json"),
+        `${JSON.stringify({ name: "bay-install", private: true }, null, 2)}\n`,
+      );
+      await writeFile(
+        join(work, "bunfig.toml"),
+        `[install]\nregistry = "${registry}/"\n`,
+      );
+      await run(
+        [process.execPath, "add", `${BAY_PACKAGE}@${version}`, "--exact"],
+        work,
+      );
+
+      const locked = lockedIntegrity(
+        await readFile(join(work, "bun.lock"), "utf8"),
+        version,
+      );
+      if (locked !== meta.integrity) {
+        throw new Error(
+          `bun installed ${BAY_PACKAGE}@${version} with integrity ${locked ?? "(none)"}, not the ${meta.integrity} its provenance covers`,
+        );
+      }
+
+      const manifest = JSON.parse(
+        await readFile(this.layout.manifest(work), "utf8"),
+      ) as { version?: string; bay?: { bun?: string } };
+      if (manifest.version !== version) {
+        throw new Error(
+          `the registry served ${BAY_PACKAGE}@${manifest.version}, not ${version}`,
+        );
+      }
+      const bunVersion = manifest.bay?.bun;
+      if (!bunVersion || !EXACT_VERSION.test(bunVersion)) {
+        throw new Error(
+          `${BAY_PACKAGE}@${version} names no exact Bun in bay.bun`,
+        );
+      }
+      const bun = await this.bun.ensure(paths, bunVersion);
+      const answered = await reportedVersion(bun, this.layout.entry(work));
+      if (answered !== version) {
+        throw new Error(
+          `${BAY_PACKAGE}@${version} answers "bay version" with ${answered ?? "nothing"}`,
+        );
+      }
+
+      await rm(dir, { recursive: true, force: true });
+      await rename(work, dir);
+      this.log.info(`Installed Bay ${version} (Bun ${bunVersion})`);
+      return { version, bun: bunVersion, dir };
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * The Bun of a version already in place, or undefined when the folder is
+   * missing or not that version.
+   */
+  public async installed(
+    dir: string,
+    version: string,
+  ): Promise<string | undefined> {
+    if (!(await exists(this.layout.entry(dir)))) return undefined;
+    try {
+      const manifest = JSON.parse(
+        await readFile(this.layout.manifest(dir), "utf8"),
+      ) as { version?: string; bay?: { bun?: string } };
+      return manifest.version === version ? manifest.bay?.bun : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  protected async metadata(
+    registry: string,
+    version: string,
+  ): Promise<{ integrity: string; attestationsUrl?: string }> {
+    const url = `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/${version}`;
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 404) {
+      throw new Error(`${BAY_PACKAGE}@${version} is not on ${registry}`);
+    }
+    if (!response.ok) {
+      throw new Error(`GET ${url} answered ${response.status}`);
+    }
+    const body = (await response.json()) as {
+      version?: string;
+      dist?: { integrity?: string; attestations?: { url?: string } };
+    };
+    if (body.version !== version || !body.dist?.integrity) {
+      throw new Error(
+        `${registry} has no integrity for ${BAY_PACKAGE}@${version}`,
+      );
+    }
+    return {
+      integrity: body.dist.integrity,
+      attestationsUrl: body.dist.attestations?.url,
+    };
+  }
+
+  protected async attestations(
+    registry: string,
+    version: string,
+    url = `${registry}/-/npm/v1/attestations/${BAY_PACKAGE}@${version}`,
+  ): Promise<AttestationList> {
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 404) {
+      return {};
+    }
+    if (!response.ok) {
+      throw new Error(`GET ${url} answered ${response.status}`);
+    }
+    return (await response.json()) as AttestationList;
+  }
+}
+
+/** The integrity `bun.lock` recorded for `@alepha/bay@<version>`. */
+export const lockedIntegrity = (
+  lock: string,
+  version: string,
+): string | undefined => {
+  const key = `"${BAY_PACKAGE}@${version}"`;
+  const at = lock.indexOf(key);
+  if (at < 0) return undefined;
+  const end = lock.indexOf("]", at);
+  return /"(sha512-[A-Za-z0-9+/=]+)"/.exec(lock.slice(at, end))?.[1];
+};
+
+const run = async (cmd: string[], cwd: string): Promise<void> => {
+  const proc = Bun.spawn(cmd, {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env, BUN_BE_BUN: "1" },
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (code !== 0) {
+    throw new Error(
+      `${cmd.slice(1).join(" ")} failed (${code}): ${(err || out).trim().slice(-2000)}`,
+    );
+  }
+};
+
+const reportedVersion = async (
+  bun: string,
+  entry: string,
+): Promise<string | undefined> => {
+  const proc = Bun.spawn([bun, entry, "version", "--json"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return undefined;
+  try {
+    return (JSON.parse(out) as { version?: string }).version;
+  } catch {
+    return undefined;
+  }
+};

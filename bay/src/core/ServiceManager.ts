@@ -32,6 +32,14 @@ export class ServiceManager {
     return "none";
   }
 
+  /**
+   * Whether this process is the LaunchAgent itself: launchd names the job
+   * it started in `XPC_SERVICE_NAME`.
+   */
+  public underLaunchd(): boolean {
+    return process.env.XPC_SERVICE_NAME === ServiceManager.LAUNCHD_LABEL;
+  }
+
   public unitPath(mode: BayMode): string {
     if (this.supervisor() === "launchd") {
       return join(

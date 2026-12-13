@@ -97,6 +97,7 @@ describe("BayPaths", () => {
         config: "/tmp/bay-home/config/config.json",
         state: "/tmp/bay-home/data/state.json",
         socket: "/tmp/bay-home/data/control.sock",
+        pidFile: "/tmp/bay-home/data/bay.pid",
         dataDir: "/tmp/bay-home/data",
       });
     } finally {
