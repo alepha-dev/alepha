@@ -220,6 +220,33 @@ describe("agent accounts in accounts (#Q4960)", () => {
     ).toBe(before);
   });
 
+  it("skips a row whose secret cannot be opened, leaves it open, and copies the others (#Q5110)", async ({
+    expect,
+  }) => {
+    const { older, newer } = await seedLegacy(w);
+    // Sealed under another key, as a row copied from an instance with
+    // another APP_SECRET is: it never opens here.
+    const foreign = await w.repos.legacy.create({
+      projectId: w.projectId,
+      createdBy: w.owner.id,
+      name: "Copied from elsewhere",
+      agent: "claude",
+      kind: "api_key",
+      secret: await w.seal.seal(KEY, "another:instance:v1"),
+      secretKeyVersion: 1,
+      hint: KEY.slice(-4),
+    });
+
+    expect(await w.backfill.run()).toEqual({ accounts: 2, links: 3 });
+    expect(await w.repos.accounts.findById(foreign.id)).toBeUndefined();
+    expect((await w.repos.legacy.getById(foreign.id)).revokedAt).toBeFalsy();
+    expect((await w.repos.legacy.getById(older.id)).revokedAt).toBeDefined();
+
+    // Reads that wait on the backfill answer, rather than fail.
+    await w.backfill.ensure();
+    expect((await w.service.defaultFor(w.projectId))?.id).toBe(newer.id);
+  });
+
   it("never brings back an account deleted, a loan ended or a home moved since the copy, even for a row an earlier run left open", async ({
     expect,
   }) => {

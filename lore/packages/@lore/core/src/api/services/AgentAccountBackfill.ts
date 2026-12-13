@@ -35,6 +35,8 @@ import { CredentialSealService } from "./CredentialSealService.ts";
  *   cut short leaves its rows open, and the next one finishes them; a row
  *   whose name is taken in its home stays open, for its owner.
  * - **Active rows only**: a revoked account is not copied.
+ * - **A secret it cannot open is skipped**: that row stays open, with a
+ *   warning, and the run goes on (#Q5110).
  *
  * {@link ensure} runs it once per process before the first agent account
  * is read; the nightly `accounts.backfill-agents` job runs it again.
@@ -184,10 +186,23 @@ export class AgentAccountBackfill {
       });
       return false;
     }
-    const secret = await this.seal.open(
-      row.secret,
-      AgentAccountBackfill.LEGACY_PURPOSE,
-    );
+    // A secret this instance cannot open (sealed under another APP_SECRET,
+    // say a database copied from another instance) is left to its owner:
+    // the row stays open, and the other rows are copied. Throwing here would
+    // fail the whole run, and every agent account read waits on it.
+    let secret: string;
+    try {
+      secret = await this.seal.open(
+        row.secret,
+        AgentAccountBackfill.LEGACY_PURPOSE,
+      );
+    } catch {
+      this.log.warn("agent account not copied: its secret cannot be opened", {
+        accountId: row.id,
+        projectId: row.projectId,
+      });
+      return false;
+    }
     const created = await this.accounts
       .create({
         id: row.id,
