@@ -1,5 +1,6 @@
 import { type Infer, z } from "alepha";
 
+import { accountQuotaWindowSchema } from "./accountQuotaWindowSchema.ts";
 import { ACCOUNT_STATUSES } from "./accountStatuses.ts";
 
 /**
@@ -39,6 +40,11 @@ export const accountResourceSchema = z.object({
   lastVerifiedAt: z.string().optional(),
   lastUsedAt: z.string().optional(),
   revokedAt: z.string().optional(),
+  /**
+   * The rate-limit windows its last jobs reported (#Q5010): no secret, a
+   * usage read.
+   */
+  quota: z.array(accountQuotaWindowSchema).optional(),
   createdAt: z.string(),
   createdBy: z.object({ id: z.uuid(), name: z.string().optional() }).optional(),
   /**

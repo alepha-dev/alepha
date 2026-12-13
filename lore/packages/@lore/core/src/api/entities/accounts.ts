@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { accountQuotaWindowSchema } from "../schemas/accountQuotaWindowSchema.ts";
 import { ACCOUNT_STATUSES } from "../schemas/accountStatuses.ts";
 import { projects } from "./projects.ts";
 
@@ -59,6 +60,12 @@ export const accounts = $entity({
     lastVerifiedAt: z.string().optional(),
     lastUsedAt: z.string().optional(),
     revokedAt: z.string().optional(),
+    /**
+     * The rate-limit windows its jobs last reported (#Q5010), one per
+     * window: an agent account's quota, read from the job log, never from
+     * a call that opens the secret.
+     */
+    quota: z.array(accountQuotaWindowSchema).optional(),
   }),
   indexes: [{ columns: ["projectId", "name"], unique: true }],
 });

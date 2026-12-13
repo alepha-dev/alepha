@@ -97,6 +97,7 @@ import { ProjectRankPresets } from "./security/ProjectRankPresets.ts";
 import { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
 import { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";
 import { AccountProviderRegistry } from "./services/AccountProviderRegistry.ts";
+import { AccountQuotaService } from "./services/AccountQuotaService.ts";
 import { AccountService } from "./services/AccountService.ts";
 import { AccountUsageRegistry } from "./services/AccountUsageRegistry.ts";
 import { ActivityChannel } from "./services/ActivityChannel.ts";
@@ -457,6 +458,7 @@ export const LoreCoreApi = $module({
     AccountProviderRegistry,
     AccountUsageRegistry,
     AccountService,
+    AccountQuotaService,
     AccountController,
     AdminAccountController,
     AccountHomeGuards,
@@ -1056,6 +1058,7 @@ export { batchGuards, type BatchGuard } from "./entities/batchGuards.ts";
 export { AdminHostController } from "./controllers/AdminHostController.ts";
 export { AccountController } from "./controllers/AccountController.ts";
 export { AdminAccountController } from "./controllers/AdminAccountController.ts";
+export { AccountQuotaService } from "./services/AccountQuotaService.ts";
 export { AccountService } from "./services/AccountService.ts";
 export { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
 export { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";

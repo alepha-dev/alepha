@@ -86,6 +86,37 @@ export class AccountCommand {
   }
 
   /**
+   * Its quota as its last jobs reported it (#Q5010): each window's use,
+   * status and reset, then when it was seen.
+   */
+  protected static quotaOf(account: AccountResource): string {
+    const windows = account.quota ?? [];
+    const asOf = windows
+      .map((it) => it.seenAt)
+      .sort()
+      .at(-1);
+    return [
+      windows
+        .map((it) =>
+          [
+            it.window,
+            it.utilization !== undefined
+              ? `${Math.round(it.utilization * 100)}%`
+              : undefined,
+            it.status,
+            it.resetsAt ? `resets ${it.resetsAt}` : undefined,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        )
+        .join("; "),
+      asOf ? `(as of ${asOf})` : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  /**
    * One line for an account: its provider, capabilities, hint and status.
    */
   protected static summary(account: AccountResource): string {
@@ -145,6 +176,9 @@ export class AccountCommand {
               ...(account.lastUsedAt
                 ? [`last used ${account.lastUsedAt}`]
                 : []),
+              ...(account.quota?.length
+                ? [`quota: ${AccountCommand.quotaOf(account)}`]
+                : []),
             ],
           })),
           undefined,
@@ -185,6 +219,12 @@ export class AccountCommand {
             ["Expires", account.expiresAt],
             ["Verified", account.lastVerifiedAt],
             ["Last used", account.lastUsedAt],
+            [
+              "Quota",
+              account.quota?.length
+                ? AccountCommand.quotaOf(account)
+                : undefined,
+            ],
             ["Home", account.home.slug ?? account.home.title],
             [
               "Lent to",

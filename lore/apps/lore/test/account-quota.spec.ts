@@ -1,0 +1,304 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  AccountController,
+  AccountQuotaService,
+  AgentAccountService,
+  HostCommandTransport,
+} from "@lore/core/api";
+import { accounts, hostJobs, hosts } from "@lore/core/schemas";
+import { createTestHost } from "@lore/core/testing/hosts";
+import { AgentHostService, AgentJobService } from "@lore/prompts/api";
+import { Alepha } from "alepha";
+import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
+import { AlephaEmail } from "alepha/email";
+import { $repository, AlephaOrm } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { AlephaSecurity } from "alepha/security";
+import { AlephaServer } from "alepha/server";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import { bootLore } from "./fixtures/bootLore.ts";
+import { TestEntityRepositories } from "./fixtures/entities.ts";
+
+/**
+ * A Claude subscription account's quota, read from its jobs' stream-json
+ * (#Q5010, epic #E206): the recorded `rate_limit_event` lines below, an
+ * `allowed` one with no utilization, an `allowed_warning` one with its
+ * unified windows, and a `rejected` one.
+ */
+const ALLOWED = JSON.stringify({
+  type: "rate_limit_event",
+  rate_limit_info: { status: "allowed", rateLimitType: "five_hour" },
+});
+
+// Measured 2026-12-12 on a real job (resetsAt is epoch seconds).
+const WARNING = JSON.stringify({
+  type: "rate_limit_event",
+  rate_limit_info: {
+    status: "allowed_warning",
+    resetsAt: 1797116400,
+    rateLimitType: "seven_day",
+    utilization: 0.94,
+    surpassedThreshold: 0.75,
+    unifiedWindows: {
+      seven_day: {
+        utilization: 0.94,
+        resetsAt: 1797116400,
+        status: "allowed_warning",
+      },
+    },
+  },
+});
+
+const REJECTED = JSON.stringify({
+  type: "rate_limit_event",
+  rate_limit_info: {
+    status: "rejected",
+    resetsAt: 1797116400,
+    rateLimitType: "seven_day",
+    utilization: 1,
+  },
+});
+
+const RESETS_AT = new Date(1797116400 * 1000).toISOString();
+
+const TOKEN = "sk-ant-oat01-QUOTA-SPEC-0123456789abcdef";
+
+class ConnectedTransport extends HostCommandTransport {
+  override async push(): Promise<boolean> {
+    return true;
+  }
+}
+
+class Repos {
+  hosts = $repository(hosts);
+  jobs = $repository(hostJobs);
+  accounts = $repository(accounts);
+}
+
+const setup = async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "lore-account-quota-"));
+  const alepha = Alepha.create({
+    env: {
+      DATABASE_URL: ":memory:",
+      DATA_DIR: dataDir,
+      APP_SECRET: "a-strong-unique-secret-for-the-account-quota-spec",
+    },
+  });
+  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with(AlephaOrm);
+  alepha.with(AlephaServer);
+  alepha.with(AlephaSecurity);
+  alepha.with(AlephaEmail);
+  alepha.with(AlephaApiUsers);
+  bootLore(alepha);
+  const entities = alepha.inject(TestEntityRepositories);
+  const repos = alepha.inject(Repos);
+  await alepha.start();
+  const user = await entities.users.create({});
+  const owner: UserAccountToken = { id: user.id, roles: ["user"] };
+  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
+  await repos.hosts.updateById(host.id, {
+    jobsAllowed: true,
+    jobsAgentAccounts: true,
+  });
+  await alepha
+    .inject(AgentHostService)
+    .setAgentHost(
+      await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
+      true,
+    );
+  const account = await alepha.inject(AgentAccountService).create(
+    host.projectId,
+    {
+      name: "team-max",
+      agent: "claude",
+      kind: "subscription",
+      secret: TOKEN,
+    },
+    owner,
+  );
+  return { alepha, dataDir, repos, owner, host, account };
+};
+
+type World = Awaited<ReturnType<typeof setup>>;
+
+describe("account quota from job logs", () => {
+  let w: World;
+
+  beforeEach(async () => {
+    w = await setup();
+  });
+
+  afterEach(async () => {
+    await w?.alepha.stop();
+    await rm(w.dataDir, { recursive: true, force: true });
+  });
+
+  /**
+   * A job of the account, its log fed as Bay's frames would be.
+   */
+  const jobOf = async () =>
+    w.alepha.inject(AgentJobService).start({
+      projectId: w.host.projectId,
+      prompt: "Triage feedback 4.",
+      workspace: "triage",
+      startedBy: w.owner.id,
+      subjectType: "feedback",
+      subjectId: "4",
+      agentAccount: "team-max",
+    });
+
+  const log = async (jobId: string, ...lines: string[]) =>
+    w.alepha.events.emit("host:job:log", {
+      jobId,
+      stream: "stdout",
+      offset: 0,
+      chunk: `${lines.join("\n")}\n`,
+    });
+
+  const listed = async () => {
+    const { items } = await w.alepha
+      .inject(AccountController)
+      .listAccounts(
+        { params: { projectId: w.host.projectId }, query: {} },
+        { user: w.owner },
+      );
+    return items.find((it) => it.name === "team-max");
+  };
+
+  it("keeps each window's last report, an allowed event leaving the known use in place", async ({
+    expect,
+  }) => {
+    const job = await jobOf();
+    // The recorded event, its reset moved a week ahead of the spec's clock.
+    const resetsAt =
+      Math.floor(w.alepha.inject(DateTimeProvider).nowMillis() / 1000) +
+      7 * 86_400;
+    const warning = WARNING.replaceAll("1797116400", String(resetsAt));
+    await log(job.id, '{"type":"assistant"}', warning);
+    await log(job.id, ALLOWED);
+
+    const quota = (await listed())?.quota ?? [];
+    expect(quota.find((it) => it.window === "seven_day")).toMatchObject({
+      status: "allowed_warning",
+      utilization: 0.94,
+      resetsAt: new Date(resetsAt * 1000).toISOString(),
+    });
+    // No utilization on the wire, so none invented.
+    expect(quota.find((it) => it.window === "five_hour")).toMatchObject({
+      status: "allowed",
+    });
+    expect(
+      quota.find((it) => it.window === "five_hour")?.utilization,
+    ).toBeUndefined();
+
+    // A later allowed report of the same window keeps the last known use.
+    await log(
+      job.id,
+      JSON.stringify({
+        type: "rate_limit_event",
+        rate_limit_info: { status: "allowed", rateLimitType: "seven_day" },
+      }),
+    );
+    expect(
+      (await listed())?.quota?.find((it) => it.window === "seven_day"),
+    ).toMatchObject({ status: "allowed", utilization: 0.94 });
+  });
+
+  it("ignores a job with no account and a chunk with no rate-limit event", async ({
+    expect,
+  }) => {
+    const job = await jobOf();
+    await log(job.id, '{"type":"assistant","message":{}}');
+    expect((await listed())?.quota).toBeUndefined();
+  });
+
+  it("refuses the account while a rejected window has not reset", async ({
+    expect,
+  }) => {
+    const job = await jobOf();
+    const quota = w.alepha.inject(AccountQuotaService);
+    const now = Math.floor(
+      w.alepha.inject(DateTimeProvider).nowMillis() / 1000,
+    );
+    const rejected = (resetsAt: number) =>
+      JSON.stringify({
+        type: "rate_limit_event",
+        rate_limit_info: {
+          status: "rejected",
+          resetsAt,
+          rateLimitType: "five_hour",
+          utilization: 1,
+        },
+      });
+
+    await log(job.id, rejected(now + 3600));
+    const until = new Date((now + 3600) * 1000).toISOString();
+    expect(
+      await quota.limitedRefusal({ id: w.account.id, name: "team-max" }),
+    ).toBe(
+      `The agent account "team-max" is rate limited until ${until}: pick another account, or run it after that`,
+    );
+
+    // Reported again with a reset already past: nothing refuses.
+    await log(job.id, rejected(now - 60));
+    expect(
+      await quota.limitedRefusal({ id: w.account.id, name: "team-max" }),
+    ).toBeUndefined();
+  });
+});
+
+describe("AccountQuotaService.windowsOf", () => {
+  it("reads every window of an event and skips a line cut across chunks", ({
+    expect,
+  }) => {
+    const seenAt = "2026-12-12T10:00:00.000Z";
+    expect(
+      AccountQuotaService.windowsOf(
+        `${WARNING}\n${REJECTED.slice(0, 30)}`,
+        seenAt,
+      ),
+    ).toEqual([
+      {
+        window: "seven_day",
+        status: "allowed_warning",
+        utilization: 0.94,
+        resetsAt: RESETS_AT,
+        seenAt,
+      },
+    ]);
+  });
+
+  it("drops a use whose window has reset since", ({ expect }) => {
+    const merged = AccountQuotaService.merge(
+      [
+        {
+          window: "five_hour",
+          status: "allowed_warning",
+          utilization: 0.8,
+          resetsAt: "2026-12-12T10:00:00.000Z",
+          seenAt: "2026-12-12T09:00:00.000Z",
+        },
+      ],
+      [
+        {
+          window: "five_hour",
+          status: "allowed",
+          seenAt: "2026-12-12T11:00:00.000Z",
+        },
+      ],
+    );
+    expect(merged).toEqual([
+      {
+        window: "five_hour",
+        status: "allowed",
+        seenAt: "2026-12-12T11:00:00.000Z",
+      },
+    ]);
+  });
+});

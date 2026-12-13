@@ -860,6 +860,9 @@ export class AccountService {
         ...(row.lastVerifiedAt ? { lastVerifiedAt: row.lastVerifiedAt } : {}),
         ...(row.lastUsedAt ? { lastUsedAt: row.lastUsedAt } : {}),
         ...(row.revokedAt ? { revokedAt: row.revokedAt } : {}),
+        ...(row.quota?.length
+          ? { quota: row.quota.map((it) => ({ ...it })) }
+          : {}),
         createdAt: String(row.createdAt),
         ...(row.createdBy
           ? { createdBy: { id: row.createdBy, ...(name ? { name } : {}) } }
