@@ -21,6 +21,11 @@ import type { AppInstanceResource } from "../../../../../api/schemas/appInstance
 import type { ArtifactGroup } from "../../../../../api/schemas/artifactGroupSchema.ts";
 import AppArtifactsList from "./AppArtifactsList.tsx";
 
+/**
+ * A runtime slice `startDeploy` takes.
+ */
+type DeployRuntime = "node" | "bun" | "workerd" | "static";
+
 export interface AppDeployPickDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -67,19 +72,23 @@ const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
   // The refusal is the server's own words, shown by the root
   // `ActionErrorToaster` (#E59, #Q2329).
   const deployAction = useAction<
-    [group: ArtifactGroup, artifactId?: string],
+    [group: ArtifactGroup, artifactId?: string, runtime?: DeployRuntime],
     void
   >(
     {
-      handler: async (_ctx, group, artifactId) => {
+      handler: async (_ctx, group, artifactId, runtime) => {
         await deployApi.startDeploy({
           params: {
             projectId: props.projectId,
             instanceId: props.instance.id,
           },
-          // ⚠️ A tag (and optional archive variant id when a tag carries
-          // several runnable archives). No host on the wire, ever.
-          body: { tag: group.tag, ...(artifactId ? { artifactId } : {}) },
+          // ⚠️ A tag, with the archive and the runtime slice picked when
+          // the tag offers more than one (#Q5023). No host on the wire, ever.
+          body: {
+            tag: group.tag,
+            ...(artifactId ? { artifactId } : {}),
+            ...(runtime ? { runtime } : {}),
+          },
         });
         toaster.success(tr("app.deploy.started", { args: [group.tag] }));
         props.onOpenChange(false);
@@ -121,8 +130,21 @@ const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
               const usable = runnableVariants.length > 0;
               const imageOnly =
                 !usable && group.variants.every((it) => it.format === "image");
+              // Every runnable (archive, runtime) pair (#Q5023): two archives,
+              // or the slices of one universal archive this host runs
+              // (`node + workerd + bun` on a Bay host taking node and bun).
+              const choices = runnableVariants.flatMap((variant) =>
+                variant.runtimes
+                  .filter((runtime) => props.runnable.includes(runtime))
+                  .map((runtime) => ({ variant, runtime })),
+              );
+              // A runtime two archives both offer says which archive.
+              const label = (choice: (typeof choices)[number]) =>
+                choices.filter((it) => it.runtime === choice.runtime).length > 1
+                  ? `${choice.runtime} (${choice.variant.runtimes.join(" + ")})`
+                  : choice.runtime;
 
-              if (runnableVariants.length > 1) {
+              if (choices.length > 1) {
                 return (
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -139,15 +161,20 @@ const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
                       <ChevronDown className="size-3.5" aria-hidden />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {runnableVariants.map((variant) => (
+                      {choices.map((choice) => (
                         <DropdownMenuItem
-                          key={variant.id}
+                          key={`${choice.variant.id}:${choice.runtime}`}
+                          data-testid={`app-deploy-${group.tag}-${label(choice) === choice.runtime ? choice.runtime : `${choice.runtime}-${choice.variant.id}`}`}
                           onClick={() => {
                             setPicked(group.tag);
-                            void deployAction.run(group, variant.id);
+                            void deployAction.run(
+                              group,
+                              choice.variant.id,
+                              choice.runtime as DeployRuntime,
+                            );
                           }}
                         >
-                          {variant.runtimes.join(" + ")}
+                          {label(choice)}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
