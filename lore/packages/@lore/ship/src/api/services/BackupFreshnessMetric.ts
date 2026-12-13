@@ -83,7 +83,11 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
       where: {
         projectId: { eq: project.id },
         ephemeral: { eq: false },
-        hostId: { isNotNull: true },
+        // On a host, or on a machine (#Q5091).
+        or: [
+          { hostId: { isNotNull: true } },
+          { machineId: { isNotNull: true } },
+        ],
         ...(sigilIds ? { sigilId: { inArray: sigilIds } } : {}),
       },
       orderBy: [
@@ -99,6 +103,7 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
     >();
     const reported = await Promise.all(
       copies.map(async (copy) => {
+        if (copy.machineId) return undefined;
         const target = await this.bay.target(copy);
         if (target.status !== "ok") return undefined;
         const hostId = target.host.id;
@@ -113,13 +118,29 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
       }),
     );
 
-    const rows = reported
-      .flatMap((it) => {
+    // A machine reports no backup state yet (#Q5091): its deployed copies
+    // are listed untoned, never as fresh, rather than dropped.
+    const onMachines = await Promise.all(
+      copies
+        .filter((copy) => copy.machineId)
+        .map(async (copy) =>
+          (await this.bay.machineTarget(copy)).status === "ok"
+            ? {
+                state: "unknown" as const,
+                row: this.machineRow(copy, slug),
+              }
+            : undefined,
+        ),
+    );
+    const rows = [
+      ...reported.flatMap((it) => {
         const state = it && BackupFreshnessMetric.stateOf(it.app);
         return it && state
           ? [{ state, row: this.row(it.copy, it.app, state, slug) }]
           : [];
-      })
+      }),
+      ...onMachines.flatMap((it) => (it ? [it] : [])),
+    ]
       .sort((a, b) => this.risk(a.state) - this.risk(b.state))
       .map((it) => it.row);
     if (rows.length === 0) return { empty: "noBackup", detail: {} };
@@ -155,6 +176,26 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
       ...(badge ? { badge } : {}),
       ...(at ? { at } : {}),
       state: BackupFreshnessMetric.TONES[state],
+      ...(slug
+        ? {
+            link: {
+              route: "appBackups",
+              params: { projectSlug: slug, app: copy.app, env: copy.env },
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * A copy deployed on a machine, which reports no backup state yet: its
+   * name and a link to its Backups tab, untoned.
+   */
+  protected machineRow(copy: AppInstance, slug: string): Row {
+    return {
+      id: `${copy.app}/${copy.env}`,
+      title: "",
+      state: BackupFreshnessMetric.TONES.unknown,
       ...(slug
         ? {
             link: {

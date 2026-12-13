@@ -1,4 +1,8 @@
-import type { AccountController, ProjectHostController } from "@lore/core/api";
+import type {
+  AccountController,
+  ProjectHostController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import type {
   AppController,
   DeployController,
@@ -31,6 +35,11 @@ export interface LoreInstance {
    */
   accountId?: string;
   account?: { name?: string; provider?: string };
+  /**
+   * The machine the copy deploys to instead of a host (#Q5091): it runs
+   * the TypeScript Bay, so a Node build, deployed the way a Bay host is.
+   */
+  machineId?: string;
   /**
    * The stack environment this copy is a member of, when it is one: it then
    * deploys through it, on that environment's host (#Q2703).
@@ -108,6 +117,9 @@ export class LoreDeployer {
    */
   protected readonly apps = $client<AppController>(this.client.scope());
   protected readonly hosts = $client<ProjectHostController>(
+    this.client.scope(),
+  );
+  protected readonly machines = $client<ProjectMachineController>(
     this.client.scope(),
   );
   protected readonly accounts = $client<AccountController>(this.client.scope());
@@ -254,7 +266,7 @@ export class LoreDeployer {
     projectId: number,
     instance: LoreInstance,
   ): Promise<boolean> {
-    if (instance.stackEnvironmentId) {
+    if (instance.stackEnvironmentId || instance.machineId) {
       return true;
     }
     if (!instance.hostId) {
@@ -284,6 +296,15 @@ export class LoreDeployer {
     if (instance.accountId) {
       return `account '${instance.account?.name ?? instance.accountId}'`;
     }
+    if (instance.machineId) {
+      const listed = await this.machines.listMachines({
+        params: { projectId },
+      });
+      const slug = (listed?.items ?? []).find(
+        (it: { id: string; slug?: string }) => it.id === instance.machineId,
+      )?.slug;
+      return `machine '${slug ?? instance.machineId}'`;
+    }
     if (!instance.hostId) {
       return undefined;
     }
@@ -310,9 +331,12 @@ export class LoreDeployer {
     instance: LoreInstance & { app: string; env: string },
     domains: string[],
   ): Promise<LoreInstance> {
-    if (instance.stackEnvironmentId || instance.host?.type !== "bay") {
+    if (
+      instance.stackEnvironmentId ||
+      (instance.host?.type !== "bay" && !instance.machineId)
+    ) {
       throw new AlephaError(
-        `--domain sets the domains of a copy on a Bay host, and ${instance.app}/${instance.env} is ${instance.stackEnvironmentId ? "a stack member, which answers on its environment's routes" : "not on one"}.`,
+        `--domain sets the domains of a copy on a Bay host or a machine, and ${instance.app}/${instance.env} is ${instance.stackEnvironmentId ? "a stack member, which answers on its environment's routes" : "not on one"}.`,
       );
     }
     return (await this.apps.updateApp({
@@ -465,12 +489,18 @@ export class LoreDeployer {
     app: string,
     env: string,
     instance:
-      | { hostId?: string; accountId?: string; stackEnvironmentId?: string }
+      | {
+          hostId?: string;
+          accountId?: string;
+          machineId?: string;
+          stackEnvironmentId?: string;
+        }
       | undefined,
   ): Promise<string> {
     // A stack member runs where its stack does, and only a Bay runs stacks:
-    // the node build, whatever the copy's own (absent) host would say.
-    if (instance?.stackEnvironmentId) {
+    // the node build, whatever the copy's own (absent) host would say. A
+    // machine runs the TypeScript Bay (#Q5091), the same build.
+    if (instance?.stackEnvironmentId || instance?.machineId) {
       return LoreDeployer.TARGET_FOR_RUNTIME.node;
     }
     // An account deploys Workers: a Cloudflare account is the only provider
@@ -483,7 +513,7 @@ export class LoreDeployer {
       // environment that names no host produces bytes nobody asked for and
       // hides the real problem, which is that the copy has nowhere to deploy.
       throw new AlephaError(
-        `${app}/${env} has no host or account, so there is nothing to say what it can run. Choose one on its Settings tab, or pass --target.`,
+        `${app}/${env} has no host, account or machine, so there is nothing to say what it can run. Choose one on its Settings tab, or pass --target.`,
       );
     }
 
@@ -560,7 +590,7 @@ export class LoreDeployer {
     tag: string;
     root: string;
     run: RunnerMethod;
-    instance: { hostId?: string; accountId?: string };
+    instance: { hostId?: string; accountId?: string; machineId?: string };
     runtime?: "node" | "bun" | "workerd" | "static";
     alepha?: string;
   }): Promise<void> {

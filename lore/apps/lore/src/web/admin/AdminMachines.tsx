@@ -1,0 +1,122 @@
+import { Badge, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
+import { AdminPage } from "@alepha/ui/admin";
+import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
+import type { AdminMachineController } from "@lore/core/api";
+import type { MachineResource } from "@lore/core/schemas";
+import { useClient, useQuery } from "alepha/react";
+import { Link } from "alepha/react/router";
+
+/**
+ * Every machine on the instance (#Q5091), the TypeScript Bay, mounted into
+ * the shared admin shell by `LoreAdminRouter` beside Hosts: its home
+ * project, whether it is connected, which Bay it runs and the projects it
+ * is lent to. Read-only: a machine is managed from its home project.
+ * Literal English, like the rest of the Lore admin.
+ */
+export const AdminMachines = () => {
+  const client = useClient<AdminMachineController>();
+  const query = useQuery(
+    {
+      key: ["admin-machines"],
+      handler: () => client.findMachines(),
+    },
+    [client],
+  );
+  const filterFields = {
+    search: {
+      preset: "search",
+      placeholder: "Search machines…",
+      control: { inputProps: { "aria-label": "Search machines by slug" } },
+    },
+  } satisfies DataTableFilterFields;
+  return (
+    <AdminPage>
+      <DataTable<MachineResource, typeof filterFields>
+        className="min-h-0 flex-1"
+        data={query.data?.items ?? []}
+        query={{ data: query.data, loading: query.loading }}
+        filters={{ fields: filterFields }}
+        filter={(machine, values) => {
+          const search = values.search?.toLowerCase().trim();
+          return (
+            !search ||
+            machine.slug.toLowerCase().includes(search) ||
+            (machine.label ?? "").toLowerCase().includes(search)
+          );
+        }}
+        emptyState={{
+          title: "No machine yet",
+          description:
+            "A project enrols one from Settings > Machines, with the install command it shows once.",
+        }}
+        columns={{
+          slug: {
+            label: "Machine",
+            sortable: true,
+            cell: (machine) => (
+              <Link
+                href={`/admin/machines/${machine.id}`}
+                className={cn(
+                  textLinkUnderlineClassName,
+                  "hover:text-foreground font-medium",
+                )}
+              >
+                {machine.slug}
+              </Link>
+            ),
+          },
+          homeProjectSlug: {
+            label: "Home project",
+            cell: (machine) => (
+              <span className="text-sm">
+                {machine.homeProjectSlug ?? `#${machine.homeProjectId}`}
+              </span>
+            ),
+          },
+          online: {
+            label: "State",
+            cell: (machine) => (
+              <Badge variant={machine.online ? "default" : "outline"}>
+                {machine.online
+                  ? "Online"
+                  : machine.enrolled
+                    ? "Offline"
+                    : "Waiting for enrolment"}
+              </Badge>
+            ),
+          },
+          version: {
+            label: "Bay",
+            cell: (machine) => (
+              <span className="text-muted-foreground font-mono text-xs">
+                {machine.version ?? "–"}
+              </span>
+            ),
+          },
+          projectIds: {
+            label: "Lent to",
+            cell: (machine) => (
+              <span className="text-muted-foreground text-xs">
+                {machine.projectIds.filter((id) => id !== machine.homeProjectId)
+                  .length || "–"}
+              </span>
+            ),
+          },
+          lastSeenAt: {
+            label: "Last seen",
+            sortable: true,
+            cell: (machine) =>
+              machine.lastSeenAt ? (
+                <TimeAgo
+                  value={machine.lastSeenAt}
+                  className="text-muted-foreground text-xs"
+                />
+              ) : null,
+          },
+        }}
+      />
+    </AdminPage>
+  );
+};
+
+export default AdminMachines;

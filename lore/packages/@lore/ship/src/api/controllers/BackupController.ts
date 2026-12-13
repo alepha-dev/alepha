@@ -7,10 +7,12 @@ import {
 } from "@lore/core/api";
 import {
   appNameSchema,
+  type HostCommand,
   hostCommands,
   hostEvents,
   type Host,
   hosts,
+  type Machine,
   BACKUP_KINDS_REFUSED_OFFLINE,
   backupCommandInput,
   HOST_BACKUP_COMMAND_KINDS,
@@ -26,6 +28,7 @@ import type { AppInstance } from "../entities/appInstances.ts";
 import { appBackupViewSchema } from "../schemas/appBackupViewSchema.ts";
 import { AppService } from "../services/AppService.ts";
 import { BayRemovalService } from "../services/BayRemovalService.ts";
+import { StackMachines } from "../services/StackMachines.ts";
 
 /**
  * Backups of apps that run on a Bay, as the machine reports them.
@@ -49,6 +52,7 @@ export class BackupController {
   protected readonly events = $inject(HostEventService);
   protected readonly inventories = $inject(HostInventoryService);
   protected readonly bay = $inject(BayRemovalService);
+  protected readonly onMachines = $inject(StackMachines);
   protected readonly files = $inject(FileService);
   protected readonly rows = $repository(hostCommands);
   protected readonly hostRows = $repository(hosts);
@@ -108,6 +112,9 @@ export class BackupController {
         params.app,
         params.env,
       );
+      if (instance.machineId) {
+        return await this.machineView(instance);
+      }
       const target = await this.target(instance);
       if (target.status !== "ok") {
         return {
@@ -167,6 +174,22 @@ export class BackupController {
       if (body.kind === "backup-policy") {
         throw new BadRequestError(
           "Overriding the backup policy is reserved to the host's home project: declare it in alepha.config.ts and deploy.",
+        );
+      }
+      if (instance.machineId) {
+        const { machine, machineApp } =
+          await this.requireMachineTarget(instance);
+        const input = backupCommandInput(body, machineApp, instance.env);
+        if (
+          BACKUP_KINDS_REFUSED_OFFLINE.includes(body.kind) &&
+          !this.onMachines.isOnline(machine)
+        ) {
+          throw new BadRequestError(
+            `Machine "${machine.slug}" is not connected right now: a ${body.kind} waits for it to be back rather than running hours later.`,
+          );
+        }
+        return this.onMachines.asHostCommand(
+          await this.onMachines.enqueue(machine, input, user.id),
         );
       }
       const { host, machineApp } = await this.requireTarget(instance);
@@ -250,6 +273,9 @@ export class BackupController {
       params.app,
       params.env,
     );
+    if (instance.machineId) {
+      return await this.loadMachineCommand(instance, params.commandId);
+    }
     const target = await this.target(instance);
     const command =
       target.status === "ok"
@@ -296,6 +322,89 @@ export class BackupController {
           `${instance.app}/${instance.env} has not been deployed to its Bay yet, so there is nothing to back up.`,
         );
     }
+  }
+
+  /**
+   * A machine copy's Backups tab (#Q5091): whether the machine reports the
+   * instance, from its last inventory. A machine reports no backup state
+   * and no backup events yet, so the tab reads the commands' results.
+   */
+  protected async machineView(instance: AppInstance) {
+    const target = await this.bay.machineTarget(instance);
+    if (target.status !== "ok") {
+      return {
+        status: target.status,
+        events: [],
+        ...(target.machine
+          ? { host: this.describeMachine(target.machine) }
+          : {}),
+      };
+    }
+    const reported = await this.onMachines.appsOf(target.machine.id);
+    const found = reported?.apps.some(
+      (app) => app.name === target.machineApp && app.env === instance.env,
+    );
+    return {
+      status: found ? ("reported" as const) : ("not-reported" as const),
+      host: this.describeMachine(target.machine),
+      machineApp: target.machineApp,
+      ...(reported ? { reportedAt: reported.reportedAt } : {}),
+      events: [],
+    };
+  }
+
+  /**
+   * One backup command of a machine copy, scoped like {@link loadCommand}:
+   * on the machine AND the copy's name there.
+   */
+  protected async loadMachineCommand(
+    instance: AppInstance,
+    commandId: string,
+  ): Promise<HostCommand> {
+    const target = await this.bay.machineTarget(instance);
+    const command =
+      target.status === "ok"
+        ? await this.onMachines.command(commandId)
+        : undefined;
+    if (
+      !command ||
+      target.status !== "ok" ||
+      command.machineId !== target.machine.id ||
+      !(HOST_BACKUP_COMMAND_KINDS as readonly string[]).includes(
+        command.kind,
+      ) ||
+      command.payload.app !== target.machineApp ||
+      command.payload.environment !== instance.env
+    ) {
+      throw new NotFoundError("No such backup command for this app");
+    }
+    return this.onMachines.asHostCommand(command);
+  }
+
+  protected async requireMachineTarget(instance: AppInstance) {
+    const target = await this.bay.machineTarget(instance);
+    switch (target.status) {
+      case "ok":
+        return target;
+      case "not-lent":
+        throw new NotFoundError(
+          "The machine this copy runs on is no longer lent to this project.",
+        );
+      default:
+        throw new BadRequestError(
+          `${instance.app}/${instance.env} has not been deployed to its machine yet, so there is nothing to back up.`,
+        );
+    }
+  }
+
+  protected describeMachine(machine: Machine) {
+    return {
+      id: machine.id,
+      slug: machine.slug,
+      ...(machine.label ? { label: machine.label } : {}),
+      online: this.onMachines.isOnline(machine),
+      deployAllowed: this.onMachines.runsApps(machine),
+    };
   }
 
   /**

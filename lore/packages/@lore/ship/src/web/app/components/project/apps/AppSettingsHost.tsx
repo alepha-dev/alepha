@@ -1,7 +1,11 @@
 import { useToast, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import type { AccountController, ProjectHostController } from "@lore/core/api";
+import type {
+  AccountController,
+  ProjectHostController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import {
   capabilityOption,
   currentProjectAtom,
@@ -35,13 +39,25 @@ const CLEARED = "__none__";
 const ACCOUNT = "account:";
 
 /**
- * The select's value for where an instance deploys: its account, its host,
- * or nothing.
+ * The prefix a machine's value carries in the select (#Q5091): a machine,
+ * the TypeScript Bay, is a third kind of target in the same list.
  */
-const valueOf = (instance?: { hostId?: string; accountId?: string }) =>
-  instance?.accountId
-    ? `${ACCOUNT}${instance.accountId}`
-    : (instance?.hostId ?? CLEARED);
+const MACHINE = "machine:";
+
+/**
+ * The select's value for where an instance deploys: its machine, its
+ * account, its host, or nothing.
+ */
+const valueOf = (instance?: {
+  hostId?: string;
+  accountId?: string;
+  machineId?: string;
+}) =>
+  instance?.machineId
+    ? `${MACHINE}${instance.machineId}`
+    : instance?.accountId
+      ? `${ACCOUNT}${instance.accountId}`
+      : (instance?.hostId ?? CLEARED);
 
 /**
  * The one field this row is. Required, so `Control` does not make it
@@ -84,6 +100,7 @@ const AppSettingsHost = () => {
   const appApi = useClient<AppController>();
   const hostApi = useClient<ProjectHostController>();
   const accountApi = useClient<AccountController>();
+  const machineApi = useClient<ProjectMachineController>();
 
   const [project] = useStore(currentProjectAtom);
   const [instance, setInstance] = useStore(currentInstanceAtom);
@@ -135,6 +152,22 @@ const AppSettingsHost = () => {
     [project?.id],
   );
 
+  // The machines lent to the project (#Q5091), a key without
+  // `machine:read` reading none.
+  const { data: machineData } = useQuery(
+    {
+      enabled: Boolean(project),
+      key: ["project-machines", project?.id],
+      handler: async () => {
+        if (!project) return undefined;
+        return await machineApi
+          .listMachines({ params: { projectId: project.id } })
+          .catch(() => ({ items: [] }));
+      },
+    },
+    [project?.id],
+  );
+
   // Where the copy deploys to means nothing without Deploy (#Q3632).
   if (!project || !instance || !capabilityOption(project, "ship", "deploy")) {
     return null;
@@ -169,6 +202,8 @@ const AppSettingsHost = () => {
   const accounts = (accountData?.items ?? []).filter(
     (account) => account.status !== "revoked",
   );
+  const machines = machineData?.items ?? [];
+  const none = hosts.length === 0 && accounts.length === 0 && !machines.length;
 
   const select = async (value: string) => {
     // ⚠️ Also the re-entrancy guard for the restore below: putting the field
@@ -188,10 +223,12 @@ const AppSettingsHost = () => {
         // account (#Q4959).
         body:
           value === CLEARED
-            ? { hostId: null, accountId: null }
-            : value.startsWith(ACCOUNT)
-              ? { accountId: value.slice(ACCOUNT.length) }
-              : { hostId: value },
+            ? { hostId: null, accountId: null, machineId: null }
+            : value.startsWith(MACHINE)
+              ? { machineId: value.slice(MACHINE.length) }
+              : value.startsWith(ACCOUNT)
+                ? { accountId: value.slice(ACCOUNT.length) }
+                : { hostId: value },
       });
       setInstance(updated);
       setInstances(
@@ -218,12 +255,12 @@ const AppSettingsHost = () => {
       <SettingsRow
         label={tr("app.settings.host.label")}
         description={
-          hosts.length === 0 && accounts.length === 0
+          none
             ? tr("app.settings.host.none")
             : tr("app.settings.host.rowDescription")
         }
       >
-        {hosts.length === 0 && accounts.length === 0 ? (
+        {none ? (
           <Link
             className={cn(
               textLinkUnderlineClassName,
@@ -260,6 +297,16 @@ const AppSettingsHost = () => {
                 value: `${ACCOUNT}${account.id}`,
                 label: tr("app.settings.host.account", {
                   args: [account.name],
+                }),
+              })),
+              ...machines.map((machine) => ({
+                value: `${MACHINE}${machine.id}`,
+                label: tr("app.settings.host.machine", {
+                  args: [
+                    machine.label
+                      ? `${machine.slug} (${machine.label})`
+                      : machine.slug,
+                  ],
                 }),
               })),
             ]}

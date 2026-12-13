@@ -21,6 +21,7 @@ import { $action, NotFoundError } from "alepha/server";
 
 import { appInstances } from "../entities/appInstances.ts";
 import { artifacts } from "../entities/artifacts.ts";
+import { deployments } from "../entities/deployments.ts";
 import { stackDeployOutcomeSchema } from "../schemas/stackDeployOutcomeSchema.ts";
 import { AppSecretService } from "../services/AppSecretService.ts";
 import { ArtifactService } from "../services/ArtifactService.ts";
@@ -42,6 +43,7 @@ export class MachinePullController {
   protected readonly commands = $inject(MachineCommandService);
   protected readonly files = $inject(FileService);
   protected readonly instances = $repository(appInstances);
+  protected readonly deployments = $repository(deployments);
   protected readonly artifacts = $repository(artifacts);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly stackDeploys = $inject(StackDeployService);
@@ -233,15 +235,38 @@ export class MachinePullController {
   }
 
   /**
-   * The copy a plain `deploy` (or `restart`, `logs`) names on this machine,
-   * by `(app, environment)`. Undefined when none; two is refused.
+   * The copy a plain `deploy` (or `restart`, `logs`) is for on this machine
+   * (#Q5091). A `deploy` is the deployment row Lore wrote with the command,
+   * so the copy is the one that was deployed, whatever was pointed at the
+   * machine since. Any other command names the copy by the name it runs
+   * under (`<project>-<app>-<env>`, its stored `resourceName`), never by
+   * `(app, environment)` alone: two projects' `api/production` share those
+   * on one machine. Undefined when none; two is refused.
    */
-  protected async copyOf(command: HostCommand): Promise<string | undefined> {
+  protected async copyOf(
+    command: HostCommand,
+    machineId: string = this.auth.current().id,
+  ): Promise<string | undefined> {
+    if (command.kind === "deploy") {
+      const [row] = await this.deployments.findMany({
+        where: { commandId: { eq: command.id } },
+        limit: 1,
+      });
+      if (row) {
+        const copy = await this.instances.findById(row.instanceId);
+        return copy?.id;
+      }
+    }
+    const { app, environment, project } = command.payload;
+    const name = project
+      ? `${project}-${app}-${environment}`
+      : `${app}-${environment}`;
     const matches = await this.instances.findMany({
       where: {
-        machineId: { eq: this.auth.current().id },
-        app: { eq: command.payload.app },
-        env: { eq: command.payload.environment },
+        machineId: { eq: machineId },
+        app: { eq: app },
+        env: { eq: environment },
+        resourceName: { eq: name },
       },
     });
     if (matches.length > 1) {

@@ -3,6 +3,7 @@ import { $repository } from "alepha/orm";
 
 import { hostProjects } from "../entities/hostProjects.ts";
 import { type Host, hosts } from "../entities/hosts.ts";
+import type { Machine } from "../entities/machines.ts";
 import { type DashboardCardValue } from "../schemas/dashboardCardValueSchema.ts";
 import { DashboardMetricCatalog } from "../schemas/DashboardMetricCatalog.ts";
 import { DashboardMetricRegistry } from "./DashboardMetricRegistry.ts";
@@ -12,6 +13,7 @@ import {
 } from "./DashboardMetricResolver.ts";
 import { HostService } from "./HostService.ts";
 import { HostTypeRegistry } from "./HostTypeRegistry.ts";
+import { MachineMetrics } from "./MachineMetrics.ts";
 
 /**
  * The Hosts card (#Q3781): the project's hosts, the ones it is home to and
@@ -40,6 +42,7 @@ export class HostsMetric implements DashboardMetricResolver {
   protected readonly hostTypes = $inject(HostTypeRegistry);
   protected readonly hosts = $repository(hosts);
   protected readonly loans = $repository(hostProjects);
+  protected readonly machineMetrics = $inject(MachineMetrics);
 
   async resolveAll(
     cards: DashboardResolvable[],
@@ -57,12 +60,14 @@ export class HostsMetric implements DashboardMetricResolver {
         continue;
       }
       const slug = project.slug ?? "";
-      const [owned, grants] = await Promise.all([
+      const [owned, grants, onMachines] = await Promise.all([
         this.hosts.findMany({
           where: { projectId: { eq: project.id } },
           orderBy: [{ column: "slug", direction: "asc" }],
         }),
         this.loans.findMany({ where: { projectId: { eq: project.id } } }),
+        // The machines too (#Q5091): the TypeScript Bay, home or lent.
+        this.machineMetrics.ofProject(project.id),
       ]);
       // A host homed here is usually lent here too: that grant is what
       // makes it a deploy target of its own project. It is listed once, as
@@ -77,7 +82,8 @@ export class HostsMetric implements DashboardMetricResolver {
             orderBy: [{ column: "slug", direction: "asc" }],
           })
         : [];
-      if (owned.length + lent.length === 0) {
+      const machineCount = onMachines.owned.length + onMachines.lent.length;
+      if (owned.length + lent.length + machineCount === 0) {
         out.set(entry.card.id, { empty: "noData", detail: {} });
         continue;
       }
@@ -111,9 +117,31 @@ export class HostsMetric implements DashboardMetricResolver {
             : {}),
         };
       };
+      const machineRow = (machine: Machine, home: boolean) => {
+        const online = this.machineMetrics.isOnline(machine);
+        return {
+          // By id: a machine's slug is unique only in its home project, and
+          // a host of the same slug may sit beside it.
+          id: `machine:${machine.id}`,
+          title: machine.label ?? machine.slug,
+          badge: online ? "online" : "offline",
+          state: online ? ("ok" as const) : ("bad" as const),
+          ...(machine.lastSeenAt ? { at: machine.lastSeenAt } : {}),
+          ...(home && slug
+            ? {
+                link: {
+                  route: "machine",
+                  params: { projectSlug: slug, machineSlug: machine.slug },
+                },
+              }
+            : {}),
+        };
+      };
       const rows = [
         ...owned.map((host) => row(host, true)),
         ...lent.map((host) => row(host, false)),
+        ...onMachines.owned.map((machine) => machineRow(machine, true)),
+        ...onMachines.lent.map((machine) => machineRow(machine, false)),
       ];
       out.set(entry.card.id, {
         value: rows.filter((it) => it.state === "ok").length,

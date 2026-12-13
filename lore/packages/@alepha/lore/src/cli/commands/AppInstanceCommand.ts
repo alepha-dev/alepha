@@ -1,4 +1,8 @@
-import type { AccountController, ProjectHostController } from "@lore/core/api";
+import type {
+  AccountController,
+  ProjectHostController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import type { AppController } from "@lore/ship/api";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
@@ -53,6 +57,9 @@ export class AppInstanceCommand {
     this.client.scope(),
   );
   protected readonly accountApi = $client<AccountController>(
+    this.client.scope(),
+  );
+  protected readonly machineApi = $client<ProjectMachineController>(
     this.client.scope(),
   );
 
@@ -117,6 +124,7 @@ export class AppInstanceCommand {
               instance.sigilId ? "sigil" : undefined,
               instance.hostId ? "host" : undefined,
               instance.accountId ? "account" : undefined,
+              instance.machineId ? "machine" : undefined,
             ],
           })),
           undefined,
@@ -171,6 +179,7 @@ export class AppInstanceCommand {
             ["Sigil", instance.sigilId],
             ["Host", instance.hostId],
             ["Account", instance.accountId],
+            ["Machine", instance.machineId],
             ["Persona sign-in", instance.personaMode],
             [
               "Protected",
@@ -284,6 +293,12 @@ export class AppInstanceCommand {
             "Deploy through this account instead of a host: a Cloudflare account serving deploy in the project, by name or id (lore account list). 0 clears it.",
         })
         .optional(),
+      machine: z
+        .text({
+          description:
+            "Deploy to this machine instead of a host or an account: one lent to the project, by slug or id (lore machine list). 0 clears it.",
+        })
+        .optional(),
       "persona-mode": z
         .enum(["off", "agents", "public"])
         .describe(
@@ -334,7 +349,22 @@ export class AppInstanceCommand {
             "A copy deploys to a host or to an account: pass --account or --host, not both.",
           );
         }
+        const targets = [
+          flags.host !== undefined ||
+            (flags["host-id"] !== undefined && flags["host-id"] !== "0"),
+          flags.account !== undefined && flags.account !== "0",
+          flags.machine !== undefined && flags.machine !== "0",
+        ].filter(Boolean).length;
+        if (targets > 1) {
+          throw new UsageError(
+            "A copy deploys to one host, account or machine: pass only one of --host, --account and --machine.",
+          );
+        }
         const { projectId } = await this.projects.named(flags.project, context);
+        const machine =
+          flags.machine === undefined || flags.machine === "0"
+            ? flags.machine
+            : await this.machineIdOf(projectId, flags.machine);
         const account =
           flags.account === undefined || flags.account === "0"
             ? flags.account
@@ -355,6 +385,9 @@ export class AppInstanceCommand {
           ...(account === undefined
             ? {}
             : { accountId: account === "0" ? null : account }),
+          ...(machine === undefined
+            ? {}
+            : { machineId: machine === "0" ? null : machine }),
           ...(flags["persona-mode"] === undefined
             ? {}
             : { personaMode: flags["persona-mode"] }),
@@ -365,7 +398,7 @@ export class AppInstanceCommand {
         ];
         if (changed.length === 0) {
           throw new UsageError(
-            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id, --account, --persona-mode or --site-gate.",
+            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id, --account, --machine, --persona-mode or --site-gate.",
           );
         }
 
@@ -483,6 +516,25 @@ export class AppInstanceCommand {
       items.length
         ? `No account '${ref}' serves deploy in this project. It has: ${items.map((it) => it.name).join(", ")}.`
         : `No account serves deploy in this project. Add one with lore account create.`,
+    );
+  }
+
+  /**
+   * The id of the machine `ref` names (its slug or id) among those lent to
+   * the project, or a refusal naming the ones that are.
+   */
+  protected async machineIdOf(projectId: number, ref: string): Promise<string> {
+    const { items } = await this.machineApi.listMachines({
+      params: { projectId },
+    });
+    const found = items.find((it) => it.id === ref || it.slug === ref);
+    if (found) {
+      return found.id;
+    }
+    throw new UsageError(
+      items.length
+        ? `No machine '${ref}' is lent to this project. It has: ${items.map((it) => it.slug).join(", ")}.`
+        : "No machine is lent to this project. Enrol one with lore machine create.",
     );
   }
 

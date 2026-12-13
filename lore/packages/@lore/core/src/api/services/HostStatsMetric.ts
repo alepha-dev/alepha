@@ -12,6 +12,7 @@ import {
   type DashboardResolvable,
 } from "./DashboardMetricResolver.ts";
 import { HostStatsService } from "./HostStatsService.ts";
+import { MachineMetrics } from "./MachineMetrics.ts";
 
 type CardValue = Omit<DashboardCardValue, "cardId" | "ok" | "scopeNames">;
 
@@ -38,6 +39,7 @@ export class HostStatsMetric implements DashboardMetricResolver {
   protected readonly stats = $inject(HostStatsService);
   protected readonly hosts = $repository(hosts);
   protected readonly inventories = $repository(hostInventories);
+  protected readonly machineMetrics = $inject(MachineMetrics);
 
   async resolveAll(
     cards: DashboardResolvable[],
@@ -54,7 +56,10 @@ export class HostStatsMetric implements DashboardMetricResolver {
     if (!project) return { empty: "noData", detail: {} };
     const filters = entry.filters as HostStatsCardFilters;
     const host = await this.pick(project.id, filters.host);
-    if (!host) return { empty: "noData", detail: {} };
+    if (!host) {
+      // A machine (#Q5091): the card names it the way it names a host.
+      return await this.resolveMachine(entry, filters);
+    }
 
     const measure = filters.measure ?? "cpu";
     const inventory = await this.inventories.findOne({
@@ -118,6 +123,63 @@ export class HostStatsMetric implements DashboardMetricResolver {
             link: {
               route: "bay",
               params: { projectSlug: slug, hostSlug: host.slug },
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * The card on a machine (#Q5091): the current reading from its last
+   * stats frame, and the daily means of the frames it keeps. A machine
+   * always collects, so a series only stops where its frames do.
+   */
+  protected async resolveMachine(
+    entry: DashboardResolvable,
+    filters: HostStatsCardFilters,
+  ): Promise<CardValue> {
+    const project = entry.scope.projects[0];
+    if (!project) return { empty: "noData", detail: {} };
+    const machine = await this.machineMetrics.pick(project.id, filters.host);
+    if (!machine) return { empty: "noData", detail: {} };
+    const measure = filters.measure ?? "cpu";
+    const gauge = (
+      {
+        cpu: "cpu.percent",
+        memory: "memory.percent",
+        disk: "disk.percent",
+        load: "load.1",
+      } as const
+    )[measure];
+    const since = new Date(
+      this.dateTime.nowMillis() - entry.windowDays * 24 * 3600_000,
+    ).toISOString();
+    const [last, series] = await Promise.all([
+      this.machineMetrics.lastGauges(machine.id),
+      this.machineMetrics.dailyMeans(machine.id, gauge, since),
+    ]);
+    const current = last?.gauges[gauge];
+    if (current === undefined && series.length === 0) {
+      return { empty: "noData", detail: { host: machine.slug, measure } };
+    }
+    const slug = project.slug ?? "";
+    return {
+      ...(current === undefined
+        ? {}
+        : { value: Math.round(current * 100) / 100 }),
+      ...(measure === "load" ? {} : { unit: "percent" as const }),
+      series,
+      detail: {
+        host: machine.slug,
+        measure,
+        subtitle: measure,
+        collecting: true,
+      },
+      ...(slug
+        ? {
+            link: {
+              route: "machine",
+              params: { projectSlug: slug, machineSlug: machine.slug },
             },
           }
         : {}),

@@ -550,13 +550,13 @@ An instance is one deployed copy of an app, named by `--app` and `--env`. Both
 are required on every command here but `list`: neither is ever guessed. See
 [Apps and instances](/lore/docs/ship-instances).
 
-| Command                     | What it does                                                                              | Flags                                                                                                                   |
-| --------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `lore apps instance list`   | Every copy this project tracks.                                                           |                                                                                                                         |
-| `lore apps instance get`    | One copy, with what it has unlocked.                                                      | `--app`, `--env`                                                                                                        |
-| `lore apps instance create` | Track a copy. Nothing is minted: `lore sigil create` adds its key.                        | `--app`, `--env`, `--url`, `--ephemeral`, `--host <slug>`                                                               |
-| `lore apps instance update` | Rename either half, pin the address, or point the copy at a host or a Cloudflare account. | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--host <slug>` or `--host-id`, or `--account <name>` (`0` clears) |
-| `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone.               | `--app`, `--env`, `--yes` (required)                                                                                    |
+| Command                     | What it does                                                                                         | Flags                                                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore apps instance list`   | Every copy this project tracks.                                                                      |                                                                                                                                             |
+| `lore apps instance get`    | One copy, with what it has unlocked.                                                                 | `--app`, `--env`                                                                                                                            |
+| `lore apps instance create` | Track a copy. Nothing is minted: `lore sigil create` adds its key.                                   | `--app`, `--env`, `--url`, `--ephemeral`, `--host <slug>`                                                                                   |
+| `lore apps instance update` | Rename either half, pin the address, or point the copy at a host, a machine or a Cloudflare account. | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--host <slug>` or `--host-id`, `--machine <slug>`, or `--account <name>` (`0` clears) |
+| `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone.                          | `--app`, `--env`, `--yes` (required)                                                                                                        |
 
 `lore apps instance delete` undeploys nothing, and is refused while the copy
 still runs: take it down with `lore apps destroy` first. `--host` names an

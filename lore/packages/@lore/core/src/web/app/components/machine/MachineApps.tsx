@@ -1,0 +1,105 @@
+import { Badge } from "@alepha/ui";
+import { AccountPage } from "@alepha/ui/account";
+import { DataTable } from "@alepha/ui/table";
+import { useI18n } from "alepha/react/i18n";
+
+import type { I18n } from "../../services/I18n.ts";
+import { inventoryPart, useMachine } from "./useMachine.ts";
+
+/**
+ * One app or stack service, as the machine's `apps` inventory lists it.
+ */
+export interface MachineAppRow {
+  key: string;
+  name: string;
+  env: string;
+  stack?: string;
+  service?: string;
+  state?: string;
+  release?: string;
+  runtime?: string;
+  domains?: string[];
+}
+
+/**
+ * A machine's Apps tab (#Q5091): every app and stack service it runs, as
+ * its last inventory reported them, whichever project deployed them.
+ */
+const MachineApps = () => {
+  const { tr } = useI18n<I18n, "en">();
+  const { machine, loading } = useMachine();
+  const list = inventoryPart(machine, "apps")?.list;
+  const items: MachineAppRow[] = Array.isArray(list)
+    ? list.map((it: Record<string, any>) => ({
+        key: String(it.key ?? `${it.name}/${it.env}`),
+        name: String(it.name ?? ""),
+        env: String(it.env ?? ""),
+        ...(it.stack ? { stack: String(it.stack) } : {}),
+        ...(it.service ? { service: String(it.service) } : {}),
+        ...(typeof it.state === "string" ? { state: it.state } : {}),
+        ...(typeof it.release === "string" ? { release: it.release } : {}),
+        ...(typeof it.runtime === "string" ? { runtime: it.runtime } : {}),
+        ...(Array.isArray(it.domains) ? { domains: it.domains } : {}),
+      }))
+    : [];
+  return (
+    <AccountPage variant="table">
+      <DataTable<MachineAppRow>
+        className="min-h-0 flex-1"
+        data={items}
+        query={{ data: machine, loading }}
+        emptyState={{
+          title: tr("machine.apps.empty"),
+          description: tr("machine.apps.empty.description"),
+        }}
+        columns={{
+          name: {
+            label: tr("machine.apps.col.app"),
+            cell: (app) => (
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-medium">
+                  {app.stack ? `${app.stack}.${app.service}` : app.name}
+                </span>
+                <span className="text-muted-foreground text-xs">{app.env}</span>
+              </span>
+            ),
+          },
+          state: {
+            label: tr("machine.apps.col.state"),
+            cell: (app) => (
+              <Badge
+                variant={
+                  app.state === "running" || app.state === "serving"
+                    ? "secondary"
+                    : "outline"
+                }
+              >
+                {app.state ?? "–"}
+              </Badge>
+            ),
+          },
+          release: {
+            label: tr("machine.apps.col.release"),
+            cell: (app) => (
+              <span className="text-muted-foreground font-mono text-xs">
+                {[app.runtime, app.release?.slice(0, 12)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ),
+          },
+          domains: {
+            label: tr("machine.apps.col.domains"),
+            cell: (app) => (
+              <span className="text-muted-foreground truncate text-xs">
+                {(app.domains ?? []).join(", ")}
+              </span>
+            ),
+          },
+        }}
+      />
+    </AccountPage>
+  );
+};
+
+export default MachineApps;
