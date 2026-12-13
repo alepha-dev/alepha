@@ -52,28 +52,17 @@ export class AgentRunPreamble {
    * this package does not depend on Plan.
    */
   public static readonly ONE_SHOT =
-    "- **Nobody reads this run's chat, and nobody answers it: the run is one-shot.** What you did is what you wrote to Lore; your final message is a short summary. Never end on a question, or on something waiting for a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pull request is landed in the run, as your instructions below say. Your reply may name what is left open, where your instructions ask it to, but only after it is written in Lore: nobody answers the reply.";
+    "- **Nobody reads this run's chat, and nobody answers it: the run is one-shot.** What you did is what you wrote to Lore; your final message is a short summary. Never end on a question, or on something waiting for a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pull request is left for Lore to land: never merge it, never turn on auto-merge. Your reply may name what is left open, where your instructions ask it to, but only after it is written in Lore: nobody answers the reply.";
 
   /**
-   * The project's merge policy for a write job's pull request (#Q4690),
-   * above the prompt's own landing steps, which it overrides: under
-   * `github` the job leaves landing to GitHub's auto-merge, under `review`
-   * it merges nothing. Under `lore` (absent) it lands its pull request as
-   * its prompt says, and Lore lands one it leaves open.
+   * How a write job's pull request lands (#Q4690, one text since #Q5102):
+   * whatever the project's merge policy, no job merges. Lore lands the
+   * ready job pull requests in batches (#Q5101), and the policy decides only
+   * what Lore does once one is green.
    */
-  public static landing(policy?: JobMergePolicy): string[] {
-    if (policy === "github") {
-      return [
-        "- **This project's pull requests land by GitHub's auto-merge**: turn it on (`gh pr merge <number> --auto --rebase`) and leave the pull request ready. If the repository refuses it, never merge it yourself, whatever your instructions below say: the pull request then waits for the owner, who chose this.",
-      ];
-    }
-    if (policy === "review") {
-      return [
-        "- **This project's pull requests wait for a person's review**: mark yours ready for review and leave it. Never merge it and never turn on auto-merge, whatever your instructions below say.",
-      ];
-    }
+  public static landing(_policy?: JobMergePolicy): string[] {
     return [
-      "- **Lore lands this project's job pull requests too**: one you leave open is rebase-merged once your run has ended, its checks are green and GitHub reports it mergeable.",
+      "- **Lore lands this project's job pull requests, never the job**: leave yours open and ready once its checks are green. Never merge it, never turn on auto-merge, and never rebase it for another pull request, whatever your instructions below say: Lore stacks the ready ones onto the latest base and lands them once your run has ended.",
     ];
   }
 

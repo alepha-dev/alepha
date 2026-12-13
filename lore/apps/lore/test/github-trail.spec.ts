@@ -1868,3 +1868,93 @@ describe("a job's pull request left open (#Q4691)", () => {
     });
   });
 });
+
+describe("work-quest and work-epic on a landing item waiting on a fix (#Q5102)", () => {
+  type Ctx = Awaited<ReturnType<typeof setup>>;
+  const member = (ctx: Ctx) => ({
+    id: ctx.project.createdBy!,
+    roles: ["user"],
+  });
+  const prepare = (ctx: Ctx, name: string, arg: string, value: string) => {
+    const prompt = ctx.alepha.inject(PromptRegistry).get(name)!;
+    return prompt.prepare!({
+      projectId: ctx.project.id,
+      startedBy: ctx.project.createdBy!,
+      prompt: {} as never,
+      text: prompt.text,
+      items: [
+        { arg: { name: arg }, value, item: { fields: { number: value } } },
+      ] as never,
+      options: {},
+      cause: { kind: "hand" },
+      source: { mode: "write" },
+    });
+  };
+  const refusal = (ctx: Ctx, type: string, value: string) =>
+    ctx.alepha.inject(PromptRegistry).arg(type as never)!.triggerRefusal!(
+      ctx.project.id,
+      value,
+    );
+  const landing = async () => {
+    const ctx = await setup();
+    const repos = ctx.alepha.inject(TestEntityRepositories);
+    await repos.epics.updateById(ctx.epic.id, { status: "in_progress" });
+    await ctx.rows.quests.updateById(ctx.quest5.id, { epicId: ctx.epic.id });
+    const job = ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: job });
+    const quests = ctx.alepha.inject(QuestController);
+    await quests.acceptQuest.run(
+      { params: { id: ctx.quest5.id } },
+      { user: member(ctx) },
+    );
+    await quests.completeQuest.run(
+      { params: { id: ctx.quest5.id }, body: {} },
+      { user: member(ctx) },
+    );
+    return ctx;
+  };
+
+  it("refuses a landing quest or epic that waits on no fix, by hand and by trigger", async ({
+    expect,
+  }) => {
+    const ctx = await landing();
+    await expect(prepare(ctx, "work-quest", "quest", "5")).rejects.toThrow(
+      "is landing and waits on no fix",
+    );
+    expect(await refusal(ctx, "quest", "5")).toContain(
+      "is landing and waits on no fix",
+    );
+    await expect(
+      prepare(ctx, "work-epic", "epic", String(ctx.epic.number)),
+    ).rejects.toThrow("is landing and waits on no fix");
+    expect(await refusal(ctx, "epic", String(ctx.epic.number))).toContain(
+      "is landing and waits on no fix",
+    );
+  });
+
+  it("works one tagged needs-answer on its skipped pull request's branch", async ({
+    expect,
+  }) => {
+    const ctx = await landing();
+    await ctx.rows.quests.updateById(ctx.quest5.id, {
+      tags: ["needs-answer"],
+    });
+    expect(await refusal(ctx, "quest", "5")).toBeUndefined();
+    expect(await refusal(ctx, "epic", String(ctx.epic.number))).toBeUndefined();
+    const quest = await prepare(ctx, "work-quest", "quest", "5");
+    expect(quest).toMatchObject({
+      questNumber: 5,
+      source: { mode: "write", branch: "lore/q5" },
+    });
+    const epic = await prepare(
+      ctx,
+      "work-epic",
+      "epic",
+      String(ctx.epic.number),
+    );
+    expect(epic).toMatchObject({
+      epicNumber: ctx.epic.number,
+      source: { mode: "write", branch: "lore/q5" },
+    });
+  });
+});

@@ -225,6 +225,12 @@ describe("context-limit auto-continuation", () => {
       status: "failed",
       reason: "context_limit: maximum context length exceeded",
     });
+    // A landing epic stops it as a completed one does (#Q5102): its work
+    // is done, its pull request Lore's to land.
+    await w.entities.epics.updateById(epic.id, { status: "landing" });
+    const landingEpicOut = await continuation.continueJob(epicOut.jobId!);
+    expect(landingEpicOut.jobId).toBeUndefined();
+    expect(landingEpicOut.skipped).toContain("no unfinished work");
     await w.entities.epics.updateById(epic.id, { status: "completed" });
     const doneEpicOut = await continuation.continueJob(epicOut.jobId!);
     expect(doneEpicOut.jobId).toBeUndefined();

@@ -291,12 +291,12 @@ describe("Requirements built-in prompts", () => {
       "`loginAs` fixture of `@alepha/lore/playwright/fixtures`",
     );
     expect(spec).not.toContain("an account the test creates itself");
-    // It lands like every work prompt: a sub-agent review, then auto-merge,
-    // or a merge of its own once every check is green (#Q4533, #Q4689).
+    // It lands like every work prompt: a sub-agent review, then its own CI
+    // watched, and the merge left to Lore (#Q4533, #Q5102).
     expect(spec).toContain("start a sub-agent to review the pull request");
-    expect(spec).toContain("`gh pr merge <number> --auto --rebase`");
-    expect(spec).toContain("`gh pr checks <number> --watch`");
-    expect(spec).toContain("Never merge it while a check is red");
+    expect(spec).toContain("leave the merge to Lore");
+    expect(spec).toContain("gh pr checks <number> --watch`");
+    expect(spec).not.toContain("gh pr merge");
     expect(spec).not.toContain("waits for review:");
     expect(spec).not.toContain("lets an agent do so");
     const demo = await render("prepare-use-case-demo", { useCase: "1" }).catch(

@@ -460,13 +460,11 @@ describe("prompts", () => {
       "work-feedback",
     ]) {
       const text = byName[name]!.text;
-      expect(text).toContain(
-        "## The review, before the pull request may merge",
-      );
+      expect(text).toContain("## The review, before the pull request may land");
       expect(text).toContain("Never your own reasoning");
       expect(text).toContain("what the review found and what you fixed");
     }
-    // The review comes before ready, and before auto-merge.
+    // The review comes before ready.
     const loose = byName["work-loose-quests"]!.text;
     expect(loose).toContain(
       "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the pull request (below), then mark it ready",
@@ -476,11 +474,11 @@ describe("prompts", () => {
       "does not hold the pull request back",
     );
     expect(byName["work-quest"]!.text).toContain(
-      "once the review's fixes are pushed, land it as a rebase merge",
+      "once the review's fixes are pushed, leave the merge to Lore",
     );
   });
 
-  it("has every work prompt land its pull request in the run, by auto-merge or by merging it once green (#Q4689)", async ({
+  it("has no work prompt merge its pull request: it waits on its own CI, bounded, and leaves the merge to Lore (#Q4689, #Q5102)", async ({
     expect,
   }) => {
     const byName = Object.fromEntries(
@@ -494,34 +492,32 @@ describe("prompts", () => {
       "dependency-update",
     ]) {
       const text = byName[name]!.text;
-      expect(text).toContain("`gh pr merge <number> --auto --rebase`");
-      // A refused auto-merge no longer leaves the pull request to a review
-      // nobody gives: the run watches the checks and merges it (#Q4689).
+      expect(text).toContain("leave the merge to Lore");
+      expect(text).toContain(
+        "Never merge the pull request, never turn on auto-merge, and never rebase it for another pull request",
+      );
+      expect(text).not.toContain("gh pr merge");
+      expect(text).not.toContain("whether it has merged");
+      expect(text).not.toContain("not on main yet");
+      expect(text).not.toContain("If you are still there once it has merged");
       expect(text).not.toContain("waits for review:");
-      expect(text).not.toContain("say so in your reply: the pull request");
-      expect(text).toContain("`gh pr checks <number> --watch`");
-      expect(text).toContain(
-        "then `gh pr merge <number> --rebase` once every check is green",
-      );
-      expect(text).toContain(
-        "Never merge it while a check is red or still running",
-      );
-      // A conflict is rebased, bounded; only a CI still red stays open,
+      expect(text).toContain("`timeout 1200 gh pr checks <number> --watch`");
+      // A red of its own is fixed, bounded; only a CI still red is left,
       // written where the owner looks.
-      expect(text).toContain("push with `--force-with-lease`");
-      expect(text).toContain("At most 3 rounds of either");
+      expect(text).toContain("At most 3 rounds.");
       expect(text).toContain(
-        "Only a CI still red after those rounds leaves the pull request open",
+        "Only a CI still red after those rounds is left for the owner",
       );
       expect(text).toContain("`needs-answer`");
       // A red the base shares is the base's: its fix is a ready quest that
-      // ends by landing the held pull request (#Q4790).
+      // ends by freeing the held pull request (#Q4790), with nothing a job
+      // key is refused: a member asks Land the PR if it was skipped.
       expect(text).toContain("check whether the red is yours");
       expect(text).toContain(
-        "file that fix as a quest that is ready to be taken",
+        "comment on the quests of <pull request URL> that",
       );
-      expect(text).toContain("so whoever fixes");
-      expect(text).not.toContain("lets an agent do so");
+      expect(text).not.toContain("ask Lore to land");
+      expect(text).not.toContain('and merge it"');
     }
     // A run that works quests writes the stuck pull request on them; one
     // that works none files a quest for it.
@@ -531,9 +527,18 @@ describe("prompts", () => {
     expect(byName["dependency-update"]!.text).toContain(
       "file one quest with `quest_create`, tagged `needs-answer`",
     );
-    expect(byName["dependency-update"]!.text).toContain(
-      "never push to the default branch",
+    // A completed quest or epic is landing until the merge.
+    expect(byName["work-quest"]!.text).toContain(
+      "Completing it while its pull request is open makes it `landing`",
     );
+    expect(byName["work-epic"]!.text).toContain("moves the epic to `landing`");
+    // A landing item waiting on a fix: worked on its branch, never accepted
+    // nor completed again.
+    for (const name of ["work-quest", "work-epic"]) {
+      const text = byName[name]!.text;
+      expect(text).toContain("that is landing");
+      expect(text).toContain("Never `quest_accept` and never `quest_complete`");
+    }
   });
 
   it("freezes a built-in's words, while its source is the project's to change, on a row of its own", async ({

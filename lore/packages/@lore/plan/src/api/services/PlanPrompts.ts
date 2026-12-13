@@ -32,6 +32,7 @@ import { workEpicPromptText } from "../prompts/workEpicPrompt.ts";
 import { workFeedbackPromptText } from "../prompts/workFeedbackPrompt.ts";
 import { workLooseQuestsPromptText } from "../prompts/workLooseQuestsPrompt.ts";
 import { workQuestPromptText } from "../prompts/workQuestPrompt.ts";
+import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { FeedbackAgentService } from "./FeedbackAgentService.ts";
 import { QuestLandingService } from "./QuestLandingService.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
@@ -55,6 +56,7 @@ export class PlanPrompts {
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly feedbackAgent = $inject(FeedbackAgentService);
   protected readonly batches = $inject(LandingBatchService);
+  protected readonly landing = $inject(QuestLandingService);
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly pullRequestRows = $repository(pullRequests);
 
@@ -80,7 +82,15 @@ export class PlanPrompts {
       title: "Work on epic",
       description:
         "Work an epic to completion, quest by quest, in one pull request.",
-      args: [{ name: "epic", type: "epic", accepts: ["ready", "in_progress"] }],
+      // A landing epic waiting on a fix too (#Q5102): `prepare` and the
+      // arg's `triggerRefusal` hold it to one tagged needs-answer.
+      args: [
+        {
+          name: "epic",
+          type: "epic",
+          accepts: ["ready", "in_progress", "landing"],
+        },
+      ],
       source: "write",
       permission: "quest:update",
       // 12 h, the most a job gets (#Q4328): an epic worked end to end can
@@ -97,7 +107,11 @@ export class PlanPrompts {
       title: "Work on quest",
       description: "Work one quest into a pull request.",
       args: [
-        { name: "quest", type: "quest", accepts: ["todo", "in_progress"] },
+        {
+          name: "quest",
+          type: "quest",
+          accepts: ["todo", "in_progress", "landing"],
+        },
       ],
       source: "write",
       permission: "quest:update",
@@ -236,6 +250,19 @@ export class PlanPrompts {
       type: "epic",
       permission: "epic:read",
       resolve: (context) => this.epicOf(context),
+      // A landing epic is a fix's only while it waits on one (#Q5102).
+      triggerRefusal: async (projectId, value) => {
+        const epic = await this.epics.findOne({
+          where: {
+            projectId: { eq: projectId },
+            number: { eq: this.numberOf(value) ?? 0 },
+          },
+        });
+        if (epic?.status !== "landing") return undefined;
+        return (await this.epicWaitsOnFix(epic.id))
+          ? undefined
+          : `${formatReference("epic", epic.number)} is landing and waits on no fix: Lore lands it`;
+      },
     });
     this.registry.registerArg({
       type: "quest",
@@ -257,6 +284,12 @@ export class PlanPrompts {
         }
         if (quest.untrusted && !quest.untrustedConfirmedAt) {
           return `${reference} was born of feedback written outside the team: a member confirms its text first`;
+        }
+        if (
+          quest.landingAt &&
+          !(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)
+        ) {
+          return `${reference} is landing and waits on no fix: Lore lands it`;
         }
         return undefined;
       },
@@ -584,7 +617,87 @@ export class PlanPrompts {
   ): Promise<PromptRunPlan> {
     const number = this.numberIn(context, "epic");
     await this.assertEpicTrusted(context.projectId, number);
-    return { epicNumber: number };
+    const epic = await this.epics.findOne({
+      where: { projectId: { eq: context.projectId }, number: { eq: number } },
+    });
+    if (epic?.status !== "landing") return { epicNumber: number };
+    // A landing epic: its fix goes on the branch the landing job skipped,
+    // where the next batch looks (#Q5102).
+    const reference = formatReference("epic", number);
+    if (!(await this.epicWaitsOnFix(epic.id))) {
+      throw new BadRequestError(
+        `${reference} is landing and waits on no fix: none of its quests is tagged ${QUEST_NEEDS_ANSWER_TAG}. Lore lands it`,
+      );
+    }
+    // The epic's pull request, else its landing quests' own.
+    const landingQuests = await this.quests.findMany({
+      where: { epicId: { eq: epic.id }, landingAt: { isNotNull: true } },
+      limit: 1000,
+    });
+    const branch = await this.fixBranchOf(
+      context.projectId,
+      [
+        ...(epic.pullRequests ?? []).map((it) => it.url),
+        ...landingQuests.flatMap((it) =>
+          (it.pullRequests ?? []).map((pr) => pr.url),
+        ),
+      ],
+      reference,
+    );
+    return {
+      epicNumber: number,
+      source: { ...context.source, mode: "write", branch },
+    };
+  }
+
+  /**
+   * Whether a landing epic waits on a fix: one of its landing quests is
+   * tagged needs-answer.
+   */
+  protected async epicWaitsOnFix(epicId: number): Promise<boolean> {
+    const landing = await this.quests.findMany({
+      where: { epicId: { eq: epicId }, landingAt: { isNotNull: true } },
+      limit: 1000,
+    });
+    return landing.some((it) =>
+      (it.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG),
+    );
+  }
+
+  /**
+   * The head branch of a landing item's open job pull request, the one a
+   * landing run skipped first (#Q5102): where its fix is pushed, so the
+   * new head sha makes it ready again.
+   */
+  protected async fixBranchOf(
+    projectId: number,
+    urls: string[],
+    reference: string,
+  ): Promise<string> {
+    const rows = urls.length
+      ? await this.pullRequestRows.findMany({
+          where: {
+            projectId: { eq: projectId },
+            url: { inArray: urls },
+            state: { inArray: ["open", "draft"] },
+            headRef: { startsWith: "lore/" },
+          },
+        })
+      : [];
+    const jobs = rows.filter(
+      (it) =>
+        it.headRef !== QuestLandingService.LANDING_BRANCH &&
+        !it.headRef.includes(":"),
+    );
+    for (const row of jobs) {
+      if (await this.batches.skippedAt(row.id, row.headSha)) {
+        return row.headRef;
+      }
+    }
+    if (jobs[0]) return jobs[0].headRef;
+    throw new BadRequestError(
+      `${reference} is landing, and carries no open job pull request to fix`,
+    );
   }
 
   /**
@@ -607,7 +720,27 @@ export class PlanPrompts {
         `Quest ${number} was born of feedback written outside the team: a member confirms its text before an agent works it`,
       );
     }
-    return { questNumber: number };
+    if (!quest?.landingAt) return { questNumber: number };
+    // A landing quest: fixed on its skipped pull request's branch, never
+    // accepted nor completed again (#Q5102).
+    const reference = formatReference("quest", number);
+    if (!(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) {
+      throw new BadRequestError(
+        `${reference} is landing and waits on no fix: it is not tagged ${QUEST_NEEDS_ANSWER_TAG}. Lore lands it`,
+      );
+    }
+    const epic = quest.epicId
+      ? await this.epics.findOne({ where: { id: { eq: quest.epicId } } })
+      : undefined;
+    const urls = this.landing.urlsOf(
+      quest,
+      (epic?.pullRequests ?? []).map((it) => it.url),
+    );
+    const branch = await this.fixBranchOf(context.projectId, urls, reference);
+    return {
+      questNumber: number,
+      source: { ...context.source, mode: "write", branch },
+    };
   }
 
   /**

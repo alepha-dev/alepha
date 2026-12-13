@@ -132,7 +132,7 @@ and that one only, under the repository's own configuration (an age gate on
 new releases included). It never writes a second lockfile. It takes patches
 and minors only, and only patches for a `0.x` package. It skips prereleases
 and deprecated versions, and leaves alone what is pinned on purpose. Once the
-checks are green it opens the pull request and lands it, as a rebase merge,
+checks are green it opens the pull request and leaves it for Lore to land,
 the way every work prompt does (below).
 
 A prompt that works a quest, an epic or a feedback item never leaves the quest
@@ -517,38 +517,39 @@ reverted alone. The flow:
    while the next quest is worked.
 4. CI on the pull request is the gate, when the project has CI. A green local
    check is not.
-5. Before the pull request may merge, a reviewer sub-agent reads it cold: the
+5. Before the pull request may land, a reviewer sub-agent reads it cold: the
    diff, the quests and their objectives, and the repository's `AGENTS.md`
    (or `CLAUDE.md`), never the author's reasoning. The agent fixes what holds
    in the quest's own commit, runs the checks again and pushes, and its reply
    says what the review found and fixed.
-6. Once the review's fixes are pushed, the agent lands the pull request, as a
-   rebase merge, in the same run. It turns on auto-merge, so the pull request
-   lands by itself once CI is green. When the repository refuses auto-merge
-   (switched off, or a private repository on a GitHub plan without it), the
-   agent watches the checks and merges the pull request itself once every
-   check is green and GitHub reports it mergeable. After turning auto-merge
-   on, the agent reads the pull request's state on GitHub: a repository that
-   requires no check merges at once, red or running checks included, and a
-   pull request merged that way is not fixed on its branch. The agent files
-   the red as a ready quest of high priority and ends the run. A conflict
-   with main is rebased and pushed again, and a red check fixed in its quest's
-   commit, three rounds at most. Every wait on the checks is bounded to 20
-   minutes, and a wait that runs out counts as a round. Only a CI still red
-   after that leaves the pull request open: the agent says why in a comment on its quests and tags them
-   `needs-answer`. The agent never merges while a check is red or running,
-   never pushes to main, and never merges main into its branch: it rebases
-   instead. A quest the agent left
-   with a comment, or tagged `needs-answer`, does not hold back a run's or an
-   epic's pull request: it stays open, and the rest goes ready.
+6. Once the review's fixes are pushed, the agent leaves the pull request for
+   Lore to land. It never merges it, never turns on auto-merge, and never
+   rebases it for another pull request: Lore stacks the ready job pull
+   requests onto the latest main and merges them once green (see
+   [GitHub](/lore/docs/project-github)).
+   The agent waits on its own CI, each wait bounded to 20 minutes, and fixes
+   a red check in its quest's commit, three rounds at most. Only a CI still
+   red after that is left for you: the agent says why in a comment on its
+   quests and tags them `needs-answer`. When main fails the same check, the
+   fault is main's: the agent files its fix as a ready quest of high
+   priority, whose last objective asks Lore to land the held pull request
+   (**Land the PR**). The agent never pushes to main, and never merges main
+   into its branch. A quest the agent left with a comment, or tagged
+   `needs-answer`, does not hold back a run's or an epic's pull request: it
+   stays open, and the rest goes ready.
 7. Every quest completes once its commit is pushed, in the same run, without
-   waiting for CI or the merge: the merge often lands after the agent has
-   stopped, and nothing would bring it back to close the quest. In an epic or
-   a run, the quests that depend on it can then start, and the epic's last
-   quest completes the epic. A completed quest says the work is done, not
-   that it has shipped: the quest shows where it is live once a deployment
-   carries its commit. If the agent is still there after the merge, it records
-   on every quest the commit main received.
+   waiting for CI or the merge: the merge lands after the agent has stopped.
+   A quest completed while its pull request is open reads **Landing**, and
+   the merge completes it; in an epic or a run, the quests that depend on it
+   can start at once, and the epic's last quest moves the epic to landing.
+   Lore records on every quest the commit main received.
+
+A quest or an epic that is landing and tagged `needs-answer` was left out of
+a landing batch. **Work on quest** and **Work on epic** take it too: the run
+works on its pull request's branch, fixes what kept it out, removes the tag
+and says what changed, and never accepts nor completes it again. Its new push
+makes the pull request ready to land. Neither prompt takes a landing item
+that is not tagged so, and no trigger starts one on it.
 
 An agent never stops with a quest it accepted still open, unless it stopped
 on a question for you. A run is one-shot: nobody answers its chat, so it
