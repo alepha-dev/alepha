@@ -21,7 +21,7 @@ export class GitHubDeliveryJobs {
   public readonly sweepGitHubDeliveries = $job({
     name: "github.sweep-deliveries",
     description:
-      "Retries GitHub deliveries left pending or failed, and prunes those past seven days.",
+      "Retries GitHub deliveries left pending or failed, and prunes those past three days.",
     cron: "*/5 * * * *",
     timeout: [2, "minutes"],
     handler: async () => {

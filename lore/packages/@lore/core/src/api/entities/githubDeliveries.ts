@@ -23,7 +23,7 @@ export const GITHUB_DELIVERY_STATUSES = [
  * GUID, and a GUID is written only once the row is durably stored, so a
  * delivery Lore answered with an error was never stored and is taken when it
  * comes back. `payload` is kept only until the delivery is handled or
- * dropped; rows are kept seven days (GitHub lists deliveries for three).
+ * dropped; rows are kept three days, as long as GitHub lists its deliveries.
  *
  * `projectId` is the project the repository resolved to, with no foreign
  * key: a delivery is a log line, and outlives nothing.
