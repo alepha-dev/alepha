@@ -390,8 +390,10 @@ export class LoreDeployer {
       .then((it) => it.items)
       .catch(() => []);
     const usable = items.filter((it) => it.status !== "revoked");
+    // Only a default set by hand: `defaultFor` also names the oldest
+    // account when none is set, which would pick between several silently.
     const chosen =
-      usable.find((it) => it.defaultFor?.includes("deploy")) ??
+      usable.find((it) => it.defaultSetFor?.includes("deploy")) ??
       (usable.length === 1 ? usable[0] : undefined);
     return chosen ? { id: chosen.id, name: chosen.name } : undefined;
   }

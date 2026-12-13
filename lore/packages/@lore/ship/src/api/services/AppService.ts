@@ -495,6 +495,9 @@ export class AppService {
       );
     }
 
+    // Judged by where the copy's resources live, never by what it points at
+    // now: clearing its host first, or going from one account to another,
+    // must not skip the check.
     const host = instance.hostId
       ? await this.hosts.findById(instance.hostId)
       : undefined;
@@ -503,27 +506,72 @@ export class AppService {
         `${instance.app}/${instance.env} deploys to the Bay machine '${host.slug}'. A Cloudflare account runs Workers only: create a new copy for it.`,
       );
     }
+    const home = instance.resourceName
+      ? await this.resourceHomeOf(instance)
+      : undefined;
+    if (home?.bay) {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} was deployed on the Bay machine '${home.label}'. A Cloudflare account runs Workers only: create a new copy for it.`,
+      );
+    }
     if (
-      host?.accountId &&
-      instance.resourceName &&
+      home?.cloudflareAccountId &&
       (typeof account.config.accountId === "string"
         ? account.config.accountId
-        : "") !== host.accountId
+        : "") !== home.cloudflareAccountId
     ) {
       throw new BadRequestError(
-        `${instance.app}/${instance.env} runs in the Cloudflare account of '${host.slug}', and '${account.name}' writes into another one: its next deploy would create an empty Worker, database and bucket. Choose an account for the same Cloudflare account.`,
+        `${instance.app}/${instance.env} runs in the Cloudflare account of '${home.label}', and '${account.name}' writes into another one: its next deploy would create an empty Worker, database and bucket. Choose an account for the same Cloudflare account.`,
       );
     }
 
-    const carried = instance.resourceHostId
-      ? { resourceAccountId: accountId }
-      : {};
+    const carried =
+      instance.resourceHostId && !instance.resourceAccountId
+        ? { resourceAccountId: accountId }
+        : {};
     await this.instances.updateById(instance.id, {
       accountId,
       hostId: null,
       ...carried,
     });
     return { ...instance, accountId, hostId: undefined, ...carried };
+  }
+
+  /**
+   * Where a deployed copy's resources live: the account or the host its
+   * first deploy named them in, with that Cloudflare account's id, or a Bay
+   * machine. Undefined when neither is known any more.
+   */
+  protected async resourceHomeOf(
+    instance: AppInstance,
+  ): Promise<
+    { label: string; cloudflareAccountId?: string; bay?: boolean } | undefined
+  > {
+    if (instance.resourceAccountId) {
+      const account = await this.accounts
+        .get(instance.resourceAccountId)
+        .catch(() => undefined);
+      if (account) {
+        return {
+          label: account.name,
+          cloudflareAccountId:
+            typeof account.config.accountId === "string"
+              ? account.config.accountId
+              : undefined,
+        };
+      }
+    }
+    if (instance.resourceHostId) {
+      const host = await this.hosts.findById(instance.resourceHostId);
+      if (host) {
+        return {
+          label: host.slug,
+          cloudflareAccountId: host.accountId ?? undefined,
+          bay: host.type === "bay",
+        };
+      }
+    }
+    return undefined;
   }
 
   /**

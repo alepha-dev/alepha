@@ -58,6 +58,10 @@ export class CloudflareAccountProvider {
         }
       },
       verify: (input) => this.verify(input),
+      // A copy's Worker, database and buckets live in this Cloudflare
+      // account: pointing the Lore account at another one would deploy
+      // empty copies there.
+      fixedConfig: ["accountId"],
     });
   }
 
