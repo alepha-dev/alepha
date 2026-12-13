@@ -17,6 +17,17 @@ import type { HostCommandKind } from "../schemas/hostCommandValues.ts";
 import { HostCommandService } from "./HostCommandService.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
 
+declare module "alepha" {
+  interface Hooks {
+    /**
+     * A machine command's status or step moved on an ack: what a deploy row
+     * riding on it (a stack deploy, a stack member's deploy) follows. The
+     * machine twin of `host:command:progressed`.
+     */
+    "machine:command:progressed": { command: MachineCommand };
+  }
+}
+
 /**
  * The command queue of the machines: enqueue, deliver over the link, settle
  * on the machine's acks. The rules are the host queue's (the id is the
@@ -86,13 +97,16 @@ export class MachineCommandService {
       return;
     }
     const now = this.now();
-    await this.commands.updateById(command.id, {
+    const updated = await this.commands.updateById(command.id, {
       status: frame.status,
       ...(frame.step ? { step: frame.step } : {}),
       ...(frame.reason ? { reason: frame.reason } : {}),
       ...(frame.status === "running"
         ? { runningAt: command.runningAt ?? now }
         : { finishedAt: now }),
+    });
+    await this.alepha.events.emit("machine:command:progressed", {
+      command: updated,
     });
   }
 

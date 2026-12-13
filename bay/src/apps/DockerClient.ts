@@ -81,6 +81,8 @@ export interface ContainerSpec {
   network?: string;
   /** A fixed IPv4 address on `network`. */
   ipv4Address?: string;
+  /** Names it answers to on `network`: a stack's app service by its service name. */
+  networkAliases?: string[];
   /** Resolvers, pinned. */
   dns?: string[];
   /** The host's own network stack (`NetworkMode: host`): the ingress's Caddy. */
@@ -157,9 +159,14 @@ export const createBody = (spec: ContainerSpec): Record<string, any> => {
   if (spec.network && !spec.hostNetwork) {
     body.NetworkingConfig = {
       EndpointsConfig: {
-        [spec.network]: spec.ipv4Address
-          ? { IPAMConfig: { IPv4Address: spec.ipv4Address } }
-          : {},
+        [spec.network]: {
+          ...(spec.ipv4Address
+            ? { IPAMConfig: { IPv4Address: spec.ipv4Address } }
+            : {}),
+          ...(spec.networkAliases?.length
+            ? { Aliases: spec.networkAliases }
+            : {}),
+        },
       },
     };
   }

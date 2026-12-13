@@ -1,0 +1,322 @@
+import {
+  machineStackDeployPayloadSchema,
+  machineStackRemovePayloadSchema,
+} from "@lore/core/machine";
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+
+import { Apps } from "../apps/Apps.ts";
+import { Backups } from "../backups/Backups.ts";
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
+import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
+import { StackBackups } from "./StackBackups.ts";
+import { Stacks, stackKey } from "./Stacks.ts";
+
+/** How often the TLS ports look again for a certificate Caddy issued since. */
+const TCP_SYNC_EVERY_MILLIS = 5 * 60_000;
+
+const keyOf = (value: unknown): { stack: string; env: string } => {
+  const key = (value as { key?: unknown })?.key;
+  if (typeof key !== "string" || key.split("/").length !== 2)
+    throw new ControlRefusal("a stack environment is named <stack>/<env>");
+  const [stack, env] = key.split("/") as [string, string];
+  Stacks.checkNames(stack, env);
+  return { stack, env };
+};
+
+const textOf = (value: unknown): string =>
+  typeof value === "string" ? value : "";
+
+const refusing = async <T>(run: () => Promise<T>): Promise<T> => {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ControlRefusal) throw error;
+    throw new ControlRefusal((error as Error).message);
+  }
+};
+
+/**
+ * Stacks on the wire: the daemon part that opens their TCP ports, the
+ * control socket routes `bay stacks` calls, and Lore's `stack-deploy` and
+ * `stack-remove` commands. A service's own verbs (`logs`, `start`, `stop`,
+ * `restart`, `backup`, `restore`) are the apps' verbs on the member
+ * `<stack>.<service>`.
+ */
+export class StackCommands {
+  protected readonly log = $logger();
+  protected readonly config = $inject(ConfigStore);
+  protected readonly daemon = $inject(BayDaemon);
+  protected readonly control = $inject(ControlServer);
+  protected readonly link = $inject(MachineLink);
+  protected readonly inventory = $inject(MachineInventory);
+  protected readonly stacks = $inject(Stacks);
+  protected readonly stackBackups = $inject(StackBackups);
+  protected readonly apps = $inject(Apps);
+  protected readonly backups = $inject(Backups);
+  protected timer?: ReturnType<typeof setInterval>;
+
+  constructor() {
+    this.daemon.register({
+      name: "stacks",
+      start: async ({ paths }) => {
+        if (!this.config.current.apps.enabled) return;
+        this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
+        await this.stacks.syncTcp();
+        this.timer = setInterval(() => {
+          this.stacks
+            .syncTcp()
+            .catch((error) =>
+              this.log.warn("Syncing the stacks' TCP ports failed", { error }),
+            );
+        }, TCP_SYNC_EVERY_MILLIS);
+      },
+      stop: () => {
+        if (this.timer) clearInterval(this.timer);
+        this.stacks.tcp.stop();
+      },
+    });
+    this.inventory.register("stacks", async () =>
+      this.config.current.apps.enabled
+        ? { list: await this.stacks.status().catch(() => []) }
+        : undefined,
+    );
+    this.backups.serviceDumps = {
+      backup: (stack, env, service) =>
+        this.stackBackups.backup(stack, env, service),
+      list: (stack, env, service) =>
+        this.stackBackups.list(stack, env, service),
+      restore: (stack, env, service, key) =>
+        this.stackBackups.restore(stack, env, service, key),
+    };
+    this.registerCommands();
+    this.registerRoutes();
+  }
+
+  // ---------------------------------------------------------------- the link
+
+  protected registerCommands(): void {
+    const handle = (
+      kind: string,
+      run: (
+        id: string,
+        payload: unknown,
+        context: CommandContext,
+      ) => Promise<Record<string, unknown>>,
+    ) =>
+      this.link.handle(kind, async (command, context) => {
+        try {
+          if (!this.config.current.apps.enabled)
+            throw new Error(
+              "this machine does not run apps (apps:enabled is off)",
+            );
+          const extra = await run(command.id, command.payload, context);
+          await this.apps.finish(command.id, context, {
+            status: "done",
+            ...extra,
+          });
+        } catch (error) {
+          await this.apps.finish(command.id, context, {
+            status: "failed",
+            reason: (error as Error).message.slice(0, 2000),
+          });
+        }
+      });
+
+    handle("stack-deploy", async (id, payload, context) => {
+      const cmd = machineStackDeployPayloadSchema.parse(payload);
+      const { stack, environment: env } = cmd;
+      Stacks.checkNames(stack, env);
+      const bundle = await this.apps.pullArtifact(
+        id,
+        cmd.artifact.sha256,
+        context,
+      );
+      context.ack("running", { step: "deploying" });
+      const vars = await context.api.machineSecrets({ params: { id } });
+      if (Object.keys(vars).length) this.stacks.setVars(stack, env, vars);
+      this.stacks.setRegistries(
+        stack,
+        env,
+        await context.api.machineRegistries({ params: { id } }),
+      );
+      await this.stacks.setRoutes(stack, env, cmd.routes, cmd.baseDomain);
+      const outcome = await this.stacks.deploy({
+        stack,
+        env,
+        bundle,
+        bundleSha256: cmd.artifact.sha256,
+      });
+      // Lore's deployment row: before the result, which closes the command.
+      // A refusal is logged, never a failed deploy: the stack is running.
+      await context.api
+        .machineOutcome({
+          params: { id },
+          body: outcome as unknown as Record<string, unknown>,
+        })
+        .catch((error) =>
+          this.log.warn("The stack deploy's outcome did not reach Lore", {
+            id,
+            error,
+          }),
+        );
+      return {
+        release: `revision ${outcome.revision}`,
+        running: true,
+        ...(outcome.warnings.length
+          ? { warning: outcome.warnings.join("; ").slice(0, 2000) }
+          : {}),
+      };
+    });
+
+    handle("stack-remove", async (_id, payload) => {
+      const cmd = machineStackRemovePayloadSchema.parse(payload);
+      await this.stacks.destroy(cmd.stack, cmd.environment, false);
+      return {};
+    });
+  }
+
+  // ------------------------------------------------------ the control socket
+
+  protected registerRoutes(): void {
+    this.control.route("GET", "/v1/stacks", () =>
+      refusing(async () => ({ stacks: await this.stacks.status() })),
+    );
+    this.control.route("POST", "/v1/stacks/deploy", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const input = body as {
+          bundle?: unknown;
+          revision?: unknown;
+          dryRun?: unknown;
+        };
+        if (input.bundle !== undefined && typeof input.bundle !== "string")
+          throw new ControlRefusal(
+            "bundle is a path to a .tar.gz, .tar.zst or a folder's archive",
+          );
+        return {
+          outcome: await this.stacks.deploy({
+            stack,
+            env,
+            bundle: input.bundle as string | undefined,
+            revision:
+              input.revision === undefined ? undefined : Number(input.revision),
+            dryRun: input.dryRun === true,
+          }),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/rollback", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const record = this.stacks.get(stack, env);
+        const wanted = Number((body as { revision?: unknown }).revision);
+        const previous =
+          wanted ||
+          record?.revisions
+            .map((r) => r.number)
+            .filter((n) => n < (record?.revision ?? 0))
+            .sort((a, b) => b - a)[0];
+        if (!previous)
+          throw new ControlRefusal(
+            `${stackKey(stack, env)} has no earlier revision to roll back to`,
+          );
+        return {
+          outcome: await this.stacks.deploy({ stack, env, revision: previous }),
+        };
+      }),
+    );
+    for (const verb of ["start", "stop"] as const)
+      this.control.route("POST", `/v1/stacks/${verb}`, ({ body }) =>
+        refusing(async () => {
+          const { stack, env } = keyOf(body);
+          await this.stacks[verb](stack, env);
+          return { ok: true };
+        }),
+      );
+    this.control.route("POST", "/v1/stacks/destroy", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        return {
+          removed: await this.stacks.destroy(
+            stack,
+            env,
+            (body as { purge?: unknown }).purge === true,
+          ),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/logs", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as { service?: unknown; lines?: unknown };
+        return {
+          text: await this.stacks.logs(
+            stack,
+            env,
+            typeof b.service === "string" ? b.service : undefined,
+            Number(b.lines) || 200,
+          ),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/env", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as { set?: Record<string, string>; unset?: string[] };
+        const changed = b.set ? this.stacks.setVars(stack, env, b.set) : [];
+        const removed = b.unset
+          ? this.stacks.unsetVars(stack, env, b.unset)
+          : [];
+        return {
+          changed,
+          removed,
+          keys: Object.keys(this.stacks.vars(stack, env)).sort(),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/routes", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as {
+          routes?: Array<{ service: string; domain: string }>;
+          baseDomain?: string;
+        };
+        await this.stacks.setRoutes(stack, env, b.routes, b.baseDomain);
+        const record = this.stacks.get(stack, env);
+        return { routes: record?.routes ?? [], baseDomain: record?.baseDomain };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/backup", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const service = textOf((body as { service?: unknown }).service);
+        return { backup: await this.stackBackups.backup(stack, env, service) };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/backups", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const service = textOf((body as { service?: unknown }).service);
+        return { backups: await this.stackBackups.list(stack, env, service) };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/restore", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as { service?: unknown; backup?: unknown };
+        return {
+          restored: await this.stackBackups.restore(
+            stack,
+            env,
+            textOf(b.service),
+            typeof b.backup === "string" ? b.backup : undefined,
+          ),
+        };
+      }),
+    );
+  }
+}

@@ -28,6 +28,7 @@ import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
+import { Stacks } from "../stacks/Stacks.ts";
 import {
   AppDeployer,
   type DeployResult,
@@ -45,7 +46,13 @@ import {
   refuseBayOwned,
   writeEnvFile,
 } from "./appEnv.ts";
-import { type AppRecord, AppStore, appKey, domainOf } from "./AppStore.ts";
+import {
+  type AppRecord,
+  AppStore,
+  appKey,
+  domainOf,
+  isComposeMember,
+} from "./AppStore.ts";
 import {
   AppSupervisor,
   parseMemory,
@@ -100,8 +107,16 @@ export class DeployFailure extends Error {
 export const instanceName = (payload: {
   app: string;
   project?: string;
+  stack?: string;
+  service?: string;
 }): string =>
-  payload.project ? `${payload.project}-${payload.app}` : payload.app;
+  payload.stack && payload.service
+    ? `${payload.stack}.${payload.service}`
+    : payload.app.includes(".")
+      ? payload.app
+      : payload.project
+        ? `${payload.project}-${payload.app}`
+        : payload.app;
 
 /**
  * Bay's `apps` module: app instances deployed from `alepha pack`
@@ -121,6 +136,7 @@ export class Apps {
   protected readonly deployer = $inject(AppDeployer);
   public readonly supervisor = $inject(AppSupervisor);
   protected readonly backups = $inject(Backups);
+  protected readonly stacks = $inject(Stacks);
   protected root?: string;
 
   constructor() {
@@ -156,7 +172,14 @@ export class Apps {
    */
   public async reconcile(): Promise<void> {
     for (const app of this.store.list()) {
-      if (app.stopped || app.static) continue;
+      // Compose runs a stack's services; an app service waits for its first deploy.
+      if (
+        app.stopped ||
+        app.static ||
+        isComposeMember(app) ||
+        (app.serviceKind === "app" && !app.release)
+      )
+        continue;
       const key = appKey(app.name, app.env);
       try {
         const spec = await this.supervisor.containerSpec(app);
@@ -402,6 +425,7 @@ export class Apps {
   }
 
   public async start(key: string): Promise<void> {
+    if (await this.composeVerb("start", key)) return;
     const release = this.claim(key, "start");
     try {
       await this.supervisor.prepareRuntime(this.app(key));
@@ -412,6 +436,7 @@ export class Apps {
   }
 
   public async stop(key: string): Promise<void> {
+    if (await this.composeVerb("stop", key)) return;
     const release = this.claim(key, "stop");
     try {
       await this.supervisor.stop(this.app(key));
@@ -422,6 +447,7 @@ export class Apps {
 
   /** Refuses an app nobody runs: `start` is the way back from `stop`. */
   public async restart(key: string): Promise<void> {
+    if (await this.composeVerb("restart", key)) return;
     const release = this.claim(key, "restart");
     try {
       const app = this.app(key);
@@ -435,12 +461,29 @@ export class Apps {
 
   /** Unregister and stop serving; its data, `.env` and releases stay. */
   public async remove(key: string): Promise<void> {
+    const app = this.app(key);
+    if (app.stack)
+      throw new ControlRefusal(
+        `${key} is a service of ${app.stack}/${app.env}: remove it from the compose file, or destroy the stack (bay stacks destroy ${app.stack}/${app.env})`,
+        409,
+      );
     const release = this.claim(key, "remove");
     try {
       await this.supervisor.remove(this.app(key));
     } finally {
       release();
     }
+  }
+
+  /** A verb on a service Compose runs goes through Compose. */
+  protected async composeVerb(
+    verb: "start" | "stop" | "restart",
+    key: string,
+  ): Promise<boolean> {
+    const app = this.app(key);
+    if (!isComposeMember(app)) return false;
+    await this.stacks.service(verb, app.stack!, app.env, app.service!);
+    return true;
   }
 
   public async logs(key: string, lines = 200) {
@@ -635,7 +678,7 @@ export class Apps {
    * downloaded once, checked against the digest the command names and the
    * one Lore sends, and kept for the next deploy of the same build.
    */
-  protected async pullArtifact(
+  public async pullArtifact(
     id: string,
     sha256: string,
     context: CommandContext,
@@ -698,7 +741,7 @@ export class Apps {
   }
 
   /** Upload what an app command did, then ack it. */
-  protected async finish(
+  public async finish(
     id: string,
     context: CommandContext,
     outcome: MachineAppOutcome,
@@ -828,7 +871,7 @@ export class Apps {
       const cmd = machineAppLogsPayloadSchema.parse(payload);
       const lines = await this.logs(
         appKey(instanceName(cmd), cmd.environment),
-        cmd.lines ?? 200,
+        cmd.lines ?? cmd.logs?.lines ?? 200,
       );
       await this.finish(id, context, {
         status: "done",

@@ -7,6 +7,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 
 import type { StackModel } from "../schemas/stackModelSchema.ts";
 import type { StackServicesResource } from "../schemas/stackServicesResourceSchema.ts";
+import { StackMachines } from "./StackMachines.ts";
 import { StackService } from "./StackService.ts";
 
 /**
@@ -21,6 +22,7 @@ export class StackConsoleService {
   protected readonly stacks = $inject(StackService);
   protected readonly inventories = $inject(HostInventoryService);
   protected readonly queue = $inject(HostCommandService);
+  protected readonly onMachines = $inject(StackMachines);
 
   public static readonly SERVICE_VERBS = ["restart", "stop", "start"] as const;
 
@@ -37,10 +39,15 @@ export class StackConsoleService {
     const model = revision
       ? (JSON.parse(revision.model) as StackModel)
       : undefined;
-    const hostId = this.stacks.hostOf(stack, environment);
-    const inventory = hostId
-      ? await this.inventories.findFor(hostId)
-      : undefined;
+    const machineId = this.onMachines.machineIdOf(stack, environment);
+    const hostId = machineId
+      ? undefined
+      : this.stacks.hostOf(stack, environment);
+    const inventory = machineId
+      ? await this.onMachines.inventoryOf(machineId)
+      : hostId
+        ? await this.inventories.findFor(hostId)
+        : undefined;
     const members = new Map(
       (inventory?.apps ?? [])
         .filter(
@@ -112,6 +119,25 @@ export class StackConsoleService {
     if (!model.services.some((s) => s.name === input.service)) {
       throw new NotFoundError(
         `${stack.name}/${environment.env} has no service ${input.service}`,
+      );
+    }
+    const payload = {
+      app: `${stack.name}.${input.service}`,
+      environment: environment.env,
+    };
+    const machineId = this.onMachines.machineIdOf(stack, environment);
+    if (machineId) {
+      const machine = await this.onMachines.machineFor(
+        stack.projectId,
+        machineId,
+        `${stack.name}/${environment.env}`,
+      );
+      return this.onMachines.asHostCommand(
+        await this.onMachines.enqueue(
+          machine,
+          { kind: input.verb, payload },
+          input.requestedBy,
+        ),
       );
     }
     const hostId = this.stacks.hostOf(stack, environment);

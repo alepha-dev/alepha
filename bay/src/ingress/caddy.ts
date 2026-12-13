@@ -155,3 +155,35 @@ export const certExpiries = (dataDir: string): CertExpiry[] => {
   }
   return [...best.values()].sort((a, b) => a.domain.localeCompare(b.domain));
 };
+
+/**
+ * The certificate Caddy holds for `domain`, newest of every CA: what a
+ * stack's TCP+TLS listener serves. Read off Caddy's data folder, so a
+ * renewal is picked up by reading again.
+ */
+export const caddyCertFor = (
+  dataDir: string,
+  domain: string,
+):
+  | { cert: string; key: string; notAfter: string; file: string }
+  | undefined => {
+  const root = join(dataDir, "caddy", "certificates");
+  if (!existsSync(root)) return undefined;
+  let best:
+    | { cert: string; key: string; notAfter: string; file: string }
+    | undefined;
+  for (const ca of readdirSync(root)) {
+    const file = join(root, ca, domain, `${domain}.crt`);
+    const keyFile = join(root, ca, domain, `${domain}.key`);
+    if (!existsSync(file) || !existsSync(keyFile)) continue;
+    try {
+      const cert = readFileSync(file, "utf8");
+      const notAfter = new Date(
+        new X509Certificate(cert).validTo,
+      ).toISOString();
+      if (!best || best.notAfter < notAfter)
+        best = { cert, key: readFileSync(keyFile, "utf8"), notAfter, file };
+    } catch {}
+  }
+  return best;
+};

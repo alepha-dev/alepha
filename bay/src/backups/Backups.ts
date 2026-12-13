@@ -18,6 +18,7 @@ import {
   appKey,
   type BackupRecord,
   instanceSegment,
+  isComposeMember,
 } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -836,6 +837,8 @@ export class Backups {
     }
     for (const app of this.store.list()) {
       const key = appKey(app.name, app.env);
+      // A Compose service's data is a volume: its own x-lore.backup covers it.
+      if (isComposeMember(app)) continue;
       if (this.backsUp(app) || app.backup?.restorePending) continue;
       const policy = this.effective(app);
       const retry = this.retries.get(key);
@@ -1001,6 +1004,37 @@ export class Backups {
     );
   }
 
+  /**
+   * The dumps of the services Compose runs, set by the stacks module: a
+   * `backup`, `backups` or `restore` naming a stack's member
+   * `<stack>.<service>` goes there.
+   */
+  public serviceDumps?: {
+    backup(
+      stack: string,
+      env: string,
+      service: string,
+    ): Promise<Record<string, unknown>>;
+    list(stack: string, env: string, service: string): Promise<unknown[]>;
+    restore(
+      stack: string,
+      env: string,
+      service: string,
+      key?: string,
+    ): Promise<Record<string, unknown>>;
+  };
+
+  /** The compose member a key names, with what the dump verbs need. */
+  protected composeMember(
+    key: string,
+  ): { stack: string; env: string; service: string } | undefined {
+    const app = this.store.get(key);
+    if (!app || !isComposeMember(app)) return undefined;
+    if (!this.serviceDumps)
+      throw new BackupRefused("stacks are not running on this Bay");
+    return { stack: app.stack!, env: app.env, service: app.service! };
+  }
+
   protected registerCommands(): void {
     const keyOf = (cmd: {
       app: string;
@@ -1036,6 +1070,13 @@ export class Backups {
       });
     handle("backup", async (payload) => {
       const cmd = machineAppBackupPayloadSchema.parse(payload);
+      const member = this.composeMember(keyOf(cmd));
+      if (member)
+        return this.serviceDumps!.backup(
+          member.stack,
+          member.env,
+          member.service,
+        );
       const r = await this.backup(keyOf(cmd), {
         trigger: "console",
         tag: cmd.tag,
@@ -1052,7 +1093,14 @@ export class Backups {
     handle("backups", async (payload) => {
       const cmd = machineAppPayloadSchema.parse(payload);
       const key = keyOf(cmd);
-      const backups = await this.list(key);
+      const member = this.composeMember(key);
+      const backups = member
+        ? await this.serviceDumps!.list(
+            member.stack,
+            member.env,
+            member.service,
+          )
+        : await this.list(key);
       return { count: backups.length, backups: backups.slice(0, 500) };
     });
     handle("restore", async (payload) => {
@@ -1061,6 +1109,19 @@ export class Backups {
         throw new Error(
           "a restore overwrites the live database: say why (reason), or ask for a dry run",
         );
+      const member = this.composeMember(keyOf(cmd));
+      if (member) {
+        if (cmd.dryRun)
+          throw new Error(
+            "a service dump has no dry run: restore it, or take a backup first",
+          );
+        return this.serviceDumps!.restore(
+          member.stack,
+          member.env,
+          member.service,
+          cmd.key,
+        );
+      }
       return this.restore(keyOf(cmd), { ...cmd, trigger: "console" });
     });
     handle("backup-verify", async (payload) =>

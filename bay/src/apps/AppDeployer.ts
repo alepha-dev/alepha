@@ -174,6 +174,22 @@ const checkHeaders = (release: string): void => {
 export class AppDeployer {
   protected readonly store = $inject(AppStore);
 
+  /**
+   * A name Bay can use: the pattern, or a stack's app service
+   * (`<stack>.<service>`) its stack deploy recorded, deployed into.
+   */
+  protected usableName(
+    what: "name" | "env",
+    value: string,
+    env: string,
+  ): boolean {
+    if (NAME_PATTERN.test(value)) return true;
+    return (
+      what === "name" &&
+      this.store.get(appKey(value, env))?.serviceKind === "app"
+    );
+  }
+
   public async run(opts: DeployOptions): Promise<DeployResult> {
     mkdirSync(join(opts.root, "apps"), { recursive: true, mode: 0o755 });
     const staging = join(
@@ -200,7 +216,7 @@ export class AppDeployer {
         ["name", name],
         ["env", opts.env],
       ] as const) {
-        if (!NAME_PATTERN.test(value)) {
+        if (!this.usableName(what, value, opts.env)) {
           throw new Error(
             `the ${what} "${value}" is not one Bay can use: lowercase letters, digits and inner dashes, 63 at most`,
           );
@@ -333,7 +349,7 @@ export class AppDeployer {
       ["name", opts.name],
       ["env", opts.env],
     ] as const) {
-      if (!NAME_PATTERN.test(value)) {
+      if (!this.usableName(what, value, opts.env)) {
         throw new Error(
           `the ${what} "${value}" is not one Bay can use: lowercase letters, digits and inner dashes, 63 at most`,
         );
