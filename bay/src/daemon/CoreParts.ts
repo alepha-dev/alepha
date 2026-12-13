@@ -25,6 +25,7 @@ export class CoreParts {
   constructor() {
     this.daemon.register({
       name: "config",
+      overlap: true,
       start: async ({ paths }) => {
         this.paths = paths;
         await this.config.load(paths.config);
@@ -34,6 +35,9 @@ export class CoreParts {
 
     this.daemon.register({
       name: "state",
+      // During a handoff the store is frozen before this starts, and thawed
+      // once the predecessor has left: its writes stay in memory meanwhile.
+      overlap: true,
       start: async ({ paths }) => {
         await this.state.load(paths.state);
         await this.state.update((state) => {

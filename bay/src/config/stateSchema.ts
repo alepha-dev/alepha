@@ -20,6 +20,19 @@ export const stateSchema = z
       })
       .loose()
       .prefault({}),
+    /**
+     * The upgrade under way, written before the handoff starts: the Bay that
+     * comes up at `to` acknowledges Lore's command, one that comes up at
+     * any other version reports the upgrade failed.
+     */
+    upgrade: z
+      .object({
+        from: z.string(),
+        to: z.string(),
+        at: z.string(),
+        commandId: z.string().optional(),
+      })
+      .optional(),
     apps: z.record(z.string(), z.object({}).loose()).default({}),
     stacks: z.record(z.string(), z.object({}).loose()).default({}),
     ingress: z.object({}).loose().default({}),

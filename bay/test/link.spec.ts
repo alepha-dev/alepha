@@ -28,6 +28,7 @@ async function setup() {
     config: join(dir, "config.json"),
     state: join(dir, "state.json"),
     socket: join(dir, "control.sock"),
+    pidFile: join(dir, "bay.pid"),
     dataDir: dir,
   };
   const received: Array<Record<string, any>> = [];

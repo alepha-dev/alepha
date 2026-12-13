@@ -19,6 +19,8 @@ export interface BayPathSet {
   config: string;
   state: string;
   socket: string;
+  /** The PID file systemd follows across a handoff (`PIDFile=`). */
+  pidFile: string;
   dataDir: string;
 }
 
@@ -42,6 +44,7 @@ export class BayPaths {
         config: "/etc/bay/config.json",
         state: "/var/lib/bay/state.json",
         socket: "/run/bay/control.sock",
+        pidFile: "/run/bay/bay.pid",
         dataDir: "/var/lib/bay",
       };
     }
@@ -57,6 +60,7 @@ export class BayPaths {
       config,
       state: join(dataDir, "state.json"),
       socket: join(dataDir, "control.sock"),
+      pidFile: join(dataDir, "bay.pid"),
       dataDir,
     };
   }

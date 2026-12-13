@@ -16,6 +16,7 @@ async function paths(): Promise<BayPathSet> {
     config: join(dir, "config.json"),
     state: join(dir, "state.json"),
     socket: join(dir, "run", "control.sock"),
+    pidFile: join(dir, "run", "bay.pid"),
     dataDir: dir,
   };
 }

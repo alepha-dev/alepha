@@ -2,6 +2,7 @@ import { $module } from "alepha";
 
 import { ConfigCommand } from "./commands/ConfigCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
+import { InstallCommand } from "./commands/InstallCommand.ts";
 import { LifecycleCommand } from "./commands/LifecycleCommand.ts";
 import { VersionCommand } from "./commands/VersionCommand.ts";
 import { ConfigStore } from "./config/ConfigStore.ts";
@@ -16,7 +17,16 @@ import { CoreDoctorChecks } from "./core/CoreDoctorChecks.ts";
 import { ServiceManager } from "./core/ServiceManager.ts";
 import { BayDaemon } from "./daemon/BayDaemon.ts";
 import { CoreParts } from "./daemon/CoreParts.ts";
+import { Ledger } from "./daemon/Ledger.ts";
 import { MachineLink } from "./link/MachineLink.ts";
+import { BunInstaller } from "./upgrade/BunInstaller.ts";
+import { Handoff } from "./upgrade/Handoff.ts";
+import { InstallLayout } from "./upgrade/InstallLayout.ts";
+import { Provenance } from "./upgrade/Provenance.ts";
+import { ServiceFiles } from "./upgrade/ServiceFiles.ts";
+import { UpgradeDoctorChecks } from "./upgrade/UpgradeDoctorChecks.ts";
+import { Upgrader } from "./upgrade/Upgrader.ts";
+import { VersionInstaller } from "./upgrade/VersionInstaller.ts";
 
 /**
  * Bay, the machine agent: the CLI and the daemon in one module.
@@ -40,11 +50,21 @@ export const AlephaBay = $module({
     ControlClient,
     ControlServer,
     CoreParts,
+    Ledger,
     MachineLink,
+    InstallLayout,
+    Provenance,
+    BunInstaller,
+    VersionInstaller,
+    ServiceFiles,
+    Handoff,
+    Upgrader,
     CoreDoctorChecks,
+    UpgradeDoctorChecks,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,
     ConfigCommand,
+    InstallCommand,
   ],
 });

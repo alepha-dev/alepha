@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
@@ -10,12 +13,26 @@ import type { BayPathSet } from "../core/BayPaths.ts";
  */
 export interface DaemonPart {
   name: string;
+  /**
+   * Starts while the Bay this one replaces still serves (a handoff): a
+   * listener bound with `reusePort`, the config, the state (frozen until the
+   * predecessor is gone). Every other part starts once it has left.
+   */
+  overlap?: boolean;
   start: (context: DaemonContext) => Promise<void> | void;
   stop: () => Promise<void> | void;
 }
 
 export interface DaemonContext {
   paths: BayPathSet;
+}
+
+export interface RunOptions {
+  /**
+   * Set when this Bay replaces a running one: called once the `overlap`
+   * parts serve, it tells the predecessor and resolves when it has left.
+   */
+  takeOver?: (paths: BayPathSet) => Promise<void>;
 }
 
 /**
@@ -46,7 +63,7 @@ export class BayDaemon {
   /**
    * Run until stopped. Resolves once every part has stopped.
    */
-  public async run(paths: BayPathSet): Promise<void> {
+  public async run(paths: BayPathSet, options: RunOptions = {}): Promise<void> {
     const done = new Promise<void>((resolve) => {
       this.release = resolve;
     });
@@ -65,15 +82,28 @@ export class BayDaemon {
     process.on("SIGINT", onInt);
 
     try {
-      for (const part of this.parts) {
+      const { takeOver } = options;
+      const first = takeOver
+        ? this.parts.filter((part) => part.overlap)
+        : this.parts;
+      await this.startParts(paths, first);
+      if (takeOver) {
+        // Written first: systemd reads it when the predecessor exits, and
+        // follows this process from then on.
+        await this.writePid(paths);
         try {
-          await part.start({ paths });
-          this.started.push(part);
+          await takeOver(paths);
         } catch (error) {
-          this.log.error(`${part.name} failed to start`, error);
+          this.log.error("The Bay being replaced did not hand over", error);
           await this.stop();
           throw error;
         }
+        await this.startParts(
+          paths,
+          this.parts.filter((part) => !part.overlap),
+        );
+      } else {
+        await this.writePid(paths);
       }
       this.log.info(
         `Bay ${this.info.version} running (${paths.mode} mode, Bun ${this.info.bunVersion})`,
@@ -84,6 +114,31 @@ export class BayDaemon {
       process.off("SIGTERM", onTerm);
       process.off("SIGINT", onInt);
     }
+  }
+
+  protected async startParts(
+    paths: BayPathSet,
+    parts: DaemonPart[],
+  ): Promise<void> {
+    for (const part of parts) {
+      try {
+        await part.start({ paths });
+        this.started.push(part);
+      } catch (error) {
+        this.log.error(`${part.name} failed to start`, error);
+        await this.stop();
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * This process's PID where the supervisor looks for it. Never removed on
+   * stop: after a handoff the file is the successor's.
+   */
+  public async writePid(paths: BayPathSet, pid = process.pid): Promise<void> {
+    await mkdir(dirname(paths.pidFile), { recursive: true });
+    await writeFile(paths.pidFile, `${pid}\n`);
   }
 
   /**
