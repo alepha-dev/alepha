@@ -72,7 +72,6 @@ import {
 import { QUEST_STATUSES_WITH_DRAFTS } from "../schemas/questStatusesWithDrafts.ts";
 import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
 import { AreaService } from "../services/AreaService.ts";
-import { AwaitingMergeService } from "../services/AwaitingMergeService.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
 import { EpicWorkflowService } from "../services/EpicWorkflowService.ts";
 import { OpenQuestScope } from "../services/OpenQuestScope.ts";
@@ -84,6 +83,7 @@ import { QuestDraftService } from "../services/QuestDraftService.ts";
 import { QuestEditAccess } from "../services/QuestEditAccess.ts";
 import { QuestEventSources } from "../services/QuestEventSources.ts";
 import { QuestJobStamp } from "../services/QuestJobStamp.ts";
+import { QuestLandingService } from "../services/QuestLandingService.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
 import { QuestService } from "../services/QuestService.ts";
 import { QuestShelvingService } from "../services/QuestShelvingService.ts";
@@ -226,7 +226,7 @@ export class QuestController {
   comments = $inject(CommentService);
   protected readonly ranks = $inject(RankService);
   protected readonly liveQuests = $inject(PlanLiveQuests);
-  protected readonly awaitingMerge = $inject(AwaitingMergeService);
+  protected readonly landing = $inject(QuestLandingService);
   protected readonly jobStamp = $inject(QuestJobStamp);
   protected readonly commitTrail = $inject(QuestCommitTrail);
   mentions = $inject(MentionNotifier);
@@ -574,8 +574,17 @@ export class QuestController {
           completedAt: { isNull: true },
           draftAt: { isNull: true },
         };
+      case "landing":
+        // Completed, its pull request still open (#Q5099).
+        return {
+          completedAt: { isNotNull: true },
+          landingAt: { isNotNull: true },
+        };
       case "completed":
-        return { completedAt: { isNotNull: true } };
+        return {
+          completedAt: { isNotNull: true },
+          landingAt: { isNull: true },
+        };
       case "shelved":
         return { shelvedAt: { isNotNull: true } };
       default:
@@ -1054,7 +1063,15 @@ export class QuestController {
         // evidence about the hold. Refusing it would mean the one moment
         // somebody has a picture of the problem is the one moment they
         // cannot attach it.
-        ["draft", "todo", "in_progress", "on_hold", "shelved", "completed"],
+        [
+          "draft",
+          "todo",
+          "in_progress",
+          "on_hold",
+          "shelved",
+          "landing",
+          "completed",
+        ],
       );
 
       if (quest.attachments.includes(body.fileId)) {
@@ -1510,7 +1527,9 @@ export class QuestController {
       Object.assign(where, this.statusConditions(statuses[0]));
       // A default sort belongs to ONE chosen status. With several selected
       // there is no single date the list is about, so `-updatedAt` stands.
-      if (statuses[0] === "completed") query.sort ??= "-completedAt";
+      if (statuses[0] === "completed" || statuses[0] === "landing") {
+        query.sort ??= "-completedAt";
+      }
       if (statuses[0] === "shelved") query.sort ??= "-shelvedAt";
       if (statuses[0] === "on_hold") query.sort ??= "-heldAt";
     } else {
@@ -1691,11 +1710,6 @@ export class QuestController {
       const live = withLive
         ? await this.liveQuests.liveByNumber(params.projectId)
         : undefined;
-      // Completed, pull request still open (#Q4691): one read for the page.
-      const awaiting = await this.awaitingMerge
-        .quests(params.projectId, result.content)
-        .catch(() => new Set<number>());
-
       return {
         ...result,
         content: result.content.map((quest) => {
@@ -1705,7 +1719,6 @@ export class QuestController {
             metadata: {
               ...resource.metadata,
               ...(live ? { live: live.get(quest.shortId) ?? [] } : {}),
-              ...(awaiting.has(quest.id) ? { awaitingMerge: true } : {}),
             },
           };
         }),
@@ -1934,6 +1947,7 @@ export class QuestController {
         "title",
         "acceptedAt",
         "completedAt",
+        "landingAt",
         "shelvedAt",
         "heldAt",
         "draftAt",
@@ -2616,6 +2630,31 @@ export class QuestController {
       await this.quests.save(quest);
       await this.logQuest("unhold", quest, user);
       return this.mapQuestToResource(quest);
+    },
+  });
+
+  /**
+   * Mark landed (#Q5099, review 27): a member clears a quest's `landing`
+   * when its work shipped another way, or its pull request was dropped and
+   * the work kept. Its pull request is left alone; its epic completes once
+   * none of its quests is landing. Refused to job keys, a chat agent's
+   * included: no agent goes round the landing job.
+   */
+  markQuestLanded = $action({
+    method: "POST",
+    path: "/markQuestLanded/:id",
+    use: [this.ownsQuest("quest:update")],
+    schema: {
+      params: z.object({
+        id: z.integer(),
+      }),
+      response: questResourceSchema,
+    },
+    handler: async ({ params, user }) => {
+      const quest = this.owned.get<Quest>();
+      await this.landing.markLanded({ quest }, user);
+      await this.logQuest("landed", quest, user);
+      return this.mapQuestToResource(await this.quests.getById(params.id));
     },
   });
 
@@ -3360,6 +3399,12 @@ export class QuestController {
         Promise.resolve(openDefault),
       );
 
+      // Landing (#Q5099): a quest carrying an open or draft pull request,
+      // its own or else its epic's, a job's or a person's, completes with
+      // `landingAt` beside `completedAt`; the merge clears it.
+      if (await this.landing.landsOnComplete(quest, epic)) {
+        quest.landingAt = now;
+      }
       quest.completedAt = now;
       quest.completedBy = user.id;
       quest.agentJobId = undefined;

@@ -178,8 +178,10 @@ can call it too, with the rights of the member who asked.
 
 - It does not merge a pull request a person opened, nor one from a fork.
 - It does not change workflow files.
-- It does not complete a quest when its pull request merges: completing stays
-  your call, or the agent's.
+- It does not complete a quest whose work is not done: completing stays your
+  call, or the agent's. A quest completed while its pull request is open reads
+  **Landing**, and the merge completes it (see
+  [Epics](/lore/docs/plan-epics#the-statuses)).
 
 ## From the command line
 

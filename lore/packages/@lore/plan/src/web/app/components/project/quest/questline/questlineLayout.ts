@@ -264,7 +264,8 @@ export class QuestlineLayout<T extends QuestlineItem> {
    */
   protected stateOf(quest: T, byId: Map<number, T>): QuestlineState {
     const status = this.statusOf(quest);
-    if (status === "completed") return "done";
+    // Landing is done work (#Q5099): a dependant may start.
+    if (status === "completed" || status === "landing") return "done";
     if (status === "in_progress") return "running";
     if (status === "shelved") return "shelved";
     if (status === "draft") return "draft";
@@ -272,6 +273,7 @@ export class QuestlineLayout<T extends QuestlineItem> {
     const parent = byId.get(quest.dependsOn);
     // Outside this set: the blocker exists, we just cannot see it.
     if (!parent) return "waiting";
-    return this.statusOf(parent) === "completed" ? "ready" : "waiting";
+    const after = this.statusOf(parent);
+    return after === "completed" || after === "landing" ? "ready" : "waiting";
   }
 }

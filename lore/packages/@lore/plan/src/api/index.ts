@@ -68,6 +68,7 @@ import { QuestFlowService } from "./services/QuestFlowService.ts";
 import { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 import { QuestHoldTime } from "./services/QuestHoldTime.ts";
 import { QuestJobSteps } from "./services/QuestJobSteps.ts";
+import { QuestLandingService } from "./services/QuestLandingService.ts";
 import { QuestProjectDeletion } from "./services/QuestProjectDeletion.ts";
 import { QuestReminders } from "./services/QuestReminders.ts";
 import { QuestService } from "./services/QuestService.ts";
@@ -125,6 +126,8 @@ export const LorePlanApi = $module({
     // Pull requests and commits naming a quest attach themselves, from
     // GitHub's deliveries (#Q4367); nothing injects it.
     PlanGitHubTrail,
+    // Listens to pull request changes from start, like the trail (#Q5099).
+    QuestLandingService,
     // Pull request and CI events (#Q4368); nothing injects it.
     PullRequestProjectEvents,
     // Registers Plan's subjects on core's `comments` (#E185); nothing
@@ -323,6 +326,7 @@ export {
 } from "./services/ReleasePublishGuards.ts";
 
 export { EpicWorkflowService } from "./services/EpicWorkflowService.ts";
+export { QuestLandingService } from "./services/QuestLandingService.ts";
 export { EpicReviewService } from "./services/EpicReviewService.ts";
 export { QuestFlowHistory } from "./services/QuestFlowHistory.ts";
 export {

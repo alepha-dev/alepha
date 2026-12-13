@@ -149,6 +149,8 @@ export class LoreAudits {
       "attachment",
       "commit",
       "pull_request",
+      // Marked landed by hand (#Q5099): its work reached the default branch.
+      "landed",
     ],
     // A session editing one resource repeatedly is the everyday case here -
     // an MCP agent, or somebody working through a form - so `update` folds

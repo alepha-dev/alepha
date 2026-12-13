@@ -66,6 +66,15 @@ export const quests = $entity({
     acceptedAt: z.datetime().optional(),
     completedAt: z.datetime().optional(),
     /**
+     * Set beside `completedAt` while a pull request the quest carries (its
+     * own, else its epic's, open or draft) has not merged (#Q5099, epic
+     * #E211): the quest reads `landing`. `completedAt` stays, so the
+     * dependency gate and every completion reader are unchanged. Cleared by
+     * the merge hook, a person's pull request closed, or Mark landed; a
+     * job's pull request closed unmerged reopens the quest instead.
+     */
+    landingAt: z.datetime().optional(),
+    /**
      * Optional deadline, shown as a chip on the quest and a row in its rail.
      *
      * Distinct from `reminderInterval` / `reminderNextAt`, which are a
@@ -348,6 +357,11 @@ export const quests = $entity({
              * started. The quest is `todo` again, still its assignee's.
              */
             "stopped",
+            /**
+             * The quest left `landing` (#Q5099): its pull request merged,
+             * a person's was closed, or a member marked it landed.
+             */
+            "landed",
           ]),
           /**
            * For `objective_completed` entries — the id of the toggled

@@ -81,6 +81,8 @@ import {
   questUnshelveResultSchema,
   questUpdateParamsSchema,
   questUpdateResultSchema,
+  questMarkLandedParamsSchema,
+  questMarkLandedResultSchema,
 } from "../schemas/questSchemas.ts";
 import { EpicRefService } from "../services/EpicRefService.ts";
 import { ProjectMemberResolver } from "../services/ProjectMemberResolver.ts";
@@ -256,6 +258,7 @@ export class QuestTools {
   protected getQuestStatus(quest: {
     acceptedAt?: string;
     completedAt?: string;
+    landingAt?: string;
     shelvedAt?: string;
     heldAt?: string;
     draftAt?: string;
@@ -354,7 +357,7 @@ export class QuestTools {
    */
   quest_list = $tool({
     description:
-      "List quests for the project. Can filter by status (draft, todo, in_progress, on_hold, completed, shelved), search by title, filter by a single tag (use `quest_tags` to discover existing tag values), or by `assignee` (`me`, `none`, `agent`, or a member's handle). " +
+      "List quests for the project. Can filter by status (draft, todo, in_progress, on_hold, landing, completed, shelved), search by title, filter by a single tag (use `quest_tags` to discover existing tag values), or by `assignee` (`me`, `none`, `agent`, or a member's handle). " +
       "Each row carries its `assignee` handle. A `todo` quest with an assignee is assigned, not started: theirs to start, and `assignedAt` says since when. Take a quest that is unassigned or assigned to you; leave one assigned to somebody else to them. " +
       'With no status this list is the set of quests that can be worked: drafts (specified, not ready to be taken: a loose quest marked draft, or a quest of a `draft` epic) and shelved quests (set aside as out of scope) are left out, and `status: "draft"` or `status: "shelved"` lists them. `epic:` (an epic\'s global id) reads one epic\'s quests, its drafts included, whatever its status; `epics:` takes several, and `loose: true` keeps only the quests under no epic. ' +
       "Rows carry `updatedAt`, `commentCount` and `lastCommentAt`, and the default order is newest-updated first: keep the timestamp of your last call, and any row whose `lastCommentAt` is later than it means someone spoke since. Read that quest with `quest_get` before writing back to it, or you will answer a conversation you have not seen. " +
@@ -1037,8 +1040,55 @@ export class QuestTools {
         shortId: result.shortId,
         title: result.title,
         completedAt: result.completedAt!,
+        ...(result.landingAt ? { landing: true } : {}),
         ...(caught ? { release: caught } : {}),
         ...this.diagrams.warn(params.message),
+      };
+    },
+  });
+
+  /**
+   * Mark a landing quest, or every landing quest of an epic, landed.
+   */
+  quest_mark_landed = $tool({
+    description:
+      "Clear `landing` by hand: the quest (or, with `epic_number`, every landing quest of that epic) becomes `completed`, as if its pull request had merged. " +
+      "A quest is `landing` when it was completed while it carried an open or draft pull request: its work is done and not on the default branch yet. A merge clears it on its own, and the landing job lands job pull requests, so this is for work that reached the default branch another way (a squash by hand, a cherry-pick, a pull request Lore never saw merge). " +
+      "Refused to an agent job's key: the landing job lands its work, or a member marks it.",
+    title: "Mark landed",
+    annotations: {
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+    schema: {
+      params: questMarkLandedParamsSchema,
+      result: questMarkLandedResultSchema,
+    },
+    handler: async ({ params }) => {
+      if (params.epic_number != null) {
+        const projectId = await this.resolveProjectId(
+          params.project,
+          params.project_name,
+        );
+        const epic = await this.epicController.getEpicByNumber({
+          params: { projectId, number: params.epic_number },
+        });
+        const result = await this.epicController.markEpicLanded({
+          params: { id: epic.id },
+        });
+        return { epic: { number: result.number, status: result.status } };
+      }
+      const id = await this.resolveQuestId(params);
+      const quest = await this.questController.markQuestLanded({
+        params: { id },
+      });
+      return {
+        quest: {
+          id: quest.id,
+          shortId: quest.shortId,
+          title: quest.title,
+          status: quest.metadata.status,
+        },
       };
     },
   });
@@ -1234,16 +1284,6 @@ export class QuestTools {
               epicPullRequests: pullRequestRefsOf(epicPullRequests, prStates),
             }
           : {}),
-        // Completed, a pull request still open (#Q4691).
-        // Its own pull requests when it records any, else its epic's.
-        awaitingMerge:
-          !!quest.completedAt &&
-          prStates.some(
-            (it) =>
-              (it.state === "open" || it.state === "draft") &&
-              (!quest.pullRequests?.length ||
-                quest.pullRequests.some((pr) => pr.url === it.url)),
-          ),
         attachments,
         epic,
         ...(live

@@ -4,8 +4,13 @@ import { quests } from "../entities/quests.ts";
 import { questLiveCopySchema } from "./questLiveCopySchema.ts";
 
 /**
- * Quest status derived from completedAt / heldAt / acceptedAt / shelvedAt /
- * draftAt.
+ * Quest status derived from completedAt / landingAt / heldAt / acceptedAt /
+ * shelvedAt / draftAt.
+ *
+ * `landing` (#Q5099, epic #E211) is a completed quest whose pull request is
+ * still open: `completedAt` stays set (the dependency gate and the metrics
+ * read it), and `landingAt` beside it says the work is not on main yet. The
+ * merge clears `landingAt`.
  *
  * `draft` is a quest that is specified and not ready to be taken (#E178):
  * it only ever replaces `todo`, and it cannot be accepted or held.
@@ -23,6 +28,7 @@ export const questStatusSchema = z.enum([
   "todo",
   "in_progress",
   "on_hold",
+  "landing",
   "completed",
   "shelved",
 ]);
@@ -50,13 +56,6 @@ const questMetadataSchema = z.object({
    * an empty list is "on no copy whose set is known", never "not live".
    */
   live: z.array(questLiveCopySchema).optional(),
-  /**
-   * Completed, while the pull request it shipped through (its own, or its
-   * epic's) is still open or a draft on GitHub (#Q4691): the work is done,
-   * not merged. A display state derived from the `pull_requests` rows, set
-   * by the list, board and epic reads; absent is not awaiting anything.
-   */
-  awaitingMerge: z.boolean().optional(),
 });
 
 /**

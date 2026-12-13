@@ -5,6 +5,7 @@ import {
   GitHubTransport,
   GitHubWebhookHandlers,
   GitHubWebhookSignature,
+  LandingBatchService,
   ProjectEventCatalogService,
   projectEvents,
   PullRequestController,
@@ -19,11 +20,7 @@ import {
   pullRequests,
 } from "@lore/core/schemas";
 import { MemoryGitHubTransport } from "@lore/core/testing";
-import {
-  EpicController,
-  KanbanController,
-  QuestController,
-} from "@lore/plan/api";
+import { EpicController, QuestController } from "@lore/plan/api";
 import { EpicTools, QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
 import { JobPullRequestAttention } from "@lore/prompts/api";
@@ -1373,161 +1370,318 @@ describe("an agent job's pull requests", () => {
   });
 });
 
-describe("awaiting merge (#Q4691)", () => {
-  const user = (ctx: Awaited<ReturnType<typeof setup>>) => ({
+describe("landing (#Q5099)", () => {
+  type Ctx = Awaited<ReturnType<typeof setup>>;
+  const member = (ctx: Ctx) => ({
     id: ctx.project.createdBy!,
     roles: ["user"],
   });
-  const listed = async (ctx: Awaited<ReturnType<typeof setup>>) =>
+  const quests = (ctx: Ctx) => ctx.alepha.inject(QuestController);
+  const epics = (ctx: Ctx) => ctx.alepha.inject(EpicController);
+  const status = async (ctx: Ctx, id: number) =>
     (
-      await ctx.alepha
-        .inject(QuestController)
-        .getQuests.run(
-          { params: { projectId: ctx.project.id }, query: {} },
-          { user: user(ctx) },
-        )
-    ).content;
-  const awaiting = async (ctx: Awaited<ReturnType<typeof setup>>) =>
-    (await listed(ctx))
-      .filter((it) => it.metadata.awaitingMerge)
-      .map((it) => it.shortId)
-      .sort((a, b) => a - b);
+      await quests(ctx).getQuestById.run(
+        { params: { id } },
+        { user: member(ctx) },
+      )
+    ).metadata.status;
+  const epicStatus = async (ctx: Ctx, number = 3) =>
+    (
+      await epics(ctx).getEpicByNumber.run(
+        { params: { projectId: ctx.project.id, number } },
+        { user: member(ctx) },
+      )
+    ).status;
+  const complete = async (ctx: Ctx, id: number) => {
+    await quests(ctx).acceptQuest.run(
+      { params: { id } },
+      { user: member(ctx) },
+    );
+    await quests(ctx).completeQuest.run(
+      { params: { id }, body: {} },
+      { user: member(ctx) },
+    );
+  };
+  const merged = {
+    state: "closed",
+    merged: true,
+    merged_at: "2026-12-01T11:00:00Z",
+  };
 
-  it("reads a completed quest whose pull request is open as awaiting merge, until it merges", async ({
+  it("completes a quest carrying an open pull request as landing, and its merge completes it", async ({
     expect,
   }) => {
     const ctx = await setup();
-    await ctx.rows.quests.updateById(ctx.quest5.id, {
-      completedAt: "2026-12-01T10:00:00.000Z",
-    });
-    // Recorded, but no pull request open yet: plain completed.
-    expect(await awaiting(ctx)).toEqual([]);
     await ctx.deliver("pull_request", {
       action: "opened",
       pull_request: ctx.pr(),
     });
-    expect(await awaiting(ctx)).toEqual([5]);
-    // The board says it too, and an open quest naming the same pull request
-    // does not: it is not completed.
-    const board = await ctx.alepha
-      .inject(KanbanController)
-      .getBoard.run(
-        { params: { projectId: ctx.project.id } },
-        { user: user(ctx) },
-      );
-    expect(
-      board.quests
-        .filter((it) => it.metadata.awaitingMerge)
-        .map((it) => it.shortId),
-    ).toEqual([5]);
-    // The merge delivery turns it back to completed, with nothing written.
+    await complete(ctx, ctx.quest5.id);
+    expect(await status(ctx, ctx.quest5.id)).toBe("landing");
+    expect((await ctx.questOf(ctx.quest5.id))?.completedAt).toBeDefined();
+    // The board and the list filter read it.
+    const listed = await quests(ctx).getQuests.run(
+      { params: { projectId: ctx.project.id }, query: { status: "landing" } },
+      { user: member(ctx) },
+    );
+    expect(listed.content.map((it) => it.shortId)).toEqual([5]);
+
     await ctx.deliver("pull_request", {
       action: "closed",
-      pull_request: ctx.pr({
-        state: "closed",
-        merged: true,
-        merged_at: "2026-12-01T11:00:00Z",
-      }),
+      pull_request: ctx.pr(merged),
     });
-    expect(await awaiting(ctx)).toEqual([]);
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+    const history = (await ctx.questOf(ctx.quest5.id))!.history.map(
+      (it) => it.action,
+    );
+    expect(history).toContain("landed");
   });
 
-  it("reads a completed epic, and its quests with no pull request of their own, as awaiting merge, and a closed pull request ends it", async ({
+  it("completes a quest carrying a draft pull request as landing, and a silent merge completes it too", async ({
     expect,
   }) => {
     const ctx = await setup();
-    await ctx.rows.quests.updateById(ctx.quest7.id, {
-      epicId: ctx.epic.id,
-      completedAt: "2026-12-01T10:00:00.000Z",
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ draft: true }),
     });
+    await complete(ctx, ctx.quest5.id);
+    expect(await status(ctx, ctx.quest5.id)).toBe("landing");
+    // The lander's own refresh, or a backfill, is silent: it still lands.
+    const [connection] = await ctx.rows.repositories.findMany({});
     await ctx.alepha
-      .inject(TestEntityRepositories)
-      .epics.updateById(ctx.epic.id, { status: "completed" });
+      .inject(PullRequestStateService)
+      .upsertFrom(connection!, ctx.pr(merged), {
+        event: "pull_request",
+        silent: true,
+      });
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+  });
+
+  it("completes a quest with no open pull request as completed", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await complete(ctx, ctx.quest5.id);
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+  });
+
+  it("makes the epic landing: a dependant quest may start, a successor epic may not, and a person's closed pull request completes both", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const repos = ctx.alepha.inject(TestEntityRepositories);
+    await repos.epics.updateById(ctx.epic.id, { status: "in_progress" });
+    await ctx.rows.quests.updateById(ctx.quest7.id, { epicId: ctx.epic.id });
+    const successor = await createTestEpic(ctx.alepha, ctx.project, {
+      number: 4,
+      status: "ready",
+      dependsOn: ctx.epic.id,
+    });
+    await ctx.rows.quests.updateById(ctx.quest12.id, {
+      epicId: successor.id,
+    });
+    await ctx.rows.quests.updateById(ctx.quest5.id, {
+      dependsOn: ctx.quest7.id,
+    });
+    // The epic's pull request, a person's, carried by quest 7.
     await ctx.deliver("pull_request", {
       action: "opened",
       pull_request: ctx.pr({ title: "Epic #E3" }),
     });
-    expect(await awaiting(ctx)).toEqual([7]);
-    const epics = await ctx.alepha
-      .inject(EpicController)
-      .getEpics.run(
-        { params: { projectId: ctx.project.id }, query: {} },
-        { user: user(ctx) },
-      );
-    expect(epics.find((it) => it.number === 3)?.awaitingMerge).toBe(true);
-    const one = await ctx.alepha
-      .inject(EpicController)
-      .getEpicByNumber.run(
-        { params: { projectId: ctx.project.id, number: 3 } },
-        { user: user(ctx) },
-      );
-    expect(one.awaitingMerge).toBe(true);
-    // Agents read it on epic_get and quest_get.
-    const call = (tool: any, params: Record<string, unknown>) =>
-      ctx.alepha.context.run(() => {
-        ctx.alepha.store.set(currentUserAtom, user(ctx));
-        return tool.execute(params);
-      });
-    const epicGet = await call(ctx.alepha.inject(EpicTools).epic_get, {
-      project: ctx.project.id,
-      number: 3,
-    });
-    expect(epicGet.structuredContent ?? epicGet).toMatchObject({
-      awaitingMerge: true,
-    });
-    const questGet = await call(ctx.alepha.inject(QuestTools).quest_get, {
-      project: ctx.project.id,
-      shortId: 7,
-    });
-    expect(questGet.structuredContent ?? questGet).toMatchObject({
-      awaitingMerge: true,
-    });
+    await complete(ctx, ctx.quest7.id);
+    expect(await status(ctx, ctx.quest7.id)).toBe("landing");
+    expect(await epicStatus(ctx)).toBe("landing");
 
+    // The quest gate reads completedAt: quest 5 starts.
+    await quests(ctx).acceptQuest.run(
+      { params: { id: ctx.quest5.id } },
+      { user: member(ctx) },
+    );
+    expect(await status(ctx, ctx.quest5.id)).toBe("in_progress");
+    // The epic gate waits for the merge.
+    await expect(
+      quests(ctx).acceptQuest.run(
+        { params: { id: ctx.quest12.id } },
+        { user: member(ctx) },
+      ),
+    ).rejects.toThrow(/landing/);
+    // A landing epic is never shelved, as a completed one.
+    await expect(
+      epics(ctx).shelveEpic.run(
+        { params: { id: ctx.epic.id } },
+        { user: member(ctx) },
+      ),
+    ).rejects.toThrow();
+
+    // Closed unmerged by a person: the work was kept, nothing reopens.
     await ctx.deliver("pull_request", {
       action: "closed",
       pull_request: ctx.pr({ title: "Epic #E3", state: "closed" }),
     });
-    expect(await awaiting(ctx)).toEqual([]);
-    const after = await ctx.alepha
-      .inject(EpicController)
-      .getEpics.run(
-        { params: { projectId: ctx.project.id }, query: {} },
-        { user: user(ctx) },
-      );
-    expect(after.find((it) => it.number === 3)?.awaitingMerge).toBeUndefined();
+    expect(await status(ctx, ctx.quest7.id)).toBe("completed");
+    expect(await epicStatus(ctx)).toBe("completed");
   });
 
-  it("reads a quest in an epic by its own pull request when it records one, not by its epic's", async ({
+  it("reopens the quests of a job's pull request closed unmerged, and the epic with them", async ({
     expect,
   }) => {
     const ctx = await setup();
-    await ctx.rows.quests.updateById(ctx.quest7.id, {
-      epicId: ctx.epic.id,
-      completedAt: "2026-12-01T10:00:00.000Z",
-    });
-    // The epic's pull request is open.
-    await ctx.deliver("pull_request", {
-      action: "opened",
-      pull_request: ctx.pr({ title: "Epic #E3" }),
-    });
-    expect(await awaiting(ctx)).toEqual([7]);
-    // The quest shipped through its own, merged: it is not waiting.
+    const repos = ctx.alepha.inject(TestEntityRepositories);
+    await repos.epics.updateById(ctx.epic.id, { status: "in_progress" });
+    await ctx.rows.quests.updateById(ctx.quest5.id, { epicId: ctx.epic.id });
+    const job = ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: job });
+    await complete(ctx, ctx.quest5.id);
+    expect(await epicStatus(ctx)).toBe("landing");
+
     await ctx.deliver("pull_request", {
       action: "closed",
-      pull_request: ctx.pr({
-        id: 9002,
-        number: 150,
-        title: "Fix (#Q7)",
-        html_url: "https://github.com/acme/web/pull/150",
-        head: { ref: "fix/seven", sha: "e".repeat(40) },
-        state: "closed",
-        merged: true,
-        merged_at: "2026-12-01T11:00:00Z",
-      }),
+      pull_request: { ...job, state: "closed" },
     });
-    expect(await awaiting(ctx)).toEqual([]);
+    expect(await status(ctx, ctx.quest5.id)).toBe("todo");
+    const quest = await ctx.questOf(ctx.quest5.id);
+    expect(quest?.landingAt).toBeUndefined();
+    expect(quest?.completedAt).toBeUndefined();
+    expect(await epicStatus(ctx)).toBe("in_progress");
   });
 
+  it("does not reopen the quests of a job's pull request an open landing batch holds", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: job });
+    await complete(ctx, ctx.quest5.id);
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const row = await ctx.row();
+    const batch = await batches.open(ctx.project.id, [
+      { pullRequestId: row!.id, headSha: row!.headSha!, questIds: [5] },
+    ]);
+    expect(batch).toBeDefined();
+
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...job, state: "closed" },
+    });
+    expect(await status(ctx, ctx.quest5.id)).toBe("landing");
+  });
+
+  it("lands a batch when its landing pull request merges: its sources' quests complete, then each source is commented on, closed and its branch deleted", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const github = ctx.alepha.inject(MemoryGitHubTransport);
+    const job = ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: job });
+    await complete(ctx, ctx.quest5.id);
+    const source = await ctx.row();
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const opened = await batches.open(ctx.project.id, [
+      {
+        pullRequestId: source!.id,
+        headSha: source!.headSha!,
+        questIds: [ctx.quest5.id],
+      },
+    ]);
+    const landing = ctx.pr({
+      id: 9100,
+      number: 200,
+      title: "Land 1 pull request",
+      html_url: "https://github.com/acme/web/pull/200",
+      head: { ref: "lore/land", sha: "c".repeat(40) },
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: landing,
+    });
+    const [landingRow] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 200 } },
+    });
+    await batches.setLandingPullRequest(opened!.batch.id, landingRow!.id);
+    github
+      .on("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/, {
+        status: 201,
+        json: { id: 1 },
+      })
+      .on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+        json: { number: 118, state: "closed" },
+      })
+      .on("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/lore\/q5$/, {
+        status: 204,
+      });
+
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...landing, ...merged },
+    });
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+    expect((await batches.get(opened!.batch.id))?.batch.status).toBe("merged");
+    expect(
+      github.sent("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/),
+    ).toHaveLength(1);
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+    expect(
+      github.sent("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/lore\/q5$/),
+    ).toHaveLength(1);
+
+    // The source's own close, delivered after, reopens nothing.
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...job, state: "closed" },
+    });
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+  });
+
+  it("marks landed by hand for a member, never for an agent job's key", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr(),
+    });
+    await complete(ctx, ctx.quest5.id);
+
+    const apiKeyId = crypto.randomUUID();
+    await ctx.rows.keys.create({
+      apiKeyId,
+      jobId: crypto.randomUUID(),
+      projectId: ctx.project.id,
+      userId: ctx.project.createdBy!,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    await expect(
+      quests(ctx).markQuestLanded.run(
+        { params: { id: ctx.quest5.id } },
+        {
+          user: {
+            ...member(ctx),
+            credential: { type: "api-key", id: apiKeyId },
+          } as any,
+        },
+      ),
+    ).rejects.toThrow(/agent job cannot mark work landed/);
+    expect(await status(ctx, ctx.quest5.id)).toBe("landing");
+
+    const marked = await quests(ctx).markQuestLanded.run(
+      { params: { id: ctx.quest5.id } },
+      { user: member(ctx) },
+    );
+    expect(marked.metadata.status).toBe("completed");
+    // A completed quest is not landing: marking it again is refused.
+    await expect(
+      quests(ctx).markQuestLanded.run(
+        { params: { id: ctx.quest5.id } },
+        { user: member(ctx) },
+      ),
+    ).rejects.toThrow(/not landing/);
+  });
+});
+
+describe("a job's pull request left open (#Q4691)", () => {
   it("lists a job's pull request still open once its job ended, with its checks and mergeable state", async ({
     expect,
   }) => {

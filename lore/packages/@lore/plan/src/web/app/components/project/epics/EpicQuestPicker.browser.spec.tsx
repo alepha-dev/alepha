@@ -114,7 +114,7 @@ describe("EpicQuestPicker", () => {
     expect(screen.getByText("Wire the route")).toBeTruthy();
     expect(screen.getByText("Ship the page")).toBeTruthy();
     expect(fake.asked.sort()).toEqual([
-      "completed,shelved",
+      "landing,completed,shelved",
       "todo,draft,in_progress,on_hold",
     ]);
     expect(screen.getByTestId("epic-quest-picker-status-11").textContent).toBe(

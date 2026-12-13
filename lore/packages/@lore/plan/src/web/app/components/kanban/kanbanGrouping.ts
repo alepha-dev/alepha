@@ -83,6 +83,9 @@ export class KanbanGrouping {
     // the window between the mutation and the next load.
     if (status === "shelved") return undefined;
 
+    // Landing (#Q5099) sits with the completed cards: its work is done.
+    if (status === "landing") return "completed";
+
     if (status !== "on_hold") return status;
 
     // ⚠️ A held quest keeps the lane it was in, because a hold suspends

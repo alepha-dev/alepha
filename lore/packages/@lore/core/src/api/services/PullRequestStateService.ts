@@ -216,7 +216,7 @@ export class PullRequestStateService {
   /**
    * Which of the recorded URLs name a pull request still open or draft on
    * the project's repository (#Q4691): a completed quest or epic whose pull
-   * request has not merged reads "awaiting merge". One read for a whole
+   * request has not merged is landing (#Q5099). One read for a whole
    * list, with no cap on the URLs, unlike {@link statesFor}.
    */
   async openOf(projectId: number, urls: string[]): Promise<Set<string>> {

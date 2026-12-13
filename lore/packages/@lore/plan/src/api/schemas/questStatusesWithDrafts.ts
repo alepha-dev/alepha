@@ -9,4 +9,4 @@
  * A held draft is not in it: `on_hold` leaves a held draft out.
  */
 export const QUEST_STATUSES_WITH_DRAFTS =
-  "todo,draft,in_progress,on_hold,completed";
+  "todo,draft,in_progress,on_hold,landing,completed";

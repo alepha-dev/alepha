@@ -109,6 +109,7 @@ export class QuestCommand {
     "todo",
     "in_progress",
     "on_hold",
+    "landing",
     "completed",
     "shelved",
   ] as const;
@@ -144,7 +145,7 @@ export class QuestCommand {
       status: z
         .array(z.enum(QuestCommand.STATUSES))
         .describe(
-          "Only quests in this status: draft, todo, in_progress, on_hold, completed or shelved. Without it, every status but draft and shelved; with --epic, that epic's drafts too.",
+          "Only quests in this status: draft, todo, in_progress, on_hold, landing, completed or shelved. Without it, every status but draft and shelved; with --epic, that epic's drafts too.",
         )
         .optional(),
       tag: z
@@ -1453,10 +1454,47 @@ export class QuestCommand {
    * `findLast`, so a second class declaring `quest` would shadow this one
    * silently.
    */
+  public readonly landed = $command({
+    name: "landed",
+    description:
+      "Mark a landing quest landed, or every landing quest of an epic (E3): its work reached the default branch without Lore seeing its pull request merge. Refused to an agent job's key",
+    args: z.text({
+      title: "ref",
+      description:
+        "The quest (12, Q12 or '#Q12') or the epic (E3). Quote #Q12: unquoted, a shell reads # as a comment.",
+    }),
+    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    handler: async ({ args, flags, print }) => {
+      if (!/^#?e/i.test(args.trim())) {
+        await this.transition(args, flags, print, "Marked landed", (id) =>
+          this.questApi.markQuestLanded({ params: { id } }),
+        );
+        return;
+      }
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const number = this.refs.epic(args);
+        const { projectId } = await this.projects.named(flags.project, context);
+        const target = await this.epicApi.getEpicByNumber({
+          params: { projectId, number },
+        });
+        const landed = await this.epicApi.markEpicLanded({
+          params: { id: target.id },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          landed,
+          `Marked E${number}'s landing quests landed (epic ${landed.status})`,
+        );
+      });
+    },
+  });
+
   public readonly quest = $command({
     name: "quest",
     description:
-      "A project's quests: list, read, create, update, accept, mark ready or draft, tick, comment, record commits and pull requests, hold, shelve, complete and delete them",
+      "A project's quests: list, read, create, update, accept, mark ready or draft, tick, comment, record commits and pull requests, hold, shelve, complete, mark landed and delete them",
     children: [
       this.list,
       this.get,
@@ -1477,6 +1515,7 @@ export class QuestCommand {
       this.unassign,
       this.reminder,
       this.complete,
+      this.landed,
       this.delete,
       this.tags,
       this.attachment,

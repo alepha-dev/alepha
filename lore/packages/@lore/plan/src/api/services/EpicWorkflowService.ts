@@ -203,8 +203,11 @@ export class EpicWorkflowService {
       );
     }
 
+    // Landing (#Q5099): its work ended, its pull request has not merged.
+    // Refused as completed is: a quest reopened inside it would move it
+    // back, and only the merge hook's close rule may do that.
     throw new BadRequestError(
-      `Cannot ${verb} quest ${formatReference("quest", quest.shortId)}: Epic ${formatReference("epic", epic.number)} is completed. File this in a new epic.`,
+      `Cannot ${verb} quest ${formatReference("quest", quest.shortId)}: Epic ${formatReference("epic", epic.number)} is ${epic.status === "landing" ? "landing: its work is done and its pull request has not merged" : "completed"}. File this in a new epic.`,
     );
   }
 
@@ -231,10 +234,16 @@ export class EpicWorkflowService {
     const predecessor = await this.epics.findOne({
       where: { id: { eq: epic.dependsOn } },
     });
+    // Waits for `completed`, the merge, never `landing` (#Q5099, review
+    // 24): the successor's branch is cut from a main that must hold the
+    // predecessor's code. A dependant QUEST starts at landing, since the
+    // quest gate reads `completedAt`.
     if (!predecessor || predecessor.status === "completed") return;
 
     throw new BadRequestError(
-      `Cannot ${verb} quest ${formatReference("quest", quest.shortId)}: Epic ${formatReference("epic", epic.number)} depends on Epic ${formatReference("epic", predecessor.number)}, which is not completed.`,
+      predecessor.status === "landing"
+        ? `Cannot ${verb} quest ${formatReference("quest", quest.shortId)}: Epic ${formatReference("epic", epic.number)} depends on Epic ${formatReference("epic", predecessor.number)}, which is landing: its work is done and its pull request has not merged yet.`
+        : `Cannot ${verb} quest ${formatReference("quest", quest.shortId)}: Epic ${formatReference("epic", epic.number)} depends on Epic ${formatReference("epic", predecessor.number)}, which is not completed.`,
     );
   }
 
@@ -274,7 +283,9 @@ export class EpicWorkflowService {
     const frozen = epic.status === "in_progress";
     const phase = frozen
       ? "is in progress. Its plan is frozen."
-      : "is completed.";
+      : epic.status === "landing"
+        ? "is landing."
+        : "is completed.";
 
     if (edit.kind === "add") {
       const fix = frozen
@@ -334,9 +345,9 @@ export class EpicWorkflowService {
         `Cannot delete Epic ${reference}: it is shelved but holds ${completed} completed ${completed === 1 ? "quest" : "quests"}, the record of shipped work. Keep it shelved.`,
       );
     }
-    if (epic.status === "completed") {
+    if (epic.status === "completed" || epic.status === "landing") {
       throw new BadRequestError(
-        `Cannot delete Epic ${reference}: it is completed, and its quests are the record of shipped work.`,
+        `Cannot delete Epic ${reference}: it is ${epic.status}, and its quests are the record of shipped work.`,
       );
     }
     throw new BadRequestError(
@@ -365,7 +376,7 @@ export class EpicWorkflowService {
         ? "is in progress, and its reviews are locked with its plan"
         : epic.status === "shelved"
           ? "is shelved, and its reviews are locked with its plan"
-          : "is completed, and its reviews are the record";
+          : `is ${epic.status}, and its reviews are the record`;
     throw new BadRequestError(
       `Cannot ${subject}: Epic ${reference} ${why}. Reviews are written only while an epic is draft or ready.`,
     );
@@ -395,9 +406,9 @@ export class EpicWorkflowService {
     if (epic.status === "shelved") {
       throw new BadRequestError(`${move} It is shelved. Unshelve it first.`);
     }
-    if (epic.status === "completed") {
+    if (epic.status === "completed" || epic.status === "landing") {
       throw new BadRequestError(
-        `${move} It is completed. Create a new epic that depends on it.`,
+        `${move} It is ${epic.status}. Create a new epic that depends on it.`,
       );
     }
     throw new BadRequestError(
@@ -520,8 +531,63 @@ export class EpicWorkflowService {
     const epic = await this.epicFor(quest, known);
     if (!epic || epic.status !== "in_progress") return;
 
-    if (await this.finish(epic, project)) {
-      await this.logStatus(epic, "completed", user, { quest: quest.shortId });
+    const to = await this.finish(epic, project);
+    if (to) await this.logStatus(epic, to, user, { quest: quest.shortId });
+  }
+
+  /**
+   * A `landing` epic whose last landing quest was cleared moves to
+   * `completed` (#Q5099): by the merge hook, a person's pull request closed,
+   * or Mark landed. One guarded statement, `NOT EXISTS` a landing quest, so
+   * two clears at once complete it once. `completedAt` is kept: it is when
+   * the work ended, and `epic.completed` already fired then.
+   */
+  async landIfCleared(
+    epicId: number,
+    user?: UserAccountToken,
+  ): Promise<boolean> {
+    const ids = await this.epics.updateMany(
+      {
+        id: { eq: epicId },
+        status: { eq: "landing" },
+        notExists: this.quests.subquery({
+          epicId: { eq: epicId },
+          landingAt: { isNotNull: true },
+        }),
+      },
+      { status: "completed" },
+    );
+    if (ids.length === 0) return false;
+    const epic = await this.epics.findById(epicId);
+    if (epic) {
+      await this.logStatus({ ...epic, status: "landing" }, "completed", user, {
+        landed: true,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * A `landing` epic one of whose quests was reopened, a job's pull request
+   * closed unmerged (#Q5099), goes back to `in_progress`: its work is not
+   * done. Its `completedAt` is cleared, as the quest's is.
+   */
+  async reopenLanding(epicId: number, user?: UserAccountToken): Promise<void> {
+    const ids = await this.epics.updateMany(
+      { id: { eq: epicId }, status: { eq: "landing" } },
+      { status: "in_progress", completedAt: null as never },
+    );
+    if (ids.length === 0) return;
+    const epic = await this.epics.findById(epicId);
+    if (epic) {
+      await this.logStatus(
+        { ...epic, status: "landing" },
+        "in_progress",
+        user,
+        {
+          reopened: true,
+        },
+      );
     }
   }
 
@@ -540,8 +606,9 @@ export class EpicWorkflowService {
   }
 
   /**
-   * Move an `in_progress` epic with no open quest to `completed`, in ONE
-   * guarded statement, and say whether it moved (#Q2547).
+   * Move an `in_progress` epic with no open quest to `completed`, or to
+   * `landing` when one of its quests is landing (#Q5099), in ONE guarded
+   * statement, and say where it moved (#Q2547), `undefined` when it did not.
    *
    * The count is in the UPDATE's WHERE (`NOT EXISTS` an open quest), not
    * read first: on D1, with no transaction, a quest reopened between a count
@@ -549,7 +616,20 @@ export class EpicWorkflowService {
    * completions would both log the move. Only the request whose statement
    * changed the row logs it.
    */
-  protected async finish(epic: Epic, project?: Project): Promise<boolean> {
+  protected async finish(
+    epic: Epic,
+    project?: Project,
+  ): Promise<"completed" | "landing" | undefined> {
+    // Read before the write: a quest whose pull request merges between the
+    // two leaves the epic `landing` with nothing landing, which the merge
+    // hook's own `landIfCleared` and the sweep both complete.
+    const to =
+      (await this.quests.count({
+        epicId: epic.id,
+        landingAt: { isNotNull: true },
+      })) > 0
+        ? "landing"
+        : "completed";
     try {
       await this.eventSources.completeEpic(
         epic,
@@ -560,10 +640,11 @@ export class EpicWorkflowService {
         },
         this.dt.nowISOString(),
         project,
+        to,
       );
-      return true;
+      return to;
     } catch (error) {
-      if (error instanceof DbEntityNotFoundError) return false;
+      if (error instanceof DbEntityNotFoundError) return undefined;
       if (error instanceof ConflictError) {
         const current = await this.epics.findById(epic.id);
         if (
@@ -575,7 +656,7 @@ export class EpicWorkflowService {
             shelvedAt: { isNull: true },
           })) > 0
         )
-          return false;
+          return undefined;
       }
       throw error;
     }
@@ -588,6 +669,11 @@ export class EpicWorkflowService {
    * how a shelve that failed halfway finishes its quests.
    */
   assertShelvable(epic: Pick<Epic, "number" | "status">): void {
+    if (epic.status === "landing") {
+      throw new BadRequestError(
+        `Cannot shelve Epic ${formatReference("epic", epic.number)}: it is landing, its work done. Mark it landed, or close its pull request.`,
+      );
+    }
     if (epic.status !== "completed") return;
     throw new BadRequestError(
       `Cannot shelve Epic ${formatReference("epic", epic.number)}: it is completed. Completed is terminal.`,
@@ -670,8 +756,10 @@ export class EpicWorkflowService {
     // to-do quests, which the sweep re-stamps.
     if (to === "draft") await this.drafts.draftEpic(epic.id);
 
-    if (to === "in_progress" && (await this.finish(updated))) {
-      await this.logStatus(updated, "completed", user, {});
+    const finished =
+      to === "in_progress" ? await this.finish(updated) : undefined;
+    if (finished) {
+      await this.logStatus(updated, finished, user, {});
       return await this.epics.getById(epic.id);
     }
     return updated;
@@ -756,10 +844,26 @@ export class EpicWorkflowService {
       },
     });
     for (const epic of stuckInProgress) {
-      if (await this.finish(epic)) {
-        await this.logStatus(epic, "completed", undefined, { sweep: true });
+      const to = await this.finish(epic);
+      if (to) {
+        await this.logStatus(epic, to, undefined, { sweep: true });
         completed += 1;
       }
+    }
+
+    // A landing epic with no landing quest left (#Q5099): a clear that
+    // failed halfway, or a merge seen between `finish`'s read and its write.
+    const stuckLanding = await this.epics.findMany({
+      where: {
+        status: { eq: "landing" },
+        notExists: this.quests.subquery({
+          epicId: { eq: this.epics.table.id },
+          landingAt: { isNotNull: true },
+        }),
+      },
+    });
+    for (const epic of stuckLanding) {
+      if (await this.landIfCleared(epic.id)) completed += 1;
     }
 
     return { started, completed, drafted, readied };

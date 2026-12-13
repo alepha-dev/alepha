@@ -130,10 +130,11 @@ A quest is always in one of six statuses:
 | **In progress** | Accepted: someone (a person or an agent) is working on it.                   |
 | **On hold**     | Blocked on something outside itself: an answer, a credential, a decision.    |
 | **Shelved**     | Set aside as out of scope for now. Kept, but hidden from lists and progress. |
+| **Landing**     | Done, its pull request not merged yet. Completed once it merges.             |
 | **Completed**   | Done.                                                                        |
 
 Agents and the command line name them `draft`, `todo`, `in_progress`,
-`on_hold`, `shelved` and `completed`.
+`on_hold`, `shelved`, `landing` and `completed`.
 
 ```mermaid
 flowchart LR
@@ -143,6 +144,9 @@ flowchart LR
   todo -->|assign| todo
   todo -->|accept| in_progress
   in_progress -->|complete| completed
+  in_progress -->|complete, pull request open| landing
+  landing -->|merged, or marked landed| completed
+  landing -->|job pull request closed| todo
   in_progress -->|unassign| todo
   todo -->|shelve| shelved
   in_progress -->|shelve| shelved

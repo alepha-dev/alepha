@@ -345,13 +345,16 @@ export class WorkEventSources {
     where: Parameters<typeof this.epics.updateOne>[0],
     completedAt: string,
     knownProject?: Project,
+    // `landing` when a quest of it is still landing (#Q5099): its work
+    // ended now all the same, so `epic.completed` fires now, as before.
+    status: "completed" | "landing" = "completed",
   ) {
     const id = epic.id;
     const project =
       knownProject ?? (await this.projects.getById(epic.projectId));
     return this.epics.sourceUpdate(
       where,
-      { status: "completed", completedAt },
+      { status, completedAt },
       {
         projectId: epic.projectId,
         name: "epic.completed",

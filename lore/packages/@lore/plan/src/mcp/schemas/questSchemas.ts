@@ -440,11 +440,6 @@ export const questGetResultSchema = z.object({
       "The epic's pull requests, present only when this quest is in an epic, has none of its own, and the epic has some: the pull request this quest shipped through, recorded once on the epic.",
     )
     .optional(),
-  awaitingMerge: z
-    .boolean()
-    .describe(
-      'True while the quest is completed but a pull request it shipped through (its own, or its epic\'s) is still open or a draft on GitHub: the work is done, not merged. The web shows it as "awaiting merge".',
-    ),
   live: z
     .array(questLiveCopySchema)
     .describe(
@@ -807,6 +802,12 @@ export const questCompleteResultSchema = z.object({
    * discovers afterwards that they all went into `0.30.0` has been given a
    * surprise it could have been told about at the time.
    */
+  landing: z
+    .boolean()
+    .describe(
+      "True when the quest completed as `landing`: it carries an open or draft pull request, so its work is done and not on the default branch yet. A merge of that pull request makes it `completed`. Absent otherwise.",
+    )
+    .optional(),
   release: z
     .string()
     .describe(
@@ -917,4 +918,38 @@ export const questDeleteParamsSchema = entityRefSchema;
 
 export const questDeleteResultSchema = z.object({
   ok: z.boolean(),
+});
+
+// -----------------------------------------------------------------------------
+// quest_mark_landed
+// -----------------------------------------------------------------------------
+
+export const questMarkLandedParamsSchema = entityRefSchema.extend({
+  epic_number: z
+    .integer()
+    .describe(
+      "Mark every landing quest of this epic (its per-project number, `3` for E3) landed instead of one quest; needs `project` or `project_name`.",
+    )
+    .optional(),
+});
+
+export const questMarkLandedResultSchema = z.object({
+  quest: z
+    .object({
+      id: z.integer(),
+      shortId: z.integer(),
+      title: z.string(),
+      status: z.string(),
+    })
+    .describe("The quest marked landed, when one was named.")
+    .optional(),
+  epic: z
+    .object({
+      number: z.integer(),
+      status: z.string(),
+    })
+    .describe(
+      "The epic whose landing quests were marked landed, when `epic_number` was passed.",
+    )
+    .optional(),
 });

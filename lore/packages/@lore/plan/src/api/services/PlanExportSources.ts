@@ -106,7 +106,9 @@ export class PlanExportSources {
                     shortId: q.shortId,
                     title: q.title,
                     status: q.completedAt
-                      ? "completed"
+                      ? q.landingAt
+                        ? "landing"
+                        : "completed"
                       : q.acceptedAt
                         ? "in_progress"
                         : "todo",
@@ -202,6 +204,7 @@ export class PlanExportSources {
           "shortId",
           "acceptedAt",
           "completedAt",
+          "landingAt",
           "shelvedAt",
           "heldAt",
           "draftAt",

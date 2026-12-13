@@ -1,0 +1,484 @@
+import {
+  BoundParameters,
+  CommentService,
+  JobKeyService,
+  JobPullRequestApp,
+  LandingBatchService,
+  type PullRequestChange,
+  PullRequestStateService,
+} from "@lore/core/api";
+import { type PullRequestRow, pullRequests } from "@lore/core/schemas";
+import { formatReference } from "@lore/core/web";
+import { $hook, $inject, Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import {
+  $repository,
+  SqlExpressionProvider,
+  type SqlLike,
+  sql,
+} from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { BadRequestError, ForbiddenError } from "alepha/server";
+
+import { type Epic, epics } from "../entities/epics.ts";
+import { type Quest, quests } from "../entities/quests.ts";
+import type { PullRequest } from "../schemas/pullRequestSchema.ts";
+import { EpicWorkflowService } from "./EpicWorkflowService.ts";
+import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
+
+/**
+ * What a quest needs to say which pull requests it carries.
+ */
+type Carrier = Pick<Quest, "id" | "projectId" | "epicId"> & {
+  pullRequests?: PullRequest[] | null;
+};
+
+/**
+ * The `landing` status (#Q5099, epic #E211): a completed quest or epic whose
+ * pull request is still open. It replaced the derived "Awaiting merge" flag
+ * (#Q4691) with a stored marker, `quests.landingAt`, and an epic status,
+ * because the server now closes the loop itself.
+ *
+ * - **Carries.** A quest carries its own pull requests when it records any,
+ *   else its epic's; an epic carries its own. "Open" is open or draft:
+ *   `work-epic` keeps its pull request a draft until its last quest.
+ * - **On complete** ({@link landsOnComplete}): `completeQuest` sets
+ *   `landingAt` beside `completedAt` when the quest carries an open pull
+ *   request, a job's or a person's (review 25).
+ * - **On merge**, the transition to `merged` of any pull request row, the
+ *   lander's silent refresh included: `landingAt` is cleared on the quests
+ *   it carries once no other open pull request they carry remains, and
+ *   their epics complete once none of their quests is landing. A landing
+ *   pull request (`lore/land`) does so for the quests of every source its
+ *   batch landed, ends the batch `merged`, then comments on, closes and
+ *   deletes the branch of each landed source through the App.
+ * - **Closed unmerged**: a job's (`lore/*`) pull request reopens its landing
+ *   quests, to `todo` with their assignee kept, unless an OPEN batch holds
+ *   it; a person's only clears `landingAt`; a landing pull request ends its
+ *   batch `closed` and reopens nothing.
+ * - **Mark landed** ({@link markLanded}): a member clears `landing` by hand.
+ *   Refused to job keys, so no agent goes round the landing job.
+ */
+export class QuestLandingService {
+  /**
+   * The client the discussion lines name.
+   */
+  public static readonly CLIENT = "lore-landing";
+
+  /**
+   * The landing job's fixed branch (#Q5100).
+   */
+  public static readonly LANDING_BRANCH = "lore/land";
+
+  protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
+  protected readonly states = $inject(PullRequestStateService);
+  protected readonly batches = $inject(LandingBatchService);
+  protected readonly app = $inject(JobPullRequestApp);
+  protected readonly comments = $inject(CommentService);
+  protected readonly workflow = $inject(EpicWorkflowService);
+  protected readonly bound = $inject(BoundParameters);
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly sqlx = $inject(SqlExpressionProvider);
+  protected readonly quests = $repository(quests);
+  protected readonly epics = $repository(epics);
+  protected readonly pullRequestRows = $repository(pullRequests);
+
+  protected readonly onStart = $hook({
+    on: "start",
+    handler: () => {
+      this.states.onPullRequest(async (change) => {
+        await this.onChange(change).catch((error) =>
+          this.log.warn("Landing not updated from a pull request change", {
+            projectId: change.connection.projectId,
+            number: change.row.number,
+            error,
+          }),
+        );
+      });
+    },
+  });
+
+  // ---- carrying ---------------------------------------------------------
+
+  /**
+   * The pull request URLs a quest carries: its own, else its epic's.
+   */
+  urlsOf(quest: Carrier, epicUrls?: string[]): string[] {
+    return quest.pullRequests?.length
+      ? quest.pullRequests.map((it) => it.url)
+      : (epicUrls ?? []);
+  }
+
+  /**
+   * Whether completing this quest now makes it `landing`: it carries an open
+   * or draft pull request.
+   */
+  async landsOnComplete(
+    quest: Carrier,
+    epic?: Pick<Epic, "pullRequests"> | null,
+  ): Promise<boolean> {
+    const urls = this.urlsOf(
+      quest,
+      (epic?.pullRequests ?? []).map((it) => it.url),
+    );
+    if (urls.length === 0) return false;
+    return (await this.states.openOf(quest.projectId, urls)).size > 0;
+  }
+
+  /**
+   * The project's landing quests carrying one of these URLs. Landing quests
+   * are few by nature (the work of the last batch or two), so they are read
+   * whole and matched here.
+   */
+  async landingCarrying(projectId: number, urls: string[]): Promise<Quest[]> {
+    const wanted = new Set(urls);
+    const landing = await this.quests.findMany({
+      where: {
+        projectId: { eq: projectId },
+        landingAt: { isNotNull: true },
+      },
+      limit: 1000,
+    });
+    if (landing.length === 0) return [];
+    const epicUrls = await this.epicUrls(landing);
+    return landing.filter((quest) =>
+      this.urlsOf(quest, epicUrls.get(quest.epicId ?? -1)).some((url) =>
+        wanted.has(url),
+      ),
+    );
+  }
+
+  protected async epicUrls(
+    rows: ReadonlyArray<Pick<Quest, "epicId">>,
+  ): Promise<Map<number, string[]>> {
+    const ids = [
+      ...new Set(rows.flatMap((it) => (it.epicId ? [it.epicId] : []))),
+    ];
+    const found = await this.bound.collect(ids, (batch) =>
+      this.epics.findMany({ where: { id: { inArray: batch } } }),
+    );
+    return new Map(
+      found.map((it) => [it.id, (it.pullRequests ?? []).map((pr) => pr.url)]),
+    );
+  }
+
+  // ---- the merge hook ---------------------------------------------------
+
+  /**
+   * A pull request row changed: acts on the transition to `merged` or
+   * `closed` only, whatever told Lore (a delivery, or the lander's silent
+   * refresh, which may be the only place a missed delivery's merge shows).
+   */
+  async onChange(change: PullRequestChange): Promise<void> {
+    const { row, before } = change;
+    if (before?.state === row.state) return;
+    if (row.state === "merged") await this.merged(row);
+    else if (row.state === "closed") await this.closed(row);
+  }
+
+  protected async merged(row: PullRequestRow): Promise<void> {
+    const projectId = row.projectId;
+    if (row.headRef === QuestLandingService.LANDING_BRANCH) {
+      const batch = await this.batches.openOf(projectId);
+      if (batch && this.isLandingOf(batch, row)) {
+        await this.landBatch(batch.id, row);
+        return;
+      }
+    }
+    await this.clear(
+      await this.landingCarrying(projectId, [row.url]),
+      new Set([row.url]),
+    );
+  }
+
+  /**
+   * Whether `row` is the open batch's landing pull request: the one the
+   * batch recorded, or any `lore/land` row while it has recorded none yet. A
+   * stale `lore/land` pull request of an earlier batch must not end this one.
+   */
+  protected isLandingOf(
+    batch: { landingPullRequestId?: string | null },
+    row: PullRequestRow,
+  ): boolean {
+    return !batch.landingPullRequestId || batch.landingPullRequestId === row.id;
+  }
+
+  /**
+   * A landing pull request merged: its batch's landed sources' quests are
+   * cleared, the batch ends `merged`, then each landed source is commented
+   * on, closed and its branch deleted. Quests first, so the close of a
+   * source never reopens them.
+   */
+  protected async landBatch(
+    batchId: string,
+    landingRow: PullRequestRow,
+  ): Promise<void> {
+    const found = await this.batches.get(batchId);
+    if (!found) return;
+    const projectId = landingRow.projectId;
+    const landed = found.sources.filter((it) => it.outcome !== "skipped");
+    const rows = landed.length
+      ? await this.pullRequestRows.findMany({
+          where: { id: { inArray: landed.map((it) => it.pullRequestId) } },
+        })
+      : [];
+    const urls = [landingRow.url, ...rows.map((it) => it.url)];
+    // The quests the sources carried when taken, and those that carry them
+    // or the landing pull request now.
+    const carrying = await this.landingCarrying(projectId, urls);
+    // Filtered before the guard: a recorded quest usually carries its source
+    // already, and `inArray: []` throws, which left the batch open for good.
+    const recorded = landed
+      .flatMap((it) => it.questIds ?? [])
+      .filter((id) => !carrying.some((q) => q.id === id));
+    const extra = recorded.length
+      ? await this.quests.findMany({
+          where: {
+            id: { inArray: recorded },
+            landingAt: { isNotNull: true },
+          },
+        })
+      : [];
+    await this.clear([...carrying, ...extra], new Set(urls));
+    const ended = await this.batches.end(batchId, "merged");
+    if (!ended) return;
+    for (const row of rows) {
+      await this.closeSource(projectId, row, landingRow);
+    }
+  }
+
+  protected async closeSource(
+    projectId: number,
+    row: PullRequestRow,
+    landingRow: PullRequestRow,
+  ): Promise<void> {
+    try {
+      await this.app.comment(
+        projectId,
+        row.number,
+        `Landed in #${landingRow.number} (${landingRow.url}), which Lore merged with the rest of its batch. Closing this one.`,
+      );
+    } catch (error) {
+      this.log.warn("Landed source not commented on", {
+        projectId,
+        number: row.number,
+        error,
+      });
+    }
+    try {
+      await this.app.close(projectId, row.number);
+    } catch (error) {
+      this.log.warn("Landed source not closed", {
+        projectId,
+        number: row.number,
+        error,
+      });
+      return;
+    }
+    // GitHub's "delete head branches" never deletes a closed pull request's
+    // branch, and a later write job on `lore/q<n>` would find the old shas.
+    if (row.headRef.startsWith("lore/") && !row.headRef.includes(":")) {
+      await this.app.deleteBranch(projectId, row.headRef).catch((error) =>
+        this.log.warn("Landed source's branch not deleted", {
+          projectId,
+          branch: row.headRef,
+          error,
+        }),
+      );
+    }
+  }
+
+  protected async closed(row: PullRequestRow): Promise<void> {
+    const projectId = row.projectId;
+    if (row.headRef === QuestLandingService.LANDING_BRANCH) {
+      // A landing pull request closed unmerged: its sources are still open,
+      // nothing reopens.
+      const batch = await this.batches.openOf(projectId);
+      if (batch && this.isLandingOf(batch, row)) {
+        await this.batches.end(
+          batch.id,
+          "closed",
+          `Landing pull request #${row.number} was closed unmerged`,
+        );
+      }
+      return;
+    }
+    const carrying = await this.landingCarrying(projectId, [row.url]);
+    if (carrying.length === 0) return;
+    const isJobs =
+      row.headRef.startsWith("lore/") && !row.headRef.includes(":");
+    if (!isJobs) {
+      // A person's pull request: the flag simply stops, as Awaiting merge
+      // did (review 25).
+      await this.clear(carrying, new Set([row.url]));
+      return;
+    }
+    // Held by an open batch: the landing job, or the merge hook closing a
+    // landed source, closed it. Not a reason to reopen anything.
+    if (await this.batches.holding(row.id)) return;
+    for (const quest of carrying) await this.reopen(quest, row);
+  }
+
+  /**
+   * Clears `landingAt` on each quest once no open pull request it carries
+   * remains outside `ignore`, then completes the epics left with nothing
+   * landing.
+   */
+  async clear(rows: Quest[], ignore: Set<string>): Promise<number[]> {
+    if (rows.length === 0) return [];
+    const epicUrls = await this.epicUrls(rows);
+    const cleared: number[] = [];
+    const epicIds = new Set<number>();
+    for (const quest of rows) {
+      const others = this.urlsOf(
+        quest,
+        epicUrls.get(quest.epicId ?? -1),
+      ).filter((url) => !ignore.has(url));
+      if (
+        others.length > 0 &&
+        (await this.states.openOf(quest.projectId, others)).size > 0
+      ) {
+        continue;
+      }
+      if (await this.land(quest)) {
+        cleared.push(quest.id);
+        if (quest.epicId) epicIds.add(quest.epicId);
+      }
+    }
+    for (const epicId of epicIds) await this.workflow.landIfCleared(epicId);
+    return cleared;
+  }
+
+  /**
+   * One quest leaves `landing` for `completed`, once: the write is
+   * conditioned on `landingAt` still being set.
+   */
+  protected async land(quest: Quest, by?: string): Promise<boolean> {
+    const now = this.dateTime.nowISOString();
+    const actor = by ?? quest.completedBy ?? quest.acceptedBy;
+    let history: SqlLike = sql`history`;
+    if (actor) {
+      history = this.sqlx.jsonArrayAppend(history, {
+        at: now,
+        by: actor,
+        action: "landed",
+      });
+    }
+    const ids = await this.quests.updateMany(
+      { id: { eq: quest.id }, landingAt: { isNotNull: true } },
+      { landingAt: null, history } as never,
+    );
+    return ids.length > 0;
+  }
+
+  /**
+   * A job's pull request closed unmerged, held by no open batch: its
+   * landing quest goes back to `todo`, its assignee kept, with a line in its
+   * discussion, and its landing epic back to `in_progress`.
+   */
+  protected async reopen(quest: Quest, row: PullRequestRow): Promise<void> {
+    const now = this.dateTime.nowISOString();
+    const actor = quest.completedBy ?? quest.acceptedBy;
+    let history: SqlLike = sql`history`;
+    if (actor) {
+      history = this.sqlx.jsonArrayAppend(history, {
+        at: now,
+        by: actor,
+        action: "reopened",
+      });
+    }
+    const ids = await this.quests.updateMany(
+      {
+        id: { eq: quest.id },
+        landingAt: { isNotNull: true },
+        completedAt: { isNotNull: true },
+      },
+      {
+        landingAt: null,
+        completedAt: null,
+        completedBy: null,
+        acceptedAt: null,
+        agentJobId: null,
+        agentName: null,
+        history,
+      } as never,
+    );
+    if (ids.length === 0) return;
+    if (actor) {
+      await this.comments
+        .add({
+          type: PlanCommentSubjects.QUEST,
+          projectId: quest.projectId,
+          subjectId: quest.id,
+          authorId: actor,
+          body: `Pull request #${row.number} (${row.url}) was closed without merging: the quest is back in To do, its work not on main.`,
+          source: { kind: "mcp", client: QuestLandingService.CLIENT },
+        })
+        .catch((error) =>
+          this.log.warn("Reopened quest not commented on", {
+            questId: quest.id,
+            error,
+          }),
+        );
+    }
+    if (quest.epicId) await this.workflow.reopenLanding(quest.epicId);
+  }
+
+  // ---- Mark landed ------------------------------------------------------
+
+  /**
+   * Mark landed (review 27): a member clears `landing` by hand, when the
+   * work shipped another way or the pull request was dropped and the work
+   * kept. A quest: its `landingAt`. An epic: every landing quest of it,
+   * then the epic completes. The pull request is left alone. Refused to job
+   * keys, a chat agent's included.
+   */
+  async markLanded(
+    target: { quest: Quest } | { epic: Epic },
+    user: UserAccountToken,
+  ): Promise<{ quests: number[]; epicCompleted: boolean }> {
+    await this.refuseJobKey(user);
+    if ("quest" in target) {
+      const { quest } = target;
+      if (!quest.completedAt || !quest.landingAt) {
+        throw new BadRequestError(
+          `Quest ${formatReference("quest", quest.shortId)} is not landing: only a completed quest whose pull request is still open is marked landed.`,
+        );
+      }
+      await this.land(quest, user.id);
+      const epicCompleted = quest.epicId
+        ? await this.workflow.landIfCleared(quest.epicId, user)
+        : false;
+      return { quests: [quest.shortId], epicCompleted };
+    }
+    const { epic } = target;
+    if (epic.status !== "landing") {
+      throw new BadRequestError(
+        `Epic ${formatReference("epic", epic.number)} is ${epic.status.replace("_", " ")}, not landing.`,
+      );
+    }
+    const landing = await this.quests.findMany({
+      where: { epicId: { eq: epic.id }, landingAt: { isNotNull: true } },
+      limit: 1000,
+    });
+    const done: number[] = [];
+    for (const quest of landing) {
+      if (await this.land(quest, user.id)) done.push(quest.shortId);
+    }
+    const epicCompleted = await this.workflow.landIfCleared(epic.id, user);
+    return { quests: done, epicCompleted };
+  }
+
+  protected async refuseJobKey(user: UserAccountToken): Promise<void> {
+    const keys = this.alepha.inject(JobKeyService);
+    const key =
+      (await keys.scopeOf(user).catch(() => undefined)) ??
+      (await keys.current().catch(() => undefined));
+    if (!key) return;
+    throw new ForbiddenError(
+      "An agent job cannot mark work landed: the landing job lands it, or a member marks it",
+    );
+  }
+}

@@ -64,7 +64,7 @@ const EpicQuestPicker = (props: EpicQuestPickerProps) => {
   // that. `draft` beside `todo`: the list leaves drafts out unless they are
   // named (#E178). A held draft stays out, through `on_hold`.
   const search = useQuestRefSearch(props.projectId, {
-    statuses: ["todo,draft,in_progress,on_hold", "completed,shelved"],
+    statuses: ["todo,draft,in_progress,on_hold", "landing,completed,shelved"],
     enabled: open,
   });
   const quests = search.items;

@@ -42,6 +42,8 @@ const ALIASES: Record<string, string> = {
   quest_pull_request_add: "quest pull-request add",
   epic_pull_request_add: "epic pull-request add",
   job_pull_request_land: "job land",
+  // A past participle, as the status it clears (`landing`); `E3` names an epic.
+  quest_mark_landed: "quest landed",
   // `verify` is the Alepha CLI's own verb, never a Lore command (#E153).
   criterion_verify_link: "criterion link",
   // One subject, `lore dashboard`, whose verbs read as the page's (#Q4206).
@@ -118,6 +120,8 @@ const NOT_A_FLAG: Record<string, string[]> = {
   machine_config_set: ["config"],
   // Positional: `lore quest assign <ref> <member>` (#Q4819).
   quest_assign: ["user"],
+  // Positional: `lore quest landed E3` names the epic.
+  quest_mark_landed: ["epic_number"],
   // `enabled: false` is `lore project capability disable <key>` (#Q4727).
   project_capability_set: ["enabled"],
   // The tool drops the caller's own events by the session's user; nothing

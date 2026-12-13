@@ -111,7 +111,7 @@ lore export -p acme --since 2026-11-01 -o backups/
 kind you may read. Every kind is Markdown there, unless `--format csv` takes
 the quests alone as a table, and `--format native` writes each kind in its own
 format, as Settings does. `--status` takes a quest's status as Lore spells it:
-`draft`, `todo`, `in_progress`, `on_hold`, `completed` or `shelved`. `--epic`, `--status`, `--area`, `--tag` and `--since`
+`draft`, `todo`, `in_progress`, `on_hold`, `landing`, `completed` or `shelved`. `--epic`, `--status`, `--area`, `--tag` and `--since`
 narrow it, and `-o` names a file or a directory. Two shorter forms export one
 thing:
 

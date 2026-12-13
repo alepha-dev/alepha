@@ -56,7 +56,7 @@ export class ExportCommand {
       status: z
         .array(z.enum(QuestCommand.STATUSES))
         .describe(
-          "Only quests in this status, repeated: draft, todo, in_progress, on_hold, completed, shelved.",
+          "Only quests in this status, repeated: draft, todo, in_progress, on_hold, landing, completed, shelved.",
         )
         .optional(),
       area: z
