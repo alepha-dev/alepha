@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import {
   GitHubDeliveryService,
   GitHubTransport,
+  GitHubWebhookHandlers,
   GitHubWebhookSignature,
   ProjectEventCatalogService,
   projectEvents,
@@ -57,6 +58,32 @@ class JobRows {
   jobs = $repository(hostJobs);
 }
 
+/**
+ * Holds every check delivery after its read of the head's rows until
+ * `racing` of them have read, so each computes its patch from the same row:
+ * the interleaving two concurrent deliveries can produce, made certain
+ * (#Q5090). The read again after a lost write is not held.
+ */
+class RacingStates extends PullRequestStateService {
+  racing = 0;
+  protected arrived: Array<() => void> = [];
+
+  protected override async heads(repositoryId: number, sha: string) {
+    const rows = await super.heads(repositoryId, sha);
+    if (this.racing > 0) {
+      await new Promise<void>((resolve) => {
+        this.arrived.push(resolve);
+        if (this.arrived.length >= this.racing) {
+          for (const release of this.arrived) release();
+          this.arrived = [];
+          this.racing = 0;
+        }
+      });
+    }
+    return rows;
+  }
+}
+
 const SECRET = "webhook-secret";
 
 const pkcs1 = generateKeyPairSync("rsa", {
@@ -76,7 +103,9 @@ const REPO = {
  * Commits and pull requests attach themselves to their quests and carry
  * GitHub's state (#Q4367), driven by signed deliveries over HTTP.
  */
-const setup = async () => {
+const setup = async (
+  options: { states?: typeof PullRequestStateService } = {},
+) => {
   const alepha = Alepha.create({
     env: {
       LOG_LEVEL: "error",
@@ -92,6 +121,9 @@ const setup = async () => {
     },
   });
   alepha.with({ provide: GitHubTransport, use: MemoryGitHubTransport });
+  if (options.states) {
+    alepha.with({ provide: PullRequestStateService, use: options.states });
+  }
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -388,6 +420,67 @@ describe("pull requests from GitHub", () => {
       state: "success",
     });
     expect((await ctx.row())!.checks).toBe("passing");
+  });
+
+  it("keeps every suite when deliveries for one head are handled at once (#Q5090)", async ({
+    expect,
+  }) => {
+    const ctx = await setup({ states: RacingStates });
+    const head = "a".repeat(40);
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr(),
+    });
+    const connection = (await ctx.rows.repositories.findMany({}))[0]!;
+    const handlers = ctx.alepha.inject(GitHubWebhookHandlers);
+    const handle = (event: string, payload: Record<string, unknown>) =>
+      Promise.all(
+        handlers.handlersOf(event).map((it) =>
+          it.handle({
+            delivery: crypto.randomUUID(),
+            event,
+            action: "completed",
+            installationId: 7,
+            payload,
+            connection,
+          }),
+        ),
+      );
+    const suite = (id: number) =>
+      handle("check_suite", {
+        check_suite: {
+          id,
+          head_sha: head,
+          status: "completed",
+          conclusion: "success",
+        },
+      });
+    // A run of suite 11 races 11's own completion, and two suites complete
+    // at once: all four read the row before any of them writes.
+    (ctx.states as RacingStates).racing = 4;
+    await Promise.all([
+      suite(10),
+      handle("check_run", {
+        check_run: {
+          id: 2,
+          name: "test",
+          head_sha: head,
+          status: "completed",
+          conclusion: "failure",
+          check_suite: { id: 11 },
+        },
+      }),
+      suite(11),
+      suite(12),
+    ]);
+    const row = await ctx.row();
+    expect(row!.suites).toEqual({
+      "10": "completed:success",
+      "11": "completed:success",
+      "12": "completed:success",
+    });
+    expect(row!.checks).toBe("passing");
+    expect(row!.failingChecks!.map((it) => it.name)).toEqual(["test"]);
   });
 
   it("keeps one failing check per name, the latest run's (#Q4695)", async ({

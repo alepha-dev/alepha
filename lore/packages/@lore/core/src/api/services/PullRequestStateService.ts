@@ -1,6 +1,10 @@
 import { $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, DbConflictError } from "alepha/orm";
+import {
+  $repository,
+  DbConflictError,
+  DbEntityNotFoundError,
+} from "alepha/orm";
 import { ConflictError } from "alepha/server";
 
 import type { ProjectRepository } from "../entities/projectRepositories.ts";
@@ -14,6 +18,7 @@ import {
   type GitHubWebhookContext,
   GitHubWebhookHandlers,
 } from "./GitHubWebhookHandlers.ts";
+import { LoreDatabase } from "./LoreDatabase.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { type SourceEvent, SourceRepository } from "./SourceRepository.ts";
 
@@ -112,6 +117,7 @@ export class PullRequestStateService {
   protected readonly client = $inject(GitHubClient);
   protected readonly tokens = $inject(GitHubTokenService);
   protected readonly bound = $inject(BoundParameters);
+  protected readonly database = $inject(LoreDatabase);
   protected readonly permissions = new Map<
     string,
     { permission: string; until: number }
@@ -916,6 +922,14 @@ export class PullRequestStateService {
   /**
    * Applies a check or status update to every pull request whose head is
    * `sha`, recomputes the rollup, and tells the listeners on a change.
+   *
+   * Concurrent deliveries for one head (a run of suite B and B's own
+   * completion, two suites completing in the same second) each read the row
+   * and write `suites`, `statuses` and `failingChecks` whole (#Q5090). So the
+   * write holds only while the row is still the one the patch was computed
+   * from (`writeIfUnchanged`), and a delivery that finds it moved reads it
+   * again and recomputes. No transaction: one guarded statement, on D1 as on
+   * Postgres.
    */
   protected async forHead(
     context: GitHubWebhookContext,
@@ -923,29 +937,119 @@ export class PullRequestStateService {
     patch: (row: PullRequestRow) => Partial<PullRequestRow>,
   ): Promise<void> {
     const connection = context.connection!;
-    const rows = await this.rows.findMany({
+    const rows = await this.heads(connection.repositoryId, sha);
+    for (const read of rows) {
+      let row: PullRequestRow | undefined = read;
+      for (let attempt = 0; row; attempt++) {
+        if (attempt >= PullRequestStateService.HEAD_ATTEMPTS) {
+          // Thrown, never dropped: the delivery fails and is retried.
+          throw new ConflictError(
+            `Pull request ${row.number} kept changing under a ${context.event} delivery`,
+          );
+        }
+        // A new head since the read: this delivery is about the old one.
+        if (row.headSha !== sha) break;
+        const data = patch(row);
+        const next = { ...row, ...data };
+        const checks = this.rollup(next.suites ?? {}, next.statuses ?? {});
+        const updated = await this.writeIfUnchanged(
+          connection,
+          row,
+          { ...data, checks },
+          context.action ? { action: context.action } : {},
+        );
+        if (updated) {
+          await this.notify({
+            row: updated,
+            before: row,
+            event: context.event,
+            ...(context.action ? { action: context.action } : {}),
+            connection,
+          });
+          break;
+        }
+        // On the primary: a D1 replica may still hold the row it lost to.
+        const id: string = row.id;
+        const found: PullRequestRow[] = await this.database.primary(
+          (): Promise<PullRequestRow[]> =>
+            this.rows.findMany({ where: { id: { eq: id } }, limit: 1 }),
+        );
+        row = found[0];
+      }
+    }
+  }
+
+  /**
+   * How many times `forHead` reads a row again that moved under it: each
+   * round lets one writer through, so this is about how many deliveries for
+   * one head may race (a CI matrix completing at once) before the rest fail
+   * and wait for the sweep.
+   */
+  protected static readonly HEAD_ATTEMPTS = 20;
+
+  /**
+   * The pull requests of a repository whose head is `sha`.
+   */
+  protected async heads(
+    repositoryId: number,
+    sha: string,
+  ): Promise<PullRequestRow[]> {
+    return await this.rows.findMany({
       where: {
-        repositoryId: { eq: connection.repositoryId },
+        repositoryId: { eq: repositoryId },
         headSha: { eq: sha },
       },
       limit: 20,
     });
-    for (const row of rows) {
-      const next = { ...row, ...patch(row) };
-      const checks = this.rollup(next.suites ?? {}, next.statuses ?? {});
-      const updated = await this.write(
-        connection,
-        row,
-        { ...patch(row), checks },
-        context.action ? { action: context.action } : {},
-      );
-      await this.notify({
-        row: updated,
-        before: row,
-        event: context.event,
-        ...(context.action ? { action: context.action } : {}),
-        connection,
-      });
+  }
+
+  /**
+   * Writes `data` onto `before`, and the event its transition raises, only
+   * while the row is still `before` (#Q5090): guarded on its `updatedAt`,
+   * stamped strictly later, so two writes in one millisecond (or under a
+   * paused clock) still tell each other apart. Undefined when the row moved:
+   * the caller reads it again. A transition another delivery already
+   * recorded moved the row too, so the read that follows sees it and raises
+   * nothing.
+   */
+  protected async writeIfUnchanged(
+    connection: ProjectRepository,
+    before: PullRequestRow,
+    data: Partial<PullRequestRow>,
+    meta: { action?: string },
+  ): Promise<PullRequestRow | undefined> {
+    const now = new Date(
+      Math.max(this.dateTime.nowMillis(), Date.parse(before.updatedAt) + 1),
+    ).toISOString();
+    const next = { ...before, ...data } as PullRequestRow;
+    const event = this.transitions
+      ? await this.transitions({
+          before,
+          row: next,
+          connection,
+          ...(meta.action ? { action: meta.action } : {}),
+        })
+      : undefined;
+    // The head too: a synchronize stamped in the same millisecond as the
+    // read would otherwise let the old head's checks onto the new one.
+    const where = {
+      id: { eq: before.id },
+      headSha: { eq: before.headSha },
+      updatedAt: { eq: before.updatedAt },
+    };
+    if (!event) {
+      try {
+        return await this.rows.updateOne(where, data, { now });
+      } catch (error) {
+        if (error instanceof DbEntityNotFoundError) return undefined;
+        throw error;
+      }
+    }
+    try {
+      return await this.sources.sourceUpdate(where, data, event, { now });
+    } catch (error) {
+      if (error instanceof ConflictError) return undefined;
+      throw error;
     }
   }
 
