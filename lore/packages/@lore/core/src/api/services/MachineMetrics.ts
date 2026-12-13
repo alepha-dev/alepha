@@ -50,11 +50,13 @@ export class MachineMetrics {
   }
 
   /**
-   * A machine the project is home to, by slug; the first by slug without
-   * one. A host tile's console link goes to the home project's console.
+   * The machine a host tile names, by slug; the first by slug without one.
+   * The project's own come first, then those lent to it (#Q5109): a
+   * borrower sees a lent machine's readings in its console already
+   * (`MachineConsoleService.find`), so its tiles read them too.
    */
   async pick(projectId: number, slug?: string): Promise<Machine | undefined> {
-    const [found] = await this.machines.findMany({
+    const [own] = await this.machines.findMany({
       where: {
         projectId: { eq: projectId },
         ...(slug ? { slug: { eq: slug } } : {}),
@@ -62,7 +64,9 @@ export class MachineMetrics {
       orderBy: [{ column: "slug", direction: "asc" }],
       limit: 1,
     });
-    return found;
+    if (own) return own;
+    const { lent } = await this.ofProject(projectId);
+    return slug ? lent.find((it) => it.slug === slug) : lent[0];
   }
 
   isOnline(machine: Machine): boolean {

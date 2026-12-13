@@ -575,4 +575,101 @@ describe("dashboard hosts and uptime cards", () => {
       );
     });
   });
+
+  describe("machines lent to the project (#Q5109)", () => {
+    it("hostStats, hostUnits and certExpiry read a machine lent to the project, its own first", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha, {
+        capabilities: [
+          { key: "plan" },
+          { key: "ship", options: { track: true, uptime: true } },
+        ],
+      });
+      const home = await createTestProject(alepha);
+      const now = dateTime.nowISOString();
+      const in30 = new Date(
+        dateTime.nowMillis() + 30.5 * 24 * 3600_000,
+      ).toISOString();
+      const box = await machine(home, {
+        slug: "lent-box",
+        config: { metrics: { units: ["docker.service"] } },
+      });
+      await repos.machineLoans.create({
+        machineId: box.id,
+        projectId: project.id,
+      });
+      await repos.machineStats.create({
+        machineId: box.id,
+        at: now,
+        gauges: { "cpu.percent": 40 },
+      });
+      await repos.machineEvents.create({
+        machineId: box.id,
+        eventId: "e1",
+        kind: "unit.changed",
+        at: now,
+        data: { unit: "docker.service", from: "activating", to: "active" },
+      });
+      await repos.machineInventories.create({
+        machineId: box.id,
+        at: now,
+        data: {
+          ingress: {
+            mode: "caddy",
+            certs: [{ domain: "box.example.test", notAfter: in30 }],
+          },
+        },
+      });
+
+      // With no machine of its own, the lent one is the tiles' machine.
+      for (const filters of [{}, { host: "lent-box" }]) {
+        const stats = await resolve(project, "hostStats", undefined, filters);
+        expect(stats).toMatchObject({
+          value: 40,
+          detail: { host: "lent-box" },
+          link: {
+            route: "machine",
+            params: { projectSlug: project.slug, machineSlug: "lent-box" },
+          },
+        });
+        const units = await resolve(project, "hostUnits", undefined, filters);
+        expect(units.rows?.map((row) => [row.id, row.state])).toEqual([
+          ["docker.service", "ok"],
+        ]);
+      }
+      expect(
+        (await resolve(project, "certExpiry")).rows?.map((row) => [
+          row.id,
+          row.link,
+        ]),
+      ).toEqual([
+        [
+          "lent-box:box.example.test",
+          {
+            route: "machine",
+            params: { projectSlug: project.slug, machineSlug: "lent-box" },
+          },
+        ],
+      ]);
+
+      // An own machine comes first when no slug is named; a slug still
+      // reaches the lent one.
+      const own = await machine(project, { slug: "own-box" });
+      await repos.machineStats.create({
+        machineId: own.id,
+        at: now,
+        gauges: { "cpu.percent": 10 },
+      });
+      expect((await resolve(project, "hostStats")).value).toBe(10);
+      expect(
+        (await resolve(project, "hostStats", undefined, { host: "lent-box" }))
+          .value,
+      ).toBe(40);
+      expect(
+        (await resolve(project, "hostStats", undefined, { host: "nope" }))
+          .empty,
+      ).toBe("noData");
+    });
+  });
 });
