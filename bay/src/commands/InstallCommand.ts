@@ -35,7 +35,9 @@ const userFlag = z
  * service. Re-run on a machine whose Bay is running, it asks that Bay to
  * upgrade itself instead (a handoff, no dropped connection). It never
  * rewrites `config.json`: it only sets `lore:url` and `lore:token` when
- * `LORE_URL` and `LORE_TOKEN` are given.
+ * `LORE_URL` and `LORE_TOKEN` are given, and the ingress when
+ * `BAY_INGRESS=caddy` is (with `BAY_ACME_EMAIL`, and `BAY_ACME_CA` for a
+ * first run on a staging CA).
  *
  * `bay upgrade <x.y.z>` asks the running Bay to upgrade, as Lore's
  * `upgrade` command does.
@@ -100,6 +102,52 @@ export class InstallCommand {
     },
   });
 
+  /**
+   * `BAY_INGRESS=caddy`: a Bay with no Lore link gets public HTTPS at
+   * install, Caddy on :80/:443 with ACME. Cloudflare is never set here: its
+   * tunnel is created by Lore through a Cloudflare Account.
+   */
+  protected async applyIngress(paths: BayPathSet): Promise<void> {
+    const mode = process.env.BAY_INGRESS;
+    if (!mode) {
+      if (!process.env.LORE_URL && !this.config.current.lore.url) {
+        this.out.line(
+          "No Lore link: for public HTTPS on :80/:443, run the installer again with BAY_INGRESS=caddy BAY_ACME_EMAIL=<you@example.com>, or: bay set apps:ingress:mode caddy",
+        );
+      }
+      return;
+    }
+    if (mode === "cloudflare") {
+      throw new AlephaError(
+        "BAY_INGRESS=cloudflare: a tunnel is created by Lore through a Cloudflare Account. Link the machine (LORE_URL, LORE_TOKEN), then set its ingress in Lore; or use BAY_INGRESS=caddy",
+      );
+    }
+    if (mode !== "caddy" && mode !== "none") {
+      throw new AlephaError(`BAY_INGRESS: "${mode}" is not caddy or none`);
+    }
+    if (mode === "caddy") {
+      const email = process.env.BAY_ACME_EMAIL;
+      if (!email && !this.config.current.apps.ingress.caddy.acmeEmail) {
+        throw new AlephaError(
+          "BAY_INGRESS=caddy needs BAY_ACME_EMAIL, the address the certificate authority writes to",
+        );
+      }
+      if (email)
+        await this.config.set(
+          paths.config,
+          "apps:ingress:caddy:acmeEmail",
+          email,
+        );
+      if (process.env.BAY_ACME_CA)
+        await this.config.set(
+          paths.config,
+          "apps:ingress:caddy:acmeCa",
+          process.env.BAY_ACME_CA,
+        );
+    }
+    await this.config.set(paths.config, "apps:ingress:mode", mode);
+  }
+
   protected async run(
     paths: BayPathSet,
     wanted: string | undefined,
@@ -128,6 +176,7 @@ export class InstallCommand {
     if (process.env.LORE_TOKEN) {
       await this.config.set(paths.config, "lore:token", process.env.LORE_TOKEN);
     }
+    await this.applyIngress(paths);
     await this.config.reload();
 
     const version = wanted ?? (await this.latest());

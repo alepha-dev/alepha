@@ -21,7 +21,7 @@
 #    Bay is running, it asks that Bay to upgrade itself instead.
 #
 # config.json is never rewritten: LORE_URL and LORE_TOKEN, when given, set
-# lore:url and lore:token and nothing else.
+# lore:url and lore:token, and BAY_INGRESS the ingress, and nothing else.
 #
 # Needs curl, unzip, and sha256sum or shasum.
 #
@@ -34,6 +34,11 @@
 #   BAY_REGISTRY      an npm registry mirror (default registry.npmjs.org)
 #   BAY_BUN_RELEASES  a mirror of github.com/oven-sh/bun/releases/download
 #   HTTPS_PROXY       honoured by curl and by Bun
+#   BAY_INGRESS=caddy public HTTPS on :80/:443 through a managed Caddy (ACME),
+#                     for a Bay with no Lore link; needs BAY_ACME_EMAIL
+#   BAY_ACME_EMAIL    the address the certificate authority writes to
+#   BAY_ACME_CA       an ACME directory (default Let's Encrypt production;
+#                     its staging directory for a first try)
 #   LORE_URL, LORE_TOKEN
 #                     link the machine to Lore (a token from Settings,
 #                     Machines; a one-time enrolment token is traded for the

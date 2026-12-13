@@ -132,6 +132,9 @@ describe("installing and upgrading from a registry", () => {
     delete process.env.LORE_URL;
     delete process.env.LORE_TOKEN;
     delete process.env.LORE_ESTATE_SECRET;
+    delete process.env.BAY_INGRESS;
+    delete process.env.BAY_ACME_EMAIL;
+    delete process.env.BAY_ACME_CA;
   });
 
   afterEach(async () => {
@@ -278,6 +281,31 @@ describe("installing and upgrading from a registry", () => {
     expect(String(error)).toContain("A Go Bay is installed here");
     expect(String(error)).toContain("rm ");
     expect(existsSync(ctx.install.current)).toBe(false);
+  });
+
+  it("sets a Caddy ingress for a Bay with no Lore link, and refuses one it cannot run", async () => {
+    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+    process.env.BAY_INGRESS = "caddy";
+    expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
+      "BAY_ACME_EMAIL",
+    );
+    process.env.BAY_INGRESS = "cloudflare";
+    expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
+      "Cloudflare Account",
+    );
+    process.env.BAY_INGRESS = "caddy";
+    process.env.BAY_ACME_EMAIL = "ops@example.app";
+    process.env.BAY_ACME_CA =
+      "https://acme-staging-v02.api.letsencrypt.org/directory";
+    await ctx.command.run(ctx.paths, "1.0.0", true);
+    const written = JSON.parse(await readFile(ctx.paths.config, "utf8"));
+    expect(written.apps.ingress).toEqual({
+      mode: "caddy",
+      caddy: {
+        acmeEmail: "ops@example.app",
+        acmeCa: "https://acme-staging-v02.api.letsencrypt.org/directory",
+      },
+    });
   });
 
   it("refuses the Go Bay's enrolment secret", async () => {

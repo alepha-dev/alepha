@@ -129,6 +129,7 @@ export class AppProxy {
   protected readonly lastSeen = new Map<string, string>();
   protected readonly sockets = new Set<ServerWebSocket<SocketData>>();
   protected server?: Server<SocketData>;
+  protected readonly extra = new Map<string, Server<SocketData>>();
   protected flusher?: ReturnType<typeof setInterval>;
   protected root = "";
   /**
@@ -162,7 +163,42 @@ export class AppProxy {
   public start(root: string, hostname: string, port: number): void {
     this.root = root;
     this.store.onChange(() => this.rulesCache.clear());
-    this.server = Bun.serve<SocketData>({
+    this.server = this.serve(hostname, port);
+    this.flusher = setInterval(
+      () => void this.flushLastSeen(),
+      LAST_SEEN_FLUSH_MILLIS,
+    );
+    this.log.info("Proxy listening", {
+      address: `${hostname}:${this.server.port}`,
+    });
+  }
+
+  /**
+   * A listener on `hostname:port` answering like the main one: the
+   * front-door listener on the tunnel network's gateway (cloudflare
+   * ingress). Closed with {@link unlisten} or with the proxy.
+   */
+  public listen(hostname: string, port: number): void {
+    const key = `${hostname}:${port}`;
+    if (this.extra.has(key)) return;
+    this.extra.set(key, this.serve(hostname, port));
+    this.log.info("Proxy listening", { address: key });
+  }
+
+  public async unlisten(hostname: string, port: number): Promise<void> {
+    const key = `${hostname}:${port}`;
+    const server = this.extra.get(key);
+    if (!server) return;
+    this.extra.delete(key);
+    await Promise.race([server.stop(false), Bun.sleep(5000)]);
+  }
+
+  public listening(hostname: string, port: number): boolean {
+    return this.extra.has(`${hostname}:${port}`);
+  }
+
+  protected serve(hostname: string, port: number): Server<SocketData> {
+    return Bun.serve<SocketData>({
       hostname,
       port,
       reusePort: true,
@@ -186,13 +222,6 @@ export class AppProxy {
         },
       },
     });
-    this.flusher = setInterval(
-      () => void this.flushLastSeen(),
-      LAST_SEEN_FLUSH_MILLIS,
-    );
-    this.log.info("Proxy listening", {
-      address: `${hostname}:${this.server.port}`,
-    });
   }
 
   /**
@@ -205,6 +234,8 @@ export class AppProxy {
     if (!server) return;
     this.server = undefined;
     if (this.flusher) clearInterval(this.flusher);
+    for (const extra of this.extra.values()) void extra.stop(false);
+    this.extra.clear();
     const stopping = server.stop(false);
     const deadline = Date.now() + 30_000;
     while (server.pendingRequests > 0 && Date.now() < deadline)

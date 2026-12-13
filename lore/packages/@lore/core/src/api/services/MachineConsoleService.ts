@@ -434,6 +434,13 @@ export class MachineConsoleService {
     const set = (path: string[], value: unknown) => {
       if (value !== undefined) this.write(config, path, value);
     };
+    // An Account and no token: Lore creates the tunnel (or finds the one it
+    // made before) and hands the machine its token, never the API token.
+    if (body.mode === "cloudflare" && body.accountId && !body.tunnelToken) {
+      const tunnel = await this.usage.provisionIngress(machine, body.accountId);
+      set(["apps", "ingress", "cloudflare", "tunnelId"], tunnel.tunnelId);
+      set(["apps", "ingress", "cloudflare", "tunnelToken"], tunnel.tunnelToken);
+    }
     set(["apps", "ingress", "mode"], body.mode);
     set(["apps", "ingress", "cloudflare", "accountId"], body.accountId);
     set(["apps", "ingress", "cloudflare", "tunnelToken"], body.tunnelToken);

@@ -72,11 +72,15 @@ import { DeployService } from "./services/DeployService.ts";
 import { ErrorThreshold } from "./services/ErrorThreshold.ts";
 import { ErrorTrendMetric } from "./services/ErrorTrendMetric.ts";
 import { FrontDoorProber } from "./services/FrontDoorProber.ts";
+export { MachineIngressProber } from "./services/MachineIngressProber.ts";
+export { MachineIngressService } from "./services/MachineIngressService.ts";
 import { HostCloudflareService } from "./services/HostCloudflareService.ts";
 import { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
 import { HostFrontDoorSync } from "./services/HostFrontDoorSync.ts";
 import { IncidentsMetric } from "./services/IncidentsMetric.ts";
 import { LiveQuestService } from "./services/LiveQuestService.ts";
+import { MachineIngressProber } from "./services/MachineIngressProber.ts";
+import { MachineIngressService } from "./services/MachineIngressService.ts";
 import { OpenErrorCounter } from "./services/OpenErrorCounter.ts";
 import { OpenErrorsMetric } from "./services/OpenErrorsMetric.ts";
 import { ProjectDeliveryReportService } from "./services/ProjectDeliveryReportService.ts";
@@ -267,6 +271,10 @@ export const LoreShipApi = $module({
     CloudflareTunnelApi,
     HostFrontDoorService,
     FrontDoorProber,
+    // A machine's cloudflare ingress (#Q4952): registers its tunnel
+    // provisioner with core, so it is listed.
+    MachineIngressProber,
+    MachineIngressService,
     HostFrontDoorSync,
     HostFrontDoorController,
     // The command and job queues are core's since #E166 (`HostCommandService`,
