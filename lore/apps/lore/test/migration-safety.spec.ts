@@ -124,6 +124,19 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // The comment tables #E185 retired: every row was copied to `comments`
+  // and the counts matched on the 2026-12-10 production backup (#Q4928).
+  // Leaves, referenced by nothing.
+  "20261213185509_drop_retired_comment_tables": [
+    "quest_comments",
+    "feedback_comments",
+    "requirements_comments",
+  ],
+  "20261213185618_drop_retired_comment_tables": [
+    "quest_comments",
+    "feedback_comments",
+    "requirements_comments",
+  ],
   // The Go Bay's hosts are retired (#Q4968): leaves, emptied by the delete
   // above them in the same migration. `host_job_logs` is created again two
   // migrations later, so that `host_jobs` can be rebuilt without `host_id`
@@ -494,8 +507,6 @@ describe("migration safety", () => {
       "sigil_visits",
       "sigil_error_groups",
       "folio_revisions",
-      "quest_comments",
-      "feedback_comments",
     ]) {
       expect(guarded, `${table} is no longer guarded`).toContain(table);
     }

@@ -11,8 +11,8 @@ import { users } from "./users.ts";
  * an error.
  *
  * One table for every thread, so the shape is the union of the three it
- * replaces (`quest_comments`, `feedback_comments`, `requirements_comments`)
- * and each of them moves by a copy.
+ * replaced (`quest_comments`, `feedback_comments`, `requirements_comments`),
+ * each moved by a copy and dropped since (#Q4928).
  *
  * - **Core owns the rows, never the rules.** Who may read or write a thread,
  *   who a mention reaches and what a comment looks like on the wire stay with

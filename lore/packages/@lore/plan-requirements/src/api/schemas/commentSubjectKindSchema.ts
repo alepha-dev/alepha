@@ -1,8 +1,9 @@
 import { type Infer, z } from "alepha";
 
 /**
- * What a `requirements_comments` row hangs off (#E153): a persona or a use
- * case. Stored as text, so a subject added later is a code-only change.
+ * What a requirements comment hangs off (#E153): a persona or a use case,
+ * the `subjectType` of its row in core's `comments`. Stored as text, so a
+ * subject added later is a code-only change.
  */
 export const commentSubjectKindSchema = z.enum(["persona", "usecase"]);
 

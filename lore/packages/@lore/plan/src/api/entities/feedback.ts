@@ -120,12 +120,12 @@ export const feedback = $entity({
     agentTriagedAt: z.string().optional(),
   }),
   /**
-   * ⚠️ `feedback` is a CASCADE parent since `feedback_comments` (#1281), a
-   * table retired by #E185 and still on disk until its drop.
-   * Any future migration that REBUILDS this table (the drizzle
-   * `CREATE __new` / `INSERT FROM SELECT` / `DROP` pattern) wipes every
-   * thread unless `PRAGMA foreign_keys=OFF` holds, which D1 does not
-   * guarantee; `migration-safety.spec.ts` refuses it. See
+   * ⚠️ `feedback` is a SET NULL parent of `quests.feedbackId`. Its old
+   * CASCADE child `feedback_comments` (#1281) is gone (#E185, #Q4928), but
+   * any future migration that REBUILDS this table (the drizzle
+   * `CREATE __new` / `INSERT FROM SELECT` / `DROP` pattern) still unlinks
+   * every quest from its feedback unless `PRAGMA foreign_keys=OFF` holds,
+   * which D1 does not guarantee; `migration-safety.spec.ts` refuses it. See
    * `apps/lore/AGENTS.md` → "Migration safety on D1".
    */
   indexes: [
