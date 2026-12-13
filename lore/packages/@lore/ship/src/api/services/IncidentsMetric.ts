@@ -2,8 +2,9 @@ import {
   DashboardMetricRegistry,
   type DashboardMetricResolver,
   type DashboardResolvable,
+  MachineMetrics,
 } from "@lore/core/api";
-import { type DashboardCardValue, hostEvents, hosts } from "@lore/core/schemas";
+import { type DashboardCardValue, machineEvents } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -40,8 +41,8 @@ export class IncidentsMetric implements DashboardMetricResolver {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly monitors = $repository(monitors);
   protected readonly incidents = $repository(monitorIncidents);
-  protected readonly hosts = $repository(hosts);
-  protected readonly events = $repository(hostEvents);
+  protected readonly machines = $inject(MachineMetrics);
+  protected readonly events = $repository(machineEvents);
 
   async resolveAll(
     cards: DashboardResolvable[],
@@ -61,9 +62,9 @@ export class IncidentsMetric implements DashboardMetricResolver {
       this.dateTime.nowMillis() - days * 24 * 3600_000,
     ).toISOString();
 
-    const [watched, own] = await Promise.all([
+    const [watched, { owned: own }] = await Promise.all([
       this.monitors.findMany({ where: { projectId: { eq: project.id } } }),
-      this.hosts.findMany({ where: { projectId: { eq: project.id } } }),
+      this.machines.ofProject(project.id),
     ]);
     const names = new Map(watched.map((monitor) => [monitor.id, monitor]));
     const [outages, changes] = await Promise.all([
@@ -80,7 +81,7 @@ export class IncidentsMetric implements DashboardMetricResolver {
       own.length
         ? this.events.findMany({
             where: {
-              hostId: { inArray: own.map((host) => host.id) },
+              machineId: { inArray: own.map((it) => it.id) },
               kind: { eq: "unit.changed" },
               at: { gte: since },
             },
@@ -90,7 +91,7 @@ export class IncidentsMetric implements DashboardMetricResolver {
         : [],
     ]);
 
-    const slugs = new Map(own.map((host) => [host.id, host.slug]));
+    const slugs = new Map(own.map((it) => [it.id, it.slug]));
     const rows: Row[] = [
       ...outages.map((incident): Row => {
         const monitor = names.get(incident.monitorId);
@@ -120,7 +121,7 @@ export class IncidentsMetric implements DashboardMetricResolver {
         const to = typeof data.to === "string" ? data.to : "?";
         return {
           title: `${unit}: ${from} to ${to}`,
-          excerpt: slugs.get(event.hostId) ?? "",
+          excerpt: slugs.get(event.machineId) ?? "",
           at: event.at,
           state:
             to === "failed" || to === "not-found"

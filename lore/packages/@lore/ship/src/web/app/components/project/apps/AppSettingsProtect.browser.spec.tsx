@@ -33,10 +33,15 @@ const anInstance = (
     ...overrides,
   }) as never;
 
-const aHost = (type: string) => ({
+const aCloudflareAccount = () => ({
   id: "00000000-0000-4000-8000-000000000009",
-  slug: "edge",
-  type,
+  name: "edge",
+  provider: "cloudflare",
+});
+
+const aMachine = () => ({
+  id: "00000000-0000-4000-8000-000000000010",
+  slug: "vps",
 });
 
 /**
@@ -225,7 +230,7 @@ describe("AppSettingsProtect", () => {
     expect,
   }) => {
     const { view } = await mount(
-      anInstance({ host: aHost("cloudflare") } as never),
+      anInstance({ account: aCloudflareAccount() } as never),
     );
 
     await waitFor(() =>
@@ -233,8 +238,8 @@ describe("AppSettingsProtect", () => {
     );
   });
 
-  it("leaves the note out on any other host", async ({ expect }) => {
-    const { view } = await mount(anInstance({ host: aHost("bay") } as never));
+  it("leaves the note out on a machine copy", async ({ expect }) => {
+    const { view } = await mount(anInstance({ machine: aMachine() } as never));
 
     await waitFor(() =>
       expect(view.container.textContent).toMatch(/protect the app/i),

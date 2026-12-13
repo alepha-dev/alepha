@@ -126,11 +126,11 @@ describe("ProjectPermissions.of with Ship off", () => {
 
     const { permissions } = await of({});
     for (const permission of [
-      "host:read",
-      "host:create",
-      "host:update",
-      "host:delete",
-      "host:lend",
+      "machine:read",
+      "machine:create",
+      "machine:update",
+      "machine:delete",
+      "machine:lend",
     ])
       expect(permissions).toContain(permission);
     expect(permissions).not.toContain("deploy:manage");

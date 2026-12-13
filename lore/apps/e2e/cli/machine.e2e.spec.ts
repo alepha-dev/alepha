@@ -578,20 +578,16 @@ describe("a machine running the installed @alepha/bay", () => {
     );
     machine = minted.machine;
 
-    const installed = await run(
-      "sh",
-      [join(BAY_DIR, "install.sh")],
-      {
-        env: {
-          ...env,
-          BAY_USER: "1",
-          BAY_VERSION: FIRST,
-          BAY_SKIP_SERVICE: "1",
-          LORE_URL: lore.url,
-          LORE_TOKEN: minted.enrolmentToken,
-        },
+    const installed = await run("sh", [join(BAY_DIR, "install.sh")], {
+      env: {
+        ...env,
+        BAY_USER: "1",
+        BAY_VERSION: FIRST,
+        BAY_SKIP_SERVICE: "1",
+        LORE_URL: lore.url,
+        LORE_TOKEN: minted.enrolmentToken,
       },
-    );
+    });
     expect(installed.code, installed.out).toBe(0);
     expect(installed.out).toContain("WITHOUT checking its provenance");
 

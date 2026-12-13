@@ -21,13 +21,13 @@ export interface StackCreateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: number;
-  hosts: Array<{ id: string; slug: string; label?: string }>;
+  machines: Array<{ id: string; slug: string; label?: string }>;
 }
 
 /**
  * A new stack, in a centered dialog opened from the Stacks table's New
  * stack (#Q4320): its name (the project slug when empty) and its default
- * host. Closes on success.
+ * machine. Closes on success.
  */
 const StackCreateDialog = (props: StackCreateDialogProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -39,15 +39,15 @@ const StackCreateDialog = (props: StackCreateDialogProps) => {
     id: "stack-create",
     schema: z.object({
       name: z.string().max(64).optional(),
-      hostId: z.string().optional(),
+      machineId: z.string().optional(),
     }),
-    initialValues: { name: "", hostId: "" },
+    initialValues: { name: "", machineId: "" },
     handler: async (input) => {
       await stackApi.createStack({
         params: { projectId: props.projectId },
         body: {
           ...(input.name?.trim() ? { name: input.name.trim() } : {}),
-          ...(input.hostId ? { hostId: input.hostId } : {}),
+          ...(input.machineId ? { machineId: input.machineId } : {}),
         },
       });
       queries.invalidate(["stacks", props.projectId]);
@@ -80,11 +80,13 @@ const StackCreateDialog = (props: StackCreateDialogProps) => {
           <div data-testid="stack-create-host">
             <Control
               select
-              input={form.input.hostId}
+              input={form.input.machineId}
               label={tr("stacks.create.host")}
-              items={props.hosts.map((host) => ({
-                value: host.id,
-                label: host.label ? `${host.slug} (${host.label})` : host.slug,
+              items={props.machines.map((machine) => ({
+                value: machine.id,
+                label: machine.label
+                  ? `${machine.slug} (${machine.label})`
+                  : machine.slug,
               }))}
             />
           </div>

@@ -4,7 +4,7 @@ import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
 import type { I18n } from "../../services/I18n.ts";
-import { inventoryPart, useMachine } from "./useMachine.ts";
+import { useMachine } from "./useMachine.ts";
 
 /**
  * A machine's Overview tab (#Q5091): what it is (Bay, platform, address,
@@ -17,7 +17,8 @@ const MachineOverview = () => {
   if (!machine) {
     return null;
   }
-  const host = inventoryPart(machine, "host");
+  // Bay merges its host's own facts into the top level of the inventory.
+  const host = machine.inventory as Record<string, any> | undefined;
   const last = machine.stats.at(-1);
   const gauge = (key: string, unit = "%") => {
     const value = last?.gauges[key];

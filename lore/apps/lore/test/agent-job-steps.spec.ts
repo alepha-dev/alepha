@@ -1,17 +1,18 @@
 import {
   AgentJobSteps,
-  HostCommandTransport,
   HostJobService,
+  MachineCommandTransport,
 } from "@lore/core/api";
 import { JobTools } from "@lore/core/mcp";
 import {
-  type Host,
   type HostJob,
   hostJobs,
-  hosts,
   jobKeys,
+  type Machine,
+  machines,
 } from "@lore/core/schemas";
 import { createTestProject, ReadCounter } from "@lore/core/testing";
+import { ConnectedMachineTransport } from "@lore/core/testing/machines";
 import { QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
@@ -30,18 +31,9 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 class Repos {
   keys = $repository(jobKeys);
-  hosts = $repository(hosts);
+  machines = $repository(machines);
   jobs = $repository(hostJobs);
   quests = $repository(quests);
-}
-
-/**
- * Every push answers "connected".
- */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(_host: Host, _frame: unknown): Promise<boolean> {
-    return true;
-  }
 }
 
 /**
@@ -66,13 +58,16 @@ describe("an agent job's steps", () => {
   let service: TestHostJobService;
   let project: Awaited<ReturnType<typeof createTestProject>>;
   let ownerId: string;
-  let host: Host;
+  let machine: Machine;
 
   beforeEach(async () => {
     alepha = Alepha.create({
       env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
     });
-    alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+    alepha.with({
+      provide: MachineCommandTransport,
+      use: ConnectedMachineTransport,
+    });
     alepha.with({ provide: HostJobService, use: TestHostJobService });
     alepha.with(AlephaOrm);
     alepha.with(AlephaServer);
@@ -90,10 +85,9 @@ describe("an agent job's steps", () => {
     await alepha.start();
     project = await createTestProject(alepha, { title: "Acme" });
     ownerId = project.createdBy!;
-    host = await repos.hosts.create({
+    machine = await repos.machines.create({
       projectId: project.id,
-      ownerUserId: ownerId,
-      type: "bay",
+      createdBy: ownerId,
       slug: "nfo1",
     });
   });
@@ -117,7 +111,7 @@ describe("an agent job's steps", () => {
     await repos.jobs.create({
       id,
       projectId: project.id,
-      hostId: host.id,
+      machineId: machine.id,
       kind: "agent",
       status: "running",
       input: { agent: "claude", timeoutSeconds: 600 },

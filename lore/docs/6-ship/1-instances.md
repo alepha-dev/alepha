@@ -45,11 +45,11 @@ Creating an instance records that a copy runs somewhere. It changes nothing
 outside Lore. An instance's page then offers three optional next steps, and
 each one unlocks something:
 
-| Step               | What it is                                        | What it unlocks                                             |
-| ------------------ | ------------------------------------------------- | ----------------------------------------------------------- |
-| **Create a sigil** | The key this copy reports with.                   | The Analytics, Vitals, Errors and Explore tabs.             |
-| **Pin an address** | Where this copy lives, if it will not say itself. | A link to it, and a healthcheck prefilled.                  |
-| **Choose a host**  | The machine or account this copy deploys to.      | The Deploy and Environment tabs, and Backups on a Bay host. |
+| Step                       | What it is                                        | What it unlocks                                            |
+| -------------------------- | ------------------------------------------------- | ---------------------------------------------------------- |
+| **Create a sigil**         | The key this copy reports with.                   | The Analytics, Vitals, Errors and Explore tabs.            |
+| **Pin an address**         | Where this copy lives, if it will not say itself. | A link to it, and a healthcheck prefilled.                 |
+| **Choose a deploy target** | The machine or account this copy deploys to.      | The Deploy and Environment tabs, and Backups on a machine. |
 
 ## The sigil
 
@@ -81,8 +81,8 @@ something behind it.
 | **Explore**     | The raw data, to slice by hand.                                                                      |
 | **Deploy**      | Deploy and roll back. See [Deploying an app](/lore/docs/ship-deploying).                             |
 | **Environment** | The variables and secrets the copy runs with.                                                        |
-| **Backups**     | The backups of a copy deployed to a Bay host.                                                        |
-| **Settings**    | Its names and address, its sigil, and the host it deploys to.                                        |
+| **Backups**     | The backups of a copy deployed to a machine.                                                         |
+| **Settings**    | Its names and address, its sigil, and where it deploys.                                              |
 
 ## Which quests a copy runs
 
@@ -129,4 +129,4 @@ the token once. See [The lore CLI](/lore/docs/reference-cli).
   outside.
 - [Deploying an app](/lore/docs/ship-deploying): ship a build to a machine you
   own.
-- [Hosts](/lore/docs/project-hosts): the machines themselves.
+- [Machines](/lore/docs/project-hosts): the servers you deploy to.

@@ -7,10 +7,9 @@ import { projects } from "./projects.ts";
 /**
  * A computer running the TypeScript Bay (`@alepha/bay`), linked to Lore.
  *
- * The successor of `hosts` for Bay: a machine enrols with a one-time token,
+ * A machine enrols with a one-time token,
  * holds one outbound WebSocket on `/ws/machines`, and calls the machine API
- * (`/api/machines/*`) with its own bearer. `hosts` is left untouched while
- * the Go Bay still runs, and goes when it does.
+ * (`/api/machines/*`) with its own bearer.
  *
  * Its home project is `projectId`, and `machine_projects` lends it to
  * others. New columns are optional with no `db.default`, so each lands as a

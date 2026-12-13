@@ -21,26 +21,19 @@ import { LoreDiscordNotificationChannel } from "./channels/LoreDiscordNotificati
 import { AccountController } from "./controllers/AccountController.ts";
 import { AdminAccountController } from "./controllers/AdminAccountController.ts";
 import { AdminGitHubController } from "./controllers/AdminGitHubController.ts";
-import { AdminHostController } from "./controllers/AdminHostController.ts";
 import { AdminMcpController } from "./controllers/AdminMcpController.ts";
 import { AdminProjectController } from "./controllers/AdminProjectController.ts";
 import { AgentHostController } from "./controllers/AgentHostController.ts";
 import { DashboardController } from "./controllers/DashboardController.ts";
 import { GitHubWebhookController } from "./controllers/GitHubWebhookController.ts";
 import { HomeController } from "./controllers/HomeController.ts";
-import { HostCommandController } from "./controllers/HostCommandController.ts";
-import { HostCommandPullController } from "./controllers/HostCommandPullController.ts";
-import { HostController } from "./controllers/HostController.ts";
-import { HostEnrolController } from "./controllers/HostEnrolController.ts";
 import { HostJobController } from "./controllers/HostJobController.ts";
-import { HostSocketController } from "./controllers/HostSocketController.ts";
 import { InvitationController } from "./controllers/InvitationController.ts";
 import { LegalController } from "./controllers/LegalController.ts";
 import { MachineController } from "./controllers/MachineController.ts";
 import { MachineSocketController } from "./controllers/MachineSocketController.ts";
 import { MemberFeedSocketController } from "./controllers/MemberFeedSocketController.ts";
 import { NotificationPreferenceController } from "./controllers/NotificationPreferenceController.ts";
-import { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
 import { ProjectAnalyticsController } from "./controllers/ProjectAnalyticsController.ts";
 import { ProjectCapabilityController } from "./controllers/ProjectCapabilityController.ts";
 import { ProjectChannelController } from "./controllers/ProjectChannelController.ts";
@@ -49,7 +42,6 @@ import { ProjectDashboardController } from "./controllers/ProjectDashboardContro
 import { ProjectEventController } from "./controllers/ProjectEventController.ts";
 import { ProjectExportController } from "./controllers/ProjectExportController.ts";
 import { ProjectGitHubController } from "./controllers/ProjectGitHubController.ts";
-import { ProjectHostController } from "./controllers/ProjectHostController.ts";
 import {
   AdminMachineController,
   ProjectMachineController,
@@ -73,10 +65,7 @@ import { UserDockHooks } from "./hooks/UserDockHooks.ts";
 import { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 import { DefaultRankJobs } from "./jobs/DefaultRankJobs.ts";
 import { GitHubDeliveryJobs } from "./jobs/GitHubDeliveryJobs.ts";
-import { HostCommandJobs } from "./jobs/HostCommandJobs.ts";
-import { HostExpiryJobs } from "./jobs/HostExpiryJobs.ts";
 import { HostJobJobs } from "./jobs/HostJobJobs.ts";
-import { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
 import { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 import { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
@@ -111,7 +100,6 @@ import { AccountUsageRegistry } from "./services/AccountUsageRegistry.ts";
 import { ActivityChannel } from "./services/ActivityChannel.ts";
 import { ActivityFeedMetric } from "./services/ActivityFeedMetric.ts";
 import { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
-import { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
 import { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
 import { AgentAccountService } from "./services/AgentAccountService.ts";
 import { AgentHostService } from "./services/AgentHostService.ts";
@@ -141,27 +129,11 @@ import { GitHubAppService } from "./services/GitHubAppService.ts";
 import { GitHubDeliveryService } from "./services/GitHubDeliveryService.ts";
 import { GitHubStateService } from "./services/GitHubStateService.ts";
 import { GitHubWebhookHandlers } from "./services/GitHubWebhookHandlers.ts";
-import { HostAnchorHooks } from "./services/HostAnchorHooks.ts";
-import { HostCommandHandlerRegistry } from "./services/HostCommandHandlerRegistry.ts";
-import { HostCommandService } from "./services/HostCommandService.ts";
-import { HostCommandTransport } from "./services/HostCommandTransport.ts";
-import { HostFrontDoorRegistry } from "./services/HostFrontDoorRegistry.ts";
-import { HostHomeGuards } from "./services/HostHomeGuards.ts";
-import { HostInventoryService } from "./services/HostInventoryService.ts";
 import { HostJobs } from "./services/HostJobs.ts";
 import { HostJobService } from "./services/HostJobService.ts";
-import { HostProjectDeletion } from "./services/HostProjectDeletion.ts";
-import { HostProjectEvents } from "./services/HostProjectEvents.ts";
-import { HostProjectMerge } from "./services/HostProjectMerge.ts";
-import { HostService } from "./services/HostService.ts";
 import { HostsMetric } from "./services/HostsMetric.ts";
 import { HostStatsMetric } from "./services/HostStatsMetric.ts";
-import { HostStatsService } from "./services/HostStatsService.ts";
-import { HostTokenService } from "./services/HostTokenService.ts";
-import { HostTypeRegistry } from "./services/HostTypeRegistry.ts";
 import { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
-import { HostUpgradeService } from "./services/HostUpgradeService.ts";
-import { HostUsageRegistry } from "./services/HostUsageRegistry.ts";
 import { HourlyChecks } from "./services/HourlyChecks.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
 import { JobPullRequestLander } from "./services/JobPullRequestLander.ts";
@@ -178,6 +150,7 @@ import { MachineHomeGuards } from "./services/MachineHomeGuards.ts";
 import { MachineMetrics } from "./services/MachineMetrics.ts";
 import { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 import { MachineProjectMerge } from "./services/MachineProjectMerge.ts";
+import { MachineReadAccess } from "./services/MachineReadAccess.ts";
 import { MachineService } from "./services/MachineService.ts";
 import { MachineTokenService } from "./services/MachineTokenService.ts";
 import { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
@@ -221,10 +194,10 @@ import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
 import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
+import { RetiredHostTable } from "./services/RetiredHostTable.ts";
 import { SubscriptionService } from "./services/SubscriptionService.ts";
 import { UserDockService } from "./services/UserDockService.ts";
 import { UserPreferenceService } from "./services/UserPreferenceService.ts";
-import { WebSocketHostCommandTransport } from "./services/WebSocketHostCommandTransport.ts";
 
 /**
  * The server half of `@lore/core`, the glue: projects, capabilities, ranks and permissions, notifications, audits, the resource registry and its link graph, search, the dashboard, reports, agent prompts and the web shell.
@@ -303,13 +276,10 @@ export const LoreCoreApi = $module({
     // The Bay release a host upgrade targets (#E152), core's since #E166.
     BayReleaseTarget,
     // The host project events (#Q4115): Core, so they exist with Ship off.
-    HostProjectEvents,
     // The agent account project events (#Q4635).
-    AgentAccountProjectEvents,
     // A host's machine secret, minted and verified (#E166). Deliberately not
     // `SigilTokenService` with a different table, see its doc: the two
     // credentials are one grep apart and mean different things.
-    HostTokenService,
     // A cloudflare token is pasted rather than minted, so it is sealed and
     // replayed rather than hashed and forgotten (#1631). Registered before
     // it has a writer: the sealer exists first, so no plaintext credential
@@ -320,13 +290,8 @@ export const LoreCoreApi = $module({
     // nothing, the correct behaviour of a Lore with no socket wired: commands
     // wait as `pending` for the machine's next connect. `main.server.ts`
     // substitutes the real one before this module registers.
-    HostCommandTransport,
     // The host registries a module fills (#E166, #Q4098): what points at a
     // host, what its type does, and the command kinds core does not handle.
-    HostUsageRegistry,
-    HostTypeRegistry,
-    HostCommandHandlerRegistry,
-    HostFrontDoorRegistry,
     // Declares the `$realm`. Nothing injects it — it must be listed here
     // explicitly or the realm (and every permission) is never registered.
     AppSecurityProvider,
@@ -429,26 +394,19 @@ export const LoreCoreApi = $module({
     LiveQuestRegistry,
     // The port host jobs start through (#Q3984).
     HostJobs,
+    // The Go Bay's emptied tables, declared and never read; nothing
+    // injects it.
+    RetiredHostTable,
     // The queues behind a host (#E166, core's since #Q4100): commands pushed
     // over the connection, one-shot jobs registered on the port above (the
     // agent jobs of #E163), their sweeps and the jobs pages' endpoints.
-    HostCommandService,
-    HostCommandJobs,
     // What a host IS, its inventory, its upgrade, and its lifecycle (#E166,
     // #Q4099): the cascade anchor kept on the home project's owner (#Q3278),
     // the overdue sweep (#Q3138), the refusal to delete a project that is
     // a host's home (#Q3280), and the host part of a project merge and
     // deletion. Nothing injects the hooks, guards and steps.
-    HostService,
-    HostInventoryService,
-    HostUpgradeService,
-    HostAnchorHooks,
-    HostExpiryJobs,
-    HostHomeGuards,
     // The monitor role (#E166, #Q4101): a host's stats, its offline and
     // online alerts, and the hosts card's resolver.
-    HostStatsService,
-    HostOfflineJobs,
     // Lore lands the pull requests its jobs leave open (#Q4690).
     JobPullRequestLander,
     JobPullRequestJobs,
@@ -460,16 +418,16 @@ export const LoreCoreApi = $module({
     // the transport that pushes over it (substituted for
     // `HostCommandTransport` in `main.server.ts`), and the result and job
     // pulls. Ship keeps the deploy pulls (`HostPullController`).
-    HostController,
-    ProjectHostController,
     // Agent accounts (#Q4635, epic #E187): what a project's jobs sign an
     // agent CLI in with, sealed, lent like hosts.
-    ProjectAgentAccountController,
     AgentAccountService,
     // Since #Q4960 they are accounts of provider claude or copilot: the
     // providers register themselves, and the backfill copies the legacy
     // table, at the first read and nightly.
     AgentAccountProviders,
+    // Copies the legacy `agent_accounts` rows into accounts, at the first
+    // read and nightly: an instance that has not run it keeps its accounts
+    // there until it does.
     AgentAccountBackfill,
     AgentAccountBackfillJobs,
     // Accounts (#E206, folio #F1596): every external provider's credential
@@ -484,15 +442,13 @@ export const LoreCoreApi = $module({
     AdminAccountController,
     AccountHomeGuards,
     AccountProjectDeletion,
-    AdminHostController,
-    HostEnrolController,
-    HostSocketController,
     // Machines (#E205): the TypeScript Bay's link, beside the hosts' one
     // until the Go Bay goes.
     MachineTokenService,
     MachineAuth,
     MachineCommandTransport,
     MachineCommandService,
+    MachineReadAccess,
     MachineMetrics,
     MachineService,
     MachineProjectEvents,
@@ -513,11 +469,6 @@ export const LoreCoreApi = $module({
     MemberFeedHandlers,
     MemberFeed,
     ProjectAudience,
-    HostCommandController,
-    HostCommandPullController,
-    WebSocketHostCommandTransport,
-    HostProjectMerge,
-    HostProjectDeletion,
     HostJobService,
     HostJobJobs,
     HostJobController,
@@ -961,7 +912,6 @@ export {
 } from "./services/JobKeyService.ts";
 export type {
   AgentHostDirectory,
-  AgentHostRole,
   AgentHostRef,
   HostJobInput,
   HostJobKeyIssuer,
@@ -1103,7 +1053,6 @@ export { projectEvents, type ProjectEvent } from "./entities/projectEvents.ts";
 export { batchGuards, type BatchGuard } from "./entities/batchGuards.ts";
 
 // ---- hosts (#E166) ----
-export { AdminHostController } from "./controllers/AdminHostController.ts";
 export { AccountController } from "./controllers/AccountController.ts";
 export { AdminAccountController } from "./controllers/AdminAccountController.ts";
 export { AccountQuotaService } from "./services/AccountQuotaService.ts";
@@ -1123,29 +1072,21 @@ export {
   type AccountUnlentHook,
   AccountUsageRegistry,
 } from "./services/AccountUsageRegistry.ts";
-export { HostCommandController } from "./controllers/HostCommandController.ts";
-export { HostController } from "./controllers/HostController.ts";
-export type { HostResource } from "./controllers/HostController.ts";
-export { HostEnrolController } from "./controllers/HostEnrolController.ts";
-export { HostSocketController } from "./controllers/HostSocketController.ts";
 export { MemberFeedSocketController } from "./controllers/MemberFeedSocketController.ts";
 export { MemberFeed } from "./services/MemberFeed.ts";
 export { ProjectAudience } from "./services/ProjectAudience.ts";
 export { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
-export { ProjectHostController } from "./controllers/ProjectHostController.ts";
-export { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
 export { AgentAccountService } from "./services/AgentAccountService.ts";
 export { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
 export { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
 export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
-export { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
-export type { LentHostResource } from "./controllers/ProjectHostController.ts";
-export { WebSocketHostCommandTransport } from "./services/WebSocketHostCommandTransport.ts";
 export { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
 export { MachineAlerts } from "./services/MachineAlerts.ts";
 export { MachineAuth } from "./services/MachineAuth.ts";
 export { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 export { MachineCommandService } from "./services/MachineCommandService.ts";
+export { MachineReadAccess } from "./services/MachineReadAccess.ts";
+export { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 export { MachineMetrics } from "./services/MachineMetrics.ts";
 export { MachineService } from "./services/MachineService.ts";
 export { MachineConsoleService } from "./services/MachineConsoleService.ts";
@@ -1156,61 +1097,19 @@ export {
 } from "./controllers/ProjectMachineController.ts";
 export { MachineTokenService } from "./services/MachineTokenService.ts";
 export { $machineAuth } from "./security/$machineAuth.ts";
-export { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
 export { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 export {
   JobPullRequestLander,
   type JobPullRequestLanding,
 } from "./services/JobPullRequestLander.ts";
-export { HostStatsService } from "./services/HostStatsService.ts";
 export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";
 export { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
-export { HostExpiryJobs } from "./jobs/HostExpiryJobs.ts";
-export { HostUpgradeService } from "./services/HostUpgradeService.ts";
-export { HostInventoryService } from "./services/HostInventoryService.ts";
-export { HostService } from "./services/HostService.ts";
-export { HostHomeGuards } from "./services/HostHomeGuards.ts";
-export { HostAnchorHooks } from "./services/HostAnchorHooks.ts";
 export { HostJobController } from "./controllers/HostJobController.ts";
 export { HostJobService, type HostLogJob } from "./services/HostJobService.ts";
-export { HostCommandService } from "./services/HostCommandService.ts";
-export { HostCommandJobs } from "./jobs/HostCommandJobs.ts";
 export { HostJobJobs } from "./jobs/HostJobJobs.ts";
-export { HostCommandTransport } from "./services/HostCommandTransport.ts";
-export {
-  type HostFrontDoorBehaviour,
-  HostFrontDoorRegistry,
-} from "./services/HostFrontDoorRegistry.ts";
-export { HostEventService } from "./services/HostEventService.ts";
-export { HostUnitEvents } from "./services/HostUnitEvents.ts";
-export { HostResourceAlerts } from "./services/HostResourceAlerts.ts";
-export { HostTokenService } from "./services/HostTokenService.ts";
-export { HostEventFields } from "./services/HostEventFields.ts";
-export { HostCredentialRefused } from "./errors/HostCredentialRefused.ts";
 export { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
-export { HostProjectEvents } from "./services/HostProjectEvents.ts";
 export { CoreBuckets } from "./services/CoreBuckets.ts";
-export {
-  HostUsageRegistry,
-  type HostReferenceReader,
-  type HostTrackedApp,
-  type HostTrackedAppReader,
-} from "./services/HostUsageRegistry.ts";
-export {
-  HostTypeRegistry,
-  type HostCredentialCheck,
-  type HostCredentialField,
-  type HostTypeBehaviour,
-} from "./services/HostTypeRegistry.ts";
-export {
-  HostCommandHandlerRegistry,
-  type HostCommandHandler,
-  type HostCommandHandlerInput,
-} from "./services/HostCommandHandlerRegistry.ts";
-export { HostProjectMerge } from "./services/HostProjectMerge.ts";
-export { HostProjectDeletion } from "./services/HostProjectDeletion.ts";
-export { HostCommandPullController } from "./controllers/HostCommandPullController.ts";
 export { AgentHostController } from "./controllers/AgentHostController.ts";
 export { AgentHostService } from "./services/AgentHostService.ts";
 

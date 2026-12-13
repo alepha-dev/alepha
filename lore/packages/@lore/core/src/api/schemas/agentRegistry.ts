@@ -55,7 +55,7 @@ export interface AgentSpec<TAgent extends string = string> {
    */
   readonly hostOnly?: boolean;
   /**
-   * Primary `lore agent account add` flag named in generic help and refusals;
+   * Primary account flag named in generic help and refusals;
    * present only on agents that support project Agent Accounts.
    */
   readonly cliFlag?: string;
@@ -90,7 +90,7 @@ export interface AgentSpec<TAgent extends string = string> {
 
 /**
  * Pure per-account-kind facts: which agent it signs in, which environment
- * variable Bay injects it into, its `lore agent account add` flag, and its
+ * variable Bay injects it into, its account flag, and its
  * English description for project events.
  */
 export interface AgentAccountKindSpec<

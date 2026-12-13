@@ -135,7 +135,6 @@ export default AppBackups;
 
 const STATUS_TEXT = {
   "no-host": "backup.status.noHost",
-  "not-bay": "backup.status.notBay",
   "not-lent": "backup.status.notLent",
   "not-deployed": "backup.status.notDeployed",
   "not-reported": "backup.status.notReported",

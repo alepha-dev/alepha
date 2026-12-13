@@ -154,7 +154,7 @@ const JobSidePanel = () => {
             )}
           </p>
           <p className="text-muted-foreground truncate text-xs">
-            {[row?.hostSlug, row ? tr(JOB_HEADER_STATUS[row.status]) : ""]
+            {[row?.machineSlug, row ? tr(JOB_HEADER_STATUS[row.status]) : ""]
               .filter(Boolean)
               .join(" · ")}
             {elapsed && (

@@ -16,14 +16,14 @@ import type { StackResource } from "../../../../../api/schemas/stackResourceSche
 import type { StackServicesResource } from "../../../../../api/schemas/stackServicesResourceSchema.ts";
 import StackEnvironmentLayout from "./StackEnvironmentLayout.tsx";
 
-const HOST = "00000000-0000-4000-8000-0000000000aa";
-const OTHER_HOST = "00000000-0000-4000-8000-0000000000bb";
+const MACHINE = "00000000-0000-4000-8000-0000000000aa";
+const OTHER_MACHINE = "00000000-0000-4000-8000-0000000000bb";
 
 const STACK = {
   id: "00000000-0000-4000-8000-000000000001",
   projectId: 1,
   name: "shop",
-  hostId: HOST,
+  machineId: MACHINE,
   latestRevision: 3,
   environments: [
     {
@@ -49,10 +49,10 @@ class FakeLinks extends LinkProvider {
   override client(): any {
     const answers: Record<string, () => unknown> = {
       listStacks: () => ({ items: [STACK] }),
-      listProjectHosts: () => ({
+      listMachines: () => ({
         items: [
-          { id: HOST, slug: "desktop" },
-          { id: OTHER_HOST, slug: "staging-box" },
+          { id: MACHINE, slug: "desktop" },
+          { id: OTHER_MACHINE, slug: "staging-box" },
         ],
       }),
       listStackServices: () => world.services,
@@ -125,7 +125,7 @@ class Routes {
 
 /**
  * A stack environment's page (#Q4808): the plate an app's page has, naming
- * the pair, its revision, its host and its services' state, with Deploy,
+ * the pair, its revision, its machine and its services' state, with Deploy,
  * over a tab bar of links, one route per tab, Settings last.
  */
 describe("StackEnvironmentLayout", () => {
@@ -171,7 +171,7 @@ describe("StackEnvironmentLayout", () => {
     await screen.findByTestId("stack-environment-page");
   };
 
-  it("names the pair, the revision it runs, its host and Deploy in the plate", async ({
+  it("names the pair, the revision it runs, its machine and Deploy in the plate", async ({
     expect,
   }) => {
     world.services = {
@@ -239,11 +239,11 @@ describe("StackEnvironmentLayout", () => {
     ).toEqual(["Variables"]);
   });
 
-  it("names the environment's own host when it overrides the stack's", async ({
+  it("names the environment's own machine when it overrides the stack's", async ({
     expect,
   }) => {
-    const env = STACK.environments[0] as { hostId?: string };
-    env.hostId = OTHER_HOST;
+    const env = STACK.environments[0] as { machineId?: string };
+    env.machineId = OTHER_MACHINE;
     try {
       await show("/acme/stacks/shop/production/services");
       await waitFor(() =>
@@ -252,7 +252,7 @@ describe("StackEnvironmentLayout", () => {
         ),
       );
     } finally {
-      delete env.hostId;
+      delete env.machineId;
     }
   });
 

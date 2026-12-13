@@ -50,7 +50,7 @@ export class StackTools {
       return {
         stacks: items.map((stack) => ({
           name: stack.name,
-          hostId: stack.hostId,
+          machineId: stack.machineId,
           latestRevision: stack.latestRevision,
           environments: stack.environments.map((e) => this.environment(e)),
         })),
@@ -233,7 +233,7 @@ export class StackTools {
   protected environment(e: StackResource["environments"][number]) {
     return {
       env: e.env,
-      hostId: e.hostId,
+      machineId: e.machineId,
       baseDomain: e.baseDomain,
       revision: e.revision,
       routes: e.routes,

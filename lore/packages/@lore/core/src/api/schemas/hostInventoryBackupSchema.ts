@@ -1,8 +1,8 @@
 import { type Infer, z } from "alepha";
 
 /**
- * One instance's backups as the machine reports them: Bay's `InventoryBackup`
- * (`internal/connector/inventory.go`), pinned by `wire-v1/inventory.json`.
+ * One instance's backups as the machine reports them, pinned by
+ * `test/fixtures/bay/wire-v1/inventory.json` in `@lore/ship`.
  *
  * Bay already cuts every string to 500 characters and every list to 20
  * entries; these bounds are the same, so a frame Bay builds always fits, and

@@ -129,7 +129,7 @@ export class AccountTools {
   account_default = $tool({
     title: "Set an account as a default",
     description:
-      "Make an account, own or lent, the project's default for one capability (agent, deploy or ingress): what a run or a deploy that names no account uses. The previous default for that capability stops being one. A host agent as the agent default is `agent_account_set_default` with `agent`. Needs account:manage.",
+      "Make an account, own or lent, the project's default for one capability (agent, deploy or ingress): what a run or a deploy that names no account uses. The previous default for that capability stops being one. A host-signed-in agent as the agent default is `lore agent default <agent>`. Needs account:manage.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: accountDefaultParamsSchema,

@@ -76,7 +76,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   );
   const hosts = useQuery(
     {
-      enabled: enabled && can("host:read"),
+      enabled: enabled && can("machine:read"),
       key: ["prompt-hosts", projectId],
       staleTime: PROMPT_HOSTS_STALE_TIME,
       handler: () =>

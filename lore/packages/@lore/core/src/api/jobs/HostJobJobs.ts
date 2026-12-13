@@ -2,6 +2,7 @@ import { $inject } from "alepha";
 import { $job } from "alepha/api/jobs";
 
 import { HostJobService } from "../services/HostJobService.ts";
+import { MachineCommandService } from "../services/MachineCommandService.ts";
 
 /**
  * The host job queue's quarter-hour pass (#Q3984): a host with a queued job
@@ -11,14 +12,18 @@ import { HostJobService } from "../services/HostJobService.ts";
  */
 export class HostJobJobs {
   protected readonly jobs = $inject(HostJobService);
+  protected readonly commands = $inject(MachineCommandService);
 
   public readonly sweepHostJobs = $job({
     name: "hosts.sweep-jobs",
     description:
-      "Dispatches every host's next queued job, so a lost ack never strands a queue.",
+      "Fails the machine commands past their time, then dispatches every machine's next queued job, so a lost ack never strands a queue.",
     cron: "*/15 * * * *",
     timeout: [60, "seconds"],
     handler: async () => {
+      // Commands past their time first: a job whose ack was lost ends, and
+      // frees its lane for the dispatch that follows.
+      await this.commands.sweep();
       await this.jobs.sweep();
     },
   });

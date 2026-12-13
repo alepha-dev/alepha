@@ -25,9 +25,6 @@ import { QualityRouter } from "./app/QualityRouter.ts";
 import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiRegistry.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
-import { HostConsoleRegistry } from "./app/registries/HostConsoleRegistry.ts";
-import { HostRoleRegistry } from "./app/registries/HostRoleRegistry.ts";
-import { HostTypeUiRegistry } from "./app/registries/HostTypeUiRegistry.ts";
 import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
 import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
 import { ShellExtensionRegistry } from "./app/registries/ShellExtensionRegistry.ts";
@@ -37,7 +34,7 @@ import { I18n } from "./app/services/I18n.ts";
 import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
-import { HostShell } from "./app/shell/HostShell.ts";
+import { MachineShell } from "./app/shell/MachineShell.ts";
 import { QualityShell } from "./app/shell/QualityShell.ts";
 
 /**
@@ -95,12 +92,6 @@ export const LoreCoreWeb = $module({
     // Read by General > Capabilities (#Q4184), whether or not a module
     // registers a row on it.
     alepha.inject(CapabilityRowRegistry);
-    // Read by `HostCapabilityBadges` (#E166), whose page may render before
-    // any module registers a role on it.
-    alepha.inject(HostRoleRegistry);
-    // Read by the host console (#E166), whatever registers on it.
-    alepha.inject(HostConsoleRegistry);
-    alepha.inject(HostTypeUiRegistry);
     alepha.inject(AccountProviderUiRegistry);
     // Core's web slots for Prompts (#E175), read by Plan's and Ship's pages
     // and the spotlight whether or not `@lore/prompts` fills them.
@@ -114,9 +105,10 @@ export const LoreCoreWeb = $module({
     // registration today, and it returns nothing the caller reads, so a
     // build list can declare a pure router without creating it (#Q3417).
     alepha.with(CoreRouter);
-    // The host console, jobs and Settings > Hosts (#E166).
+    // The machine console and Settings > Hosts (#E205).
     alepha.with(HostRouter);
-    alepha.inject(HostShell);
+    // The console's crumb and the delete blocker, not pages.
+    alepha.inject(MachineShell);
     // Quality, a part of Reports since Build went (#Q4217): its tab, its
     // settings page and its tiles.
     alepha.with(QualityRouter);
@@ -151,9 +143,9 @@ export const LoreCoreWeb = $module({
 export { $pageProject, $pageProjectSettings } from "./app/$pageProject.ts";
 export { CoreRouter } from "./app/CoreRouter.ts";
 export { HostRouter } from "./app/HostRouter.ts";
+export { MachineShell } from "./app/shell/MachineShell.ts";
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
-export { HostShell } from "./app/shell/HostShell.ts";
 export { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
 export { assistantAskAtom } from "./app/atoms/assistantAskAtom.ts";
 export { sidePanelAtom } from "./app/atoms/sidePanelAtom.ts";
@@ -187,7 +179,6 @@ export {
 } from "./app/components/project/capabilityNav.ts";
 export {
   ROUTES_APP,
-  ROUTES_HOST,
   ROUTES_STACK,
   ROUTES_FULL_WIDTH,
   SECTION_HREF_ROUTES,
@@ -386,30 +377,11 @@ export {
 } from "./app/services/ProjectTrail.ts";
 export { useRank } from "./app/components/shared/useRank.ts";
 export { AccountDeletionRegistry } from "./app/registries/AccountDeletionRegistry.ts";
-export { hostErrorMessage } from "./app/components/shared/hostCreateDraft.ts";
-export {
-  HostTypeUiRegistry,
-  type HostTypeCreateFieldsProps,
-  type HostTypeDrawerSectionProps,
-  type HostTypeUi,
-} from "./app/registries/HostTypeUiRegistry.ts";
 export {
   AccountProviderUiRegistry,
   type AccountProviderConfigFieldsProps,
   type AccountProviderUi,
 } from "./app/registries/AccountProviderUiRegistry.ts";
-export {
-  HostConsoleRegistry,
-  type HostConsoleProject,
-  type HostConsoleTab,
-  type HostOverviewSection,
-  type HostAgentPanel,
-} from "./app/registries/HostConsoleRegistry.ts";
-export {
-  HostRoleRegistry,
-  type HostRole,
-  type HostRoleSubject,
-} from "./app/registries/HostRoleRegistry.ts";
 export {
   type ProjectBlocker,
   type ProjectBlockedAct,
@@ -525,11 +497,4 @@ declare module "alepha/react/router" {
 }
 
 // ---- hosts (#E166) ----
-export { currentHostAtom } from "./app/atoms/currentHostAtom.ts";
-export { default as HostCapabilityBadges } from "./app/components/hosts/HostCapabilityBadges.tsx";
-export { default as HostStateBadge } from "./app/components/hosts/HostStateBadge.tsx";
-export { default as HostTypeBadge } from "./app/components/hosts/HostTypeBadge.tsx";
-export { useBayCommand } from "./app/components/bay/useBayCommand.ts";
-export { useBayInventory } from "./app/components/bay/useBayInventory.ts";
-export { useHomeHostsBlocker } from "./app/components/project/settings/useHomeHostsBlocker.ts";
 export { useAgentRunDefaults } from "./app/hooks/useAgentRunDefaults.ts";

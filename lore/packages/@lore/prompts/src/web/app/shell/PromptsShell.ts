@@ -1,14 +1,12 @@
 import {
-  HostConsoleRegistry,
   PinnedPromptsSlot,
   ProjectShellRegistry,
   ShellExtensionRegistry,
   SpotlightSourceRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import { Bot, ListChecks } from "lucide-react";
+import { Bot } from "lucide-react";
 
-import BayAgentHost from "../components/bay/BayAgentHost.tsx";
 import JobSidePanel from "../components/jobs-header/JobSidePanel.tsx";
 import PromptJobsButton from "../components/jobs-header/PromptJobsButton.tsx";
 import PromptPinsMenu from "../components/pins/PromptPinsMenu.tsx";
@@ -18,8 +16,7 @@ import { usePromptSpotlightGroup } from "../components/pins/usePromptSpotlightGr
 /**
  * What Prompts puts in the project shell and in core's web slots (#E175):
  * Settings > Prompts, the pins button and hook Plan's and Ship's pages
- * draw, the spotlight's prompt rows, the host's Agent switch and its Jobs
- * tab, and the header's jobs button (#Q4514).
+ * draw, the spotlight's prompt rows, and the header's jobs button (#Q4514).
  *
  * Registered at boot, before the container locks.
  */
@@ -27,7 +24,6 @@ export class PromptsShell {
   protected readonly shell = $inject(ProjectShellRegistry);
   protected readonly pins = $inject(PinnedPromptsSlot);
   protected readonly spotlight = $inject(SpotlightSourceRegistry);
-  protected readonly hostConsole = $inject(HostConsoleRegistry);
   protected readonly extensions = $inject(ShellExtensionRegistry);
 
   constructor() {
@@ -48,11 +44,10 @@ export class PromptsShell {
         },
         {
           // A job belongs to the project (#Q4281): this is where its
-          // members list theirs. A host's console lists the machine's
-          // (#Q4524). Listed with the read its API asks.
+          // members list theirs. Listed with the read its API asks.
           route: "projectSettingsPromptJobs",
           labelKey: "project.settings.tab.jobs",
-          requires: "host:read",
+          requires: "machine:read",
           fullWidth: true,
           alsoOn: ["projectJob"],
         },
@@ -63,14 +58,6 @@ export class PromptsShell {
       key: "prompts",
       capability: "prompts",
       useGroup: usePromptSpotlightGroup,
-    });
-    // Whatever the home project's capabilities (#Q4524): a host may run
-    // the jobs of a project it is lent to.
-    this.hostConsole.registerTab({
-      route: "bayJobs",
-      labelKey: "bay.nav.jobs",
-      icon: ListChecks,
-      order: 36,
     });
     // The project's agent jobs in flight, beside the bell (#Q4514): before
     // the app's own controls, which take the default order.
@@ -83,11 +70,6 @@ export class PromptsShell {
     this.extensions.registerOverlay({
       key: "job-panel",
       component: JobSidePanel,
-    });
-    this.hostConsole.registerAgentPanel({
-      key: "agent-host",
-      order: 10,
-      Component: BayAgentHost,
     });
   }
 }

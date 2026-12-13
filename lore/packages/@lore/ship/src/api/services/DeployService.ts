@@ -1,5 +1,4 @@
-import { HostCommandService, HostService } from "@lore/core/api";
-import { type Host, hosts } from "@lore/core/schemas";
+import { acceptedRuntimes } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -52,17 +51,14 @@ export class DeployService {
   protected readonly rows = $repository(deployments);
   protected readonly instances = $repository(appInstances);
   protected readonly artifacts = $repository(artifacts);
-  protected readonly hosts = $repository(hosts);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly apps = $inject(AppService);
   protected readonly gate = $inject(DeployGate);
   protected readonly limits = $inject(DeployLimits);
-  protected readonly hostService = $inject(HostService);
   protected readonly runner = $inject(DeployRunner);
   protected readonly registry = $inject(DeployRegistry);
   protected readonly names = $inject(ResourceNameService);
   protected readonly stackDeploys = $inject(StackDeployService);
-  protected readonly commands = $inject(HostCommandService);
   protected readonly onMachines = $inject(StackMachines);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -186,7 +182,7 @@ export class DeployService {
     // Bay host), follow `accepted` preference order (`node` first) unless the
     // caller named `runtime` or `artifactId`, so adding a `bun` variant never
     // silently flips an existing Bay copy off `node`.
-    const accepted = this.hostService.acceptedRuntimes(host.type);
+    const accepted = acceptedRuntimes(host.type);
     const available = [
       ...new Set(allArchives.flatMap((it) => ArtifactService.runtimesOf(it))),
     ];
@@ -253,14 +249,8 @@ export class DeployService {
     // failing inside a job, after an artifact has been fetched and unpacked.
     await this.maybeProvisionSigil(instance, artifact, input);
 
-    // A Bay machine pulls its work from the command queue: `run` below only
-    // deploys to Cloudflare, and on a Bay host it failed every app deploy
-    // with "names no Cloudflare account" (#Q2706).
-    if (host.kind === "host" && host.type === "bay") {
-      return await this.queueOnMachine(instance, host.host, artifact, input);
-    }
-    // A machine (the TypeScript Bay, #Q5091) pulls the same command from its
-    // own queue.
+    // A machine pulls its work from its command queue (#Q5091): `run` below
+    // only deploys to Cloudflare.
     if (host.kind === "machine") {
       return await this.queueOnMachine(instance, host, artifact, input);
     }
@@ -360,17 +350,12 @@ export class DeployService {
    * Queue a copy's deploy as a `deploy` command for its Bay machine, and
    * write the row the Deploy tab follows.
    *
-   * The payload is the one `HostCommandController` sends from the owner's
-   * console, so Bay sees the same command whichever side asked. The row
-   * carries `commandId`: {@link run} leaves it alone, and
+   * The row carries `commandId`: {@link run} leaves it alone, and
    * `StackDeployService.onCommandProgressed` moves it on every ack.
-   *
-   * ⚠️ `assertAccepts` before the name is stored, for the controller's
-   * reason: a deploy this host refuses must not leave a name behind.
    */
   protected async queueOnMachine(
     instance: AppInstance,
-    where: Host | Extract<DeployTarget, { kind: "machine" }>,
+    where: Extract<DeployTarget, { kind: "machine" }>,
     artifact: Artifact,
     input: {
       projectId: number;
@@ -392,10 +377,6 @@ export class DeployService {
         `${artifact.app} ${artifact.tag} stores no packed build to send to '${where.slug}'. Push one with \`lore artifacts push\`.`,
       );
     }
-    const onMachine = "kind" in where;
-    if (!onMachine) {
-      this.commands.assertAccepts(where, "deploy");
-    }
     const name = await this.names.resolve(instance, where);
     const segment = this.names.projectSegmentOf(instance, name);
     const order = {
@@ -411,9 +392,11 @@ export class DeployService {
         ...(instance.domains?.length ? { domains: instance.domains } : {}),
       },
     };
-    const command = onMachine
-      ? await this.onMachines.enqueue(where.machine, order, input.createdBy)
-      : await this.commands.enqueue(where, order, input.createdBy);
+    const command = await this.onMachines.enqueue(
+      where.machine,
+      order,
+      input.createdBy,
+    );
     return await this.rows.create({
       projectId: input.projectId,
       instanceId: instance.id,

@@ -45,9 +45,9 @@ export const chatAgents = $entity({
      */
     model: z.text({ maxLength: 120 }).optional(),
     /**
-     * The Agent host this agent runs on (#E202, #Q4891). Absent means the
-     * project's default Agent host. No foreign key: plain `ADD COLUMN`, never
-     * a table rebuild on D1.
+     * The machine this agent runs on (#E202, #Q4891; a machine id since
+     * #Q4968). Absent means the project's default machine. No foreign key:
+     * plain `ADD COLUMN`, never a table rebuild on D1.
      */
     hostId: z.uuid().optional(),
     /**

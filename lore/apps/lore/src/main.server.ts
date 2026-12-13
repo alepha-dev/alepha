@@ -10,8 +10,6 @@ import {
   LoreInboxRecipientProvider,
   LoreNotificationPreferences,
   LoreOAuthScopes,
-  HostCommandTransport,
-  WebSocketHostCommandTransport,
 } from "@lore/core/api";
 import { LoreCoreMcp } from "@lore/core/mcp";
 import { LoreCoreWeb, ProjectScopeGrants } from "@lore/core/web";
@@ -144,15 +142,6 @@ alepha.set(oauthOptions, {
 // users table) is set here AND in main.browser.ts — server-only would leave
 // the browser rendering default chrome after hydration.
 alepha.set(adminRouterOptionsAtom, loreAdminOptions);
-
-// The host command queue pushes over the hosts websocket (epic #20).
-// Declared BEFORE `LoreCoreApi`, which registers the default transport that
-// reaches nothing (core's since #E166): a substitution after the service is
-// in use is refused. Both are core's since #E166.
-alepha.with({
-  provide: HostCommandTransport,
-  use: WebSocketHostCommandTransport,
-});
 
 // What `action.can()` means inside a project.
 //

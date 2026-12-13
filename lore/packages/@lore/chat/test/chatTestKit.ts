@@ -1,11 +1,12 @@
 import {
-  HostCommandTransport,
+  MachineCommandTransport,
   ProjectCapabilityController,
   ProjectController,
   ResourceRegistry,
 } from "@lore/core/api";
-import { hostJobs, hosts } from "@lore/core/schemas";
+import { hostJobs } from "@lore/core/schemas";
 import { createTestMemberByProjectId } from "@lore/core/testing";
+import { ConnectedMachineTransport } from "@lore/core/testing/machines";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -89,12 +90,6 @@ export class RecordingChatLive extends ChatLive {
   }
 }
 
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 /**
  * Every chat row, read straight from the tables, so a spec sees what a page
  * would not: an orphan.
@@ -105,7 +100,6 @@ export class ChatRows {
   public readonly messages = $repository(chatMessages);
   public readonly mentions = $repository(chatMentions);
   public readonly agents = $repository(chatAgents);
-  public readonly hosts = $repository(hosts);
   public readonly jobs = $repository(hostJobs);
 }
 
@@ -131,7 +125,10 @@ export class ChatTestKit {
     alepha.with(AlephaApiUsers);
     alepha.with(AlephaFake);
     // Before the module that resolves it.
-    alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+    alepha.with({
+      provide: MachineCommandTransport,
+      use: ConnectedMachineTransport,
+    });
     alepha.with({ provide: ChatLive, use: RecordingChatLive });
     alepha.with(LoreChatApi);
     // Plan and Remember own `#Q` and `#F`; chat depends on core only, so

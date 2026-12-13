@@ -6,7 +6,7 @@ import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import { $action, NotFoundError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
-import { type Host, hosts } from "../entities/hosts.ts";
+import { type Machine, machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
 import { AgentJobPace } from "../schemas/AgentJobPace.ts";
 import {
@@ -30,8 +30,8 @@ import {
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
-import { HostService } from "../services/HostService.ts";
 import { JobPullRequestLander } from "../services/JobPullRequestLander.ts";
+import { MachineReadAccess } from "../services/MachineReadAccess.ts";
 import { PullRequestStateService } from "../services/PullRequestStateService.ts";
 
 export type { HostJobLogResource, HostJobResource, HostMachineJob };
@@ -40,7 +40,7 @@ export type { HostJobLogResource, HostJobResource, HostMachineJob };
  * A project's host jobs (#Q3984): the list, one job with its live log,
  * Cancel and Poke (#Q4456).
  *
- * Gated by the job's project, at `host:read`: the members who can see the
+ * Gated by the job's project, at `machine:read`: the members who can see the
  * project's hosts see what ran on them. Cancel is a write under the same
  * rank: stopping a job takes nothing from anybody, and the member who
  * started one must be able to stop it.
@@ -49,10 +49,10 @@ export class HostJobController {
   protected readonly service = $inject(HostJobService);
   protected readonly jobsPort = $inject(HostJobs);
   protected readonly rows = $repository(hostJobs);
-  protected readonly hostRows = $repository(hosts);
+  protected readonly machineRows = $repository(machines);
   protected readonly users = $repository(users);
   protected readonly projectRows = $repository(projects);
-  protected readonly hostService = $inject(HostService);
+  protected readonly machineAccess = $inject(MachineReadAccess);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly pullRequests = $inject(PullRequestStateService);
@@ -66,17 +66,18 @@ export class HostJobController {
     });
 
   /**
-   * The host a `/hosts/:hostId/...` route names, gated in its home project.
+   * The machine a `/machines/:machineId/...` route names, gated in its home
+   * project.
    */
-  protected ownsHost = (requires: string) =>
+  protected ownsMachine = (requires: string) =>
     $ownsProject({
-      repository: () => this.hostRows,
-      param: "hostId",
+      repository: () => this.machineRows,
+      param: "machineId",
       requires,
     });
 
   listProjectJobs = $action({
-    use: [$ownsProject({ param: "projectId", requires: "host:read" })],
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
     method: "GET",
     path: "/projects/:projectId/jobs",
     schema: {
@@ -154,7 +155,7 @@ export class HostJobController {
   });
 
   getJob = $action({
-    use: [this.ownsJob("host:read")],
+    use: [this.ownsJob("machine:read")],
     method: "GET",
     path: "/jobs/:jobId",
     schema: {
@@ -177,15 +178,13 @@ export class HostJobController {
         : [];
       // A job with no steps reads its prompt's usual time (#Q4435).
       const usual = job?.steps ? undefined : await this.service.usualOf(row);
-      const [host] = await this.hostRows.findMany({
-        where: { id: { eq: row.hostId } },
-        columns: ["id", "jobsTools"],
-        limit: 1,
-      });
+      const runners = row.machineId
+        ? await this.service.runnersOf(row.machineId)
+        : undefined;
       return {
         ...job,
         ...(model ? { model } : {}),
-        ...(this.service.pokeable(row, host ?? undefined)
+        ...(this.service.pokeable(row, runners?.tools)
           ? { pokeable: true }
           : {}),
         ...(pokes.length ? { pokes } : {}),
@@ -202,7 +201,7 @@ export class HostJobController {
    * never the whole log.
    */
   getJobLog = $action({
-    use: [this.ownsJob("host:read")],
+    use: [this.ownsJob("machine:read")],
     method: "GET",
     path: "/jobs/:jobId/log",
     schema: {
@@ -228,7 +227,7 @@ export class HostJobController {
   });
 
   cancelJob = $action({
-    use: [this.ownsJob("host:read")],
+    use: [this.ownsJob("machine:read")],
     method: "POST",
     path: "/jobs/:jobId/cancel",
     schema: {
@@ -253,7 +252,7 @@ export class HostJobController {
    * `job_poke` refuses one: a job never drives a job.
    */
   pokeJob = $action({
-    use: [this.ownsJob("host:read")],
+    use: [this.ownsJob("machine:read")],
     method: "POST",
     path: "/jobs/:jobId/poke",
     schema: {
@@ -288,7 +287,7 @@ export class HostJobController {
    * no Agent host, or Prompts is off.
    */
   landJobPullRequest = $action({
-    use: [this.ownsJob("host:read")],
+    use: [this.ownsJob("machine:read")],
     method: "POST",
     path: "/jobs/:jobId/pull-requests/:number/land",
     schema: {
@@ -319,7 +318,7 @@ export class HostJobController {
    * the same rank. The twin of `job_pull_request_land` and `lore job land`.
    */
   landProjectPullRequest = $action({
-    use: [$ownsProject({ param: "projectId", requires: "host:read" })],
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
     method: "POST",
     path: "/projects/:projectId/pull-requests/:number/land",
     schema: {
@@ -350,45 +349,45 @@ export class HostJobController {
    * Every job of a machine, newest first, whatever its project (#Q4524):
    * the Jobs tab of the host's console.
    *
-   * Gated by the host's **home** project, at `host:read`, where every other
+   * Gated by the host's **home** project, at `machine:read`, where every other
    * read of a job is gated by the job's own. So a job of a project the
-   * reader holds no `host:read` in is answered by what the machine knows
+   * reader holds no `machine:read` in is answered by what the machine knows
    * alone: see `hostMachineJobSchema`.
    */
   listHostJobs = $action({
-    use: [this.ownsHost("host:read")],
+    use: [this.ownsMachine("machine:read")],
     method: "GET",
-    path: "/hosts/:hostId/jobs",
+    path: "/machines/:machineId/jobs",
     schema: {
-      params: z.object({ hostId: z.uuid() }),
+      params: z.object({ machineId: z.uuid() }),
       query: z.object({ limit: z.integer().min(1).max(500).optional() }),
       response: z.object({ items: z.array(hostMachineJobSchema) }),
     },
     handler: async ({ query, user }) => {
-      const host = this.owned.get<Host>();
-      const rows = await this.service.listOn(host.id, query.limit ?? 100);
+      const machine = this.owned.get<Machine>();
+      const rows = await this.service.listOn(machine.id, query.limit ?? 100);
       return { items: await this.presentOnMachine(rows, user) };
     },
   });
 
   /**
    * Stops a job of the machine, another project's included (#Q4524), under
-   * `host:update` in the host's home project: the machine is its operator's,
+   * `machine:update` in the host's home project: the machine is its operator's,
    * and stopping a job reads nothing of it. A job that ran elsewhere is a
    * 404, so the route never reaches past its host.
    */
   cancelHostJob = $action({
-    use: [this.ownsHost("host:update")],
+    use: [this.ownsMachine("machine:update")],
     method: "POST",
-    path: "/hosts/:hostId/jobs/:jobId/cancel",
+    path: "/machines/:machineId/jobs/:jobId/cancel",
     schema: {
-      params: z.object({ hostId: z.uuid(), jobId: z.uuid() }),
+      params: z.object({ machineId: z.uuid(), jobId: z.uuid() }),
       response: hostMachineJobSchema,
     },
     handler: async ({ params, user }) => {
-      const host = this.owned.get<Host>();
+      const machine = this.owned.get<Machine>();
       const job = await this.service.getRow(params.jobId);
-      if (job.hostId !== host.id) {
+      if (job.machineId !== machine.id) {
         throw new NotFoundError("No such job");
       }
       const cancelled = await this.service.cancel(job.id, user.id);
@@ -400,7 +399,7 @@ export class HostJobController {
   /**
    * Rows as a machine's console shows them to `user`: the project behind
    * each in one query, the reader's permissions computed once per project,
-   * and the project's own half only where they hold `host:read`.
+   * and the project's own half only where they hold `machine:read`.
    */
   protected async presentOnMachine(
     rows: HostJob[],
@@ -415,8 +414,7 @@ export class HostJobController {
       : [];
     const readable = new Set<number>();
     for (const projectId of projectIds) {
-      const can = await this.hostService.hostPermissionsIn(projectId, user);
-      if (can.includes("host:read")) {
+      if (await this.machineAccess.canRead(projectId, user)) {
         readable.add(projectId);
       }
     }
@@ -533,17 +531,19 @@ export class HostJobController {
   }
 
   /**
-   * Rows as resources, the host slugs and starter names in one query each.
+   * Rows as resources, the machine slugs and starter names in one query each.
    */
   public async present(rows: HostJob[]): Promise<HostJobResource[]> {
-    const hostIds = [...new Set(rows.map((row) => row.hostId))];
+    const machineIds = [
+      ...new Set(rows.flatMap((row) => (row.machineId ? [row.machineId] : []))),
+    ];
     const starterIds = [
       ...new Set(rows.flatMap((row) => (row.startedBy ? [row.startedBy] : []))),
     ];
-    const hostList = hostIds.length
-      ? await this.hostRows.findMany({
-          where: { id: { inArray: hostIds } },
-          columns: ["id", "slug", "jobsResult"],
+    const machineList = machineIds.length
+      ? await this.machineRows.findMany({
+          where: { id: { inArray: machineIds } },
+          columns: ["id", "slug"],
         })
       : [];
     const people = starterIds.length
@@ -570,8 +570,8 @@ export class HostJobController {
       ...this.overrunOf(row, steps.get(row.id), now),
       id: row.id,
       projectId: row.projectId,
-      hostId: row.hostId,
-      hostSlug: hostList.find((host) => host.id === row.hostId)?.slug,
+      machineId: row.machineId ?? undefined,
+      machineSlug: machineList.find((it) => it.id === row.machineId)?.slug,
       kind: row.kind,
       status: row.status,
       input: row.input,
@@ -602,9 +602,6 @@ export class HostJobController {
       inputTokens: row.inputTokens ?? undefined,
       outputTokens: row.outputTokens ?? undefined,
       costUsd: row.costUsd ?? undefined,
-      hostReturnsResult:
-        hostList.find((host) => host.id === row.hostId)?.jobsResult ??
-        undefined,
     }));
   }
 }

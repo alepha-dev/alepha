@@ -13,7 +13,7 @@ import {
 import {
   githubDeliveries,
   hostJobs,
-  hosts,
+  machines,
   projectRepositories,
   projects,
   pullRequests,
@@ -43,7 +43,7 @@ class Rows {
   pullRequests = $repository(pullRequests);
   projects = $repository(projects);
   quests = $repository(quests);
-  hosts = $repository(hosts);
+  machines = $repository(machines);
   jobs = $repository(hostJobs);
 }
 
@@ -53,7 +53,7 @@ class Rows {
  */
 class RecordingAgentJobs extends AgentJobs {
   public readonly started: AgentJobRequest[] = [];
-  public hostId?: string;
+  public machineId?: string;
   /**
    * What `start` throws instead, as the real port does with no Agent host
    * or Prompts off.
@@ -66,7 +66,7 @@ class RecordingAgentJobs extends AgentJobs {
     this.started.push(request);
     const row = await this.rows.create({
       projectId: request.projectId,
-      hostId: this.hostId!,
+      machineId: this.machineId!,
       kind: "agent",
       status: "running",
       input: {
@@ -146,14 +146,13 @@ const setup = async () => {
     connectedAt: "2026-11-28T10:00:00.000Z",
   });
   const quest5 = await createTestQuest(alepha, project, { shortId: 5 });
-  const host = await rows.hosts.create({
+  const machine = await rows.machines.create({
     projectId: project.id,
-    ownerUserId: project.createdBy!,
-    type: "bay",
+    createdBy: project.createdBy!,
     slug: "nfo1",
   });
   const agentJobs = alepha.inject(RecordingAgentJobs);
-  agentJobs.hostId = host.id;
+  agentJobs.machineId = machine.id;
 
   const github = alepha.inject(MemoryGitHubTransport);
   github.on("POST", /^\/app\/installations\/7\/access_tokens$/, {
@@ -251,7 +250,7 @@ const setup = async () => {
   ) =>
     rows.jobs.create({
       projectId: project.id,
-      hostId: host.id,
+      machineId: machine.id,
       kind: "agent",
       status,
       startedBy: project.createdBy!,

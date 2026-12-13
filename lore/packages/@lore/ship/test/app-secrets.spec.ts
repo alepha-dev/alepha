@@ -1,5 +1,4 @@
 import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -27,6 +26,7 @@ import {
   stackEnvironments,
   stacks,
 } from "../src/schemas/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * What one deployed copy runs with.
@@ -44,8 +44,6 @@ const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 class TestRows {
   public readonly secrets = $repository(appSecrets);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly deployments = $repository(deployments);
@@ -75,6 +73,7 @@ const setup = async () => {
   alepha.with(AlephaFake);
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.with(DeployTargetRows);
   await alepha.start();
   return alepha;
 };
@@ -590,22 +589,16 @@ describe("a deployed copy's environment", () => {
 
   describe("the names Bay writes itself", () => {
     /**
-     * Points the copy at a Bay host lent to its project.
+     * Points the copy at a machine lent to its project.
      */
     const onBay = async (w: Awaited<ReturnType<typeof world>>) => {
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        ownerUserId: w.user.id,
-        projectId: w.project.id,
-        slug: `bay-${crypto.randomUUID().slice(0, 6)}`,
-        type: "bay",
-        deployAllowed: true,
+      const machine = await alepha
+        .inject(DeployTargetRows)
+        .machine(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        machineId: machine.id,
       });
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      });
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
     };
 
     it.each([
@@ -615,7 +608,7 @@ describe("a deployed copy's environment", () => {
       "data_dir",
       "DATABASE_URL",
     ])(
-      "refuses %s on a copy that deploys to a Bay host, naming why",
+      "refuses %s on a copy that deploys to a machine, naming why",
       async (key) => {
         // Bay writes these into every instance itself and the secret pull
         // leaves them out, so a stored value would sit on the tab and never
@@ -633,10 +626,10 @@ describe("a deployed copy's environment", () => {
     it.each(["APP_SECRET", "APP_NAME"])(
       "refuses %s on a stack's app service, which runs on a Bay",
       async (key) => {
-        // A member's host is its stack environment's, so the copy carries
+        // A member's machine is its stack environment's, so the copy carries
         // none of its own. With Lore escrowing a Bay copy's key and handing
-        // it to a rebuilt host, a value typed here would become that host's
-        // key: refused, as on a copy deploying to a Bay host.
+        // it to a rebuilt machine, a value typed here would become that machine's
+        // key: refused, as on a copy deploying to a machine.
         const w = await world();
         const rows = alepha.inject(TestRows);
         const stack = await rows.stacks.create({
@@ -660,7 +653,7 @@ describe("a deployed copy's environment", () => {
       },
     );
 
-    it("still takes APP_SECRET and APP_NAME on a copy with no Bay host", async ({
+    it("still takes APP_SECRET and APP_NAME on a copy with no machine", async ({
       expect,
     }) => {
       // ⚠️ Deliberately settable there: a copy replacing a live deployment has
@@ -794,29 +787,18 @@ describe("a deployed copy's environment", () => {
 
   describe("the name a deploy gives a copy that has none", () => {
     /**
-     * Points the copy at a Cloudflare host and pushes a build whose bytes
+     * Points the copy at a Cloudflare account and pushes a build whose bytes
      * are gone, so a run opens the secret set and then fails at the fetch:
      * as far as these cases need it to go.
      */
     const deployable = async (w: Awaited<ReturnType<typeof world>>) => {
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        ownerUserId: w.user.id,
-        projectId: w.project.id,
-        slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-        type: "cloudflare",
-        deployAllowed: true,
-        accountId: "acct-1",
-        credential: await alepha
-          .inject(CredentialSealService)
-          .seal("cf-token", CredentialSealService.HOST_PURPOSE),
-        credentialKeyVersion: CredentialSealService.KEY_VERSION,
+      const account = await alepha
+        .inject(DeployTargetRows)
+        .cloudflareAccount(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        accountId: account.id,
       });
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      });
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
       await rows.artifacts.create({
         projectId: w.project.id,
         app: "my-app",
@@ -1084,23 +1066,12 @@ describe("a deployed copy's environment", () => {
       const secret = "sk_live_donotleakthisvalue";
       await set(w, "STRIPE_SECRET_KEY", secret);
 
-      const host = await rows.hosts.create({
-        ownerUserId: w.user.id,
-        projectId: w.project.id,
-        slug: "an-account",
-        type: "cloudflare",
-        deployAllowed: true,
-        accountId: "acct-1",
-        credential: await alepha
-          .inject(CredentialSealService)
-          .seal("cf-token", CredentialSealService.HOST_PURPOSE),
-        credentialKeyVersion: CredentialSealService.KEY_VERSION,
+      const account = await alepha
+        .inject(DeployTargetRows)
+        .cloudflareAccount(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        accountId: account.id,
       });
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      });
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
 
       await rows.artifacts.create({
         projectId: w.project.id,

@@ -64,7 +64,7 @@ export interface PromptJobsTableProps {
  * the rank that runs and triggers prompts.
  *
  * Its last column, Actions (#Q4916), cancels a queued or running job from
- * its row, asked first as on the job page: `host:read`, which `cancelJob`
+ * its row, asked first as on the job page: `machine:read`, which `cancelJob`
  * asks beside the read the list already did for each row.
  */
 const PromptJobsTable = (props: PromptJobsTableProps) => {
@@ -203,8 +203,8 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       label: tr("jobs.col.host"),
       icon: Server,
       mode: "default",
-      column: "hostSlug",
-      items: options(distinct(jobs.map((it) => it.hostSlug))),
+      column: "machineSlug",
+      items: options(distinct(jobs.map((it) => it.machineSlug))),
       control: { clearLabel: tr("jobs.filter.allHosts") },
     },
   } satisfies DataTableFilterFields;
@@ -286,7 +286,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
         return (
           (!filters.prompt || job.prompt === filters.prompt) &&
           (!filters.status || job.status === filters.status) &&
-          (!filters.host || job.hostSlug === filters.host)
+          (!filters.host || job.machineSlug === filters.host)
         );
       }}
       emptyState={{
@@ -350,12 +350,12 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
             </span>
           ),
         },
-        hostSlug: {
+        machineSlug: {
           label: tr("jobs.col.host"),
           sortable: true,
           cell: (job) => (
             <span className="text-muted-foreground text-xs">
-              {job.hostSlug ?? ""}
+              {job.machineSlug ?? ""}
             </span>
           ),
         },
@@ -454,7 +454,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           className: "w-0 whitespace-nowrap",
           align: "right",
           cell: (job) =>
-            jobInFlight(job.status) && can("host:read") ? (
+            jobInFlight(job.status) && can("machine:read") ? (
               <Button
                 size="sm"
                 variant="minimal"

@@ -13,7 +13,7 @@ import {
 import {
   githubDeliveries,
   hostJobs,
-  hosts,
+  machines,
   jobKeys,
   projectRepositories,
   pullRequests,
@@ -54,7 +54,7 @@ class Rows {
 }
 
 class JobRows {
-  hosts = $repository(hosts);
+  machines = $repository(machines);
   jobs = $repository(hostJobs);
 }
 
@@ -1533,15 +1533,14 @@ describe("awaiting merge (#Q4691)", () => {
   }) => {
     const ctx = await setup();
     const repos = ctx.alepha.inject(JobRows);
-    const host = await repos.hosts.create({
+    const machine = await repos.machines.create({
       projectId: ctx.project.id,
-      ownerUserId: ctx.project.createdBy!,
-      type: "bay",
+      createdBy: ctx.project.createdBy!,
       slug: "nfo1",
     });
     const job = await repos.jobs.create({
       projectId: ctx.project.id,
-      hostId: host.id,
+      machineId: machine.id,
       kind: "agent",
       status: "running",
       input: {

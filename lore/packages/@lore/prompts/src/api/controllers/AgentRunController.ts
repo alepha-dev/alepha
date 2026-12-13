@@ -8,7 +8,7 @@ import { AgentRunService } from "../services/AgentRunService.ts";
 /**
  * Free text run on the project's Agent host (#Q4674): `lore agent run` and
  * `agent_run`. Gated on `prompt:manage`, stricter than a saved prompt's run;
- * the service asks `host:update` and `host:read` too, and refuses a job's
+ * the service asks `machine:update` and `machine:read` too, and refuses a job's
  * key.
  */
 export class AgentRunController {

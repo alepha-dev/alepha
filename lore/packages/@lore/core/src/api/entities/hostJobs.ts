@@ -7,8 +7,6 @@ import { hostJobInputSchema } from "../schemas/hostJobInputSchema.ts";
 import { HOST_JOB_KINDS, HOST_JOB_STATUSES } from "../schemas/hostJobValues.ts";
 import { promptJobArgSchema } from "../schemas/promptJobArgSchema.ts";
 import { promptJobCauseSchema } from "../schemas/promptJobCauseSchema.ts";
-import { hostCommands } from "./hostCommands.ts";
-import { hosts } from "./hosts.ts";
 import { projects } from "./projects.ts";
 
 /**
@@ -16,17 +14,17 @@ import { projects } from "./projects.ts";
  * later. Never `jobs`: the framework's `$job` owns `job_executions`, and
  * Lore has `automation_runs`, `quality_runs` and `use_case_runs`.
  *
- * A job reaches its machine as a `job-run` host command (`commandId`); the
- * command is the transport and this row is the run. One job runs at a time
- * on a host, the others wait `queued`, first in first out.
+ * A job reaches its machine as a `job-run` machine command (`commandId`,
+ * #Q4968); the command is the transport and this row is the run. A machine
+ * runs a lane's jobs up to its width, the others wait `queued`, first in
+ * first out.
  *
  * The live log is `host_job_logs`, appended as Bay's `log` frames arrive;
  * at the end it is written whole to the bucket (`logFileId`) and the rows
  * are dropped.
  *
- * Hangs off `hosts` and `projects` with `cascade`; the command link is
- * `set null`, since commands are pruned by count and a job's history
- * outlives that.
+ * Hangs off `projects` with `cascade`; the machine and the command are
+ * soft references, since a job's history outlives both.
  */
 export const hostJobs = $entity({
   name: "host_jobs",
@@ -37,11 +35,11 @@ export const hostJobs = $entity({
     projectId: db.ref(z.integer(), () => projects.cols.id, {
       onDelete: "cascade",
     }),
-    hostId: db.ref(z.uuid(), () => hosts.cols.id, { onDelete: "cascade" }),
     /**
-     * The machine (TypeScript Bay) that runs this job. No foreign key: a
-     * reference added here would rebuild a table that has a cascading child
-     * (`host_job_logs`), which D1 turns into a wipe.
+     * The machine that runs this job (#Q4968). No foreign key: a reference
+     * added here would rebuild a table that has a cascading child
+     * (`host_job_logs`), which D1 turns into a wipe. Optional for the rows
+     * whose machine was deleted.
      */
     machineId: z.uuid().optional(),
     kind: z.enum(HOST_JOB_KINDS).meta({ mode: "text" }),
@@ -62,9 +60,12 @@ export const hostJobs = $entity({
     /** What the job is about, for its page: `feedback`, `quest`, `host`. */
     subjectType: z.string().max(32).optional(),
     subjectId: z.string().max(64).optional(),
-    commandId: db.ref(z.uuid().optional(), () => hostCommands.cols.id, {
-      onDelete: "set null",
-    }),
+    /**
+     * The `job-run` command that carries it to its machine
+     * (`machine_commands`), by id: no foreign key, since commands are the
+     * transport and the job's history outlives them.
+     */
+    commandId: z.uuid().optional(),
     queuedAt: z.string(),
     /**
      * When the host said it could not start the job yet (#Q4249): its slots
@@ -151,10 +152,11 @@ export const hostJobs = $entity({
     {
       columns: ["projectId", "prompt", "promptHash", "status", "endedAt"],
     },
-    // The dispatcher: the oldest queued job of a host, and its running one.
-    { columns: ["hostId", "status", "queuedAt"] },
+    // The dispatcher: the oldest queued job of a machine, and its running
+    // ones.
+    { columns: ["machineId", "status", "queuedAt"] },
     // The machine's job list, newest first, whatever the status (#Q4524).
-    { columns: ["hostId", "queuedAt"] },
+    { columns: ["machineId", "queuedAt"] },
     // The project's job list, newest first.
     { columns: ["projectId", "queuedAt"] },
     { columns: ["commandId"] },

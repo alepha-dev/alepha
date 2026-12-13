@@ -11,7 +11,7 @@ import { useProjectStacks } from "./useProjectStacks.ts";
  */
 export const useStackEnvironment = () => {
   const routerState = useRouterState();
-  const { project, stacks, hosts, loading } = useProjectStacks();
+  const { project, stacks, machines, loading } = useProjectStacks();
   const stackName = String(routerState.params.stack ?? "");
   const envName = String(routerState.params.env ?? "");
 
@@ -33,7 +33,7 @@ export const useStackEnvironment = () => {
     stack,
     environment,
     target,
-    hosts,
+    machines,
     loading,
   };
 };

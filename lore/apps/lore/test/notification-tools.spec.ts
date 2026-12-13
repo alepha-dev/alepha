@@ -102,11 +102,11 @@ describe("Notification tools", () => {
     const epic = page.items.find((it: any) => it.name === "epic.completed");
     expect(epic).toMatchObject({ available: false });
     expect(epic.reason).toMatch(/epics/);
-    // Host events are Core since #E166: no capability, always available.
-    const offline = page.items.find((it: any) => it.name === "host.offline");
+    // Machine events are Core's (#E205): no capability, always available.
+    const offline = page.items.find((it: any) => it.name === "machine.offline");
     expect(offline).toMatchObject({
       available: true,
-      filter: { field: "host_id" },
+      filter: { field: "machine_id" },
     });
     expect(offline.needs).toBeUndefined();
     expect(tools.event_catalog.options.description).toMatch(/webhook/);

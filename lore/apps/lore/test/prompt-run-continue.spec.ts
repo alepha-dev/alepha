@@ -1,4 +1,5 @@
-import { ProjectAgentAccountController } from "@lore/core/api";
+import { AccountController } from "@lore/core/api";
+import { setTestRunners } from "@lore/core/testing/machines";
 import { createTestQuest } from "@lore/plan/testing";
 import { PromptController } from "@lore/prompts/api";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -20,7 +21,6 @@ describe("prompt runs that continue a job", () => {
   beforeEach(async () => {
     w = await automationWorld();
     prompts = w.alepha.inject(PromptController);
-    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
@@ -62,7 +62,7 @@ describe("prompt runs that continue a job", () => {
       (await run("work-loose-quests", { continue: first.id })).jobId,
     );
     expect(next.id).not.toBe(first.id);
-    expect(next.hostId).toBe(first.hostId);
+    expect(next.machineId).toBe(first.machineId);
     expect(next.input.workspace).toBe(first.input.workspace);
     expect(next.input.source).toEqual({ mode: "write", branch, resume: true });
     expect(next.input.session).toEqual({
@@ -177,22 +177,22 @@ describe("prompt runs that continue a job", () => {
       APP_SECRET: "a-strong-unique-secret-for-host-login-continue",
     });
     prompts = w.alepha.inject(PromptController);
-    const accounts = w.alepha.inject(ProjectAgentAccountController);
-    await accounts.createAgentAccount.run(
+    const accounts = w.alepha.inject(AccountController);
+    await accounts.createAccount.run(
       {
         params: { projectId: w.projectId },
         body: {
           name: "team-claude",
-          kind: "subscription",
+          provider: "claude",
+          config: { kind: "subscription" },
           secret: "sk-ant-oat01-0123456789abcdef0123456789abcdef",
         },
       },
       { user: w.owner },
     );
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsAgentAccounts: true,
-      jobsUser: "bay-agent",
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      user: "bay-agent",
+      tools: [
         {
           name: "antigravity",
           kind: "agent",

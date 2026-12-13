@@ -1,15 +1,16 @@
-import { HostController } from "@lore/core/api";
+import { ProjectMachineController } from "@lore/core/api";
 import type { Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { StackController, StackService } from "../src/api/index.ts";
+import { StackMachines } from "../src/api/services/StackMachines.ts";
 import {
   bootStackSpec,
   createEnvironment,
   createInstance,
   createStack,
-  lentBayHost,
+  lentMachine,
   newUser,
   stackWorld,
 } from "./support/stackWorld.ts";
@@ -17,7 +18,7 @@ import {
 /**
  * Stacks, their environments, routes, revisions and member apps (#Q2690).
  *
- * The refusals are the feature: a host the project was never lent, an app
+ * The refusals are the feature: a machine the project was never lent, an app
  * of another project or of another env name, an app already in another
  * environment.
  */
@@ -37,10 +38,10 @@ describe("stacks", () => {
       expect,
     }) => {
       const w = await stackWorld(alepha);
-      const host = await lentBayHost(w);
-      const stack = await createStack(alepha, w, { hostId: host.id });
+      const machine = await lentMachine(w);
+      const stack = await createStack(alepha, w, { machineId: machine.id });
       expect(stack.name).toBe(w.project.slug);
-      expect(stack.hostId).toBe(host.id);
+      expect(stack.machineId).toBe(machine.id);
 
       await createEnvironment(alepha, w, stack.id, { env: "production" });
       await createEnvironment(alepha, w, stack.id, {
@@ -66,31 +67,38 @@ describe("stacks", () => {
       );
     });
 
-    it("resolves an environment's host from its own override, else the stack's default", async ({
+    it("resolves an environment's machine from its own override, else the stack's default", async ({
       expect,
     }) => {
       const w = await stackWorld(alepha);
-      const main = await lentBayHost(w);
-      const cheap = await lentBayHost(w);
+      const main = await lentMachine(w);
+      const cheap = await lentMachine(w);
       const stack = await createStack(alepha, w, {
         name: "umami",
-        hostId: main.id,
+        machineId: main.id,
       });
       const production = await createEnvironment(alepha, w, stack.id, {
         env: "production",
       });
       const staging = await createEnvironment(alepha, w, stack.id, {
         env: "staging",
-        hostId: cheap.id,
+        machineId: cheap.id,
       });
 
       const service = alepha.inject(StackService);
+      const machines = alepha.inject(StackMachines);
       const row = await service.get(w.project.id, stack.id);
       expect(
-        service.hostOf(row, await service.getEnvironment(row, production.id)),
+        machines.machineIdOf(
+          row,
+          await service.getEnvironment(row, production.id),
+        ),
       ).toBe(main.id);
       expect(
-        service.hostOf(row, await service.getEnvironment(row, staging.id)),
+        machines.machineIdOf(
+          row,
+          await service.getEnvironment(row, staging.id),
+        ),
       ).toBe(cheap.id);
 
       await alepha.inject(StackController).updateStackEnvironment.fetch(
@@ -100,28 +108,31 @@ describe("stacks", () => {
             stackId: stack.id,
             environmentId: staging.id,
           },
-          body: { hostId: null },
+          body: { machineId: null },
         },
         { user: w.user },
       );
       expect(
-        service.hostOf(row, await service.getEnvironment(row, staging.id)),
+        machines.machineIdOf(
+          row,
+          await service.getEnvironment(row, staging.id),
+        ),
       ).toBe(main.id);
     });
 
-    it("refuses a host the project was never lent", async ({ expect }) => {
+    it("refuses a machine the project was never lent", async ({ expect }) => {
       const w = await stackWorld(alepha);
-      const foreign = await lentBayHost(w, { lend: false });
+      const foreign = await lentMachine(w, { lend: false });
       await expect(
-        createStack(alepha, w, { hostId: foreign.id }),
-      ).rejects.toThrow("no such host");
+        createStack(alepha, w, { machineId: foreign.id }),
+      ).rejects.toThrow("no longer lent to this project");
       const stack = await createStack(alepha, w, { name: "app" });
       await expect(
         createEnvironment(alepha, w, stack.id, {
           env: "production",
-          hostId: foreign.id,
+          machineId: foreign.id,
         }),
-      ).rejects.toThrow("no such host");
+      ).rejects.toThrow("no longer lent to this project");
     });
 
     it("refuses a second stack or environment of the same name", async ({
@@ -139,49 +150,56 @@ describe("stacks", () => {
     });
   });
 
-  describe("deleting the host a stack deploys to (#Q3131)", () => {
+  describe("deleting the machine a stack deploys to (#Q3131)", () => {
+    const remove = (
+      w: Awaited<ReturnType<typeof stackWorld>>,
+      machineId: string,
+    ) =>
+      alepha
+        .inject(ProjectMachineController)
+        .deleteMachine.fetch(
+          { params: { projectId: w.project.id, machine: machineId } },
+          { user: w.user },
+        );
+
     it("is refused while a stack names it as its default, naming the stack", async ({
       expect,
     }) => {
       const w = await stackWorld(alepha);
-      const host = await lentBayHost(w);
-      await createStack(alepha, w, { name: "umami", hostId: host.id });
+      const machine = await lentMachine(w);
+      await createStack(alepha, w, { name: "umami", machineId: machine.id });
 
-      await expect(
-        alepha
-          .inject(HostController)
-          .deleteHost.fetch({ params: { hostId: host.id } }, { user: w.user }),
-      ).rejects.toThrow("still the deploy target of umami (stack)");
+      await expect(remove(w, machine.id)).rejects.toThrow(
+        /is still in use: .*umami/,
+      );
     });
 
-    it("is refused while an environment overrides to it, naming stack/env", async ({
+    it("is refused while an environment overrides to it, naming the environment", async ({
       expect,
     }) => {
       const w = await stackWorld(alepha);
-      const main = await lentBayHost(w);
-      const cheap = await lentBayHost(w);
+      const main = await lentMachine(w);
+      const cheap = await lentMachine(w);
       const stack = await createStack(alepha, w, {
         name: "umami",
-        hostId: main.id,
+        machineId: main.id,
       });
       await createEnvironment(alepha, w, stack.id, {
         env: "staging",
-        hostId: cheap.id,
+        machineId: cheap.id,
       });
 
-      await expect(
-        alepha
-          .inject(HostController)
-          .deleteHost.fetch({ params: { hostId: cheap.id } }, { user: w.user }),
-      ).rejects.toThrow("still the deploy target of umami/staging (stack)");
+      await expect(remove(w, cheap.id)).rejects.toThrow(
+        /is still in use: .*staging/,
+      );
     });
 
     it("goes through once no stack points at it any more", async ({
       expect,
     }) => {
       const w = await stackWorld(alepha);
-      const host = await lentBayHost(w);
-      const stack = await createStack(alepha, w, { hostId: host.id });
+      const machine = await lentMachine(w);
+      const stack = await createStack(alepha, w, { machineId: machine.id });
       await alepha
         .inject(StackController)
         .deleteStack.fetch(
@@ -189,9 +207,7 @@ describe("stacks", () => {
           { user: w.user },
         );
 
-      const deleted = await alepha
-        .inject(HostController)
-        .deleteHost.fetch({ params: { hostId: host.id } }, { user: w.user });
+      const deleted = await remove(w, machine.id);
       expect(deleted.data).toEqual({ ok: true });
     });
   });
@@ -216,11 +232,13 @@ describe("stacks", () => {
       expect,
     }) => {
       const w = await stackWorld(alepha);
-      const host = await lentBayHost(w);
-      await w.rows.hosts.updateById(host.id, { publicIp: "203.0.113.10" });
+      const machine = await lentMachine(w);
+      await w.rows.machines.updateById(machine.id, {
+        publicIp: "203.0.113.10",
+      });
       const stack = await createStack(alepha, w, {
         name: "umami",
-        hostId: host.id,
+        machineId: machine.id,
       });
       const env = await createEnvironment(alepha, w, stack.id, {
         env: "production",
@@ -239,18 +257,18 @@ describe("stacks", () => {
       expect(again.routes).toHaveLength(1);
     });
 
-    it("refuses while the host's address is unknown, naming lore host wait", async ({
-      expect,
-    }) => {
+    it("refuses while the machine's address is unknown", async ({ expect }) => {
       const w = await stackWorld(alepha);
-      const host = await lentBayHost(w);
-      const stack = await createStack(alepha, w, { hostId: host.id });
+      const machine = await lentMachine(w);
+      const stack = await createStack(alepha, w, { machineId: machine.id });
       const env = await createEnvironment(alepha, w, stack.id, {
         env: "production",
       });
       await expect(
         route(w, { stackId: stack.id, environmentId: env.id }),
-      ).rejects.toThrow(`lore host wait ${host.slug}`);
+      ).rejects.toThrow(
+        `Machine '${machine.slug}' has no known IPv4 address yet`,
+      );
     });
   });
 

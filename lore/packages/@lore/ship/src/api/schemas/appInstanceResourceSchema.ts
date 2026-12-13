@@ -1,4 +1,4 @@
-import { accounts, hosts } from "@lore/core/schemas";
+import { accounts, machines } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { appInstances } from "../entities/appInstances.ts";
@@ -16,7 +16,7 @@ import { sigilResourceSchema } from "./sigilResourceSchema.ts";
  *
  * The two nested summaries are what let a caller render the right tab set from
  * one request. Both are `pick`ed from the schemas that own those rows, so a
- * column added to `sigils` or `hosts` cannot ride along into a browser.
+ * column added to `sigils` or `accounts` cannot ride along into a browser.
  *
  * ⚠️ There is deliberately no "has artifacts" flag. The presence of a build
  * decides no tab, so the flag would cost a query per row of the list for
@@ -28,7 +28,7 @@ import { sigilResourceSchema } from "./sigilResourceSchema.ts";
  * the repositories and the database provider into the client bundle.
  */
 export const appInstanceResourceSchema = appInstances.schema
-  .omit({ createdBy: true })
+  .omit({ createdBy: true, hostId: true })
   .extend({
     /**
      * The telemetry credential, when this instance has minted one. Its
@@ -50,15 +50,15 @@ export const appInstanceResourceSchema = appInstances.schema
       })
       .optional(),
     /**
-     * Where this instance deploys to, when a host has been chosen. Enough
-     * to name it on a page and no more: no credential, no liveness, no stats.
+     * Where this instance deploys to, when a machine has been chosen: enough
+     * to name it on a page and no more.
      */
-    host: hosts.schema
-      .pick({ id: true, slug: true, type: true, label: true })
+    machine: machines.schema
+      .pick({ id: true, slug: true, label: true })
       .optional(),
     /**
      * Where this instance deploys to when its target is an account rather
-     * than a host (#Q4959): its name and provider, never its secret.
+     * than a machine (#Q4959): its name and provider, never its secret.
      */
     account: accounts.schema
       .pick({ id: true, name: true, provider: true })

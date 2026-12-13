@@ -2,12 +2,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostCommandTransport, JobKeyService } from "@lore/core/api";
-import { hostJobs, hosts, type JobKey } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { JobKeyService, MachineCommandTransport } from "@lore/core/api";
+import { hostJobs, type JobKey } from "@lore/core/schemas";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
 import { EpicAgentService } from "@lore/plan/api";
 import { epics, quests } from "@lore/plan/schemas";
-import { AgentHostService, PromptRunService } from "@lore/prompts/api";
+import { PromptRunService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -17,23 +20,17 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 /**
  * Review with an agent (#Q4214): an epic's Review prompt run as an agent job,
  * its key pinned to the epic, refused for a started epic, a second run, or
- * an unconfirmed untrusted quest on a process host.
+ * an unconfirmed untrusted quest on a process machine.
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
   jobs = $repository(hostJobs);
-  hosts = $repository(hosts);
   epics = $repository(epics);
   quests = $repository(quests);
 }
@@ -43,7 +40,10 @@ const setup = async () => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", DATA_DIR: dataDir },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -52,33 +52,30 @@ const setup = async () => {
   bootLore(alepha);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  const agents = alepha.inject(AgentHostService);
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
+  // One machine running jobs, Claude Code signed in on it.
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
   });
-  await agents.setAgentHost(
-    await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-    true,
-  );
   const epic = await repos.epics.create({
-    projectId: host.projectId,
+    projectId: machine.projectId,
     number: 3,
     title: "Search",
     status: "ready",
   });
   const other = await repos.epics.create({
-    projectId: host.projectId,
+    projectId: machine.projectId,
     number: 4,
     title: "Other",
     status: "draft",
   });
   const quest = (shortId: number, epicId: number, extra = {}) =>
     repos.quests.create({
-      projectId: host.projectId,
+      projectId: machine.projectId,
       shortId,
       title: `Quest ${shortId}`,
       description: "Do the work.",
@@ -100,8 +97,8 @@ const setup = async () => {
     epic,
     service: alepha.inject(EpicAgentService),
     keys: alepha.inject(JobKeyService),
-    projectId: host.projectId,
-    hostId: host.id,
+    projectId: machine.projectId,
+    hostId: machine.id,
     owner,
   };
 };

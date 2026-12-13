@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostCommandService, HostInventoryService } from "@lore/core/api";
+import { MachineCommandService } from "@lore/core/api";
 import type { Alepha } from "alepha";
-import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
+import { BadRequestError, NotFoundError } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { AppController, StackDeployController } from "../src/api/index.ts";
@@ -12,7 +12,7 @@ import {
   createEnvironment,
   createInstance,
   createStack,
-  lentBayHost,
+  lentMachine,
   type StackWorld,
   stackWorld,
 } from "./support/stackWorld.ts";
@@ -21,10 +21,10 @@ import {
  * Undeploying from a Bay (#Q3153, folio #F1455 of the Alepha project).
  *
  * `remove` and `stack-remove` are aimed at the name the copy was deployed
- * under, held to the host's deploy switch, and carry no purge: the frames
- * Lore queues have exactly the shape of Bay's own fixtures, which have no
- * field for one. A copy still running on its Bay cannot be forgotten without
- * `forget`, or it would keep serving with nothing in Lore able to remove it.
+ * under and carry no purge: the payloads Lore queues have exactly the fields
+ * of the wire fixtures, which have none for one. A copy still running on its
+ * Bay cannot be forgotten without `forget`, or it would keep serving with
+ * nothing in Lore able to remove it.
  */
 describe("Undeploying from a Bay", () => {
   let alepha: Alepha;
@@ -45,18 +45,29 @@ describe("Undeploying from a Bay", () => {
       ),
     ) as Record<string, unknown>;
 
-  /** A copy pointed at a lent Bay host and deployed there once. */
-  const deployed = async (options: { deployAllowed?: boolean } = {}) => {
+  /** The fields a wire fixture's frame carries beside its envelope. */
+  const fields = (dir: string, name: string) => {
+    const {
+      type: _type,
+      id: _id,
+      kind: _kind,
+      ...payload
+    } = fixture(dir, name);
+    return Object.keys(payload).sort();
+  };
+
+  /** A copy pointed at a lent machine and deployed there once. */
+  const deployed = async () => {
     const w = await stackWorld(alepha);
-    const host = await lentBayHost(w, options);
+    const machine = await lentMachine(w);
     const instance = await createInstance(alepha, w, "shop", "staging");
     const machineApp = `p${w.project.id}-shop`;
     await w.rows.instances.updateById(instance.id, {
-      hostId: host.id,
+      machineId: machine.id,
       resourceName: `${machineApp}-staging`,
-      resourceHostId: host.id,
+      resourceHostId: machine.id,
     });
-    return { w, host, instance, machineApp };
+    return { w, machine, instance, machineApp };
   };
 
   const params = (w: StackWorld) => ({
@@ -72,22 +83,25 @@ describe("Undeploying from a Bay", () => {
         user: w.user,
       } as never);
 
-  const report = async (host: { id: string }, apps: string[]) => {
-    await alepha.inject(HostInventoryService).record(
-      host as never,
-      {
-        type: "inventory",
-        at: new Date().toISOString(),
-        host: {},
-        apps: apps.map((app) => ({
-          app,
-          env: "staging",
-          running: true,
-          backups: false,
-          problems: [],
-        })),
-      } as never,
-    );
+  /** The machine's `apps` inventory part, as Bay reports it. */
+  const report = async (
+    w: StackWorld,
+    machine: { id: string },
+    apps: string[],
+  ) => {
+    await w.rows.inventories.create({
+      machineId: machine.id,
+      at: new Date().toISOString(),
+      data: {
+        apps: {
+          list: apps.map((name) => ({
+            name,
+            env: "staging",
+            state: "running",
+          })),
+        },
+      },
+    });
   };
 
   describe("a copy", () => {
@@ -106,9 +120,12 @@ describe("Undeploying from a Bay", () => {
         app: machineApp,
         environment: "staging",
       });
-      const frame = alepha.inject(HostCommandService).frameOf(command as never);
-      const pinned = fixture("wire-v1", "command-remove.json");
-      expect(Object.keys(frame).sort()).toEqual(Object.keys(pinned).sort());
+      const frame = alepha
+        .inject(MachineCommandService)
+        .frameOf(command as never);
+      expect(Object.keys(frame.payload).sort()).toEqual(
+        fields("wire-v1", "command-remove.json"),
+      );
 
       const read = await alepha
         .inject(AppController)
@@ -130,11 +147,6 @@ describe("Undeploying from a Bay", () => {
       );
     });
 
-    it("is held to the host's deploy switch", async ({ expect }) => {
-      const { w } = await deployed({ deployAllowed: false });
-      await expect(destroy(w)).rejects.toThrow(ForbiddenError);
-    });
-
     it("refuses a copy that never deployed to its Bay", async ({ expect }) => {
       const { w, instance } = await deployed();
       await w.rows.instances.updateById(instance.id, {
@@ -146,8 +158,8 @@ describe("Undeploying from a Bay", () => {
     it("refuses a stack member: it goes with its stack environment", async ({
       expect,
     }) => {
-      const { w, host, instance } = await deployed();
-      const stack = await createStack(alepha, w, { hostId: host.id });
+      const { w, machine, instance } = await deployed();
+      const stack = await createStack(alepha, w, { machineId: machine.id });
       const environment = await createEnvironment(alepha, w, stack.id, {
         env: "staging",
       });
@@ -186,8 +198,8 @@ describe("Undeploying from a Bay", () => {
     it("is refused while the machine still reports it, and pointed at destroy", async ({
       expect,
     }) => {
-      const { w, host, machineApp } = await deployed();
-      await report(host, [machineApp]);
+      const { w, machine, machineApp } = await deployed();
+      await report(w, machine, [machineApp]);
       await expect(remove(w)).rejects.toThrow(/lore apps destroy/);
     });
 
@@ -195,33 +207,33 @@ describe("Undeploying from a Bay", () => {
       expect,
     }) => {
       const { w } = await deployed();
-      await expect(remove(w)).rejects.toThrow(/still runs on its Bay/);
+      await expect(remove(w)).rejects.toThrow(/still runs on its machine/);
     });
 
     it("goes through once the machine no longer reports it", async ({
       expect,
     }) => {
-      const { w, host } = await deployed();
-      await report(host, ["someone-else"]);
+      const { w, machine } = await deployed();
+      await report(w, machine, ["someone-else"]);
       expect((await remove(w)).ok).toBe(true);
     });
 
     it("goes through with forget, for a machine that is gone", async ({
       expect,
     }) => {
-      const { w, host, machineApp } = await deployed();
-      await report(host, [machineApp]);
+      const { w, machine, machineApp } = await deployed();
+      await report(w, machine, [machineApp]);
       expect((await remove(w, true)).ok).toBe(true);
     });
   });
 
   describe("a stack environment", () => {
-    const arrange = async (options: { deployAllowed?: boolean } = {}) => {
+    const arrange = async () => {
       const w = await stackWorld(alepha);
-      const host = await lentBayHost(w, options);
+      const machine = await lentMachine(w);
       const stack = await createStack(alepha, w, {
         name: "umami",
-        hostId: host.id,
+        machineId: machine.id,
       });
       const environment = await createEnvironment(alepha, w, stack.id, {
         env: "production",
@@ -231,7 +243,7 @@ describe("Undeploying from a Bay", () => {
         stackId: stack.id,
         environmentId: environment.id,
       };
-      return { w, host, stack, environment, target };
+      return { w, machine, stack, environment, target };
     };
 
     const removeEnv = (w: StackWorld, target: Record<string, unknown>) =>
@@ -249,12 +261,12 @@ describe("Undeploying from a Bay", () => {
     it("deployed, queues a stack-remove shaped like Bay's fixture", async ({
       expect,
     }) => {
-      const { w, environment, target, host } = await arrange();
+      const { w, environment, target, machine } = await arrange();
       await w.rows.environments.updateById(environment.id, { revision: 1 });
 
       const queued = await removeEnv(w, target);
 
-      expect(queued.host).toBe(host.slug);
+      expect(queued.host).toBe(machine.slug);
       expect(queued.command?.kind).toBe("stack-remove");
       expect(queued.command?.payload).toEqual({
         app: "",
@@ -262,10 +274,11 @@ describe("Undeploying from a Bay", () => {
         stack: "umami",
       });
       const frame = alepha
-        .inject(HostCommandService)
+        .inject(MachineCommandService)
         .frameOf(queued.command as never);
-      const pinned = fixture("wire-v2", "command-stack-remove.json");
-      expect(Object.keys(frame).sort()).toEqual(Object.keys(pinned).sort());
+      expect(Object.keys(frame.payload).sort()).toEqual(
+        fields("wire-v2", "command-stack-remove.json"),
+      );
 
       const read = await alepha.inject(StackDeployController).getStackRemoval(
         {
@@ -274,14 +287,6 @@ describe("Undeploying from a Bay", () => {
         { user: w.user } as never,
       );
       expect(read.id).toBe(queued.command?.id);
-    });
-
-    it("is held to the host's deploy switch", async ({ expect }) => {
-      const { w, environment, target } = await arrange({
-        deployAllowed: false,
-      });
-      await w.rows.environments.updateById(environment.id, { revision: 1 });
-      await expect(removeEnv(w, target)).rejects.toThrow(ForbiddenError);
     });
   });
 });

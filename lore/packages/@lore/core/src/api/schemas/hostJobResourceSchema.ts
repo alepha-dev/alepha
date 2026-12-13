@@ -21,8 +21,9 @@ import { pullRequestStateSchema } from "./pullRequestStateSchema.ts";
 export const hostJobResourceSchema = z.object({
   id: z.uuid(),
   projectId: z.integer(),
-  hostId: z.uuid(),
-  hostSlug: z.string().optional(),
+  /** The machine that ran it (#Q4968). */
+  machineId: z.uuid().optional(),
+  machineSlug: z.string().optional(),
   kind: z.enum(HOST_JOB_KINDS),
   status: z.enum(HOST_JOB_STATUSES),
   input: hostJobInputSchema,
@@ -55,11 +56,6 @@ export const hostJobResourceSchema = z.object({
   cause: promptJobCauseSchema.optional(),
   result: z.string().optional(),
   resultTruncated: z.boolean().optional(),
-  /**
-   * Whether the job's host returns replies (#Q4288): absent, a job that
-   * ended with no reply says to upgrade Bay there.
-   */
-  hostReturnsResult: z.boolean().optional(),
   /**
    * The model that ran (#Q4304): the one the run named, or, when it named
    * none, the one the agent CLI reported at its start. Answered by one job's

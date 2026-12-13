@@ -1,6 +1,5 @@
 import type {
   AccountController,
-  ProjectHostController,
   ProjectMachineController,
 } from "@lore/core/api";
 import type { AppController } from "@lore/ship/api";
@@ -8,7 +7,6 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
-import { LoreHostChoice } from "../../client/services/LoreHostChoice.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -53,30 +51,12 @@ export class AppInstanceCommand {
    * below it sees `undefined`.
    */
   protected readonly appApi = $client<AppController>(this.client.scope());
-  protected readonly hostApi = $client<ProjectHostController>(
-    this.client.scope(),
-  );
   protected readonly accountApi = $client<AccountController>(
     this.client.scope(),
   );
   protected readonly machineApi = $client<ProjectMachineController>(
     this.client.scope(),
   );
-
-  /**
-   * `--host <slug>` on create and update (#Q3140): a host named the way
-   * every other command names one, resolved among the hosts lent to the
-   * project (the list `lore host list` prints), so an unknown slug names
-   * the ones that are.
-   */
-  protected static readonly HOST_FLAG = {
-    host: z
-      .text({
-        description:
-          "Deploy to this host, by slug, among those lent to the project (lore host list).",
-      })
-      .optional(),
-  };
 
   protected static readonly PROJECT_FLAG = {
     project: z
@@ -122,7 +102,6 @@ export class AppInstanceCommand {
             title: instance.url ?? "",
             fields: [
               instance.sigilId ? "sigil" : undefined,
-              instance.hostId ? "host" : undefined,
               instance.accountId ? "account" : undefined,
               instance.machineId ? "machine" : undefined,
             ],
@@ -177,7 +156,6 @@ export class AppInstanceCommand {
             ["Id", instance.id],
             ["Url", instance.url],
             ["Sigil", instance.sigilId],
-            ["Host", instance.hostId],
             ["Account", instance.accountId],
             ["Machine", instance.machineId],
             ["Persona sign-in", instance.personaMode],
@@ -213,7 +191,12 @@ export class AppInstanceCommand {
         .boolean()
         .describe("A short-lived copy, such as a pull request's preview.")
         .optional(),
-      ...AppInstanceCommand.HOST_FLAG,
+      machine: z
+        .text({
+          description:
+            "Deploy to this machine, by slug or id, one lent to the project (lore machine list).",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -222,14 +205,10 @@ export class AppInstanceCommand {
         const { projectId } = await this.projects.named(flags.project, context);
         // Resolved before anything is created, so an unknown slug leaves no
         // copy behind.
-        const hostId =
-          flags.host === undefined
+        const machineId =
+          flags.machine === undefined
             ? undefined
-            : await this.hostIdOf(
-                projectId,
-                flags.host,
-                `${flags.app}/${flags.env}`,
-              );
+            : await this.machineIdOf(projectId, flags.machine);
 
         const made = await this.appApi.createApp({
           params: { projectId },
@@ -243,21 +222,21 @@ export class AppInstanceCommand {
           },
         });
 
-        // The create body takes no host, so it is set the way the Apps
+        // The create body takes no target, so it is set the way the Apps
         // page sets it: the update that follows, in the same command.
         const created =
-          hostId === undefined
+          machineId === undefined
             ? made
             : await this.appApi.updateApp({
                 params: { projectId, app: made.app, env: made.env },
-                body: { hostId },
+                body: { machineId },
               });
 
         this.render.written(
           print,
           flags.output,
           created,
-          `Created ${created.app}/${created.env}${flags.host ? ` on ${flags.host}` : ""}`,
+          `Created ${created.app}/${created.env}${flags.machine ? ` on ${flags.machine}` : ""}`,
         );
       });
     },
@@ -266,7 +245,7 @@ export class AppInstanceCommand {
   public readonly update = $command({
     name: "update",
     description:
-      "Rename either half, pin the address, or point the copy at a host",
+      "Rename either half, pin the address, or point the copy at a machine",
     flags: z.object({
       ...AppInstanceCommand.PROJECT_FLAG,
       ...AppInstanceCommand.PAIR_FLAGS,
@@ -280,23 +259,16 @@ export class AppInstanceCommand {
       url: z
         .text({ description: "Pin the address. An empty string clears it." })
         .optional(),
-      "host-id": z
-        .text({
-          description:
-            "Deploy to this host, by id, one lent to the project. 0 clears it. --host names it by slug.",
-        })
-        .optional(),
-      ...AppInstanceCommand.HOST_FLAG,
       account: z
         .text({
           description:
-            "Deploy through this account instead of a host: a Cloudflare account serving deploy in the project, by name or id (lore account list). 0 clears it.",
+            "Deploy through this account instead of a machine: a Cloudflare account serving deploy in the project, by name or id (lore account list). 0 clears it.",
         })
         .optional(),
       machine: z
         .text({
           description:
-            "Deploy to this machine instead of a host or an account: one lent to the project, by slug or id (lore machine list). 0 clears it.",
+            "Deploy to this machine instead of an account: one lent to the project, by slug or id (lore machine list). 0 clears it.",
         })
         .optional(),
       "persona-mode": z
@@ -334,30 +306,14 @@ export class AppInstanceCommand {
     handler: async ({ flags, print }) => {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
-        if (flags.host !== undefined && flags["host-id"] !== undefined) {
-          throw new UsageError(
-            "Pass --host (a slug) or --host-id (an id), not both.",
-          );
-        }
         if (
           flags.account !== undefined &&
           flags.account !== "0" &&
-          (flags.host !== undefined ||
-            (flags["host-id"] !== undefined && flags["host-id"] !== "0"))
+          flags.machine !== undefined &&
+          flags.machine !== "0"
         ) {
           throw new UsageError(
-            "A copy deploys to a host or to an account: pass --account or --host, not both.",
-          );
-        }
-        const targets = [
-          flags.host !== undefined ||
-            (flags["host-id"] !== undefined && flags["host-id"] !== "0"),
-          flags.account !== undefined && flags.account !== "0",
-          flags.machine !== undefined && flags.machine !== "0",
-        ].filter(Boolean).length;
-        if (targets > 1) {
-          throw new UsageError(
-            "A copy deploys to one host, account or machine: pass only one of --host, --account and --machine.",
+            "A copy deploys to a machine or to an account: pass --account or --machine, not both.",
           );
         }
         const { projectId } = await this.projects.named(flags.project, context);
@@ -369,19 +325,10 @@ export class AppInstanceCommand {
           flags.account === undefined || flags.account === "0"
             ? flags.account
             : await this.accountIdOf(projectId, flags.account);
-        const host =
-          flags.host === undefined
-            ? flags["host-id"]
-            : await this.hostIdOf(
-                projectId,
-                flags.host,
-                `${flags.app}/${flags.env}`,
-              );
         const body = {
           ...(flags["new-app"] === undefined ? {} : { app: flags["new-app"] }),
           ...(flags["new-env"] === undefined ? {} : { env: flags["new-env"] }),
           ...(flags.url === undefined ? {} : { url: flags.url }),
-          ...(host === undefined ? {} : { hostId: host === "0" ? null : host }),
           ...(account === undefined
             ? {}
             : { accountId: account === "0" ? null : account }),
@@ -398,7 +345,7 @@ export class AppInstanceCommand {
         ];
         if (changed.length === 0) {
           throw new UsageError(
-            "Nothing to update: pass at least one of --new-app, --new-env, --url, --host, --host-id, --account, --machine, --persona-mode or --site-gate.",
+            "Nothing to update: pass at least one of --new-app, --new-env, --url, --account, --machine, --persona-mode or --site-gate.",
           );
         }
 
@@ -536,20 +483,5 @@ export class AppInstanceCommand {
         ? `No machine '${ref}' is lent to this project. It has: ${items.map((it) => it.slug).join(", ")}.`
         : "No machine is lent to this project. Enrol one with lore machine create.",
     );
-  }
-
-  /**
-   * The id of the host `slug` names among those lent to the project,
-   * through the one rule every creator of a copy shares.
-   */
-  protected async hostIdOf(
-    projectId: number,
-    slug: string,
-    copy: string,
-  ): Promise<string> {
-    const { items } = await this.hostApi.listProjectHosts({
-      params: { projectId },
-    });
-    return LoreHostChoice.pick(items, slug, copy).id;
   }
 }

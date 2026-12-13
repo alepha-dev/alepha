@@ -36,7 +36,6 @@ describe("RetiredWordsRule", () => {
   it("lets history and the frozen wire fixtures say anything", ({ expect }) => {
     for (const file of [
       "lore/apps/lore/migrations/sqlite/20261114021313_errors_and_hosts/migration.sql",
-      "bay/internal/connector/testdata/wire-v1/welcome.json",
       "lore/packages/@lore/ship/test/fixtures/bay/wire-v1/config.json",
       "lore/apps/lore/test/estates-become-hosts-migration.spec.ts",
     ]) {
@@ -49,11 +48,10 @@ describe("RetiredWordsRule", () => {
   }) => {
     expect(
       rule.check(
-        "bay/internal/connector/config.go",
+        "bay/src/config.ts",
         [
           'const SocketPath = "/ws/estates"',
           'const SecretPrefix = "est_"',
-          '\tHostID string `json:"estateId"`',
           '  public static readonly HOST_PURPOSE = "lore:estates:v1";',
           "  blights: z.boolean().default(true),",
         ].join("\n"),

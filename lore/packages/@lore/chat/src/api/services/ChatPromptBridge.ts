@@ -78,7 +78,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
         "Summarize what moved since yesterday, what waits on a person, and what is overdue, and post it into a chat room.",
       args: [{ name: "room", type: "room" }],
       source: "none",
-      permission: "host:read",
+      permission: "machine:read",
       needs: { capability: "chat" },
       text: dailyBriefPromptText,
       oneShot: true,

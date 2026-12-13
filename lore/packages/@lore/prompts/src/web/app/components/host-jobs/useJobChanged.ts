@@ -7,7 +7,7 @@ import { useInject } from "alepha/react";
  */
 export interface JobChangedFrame {
   projectId: number;
-  hostId: string;
+  machineId?: string;
   jobId: string;
   status: HostJobStatus;
 }

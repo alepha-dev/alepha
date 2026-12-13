@@ -281,7 +281,7 @@ See [Apps and instances](/lore/docs/ship-instances) and
 | `app_instance_list`   | Every deployed copy and what it has unlocked, plus the distinct app names.                                                                                                                                                                       |
 | `app_instance_get`    | One copy, by app and environment.                                                                                                                                                                                                                |
 | `app_instance_create` | Track a copy. Nothing is minted.                                                                                                                                                                                                                 |
-| `app_instance_update` | Rename it, pin its address, or point it at a host, a machine or an account lent to the project.                                                                                                                                                  |
+| `app_instance_update` | Rename it, pin its address, or point it at a machine or an account lent to the project.                                                                                                                                                          |
 | `app_instance_delete` | Remove the copy and its sigil. It undeploys nothing, and is refused while it runs.                                                                                                                                                               |
 | `sigil_list`          | Every sigil, its copy, and when it last reported.                                                                                                                                                                                                |
 | `sigil_create`        | Mint a copy's key. The token is shown once.                                                                                                                                                                                                      |
@@ -328,68 +328,79 @@ No tool adds an account or replaces its secret: a secret given to a tool
 would land in the transcript. Use the page, `lore account create` or
 `lore account rotate`.
 
+## Machines
+
+The twins of `lore machine`, for [machines](/lore/docs/project-hosts). Reading
+takes `machine:read`; changing one takes `machine:create`, `machine:update`,
+`machine:delete` or `machine:lend`. A chat agent gets none of them.
+
+| Tool                                         | What it does                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `machine_list`                               | The machines the project holds or borrows: online or not, Bay version, modules, ingress.        |
+| `machine_get`                                | One machine: what it reported, its configuration without secrets, and its last commands.        |
+| `machine_create`                             | Add a machine and mint its one-time enrolment token, valid 30 minutes and shown once.           |
+| `machine_enrol`                              | A new enrolment token; the one the machine holds stops working.                                 |
+| `machine_update`                             | Change its slug or label.                                                                       |
+| `machine_delete`                             | Delete it. Refused while an app, a stack or a job names it; nothing on the server stops.        |
+| `machine_upgrade`, `machine_upgrade_all`     | Upgrade Bay on one machine (to `version` if given), or on every machine that runs an older one. |
+| `machine_commands`                           | What it was sent, newest first.                                                                 |
+| `machine_lend`, `machine_unlend`             | Lend it to another project (`to`, a project id), or take that loan back (`from`).               |
+| `machine_config_set`                         | Replace its configuration; secrets left out are kept.                                           |
+| `machine_ingress_get`, `machine_ingress_set` | How it takes public traffic: a Cloudflare tunnel, Caddy or none.                                |
+| `host_jobs`                                  | Every job that ran on a machine, whatever its project, newest first.                            |
+
+`host_jobs` takes the machine's slug as `host`, and `project` or `project_name`
+narrows it. A job of a project where you hold no `machine:read` comes with
+`readable: false`: its project, status, times and tokens, and nothing that
+project wrote.
+
 ## Deploys
 
 See [Deploying an app](/lore/docs/ship-deploying),
 [Artifacts](/lore/docs/ship-artifacts), [Stacks](/lore/docs/ship-stacks) and
-[Hosts](/lore/docs/project-hosts).
+[Machines](/lore/docs/project-hosts).
 
-| Tool                  | What it does                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------- |
-| `artifact_list`       | What a project has built, one entry per tag.                                                |
-| `artifact_get`        | One tag's builds, with their digests.                                                       |
-| `deploy_start`        | Deploy a stored build onto a copy. Nothing is built, and an omitted tag means `latest`.     |
-| `deploy_status`       | Where a run got to, and the tail of its log.                                                |
-| `deploy_rollback`     | Point a copy back at an earlier build. Refuses once if the build no longer fits the schema. |
-| `stack_list`          | Every stack with its environments.                                                          |
-| `stack_get`           | One stack: services and newest deploys.                                                     |
-| `stack_deploy`        | Deploy a revision, or one app service alone.                                                |
-| `stack_rollback`      | Deploy an earlier revision again.                                                           |
-| `stack_logs`          | Ask for a service's logs, then read them.                                                   |
-| `host_stats`          | A host's CPU and memory: the current reading and one mean per day.                          |
-| `host_jobs`           | Every job that ran on a host, whatever its project, newest first.                           |
-| `host_default_deploy` | Make a host lent to the project its default for deploys, or unset it with `clear`.          |
-
-On `host_stats` and `host_jobs`, `project` or `project_name` narrows the slug
-to that project's hosts, and `home` picks between two hosts that share a slug.
-`host_jobs` answers a job of a project where you hold no `host:read` with
-`readable: false`: its project, status, times and tokens, and nothing that
-project wrote.
+| Tool              | What it does                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------- |
+| `artifact_list`   | What a project has built, one entry per tag.                                                |
+| `artifact_get`    | One tag's builds, with their digests.                                                       |
+| `deploy_start`    | Deploy a stored build onto a copy. Nothing is built, and an omitted tag means `latest`.     |
+| `deploy_status`   | Where a run got to, and the tail of its log.                                                |
+| `deploy_rollback` | Point a copy back at an earlier build. Refuses once if the build no longer fits the schema. |
+| `stack_list`      | Every stack with its environments.                                                          |
+| `stack_get`       | One stack: services and newest deploys.                                                     |
+| `stack_deploy`    | Deploy a revision, or one app service alone.                                                |
+| `stack_rollback`  | Deploy an earlier revision again.                                                           |
+| `stack_logs`      | Ask for a service's logs, then read them.                                                   |
 
 ## Prompts and agent jobs
 
 See [Prompts](/lore/docs/agents-prompts) and
 [Agent jobs](/lore/docs/agents-jobs). Every member reads, copies and renders
 prompts; changing one, its trigger and its pins needs `prompt:manage`; running
-one needs `host:read` and the prompt's own permission, and running free text
-with `agent_run` needs `prompt:manage` and `host:update` besides. Called with
+one needs `machine:read` and the prompt's own permission, and running free text
+with `agent_run` needs `prompt:manage` and `machine:update` besides. Called with
 an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`
 and `job_pull_request_land` are refused (except `prompt_create`, `prompt_run`
 and `job_pull_request_land` called by a chat agent, as the member who asked). The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
-and the `job_*` tools do not. The `agent_account_*` tools are kept for agents
-that use them and will be removed: they act on the accounts serving `agent`
-only, which the [`account_*` tools](#accounts) cover too.
+and the `job_*` tools do not. Accounts are the [`account_*` tools](#accounts);
+making a signed-in host agent the default has no tool (`lore agent default`).
 
-| Tool                                                | What it does                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `prompt_list`, `prompt_get`                         | The project's prompts, built-in then its own, with args, source, trigger, pins and last run; one prompt with its words.                                                                                                                                                                                                                                                              |
-| `prompt_create`                                     | A custom prompt: `name`, `text`, `args` (`name:type[:status\|status]`, or `name:choice:a\|b`), `source`, `ref`, `timeout_seconds`, `idle_seconds`, `chat_skill`.                                                                                                                                                                                                                     |
-| `prompt_update`                                     | Any prompt in one call: a custom one's words and args; any prompt's source, ref, host, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), `enabled`, trigger (`on`, `check`, `set`, ceilings), `pins`, `chat_agent`, `chat_skill`, a run's time (`timeout_seconds`, 0 for the default) and idle window (`idle_seconds`). |
-| `prompt_duplicate`, `prompt_delete`                 | Copy any prompt into a custom one under `new_name`; delete a custom one, its jobs staying.                                                                                                                                                                                                                                                                                           |
-| `prompt_render`                                     | A prompt's words with its args filled (`set`: `arg=reference`), as Copy gives them.                                                                                                                                                                                                                                                                                                  |
-| `prompt_run`                                        | Run a prompt on an Agent host, its args in `set`; `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), and `fix` and `trust` for `review-pr`; `continue` a job that ended unfinished, in its workspace and on its branch. No source: it is the prompt's.                                                           |
-| `agent_run`                                         | Run free text on the Agent host, with no saved prompt: `text`, `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model`, `ref` (read only), `timeout` and `idle` in seconds, `continue` a free-text job that ended unfinished. Answers `jobId` and `url`. Needs `prompt:manage` and `host:update`.                                                                 |
-| `agent_hosts`                                       | The project's Agent hosts, whether each is available, its agent CLIs and tools (with host sign-in state, optional quota, and live models), and which is the default.                                                                                                                                                                                                                 |
-| `agent_account_list`                                | The project's agent accounts, its own and those lent to it: name, kind, last 4 characters, default, loans. Never the secret.                                                                                                                                                                                                                                                         |
-| `agent_account_set_default`, `agent_account_rename` | Make an account the project's default; rename one. By name. `agent_account_set_default` takes `agent` instead of `name` to make a host-signed-in agent, `<Agent> (host)`, the default.                                                                                                                                                                                               |
-| `agent_account_lend`, `agent_account_unlend`        | Lend an account to another project, which hands its secret to that project's jobs; end a loan.                                                                                                                                                                                                                                                                                       |
-| `agent_account_move`                                | Give an account another home project, as a host moves: its token and loans stay; a name clash is refused.                                                                                                                                                                                                                                                                            |
-| `agent_account_revoke`, `agent_account_delete`      | Revoke an account (kept as a record, its jobs fail from then on); delete one. No tool adds an account: a secret given to a tool would land in the transcript. Use `lore agent account add`.                                                                                                                                                                                          |
-| `job_list`, `job_get`, `job_cancel`                 | The project's jobs, one job with its prompt, args, cause, reply and log, and stopping one.                                                                                                                                                                                                                                                                                           |
-| `job_poke`                                          | A message to a running agent job (Claude Code, Copilot, or Antigravity); without `message`, the Wake up preset.                                                                                                                                                                                                                                                                      |
-| `job_pull_request_land`                             | Land the PR: a follow-up job on the branch of a pull request an agent job left open, which fixes its checks, rebases, and lets the merge policy merge it. Takes the pull request's number. A chat agent may call it, as the member who asked.                                                                                                                                        |
-| `job_freeze`, `job_unfreeze`                        | Freeze the project's jobs (queued ones cancelled, only a run by hand starts one, a running one finishes); let them start again. Needs `prompt:manage`.                                                                                                                                                                                                                               |
+| Tool                                | What it does                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `prompt_list`, `prompt_get`         | The project's prompts, built-in then its own, with args, source, trigger, pins and last run; one prompt with its words.                                                                                                                                                                                                                                                              |
+| `prompt_create`                     | A custom prompt: `name`, `text`, `args` (`name:type[:status\|status]`, or `name:choice:a\|b`), `source`, `ref`, `timeout_seconds`, `idle_seconds`, `chat_skill`.                                                                                                                                                                                                                     |
+| `prompt_update`                     | Any prompt in one call: a custom one's words and args; any prompt's source, ref, host, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), `enabled`, trigger (`on`, `check`, `set`, ceilings), `pins`, `chat_agent`, `chat_skill`, a run's time (`timeout_seconds`, 0 for the default) and idle window (`idle_seconds`). |
+| `prompt_duplicate`, `prompt_delete` | Copy any prompt into a custom one under `new_name`; delete a custom one, its jobs staying.                                                                                                                                                                                                                                                                                           |
+| `prompt_render`                     | A prompt's words with its args filled (`set`: `arg=reference`), as Copy gives them.                                                                                                                                                                                                                                                                                                  |
+| `prompt_run`                        | Run a prompt on an Agent host, its args in `set`; `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), and `fix` and `trust` for `review-pr`; `continue` a job that ended unfinished, in its workspace and on its branch. No source: it is the prompt's.                                                           |
+| `agent_run`                         | Run free text on the Agent host, with no saved prompt: `text`, `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model`, `ref` (read only), `timeout` and `idle` in seconds, `continue` a free-text job that ended unfinished. Answers `jobId` and `url`. Needs `prompt:manage` and `machine:update`.                                                              |
+| `agent_hosts`                       | The project's Agent hosts, whether each is available, its agent CLIs and tools (with host sign-in state, optional quota, and live models), and which is the default.                                                                                                                                                                                                                 |
+| `job_list`, `job_get`, `job_cancel` | The project's jobs, one job with its prompt, args, cause, reply and log, and stopping one.                                                                                                                                                                                                                                                                                           |
+| `job_poke`                          | A message to a running agent job (Claude Code, Copilot, or Antigravity); without `message`, the Wake up preset.                                                                                                                                                                                                                                                                      |
+| `job_pull_request_land`             | Land the PR: a follow-up job on the branch of a pull request an agent job left open, which fixes its checks, rebases, and lets the merge policy merge it. Takes the pull request's number. A chat agent may call it, as the member who asked.                                                                                                                                        |
+| `job_freeze`, `job_unfreeze`        | Freeze the project's jobs (queued ones cancelled, only a run by hand starts one, a running one finishes); let them start again. Needs `prompt:manage`.                                                                                                                                                                                                                               |
 
 ## GitHub
 
@@ -413,22 +424,22 @@ job's own key, every workflow write is refused.
 Some of Lore is not reachable over MCP. Reach for the page or the
 [CLI](/lore/docs/reference-cli) instead:
 
-| Surface                                                                   | Where it is                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Creating or deleting a project                                            | `lore project create` and `lore project delete`.                                                                                                                                                                  |
-| Members, ranks and project settings                                       | The project's Settings.                                                                                                                                                                                           |
-| [Notifications](/lore/docs/project-notifications)                         | The bell. A comment naming someone reaches them.                                                                                                                                                                  |
-| Deleting a feedback report                                                | The Feedback page.                                                                                                                                                                                                |
-| Deleting an error                                                         | The Errors page.                                                                                                                                                                                                  |
-| Error ignore rules                                                        | **Settings ▸ Plan ▸ Errors**.                                                                                                                                                                                     |
-| Pushing a build                                                           | CI, with `lore artifacts push`.                                                                                                                                                                                   |
-| Building an app, or taking a deployed copy down                           | `lore deploy` and `lore apps destroy`.                                                                                                                                                                            |
-| Secrets of a deployed copy                                                | `lore secrets`, and the Environment tab.                                                                                                                                                                          |
-| Creating a stack, uploading a revision, its variables and routes          | `lore stack`, and the Stacks page.                                                                                                                                                                                |
-| [Hosts](/lore/docs/project-hosts) and their secrets                       | `lore host`. `host_stats` and `host_jobs` only read, and `host_default_deploy` only picks the project's default for deploys: no tool creates, moves, assigns or deletes one, or stops a job from the host's side. |
-| Adding an [account](/lore/docs/project-accounts), or replacing its secret | **Settings ▸ Hosts ▸ Accounts**, `lore account create` and `lore account rotate`.                                                                                                                                 |
-| Container registry credentials                                            | `lore registry`.                                                                                                                                                                                                  |
-| API keys and account settings                                             | Your account, from a signed-in session.                                                                                                                                                                           |
+| Surface                                                                   | Where it is                                                                          |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Creating or deleting a project                                            | `lore project create` and `lore project delete`.                                     |
+| Members, ranks and project settings                                       | The project's Settings.                                                              |
+| [Notifications](/lore/docs/project-notifications)                         | The bell. A comment naming someone reaches them.                                     |
+| Deleting a feedback report                                                | The Feedback page.                                                                   |
+| Deleting an error                                                         | The Errors page.                                                                     |
+| Error ignore rules                                                        | **Settings ▸ Plan ▸ Errors**.                                                        |
+| Pushing a build                                                           | CI, with `lore artifacts push`.                                                      |
+| Building an app, or taking a deployed copy down                           | `lore deploy` and `lore apps destroy`.                                               |
+| Secrets of a deployed copy                                                | `lore secrets`, and the Environment tab.                                             |
+| Creating a stack, uploading a revision, its variables and routes          | `lore stack`, and the Stacks page.                                                   |
+| Buying a server, and a signed-in host agent as the default                | `lore machine provision` and `lore agent default`.                                   |
+| Adding an [account](/lore/docs/project-accounts), or replacing its secret | **Settings ▸ Machines ▸ Accounts**, `lore account create` and `lore account rotate`. |
+| Container registry credentials                                            | `lore registry`.                                                                     |
+| API keys and account settings                                             | Your account, from a signed-in session.                                              |
 
 ## Next
 

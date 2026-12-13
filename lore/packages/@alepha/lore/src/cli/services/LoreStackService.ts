@@ -1,4 +1,7 @@
-import type { ProjectController, ProjectHostController } from "@lore/core/api";
+import type {
+  ProjectController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import type { StackController, StackDeployController } from "@lore/ship/api";
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -20,7 +23,7 @@ export class LoreStackService {
   protected readonly deploys = $client<StackDeployController>(
     this.client.scope(),
   );
-  protected readonly hosts = $client<ProjectHostController>(
+  protected readonly machines = $client<ProjectMachineController>(
     this.client.scope(),
   );
 
@@ -60,7 +63,7 @@ export class LoreStackService {
     const stack = await this.findStack(projectId, name);
     if (!stack) {
       throw new AlephaError(
-        `This project has no stack named ${name}. Create it with \`lore stack create --file compose.yml --host <host>\`.`,
+        `This project has no stack named ${name}. Create it with \`lore stack create --file compose.yml --machine <machine>\`.`,
       );
     }
     return stack;
@@ -80,19 +83,21 @@ export class LoreStackService {
   }
 
   /**
-   * A host lent to the project, by slug.
+   * The id of the machine `slug` names among those lent to the project.
    */
-  public async hostId(projectId: number, slug: string): Promise<string> {
-    const { items } = await this.hosts.listProjectHosts({
+  public async machineId(projectId: number, slug: string): Promise<string> {
+    const { items } = await this.machines.listMachines({
       params: { projectId },
     });
-    const host = items.find((e) => e.slug === slug);
-    if (!host) {
+    const found = items.find((it) => it.slug === slug);
+    if (!found) {
       throw new AlephaError(
-        `No host named ${slug} is lent to this project${items.length ? ` (lent: ${items.map((e) => e.slug).join(", ")})` : ""}. Add one with \`lore host add ${slug}\`.`,
+        items.length
+          ? `No machine '${slug}' is lent to this project. It has: ${items.map((it) => it.slug).join(", ")}.`
+          : "No machine is lent to this project. Enrol one with lore machine create.",
       );
     }
-    return host.id;
+    return found.id;
   }
 
   /**

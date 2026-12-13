@@ -29,8 +29,8 @@ const job = (over: Partial<HostJobResource>): HostJobResource =>
   ({
     id: RUNNING,
     projectId: 1,
-    hostId: "00000000-0000-4000-8000-0000000000aa",
-    hostSlug: "desktop",
+    machineId: "00000000-0000-4000-8000-0000000000aa",
+    machineSlug: "desktop",
     kind: "agent",
     status: "running",
     input: { profile: "read" },

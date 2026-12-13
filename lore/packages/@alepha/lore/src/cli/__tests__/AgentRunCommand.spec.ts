@@ -62,8 +62,8 @@ describe("lore agent run", () => {
       jobsApi: {
         getJob: async () => ({
           id: JOB,
-          hostId: "h",
-          hostSlug: "mac-mini",
+          machineId: "h",
+          machineSlug: "mac-mini",
           input: {
             agent: "claude",
             model: "claude-opus-5-5",
@@ -72,6 +72,10 @@ describe("lore agent run", () => {
         }),
       },
       hostsApi: {
+        setDefaultHostAgent: async (request: unknown) => {
+          calls.push(request);
+          return { defaultAgent: "antigravity" };
+        },
         listProjectAgentHosts: async () => ({
           items: [
             {
@@ -117,7 +121,12 @@ describe("lore agent run", () => {
     const hosts = async (argv: string | string[]) => {
       await alepha.inject(CliProvider).run(command.hosts as never, { argv });
     };
-    return { run, hosts, printed, calls, input, fs, followed };
+    const defaultAgent = async (argv: string) => {
+      await alepha
+        .inject(CliProvider)
+        .run(command.defaultAgent as never, { argv });
+    };
+    return { run, hosts, defaultAgent, printed, calls, input, fs, followed };
   };
 
   it("sends the argument with its flags, and prints the job's host, agent, model, workspace and page", async ({
@@ -203,5 +212,20 @@ describe("lore agent run", () => {
       "antigravity 1.5.27 signed in quota: 5h 45%, weekly 12%",
     );
     expect(out).toContain("claude 2.1.332 signed in as dev@example.com");
+  });
+
+  it("makes a host-signed-in agent the project's default with lore agent default (#Q4914)", async ({
+    expect,
+  }) => {
+    const { defaultAgent, printed, calls } = create();
+
+    await defaultAgent("antigravity --project hello");
+
+    expect(calls).toEqual([
+      { params: { projectId: 7 }, body: { agent: "antigravity" } },
+    ]);
+    expect(printed.join("\n")).toContain(
+      "Antigravity (host) is the project's default",
+    );
   });
 });

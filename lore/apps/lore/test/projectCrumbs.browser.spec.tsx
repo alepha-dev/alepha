@@ -6,9 +6,8 @@ import {
   pageCrumbAtom,
   ProjectShellRegistry,
   ProjectTrail,
+  MachineShell,
   SECTION_HREF_ROUTES,
-  currentHostAtom,
-  HostShell,
 } from "@lore/core/web";
 import {
   currentPersonaAtom,
@@ -26,8 +25,8 @@ import { afterEach, describe, it } from "vitest";
 
 /**
  * A detail page ends its breadcrumb trail with itself (#Q3408), where three
- * of them used to carry a back link in their body instead: a host's
- * console ("All hosts"), an area's settings page ("Back to areas") and
+ * of them used to carry a back link in their body instead: a machine's
+ * console ("All machines"), an area's settings page ("Back to areas") and
  * a page's own back link. The trail above them
  * (Project > section) comes from `ProjectView`; these are the leaves the
  * modules contribute, read the way `ProjectView` reads them.
@@ -80,7 +79,7 @@ describe("the leaf crumb of a detail page", () => {
     alepha.inject(WorkShell);
     alepha.inject(RequirementsShell);
     alepha.inject(DeployShell);
-    alepha.inject(HostShell);
+    alepha.inject(MachineShell);
     alepha.inject(ChatShell);
     // The prompts' settings section, whose Jobs tab is also on a job's
     // page: it must add no crumb of its own there (#Q4582).
@@ -119,34 +118,16 @@ describe("the leaf crumb of a detail page", () => {
     return { alepha, leaves };
   };
 
-  it("a host's console ends with the host, on every tab", async ({
+  it("a machine's console ends with the machine, on every tab", async ({
     expect,
   }) => {
-    const { alepha, leaves } = await setup();
-    alepha.store.set(currentHostAtom, {
-      id: "00000000-0000-4000-8000-0000000000a1",
-      slug: "ovh",
-      type: "bay",
-      online: false,
-      overdue: false,
-      deployAllowed: false,
-      jobsAllowed: false,
-      agentHost: false,
-      collectSeries: false,
-      statsIntervalSeconds: 1800,
-      acceptedRuntimes: ["node"],
-      createdAt: "2026-09-01T10:00:00.000Z",
-      updatedAt: "2026-09-01T10:00:00.000Z",
-      project: { id: 7, title: "MCS", slug: "mcs" },
-      can: ["host:read"],
-      projects: [],
-    } as any);
+    const { leaves } = await setup();
 
-    for (const route of ["bayOverview", "bayApps", "baySettings"]) {
-      const crumbs = leaves(route, { hostSlug: "ovh" });
+    for (const route of ["machineOverview", "machineApps", "machineSettings"]) {
+      const crumbs = leaves(route, { machineSlug: "ovh" });
       expect(crumbs).toHaveLength(1);
       expect(crumbs[0]?.label).toBe("ovh");
-      expect(crumbs[0]?.href).toContain("bayOverview");
+      expect(crumbs[0]?.href).toContain("machineOverview");
     }
   });
 
@@ -318,18 +299,18 @@ describe("the leaf crumb of a detail page", () => {
     );
   });
 
-  it("renders Project › Settings › Hosts for Hosts, Accounts and Bots tabs (#Q4935)", async ({
+  it("renders Project › Settings › Machines for the Machines, Accounts and Bots tabs (#Q4935)", async ({
     expect,
   }) => {
     const { alepha } = await setup();
     const trail = alepha.inject(ProjectTrail);
 
     for (const route of [
-      "projectSettingsHosts",
+      "projectSettingsMachines",
       "projectSettingsAccounts",
       "projectSettingsChatAgents",
     ]) {
-      expect(trail.title(route, {}), route).toBe("MCS › Settings › Hosts");
+      expect(trail.title(route, {}), route).toBe("MCS › Settings › Machines");
     }
   });
 });

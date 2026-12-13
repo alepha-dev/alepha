@@ -171,7 +171,7 @@ const AppSettingsProtect = () => {
           ...(capabilityOption(project, "plan", "requirements")
             ? [tr("app.settings.protect.personas")]
             : []),
-          ...(instance.host?.type === "cloudflare"
+          ...(instance.account?.provider === "cloudflare"
             ? [tr("app.settings.protect.cloudflare")]
             : []),
         ].join(" ")}

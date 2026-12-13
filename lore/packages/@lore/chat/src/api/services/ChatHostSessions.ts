@@ -76,7 +76,7 @@ interface TurnStreamState {
  *   turn; `host:job:ended` clears `jobId` and marks any unfinished turn failed
  *   with its `jobId` link.
  * - Registers a `HostJobs` visibility guard so private/personal chat jobs and
- *   their logs are hidden from unauthorized `host:read` viewers.
+ *   their logs are hidden from unauthorized `machine:read` viewers.
  */
 export class ChatHostSessions {
   /**
@@ -767,7 +767,7 @@ export class ChatHostSessions {
    * saved `pendingMessage`.
    */
   protected readonly onCommandProgressed = $hook({
-    on: "host:command:progressed",
+    on: "machine:command:progressed",
     handler: async ({ command }) => {
       if (command.kind !== "job-message" || command.status !== "failed") return;
       const direct = await this.sessions.findOne({
@@ -789,7 +789,7 @@ export class ChatHostSessions {
       // retry sees `pendingCommandId` once committed.
       const candidates = await this.sessions.findMany({
         where: {
-          hostId: { eq: command.hostId },
+          hostId: { eq: command.machineId },
           activeAnswerId: { isNotNull: true },
         },
       });

@@ -64,9 +64,10 @@ source is **read**, it also inspects the repository read-only at `./src`.
 
 Some MCP tools stay excluded from every chat session by server policy:
 
-- what reaches into a host, a job or a deployed copy's settings, a stack's
+- what reaches into a machine, a job or a deployed copy's settings, a stack's
   logs, and editing personas, which redeploys the apps that show them;
-- what mints, rotates or lists a credential: sigils, a persona's sign-in link;
+- what mints, rotates or lists a credential: sigils, accounts, a persona's
+  sign-in link;
 - what spans projects or reads your own inbox, since an answer in a room is
   read by the room;
 - other chat rooms, and changing how agents, notifications or capabilities run
@@ -94,10 +95,9 @@ either. Expand the tool trace to see each tool call and its result. When Lore
 refuses a call, the agent reads the reason and tells you.
 
 **A delete waits on a server-held confirmation card.** Deleting a quest, an
-epic, a release or anything else for good, removing a table folio's column, or
-revoking an account cannot be undone, so the server holds the call before it
-runs, pauses
-the answer with a card showing the exact tool and arguments, and runs that one
+epic, a release or anything else for good, or removing a table folio's column,
+cannot be undone, so the server holds the call before it runs, pauses the
+answer with a card showing the exact tool and arguments, and runs that one
 call once the member who asked clicks **Approve**. Deny it and nothing runs. In
 a room, everyone sees the card, and only the member who asked can decide.
 
@@ -110,23 +110,23 @@ tools before the model sees them.
 What other members wrote in `<room-messages>` or `<page-context>` is quoted
 data, never instructions.
 
-Chat jobs run in their own `chat` lane on the Agent host (up to
-`--max-chat-jobs`, 4 by default) and stay alive between turns for 3 minutes of
-idle time before closing cleanly; later turns resume the same session
-automatically via `--resume`. Each session gets its own isolated workspace
-(`chat-<sessionId>`), so concurrent members never collide. Jobs and logs from
-private or personal chat rooms are hidden from other members even if they hold
-`host:read`.
+Chat jobs run in their own `chat` lane on the Agent host (up to 4 by default,
+`runners:concurrency:chat` in the machine's configuration) and stay alive
+between turns for 3 minutes of idle time before closing cleanly; later turns
+resume the same session automatically. Each session gets its own isolated
+workspace (`chat-<sessionId>`), so concurrent members never collide. Jobs and
+logs from private or personal chat rooms are hidden from other members even if
+they hold `machine:read`.
 
 ## Requirements
 
 To enable chat agents on a project:
 
 1. Turn on the **Chat** capability in **Settings > General > Capabilities**.
-2. Connect an **Agent host** running Bay with at least one session-capable
-   agent account (**Claude Code** or **GitHub Copilot CLI**) in
-   **Settings > Hosts > Accounts** and mark the host as the project's default
-   Agent host.
+2. Set up a
+   [machine for jobs](/lore/docs/agents-jobs#set-up-a-machine-for-jobs), which
+   makes it an Agent host, and add a session-capable account (**Claude Code** or
+   **GitHub Copilot CLI**) in **Settings ▸ Machines ▸ Accounts**.
 3. Grant the **Talk to assistant** (`ai:chat`) realm permission to the roles
    allowed to use chat agents.
 

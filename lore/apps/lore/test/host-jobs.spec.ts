@@ -1,25 +1,31 @@
 import {
   AgentJobSteps,
-  HostJobs,
-  HostCommandTransport,
-  HostCommandService,
   CoreBuckets,
-  HostJobService,
   HostJobController,
+  HostJobs,
+  HostJobService,
   type HostLogJob,
+  MachineCommandService,
+  MachineCommandTransport,
   MemberFeed,
+  ProjectMachineController,
 } from "@lore/core/api";
 import {
-  jobKeys,
-  hostCommands,
   hostJobLogs,
   hostJobs,
-  type Host,
-  hosts,
+  jobKeys,
+  type Machine,
+  machineCommands,
+  machineInventories,
 } from "@lore/core/schemas";
 // Its own subpath: `./testing` is loaded by browser specs, and this one
-// boots the host controllers (#E166).
-import { createTestHost } from "@lore/core/testing/hosts";
+// boots the machine services (#E166).
+import {
+  ackMachineCommand,
+  createTestMachine,
+  endTestJob,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { LoreShipApi } from "@lore/ship/api";
 import { DeployTestEntities } from "@lore/ship/testing";
 import { Alepha } from "alepha";
@@ -31,15 +37,21 @@ import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
-import { beforeEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 
 /**
- * Every push answers "connected", so a command goes straight to `sent`.
+ * The machine link, recorded: always up, every frame pushed kept, so a
+ * command goes straight to `sent`.
  */
-class ConnectedTransport extends HostCommandTransport {
-  public readonly pushed: unknown[] = [];
-  override async push(_host: Host, frame: unknown): Promise<boolean> {
-    this.pushed.push(frame);
+class RecordingTransport extends MachineCommandTransport {
+  public readonly pushed: Array<{ machineId: string; frame: unknown }> = [];
+  override async push(
+    machine: Machine,
+    frame: Parameters<MachineCommandTransport["push"]>[1],
+  ): Promise<boolean> {
+    this.pushed.push({ machineId: machine.id, frame });
     return true;
   }
 }
@@ -76,24 +88,28 @@ class RecordingMemberFeed extends MemberFeed {
 }
 
 class Repos {
-  hosts = $repository(hosts);
   jobs = $repository(hostJobs);
   logs = $repository(hostJobLogs);
-  commands = $repository(hostCommands);
+  commands = $repository(machineCommands);
   keys = $repository(jobKeys);
+  inventories = $repository(machineInventories);
 }
 
+/**
+ * Signed in on the machine: a run with no agent account says so.
+ */
 const input = {
   workspace: "triage",
   prompt: "Triage the inbox.",
   timeoutSeconds: 900,
+  hostLogin: true,
 };
 
 const setup = async (env: Record<string, string> = {}) => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", ...env },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({ provide: MachineCommandTransport, use: RecordingTransport });
   alepha.with({ provide: HostJobService, use: CountingHostJobService });
   alepha.with({ provide: MemberFeed, use: RecordingMemberFeed });
   alepha.with(AlephaOrm);
@@ -104,22 +120,30 @@ const setup = async (env: Record<string, string> = {}) => {
   alepha.with(LoreShipApi);
   const entities = alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const service = alepha.inject(HostJobService);
-  const commands = alepha.inject(HostCommandService);
+  const commands = alepha.inject(MachineCommandService);
+  const transport = alepha.inject(
+    MachineCommandTransport,
+  ) as RecordingTransport;
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const minted = await createTestHost(alepha, owner, { slug: "agent-1" });
-  await repos.hosts.updateById(minted.id, { jobsAllowed: true });
-  const host = await repos.hosts.getOne({ where: { id: { eq: minted.id } } });
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
+  });
   return {
     alepha,
     service,
     commands,
+    transport,
     repos,
-    host,
-    projectId: minted.projectId,
+    machine,
+    machineId: machine.id,
+    projectId: machine.projectId,
     ownerId: user.id,
+    owner,
   };
 };
 
@@ -128,7 +152,7 @@ type World = Awaited<ReturnType<typeof setup>>;
 const start = (w: World) =>
   w.service.start({
     projectId: w.projectId,
-    hostId: w.host.id,
+    machineId: w.machineId,
     kind: "agent",
     input,
     startedBy: w.ownerId,
@@ -140,22 +164,45 @@ const commandOf = async (w: World, jobId: string) => {
   return w.repos.commands.getOne({ where: { id: { eq: job.commandId } } });
 };
 
+/** An ack of one of the machine's commands, as Bay sends it. */
+const ack = (w: World, frame: Parameters<typeof ackMachineCommand>[2]) =>
+  ackMachineCommand(w.alepha, w.machineId, frame);
+
+/** A job-run's end as Bay sends it: `outcome.json` uploaded, then the ack. */
+const finish = (
+  w: World,
+  commandId: string,
+  outcome: Parameters<typeof endTestJob>[3],
+) => endTestJob(w.alepha, w.machineId, commandId, outcome);
+
+/** The machine's lanes, as its inventory reports them. */
+const lanes = (
+  w: World,
+  widths: { write?: number; read?: number; chat?: number },
+) =>
+  setTestRunners(w.alepha, w.machineId, {
+    lanes: { write: 1, read: 1, chat: 1, ...widths },
+  });
+
 describe("HostJobService", () => {
   let w: World;
   beforeEach(async () => {
     w = await setup();
   });
+  afterEach(async () => {
+    await w.alepha.stop();
+  });
 
-  it("asks every host that ran the project's agent jobs to delete its workspaces (#Q4218)", async ({
+  it("asks every machine that ran the project's agent jobs to delete its workspaces (#Q4218)", async ({
     expect,
   }) => {
     expect(await w.service.removeWorkspaces(w.projectId)).toBe(0);
     await start(w);
-    // A workspace no job of the project ran in asks no host.
+    // A workspace no job of the project ran in asks no machine.
     expect(await w.service.removeWorkspaces(w.projectId, "q12")).toBe(0);
     await w.service.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       input: { ...input, workspace: "q12" },
       startedBy: w.ownerId,
@@ -163,19 +210,39 @@ describe("HostJobService", () => {
     expect(await w.service.removeWorkspaces(w.projectId, "q12")).toBe(1);
     const asked = await w.repos.commands.findMany({
       where: {
-        hostId: { eq: w.host.id },
+        machineId: { eq: w.machineId },
         kind: { eq: "job-workspace-remove" },
       },
     });
     expect(asked).toHaveLength(1);
     const project = await w.service.projectDirName(w.projectId);
     expect(asked[0]?.payload).toMatchObject({ project, workspace: "q12" });
-    // Held to no switch: a host whose jobs were turned off still holds them.
-    await w.repos.hosts.updateById(w.host.id, { jobsAllowed: false });
+    expect(w.transport.pushed.at(-1)).toMatchObject({
+      machineId: w.machineId,
+      frame: {
+        type: "command",
+        id: asked[0]?.id,
+        kind: "job-workspace-remove",
+        payload: { project, workspace: "q12" },
+      },
+    });
+    // The whole project: its name, and no workspace.
+    expect(await w.service.removeWorkspaces(w.projectId)).toBe(1);
+    const all = w.transport.pushed.at(-1)?.frame as {
+      payload: Record<string, unknown>;
+    };
+    expect(all.payload).toMatchObject({ project });
+    expect(all.payload).not.toHaveProperty("workspace");
+    // Held to no switch: a machine whose runners were turned off still
+    // holds them.
+    await w.repos.inventories.updateMany(
+      { machineId: { eq: w.machineId } },
+      { data: {} },
+    );
     expect(await w.service.removeWorkspaces(w.projectId)).toBe(1);
   });
 
-  it("dispatches one job at a time per host, the others waiting in order", async ({
+  it("dispatches a job as a job-run command to the machine link, one at a time per lane, the others waiting in order", async ({
     expect,
   }) => {
     const first = await start(w);
@@ -184,14 +251,22 @@ describe("HostJobService", () => {
     expect(second.status).toBe("queued");
     const command = await commandOf(w, first.id);
     expect(command.kind).toBe("job-run");
+    expect(command.machineId).toBe(w.machineId);
     expect(command.payload.jobId).toBe(first.id);
+    expect(w.transport.pushed).toEqual([
+      {
+        machineId: w.machineId,
+        frame: {
+          type: "command",
+          id: command.id,
+          kind: "job-run",
+          payload: expect.objectContaining({ jobId: first.id }),
+        },
+      },
+    ]);
 
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
-    await w.commands.ack(w.host.id, {
-      id: command.id,
-      status: "done",
-      exitCode: 0,
-    });
+    await ack(w, { id: command.id, status: "running" });
+    await finish(w, command.id, { status: "done", exitCode: 0 });
     const ended = await w.repos.jobs.getOne({
       where: { id: { eq: first.id } },
     });
@@ -204,18 +279,23 @@ describe("HostJobService", () => {
     expect(next.status).toBe("running");
   });
 
-  it("dispatches up to the host's --max-jobs in one lane on a host that reports no read lane, and never two jobs into a workspace a write job holds (#Q4249)", async ({
+  it("dispatches up to each lane's width, and never two jobs into a workspace a write job holds (#Q4249)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.host.id, { jobsMaxJobs: 3 });
+    await lanes(w, { read: 2 });
     const startWith = (extra: Record<string, unknown>) =>
       w.service.start({
         projectId: w.projectId,
-        hostId: w.host.id,
+        machineId: w.machineId,
         kind: "agent",
         input: { ...input, ...extra },
         startedBy: w.ownerId,
       });
+    const statusOf = async (id: string) =>
+      (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).status;
+    const end = async (id: string) =>
+      finish(w, (await commandOf(w, id)).id, { status: "done", exitCode: 0 });
+
     const write = await startWith({
       workspace: "q1",
       source: { mode: "write", branch: "lore/q1" },
@@ -236,36 +316,34 @@ describe("HostJobService", () => {
     expect(sameWorkspace.status).toBe("queued");
     expect(read.status).toBe("running");
     expect(third.status).toBe("running");
-    // Three slots, three running.
+    // Two read slots, two running.
     expect(fourth.status).toBe("queued");
 
-    await w.commands.ack(w.host.id, {
-      id: (await commandOf(w, write.id)).id,
-      status: "done",
-      exitCode: 0,
-    });
-    const after = await w.repos.jobs.findMany({
-      where: { id: { inArray: [sameWorkspace.id, fourth.id] } },
-    });
-    // One slot freed: the oldest waiting job takes it, now its workspace
-    // is free.
-    expect(after.find((it) => it.id === sameWorkspace.id)?.status).toBe(
-      "running",
-    );
-    expect(after.find((it) => it.id === fourth.id)?.status).toBe("queued");
+    // A slot freed while the write job still holds the workspace goes to
+    // the job behind.
+    await end(third.id);
+    expect(await statusOf(fourth.id)).toBe("running");
+    expect(await statusOf(sameWorkspace.id)).toBe("queued");
+
+    const fifth = await startWith({ workspace: "later" });
+    await end(write.id);
+    // Its workspace is free, its lane still full.
+    expect(await statusOf(sameWorkspace.id)).toBe("queued");
+
+    // One slot freed: the oldest waiting job takes it.
+    await end(read.id);
+    expect(await statusOf(sameWorkspace.id)).toBe("running");
+    expect(await statusOf(fifth.id)).toBe("queued");
   });
 
   it("dispatches the jobs that change no code in a lane of their own, so none waits behind a write job (#Q4525)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.host.id, {
-      jobsMaxJobs: 1,
-      jobsMaxReadJobs: 2,
-    });
+    await lanes(w, { read: 2 });
     const startWith = (extra: Record<string, unknown>) =>
       w.service.start({
         projectId: w.projectId,
-        hostId: w.host.id,
+        machineId: w.machineId,
         kind: "agent",
         input: { ...input, ...extra },
         startedBy: w.ownerId,
@@ -273,11 +351,7 @@ describe("HostJobService", () => {
     const statusOf = async (id: string) =>
       (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).status;
     const end = async (id: string) =>
-      w.commands.ack(w.host.id, {
-        id: (await commandOf(w, id)).id,
-        status: "done",
-        exitCode: 0,
-      });
+      finish(w, (await commandOf(w, id)).id, { status: "done", exitCode: 0 });
 
     const write = await startWith({
       workspace: "q1",
@@ -315,36 +389,14 @@ describe("HostJobService", () => {
     expect(await statusOf(secondWrite.id)).toBe("running");
   });
 
-  it("pumps the chat lane independently against jobsMaxChatJobs and refuses outdated Bays (#Q4892)", async ({
+  it("pumps the chat lane independently of the other two, up to its width (#Q4892)", async ({
     expect,
   }) => {
-    const session = { id: "11111111-1111-4111-8111-111111111111" };
-    // Without jobsMaxChatJobs reported, queuing a chat job is refused with an upgrade hint.
-    await expect(
-      w.service.start({
-        projectId: w.projectId,
-        hostId: w.host.id,
-        kind: "agent",
-        input: {
-          ...input,
-          workspace: "chat-11111111-1111-4111-8111-111111111111",
-          lane: "chat",
-          session,
-        },
-        startedBy: w.ownerId,
-      }),
-    ).rejects.toThrow(`upgrade Bay on ${w.host.slug}`);
-
-    await w.repos.hosts.updateById(w.host.id, {
-      jobsMaxJobs: 1,
-      jobsMaxReadJobs: 1,
-      jobsMaxChatJobs: 2,
-      jobsLanes: true,
-    });
+    await lanes(w, { chat: 2 });
     const startWith = (extra: Record<string, unknown>) =>
       w.service.start({
         projectId: w.projectId,
-        hostId: w.host.id,
+        machineId: w.machineId,
         kind: "agent",
         input: { ...input, ...extra },
         startedBy: w.ownerId,
@@ -352,11 +404,7 @@ describe("HostJobService", () => {
     const statusOf = async (id: string) =>
       (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).status;
     const end = async (id: string) =>
-      w.commands.ack(w.host.id, {
-        id: (await commandOf(w, id)).id,
-        status: "done",
-        exitCode: 0,
-      });
+      finish(w, (await commandOf(w, id)).id, { status: "done", exitCode: 0 });
 
     // Fill write and read lanes completely.
     const write = await startWith({
@@ -400,17 +448,14 @@ describe("HostJobService", () => {
     expect(await statusOf(chat3.id)).toBe("running");
   });
 
-  it("runs a job that changes code in the write lane with no source, and names its lane only to a Bay that claims by it (#Q4586)", async ({
+  it("runs a job that changes code in the write lane with no source, and names its lane in the spec (#Q4586)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.host.id, {
-      jobsMaxJobs: 1,
-      jobsMaxReadJobs: 2,
-    });
+    await lanes(w, { read: 2 });
     const startWith = (extra: Record<string, unknown>) =>
       w.service.start({
         projectId: w.projectId,
-        hostId: w.host.id,
+        machineId: w.machineId,
         kind: "agent",
         input: { ...input, ...extra },
         startedBy: w.ownerId,
@@ -441,12 +486,8 @@ describe("HostJobService", () => {
     expect(triage.status).toBe("running");
     expect(await statusOf(secondWork.id)).toBe("queued");
 
-    // The spec says so to a Bay that reads it, and is silent to an older.
+    // The spec the machine pulls says which lane the job is in.
     const row = await w.repos.jobs.getOne({ where: { id: { eq: work.id } } });
-    expect(await w.service.spec(row, "https://lore.test")).not.toHaveProperty(
-      "lane",
-    );
-    await w.repos.hosts.updateById(w.host.id, { jobsLanes: true });
     expect(await w.service.spec(row, "https://lore.test")).toMatchObject({
       lane: "write",
     });
@@ -460,14 +501,14 @@ describe("HostJobService", () => {
     expect(w.service.lane({ kind: "agent", input })).toBe("read");
   });
 
-  it("puts a job the host acked busy back in the queue, offered again only once a job of the host ends (#Q4249)", async ({
+  it("puts a job the machine acked busy back in the queue, offered again only once a job of the machine ends (#Q4249)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.host.id, { jobsMaxJobs: 2 });
+    await lanes(w, { read: 2 });
     const a = await start(w);
     const b = await start(w);
     const busyCommand = await commandOf(w, b.id);
-    await w.commands.ack(w.host.id, {
+    await ack(w, {
       id: busyCommand.id,
       status: "failed",
       step: "busy",
@@ -477,15 +518,14 @@ describe("HostJobService", () => {
     expect(requeued.status).toBe("queued");
     expect(requeued.busyAt).toBeDefined();
     expect(requeued.commandId ?? undefined).toBeUndefined();
-    // A new job, a sweep: neither retries it while its host ends nothing.
+    // A new job, a sweep: neither retries it while its machine ends nothing.
     await w.service.sweep();
     await start(w);
     expect(
       (await w.repos.jobs.getOne({ where: { id: { eq: b.id } } })).status,
     ).toBe("queued");
 
-    await w.commands.ack(w.host.id, {
-      id: (await commandOf(w, a.id)).id,
+    await finish(w, (await commandOf(w, a.id)).id, {
       status: "done",
       exitCode: 0,
     });
@@ -495,20 +535,69 @@ describe("HostJobService", () => {
     expect(again.commandId).not.toBe(busyCommand.id);
   });
 
-  it("refuses a host whose jobs are off", async ({ expect }) => {
-    await w.repos.hosts.updateById(w.host.id, { jobsAllowed: false });
-    await expect(start(w)).rejects.toThrow("does not run jobs");
+  it("refuses a machine that runs no job, and says why when it reports a reason", async ({
+    expect,
+  }) => {
+    const idle = await createTestMachine(w.alepha, {
+      slug: "idle",
+      projectId: w.projectId,
+      createdBy: w.ownerId,
+      runners: false,
+    });
+    await expect(
+      w.service.start({
+        projectId: w.projectId,
+        machineId: idle.id,
+        kind: "agent",
+        input,
+      }),
+    ).rejects.toThrow("runs no job: run `bay set runners:enabled true`");
+
+    await setTestRunners(w.alepha, w.machineId, {
+      error: "the jobs user has no home",
+    });
+    await expect(start(w)).rejects.toThrow(
+      "runs no job: the jobs user has no home",
+    );
   });
 
-  it("refuses a project the host is not lent to", async ({ expect }) => {
+  it("refuses a project the machine is not lent to", async ({ expect }) => {
     await expect(
       w.service.start({
         projectId: w.projectId + 1000,
-        hostId: w.host.id,
+        machineId: w.machineId,
         kind: "agent",
         input,
       }),
     ).rejects.toThrow("neither this project's nor lent to it");
+  });
+
+  it("sends lane widths set in the machine's configuration down the link, and queues by the lanes the machine reports", async ({
+    expect,
+  }) => {
+    const config = { runners: { concurrency: { read: 2 } } };
+    await w.alepha.inject(ProjectMachineController).configureMachine.run(
+      {
+        params: { projectId: w.projectId, machine: w.machine.slug },
+        body: { config },
+      },
+      { user: w.owner },
+    );
+    expect(w.transport.pushed.at(-1)).toMatchObject({
+      machineId: w.machineId,
+      frame: { type: "config", revision: 1, config },
+    });
+
+    // Lore keeps no copy of the lanes: they move with the inventory.
+    const first = await start(w);
+    const second = await start(w);
+    expect(first.status).toBe("running");
+    expect(second.status).toBe("queued");
+    await lanes(w, { read: 2 });
+    await w.service.sweep();
+    expect(
+      (await w.repos.jobs.getOne({ where: { id: { eq: second.id } } })).status,
+    ).toBe("running");
   });
 
   it("gives a job whose running ack never arrived a start time and a duration at its end (#Q4432)", async ({
@@ -518,11 +607,7 @@ describe("HostJobService", () => {
     const command = await commandOf(w, job.id);
     expect(command.sentAt).toBeDefined();
     // Bay's running ack is fire and forget: lost here, the done arrives alone.
-    await w.commands.ack(w.host.id, {
-      id: command.id,
-      status: "done",
-      exitCode: 0,
-    });
+    await finish(w, command.id, { status: "done", exitCode: 0 });
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(ended.status).toBe("succeeded");
     expect(ended.startedAt).toBe(command.sentAt);
@@ -535,14 +620,14 @@ describe("HostJobService", () => {
   it("stamps the start of a running ack that beat the job's command id (#Q4432)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.host.id, { jobsMaxJobs: 2 });
+    await lanes(w, { read: 2 });
     const job = await start(w);
     const command = await commandOf(w, job.id);
     // The frame is pushed before `commandId` is written, and Bay acks
     // running before it pulls the spec: the ack lands on a job that holds
     // no command yet.
     await w.repos.jobs.updateById(job.id, { commandId: null });
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    await ack(w, { id: command.id, status: "running" });
     const picked = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(picked.startedAt).toBeDefined();
     // A busy job back in the queue is never stamped by its old command.
@@ -552,7 +637,7 @@ describe("HostJobService", () => {
       status: "queued",
       commandId: null,
     });
-    await w.commands.ack(w.host.id, { id: otherCommand.id, status: "running" });
+    await ack(w, { id: otherCommand.id, status: "running" });
     const requeued = await w.repos.jobs.getOne({
       where: { id: { eq: other.id } },
     });
@@ -570,13 +655,13 @@ describe("HostJobService", () => {
     const running = await start(w);
     const queued = await start(w);
     const command = await commandOf(w, running.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    await ack(w, { id: command.id, status: "running" });
     const picked = await w.repos.jobs.getOne({
       where: { id: { eq: running.id } },
     });
     expect(picked.startedAt).toBeDefined();
     await w.service.cancel(queued.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     const ended = await w.repos.jobs.getOne({
       where: { id: { eq: running.id } },
     });
@@ -591,17 +676,80 @@ describe("HostJobService", () => {
   it("keeps a timeout and a cancel apart from a failure", async ({
     expect,
   }) => {
+    const ended = async (id: string) =>
+      w.repos.jobs.getOne({ where: { id: { eq: id } } });
+
+    // The ack's step says it, with no outcome uploaded.
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    await w.commands.ack(w.host.id, {
+    await ack(w, {
       id: command.id,
+      status: "failed",
+      step: "timed_out",
+      reason: "past its timeout",
+    });
+    expect(await ended(job.id)).toMatchObject({
       status: "timed_out",
       reason: "past its timeout",
     });
-    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
-    expect(ended.status).toBe("timed_out");
+    expect((await commandOf(w, job.id)).status).toBe("failed");
+
+    // The outcome says it.
+    const cancelled = await start(w);
+    await finish(w, (await commandOf(w, cancelled.id)).id, {
+      status: "cancelled",
+    });
+    expect((await ended(cancelled.id)).status).toBe("cancelled");
+
+    const failed = await start(w);
+    await finish(w, (await commandOf(w, failed.id)).id, {
+      status: "failed",
+      exitCode: 1,
+    });
+    expect(await ended(failed.id)).toMatchObject({
+      status: "failed",
+      exitCode: 1,
+    });
+  });
+
+  it("fills the job's row from the uploaded outcome.json once the ack closes it", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    await ack(w, { id: command.id, status: "running" });
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    await finish(w, command.id, {
+      status: "done",
+      exitCode: 0,
+      commit,
+      warning: "the worktree was kept: it holds work not pushed",
+      result: "Triaged three reports.",
+      resultTruncated: true,
+      totals: {
+        turns: 3,
+        inputTokens: 1_000,
+        outputTokens: 200,
+        costUsd: 0.05,
+      },
+    });
     const row = await commandOf(w, job.id);
-    expect(row.status).toBe("failed");
+    expect(row.status).toBe("done");
+    expect(row.resultFileId).toBeDefined();
+    expect(
+      await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }),
+    ).toMatchObject({
+      status: "succeeded",
+      exitCode: 0,
+      commit,
+      warning: "the worktree was kept: it holds work not pushed",
+      result: "Triaged three reports.",
+      resultTruncated: true,
+      turns: 3,
+      inputTokens: 1_000,
+      outputTokens: 200,
+      costUsd: 0.05,
+    });
   });
 
   it("keeps each byte of the log once, replays included, and stores it whole at the end", async ({
@@ -616,10 +764,10 @@ describe("HostJobService", () => {
       offset,
       data,
     });
-    await w.service.appendLog(w.host, frame(0, "one\n"));
-    await w.service.appendLog(w.host, frame(4, "two\n"));
+    await w.service.appendLog(w.machine, frame(0, "one\n"));
+    await w.service.appendLog(w.machine, frame(4, "two\n"));
     // A reconnect sends the last frames again, overlapping what is held.
-    await w.service.appendLog(w.host, frame(0, "one\ntwo\nthree\n"));
+    await w.service.appendLog(w.machine, frame(0, "one\ntwo\nthree\n"));
     const live = await w.service.readLog(job.id);
     expect(live.stdout).toBe("one\ntwo\nthree\n");
     const tail = await w.service.readLog(job.id, { stdout: 4 });
@@ -632,7 +780,7 @@ describe("HostJobService", () => {
     });
     expect((await w.service.readTail(job.id, 100)).start).toBe(0);
 
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(ended.logFileId).toBeDefined();
     expect(
@@ -649,14 +797,14 @@ describe("HostJobService", () => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
     const text = `${'{"type":"assistant","text":"hello"}\n'.repeat(200)}`;
-    await w.service.appendLog(w.host, {
+    await w.service.appendLog(w.machine, {
       type: "log",
       id: command.id,
       stream: "stdout",
       offset: 0,
       data: text,
     });
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     const file = await files.streamFile(ended.logFileId as string, {
       bucket: CoreBuckets.JOB_LOG_BUCKET,
@@ -700,17 +848,17 @@ describe("HostJobService", () => {
     });
     // Bay sends a burst of frames and they are kept concurrently: the
     // second may be stored before the first.
-    await w.service.appendLog(w.host, frame(5, "BBBBB"));
-    await w.service.appendLog(w.host, frame(0, "AAAAA"));
-    await w.service.appendLog(w.host, frame(10, "C\n"));
+    await w.service.appendLog(w.machine, frame(5, "BBBBB"));
+    await w.service.appendLog(w.machine, frame(0, "AAAAA"));
+    await w.service.appendLog(w.machine, frame(10, "C\n"));
     // A replay of the first, after a reconnect: held already.
-    await w.service.appendLog(w.host, frame(0, "AAAAA"));
+    await w.service.appendLog(w.machine, frame(0, "AAAAA"));
     expect((await w.service.readLog(job.id)).stdout).toBe("AAAAABBBBBC\n");
     expect(
       await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } }),
     ).toHaveLength(3);
 
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     expect((await w.service.readLog(job.id)).stdout).toBe("AAAAABBBBBC\n");
   });
 
@@ -725,16 +873,16 @@ describe("HostJobService", () => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
     const odd = (n: number) => JSON.stringify({ type: "odd_event", n });
-    await w.service.appendLog(w.host, {
+    await w.service.appendLog(w.machine, {
       type: "log",
       id: command.id,
       stream: "stdout",
       offset: 0,
       data: `${odd(1)}\n${odd(2)}\n${"x".repeat(500)}\n`,
     });
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    await ack(w, { id: command.id, status: "running" });
     expect(logged).toEqual([]);
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
 
     expect(logged.map((it) => it.message)).toEqual([
       "Agent transcript row not supported: odd_event",
@@ -754,7 +902,7 @@ describe("HostJobService", () => {
   }) => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    await w.service.appendLog(w.host, {
+    await w.service.appendLog(w.machine, {
       type: "log",
       id: command.id,
       stream: "stdout",
@@ -767,7 +915,7 @@ describe("HostJobService", () => {
     });
     expect(await w.service.modelOf(running)).toBe(undefined);
 
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(await w.service.modelOf(ended)).toBe("m-default");
     // The run's own model wins over the log's.
@@ -779,13 +927,12 @@ describe("HostJobService", () => {
     ).toBe("m-named");
   });
 
-  it("stores what a run cost from its terminal ack, a failed run's too, and nothing from an older Bay (#Q4293)", async ({
+  it("stores what a run cost from its outcome, a failed run's too, and nothing without one (#Q4293)", async ({
     expect,
   }) => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    await w.commands.ack(w.host.id, {
-      id: command.id,
+    await finish(w, command.id, {
       status: "failed",
       reason: "the agent exited with status 1",
       totals: {
@@ -798,26 +945,29 @@ describe("HostJobService", () => {
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(ended).toMatchObject({
       status: "failed",
+      reason: "the agent exited with status 1",
       turns: 7,
       inputTokens: 48_120,
       outputTokens: 2_100,
       costUsd: 0.4213,
     });
 
-    const older = await start(w);
-    const olderCommand = await commandOf(w, older.id);
-    await w.commands.ack(w.host.id, { id: olderCommand.id, status: "done" });
+    const bare = await start(w);
+    const bareCommand = await commandOf(w, bare.id);
+    await ack(w, { id: bareCommand.id, status: "done" });
     const plain = await w.repos.jobs.getOne({
-      where: { id: { eq: older.id } },
+      where: { id: { eq: bare.id } },
     });
     expect(plain.turns ?? null).toBe(null);
     expect(plain.costUsd ?? null).toBe(null);
   });
 
-  it("ignores a log frame for another host's command", async ({ expect }) => {
+  it("ignores a log frame for another machine's command", async ({
+    expect,
+  }) => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    const other = { ...w.host, id: "00000000-0000-4000-8000-00000000beef" };
+    const other = { id: "00000000-0000-4000-8000-00000000beef" };
     await w.service.appendLog(other, {
       type: "log",
       id: command.id,
@@ -828,7 +978,7 @@ describe("HostJobService", () => {
     expect((await w.service.readLog(job.id)).stdout).toBe("");
   });
 
-  it("cancels a queued job at once and a running one through its host", async ({
+  it("cancels a queued job at once and a running one with a job-cancel naming its job-run", async ({
     expect,
   }) => {
     const running = await start(w);
@@ -843,38 +993,49 @@ describe("HostJobService", () => {
     expect(cancels).toHaveLength(1);
     const command = await commandOf(w, running.id);
     expect(cancels[0]?.payload.jobCommandId).toBe(command.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "cancelled" });
+    expect(w.transport.pushed.at(-1)).toMatchObject({
+      machineId: w.machineId,
+      frame: {
+        type: "command",
+        id: cancels[0]?.id,
+        kind: "job-cancel",
+        payload: { jobCommandId: command.id },
+      },
+    });
+    await finish(w, command.id, { status: "cancelled" });
     const ended = await w.repos.jobs.getOne({
       where: { id: { eq: running.id } },
     });
     expect(ended.status).toBe("cancelled");
   });
 
-  it("pokes a running Claude Code job through its host, refused where its agent or Bay reads no message, and lists the pokes (#Q4456)", async ({
+  it("pokes a running Claude Code job with a job-message naming its job-run, refused where its agent reads no message, and lists the pokes (#Q4456)", async ({
     expect,
   }) => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    await ack(w, { id: command.id, status: "running" });
     const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(row.status).toBe("running");
 
-    // A Bay that does not report it reads no message.
-    const tools = [{ name: "claude", kind: "agent", found: true }];
-    await w.repos.hosts.updateById(w.host.id, { jobsTools: tools });
-    expect(w.service.pokeable(row, { jobsTools: tools })).toBe(false);
+    // A machine whose agent does not report it reads no message.
+    const tools = [
+      { name: "claude", kind: "agent" as const, found: true, signedIn: true },
+    ];
+    await setTestRunners(w.alepha, w.machineId, { tools });
+    expect(w.service.pokeable(row, tools)).toBe(false);
     await expect(w.service.poke(job.id, "Wake up.")).rejects.toThrow(
       "takes no message",
     );
 
-    const reading = [{ ...tools[0], messages: true }];
-    await w.repos.hosts.updateById(w.host.id, { jobsTools: reading });
-    expect(w.service.pokeable(row, { jobsTools: reading })).toBe(true);
+    const reading = [{ ...tools[0]!, messages: true }];
+    await setTestRunners(w.alepha, w.machineId, { tools: reading });
+    expect(w.service.pokeable(row, reading)).toBe(true);
     // A chat agent's JSON run is read whole at its end: no poke.
     expect(
       w.service.pokeable(
         { ...row, input: { ...row.input, output: "json" } },
-        { jobsTools: reading },
+        reading,
       ),
     ).toBe(false);
 
@@ -887,13 +1048,17 @@ describe("HostJobService", () => {
       message: "Read the state yourself.",
     });
     expect(sent?.requestedBy).toBe(w.ownerId);
-    const frame = (
-      w.alepha.inject(HostCommandTransport) as ConnectedTransport
-    ).pushed.at(-1);
-    expect(frame).toMatchObject({
-      kind: "job-message",
-      jobCommandId: command.id,
-      message: "Read the state yourself.",
+    expect(w.transport.pushed.at(-1)).toMatchObject({
+      machineId: w.machineId,
+      frame: {
+        type: "command",
+        id: sent?.id,
+        kind: "job-message",
+        payload: {
+          jobCommandId: command.id,
+          message: "Read the state yourself.",
+        },
+      },
     });
 
     const pokes = await w.service.pokesOf(row);
@@ -901,7 +1066,7 @@ describe("HostJobService", () => {
       ["Read the state yourself.", w.ownerId],
     ]);
 
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     await expect(w.service.poke(job.id, "Still there?")).rejects.toThrow(
       "Only a running job",
     );
@@ -917,7 +1082,7 @@ describe("HostJobService", () => {
     });
     const job = await port.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       input: { ...input, key: { feedbackId: 4 } },
       startedBy: w.ownerId,
@@ -943,12 +1108,12 @@ describe("HostJobService", () => {
     ]) {
       expect(spec).not.toHaveProperty(gone);
     }
-    // The project's directory on the host is its slug (#Q4218).
+    // The project's directory on the machine is its slug (#Q4218).
     expect(spec.project).toMatch(/^[a-z0-9][a-z0-9_-]*$/);
     expect(spec).not.toHaveProperty("repository");
     expect(String(spec.key)).toMatch(/^ak_lorejob_/);
     const command = await commandOf(w, job.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "failed" });
+    await ack(w, { id: command.id, status: "failed" });
     expect(ended).toEqual(["failed"]);
     const keys = await w.repos.keys.findMany({
       where: { jobId: { eq: job.id } },
@@ -963,7 +1128,7 @@ describe("HostJobService", () => {
     const parent = await start(w);
     const child = await w.service.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       input: { ...input, workspace: "child" },
       startedByJobId: parent.id,
@@ -987,7 +1152,7 @@ describe("HostJobService", () => {
     expect(command.timeoutSeconds).toBe(
       input.timeoutSeconds + HostJobService.RUN_MARGIN_SECONDS,
     );
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
+    await ack(w, { id: command.id, status: "running" });
     const running = await commandOf(w, job.id);
     const from = Date.parse(running.runningAt!);
     // Within its time plus the margin: still Bay's to end.
@@ -999,23 +1164,21 @@ describe("HostJobService", () => {
     expect(await w.commands.sweep(from + 1501 * 1000)).toBe(1);
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(ended.status).toBe("timed_out");
-    expect(ended.reason).toBe("Timed out after 1500 seconds");
+    expect(ended.reason).toBe(
+      "The machine did not end the command within 1500 s",
+    );
   });
 
-  it("sends a job's idle window only to a Bay that guards a silent job (#Q4718)", async ({
+  it("sends a job's idle window when it has one (#Q4718)", async ({
     expect,
   }) => {
     const job = await w.service.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       input: { ...input, idleSeconds: 1800 },
     });
     const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
-    expect(await w.service.spec(row, "https://lore.test")).not.toHaveProperty(
-      "idleSeconds",
-    );
-    await w.repos.hosts.updateById(w.host.id, { jobsIdleGuard: true });
     expect(await w.service.spec(row, "https://lore.test")).toMatchObject({
       idleSeconds: 1800,
     });
@@ -1045,16 +1208,16 @@ describe("HostJobService", () => {
       (await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }))
         .lastEventAt;
     expect(await lastEventAt()).toBeUndefined();
-    await w.service.appendLog(w.host, frame(0, "one\n"));
+    await w.service.appendLog(w.machine, frame(0, "one\n"));
     const first = await lastEventAt();
     expect(first).toBeDefined();
     // A frame right after it writes nothing: the stamp is not that fine.
     const old = "2026-01-01T00:00:00.000Z";
     await w.repos.jobs.updateById(job.id, { lastEventAt: old });
-    await w.service.appendLog(w.host, frame(4, "two\n"));
+    await w.service.appendLog(w.machine, frame(4, "two\n"));
     const second = await lastEventAt();
     expect(second).not.toBe(old);
-    await w.service.appendLog(w.host, frame(8, "three\n"));
+    await w.service.appendLog(w.machine, frame(8, "three\n"));
     expect(await lastEventAt()).toBe(second);
     // job_get and job_list read it.
     const [listed] = await w.alepha
@@ -1076,7 +1239,7 @@ describe("HostJobService", () => {
       data,
     });
     const known = new Map<string, HostLogJob>();
-    await w.service.appendLog(w.host, frame(0, "one\n"), known);
+    await w.service.appendLog(w.machine, frame(0, "one\n"), known);
     expect(known.get(command.id)?.jobId).toBe(job.id);
 
     // Every repository statement announces itself; the frame's own write is
@@ -1095,7 +1258,7 @@ describe("HostJobService", () => {
     ];
     const kept = w.alepha.inject(CountingHostJobService);
     kept.frames = 0;
-    await w.service.appendLog(w.host, frame(4, "two\n"), known);
+    await w.service.appendLog(w.machine, frame(4, "two\n"), known);
     for (const it of off) it();
 
     expect(statements).toEqual([]);
@@ -1116,13 +1279,13 @@ describe("HostJobService", () => {
       data,
     });
     const known = new Map<string, HostLogJob>();
-    await w.service.appendLog(w.host, frame(0, "one\n"), known);
-    await w.service.appendLog(w.host, frame(4, "two\nthree\n"), known);
+    await w.service.appendLog(w.machine, frame(0, "one\n"), known);
+    await w.service.appendLog(w.machine, frame(4, "two\nthree\n"), known);
     // The rewind sends the last frames again: the same, then one at the
     // same offset carrying more, then one carrying less.
-    await w.service.appendLog(w.host, frame(4, "two\nthree\n"), known);
-    await w.service.appendLog(w.host, frame(0, "one\ntwo\n"), known);
-    await w.service.appendLog(w.host, frame(0, "o"), known);
+    await w.service.appendLog(w.machine, frame(4, "two\nthree\n"), known);
+    await w.service.appendLog(w.machine, frame(0, "one\ntwo\n"), known);
+    await w.service.appendLog(w.machine, frame(0, "o"), known);
 
     const rows = await w.repos.logs.findMany({
       where: { jobId: { eq: job.id } },
@@ -1148,11 +1311,11 @@ describe("HostJobService", () => {
       data,
     });
     const known = new Map<string, HostLogJob>();
-    await w.service.appendLog(w.host, frame(0, "one\n"), known);
+    await w.service.appendLog(w.machine, frame(0, "one\n"), known);
 
     // Cancelled by another isolate: the socket's map still names the job.
     await w.repos.jobs.updateById(job.id, { status: "cancelled" });
-    await w.service.appendLog(w.host, frame(4, "late\n"), known);
+    await w.service.appendLog(w.machine, frame(4, "late\n"), known);
     expect(
       (await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } })).map(
         (row) => row.data,
@@ -1161,11 +1324,11 @@ describe("HostJobService", () => {
 
     // Ended and archived: its rows are gone, and a late frame brings none back.
     await w.repos.jobs.updateById(job.id, { status: "running" });
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(ended.logFileId).toBeDefined();
     const lastEventAt = ended.lastEventAt;
-    await w.service.appendLog(w.host, frame(8, "later\n"), known);
+    await w.service.appendLog(w.machine, frame(8, "later\n"), known);
     expect(
       await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } }),
     ).toHaveLength(0);
@@ -1175,7 +1338,7 @@ describe("HostJobService", () => {
     ).toBe(lastEventAt);
   });
 
-  it("tells the project's host:read members each status a job goes through, ids and status only (#Q4760)", async ({
+  it("tells the project's machine:read members each status a job goes through, ids and status only (#Q4760)", async ({
     expect,
   }) => {
     const feed = w.alepha.inject(RecordingMemberFeed);
@@ -1187,19 +1350,19 @@ describe("HostJobService", () => {
 
     const job = await start(w);
     await background.flush();
-    // Queued, then claimed by the host's free slot at once.
+    // Queued, then claimed by the machine's free slot at once.
     expect(statuses()).toEqual(["queued", "running"]);
     const [first] = feed.frames;
     expect(first!.frame.data).toEqual({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       jobId: job.id,
       status: "queued",
     });
     expect(first!.userIds).toContain(w.ownerId);
 
     const command = await commandOf(w, job.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "done" });
+    await ack(w, { id: command.id, status: "done" });
     await background.flush();
     expect(statuses().at(-1)).toBe("succeeded");
   });
@@ -1266,22 +1429,25 @@ describe("HostJobService", () => {
     const plain = await start(w);
     const quest = await w.service.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       subjectType: "quest",
       subjectId: "42",
-      input: { prompt: "Work #Q42", timeoutSeconds: 900 },
+      input: { prompt: "Work #Q42", timeoutSeconds: 900, hostLogin: true },
       startedBy: w.ownerId,
     });
-    // A chat-lane job needs `jobsMaxChatJobs` on the host.
-    await w.repos.hosts.updateById(w.host.id, { jobsMaxChatJobs: 2 });
     const chat = await w.service.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       subjectType: "chat_session",
       subjectId: "room-1",
-      input: { prompt: "Chat session", lane: "chat", timeoutSeconds: 900 },
+      input: {
+        prompt: "Chat session",
+        lane: "chat",
+        timeoutSeconds: 900,
+        hostLogin: true,
+      },
       startedBy: w.ownerId,
     });
 
@@ -1335,7 +1501,7 @@ describe("HostJobService", () => {
   it("sends an agent job its agent and model (#Q4219)", async ({ expect }) => {
     const job = await w.service.start({
       projectId: w.projectId,
-      hostId: w.host.id,
+      machineId: w.machineId,
       kind: "agent",
       input: { ...input, agent: "claude", model: "claude-sonnet-5-5" },
     });
@@ -1362,7 +1528,7 @@ describe("HostJobService", () => {
       data,
       ...(head !== undefined ? { head } : {}),
     });
-    await w.service.appendLog(w.host, frame(0, "start\n"));
+    await w.service.appendLog(w.machine, frame(0, "start\n"));
     // The first frame past the cap says so; every tail frame names the head.
     const head = 6;
     const line = "x".repeat(16 * 1024 - 1) + "\n";
@@ -1370,13 +1536,13 @@ describe("HostJobService", () => {
     const frames = Math.ceil((keep * 2) / line.length);
     const first = head + 10 * 1024 * 1024;
     for (let i = 0; i < frames; i++) {
-      await w.service.appendLog(w.host, {
+      await w.service.appendLog(w.machine, {
         ...frame(first + i * line.length, line, head),
         ...(i === 0 ? { truncated: true } : {}),
       });
     }
     const end = first + frames * line.length;
-    await w.service.appendLog(w.host, frame(end, "last\n", head));
+    await w.service.appendLog(w.machine, frame(end, "last\n", head));
     const rows = await w.repos.logs.findMany({
       where: { jobId: { eq: job.id } },
     });
@@ -1399,7 +1565,7 @@ describe("HostJobService", () => {
     // A frame of the tail moves lastEventAt like any other.
     const old = new Date(Date.now() - 60_000).toISOString();
     await w.repos.jobs.updateById(job.id, { lastEventAt: old });
-    await w.service.appendLog(w.host, frame(end + 5, "later\n", head));
+    await w.service.appendLog(w.machine, frame(end + 5, "later\n", head));
     const moved = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(moved.lastEventAt! > old).toBe(true);
   });
@@ -1409,11 +1575,9 @@ describe("HostJobService", () => {
   }) => {
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    await w.commands.ack(w.host.id, { id: command.id, status: "running" });
-    await w.repos.hosts.updateById(w.host.id, {
-      jobsTools: [
-        { name: "claude", kind: "agent", found: true, messages: true },
-      ],
+    await ack(w, { id: command.id, status: "running" });
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [{ name: "claude", kind: "agent", found: true, messages: true }],
     });
     let lastStepAt = new Date(Date.now() - 20 * 60_000).toISOString();
     let done = 2;

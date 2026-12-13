@@ -8,6 +8,7 @@ import {
   LoreAccountSections,
   LoreCoreWeb,
   QualityRouter,
+  HostRouter,
 } from "@lore/core/web";
 import { LorePlanRequirementsApi } from "@lore/plan-requirements/api";
 import { LorePlanRequirementsMcp } from "@lore/plan-requirements/mcp";
@@ -96,6 +97,7 @@ export const bootLore = (
       .with(LorePromptsWeb);
   }
   if (layers.includes("routes")) {
+    alepha.inject(HostRouter);
     alepha.inject(WorkRouter);
     alepha.inject(RequirementsRouter);
     alepha.inject(KnowledgeRouter);

@@ -12,6 +12,7 @@ import {
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
+import { setTestRunners } from "@lore/core/testing/machines";
 import { DateTimeProvider } from "alepha/datetime";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -52,11 +53,9 @@ describe("host-backed chat streaming (#Q4894)", () => {
       },
       { user: w.owner },
     );
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -118,8 +117,8 @@ describe("host-backed chat streaming (#Q4894)", () => {
     offset: number,
   ): Promise<number> => {
     const job = await w.repos.jobs.getById(jobId);
-    const host = await w.repos.hosts.getById(job.hostId);
-    await w.alepha.inject(HostJobService).appendLog(host, {
+    const machine = await w.repos.machines.getById(job.machineId!);
+    await w.alepha.inject(HostJobService).appendLog(machine, {
       type: "log",
       id: job.commandId!,
       stream: "stdout",

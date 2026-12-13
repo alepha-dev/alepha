@@ -613,7 +613,7 @@ describe("prompts", () => {
       name: "crash",
       builtin: false,
       source: "read",
-      permission: "host:update",
+      permission: "machine:update",
       timeoutSeconds: 14_400,
       createdBy: owner.id,
     });

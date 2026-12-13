@@ -789,7 +789,7 @@ export class PromptService {
       ...(row?.agent ? { agent: row.agent } : {}),
       ...(row?.model ? { model: row.model } : {}),
       enabled: row?.enabled ?? true,
-      permission: builtin?.permission ?? "host:update",
+      permission: builtin?.permission ?? "machine:update",
       timeoutSeconds:
         row?.timeoutSeconds ??
         builtin?.timeoutSeconds ??

@@ -77,13 +77,11 @@ export const projects = $entity({
     jobsFrozenAt: z.string().optional(),
     repositoryUrl: z.string().max(200).optional(),
     /**
-     * The Agent host and the agent account a run takes when it names none
-     * (#Q4636): set by an explicit action. Absent, or no longer usable, the
-     * oldest usable one stands in (`AgentAccountService.defaultFor`, the
-     * Agent host directory), so a project that has one always has a default.
-     * No foreign key: a removed host or account simply stops being usable.
+     * The agent account a run takes when it names none (#Q4636), kept beside
+     * the account's own default mark for #Q4879's rule
+     * (`AgentJobService.hasZeroAccounts`). No foreign key: a removed account
+     * simply stops being usable.
      */
-    defaultHostId: z.uuid().optional(),
     defaultAgentAccountId: z.uuid().optional(),
     /**
      * A host-signed-in agent as the project's default (#Q4914): an agent id
@@ -95,19 +93,11 @@ export const projects = $entity({
      */
     defaultAgent: z.string().max(32).optional(),
     /**
-     * The host a copy created with no host named deploys to, when several
-     * are lent to the project (#Q4698): `LoreHostChoice.pick` takes the
-     * named slug, then this, then the only one lent, and refuses otherwise.
-     * Not `defaultHostId`, which is the default AGENT host: a project may run
-     * its agents on one machine and its copies on another. Set by an explicit
-     * action, cleared when the host's loan here ends. No foreign key, like
-     * `defaultHostId`: a reference added to `projects` would rebuild the
-     * table on D1, and a host no longer lent is simply not picked.
-     */
-    defaultDeployHostId: z.uuid().optional(),
-    /**
-     * The machine twins of `defaultHostId` and `defaultDeployHostId`, for
-     * the TypeScript Bay. No foreign key, for the same reason.
+     * The machine a run takes when it names none (`defaultMachineId`; absent
+     * or no longer usable, the oldest machine that runs jobs stands in), and
+     * the one a copy created with no machine named deploys to. No foreign
+     * key: a reference added to `projects` would rebuild the table on D1,
+     * and a machine no longer lent is simply not picked.
      */
     defaultMachineId: z.uuid().optional(),
     defaultDeployMachineId: z.uuid().optional(),

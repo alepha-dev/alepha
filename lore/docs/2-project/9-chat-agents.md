@@ -15,7 +15,7 @@ approve.
 
 ## Creating an agent
 
-Open **Settings ▸ Hosts ▸ Bots**. The page lists `@lore`, the built-in
+Open **Settings ▸ Machines ▸ Bots**. The page lists `@lore`, the built-in
 agent, then the project's own. Everyone who reads chat sees the list; creating,
 editing and deleting agents needs the **Chat agents** permission.
 
@@ -120,7 +120,7 @@ lists and edits agents and shows why they cannot answer yet.
 Each project agent remembers between conversations. Its memory is a folio named
 after it, in the project's **agents** folder, created with the agent: Jarvis's
 is **agents/Jarvis**. The folder wears a small robot in the folio tree, and the
-**Memory** link on the agent's row in **Settings ▸ Hosts ▸ Bots** opens the
+**Memory** link on the agent's row in **Settings ▸ Machines ▸ Bots** opens the
 folio.
 
 - **It is read every time.** Whatever the folio says is included in the
@@ -172,7 +172,7 @@ replaces the whole list, and `--tool '[]'` goes back to every allowed tool.
 
 ```bash
 lore chat agent create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --avatar jarvis.png
-lore chat agent update jarvis --host my-host --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
+lore chat agent update jarvis --host my-machine --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
 ```
 
 See the [CLI reference](/lore/docs/reference-cli).

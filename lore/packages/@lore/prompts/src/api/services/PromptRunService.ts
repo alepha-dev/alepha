@@ -38,8 +38,8 @@ import { PromptService } from "./PromptService.ts";
  * - **Host, agent and model** fall back to the prompt's own, then to the
  *   project's only Agent host, the first agent CLI the host reports and the
  *   CLI's default model.
- * - **Permissions**: `host:read`, and the built-in's own (`quest:update` for
- *   a work prompt...), or `host:update` for a custom prompt, held by the
+ * - **Permissions**: `machine:read`, and the built-in's own (`quest:update` for
+ *   a work prompt...), or `machine:update` for a custom prompt, held by the
  *   starter.
  * - **One-shot**: a session id is minted per job, never resumed, unless the
  *   run continues a job that ended unfinished (#Q4340): it then runs on that
@@ -81,7 +81,7 @@ export class PromptRunService {
     startedByJobId?: string,
   ): Promise<PromptRunOutcome> {
     const prompt = await this.prompts.get(projectId, name);
-    for (const permission of ["host:read", prompt.permission]) {
+    for (const permission of ["machine:read", prompt.permission]) {
       if (!(await this.security.holds(projectId, user.id, permission))) {
         throw new ForbiddenError(
           `A run of ${name} needs the ${permission} permission`,
@@ -185,7 +185,7 @@ export class PromptRunService {
         source,
       })) ?? {};
     const { after, skipped, ...changes } = plan;
-    const host = previous?.hostId ?? body.host ?? prompt.host;
+    const host = previous?.machineId ?? body.host ?? prompt.host;
     // `(agentAccount, agent)` resolves as one pair per precedence layer
     // (#Q4879): body > previous on --continue > saved prompt > project default.
     const previousHostAgent =

@@ -146,7 +146,7 @@ export const APP_TABS: AppTab[] = [
     route: "appDeploy",
     labelKey: "app.tab.deploy",
     unlockedBy: (instance) =>
-      !!instance.hostId ||
+      !!instance.machineId ||
       !!instance.accountId ||
       !!instance.stackEnvironmentId,
     option: "deploy",
@@ -156,7 +156,7 @@ export const APP_TABS: AppTab[] = [
     route: "appEnvironment",
     labelKey: "app.tab.environment",
     unlockedBy: (instance) =>
-      !!instance.hostId ||
+      !!instance.machineId ||
       !!instance.accountId ||
       !!instance.stackEnvironmentId,
     option: "deploy",
@@ -167,7 +167,7 @@ export const APP_TABS: AppTab[] = [
   {
     route: "appBackups",
     labelKey: "app.tab.backups",
-    unlockedBy: (instance) => instance.host?.type === "bay",
+    unlockedBy: (instance) => Boolean(instance.machineId),
     option: "deploy",
   },
   { route: "appSettings", labelKey: "app.tab.settings" },
@@ -183,7 +183,9 @@ export const APP_TABS: AppTab[] = [
  */
 export const sigilConfigurable = (instance: AppInstanceResource): boolean =>
   !!instance.sigil &&
-  (!!instance.hostId || !!instance.accountId || !!instance.stackEnvironmentId);
+  (!!instance.machineId ||
+    !!instance.accountId ||
+    !!instance.stackEnvironmentId);
 
 /**
  * Whether this instance's credential is allowed to collect one kind.

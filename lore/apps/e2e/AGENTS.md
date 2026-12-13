@@ -5,7 +5,7 @@ The end-to-end suites (#Q2628). They drive built artefacts and import no `apps/l
 | folder | suite                                                                  | run                                                                                                          |
 | ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `web/` | Playwright, against `apps/lore/dist` started once per worker           | `yarn e2e` from the root (CI: `e2e-lore`, 6 shards, `yarn w e2e web --shard=n/6`), after `yarn w lore build` |
-| `cli/` | Vitest: the packed `lore` binary, and the real Bay against a real Lore | `yarn e2e-cli` from the root, after `yarn build`, with Go and the Bay source (`../bay`, or `BAY_DIR`)        |
+| `cli/` | Vitest: the packed `lore` binary, and the real Bay against a real Lore | `yarn e2e-cli` from the root, after `yarn build`; the real Bay one is `yarn w e2e machine`                   |
 
 `yarn w e2e web <spec>` runs one Playwright file, `yarn w e2e web:ui` the UI mode. The suites are out of the root `yarn test` on purpose (`check:conventions` exempts this workspace), and `apps/e2e` is exempt from the `describe` + `it` rule because Playwright has no `it`.
 
@@ -78,7 +78,9 @@ Reaching the same end state from a session reused per worker took 2665ms against
 
 - `apps.spec.ts` - create a deployed copy → mint its sigil → ingest as it → triage in the inbox → open it from the Apps list → walk its tabs → rename a half → rotate → delete. Renamed from `sigil.spec.ts` with epic #30
 - `errors.spec.ts` - regression guard for the inbox render loop (the ingest path lives in `apps.spec.ts`)
-- `hosts.spec.ts` - a host's lifecycle in its home project's Settings ▸ Apps ▸ Hosts (create with the one-time secret, the console under `/:projectSlug/hosts/:hostSlug`, a switch that follows the server's answer, delete through the dialog that says nothing is undeployed; hosts have no account page since #E126) and the admin `/admin/hosts` list, which shows no credential. No machine connects here: that is #1624 and #1628
+- `machines.spec.ts` - a machine in its home project: enrolled in Settings ▸ Machines with the install command shown once, its console under `/:projectSlug/machines/:machineSlug` (ingress, rename, delete), what it last reported (played over the real link with `playMachine`), the home project's delete refusal, and the admin `/admin/machines` list, which shows no credential
+- `machines-ship-off.spec.ts` - machines with Ship off: a played machine reports its gauges, goes offline, runs a prompt's job and is told to cancel it from the job page
+- `project-machines.spec.ts` - machines by rank: a Member reads, the Admin rank mints a new enrolment token, and a machine outlives its creator, is lent and keeps its home project from being deleted
 - `quest.spec.ts` — quest lifecycle (open → accept → complete) + reminder UI
 - `attachment-html-preview.spec.ts` - an attached HTML file opens rendered in a sandboxed frame: its own script reports that cookies, storage and the API are out of reach, the Code tab scrolls on both axes inside the dialog, and maximized the dialog fills the viewport with the frame and the code view grown to it
 - `quest-comments.spec.ts` — the Discussion: post / list / edit / delete and the membership gate

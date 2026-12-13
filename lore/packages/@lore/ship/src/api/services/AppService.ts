@@ -2,8 +2,6 @@ import { AccountService } from "@lore/core/api";
 import {
   APP_NAME_PATTERN,
   SIGIL_NAME_PAIR_MAX_LENGTH,
-  hostProjects,
-  hosts,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { $repository, DbConflictError } from "alepha/orm";
@@ -18,7 +16,7 @@ import { StackMachines } from "./StackMachines.ts";
 
 /**
  * What an app instance IS, stated once: how its two names are normalised, what
- * makes the pair unique, which host it may point at, and what deleting one
+ * makes the pair unique, where it may deploy, and what deleting one
  * takes with it.
  *
  * Every write to `app_instances` goes through here, and so does every write to
@@ -29,14 +27,12 @@ import { StackMachines } from "./StackMachines.ts";
  * Auth is deliberately NOT enforced here, following `AreaService`: every caller
  * has already run `ProjectSecurityService.assertOwner` or `assertMember`, and a
  * service that re-checked would need a token it has no business holding. The
- * one exception is {@link setHost}'s lending check, which is not
+ * one exception is {@link setMachine}'s lending check, which is not
  * authorization of the caller but validation of the reference itself.
  */
 export class AppService {
   protected readonly instances = $repository(appInstances);
   protected readonly sigils = $repository(sigils);
-  protected readonly grants = $repository(hostProjects);
-  protected readonly hosts = $repository(hosts);
   protected readonly accounts = $inject(AccountService);
   protected readonly onMachines = $inject(StackMachines);
   protected readonly tokens = $inject(SigilTokenService);
@@ -406,67 +402,21 @@ export class AppService {
   }
 
   /**
-   * Points this instance at a host the project has been LENT, or clears it.
-   *
-   * ⚠️ Validated against `host_projects` and never against `hosts`. An
-   * host belongs to its home project and is lent to others (folio #1194, epic #E126); resolving
-   * the id against the hosts table directly would let a project point at an
-   * host it was never given, which is folio #96's `targetId` hole wearing a
-   * foreign key. The 404 rather than a 403 is deliberate too: a project that
-   * was never lent a host should not be able to learn that it exists.
-   *
-   * This is the one write path for the column, which is what lets epic #1's
-   * deploy resolve the host server-side from the row. A client that could
-   * name its own host at deploy time could deploy into somebody else's cloud
-   * account.
-   */
-  async setHost(
-    instance: AppInstance,
-    hostId: string | null,
-  ): Promise<AppInstance> {
-    // ⚠️ A move keeps `resourceHostId`, the host the copy last deployed
-    // to: its instance still runs there under its name, which
-    // `ResourceNameService.assertFree` keeps from any other copy until this one
-    // deploys elsewhere. Its Backups tab acts only where both agree.
-    if (hostId === null) {
-      await this.instances.updateById(instance.id, { hostId: null });
-      return { ...instance, hostId: undefined };
-    }
-
-    const grant = await this.grants.findOne({
-      where: {
-        hostId: { eq: hostId },
-        projectId: { eq: instance.projectId },
-      },
-    });
-    if (!grant) {
-      throw new NotFoundError("This project has no such host");
-    }
-
-    if (hostId === instance.hostId) {
-      return instance;
-    }
-    // A copy deploys to a host or to an account (#Q4959): the host replaces
-    // the account, whose `resourceAccountId` stays, as `resourceHostId` does.
-    await this.instances.updateById(instance.id, {
-      hostId,
-      accountId: null,
-      machineId: null,
-    });
-    return { ...instance, hostId, accountId: undefined, machineId: undefined };
-  }
-
-  /**
    * Points this instance at a machine (the TypeScript Bay, #Q5091) lent to
-   * its project, or clears it. Exclusive with {@link setHost} and
-   * {@link setAccount}: setting one clears the others.
+   * its project, or clears it. Exclusive with {@link setAccount}: setting
+   * one clears the other.
    *
-   * Refused as a 404, for the reason {@link setHost} gives, unless the
-   * machine is lent to the project (`machine_projects`, its home included).
+   * Refused as a 404 unless the machine is lent to the project (`machine_projects`, its home included).
    * Whether it runs apps is the deploy's question (`DeployGate`), so a copy
    * can be pointed at a machine before apps are turned on there. A copy
    * whose resources live in a Cloudflare account is refused: a machine runs
    * what a Bay runs.
+   *
+   * ⚠️ A 404 rather than a 403: a project that was never lent a machine
+   * should not learn that it exists. This is the one write path for the
+   * column, which is what lets a deploy resolve the machine server-side from
+   * the row: a client that could name its own machine at deploy time could
+   * deploy onto somebody else's.
    */
   async setMachine(
     instance: AppInstance,
@@ -483,17 +433,10 @@ export class AppService {
     if (!machine) {
       throw new NotFoundError("This project has no such machine");
     }
-    const host = instance.hostId
-      ? await this.hosts.findById(instance.hostId)
-      : undefined;
     const home = instance.resourceName
       ? await this.resourceHomeOf(instance)
       : undefined;
-    if (
-      instance.accountId ||
-      host?.type === "cloudflare" ||
-      home?.cloudflareAccountId
-    ) {
+    if (instance.accountId || home?.cloudflareAccountId) {
       throw new BadRequestError(
         `${instance.app}/${instance.env} runs as a Cloudflare Worker. A machine runs Node and Bun builds: create a new copy for it.`,
       );
@@ -513,9 +456,9 @@ export class AppService {
 
   /**
    * Points this instance at an account serving `deploy` in its project
-   * (#Q4959, epic #E206), or clears it. Exclusive with {@link setHost}.
+   * (#Q4959, epic #E206), or clears it. Exclusive with {@link setMachine}.
    *
-   * Refused, as a 404 for the reason {@link setHost} gives, unless the
+   * Refused, as a 404 for the reason {@link setMachine} gives, unless the
    * account is held by or lent to the project with `deploy`, and refused
    * when revoked or expired.
    *
@@ -557,16 +500,8 @@ export class AppService {
     }
 
     // Judged by where the copy's resources live, never by what it points at
-    // now: clearing its host first, or going from one account to another,
+    // now: clearing its machine first, or going from one account to another,
     // must not skip the check.
-    const host = instance.hostId
-      ? await this.hosts.findById(instance.hostId)
-      : undefined;
-    if (host?.type === "bay") {
-      throw new BadRequestError(
-        `${instance.app}/${instance.env} deploys to the Bay machine '${host.slug}'. A Cloudflare account runs Workers only: create a new copy for it.`,
-      );
-    }
     if (instance.machineId) {
       throw new BadRequestError(
         `${instance.app}/${instance.env} deploys to a machine. A Cloudflare account runs Workers only: create a new copy for it.`,
@@ -611,9 +546,8 @@ export class AppService {
   }
 
   /**
-   * Where a deployed copy's resources live: the account or the host its
-   * first deploy named them in, with that Cloudflare account's id, or a Bay
-   * machine. Undefined when neither is known any more.
+   * Where a deployed copy's resources live: the account its first deploy
+   * named them in, with that Cloudflare account's id, or a machine. Undefined when neither is known any more.
    */
   protected async resourceHomeOf(
     instance: AppInstance,
@@ -635,14 +569,6 @@ export class AppService {
       }
     }
     if (instance.resourceHostId) {
-      const host = await this.hosts.findById(instance.resourceHostId);
-      if (host) {
-        return {
-          label: host.slug,
-          cloudflareAccountId: host.accountId ?? undefined,
-          bay: host.type === "bay",
-        };
-      }
       // A machine's id, for a copy last deployed on one (#Q5091).
       const machine = await this.onMachines.lent(
         instance.projectId,

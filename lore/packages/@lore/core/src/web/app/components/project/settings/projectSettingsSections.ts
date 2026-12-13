@@ -144,18 +144,13 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
     ],
   },
   {
-    // Core's since #E166, dedicated section since #Q4935: hosts, the agent
+    // Core's since #E166, dedicated section since #Q4935: machines, the
     // accounts jobs sign in with, and (when Chat is on) the project's Bots.
     key: "hosts",
     order: 24,
     labelKey: "project.settings.nav.hosts",
     icon: Server,
     tabs: [
-      {
-        route: "projectSettingsHosts",
-        labelKey: "project.settings.nav.hosts",
-        fullWidth: true,
-      },
       {
         // The machines running the TypeScript Bay (#Q4951).
         route: "projectSettingsMachines",
@@ -165,7 +160,7 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
       },
       {
         // Every credential the project deploys, routes and runs agents
-        // with (#Q4961), beside the hosts its jobs run on.
+        // with (#Q4961), beside the machines its jobs run on.
         route: "projectSettingsAccounts",
         labelKey: "project.settings.nav.accounts",
         requires: "account:read",

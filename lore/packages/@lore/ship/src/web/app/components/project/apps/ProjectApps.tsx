@@ -718,10 +718,10 @@ const ProjectApps = () => {
             label: tr("apps.table.host"),
             sortable: true,
             defaultHidden: true,
-            sortValue: (instance) => instance.host?.slug,
+            sortValue: (instance) => instance.machine?.slug,
             cell: (instance) => (
               <span className="text-muted-foreground truncate text-xs">
-                {instance.host?.slug ?? ""}
+                {instance.machine?.slug ?? ""}
               </span>
             ),
           },

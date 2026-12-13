@@ -3,7 +3,7 @@ import {
   ProjectCapabilityController,
   ProjectController,
 } from "@lore/core/api";
-import { accounts, hostProjects, hosts } from "@lore/core/schemas";
+import { accounts, machineProjects, machines } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { CloudflareDeployClient } from "alepha/cli/infra-lib";
@@ -29,7 +29,7 @@ import { MemoryCloudflareProbeService } from "../src/testing/index.ts";
 import { APP_TABS } from "../src/web/app/components/project/apps/appTabs.ts";
 
 /**
- * A copy deploying through a Cloudflare account rather than a host (#Q4959,
+ * A copy deploying through a Cloudflare account rather than a machine (#Q4959,
  * epic #E206): the deploy, its rollback and its teardown open the account's
  * token, and every refusal the gate owes an account is said before anything
  * reaches Cloudflare.
@@ -45,8 +45,8 @@ class TestRows {
   public readonly instances = $repository(appInstances);
   public readonly deployments = $repository(deployments);
   public readonly accounts = $repository(accounts);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
+  public readonly machines = $repository(machines);
+  public readonly loans = $repository(machineProjects);
 }
 
 /**
@@ -270,46 +270,58 @@ describe("a copy deploying through an account", () => {
       expect(environment?.unlockedBy?.(pointed as never)).toBe(true);
     });
 
-    it("clears the host when an account is chosen, and the account when a host is", async ({
+    it("refuses a machine for an account's copy, and an account for a machine's", async ({
       expect,
     }) => {
       const w = await world();
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
+      const machine = await rows.machines.create({
         projectId: w.project.id,
-        ownerUserId: w.user.id,
-        type: "cloudflare",
-        slug: "cf-host",
-        deployAllowed: true,
-        credentialStatus: "valid",
-        accountId: CF,
-        credential: "sealed",
-      } as never);
-      await rows.grants.create({
-        hostId: host.id,
+        slug: "vps-1",
+      });
+      await rows.loans.create({
+        machineId: machine.id,
         projectId: w.project.id,
-      } as never);
+      });
+      const update = async (body: {
+        machineId?: string | null;
+        accountId?: string | null;
+      }) =>
+        (
+          await alepha.inject(AppController).updateApp.fetch(
+            {
+              params: {
+                projectId: w.project.id,
+                app: "my-app",
+                env: "east-preview",
+              },
+              body,
+            },
+            { user: w.user },
+          )
+        ).data;
 
       await pointAt(w, w.account.id);
-      const onHost = (
-        await alepha.inject(AppController).updateApp.fetch(
-          {
-            params: {
-              projectId: w.project.id,
-              app: "my-app",
-              env: "east-preview",
-            },
-            body: { hostId: host.id },
-          },
-          { user: w.user },
-        )
-      ).data;
-      expect(onHost.hostId).toBe(host.id);
-      expect(onHost.accountId).toBeUndefined();
+      await expect(update({ machineId: machine.id })).rejects.toThrow(
+        /runs as a Cloudflare Worker/,
+      );
 
-      const onAccount = await pointAt(w, w.account.id);
+      // Cleared first, the machine is taken, and no account is left on it.
+      await pointAt(w, null);
+      const onMachine = await update({ machineId: machine.id });
+      expect(onMachine.machineId).toBe(machine.id);
+      expect(onMachine.accountId).toBeUndefined();
+      await expect(pointAt(w, w.account.id)).rejects.toThrow(
+        /deploys to a machine/,
+      );
+
+      // Both in one request: the machine goes, the account is taken.
+      const onAccount = await update({
+        machineId: null,
+        accountId: w.account.id,
+      });
       expect(onAccount.accountId).toBe(w.account.id);
-      expect(onAccount.hostId).toBeUndefined();
+      expect(onAccount.machineId).toBeUndefined();
     });
   });
 
@@ -458,49 +470,47 @@ describe("a copy deploying through an account", () => {
     });
   });
 
-  describe("repointing a copy from a legacy Cloudflare host", () => {
-    const onLegacyHost = async (cloudflare: string) => {
-      const w = await world({ cloudflare });
-      const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        projectId: w.project.id,
-        ownerUserId: w.user.id,
-        type: "cloudflare",
-        slug: "cf-legacy",
-        deployAllowed: true,
-        credentialStatus: "valid",
-        accountId: CF,
-        credential: "sealed",
-      } as never);
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      } as never);
-      await rows.instances.updateById(w.instance.id, {
-        hostId: host.id,
-        resourceName: "legacy-my-app-east-preview",
-        resourceHostId: host.id,
+  describe("repointing a deployed copy to another account", () => {
+    /**
+     * A copy that deployed through one account, and a second account writing
+     * into `cloudflare`.
+     */
+    const deployedOnAccount = async (cloudflare: string) => {
+      const w = await world();
+      await pointAt(w, w.account.id);
+      await alepha.inject(TestRows).instances.updateById(w.instance.id, {
+        resourceName: "kept-my-app-east-preview",
+        resourceAccountId: w.account.id,
         resources: JSON.stringify({
-          worker: "legacy-my-app-east-preview",
-          d1: { name: "legacy-my-app-east-preview", id: "d1-1" },
+          worker: "kept-my-app-east-preview",
+          d1: { name: "kept-my-app-east-preview", id: "d1-1" },
         }),
       });
-      return { ...w, host };
+      const next = await alepha.inject(AccountService).create(
+        w.project.id,
+        {
+          name: "cf-next",
+          provider: "cloudflare",
+          capabilities: ["deploy"],
+          config: { accountId: cloudflare },
+          secret: TOKEN,
+        } as never,
+        w.user as never,
+      );
+      return { ...w, next };
     };
 
-    it("keeps every name, carries the host's claim over, and redeploys into the same resources", async ({
+    it("keeps every name, and redeploys into the same resources", async ({
       expect,
     }) => {
-      const w = await onLegacyHost(CF);
-      const pointed = await pointAt(w, w.account.id);
-      expect(pointed.hostId).toBeUndefined();
-      expect(pointed.accountId).toBe(w.account.id);
+      const w = await deployedOnAccount(CF);
+      const pointed = await pointAt(w, w.next.id);
+      expect(pointed.accountId).toBe(w.next.id);
 
-      const after = await alepha
+      const before = await alepha
         .inject(TestRows)
         .instances.findById(w.instance.id);
-      expect(after?.resourceName).toBe("legacy-my-app-east-preview");
-      expect(after?.resourceAccountId).toBe(w.account.id);
+      expect(before?.resourceName).toBe("kept-my-app-east-preview");
 
       const asked: string[] = [];
       const { row } = await queuedRun(w);
@@ -514,24 +524,28 @@ describe("a copy deploying through an account", () => {
       };
       await alepha.inject(DeployService).run(row as never);
 
-      // The same name, so ensureD1 / ensureR2 find what the host created:
-      // nothing is recreated.
-      expect(asked).toEqual(["legacy-my-app-east-preview"]);
+      // The same name, so ensureD1 / ensureR2 find what the first account
+      // created: nothing is recreated.
+      expect(asked).toEqual(["kept-my-app-east-preview"]);
+      const after = await alepha
+        .inject(TestRows)
+        .instances.findById(w.instance.id);
+      expect(after?.resourceAccountId).toBe(w.next.id);
     });
 
     it("refuses an account for another Cloudflare account", async ({
       expect,
     }) => {
-      const w = await onLegacyHost(OTHER_CF);
-      await expect(pointAt(w, w.account.id)).rejects.toThrow(
+      const w = await deployedOnAccount(OTHER_CF);
+      await expect(pointAt(w, w.next.id)).rejects.toThrow(
         /another one: its next deploy would create an empty Worker/,
       );
     });
 
-    it("refuses it too when the host is cleared first, in the same request or before", async ({
+    it("refuses it too when the account is cleared first, in the same request or before", async ({
       expect,
     }) => {
-      const w = await onLegacyHost(OTHER_CF);
+      const w = await deployedOnAccount(OTHER_CF);
       const update = (body: Record<string, unknown>) =>
         alepha.inject(AppController).updateApp.fetch(
           {
@@ -545,10 +559,10 @@ describe("a copy deploying through an account", () => {
           { user: w.user },
         );
       await expect(
-        update({ hostId: null, accountId: w.account.id }),
+        update({ machineId: null, accountId: w.next.id }),
       ).rejects.toThrow(/another one: its next deploy/);
-      await update({ hostId: null });
-      await expect(pointAt(w, w.account.id)).rejects.toThrow(
+      await update({ accountId: null });
+      await expect(pointAt(w, w.next.id)).rejects.toThrow(
         /another one: its next deploy/,
       );
     });

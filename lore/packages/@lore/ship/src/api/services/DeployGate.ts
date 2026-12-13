@@ -1,41 +1,23 @@
+import { AccountService } from "@lore/core/api";
 import {
-  AccountService,
-  CredentialSealService,
-  HostService,
-} from "@lore/core/api";
-import {
+  acceptedRuntimes,
   type Account,
-  hostProjects,
-  type Host,
-  hosts,
   type Machine,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
-import { BadRequestError, NotFoundError } from "alepha/server";
+import { BadRequestError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
-import { HostCloudflareService } from "./HostCloudflareService.ts";
 import { StackMachines } from "./StackMachines.ts";
 
 /**
- * Where a copy deploys (#Q4959, epic #E206): a host (a Bay machine, or a
- * legacy Cloudflare host until #E207) or an account serving `deploy` (a
- * Cloudflare account). The fields every caller reads are on both arms:
- * `slug` names it in a sentence, `type` says what runs there, and
- * `cloudflareAccountId` is the Cloudflare account a Workers deploy writes
- * into. The credential is opened by {@link DeployGate.cloudflareCredential},
- * never read off the target.
+ * Where a copy deploys (#Q4959, epic #E206): a machine running Bay, or an
+ * account serving `deploy` (a Cloudflare account). `slug` names it in a
+ * sentence, `type` says what runs there, and `cloudflareAccountId` is the
+ * Cloudflare account a Workers deploy writes into. The credential is opened
+ * by {@link DeployGate.cloudflareCredential}, never read off the target.
  */
 export type DeployTarget =
-  | {
-      kind: "host";
-      id: string;
-      slug: string;
-      type: Host["type"];
-      cloudflareAccountId?: string;
-      host: Host;
-    }
   | {
       kind: "account";
       id: string;
@@ -46,9 +28,8 @@ export type DeployTarget =
     }
   | {
       /**
-       * A machine running the TypeScript Bay (#Q5091): it pulls a `deploy`
-       * command from its queue (`MachineCommandService`), like a legacy Bay
-       * host does from the host queue, and runs what a Bay runs.
+       * A machine running Bay (#Q5091): it pulls a `deploy` command from its
+       * queue (`MachineCommandService`) and runs what a Bay runs.
        */
       kind: "machine";
       id: string;
@@ -61,19 +42,13 @@ export type DeployTarget =
 /**
  * Everything that has to be true before a deploy has a single side effect.
  *
- * ## ⚠️ Nothing on the wire names a host, and that is structural
+ * ## ⚠️ Nothing on the wire names a target, and that is structural
  *
- * The host is read from the `app_instances` row and from nowhere else. An
- * endpoint, an MCP tool or a CLI flag that accepts a host id or slug from a
- * client is the bug however carefully it validates: a project owner would type
- * somebody else's host name and their deploy would land in that person's
- * Cloudflare account, on that person's token, with the server complying because
- * it only checked that the host exists. Folio #96 named that hole; it came
- * back the moment hosts became user-owned and lent to several projects, and
- * `deploy-gate.spec.ts` is what keeps it shut.
- *
- * That is also why there is **no `--host` flag, ever** (epic #1's own words),
- * and why this class takes an instance rather than a host.
+ * The machine or the account is read from the `app_instances` row and from
+ * nowhere else. An endpoint, an MCP tool or a CLI flag that accepts one from
+ * a client is the bug however carefully it validates: a project owner would
+ * type somebody else's and their deploy would land in that person's account
+ * or machine.
  *
  * ## The caller half is one `$ownsProject` call, not a check in here
  *
@@ -81,28 +56,9 @@ export type DeployTarget =
  * $ownsProject({ param: "projectId", owner: true, capability: { key: "ship", option: "deploy" } })
  * ```
  *
- * ⚠️ **One call, so Ranks (#E39) has one place to move to.** `owner: true`
- * because deploying into somebody's cloud account is the most powerful action
- * in Lore and widening it later is one line; the capability option because a
- * project that does not deploy through Lore should not have the endpoint at
- * all. Both live on the middleware rather than here, so a page and an endpoint
- * cannot disagree about which gates apply.
- *
  * ⚠️ The capability is a WRITE gate. Reading past `deployments` rows must not
  * take it, or a project that turns `deploy` off gets errors where it meant to
  * get an empty tab.
- *
- * ## The order is cheapest-first, and each clause answers a different question
- *
- * 1. the instance has a host at all
- * 2. the host still exists
- * 3. the **lending still stands** - `host_projects` is a delete and not a
- *    cascade onto `app_instances`, so an instance can outlive the grant that
- *    let it point there
- * 4. `deployAllowed`, the owner's kill switch
- * 5. `credentialStatus`, for the host types that have a credential
- * 6. the artifact's **runtime**, which is last because it is the only clause
- *    that needs the artifact row
  *
  * ⚠️ **`NamingService` derives every resource as `<project>-<env>`**, so a
  * deploy that passes here resolves the LIVE D1, the live R2 and the live
@@ -110,12 +66,7 @@ export type DeployTarget =
  * production, which is why every clause refuses rather than warns.
  */
 export class DeployGate {
-  protected readonly hosts = $repository(hosts);
-  protected readonly grants = $repository(hostProjects);
-  protected readonly cloudflare = $inject(HostCloudflareService);
-  protected readonly hostService = $inject(HostService);
   protected readonly accounts = $inject(AccountService);
-  protected readonly seal = $inject(CredentialSealService);
   protected readonly onMachines = $inject(StackMachines);
 
   /**
@@ -138,7 +89,9 @@ export class DeployGate {
     if (instance.accountId) {
       return this.assertAccount(instance, instance.accountId);
     }
-    return this.hostTarget(await this.assertHost(instance));
+    throw new BadRequestError(
+      `${instance.app}/${instance.env} has no machine or account, so there is nowhere to deploy it. Choose one on its Settings tab.`,
+    );
   }
 
   /**
@@ -149,52 +102,19 @@ export class DeployGate {
   public async cloudflareCredential(
     target: DeployTarget,
   ): Promise<{ apiToken: string; accountId: string }> {
-    if (target.kind === "account") {
-      const apiToken = await this.accounts.secretOf(target.account);
-      if (!apiToken) {
-        throw new BadRequestError(
-          `The account '${target.slug}' holds no token to deploy with.`,
-        );
-      }
-      await this.accounts.touch(target.account.id);
-      return { apiToken, accountId: target.cloudflareAccountId };
-    }
     if (target.kind === "machine") {
       throw new BadRequestError(
         `The machine '${target.slug}' runs apps itself: it holds no Cloudflare account to deploy with.`,
       );
     }
-    if (!target.host.accountId) {
+    const apiToken = await this.accounts.secretOf(target.account);
+    if (!apiToken) {
       throw new BadRequestError(
-        `The host '${target.slug}' names no Cloudflare account.`,
+        `The account '${target.slug}' holds no token to deploy with.`,
       );
     }
-    if (!target.host.credential) {
-      throw new BadRequestError(
-        `The host '${target.slug}' holds no credential to deploy with.`,
-      );
-    }
-    return {
-      apiToken: await this.seal.open(
-        target.host.credential,
-        CredentialSealService.HOST_PURPOSE,
-      ),
-      accountId: target.host.accountId,
-    };
-  }
-
-  /**
-   * A host as a deploy target.
-   */
-  public hostTarget(host: Host): DeployTarget {
-    return {
-      kind: "host",
-      id: host.id,
-      slug: host.slug,
-      type: host.type,
-      ...(host.accountId ? { cloudflareAccountId: host.accountId } : {}),
-      host,
-    };
+    await this.accounts.touch(target.account.id);
+    return { apiToken, accountId: target.cloudflareAccountId };
   }
 
   /**
@@ -261,63 +181,7 @@ export class DeployGate {
   }
 
   /**
-   * The host arm, as it always was.
-   */
-  protected async assertHost(instance: AppInstance): Promise<Host> {
-    if (!instance.hostId) {
-      throw new BadRequestError(
-        `${instance.app}/${instance.env} has no host or account, so there is nowhere to deploy it. Choose one on its Settings tab.`,
-      );
-    }
-
-    const host = await this.hosts.findById(instance.hostId);
-    if (!host) {
-      throw new BadRequestError(
-        "The host this copy deploys to is gone. Lend one again on the project's Hosts page.",
-      );
-    }
-
-    // ⚠️ Re-checked at deploy time even though `AppService.setHost` proved it
-    // at write time. A lending can be revoked afterwards, and revoking it does
-    // not cascade onto `app_instances` - so the column can name a host this
-    // project no longer holds.
-    const grant = await this.grants.findOne({
-      where: {
-        hostId: { eq: host.id },
-        projectId: { eq: instance.projectId },
-      },
-    });
-    if (!grant) {
-      throw new NotFoundError(
-        `The host '${host.slug}' is no longer lent to this project, so it cannot deploy there. Ask its home project to lend it again.`,
-      );
-    }
-
-    if (!host.deployAllowed) {
-      // ⚠️ The message names WHOSE host it is, because the person deploying
-      // is often not the person who can flip this. A Cloudflare host is
-      // created with it on; a Bay machine is stats-only until its home project says
-      // otherwise, so this is the clause that routinely fires there.
-      throw new BadRequestError(
-        `The host '${host.slug}' does not accept deploys. Somebody with host:update in its home project can turn that on from its console.`,
-      );
-    }
-
-    // ⚠️ Last, and only for the types that have one. `credentialStatus` is
-    // `undefined` for a `bay` host rather than `"valid"`, so testing for
-    // `!== "valid"` would refuse every Bay deploy for having no Cloudflare
-    // credential.
-    if (this.cloudflare.credentialStatus(host) === "invalid") {
-      throw new BadRequestError(
-        `The host '${host.slug}' does not have a usable Cloudflare credential. Somebody with host:update in its home project can check it from its console.`,
-      );
-    }
-
-    return host;
-  }
-
-  /**
-   * Whether this host can run these bytes at all.
+   * Whether this target can run these bytes at all.
    *
    * ## ⚠️ Nothing checked this before, and the failure was expensive
    *
@@ -342,11 +206,10 @@ export class DeployGate {
    * disagree.
    *
    * `artifacts.runtimes` is read from the manifest at push time, and
-   * `acceptedRuntimes` is a property of the host's TYPE rather than of the
-   * row.
+   * `acceptedRuntimes` is a property of the target's TYPE.
    */
   public assertRuntime(input: {
-    host: { slug: string; type: Host["type"] };
+    host: { slug: string; type: "bay" | "cloudflare" };
     app: string;
     tag: string;
     /**
@@ -367,7 +230,7 @@ export class DeployGate {
      */
     available: string[];
   }): void {
-    const accepted = this.hostService.acceptedRuntimes(input.host.type);
+    const accepted = acceptedRuntimes(input.host.type);
     if (input.runtimes.some((runtime) => accepted.includes(runtime))) {
       return;
     }
@@ -405,7 +268,7 @@ export class DeployGate {
    * learns about it.
    */
   public assertDeployable(input: {
-    host: { slug: string; type: Host["type"] };
+    host: { slug: string; type: "bay" | "cloudflare" };
     app: string;
     tag: string;
     /**
@@ -417,7 +280,7 @@ export class DeployGate {
     const named = input.images.filter((it): it is string => Boolean(it));
     const shown = named.length ? ` (${named.join(", ")})` : "";
     throw new BadRequestError(
-      `${input.app}@${input.tag} exists only as a container image${shown}, and Lore cannot deploy an image: host '${input.host.slug}' (${input.host.type}) runs \`${this.hostService.acceptedRuntimes(input.host.type).join("`, `")}\` from a packed build. Push one with \`lore artifacts push\`.`,
+      `${input.app}@${input.tag} exists only as a container image${shown}, and Lore cannot deploy an image: host '${input.host.slug}' (${input.host.type}) runs \`${acceptedRuntimes(input.host.type).join("`, `")}\` from a packed build. Push one with \`lore artifacts push\`.`,
     );
   }
 }

@@ -116,7 +116,7 @@ const ProjectSettingsPromptsPage = () => {
   );
   const hosts = useQuery(
     {
-      enabled: projectId !== undefined && can("host:read"),
+      enabled: projectId !== undefined && can("machine:read"),
       key: ["prompt-hosts", projectId],
       staleTime: PROMPT_HOSTS_STALE_TIME,
       handler: () =>
@@ -127,7 +127,7 @@ const ProjectSettingsPromptsPage = () => {
   );
   const jobs = useQuery(
     {
-      enabled: projectId !== undefined && can("host:read"),
+      enabled: projectId !== undefined && can("machine:read"),
       key: ["project-jobs", projectId],
       handler: () =>
         jobsApi.listProjectJobs({
@@ -303,7 +303,7 @@ const ProjectSettingsPromptsPage = () => {
           params: { projectSlug: slug, name: row.name },
         }),
     },
-    ...(can("host:read")
+    ...(can("machine:read")
       ? [
           {
             // Every run of this prompt: the Jobs tab, filtered on it.
@@ -727,7 +727,7 @@ const ProjectSettingsPromptsPage = () => {
       />
       {/* What the table cannot say: a missing Agent host. The jobs' freeze
       lives on the Jobs tab (#Q4917). */}
-      {!ready && can("host:read") && (
+      {!ready && can("machine:read") && (
         <p className="text-muted-foreground px-4 pb-4 text-xs md:px-6">
           <span data-testid="prompts-needs-host">
             {tr("prompts.needsHost")}{" "}

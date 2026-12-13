@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import {
   AgentAccountService,
-  AgentJobGitHub,
   type AgentHostRef,
   type AgentJobRequest,
   AgentJobs,
@@ -86,7 +85,6 @@ export class AgentJobService {
   protected readonly preamble = $inject(AgentRunPreamble);
   protected readonly projects = $repository(projects);
   protected readonly agentJobs = $inject(AgentJobs);
-  protected readonly github = $inject(AgentJobGitHub);
   protected readonly accounts = $inject(AgentAccountService);
 
   constructor() {
@@ -140,34 +138,11 @@ export class AgentJobService {
           "A read or write job needs the project's repository: set its Repository URL to a git remote (https://..., ssh://... or user@host:path) in the project's settings",
         );
       }
-      if (!host.sources) {
-        throw new BadRequestError(
-          `Host "${host.slug}" runs a Bay that does not prepare job sources: upgrade Bay on ${host.slug}`,
-        );
-      }
       // A pull request ref is GitHub's (#Q4644): refused here, before
       // anything is queued, rather than by Bay's spec check.
       if (source.ref?.startsWith("pull/") && !isGitHubRepository(repository)) {
         throw new BadRequestError(
           `${source.ref} is a GitHub pull request ref, and ${repository} is not on GitHub`,
-        );
-      }
-      // Any git remote but GitHub's needs a Bay that clones one (#Q4644).
-      if (!isGitHubRepository(repository) && !host.gitRemotes) {
-        throw new BadRequestError(
-          `Host "${host.slug}" runs a Bay that clones GitHub repositories only: upgrade Bay on ${host.slug} for ${repository}`,
-        );
-      }
-      // An older Bay's mirror fetches through gh (#Q4256): the job would
-      // fail there, unless it carries its own GitHub token (#Q4365). A Bay
-      // that clones any remote uses the host's own git credentials instead.
-      if (
-        !host.gitRemotes &&
-        host.ghSignedOut &&
-        !(host.githubTokens && (await this.github.covers(request.projectId)))
-      ) {
-        throw new BadRequestError(
-          `Host "${host.slug}" reports its jobs user's gh CLI signed out: sudo -iu ${host.jobsUser ?? "<jobs user>"} gh auth login`,
         );
       }
     }
@@ -221,7 +196,7 @@ export class AgentJobService {
     return this.port.start({
       id,
       projectId: request.projectId,
-      hostId: host.id,
+      machineId: host.id,
       kind: "agent",
       startedBy: request.startedBy,
       startedByJobId: parent,
@@ -413,7 +388,7 @@ export class AgentJobService {
       });
       host = await this.port.defaultAgentHost(
         projectId,
-        project?.defaultHostId,
+        project?.defaultMachineId,
       );
     }
     if (!host) throw new BadRequestError("No Agent host");

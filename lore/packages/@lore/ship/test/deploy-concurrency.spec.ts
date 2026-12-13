@@ -1,5 +1,4 @@
 import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { Alepha, AlephaError, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -15,13 +14,13 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import {
   AppController,
   DeployJobs,
-  CredentialSealService,
   DeployLimits,
   type DeployRequest,
   DeployRunner,
   LoreShipApi,
 } from "../src/api/index.ts";
 import { appInstances, artifacts, deployments } from "../src/schemas/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * What happens to a deploy that lands while the isolate is already running
@@ -128,8 +127,6 @@ class HeldDeployRunner extends DeployRunner {
 
 class TestRows {
   public readonly deployments = $repository(deployments);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly executions = $repository(jobExecutionEntity);
@@ -156,6 +153,7 @@ const setup = async () => {
   alepha.with(AlephaFake);
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.with(DeployTargetRows);
   // Five workers, the way Cloudflare gives each queued message its own
   // invocation. With the default single worker no two deploys ever overlap,
   // which is exactly the world in which this was never noticed.
@@ -187,7 +185,7 @@ describe("a deploy that finds no free slot", () => {
   const rows = () => alepha.inject(TestRows);
 
   /**
-   * A copy on a Cloudflare host that passes the gate, with one stored
+   * A copy on a Cloudflare account that passes the gate, with one stored
    * `workerd` archive to ship.
    */
   const world = async () => {
@@ -224,23 +222,10 @@ describe("a deploy that finds no free slot", () => {
       )
     ).data;
 
-    const host = await rows().hosts.create({
-      projectId: project.id,
-      ownerUserId: user.id,
-      type: "cloudflare",
-      slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-      deployAllowed: true,
-      credentialStatus: "valid",
-      accountId: "acct",
-      credential: await alepha
-        .inject(CredentialSealService)
-        .seal("token", CredentialSealService.HOST_PURPOSE),
-    } as never);
-    await rows().grants.create({
-      hostId: host.id,
-      projectId: project.id,
-    });
-    await rows().instances.updateById(instance.id, { hostId: host.id });
+    const account = await alepha
+      .inject(DeployTargetRows)
+      .cloudflareAccount(project.id, { token: "token", accountId: "acct" });
+    await rows().instances.updateById(instance.id, { accountId: account.id });
 
     const sha256 = "a".repeat(64);
     await rows().artifacts.create({

@@ -120,7 +120,7 @@ export class ChatAgentEngine {
     } else {
       host = await this.hostJobs.defaultAgentHost(
         projectId,
-        project?.defaultHostId,
+        project?.defaultMachineId,
       );
       if (!host) {
         return {
@@ -232,14 +232,6 @@ export class ChatAgentEngine {
           'This agent is configured with source "read", but the project has no configured git repository.',
       };
     }
-    if (source === "read" && !host.sources) {
-      return {
-        ok: false,
-        code: "bay_needs_upgrade",
-        reason: `Agent host "${host.slug}" runs a Bay that does not prepare job sources: upgrade Bay on ${host.slug}.`,
-      };
-    }
-
     return {
       ok: true,
       host,

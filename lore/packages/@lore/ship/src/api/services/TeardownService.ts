@@ -11,7 +11,7 @@ import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 import { DeployGate } from "./DeployGate.ts";
 
 /**
- * What one copy still holds in its host, as the deploy recorded it.
+ * What one copy still holds in its account, as the deploy recorded it.
  */
 export interface RecordedResources {
   worker?: string;
@@ -46,7 +46,7 @@ export interface RecordedResources {
  *
  * Every resource is named from `(project, env)`, so the names are reproducible
  * and "recompute the name and delete it" is the obvious implementation. It is
- * also the wrong one, and the reason is the whole design: an **host is
+ * also the wrong one, and the reason is the whole design: an **account is
  * LENT**. Its Cloudflare account holds resources Lore never created, and one
  * of them may legitimately bear the name a copy would compute. `alepha
  * infra down` may delete by name - it runs on the operator's own machine,
@@ -98,7 +98,7 @@ export class TeardownService {
    * Everything else this service deletes, it deletes because a deploy wrote it
    * down. A record naming a `queue` and no `dlq` was written before
    * `WorkerCloudflareAdapter` recorded one, and honouring only what it names
-   * would leave `<queue>-dlq` standing in the host's account with nothing
+   * would leave `<queue>-dlq` standing in the account with nothing
    * left anywhere that knows its name.
    *
    * It can be shown to be the one Lore made. In every version of the adapter
@@ -130,7 +130,7 @@ export class TeardownService {
   }
 
   /**
-   * Whether this copy has anything of Lore's left in its host.
+   * Whether this copy has anything of Lore's left in its account.
    */
   public holdsResources(instance: AppInstance): boolean {
     const record = this.read(instance);
@@ -148,7 +148,7 @@ export class TeardownService {
     const record = this.read(instance);
     if (!record) {
       throw new BadRequestError(
-        `Lore has no record of what it created for ${instance.app}/${instance.env}, so it will not delete anything: the names are derived and a host holds resources Lore never made. Deploy it once to record them, or remove them with \`alepha infra down\` or from the Cloudflare dashboard.`,
+        `Lore has no record of what it created for ${instance.app}/${instance.env}, so it will not delete anything: the names are derived and an account holds resources Lore never made. Deploy it once to record them, or remove them with \`alepha infra down\` or from the Cloudflare dashboard.`,
       );
     }
     if (Object.keys(record).length === 0) {
@@ -157,21 +157,21 @@ export class TeardownService {
 
     // ⚠️ The same gate a deploy applies. Removing what a copy holds is at
     // least as consequential as adding to it, so it answers to the same
-    // question: is this host still lent, still allowed, still credentialed.
-    const host = await this.gate.assert(instance);
+    // question: is this target still held, still allowed, still credentialed.
+    const target = await this.gate.assert(instance);
 
-    // ⚠️ A `bay` host has no Cloudflare credential at all, and these are
+    // ⚠️ A machine has no Cloudflare credential at all, and these are
     // Cloudflare resources. Refused by name rather than cast through, because
     // the alternative is a teardown that reports success having called
     // nothing.
-    if (host.type !== "cloudflare") {
+    if (target.kind === "machine") {
       throw new BadRequestError(
-        `The host '${host.slug}' has no Cloudflare credential, so Lore cannot remove what ${instance.app}/${instance.env} holds there.`,
+        `The machine '${target.slug}' has no Cloudflare credential, so Lore cannot remove what ${instance.app}/${instance.env} holds in Cloudflare.`,
       );
     }
 
     const result = await this.adapter()
-      .use(await this.gate.cloudflareCredential(host))
+      .use(await this.gate.cloudflareCredential(target))
       .teardownRecorded(record, {
         // ⚠️ The instance's own claim, made at creation and never revisable.
         // A copy that did not declare itself ephemeral keeps its database and

@@ -55,19 +55,10 @@ const ALIASES: Record<string, string> = {
   pull_request_trust: "pull-request trust",
   // The URL is the tool's answer; the command is `lore persona signin` (#Q4599).
   persona_signin_url: "persona signin",
-  // `lore agent account default <name>` (#Q4638).
-  agent_account_set_default: "agent account default",
-  // One hyphenated verb, `lore host default-deploy <slug>` (#Q4698).
-  host_default_deploy: "host default-deploy",
+  // The machine is the positional argument: `lore machine jobs <machine>`.
+  host_jobs: "machine jobs",
   // One tool for the two verbs, `enable` and `disable` (#Q4727).
   project_capability_set: "project capability enable",
-  // One hyphenated subject, `lore host front-door <verb>` (#Q4861).
-  host_front_door_status: "host front-door status",
-  host_front_door_adopt: "host front-door adopt",
-  host_front_door_release: "host front-door release",
-  host_front_door_close: "host front-door close",
-  host_front_door_reopen: "host front-door reopen",
-  host_front_door_sync: "host front-door sync",
   // One hyphenated verb, `lore machine upgrade-all` (#Q4951).
   machine_upgrade_all: "machine upgrade-all",
 };
@@ -117,8 +108,6 @@ const POSITIONAL = new Set([
   "handle",
   // `lore job poke <id> [message]` (#Q4456).
   "message",
-  // `lore host front-door adopt <host> <domain>` (#Q4861).
-  "domain",
 ]);
 
 /**
@@ -155,21 +144,8 @@ const NOT_A_FLAG: Record<string, string[]> = {
   // A scope object is `--app`, `--epic`, `--release` or `--viewer` (#Q4206).
   dashboard_card_add: ["scope"],
   dashboard_card_update: ["scope"],
-  // Positional: `lore agent account rename <name> <new-name>`, and
-  // `lend` / `unlend <name> <project>` (#Q4638).
-  agent_account_rename: ["new_name"],
-  agent_account_lend: ["to"],
-  agent_account_unlend: ["to"],
   // Positional, or `--file`, or `-` for stdin (#Q4674).
   agent_run: ["text"],
-  // A front-door verb acts on a host the project is the home of, named by
-  // `--project` (#Q4861).
-  host_front_door_status: ["home"],
-  host_front_door_adopt: ["home"],
-  host_front_door_release: ["home"],
-  host_front_door_close: ["home"],
-  host_front_door_reopen: ["home"],
-  host_front_door_sync: ["home"],
 };
 
 const tools = (): any[] => {

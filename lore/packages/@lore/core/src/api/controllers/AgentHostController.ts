@@ -3,33 +3,36 @@ import { $repository } from "alepha/orm";
 import { $action } from "alepha/server";
 
 import { projects } from "../entities/projects.ts";
+import { agentAccountResourceSchema } from "../schemas/agentAccountResourceSchema.ts";
 import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
 import { hostJobToolSchema } from "../schemas/hostInventoryJobsSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
+import { AgentAccountService } from "../services/AgentAccountService.ts";
 import { AgentHostService } from "../services/AgentHostService.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 
 /**
- * Agent hosts (#Q3985, core since #Q4891): the project's Agent hosts with
- * what each has (#Q4225). Making a host an Agent host is a switch of
- * `updateHost`, under `host:update` in its home project. Decoupled from the
- * `prompts` capability so host-backed chat works even when Prompts is off.
+ * Agent hosts (#Q3985, core since #Q4891): the project's machines that run
+ * jobs (#Q4968), with what each has (#Q4225). A machine runs jobs once its
+ * operator runs `bay set runners:enabled true` on it. Decoupled from the
+ * `prompts` capability so chat works even when Prompts is off.
  */
 export class AgentHostController {
   protected readonly agents = $inject(AgentHostService);
   protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobs);
+  protected readonly accounts = $inject(AgentAccountService);
 
   /**
-   * The project's Agent hosts (#Q4225): its own and those lent to it, each
-   * with its last check and what its jobs user has, the agent CLIs first.
+   * The project's machines that run jobs (#Q4225): its own and those lent
+   * to it, each with what its jobs user has, the agent CLIs first.
    * What `lore agent hosts`, `agent_hosts` and the chat agent dialog read.
    */
   listProjectAgentHosts = $action({
     use: [
       $ownsProject({
         param: "projectId",
-        requires: "host:read",
+        requires: "machine:read",
       }),
     ],
     method: "GET",
@@ -54,27 +57,76 @@ export class AgentHostController {
       }),
     },
     handler: async ({ params }) => {
-      const hosts = await this.agents.list(params.projectId);
+      const machines = await this.agents.listWithLoans(params.projectId);
       const project = await this.projects.findOne({
         where: { id: { eq: params.projectId } },
       });
       const fallback = await this.hostJobs.defaultAgentHost(
         params.projectId,
-        project?.defaultHostId,
+        project?.defaultMachineId,
       );
       return {
-        items: hosts.map((host) => ({
-          id: host.id,
-          slug: host.slug,
-          ...agentHostStatusOf(host),
-          default: fallback?.id === host.id,
-          agents: AgentHostService.agentsOf(host.jobsTools),
-          tools: host.jobsTools ?? [],
-          ...(host.jobsMaxChatJobs != null
-            ? { maxChatJobs: host.jobsMaxChatJobs }
-            : {}),
+        items: machines.map(({ machine, runners }) => ({
+          id: machine.id,
+          slug: machine.slug,
+          ...agentHostStatusOf({ agentHost: true, jobsTools: runners.tools }),
+          default: fallback?.id === machine.id,
+          agents: AgentHostService.agentsOf(runners.tools),
+          tools: runners.tools ?? [],
+          maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
         })),
       };
     },
+  });
+
+  /**
+   * The agent accounts a run may sign in with (#Q4637): the project's
+   * `accounts` serving `agent`, its own and those lent to it, with which one
+   * is the default. What the run dialog and Settings > Accounts read; the
+   * writes are `AccountController`'s.
+   */
+  listAgentAccounts = $action({
+    use: [$ownsProject({ requires: "account:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/agent-accounts",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.object({
+        items: z.array(agentAccountResourceSchema),
+        /**
+         * The host-signed-in agent the project defaults to (#Q4914),
+         * `<Agent> (host)`; absent when an account is its default.
+         */
+        defaultAgent: z.string().optional(),
+      }),
+    },
+    handler: async ({ params }) => {
+      const defaultAgent = await this.accounts.defaultAgentOf(params.projectId);
+      return {
+        items: await this.accounts.list(params.projectId),
+        ...(defaultAgent ? { defaultAgent } : {}),
+      };
+    },
+  });
+
+  /**
+   * Makes an agent signed in on the machine the project's default (#Q4914),
+   * in place of a default account.
+   */
+  setDefaultHostAgent = $action({
+    use: [$ownsProject({ requires: "account:manage", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/agent-default",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({ agent: z.string().min(1).max(32) }),
+      response: z.object({ defaultAgent: z.string() }),
+    },
+    handler: async ({ params, body }) => ({
+      defaultAgent: await this.accounts.setDefaultAgent(
+        params.projectId,
+        body.agent,
+      ),
+    }),
   });
 }

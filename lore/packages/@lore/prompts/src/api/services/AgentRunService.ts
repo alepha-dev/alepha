@@ -31,8 +31,8 @@ import { PromptRunService } from "./PromptRunService.ts";
  *
  * - **Permissions**: a saved prompt was reviewed by whoever wrote it; free
  *   text was not. A run takes what writing a custom prompt and running it
- *   takes, no less: `prompt:manage` (the action's gate), `host:update` (a
- *   custom prompt's own permission) and `host:read`. No new permission, so
+ *   takes, no less: `prompt:manage` (the action's gate), `machine:update` (a
+ *   custom prompt's own permission) and `machine:read`. No new permission, so
  *   no rank needs one granted.
  * - **Never under a job's key**: a job never drives a job.
  * - **Source**: read, at `ref` or the default branch, falling to none on a
@@ -51,7 +51,7 @@ export class AgentRunService {
   /**
    * What a run takes besides the action's `prompt:manage`.
    */
-  public static readonly PERMISSIONS = ["host:read", "host:update"];
+  public static readonly PERMISSIONS = ["machine:read", "machine:update"];
 
   protected readonly agents = $inject(AgentJobs);
   protected readonly runs = $inject(PromptRunService);
@@ -86,7 +86,7 @@ export class AgentRunService {
     const previous = body.continue
       ? await this.continuable(projectId, body.continue)
       : undefined;
-    const host = previous?.hostId ?? body.host;
+    const host = previous?.machineId ?? body.host;
     // Pair-level precedence (#Q4879): body > previous on --continue > project default.
     const previousHostAgent =
       previous &&

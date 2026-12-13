@@ -1,5 +1,4 @@
 import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { Alepha, AlephaError, type Infer, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -13,7 +12,6 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
   AppController,
-  CredentialSealService,
   DeployJobs,
   DeployLimits,
   type DeployRequest,
@@ -21,6 +19,7 @@ import {
   LoreShipApi,
 } from "../src/api/index.ts";
 import { appInstances, artifacts, deployments } from "../src/schemas/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * A deploy whose first read times out on D1 (#Q3551).
@@ -98,8 +97,6 @@ class InstantDeployRunner extends DeployRunner {
 
 class TestRows {
   public readonly deployments = $repository(deployments);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly executions = $repository(jobExecutionEntity);
@@ -125,6 +122,7 @@ const setup = async () => {
   alepha.with(AlephaFake);
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.with(DeployTargetRows);
   await alepha.start();
   return alepha;
 };
@@ -147,7 +145,7 @@ describe("a deploy whose first read times out", () => {
     await alepha.inject(DateTimeProvider).travel([seconds, "seconds"]);
 
   /**
-   * A copy on a Cloudflare host that passes the gate, with one stored
+   * A copy on a Cloudflare account that passes the gate, with one stored
    * `workerd` archive to ship, and a queued deployment of it.
    */
   const aQueuedDeployment = async (): Promise<string> => {
@@ -183,20 +181,10 @@ describe("a deploy whose first read times out", () => {
         { user },
       )
     ).data;
-    const host = await rows().hosts.create({
-      projectId: project.id,
-      ownerUserId: user.id,
-      type: "cloudflare",
-      slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-      deployAllowed: true,
-      credentialStatus: "valid",
-      accountId: "acct",
-      credential: await alepha
-        .inject(CredentialSealService)
-        .seal("token", CredentialSealService.HOST_PURPOSE),
-    } as never);
-    await rows().grants.create({ hostId: host.id, projectId: project.id });
-    await rows().instances.updateById(instance.id, { hostId: host.id });
+    const account = await alepha
+      .inject(DeployTargetRows)
+      .cloudflareAccount(project.id, { token: "token", accountId: "acct" });
+    await rows().instances.updateById(instance.id, { accountId: account.id });
     const sha256 = "b".repeat(64);
     await rows().artifacts.create({
       projectId: project.id,

@@ -1,8 +1,5 @@
-import { HostCommandService, HostInventoryService } from "@lore/core/api";
 import type { HostCommand } from "@lore/core/schemas";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import type { StackModel } from "../schemas/stackModelSchema.ts";
@@ -17,11 +14,7 @@ import { StackService } from "./StackService.ts";
  * `<stack>.<service>/<env>`.
  */
 export class StackConsoleService {
-  protected readonly hosts = $repository(hosts);
-  protected readonly grants = $repository(hostProjects);
   protected readonly stacks = $inject(StackService);
-  protected readonly inventories = $inject(HostInventoryService);
-  protected readonly queue = $inject(HostCommandService);
   protected readonly onMachines = $inject(StackMachines);
 
   public static readonly SERVICE_VERBS = ["restart", "stop", "start"] as const;
@@ -40,14 +33,9 @@ export class StackConsoleService {
       ? (JSON.parse(revision.model) as StackModel)
       : undefined;
     const machineId = this.onMachines.machineIdOf(stack, environment);
-    const hostId = machineId
-      ? undefined
-      : this.stacks.hostOf(stack, environment);
     const inventory = machineId
       ? await this.onMachines.inventoryOf(machineId)
-      : hostId
-        ? await this.inventories.findFor(hostId)
-        : undefined;
+      : undefined;
     const members = new Map(
       (inventory?.apps ?? [])
         .filter(
@@ -126,45 +114,22 @@ export class StackConsoleService {
       environment: environment.env,
     };
     const machineId = this.onMachines.machineIdOf(stack, environment);
-    if (machineId) {
-      const machine = await this.onMachines.machineFor(
-        stack.projectId,
-        machineId,
-        `${stack.name}/${environment.env}`,
-      );
-      return this.onMachines.asHostCommand(
-        await this.onMachines.enqueue(
-          machine,
-          { kind: input.verb, payload },
-          input.requestedBy,
-        ),
-      );
-    }
-    const hostId = this.stacks.hostOf(stack, environment);
-    const host = hostId ? await this.hosts.findById(hostId) : undefined;
-    const grant = host
-      ? await this.grants.findOne({
-          where: {
-            hostId: { eq: host.id },
-            projectId: { eq: stack.projectId },
-          },
-        })
-      : undefined;
-    if (!host || !grant) {
+    if (!machineId) {
       throw new BadRequestError(
-        `${stack.name}/${environment.env} runs on no host lent to this project`,
+        `${stack.name}/${environment.env} runs on no machine lent to this project`,
       );
     }
-    return await this.queue.enqueue(
-      host,
-      {
-        kind: input.verb,
-        payload: {
-          app: `${stack.name}.${input.service}`,
-          environment: environment.env,
-        },
-      },
-      input.requestedBy,
+    const machine = await this.onMachines.machineFor(
+      stack.projectId,
+      machineId,
+      `${stack.name}/${environment.env}`,
+    );
+    return this.onMachines.asHostCommand(
+      await this.onMachines.enqueue(
+        machine,
+        { kind: input.verb, payload },
+        input.requestedBy,
+      ),
     );
   }
 }

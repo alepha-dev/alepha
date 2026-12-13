@@ -9,6 +9,7 @@ import {
   machineServerFrameSchema,
 } from "../../machine/schemas/machineFrameSchemas.ts";
 import { type Machine, machines } from "../entities/machines.ts";
+import { HostJobService, type HostLogJob } from "../services/HostJobService.ts";
 import { MachineAlerts } from "../services/MachineAlerts.ts";
 import { MachineCommandService } from "../services/MachineCommandService.ts";
 import { MachineService } from "../services/MachineService.ts";
@@ -31,6 +32,23 @@ export class MachineSocketController {
   protected readonly service = $inject(MachineService);
   protected readonly commands = $inject(MachineCommandService);
   protected readonly alerts = $inject(MachineAlerts);
+  protected readonly jobs = $inject(HostJobService);
+
+  /**
+   * The jobs each machine's log frames already resolved, command id to job
+   * (#Q4757): a steady frame then costs one write and no read. A lookup
+   * only, bounded by `HostJobService.KNOWN_JOBS` per machine.
+   */
+  protected readonly known = new Map<string, Map<string, HostLogJob>>();
+
+  protected knownOf(machine: Machine): Map<string, HostLogJob> {
+    let map = this.known.get(machine.id);
+    if (!map) {
+      map = new Map();
+      this.known.set(machine.id, map);
+    }
+    return map;
+  }
 
   channel = $channel({
     path: MACHINE_WS_PATH,
@@ -110,9 +128,9 @@ export class MachineSocketController {
           await this.service.configAcked(machine, message);
           return;
         case "log":
-          // A job's output. Machine jobs reach `host_jobs` through the
-          // composite router of #Q4968, which keeps these on their job;
-          // until then no job-run is sent to a machine, so none arrives.
+          // A job's output (#Q4968), kept on its job's `host_job_logs`,
+          // matched by the job-run command id and this machine.
+          await this.jobs.appendLog(machine, message, this.knownOf(machine));
           return;
       }
     },

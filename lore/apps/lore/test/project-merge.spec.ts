@@ -80,6 +80,9 @@ const NOT_MOVED: Record<string, string> = {
   // reach agents, so it is not carried into a project whose members never
   // gave it. The target's members trust the reporter again by hand.
   feedback_trusted_reporters: "a trust the target's members never gave",
+  // Retired (#E207): the Go Bay's hosts, deleted by the migration
+  // `retire_go_hosts` and read by nothing; the empty table waits for its drop.
+  hosts: "retired, emptied and read by nothing",
   // Retired (#E185): its rows were copied to core's `comments`, which core's
   // step moves. Nothing reads this table; it waits for its drop.
   requirements_comments: "retired, read by nothing: the threads are comments",

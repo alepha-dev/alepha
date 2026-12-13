@@ -6,7 +6,7 @@ import type { HostProvider } from "./HostProvider.ts";
 import { ScalewayProvider } from "./ScalewayProvider.ts";
 
 /**
- * The providers `lore host provision --provider` knows (#Q3164). A new
+ * The providers `lore machine provision --provider` knows (#Q3164). A new
  * one is a class beside {@link ScalewayProvider} and a line in {@link all}.
  */
 export class HostProviders {
@@ -46,7 +46,7 @@ export class HostProviders {
           `  ${provider.name}  ${provider.title}`,
           "    once:",
           ...provider.setup.map((line) => `      ${line}`),
-          `    then: lore host provision --provider ${provider.name}`,
+          `    then: lore machine provision --provider ${provider.name}`,
         ].join("\n"),
       )
       .join("\n\n");

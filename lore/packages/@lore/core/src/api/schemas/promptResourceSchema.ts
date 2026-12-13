@@ -32,7 +32,7 @@ export const promptResourceSchema = z.object({
   model: z.text({ maxLength: 96 }).optional(),
   enabled: z.boolean(),
   /**
-   * What a run needs beyond `host:read`, and how long it may take.
+   * What a run needs beyond `machine:read`, and how long it may take.
    */
   permission: z.text({ maxLength: 64 }),
   timeoutSeconds: z.integer(),

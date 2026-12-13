@@ -34,15 +34,10 @@ const ALWAYS_SHOWN = [
   "stats",
   // Notifications are Core (#Q3890).
   "subscription",
-  // Hosts are Core since #E166 (#Q4115): they work with Ship off.
-  "host",
-  // Agent accounts are Core like hosts (#Q4635): what an Agent host's jobs
-  // sign in with.
-  "agent_account",
-  // Accounts are Core like hosts (#E206): every external provider's
-  // credential, by capability.
+  // Accounts are Core (#E206): every external provider's credential, by
+  // capability.
   "account",
-  // Machines are Core like hosts (#E205): the TypeScript Bay's.
+  // Machines are Core (#E205): the TypeScript Bay's, they work with Ship off.
   "machine",
 ];
 

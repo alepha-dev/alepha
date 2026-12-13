@@ -26,7 +26,7 @@ const StackEnvironmentLayout = () => {
   const { tr } = useI18n<I18n, "en">();
   const router = useRouter();
   const routerState = useRouterState();
-  const { project, stack, environment, target, hosts, loading } =
+  const { project, stack, environment, target, machines, loading } =
     useStackEnvironment();
 
   if (!project || (loading && !stack)) {
@@ -46,9 +46,9 @@ const StackEnvironmentLayout = () => {
     label: tr(tab.labelKey),
     href: router.path(tab.route, { params }),
   }));
-  // The environment's own host when it overrides the stack's.
-  const hostId = environment.hostId ?? stack.hostId;
-  const host = hosts.find((it) => it.id === hostId);
+  // The environment's own machine when it overrides the stack's.
+  const machineId = environment.machineId ?? stack.machineId;
+  const machine = machines.find((it) => it.id === machineId);
 
   return (
     <PlateLayout
@@ -78,13 +78,13 @@ const StackEnvironmentLayout = () => {
                 })
               : tr("stacks.revision.none")}
           </span>
-          {host ? (
+          {machine ? (
             <span
               className="text-muted-foreground inline-flex items-center gap-1 text-sm"
               data-testid="stack-environment-host"
             >
               <Server className="size-3.5" aria-hidden />
-              {host.slug}
+              {machine.slug}
             </span>
           ) : null}
           <StackServicesSummary target={target} />

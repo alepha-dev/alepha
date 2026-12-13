@@ -152,11 +152,12 @@ revision with the image digests it ran.
 
 ### From Lore
 
-On a Bay enrolled in a Lore instance as a host, the same steps run from the
-`lore` CLI, with nothing to copy over ssh:
+On a server enrolled in a Lore instance as a machine, the same steps run from
+the `lore` CLI, with nothing to copy over ssh. Turn apps on in the machine's
+configuration in Lore first:
 
 ```bash
-lore stack create --file compose.yml --host vps-ovh
+lore stack create --file compose.yml --machine vps-ovh
 lore stack secrets set --file .env.stack.production --env production
 lore stack deploy --env production
 ```

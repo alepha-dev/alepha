@@ -6,7 +6,6 @@ import {
 import { AccountTools } from "@lore/core/mcp";
 import { agentAccounts } from "@lore/core/schemas";
 import { createTestProject } from "@lore/core/testing";
-import { AgentAccountTools } from "@lore/prompts/mcp";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -21,8 +20,8 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 /**
  * The `account_*` tools (#Q4961): every one answers without a secret, none
- * creates or rotates, and the deprecated `agent_account_*` tools still act
- * on an agent account copied from `agent_accounts`.
+ * creates or rotates, and they act on an agent account copied from
+ * `agent_accounts`.
  */
 class Repos {
   legacy = $repository(agentAccounts);
@@ -122,7 +121,7 @@ describe("account tools", () => {
     expect(JSON.stringify(answers)).not.toContain(TOKEN.slice(0, -4));
   });
 
-  it("acts on an agent account copied from agent_accounts through the deprecated agent_account_* tools", async ({
+  it("acts on an agent account copied from agent_accounts", async ({
     expect,
   }) => {
     const sealed = await alepha
@@ -139,15 +138,17 @@ describe("account tools", () => {
       hint: TOKEN.slice(-4),
     });
 
-    const legacyTools = alepha.inject(AgentAccountTools);
+    // The copy, which any agent account read awaits.
+    await alepha.inject(AgentAccountBackfill).ensure();
+    const tools = alepha.inject(AccountTools);
     const listed = (await as(() =>
-      legacyTools.agent_account_list.execute({ project: project.id }),
+      tools.account_list.execute({ project: project.id }),
     )) as any;
     expect(listed.accounts.map((it: any) => [it.id, it.name])).toEqual([
       [legacy.id, "Old"],
     ]);
     const renamed = (await as(() =>
-      legacyTools.agent_account_rename.execute({
+      tools.account_update.execute({
         project: project.id,
         name: "Old",
         new_name: "Older",
@@ -155,11 +156,9 @@ describe("account tools", () => {
     )) as any;
     expect(renamed).toMatchObject({ id: legacy.id, name: "Older" });
 
-    // The same row, through the new tools.
+    // The same row, read back by its id.
     const read = (await as(() =>
-      alepha
-        .inject(AccountTools)
-        .account_get.execute({ project: project.id, name: legacy.id }),
+      tools.account_get.execute({ project: project.id, name: legacy.id }),
     )) as any;
     expect(read).toMatchObject({ name: "Older", provider: "claude" });
   });

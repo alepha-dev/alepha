@@ -44,7 +44,7 @@ const world = {
   agents: [] as { host: string; agent: string }[],
   /**
    * The project's agent accounts (#Q4637); `undefined` answers 403, as to
-   * a rank without `agent_account:read`.
+   * a rank without `account:read`.
    */
   accounts: ONE_ACCOUNT as ReturnType<typeof account>[] | undefined,
   /** The project's host agent default (#Q4914). */

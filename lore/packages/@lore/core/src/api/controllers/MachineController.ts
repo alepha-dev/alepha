@@ -74,7 +74,10 @@ export class MachineController {
         throw this.refused();
       }
       reply.setHeader("cache-control", "no-store");
-      return (await this.hostJobs.spec(job, url.origin)) as { id: string };
+      return {
+        id: params.id,
+        ...(await this.hostJobs.spec(job, url.origin)),
+      };
     },
   });
 

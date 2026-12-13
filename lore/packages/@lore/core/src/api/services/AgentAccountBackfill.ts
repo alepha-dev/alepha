@@ -27,7 +27,7 @@ import { CredentialSealService } from "./CredentialSealService.ts";
  *   loan, each dated as the account or the loan was, so the oldest usable
  *   account is still the one that stands in for a project with no default.
  *   `projects.defaultAgentAccountId` becomes `defaultFor: ["agent"]` on that
- *   project's row; the column stays, unread, until #E207.
+ *   project's row.
  * - **Once**: a legacy row is closed (`revokedAt`) once its account and
  *   loans are copied, or once it is found already copied. Nothing writes
  *   the legacy tables any more, so a row read again would bring back an
@@ -40,6 +40,12 @@ import { CredentialSealService } from "./CredentialSealService.ts";
  *
  * {@link ensure} runs it once per process before the first agent account
  * is read; the nightly `accounts.backfill-agents` job runs it again.
+ *
+ * ⚠️ `agent_accounts` and `agent_account_projects` were not dropped with the
+ * other legacy tables (#Q4968): an instance that has never run this copy,
+ * production among them until the cutover (#Q4956), still holds its
+ * accounts only there, sealed, and no migration can re-seal them. Drop both
+ * tables, this class and its job once production has run it.
  */
 export class AgentAccountBackfill {
   /**

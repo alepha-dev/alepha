@@ -2,14 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostCommandTransport, HostJobService } from "@lore/core/api";
-import { hostJobs, hosts, projects } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { HostJobService, MachineCommandTransport } from "@lore/core/api";
+import { hostJobs, projects } from "@lore/core/schemas";
 import {
-  AgentHostController,
-  AgentHostService,
-  PromptController,
-} from "@lore/prompts/api";
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
+import { AgentHostController, PromptController } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -20,6 +19,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
@@ -29,15 +29,8 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
  * `listProjectAgentHosts`, and `prompt_run` called with a job's own key,
  * which is refused (#Q4222).
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
   jobs = $repository(hostJobs);
-  hosts = $repository(hosts);
   projects = $repository(projects);
 }
 
@@ -51,7 +44,10 @@ const setup = async () => {
       DATA_DIR: dataDir,
     },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -61,29 +57,32 @@ const setup = async () => {
   bootLore(alepha, ["api", "mcp"]);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
-    jobsTools: [
-      { name: "claude", kind: "agent", found: true, version: "2.1.7" },
-      { name: "git", kind: "tool", found: true, version: "2.43.0" },
-    ],
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
+    runners: {
+      tools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2.1.7",
+          signedIn: true,
+        },
+        { name: "git", kind: "tool", found: true, version: "2.43.0" },
+      ],
+    },
   });
-  await alepha
-    .inject(AgentHostService)
-    .setAgentHost(
-      await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-      true,
-    );
   return {
     alepha,
     dataDir,
     repos,
     owner,
-    projectId: host.projectId,
+    projectId: machine.projectId,
     baseUrl: alepha.inject(NodeHttpServerProvider).hostname,
     prompts: alepha.inject(PromptController),
   };
@@ -132,9 +131,6 @@ describe("lore prompt run, and prompt_run", () => {
   }) => {
     await w.repos.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
-    });
-    await w.repos.hosts.updateById((await w.repos.hosts.findMany({}))[0]!.id, {
-      jobsSources: true,
     });
     const review = await run(w, "review-pr", { args: { pullRequest: "42" } });
     const read = await w.repos.jobs.getOne({
@@ -198,9 +194,6 @@ describe("lore prompt run, and prompt_run", () => {
   }) => {
     await w.repos.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
-    });
-    await w.repos.hosts.updateById((await w.repos.hosts.findMany({}))[0]!.id, {
-      jobsSources: true,
     });
     const check = await run(w, "security-check");
     const read = await w.repos.jobs.getOne({

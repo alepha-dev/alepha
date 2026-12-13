@@ -1,5 +1,5 @@
 import { $inject } from "alepha";
-import { $repository, sql } from "alepha/orm";
+import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -30,11 +30,7 @@ import {
 } from "../schemas/agentRegistry.ts";
 import { AccountService } from "./AccountService.ts";
 import { AgentAccountBackfill } from "./AgentAccountBackfill.ts";
-import { AgentAccountProjectEvents } from "./AgentAccountProjectEvents.ts";
 import { AgentAccountProviders } from "./AgentAccountProviders.ts";
-import { BestEffort } from "./BestEffort.ts";
-import { GuardedBatch } from "./GuardedBatch.ts";
-import { ProjectEvents } from "./ProjectEvents.ts";
 
 /**
  * Agent accounts (#Q4635, epic #E187): what an agent CLI signs in with on an
@@ -49,8 +45,8 @@ import { ProjectEvents } from "./ProjectEvents.ts";
  * ## The secret goes one way
  *
  * It arrives in a create's body and `AccountService` seals it. Nothing here
- * answers it: {@link toResources} builds every read field by field, the
- * events carry the name and kind. The one way back out is
+ * answers it: {@link toResources} builds every read field by field. The one
+ * way back out is
  * {@link credentialOf}, which the job spec a host pulls calls (#Q4636).
  *
  * ## Defaults (#Q4914)
@@ -65,7 +61,7 @@ import { ProjectEvents } from "./ProjectEvents.ts";
  * is still written beside the mark and cleared where it was, because one
  * rule reads it (#Q4879, `AgentJobService.hasZeroAccounts`): a project
  * whose default account was deleted must fail its unnamed runs, never fall
- * back to the host's sign-in. #E207 drops it with the legacy tables.
+ * back to the host's sign-in.
  */
 export class AgentAccountService {
   /**
@@ -73,23 +69,15 @@ export class AgentAccountService {
    */
   public static readonly CAPABILITY = "agent";
 
-  /**
-   * Injected so the events this service records are in the catalog, and
-   * the providers registered.
-   */
-  protected readonly eventDefinitions = $inject(AgentAccountProjectEvents);
   protected readonly providers = $inject(AgentAccountProviders);
   protected readonly service = $inject(AccountService);
   protected readonly backfill = $inject(AgentAccountBackfill);
   protected readonly accounts = $repository(accounts);
   protected readonly links = $repository(accountProjects);
   protected readonly projects = $repository(projects);
-  protected readonly atomic = $inject(GuardedBatch);
-  protected readonly projectEvents = $inject(ProjectEvents);
-  protected readonly bestEffort = $inject(BestEffort);
 
   /**
-   * A new account in its home project, with `agent_account.created`. A name
+   * A new account in its home project. A name
    * is unique in its home project, among all of its accounts.
    */
   public async create(
@@ -116,7 +104,6 @@ export class AgentAccountService {
       user,
     );
     const account = await this.get(created.id);
-    await this.emit("agent_account.created", projectId, account, user);
     return this.resourceOf(account, projectId);
   }
 
@@ -176,7 +163,7 @@ export class AgentAccountService {
 
   /**
    * Revokes an account: kept as a record, never usable again. Jobs that would
-   * use it fail from then on (#Q4636). `agent_account.revoked`, once.
+   * use it fail from then on (#Q4636).
    */
   public async revoke(
     projectId: number,
@@ -186,12 +173,11 @@ export class AgentAccountService {
     const account = await this.ownOf(projectId, ref);
     await this.service.revoke(projectId, account.id, user);
     const revoked = await this.get(account.id);
-    await this.emit("agent_account.revoked", projectId, revoked, user);
     return this.resourceOf(revoked, projectId);
   }
 
   /**
-   * Deletes an account and its loans, with `agent_account.deleted`. Jobs that
+   * Deletes an account and its loans. Jobs that
    * ran with it keep its name (#Q4636).
    */
   public async delete(
@@ -201,7 +187,6 @@ export class AgentAccountService {
   ): Promise<void> {
     const account = await this.ownOf(projectId, ref);
     await this.service.delete(projectId, account.id, user);
-    await this.emit("agent_account.deleted", projectId, account, user);
   }
 
   /**
@@ -539,39 +524,5 @@ export class AgentAccountService {
   ): Promise<AgentAccountResource> {
     const [resource] = await this.toResources([account], projectId);
     return resource!;
-  }
-
-  /**
-   * Records an account's event, best effort: the account changed already.
-   */
-  protected async emit(
-    name:
-      | "agent_account.created"
-      | "agent_account.revoked"
-      | "agent_account.deleted",
-    projectId: number,
-    account: AgentAccount,
-    user: UserAccountToken,
-  ): Promise<void> {
-    await this.bestEffort.run(name, async () => {
-      const project = await this.projects.getById(projectId);
-      const event = await this.projectEvents.emit({
-        projectId,
-        name,
-        subjectId: account.name,
-        actorId: user.id,
-        ...(name === "agent_account.deleted" ? {} : { resourceId: account.id }),
-        fields: {
-          project: project.title,
-          title: account.name,
-          account: account.name,
-          kind: account.kind,
-          actor_id: user.id,
-          url: `/${project.slug || `project-${project.id}`}/settings/agent-accounts`,
-        },
-      });
-      await this.atomic.guarded(sql`1 = 1`, event.statements);
-      await event.committed();
-    });
   }
 }

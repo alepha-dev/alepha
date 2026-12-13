@@ -1,5 +1,5 @@
 /**
- * A server `lore host provision` creates (#Q3164).
+ * A server `lore machine provision` creates (#Q3164).
  */
 export interface ProvisionedServer {
   /**
@@ -40,7 +40,7 @@ export interface ProvisionRequest {
  *
  * Every refusal names the fix, because an agent runs this from its `--help`
  * and its messages alone: {@link setup} is printed when the CLI is missing or
- * logged out, and by `lore host provision` with no `--provider`.
+ * logged out, and by `lore machine provision` with no `--provider`.
  */
 export abstract class HostProvider {
   /**

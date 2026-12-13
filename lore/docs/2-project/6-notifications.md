@@ -72,41 +72,39 @@ your mentions aside. Events you are not subscribed
 to are still recorded, and an agent can read the recent ones (see
 [From an agent](#from-an-agent)).
 
-| Resource  | Events                                                                                                                                                                                                    | Needs                                                    |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Mentions  | You are mentioned                                                                                                                                                                                         | none                                                     |
-| Quests    | Quest created, Quest accepted or assigned, Quest put on hold, Quest completed                                                                                                                             | Plan                                                     |
-| Quests    | Quest reminder due                                                                                                                                                                                        | Plan, with **Reminders**                                 |
-| Epics     | Epic created, Epic marked ready, Epic completed                                                                                                                                                           | Plan, with **Epics**                                     |
-| Quests    | Pull request added                                                                                                                                                                                        | Plan                                                     |
-| Quests    | Pull request opened on GitHub, ready for review, merged, closed unmerged, review requested, reviewed, checks failed, checks passed or trusted; Workflow run failed on the default branch                  | Plan, with [GitHub](/lore/docs/project-github) connected |
-| Releases  | Release published                                                                                                                                                                                         | Plan, with **Releases**                                  |
-| Feedback  | New feedback, Feedback commented, Feedback trusted                                                                                                                                                        | Plan, with **Feedback**                                  |
-| Use cases | Use case validation requested                                                                                                                                                                             | Plan, with **Requirements**                              |
-| Apps      | Deploy failed, Deploy succeeded                                                                                                                                                                           | Ship, with **Deploy**                                    |
-| Monitors  | Monitor down, Monitor recovered                                                                                                                                                                           | Ship, with **Uptime**                                    |
-| Hosts     | Host token stopped working, Host past its time to live, Host offline, Host back online, Watched unit failed, Watched unit recovered, Host over a resource threshold, Host back under a resource threshold | none                                                     |
-| Hosts     | Agent account added, Agent account revoked, Agent account deleted                                                                                                                                         | none                                                     |
-| Quality   | Coverage under its threshold                                                                                                                                                                              | Reports, with **Quality**                                |
-| Errors    | Open errors over their threshold                                                                                                                                                                          | Ship                                                     |
-| Errors    | Error trusted                                                                                                                                                                                             | Ship, with **Track apps**                                |
-| Jobs      | Agent job succeeded, Agent job failed                                                                                                                                                                     | Prompts                                                  |
-| Prompts   | Prompt disabled, Prompt ceiling reached                                                                                                                                                                   | Prompts                                                  |
+| Resource  | Events                                                                                                                                                                                   | Needs                                                    |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Mentions  | You are mentioned                                                                                                                                                                        | none                                                     |
+| Quests    | Quest created, Quest accepted or assigned, Quest put on hold, Quest completed                                                                                                            | Plan                                                     |
+| Quests    | Quest reminder due                                                                                                                                                                       | Plan, with **Reminders**                                 |
+| Epics     | Epic created, Epic marked ready, Epic completed                                                                                                                                          | Plan, with **Epics**                                     |
+| Quests    | Pull request added                                                                                                                                                                       | Plan                                                     |
+| Quests    | Pull request opened on GitHub, ready for review, merged, closed unmerged, review requested, reviewed, checks failed, checks passed or trusted; Workflow run failed on the default branch | Plan, with [GitHub](/lore/docs/project-github) connected |
+| Releases  | Release published                                                                                                                                                                        | Plan, with **Releases**                                  |
+| Feedback  | New feedback, Feedback commented, Feedback trusted                                                                                                                                       | Plan, with **Feedback**                                  |
+| Use cases | Use case validation requested                                                                                                                                                            | Plan, with **Requirements**                              |
+| Apps      | Deploy failed, Deploy succeeded                                                                                                                                                          | Ship, with **Deploy**                                    |
+| Monitors  | Monitor down, Monitor recovered                                                                                                                                                          | Ship, with **Uptime**                                    |
+| Hosts     | Machine offline, Machine back online, Watched unit failed on a machine, Watched unit recovered on a machine                                                                              | none                                                     |
+| Quality   | Coverage under its threshold                                                                                                                                                             | Reports, with **Quality**                                |
+| Errors    | Open errors over their threshold                                                                                                                                                         | Ship                                                     |
+| Errors    | Error trusted                                                                                                                                                                            | Ship, with **Track apps**                                |
+| Jobs      | Agent job succeeded, Agent job failed                                                                                                                                                    | Prompts                                                  |
+| Prompts   | Prompt disabled, Prompt ceiling reached                                                                                                                                                  | Prompts                                                  |
 
 An event whose capability or option is off in the project shows as
-**Unavailable**, with the switch that turns it on. Deploy, monitor, host and
-agent job events can be narrowed to one app, one monitor, one host or one
-prompt: **Only for this app** (or monitor, host, prompt) in the form, or
-**Any**. So **Agent job failed** only for **Dependency update** tells you the
-night that run fails, and no other.
+**Unavailable**, with the switch that turns it on. Deploy, monitor, machine
+and agent job events can be narrowed to one app, one monitor, one machine or
+one prompt, in the form, or left on **Any**. So **Agent job failed** only for
+**Dependency update** tells you the night that run fails, and no other.
 
 The message is fixed: Lore writes it from the event, in the recipient's
 language, with a link to what it is about. It cannot be edited.
 
 ### The bell on a page
 
-The quickest way to subscribe is the bell on the page concerned: a monitor, a
-host, the Apps list, the Releases list, the Feedback inbox. One click
+The quickest way to subscribe is the bell on the page concerned: a monitor,
+the Apps list, the Releases list, the Feedback inbox. One click
 subscribes you, in the app, to every event the bell covers, and the bell then
 reads **You are notified**. Clicked again, it opens a dialog that chooses how
 (in the app, by email, or both) and, for a bell over several events, which
@@ -159,8 +157,8 @@ nothing until it is resumed.
 Without either, a member sees only their own subscriptions and changes only
 those. Either way, a member is told about an event only while they still
 belong to the project and hold the permission to read what it is about: a
-member who cannot see the project's hosts receives no host event, even if a
-manager subscribed them. Nothing is refused at the time; the message is
+member who cannot see the project's machines receives no machine event, even
+if a manager subscribed them. Nothing is refused at the time; the message is
 simply not sent.
 
 ![Notifying another member: the form with a member picked under Notify](/screenshots/lore/notifications-member-light.png)
@@ -229,7 +227,7 @@ The body is JSON:
 - `id` is the event's own id. It does not change across retries, so a receiver
   that has seen it can ignore the call.
 - `type` is the event's name, as the table above lists them in Lore: for
-  example `release.published`, `monitor.down`, `host.offline`.
+  example `release.published`, `monitor.down`, `machine.offline`.
 - `data.fields` holds what the event says about its subject; which fields an
   event carries is listed by `lore event catalog`.
 
@@ -381,4 +379,4 @@ account `lore login` signed in; an API key is refused. See
 - [Feedback](/lore/docs/plan-feedback): the reports and answers behind
   several of these messages.
 - [Healthchecks](/lore/docs/ship-healthchecks): monitors, and their bell.
-- [Hosts](/lore/docs/project-hosts): hosts, and their bell.
+- [Machines](/lore/docs/project-hosts): machines, and their alerts.

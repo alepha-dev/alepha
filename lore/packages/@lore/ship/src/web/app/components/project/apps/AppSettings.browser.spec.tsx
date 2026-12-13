@@ -100,7 +100,7 @@ const confirmDialog = async () => {
 
 describe("the instance Settings tab", () => {
   // Base UI measures its popup before opening one, and jsdom ships no
-  // ResizeObserver. Needed since the host row became a `Control`.
+  // ResizeObserver. Needed since the target row became a `Control`.
   beforeAll(() => {
     globalThis.ResizeObserver ??= class {
       observe() {}
@@ -188,7 +188,7 @@ describe("the instance Settings tab", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     await confirmDialog();
 
-    // The host section reads its own list on mount, so this filters rather
+    // The target section reads its own lists on mount, so this filters rather
     // than counting: what matters is the ONE write and its shape.
     const writes = () => links.calls.filter((it) => it.action === "updateApp");
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -248,16 +248,13 @@ describe("the instance Settings tab", () => {
     expect(writes()[0].body).toEqual({ url: "" });
   });
 
-  it("sets a Bay copy's domains as a list, and shows no Domains row elsewhere (#Q3796)", async ({
+  it("sets a machine copy's domains as a list, and shows no Domains row elsewhere (#Q3796)", async ({
     expect,
   }) => {
     const bay = anInstance({
-      host: {
-        id: "00000000-0000-4000-8000-0000000000b1",
-        slug: "ovh",
-        type: "bay",
-      },
-    } as never);
+      machineId: "00000000-0000-4000-8000-0000000000b1",
+      machine: { id: "00000000-0000-4000-8000-0000000000b1", slug: "ovh" },
+    });
     const { links, view } = await mount(bay, {
       updateApp: { ...bay, domains: ["app.example.com", "www.example.com"] },
     });
@@ -283,21 +280,16 @@ describe("the instance Settings tab", () => {
     ).toBeNull();
   });
 
-  it("offers only the hosts the project was lent", async ({ expect }) => {
+  it("offers only the machines the project was lent", async ({ expect }) => {
     // No `view`: the trigger is found by role on `screen`, and the popup it
     // opens is portalled to the body rather than into the container.
     await mount(anInstance(), {
-      listProjectHosts: {
+      listMachines: {
         items: [
           {
             id: "00000000-0000-4000-8000-0000000000e1",
             slug: "ovh-1",
-            type: "bay",
             online: true,
-            deployAllowed: true,
-            acceptedRuntimes: ["node"],
-            owner: { id: "00000000-0000-4000-8000-000000000001", name: "Nico" },
-            lentAt: "2026-09-01T10:00:00.000Z",
           },
         ],
       },
@@ -320,7 +312,7 @@ describe("the instance Settings tab", () => {
 
   /**
    * Each section follows the Ship option it belongs to (#Q3632): the
-   * credential is a sigil, which only Track collects with, and the host is
+   * credential is a sigil, which only Track collects with, and the target is
    * where a Deploy goes.
    */
   it("hides Credential with Track off and Host with Deploy off", async ({
@@ -363,15 +355,16 @@ describe("the instance Settings tab", () => {
     // An empty select would be a control that changes nothing, which is the
     // failure folio #1172 records.
     const { view } = await mount(anInstance(), {
-      listProjectHosts: { items: [] },
+      listMachines: { items: [] },
+      listAccounts: { items: [] },
     });
 
     await waitFor(() =>
-      expect(view.container.textContent).toContain("No host is lent"),
+      expect(view.container.textContent).toContain("No machine is lent"),
     );
     expect(
       view.container.querySelector<HTMLAnchorElement>(
-        'a[href="/alepha/settings/hosts"]',
+        'a[href="/alepha/settings/machines"]',
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Deploys to" })).toBeNull();

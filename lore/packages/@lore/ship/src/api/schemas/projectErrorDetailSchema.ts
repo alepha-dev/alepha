@@ -67,7 +67,7 @@ export const projectErrorDetailSchema = z.object({
    * The agent job the newest report named in its context (#Q4748): an
    * `Agent job work-quest failed` says which run failed last, and in which
    * project, so triage opens it. Present only to a reader who holds
-   * `host:read` in the job's own project, the gate of the job's page,
+   * `machine:read` in the job's own project, the gate of the job's page,
    * whichever project the error was filed in: an instance's errors may name
    * a job of a project the reader is no member of. Absent too when the
    * context names no job, or one this Lore does not hold.

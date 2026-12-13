@@ -1,4 +1,4 @@
-import { hostProjects, hosts } from "@lore/core/schemas";
+import { machineProjects, machines } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -19,8 +19,8 @@ import { createTestProject, DeployTestEntities } from "../src/testing/index.ts";
 class AppRepositories {
   instances = $repository(appInstances);
   sigils = $repository(sigils);
-  hosts = $repository(hosts);
-  grants = $repository(hostProjects);
+  machines = $repository(machines);
+  loans = $repository(machineProjects);
 }
 
 interface TestContext {
@@ -365,8 +365,8 @@ describe("AppController", () => {
     expect(later.url).toBe("https://staging.acme.example");
   });
 
-  it("refuses a host the project was never lent", async ({ expect }) => {
-    // Validated against `host_projects` and never against `hosts`: the
+  it("refuses a machine the project was never lent", async ({ expect }) => {
+    // Validated against `machine_projects` and never against `machines`: the
     // whole point of the lending join.
     const project = await createTestProject(ctx.alepha);
     const user = ownerToken(project);
@@ -377,11 +377,8 @@ describe("AppController", () => {
       },
       { user },
     );
-    const owner = await ctx.alepha.inject(DeployTestEntities).users.create({});
-    const host = await ctx.repos.hosts.create({
-      ownerUserId: owner.id,
+    const machine = await ctx.repos.machines.create({
       projectId: (await createTestProject(ctx.alepha)).id,
-      type: "bay",
       slug: "ovh-1",
     });
 
@@ -389,32 +386,30 @@ describe("AppController", () => {
       ctx.controller.updateApp(
         {
           params: { projectId: project.id, app: "acme", env: "production" },
-          body: { hostId: host.id },
+          body: { machineId: machine.id },
         },
         { user },
       ),
-    ).rejects.toThrow(/no such host/i);
+    ).rejects.toThrow(/no such machine/i);
 
     // And accepts it once the loan exists.
-    await ctx.repos.grants.create({
-      hostId: host.id,
+    await ctx.repos.loans.create({
+      machineId: machine.id,
       projectId: project.id,
     });
     const pointed = await ctx.controller.updateApp(
       {
         params: { projectId: project.id, app: "acme", env: "production" },
-        body: { hostId: host.id },
+        body: { machineId: machine.id },
       },
       { user },
     );
-    expect(pointed.host?.slug).toBe("ovh-1");
+    expect(pointed.machine?.slug).toBe("ovh-1");
   });
 
-  it("clears the host through the endpoint, and unblocks the detach", async ({
-    expect,
-  }) => {
+  it("clears the machine through the endpoint", async ({ expect }) => {
     // ⚠️ Driven through the CONTROLLER rather than the service: `null` has to
-    // survive the body schema to reach `setHost`, and an `hostId` that
+    // survive the body schema to reach `setMachine`, and a `machineId` that
     // arrived as `undefined` would skip the branch entirely and leave the
     // column set - which reads as a cleared select and a refusal that never
     // lifts.
@@ -427,43 +422,40 @@ describe("AppController", () => {
       },
       { user },
     );
-    const owner = await ctx.alepha.inject(DeployTestEntities).users.create({});
-    const host = await ctx.repos.hosts.create({
-      ownerUserId: owner.id,
+    const machine = await ctx.repos.machines.create({
       projectId: project.id,
-      type: "bay",
       slug: "ovh-clear",
     });
-    await ctx.repos.grants.create({
-      hostId: host.id,
+    await ctx.repos.loans.create({
+      machineId: machine.id,
       projectId: project.id,
     });
     await ctx.controller.updateApp(
       {
         params: { projectId: project.id, app: "acme", env: "production" },
-        body: { hostId: host.id },
+        body: { machineId: machine.id },
       },
       { user },
     );
 
     // ⚠️ Through `.fetch()`, which runs the body SCHEMA, rather than calling the
     // handler directly. `null` has to survive `z.uuid().nullable().optional()`
-    // to reach `setHost`; an `hostId` that arrived as `undefined` would skip
-    // the branch and leave the column set, which is invisible to a spec that
+    // to reach `setMachine`; a `machineId` that arrived as `undefined` would
+    // skip the branch and leave the column set, which is invisible to a spec that
     // hands the handler a already-parsed object.
     const cleared = await ctx.controller.updateApp.fetch(
       {
         params: { projectId: project.id, app: "acme", env: "production" },
-        body: { hostId: null },
+        body: { machineId: null },
       },
       { user },
     );
 
-    expect(cleared.data.host).toBeUndefined();
+    expect(cleared.data.machine).toBeUndefined();
     const stored = await ctx.repos.instances.findOne({
       where: { projectId: { eq: project.id }, app: { eq: "acme" } },
     });
-    expect(stored?.hostId ?? null).toBeNull();
+    expect(stored?.machineId ?? null).toBeNull();
   });
 
   it("takes the sigil with the instance on delete", async ({ expect }) => {

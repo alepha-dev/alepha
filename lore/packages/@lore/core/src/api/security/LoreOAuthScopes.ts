@@ -21,7 +21,7 @@ import type { OAuthScope } from "alepha/api/oauth";
  * - **The two lists are the same.** `cli` was to add what `lore deploy`, the
  *   artifact commands and the attachment upload need, and every one of those
  *   routes is already inside a member group (`deploy`, `app`, `artifact`,
- *   `host`, `release`, `quality`, and the framework's `file` for uploads).
+ *   `machine`, `release`, `quality`, and the framework's `file` for uploads).
  *   They stay two entries because the device approval page must name the
  *   terminal rather than Claude.
  * - **`openid` reaches nothing.** It says who you are.
@@ -79,12 +79,8 @@ export class LoreOAuthScopes {
     "sigil",
     "artifact",
     "deploy",
-    "host",
-    // Machines (#Q4951): the CLI and the MCP manage them like hosts.
+    // Machines (#Q4951): managed from the CLI and the MCP.
     "machine",
-    // Agent accounts (#Q4635): listed and managed from the CLI and the MCP,
-    // never a secret through either.
-    "agent_account",
     // Accounts (#E206): listed and managed from the CLI and the MCP, never
     // a secret through either.
     "account",

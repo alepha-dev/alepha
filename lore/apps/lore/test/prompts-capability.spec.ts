@@ -202,9 +202,6 @@ describe("the prompts capability", () => {
     expect(await agentJobs()).toHaveLength(0);
 
     // Chat-lane jobs still start with Prompts off (#Q4891).
-    await w.repos.hosts.updateById(listedHosts.items[0]!.id, {
-      jobsMaxChatJobs: 4,
-    });
     const chatJob = await agents.start({
       projectId: w.projectId,
       prompt: "hello",

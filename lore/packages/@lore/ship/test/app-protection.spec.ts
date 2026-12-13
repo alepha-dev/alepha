@@ -1,5 +1,4 @@
 import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { BAY_OWNED_SECRET_KEYS } from "alepha/cli/infra-lib";
@@ -17,6 +16,7 @@ import {
   LoreShipApi,
 } from "../src/api/index.ts";
 import { appInstances, artifacts, deployments } from "../src/schemas/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * Protect the app (#Q4615): a copy's username and password, two Lore-managed
@@ -27,8 +27,6 @@ const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 class TestRows {
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly deployments = $repository(deployments);
@@ -51,6 +49,7 @@ const setup = async () => {
   alepha.with(AlephaFake);
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.with(DeployTargetRows);
   await alepha.start();
   return alepha;
 };
@@ -260,16 +259,12 @@ describe("Protect the app", () => {
   describe("Redeploy now", () => {
     const onBay = async (w: Awaited<ReturnType<typeof world>>) => {
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        ownerUserId: w.user.id,
-        projectId: w.project.id,
-        slug: `bay-${crypto.randomUUID().slice(0, 6)}`,
-        type: "bay",
-        deployAllowed: true,
-        credentialStatus: "valid",
-      } as never);
-      await rows.grants.create({ hostId: host.id, projectId: w.project.id });
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
+      const machine = await alepha
+        .inject(DeployTargetRows)
+        .machine(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        machineId: machine.id,
+      });
       const artifact = await rows.artifacts.create({
         projectId: w.project.id,
         app: "shop",

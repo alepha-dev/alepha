@@ -109,7 +109,7 @@ export const promptUpdateParamsSchema = promptCreateParamsSchema
     agentAccount: z
       .text({ maxLength: 64 })
       .describe(
-        "The agent account its runs use, by name (agent_account_list); empty clears it, absent the project's default. The account decides the agent CLI. Mutually exclusive with agent.",
+        "The agent account its runs use, by name (account_list); empty clears it, absent the project's default. The account decides the agent CLI. Mutually exclusive with agent.",
       )
       .optional(),
     agent: z
@@ -177,7 +177,7 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
   agentAccount: z
     .text({ maxLength: 64 })
     .describe(
-      "The agent account, by name (agent_account_list); absent, the prompt's or the project's default. It decides the agent CLI. Mutually exclusive with agent.",
+      "The agent account, by name (account_list); absent, the prompt's or the project's default. It decides the agent CLI. Mutually exclusive with agent.",
     )
     .optional(),
   agent: z

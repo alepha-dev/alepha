@@ -1,0 +1,234 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "25348513-961b-44db-972f-98267f5c244f",
+  "prevIds": ["60b5b42f-1c93-496a-9f7a-ad3a5271cd8b"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "host_job_logs"],
+      "writes": [
+        "s|tbl|public.host_job_logs",
+        "n|tbl|public.host_job_logs",
+        "e|tbl|public.host_job_logs",
+        "n|rel|public.host_job_logs",
+        "n|type|public.host_job_logs",
+        "n|rel|public.host_job_logs_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "host_job_logs",
+        "host_job_logs_job_id_stream_offset_idx"
+      ],
+      "writes": [
+        "s|idx|public.host_job_logs_job_id_stream_offset_idx",
+        "n|idx|public.host_job_logs_job_id_stream_offset_idx",
+        "e|idx|public.host_job_logs_job_id_stream_offset_idx",
+        "n|rel|public.host_job_logs_job_id_stream_offset_idx"
+      ],
+      "reads": [
+        "n|tbl|public.host_job_logs",
+        "n|sch|public",
+        "n|col|public.host_job_logs.job_id",
+        "n|col|public.host_job_logs.stream",
+        "n|col|public.host_job_logs.offset"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "host_job_logs"],
+      "writes": [
+        "s|fk|public.host_job_logs.host_job_logs_job_id_host_jobs_id_fkey",
+        "n|fk|public.host_job_logs.host_job_logs_job_id_host_jobs_id_fkey",
+        "e|fk|public.host_job_logs.host_job_logs_job_id_host_jobs_id_fkey",
+        "n|con|public.host_job_logs.host_job_logs_job_id_host_jobs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.host_job_logs",
+        "n|sch|public",
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "n|col|public.host_job_logs.job_id",
+        "n|col|public.host_jobs.id",
+        "e|uniqueness|public.host_jobs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "host_job_logs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "stream",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "offset",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "data",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "host_job_logs_job_id_stream_offset_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "stream",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "offset",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "host_job_logs_job_id_host_jobs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["job_id"],
+        "schemaTo": "public",
+        "tableTo": "host_jobs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_job_logs",
+        "name": "host_job_logs_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

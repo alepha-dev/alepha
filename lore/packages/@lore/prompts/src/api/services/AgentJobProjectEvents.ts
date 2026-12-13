@@ -38,7 +38,7 @@ import { PromptService } from "./PromptService.ts";
  * error; the job, the host and the reason go in the log's data. Its
  * identifiers (`jobId`, `projectId`, the prompt, the status) travel beside
  * the message as the error's context (#Q4748), and the error's page links
- * the newest job for a reader holding `host:read` in its project. The host
+ * the newest job for a reader holding `machine:read` in its project. The host
  * and the reason are not under an id's key, so `sigilErrorContext` keeps
  * them in the log: the page reads the reason from the job, behind its gate.
  *
@@ -48,7 +48,7 @@ import { PromptService } from "./PromptService.ts";
  * down, a timeout too short); the project hears of its own runs through
  * `agent.job.failed`, which a member subscribes to.
  *
- * Read with `host:read`, like the hosts, and offered only while the project
+ * Read with `machine:read`, like the hosts, and offered only while the project
  * has the `prompts` capability (#E175): off, no agent job runs.
  *
  * A subscription narrows either to one prompt (#Q4997) by its `prompt`
@@ -103,7 +103,7 @@ export class AgentJobProjectEvents {
           reply: "text",
           starter_id: "member",
         },
-        permission: "host:read",
+        permission: "machine:read",
         needs: { capability: "prompts" },
         filter: { field: "prompt", resource: "prompt" },
         message: (it) => this.message(it, definition.outcome),
@@ -181,7 +181,7 @@ export class AgentJobProjectEvents {
       projectId: job.projectId,
       jobId: job.id,
       prompt,
-      host: job.hostId ?? "",
+      host: job.machineId ?? "",
       status: job.status,
       reason: (
         job.reason ??
@@ -225,7 +225,7 @@ export class AgentJobProjectEvents {
             : job.cause?.kind === "continuation"
               ? `continuation${job.cause.parentJobId ? ` ${job.cause.parentJobId.slice(0, 8)}` : ""}`
               : (job.cause?.kind ?? "hand"),
-        host: job.hostId ?? "",
+        host: job.machineId ?? "",
         duration_secs: Math.round(duration),
         ...(job.status === "succeeded"
           ? reply

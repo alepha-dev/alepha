@@ -7,9 +7,8 @@ import {
 } from "./_helpers.ts";
 
 /**
- * Settings > Hosts > Accounts, end to end (#Q4962, epic #E206): the old
- * agent accounts link lands on Accounts; the owner adds a Claude
- * subscription, sees the terminal command that does the same without the
+ * Settings > Hosts > Accounts, end to end (#Q4962, epic #E206): the owner
+ * adds a Claude subscription, sees the terminal command that does the same without the
  * secret, finds the row with its masked hint and Active status, and the API
  * never answers the secret; then revokes it. A Cloudflare account needs a
  * live Cloudflare check, so its flows are the jsdom spec's and
@@ -30,9 +29,7 @@ test.describe("Accounts", () => {
       "Accounts",
     );
 
-    // A saved link to the old page lands on Accounts.
-    await page.goto(`/${slug}/settings/agent-accounts`);
-    await expect(page).toHaveURL(new RegExp(`/${slug}/settings/accounts$`));
+    await page.goto(`/${slug}/settings/accounts`);
 
     await page.getByRole("button", { name: "Add an account" }).click();
     const dialog = page.getByTestId("account-add-dialog");

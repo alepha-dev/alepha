@@ -27,7 +27,7 @@ export class JobPullRequestAttention {
     this.attention.register({
       key: "jobPullRequests",
       needs: { capability: "prompts" },
-      requires: "host:read",
+      requires: "machine:read",
       read: (project) => this.read(project),
     });
   }

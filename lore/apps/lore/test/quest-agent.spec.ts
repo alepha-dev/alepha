@@ -2,12 +2,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostCommandTransport } from "@lore/core/api";
-import { projectCapabilities, hostJobs, hosts } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { MachineCommandTransport } from "@lore/core/api";
+import { projectCapabilities, hostJobs } from "@lore/core/schemas";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
 import { QuestAgentService, QuestService } from "@lore/plan/api";
 import { quests } from "@lore/plan/schemas";
-import { AgentHostService, PromptRunService } from "@lore/prompts/api";
+import { PromptRunService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -17,6 +20,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
@@ -24,15 +28,8 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
  * Quest work (#Q3989): an accepted quest worked by an agent job whose key is
  * pinned to it, and an untrusted quest held until a member confirms.
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
   jobs = $repository(hostJobs);
-  hosts = $repository(hosts);
   quests = $repository(quests);
   capabilities = $repository(projectCapabilities);
 }
@@ -42,7 +39,10 @@ const setup = async () => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", DATA_DIR: dataDir },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -51,26 +51,23 @@ const setup = async () => {
   bootLore(alepha);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  const agents = alepha.inject(AgentHostService);
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
+  // One machine running jobs, Claude Code signed in on it.
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
   });
-  await agents.setAgentHost(
-    await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-    true,
-  );
   return {
     alepha,
     dataDir,
     repos,
     agentWork: alepha.inject(QuestAgentService),
     questService: alepha.inject(QuestService),
-    projectId: host.projectId,
-    hostId: host.id,
+    projectId: machine.projectId,
+    hostId: machine.id,
     owner,
   };
 };
@@ -116,7 +113,7 @@ describe("a quest worked by an agent job", () => {
     const quest = await aQuest(w);
     const { jobId } = await work(w, quest.shortId);
     const job = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
-    // Its own workspace on the host, removed when the quest completes.
+    // Its own workspace on the machine, removed when the quest completes.
     expect(job.input.workspace).toBe(`q${quest.shortId}`);
     expect(job.input.key).toEqual({ questId: quest.shortId });
     // Build on a light host (#Q4224): branch, checks, a commit naming the

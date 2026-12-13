@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostCommandService } from "@lore/core/api";
-import { hostCommandFrameSchema } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { MachineCommandService } from "@lore/core/api";
+import {
+  machineCommandFrameSchema,
+  machineStackDeployPayloadSchema,
+} from "@lore/core/machine";
 import type { Alepha } from "alepha";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -23,16 +25,17 @@ import {
   bootStackSpec,
   createEnvironment,
   createStack,
+  enrolledMachine,
   stackWorld,
   type StackWorld,
 } from "./support/stackWorld.ts";
 
 /**
- * Stack deploys to a Bay host over the connector (#Q2694).
+ * Stack deploys to a machine over its link (#Q2694, #Q4953).
  *
- * `test/fixtures/bay/wire-v2/` is Bay's `internal/connector/testdata/stacks`:
- * the frame Lore queues has the shape of Bay's `command-stack-deploy.json`,
- * and what the machine uploads is Bay's `outcome-stack-deploy.json`.
+ * `test/fixtures/bay/wire-v2/` holds the stack wire files: the payload Lore
+ * queues names the fields of `command-stack-deploy.json`, and what the machine
+ * uploads is `outcome-stack-deploy.json`.
  */
 const wire = (name: string) =>
   JSON.parse(
@@ -62,28 +65,20 @@ describe("stack deploys", () => {
   });
 
   /**
-   * An enrolled Bay lent to the project, a stack on it with a production
+   * An enrolled machine lent to the project, a stack on it with a production
    * environment, a route, its variables, a registry credential and one
    * revision.
    */
   const arrange = async (
-    options: { deployAllowed?: boolean; variables?: boolean } = {},
+    options: { apps?: boolean; variables?: boolean } = {},
   ) => {
     const w = await stackWorld(alepha);
-    const minted = await createTestHost(
-      alepha,
-      w.user,
-      { slug: `bay-${crypto.randomUUID().slice(0, 6)}` },
-      {
-        projectId: w.project.id,
-      },
-    );
-    await w.rows.hosts.updateById(minted.id, {
-      deployAllowed: options.deployAllowed ?? true,
+    const { machine, secret } = await enrolledMachine(alepha, w, {
+      apps: options.apps,
     });
     const stack = await createStack(alepha, w, {
       name: "shop",
-      hostId: minted.id,
+      machineId: machine.id,
     });
     const env = await createEnvironment(alepha, w, stack.id, {
       env: "production",
@@ -125,8 +120,8 @@ describe("stack deploys", () => {
     const revision = await upload(w, stack.id, umami);
     return {
       w,
-      hostId: minted.id,
-      secret: minted.secret as string,
+      machineId: machine.id,
+      secret,
       stack,
       env,
       params,
@@ -165,7 +160,7 @@ describe("stack deploys", () => {
     if (init.body) {
       headers["content-type"] = "application/json";
     }
-    return await fetch(`${base}/estates/commands/${commandId}/${what}`, {
+    return await fetch(`${base}/api/machines/commands/${commandId}/${what}`, {
       method: init.method ?? "GET",
       body: init.body,
       headers,
@@ -177,7 +172,7 @@ describe("stack deploys", () => {
   };
 
   describe("dispatch", () => {
-    it("queues one stack-deploy whose frame has the shape of Bay's fixture", async ({
+    it("queues one stack-deploy whose payload has the shape of the wire fixture", async ({
       expect,
     }) => {
       const { w, params, revision } = await arrange();
@@ -185,13 +180,23 @@ describe("stack deploys", () => {
       const command = await w.rows.commands.getOne({
         where: { id: { eq: deployed.commandId } },
       });
-      const frame = alepha.inject(HostCommandService).frameOf(command);
+      const frame = alepha.inject(MachineCommandService).frameOf(command);
+      expect(machineCommandFrameSchema.parse(frame).kind).toBe("stack-deploy");
 
-      const fixture = wire("command-stack-deploy.json");
-      expect(hostCommandFrameSchema.parse(fixture).kind).toBe("stack-deploy");
-      expect(Object.keys(fixture).sort()).toEqual(Object.keys(frame).sort());
-      expect(frame).toMatchObject({
-        kind: "stack-deploy",
+      const {
+        type: _type,
+        id: _id,
+        kind: _kind,
+        ...fields
+      } = wire("command-stack-deploy.json");
+      const { project, ...payload } = frame.payload;
+      expect(Object.keys(payload).sort()).toEqual(Object.keys(fields).sort());
+      expect(project).toBe(w.project.slug);
+      expect(machineStackDeployPayloadSchema.parse(frame.payload).stack).toBe(
+        "shop",
+      );
+      expect(frame.kind).toBe("stack-deploy");
+      expect(frame.payload).toMatchObject({
         app: "",
         stack: "shop",
         environment: "production",
@@ -209,12 +214,12 @@ describe("stack deploys", () => {
       expect(deployed).toMatchObject({ status: "queued", revision: 1 });
     });
 
-    it("refuses before anything is queued while the host does not accept deploys, or a variable is unset", async ({
+    it("refuses before anything is queued while the machine does not run apps, or a variable is unset", async ({
       expect,
     }) => {
-      const off = await arrange({ deployAllowed: false });
+      const off = await arrange({ apps: false });
       await expect(deploy(off.w, off.params)).rejects.toThrow(
-        "does not accept deploys",
+        "does not run apps",
       );
       const unset = await arrange({ variables: false });
       await expect(deploy(unset.w, unset.params)).rejects.toThrow(
@@ -267,14 +272,14 @@ describe("stack deploys", () => {
     it("answers no registry credential to a command that is not a stack deploy", async ({
       expect,
     }) => {
-      const { w, hostId, secret } = await arrange();
-      const host = await w.rows.hosts.getOne({
-        where: { id: { eq: hostId } },
-      });
-      const restart = await alepha.inject(HostCommandService).enqueue(host, {
-        kind: "restart",
-        payload: { app: "api", environment: "production" },
-      });
+      const { w, machineId, secret } = await arrange();
+      const machine = await w.rows.machines.getById(machineId);
+      const restart = await alepha
+        .inject(MachineCommandService)
+        .enqueue(machine, {
+          kind: "restart",
+          payload: { app: "api", environment: "production" },
+        });
       await running(w, restart.id);
       expect((await pull(secret, restart.id, "registries")).status).toBe(404);
     });
@@ -284,7 +289,7 @@ describe("stack deploys", () => {
     it("records Bay's outcome, follows the command to success, and sets the environment's revision", async ({
       expect,
     }) => {
-      const { w, hostId, secret, params, env, revision } = await arrange();
+      const { w, machineId, secret, params, env, revision } = await arrange();
       const deployed = (await deploy(w, params)).data;
       await running(w, deployed.commandId);
       const outcome = wire("outcome-stack-deploy.json");
@@ -294,7 +299,7 @@ describe("stack deploys", () => {
         body: JSON.stringify(outcome),
       });
       expect(stored.status).toBe(200);
-      await alepha.inject(HostCommandService).ack(hostId, {
+      await alepha.inject(MachineCommandService).ack(machineId, {
         type: "ack",
         id: deployed.commandId,
         status: "done",
@@ -321,9 +326,9 @@ describe("stack deploys", () => {
     it("reads a failed command as a failed deploy, with the machine's reason", async ({
       expect,
     }) => {
-      const { w, hostId, params } = await arrange();
+      const { w, machineId, params } = await arrange();
       const deployed = (await deploy(w, params)).data;
-      await alepha.inject(HostCommandService).ack(hostId, {
+      await alepha.inject(MachineCommandService).ack(machineId, {
         type: "ack",
         id: deployed.commandId,
         status: "failed",
@@ -369,7 +374,7 @@ describe("stack deploys", () => {
   describe("a copy that is one of the stack's services", () => {
     /**
      * `cache/production` names the fixture's `cache` service in the stack
-     * environment `production`, with no host of its own: paired. `web` names
+     * environment `production`, with no target of its own: paired. `web` names
      * no service, `cache/staging` another environment: neither is.
      */
     const pairedCopy = async (w: StackWorld) => {
@@ -396,7 +401,7 @@ describe("stack deploys", () => {
     it("deploys it with the stack: a deploy row on the same command, its managed rows suffixed with the service", async ({
       expect,
     }) => {
-      const { w, hostId, secret, params } = await arrange();
+      const { w, machineId, secret, params } = await arrange();
       const copy = await pairedCopy(w);
       const deployed = (await deploy(w, params)).data;
 
@@ -427,7 +432,7 @@ describe("stack deploys", () => {
         LORE_PERSONA_MODE_CACHE: "agents",
       });
 
-      await alepha.inject(HostCommandService).ack(hostId, {
+      await alepha.inject(MachineCommandService).ack(machineId, {
         type: "ack",
         id: deployed.commandId,
         status: "done",
@@ -441,10 +446,10 @@ describe("stack deploys", () => {
     it("redeploys the stack environment's revision when the copy's environment changes", async ({
       expect,
     }) => {
-      const { w, hostId, params } = await arrange();
+      const { w, machineId, params } = await arrange();
       const copy = await pairedCopy(w);
       const first = (await deploy(w, params)).data;
-      await alepha.inject(HostCommandService).ack(hostId, {
+      await alepha.inject(MachineCommandService).ack(machineId, {
         type: "ack",
         id: first.commandId,
         status: "done",
@@ -471,7 +476,7 @@ describe("stack deploys", () => {
       expect(command.payload.artifact?.id).toBe(first.revisionId);
     });
 
-    it("leaves a copy with a host of its own, or of another environment, alone", async ({
+    it("leaves a copy that names no service, or of another environment, alone", async ({
       expect,
     }) => {
       const { w, params } = await arrange();

@@ -205,10 +205,10 @@ jobs:
           # 2. GitHub Release
           if RELEASE_JSON=$(gh release view "$VERSION" --json name 2>&1); then
             GH_RELEASE_EXISTS="true"
-            echo "GitHub Release ${VERSION}: already exists — skipping"
+            echo "GitHub Release ${VERSION}: already exists, skipping"
           elif printf '%s\n' "$RELEASE_JSON" | grep -qi 'release not found'; then
             GH_RELEASE_EXISTS="false"
-            echo "GitHub Release ${VERSION}: not found — will create it"
+            echo "GitHub Release ${VERSION}: not found, will create it"
           else
             echo "::error::Failed to query GitHub Release ${VERSION}: ${RELEASE_JSON}"
             exit 1

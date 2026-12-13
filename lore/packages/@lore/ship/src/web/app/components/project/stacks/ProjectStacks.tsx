@@ -35,7 +35,7 @@ const ProjectStacks = () => {
   const dialog = useDialog();
   const toaster = useToast();
   const api = useClient<StackController>();
-  const { project, stacks, hosts, loading } = useProjectStacks();
+  const { project, stacks, machines, loading } = useProjectStacks();
   const [open, setOpen] = useState<
     | { kind: "create" }
     | { kind: "environment" | "revision"; stack: StackResource }
@@ -70,10 +70,10 @@ const ProjectStacks = () => {
   }
   const slug = project.slug ?? String(project.id);
   const slugOf = (id: string | undefined) =>
-    hosts.find((host) => host.id === id)?.slug;
-  const hostOptions = hosts.map((host) => ({
-    value: host.id,
-    label: host.slug,
+    machines.find((machine) => machine.id === id)?.slug;
+  const hostOptions = machines.map((machine) => ({
+    value: machine.id,
+    label: machine.slug,
   }));
 
   const filterFields = {
@@ -142,8 +142,8 @@ const ProjectStacks = () => {
             }
             if (
               values.host &&
-              stack.hostId !== values.host &&
-              !stack.environments.some((it) => it.hostId === values.host)
+              stack.machineId !== values.host &&
+              !stack.environments.some((it) => it.machineId === values.host)
             ) {
               return false;
             }
@@ -198,12 +198,12 @@ const ProjectStacks = () => {
                 </span>
               ),
             },
-            hostId: {
+            machineId: {
               label: tr("stacks.create.host"),
               sortable: true,
-              sortValue: (stack) => slugOf(stack.hostId),
+              sortValue: (stack) => slugOf(stack.machineId),
               cell: (stack) =>
-                slugOf(stack.hostId) ?? (
+                slugOf(stack.machineId) ?? (
                   <span className="text-muted-foreground">
                     {tr("stacks.host.unset")}
                   </span>
@@ -227,7 +227,7 @@ const ProjectStacks = () => {
                         )}
                         href={`/${slug}/stacks/${stack.name}/${environment.env}`}
                         title={[
-                          slugOf(environment.hostId) ??
+                          slugOf(environment.machineId) ??
                             tr("stacks.host.default"),
                           environment.revision
                             ? tr("stacks.revision.latest", {
@@ -262,7 +262,7 @@ const ProjectStacks = () => {
           open
           onOpenChange={(next) => !next && setOpen(undefined)}
           projectId={project.id}
-          hosts={hosts}
+          machines={machines}
         />
       )}
       {open?.kind === "environment" && (

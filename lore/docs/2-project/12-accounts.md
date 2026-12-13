@@ -6,11 +6,11 @@ token for Copilot. Lore keeps it sealed, uses it for the work it was added
 for, and never shows it back: after you save it, Lore shows its last
 characters only.
 
-A project's accounts are in **Settings ▸ Hosts ▸ Accounts**: the ones it is the home
-of, and the ones other projects lend it, with the project's
-[hosts](/lore/docs/project-hosts) listed below them. A host is a machine; an
-account is a credential. A job runs on a host and signs in with an account,
-and a copy of an app deploys to a host or through an account.
+A project's accounts are on the **Accounts** tab of **Settings ▸ Machines**:
+the ones it is the home of, and the ones other projects lend it. A
+[machine](/lore/docs/project-hosts) is a server; an account is a credential.
+A job runs on a machine and signs in with an account, and a copy of an app
+deploys to a machine or through an account.
 
 ## Providers and capabilities
 
@@ -27,7 +27,7 @@ Each account comes from one **provider** and serves one or more
 | ----------- | --------------------------------------------------------------------------------------------------------------------- |
 | **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [chat agent](/lore/docs/project-chat-agents). |
 | **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                       |
-| **ingress** | A Bay host's front door: its Cloudflare Tunnel and the DNS records that point a domain at it.                         |
+| **ingress** | The Cloudflare tunnel of a machine's [ingress](/lore/docs/project-hosts#ingress).                                     |
 
 A Cloudflare account may serve both of its capabilities, or one: a token for
 `ingress` only needs no Workers permission at all.
@@ -38,7 +38,7 @@ personal Google subscription, and appears beside the accounts as
 
 ## Adding an account
 
-1. Open **Settings ▸ Hosts ▸ Accounts** and click **Add an account**.
+1. Open **Settings ▸ Machines**, **Accounts** tab, and click **Add an account**.
 2. Pick the **Provider** and give the account a **Name**, such as
    `cf-production` or `team-max`. It is unique inside its home project.
 3. Fill in what the provider asks:
@@ -76,7 +76,10 @@ permissions of the capabilities the Lore account serves:
 | **Queues**             | Account | Edit   | `deploy`               |
 | **Cloudflare Tunnel**  | Account | Edit   | `ingress`              |
 | **Notifications**      | Account | Edit   | `ingress`              |
-| **DNS**                | Zone    | Edit   | `ingress`              |
+| **DNS**                | Zone    | Edit   | `ingress` (see below)  |
+
+Lore writes no DNS record for a machine's tunnel, so the DNS permission is not
+needed.
 
 ⚠️ The token form opens on **All accounts**. Narrow **Account Resources** to
 the one account before you create the token.
@@ -106,7 +109,7 @@ within a day. **Verify again**, in the account's menu, checks it now.
 ### A Claude subscription's quota
 
 A Claude subscription shows how much of it is spent: its five-hour and weekly
-windows, with the same bars as a host's sign-in. Lore reads them from the
+windows, with the same bars as a host sign-in. Lore reads them from the
 account's own jobs, so they are **as of** the last job that ran with it, not
 live. A window the provider refused shows **Limited until** its reset, and
 jobs that would take the account are refused until then, with a message
@@ -117,16 +120,16 @@ naming the account.
 An account can be the project's **default** for each capability it serves,
 with **Set as default** in its menu. The default for **agent** is the
 account an agent job takes when it names none: a run by hand, on a schedule,
-from the CLI or from an agent. A copy of an app always names its own host or
-account, in its **Settings** tab.
+from the CLI or from an agent. A copy of an app always names its own machine
+or account, in its **Settings** tab.
 
-A host agent set as the project's default (see
-[Host sign-ins](/lore/docs/agents-jobs#host-sign-ins)) wins over an account's
+A host agent set as the project's default, with `lore agent default` (see
+[Host sign-ins](/lore/docs/agents-jobs#host-sign-ins)), wins over an account's
 mark for **agent**: the mark is hidden while it holds.
 
 ## Lending
 
-An account is lent to another project like a host: **Lend to a project** in
+An account is lent to another project like a machine: **Lend to a project** in
 its menu. Lending can be for all of the account's capabilities or only some:
 a Cloudflare account may be lent for `ingress` while only its home deploys
 through it. Lending hands the secret to the borrower's work, so it needs
@@ -184,9 +187,6 @@ The other verbs are `get`, `update` (rename, change the capabilities),
 Agents reach the same through the `account_*` MCP tools, which never carry a
 secret: they list, verify, lend and revoke accounts, and there is no tool
 that creates one or replaces its secret.
-
-The older `lore agent account` commands and `agent_account_*` tools still
-work, on the agent accounts only, and will be removed.
 
 ## Permissions
 

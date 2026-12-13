@@ -2477,7 +2477,6 @@ __metadata:
     "@types/bun": "npm:^1.4.5"
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
-    "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
     lucide-react: "npm:^1.90.0"
     miniflare: "npm:5.20261103.0-beta"
@@ -2487,7 +2486,6 @@ __metadata:
     recharts: "npm:^3.11.3"
     vite: "npm:^8.4.2"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.2"
   languageName: unknown
   linkType: soft
 

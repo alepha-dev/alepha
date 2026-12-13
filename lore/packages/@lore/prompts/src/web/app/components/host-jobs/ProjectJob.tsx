@@ -182,7 +182,7 @@ const ProjectJob = (props: ProjectJobProps) => {
       args: Object.fromEntries(
         (row.args ?? []).map((arg) => [arg.name, arg.value]),
       ),
-      ...(row.hostSlug ? { host: row.hostSlug } : {}),
+      ...(row.machineSlug ? { host: row.machineSlug } : {}),
       ...(continued ? { continue: row.id } : {}),
     });
 

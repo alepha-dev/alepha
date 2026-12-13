@@ -1,5 +1,5 @@
 /**
- * Server-side tool policy for host-backed chat sessions (#Q4895).
+ * Server-side tool policy for machine-backed chat sessions (#Q4895).
  *
  * Moves the chat excluded-tool table out of Alepha AI's `LoreAiToolset` into
  * `@lore/core` so `JobKeyService` enforces it authoritatively on `tools/call`
@@ -10,7 +10,7 @@
  */
 export class ChatToolPolicy {
   public static readonly HOST =
-    "Reaches into a host, a job or a deployed copy's settings, or reads a stack's logs: stays on its page.";
+    "Reaches into a machine, a job or a deployed copy's settings, or reads a stack's logs: stays on its page.";
   public static readonly SECRET =
     "Mints, rotates or deletes a credential, or lists them: never through a chat.";
   public static readonly CROSS =
@@ -43,7 +43,7 @@ export class ChatToolPolicy {
 
   /**
    * Every MCP tool a chat session is never allowed to call, with its reason.
-   * `agent_account_*` stay allowed per #Q4650; `epic_list` stays allowed for
+   * The account tools that carry no secret stay allowed (#Q4650); `epic_list` stays allowed for
    * host chat (Alepha AI's `getEpicRefs` is not an MCP tool).
    */
   public static readonly EXCLUDED: Record<string, string> = {
@@ -76,9 +76,7 @@ export class ChatToolPolicy {
     github_connect: ChatToolPolicy.FORGE,
     github_disconnect: ChatToolPolicy.FORGE,
     github_install: ChatToolPolicy.FORGE,
-    host_default_deploy: ChatToolPolicy.HOST,
     host_jobs: ChatToolPolicy.HOST,
-    host_stats: ChatToolPolicy.HOST,
     inbox_list: ChatToolPolicy.CROSS,
     inbox_read: ChatToolPolicy.CROSS,
     job_cancel: ChatToolPolicy.HOST,

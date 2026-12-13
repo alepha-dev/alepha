@@ -1,5 +1,5 @@
 import { LoreCoreApi } from "@lore/core/api";
-import { projects, hosts } from "@lore/core/schemas";
+import { machines, projects } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { UserService } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -21,9 +21,9 @@ class Repositories {
   incidents = $repository(monitorIncidents);
   beats = $repository(monitorHeartbeats);
   // `monitors.appInstanceId` references the app copies (#Q3657), and they
-  // reference their host, sigil and stack environment.
+  // reference their machine, sigil and stack environment.
   instances = $repository(appInstances);
-  hosts = $repository(hosts);
+  machines = $repository(machines);
   sigils = $repository(sigils);
   stacks = $repository(stacks);
   stackEnvironments = $repository(stackEnvironments);

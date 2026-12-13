@@ -1,17 +1,7 @@
-import {
-  $ownsProject,
-  HostEventService,
-  HostCommandService,
-  HostInventoryService,
-  HostService,
-} from "@lore/core/api";
+import { $ownsProject } from "@lore/core/api";
 import {
   appNameSchema,
   type HostCommand,
-  hostCommands,
-  hostEvents,
-  type Host,
-  hosts,
   type Machine,
   BACKUP_KINDS_REFUSED_OFFLINE,
   backupCommandInput,
@@ -21,7 +11,6 @@ import {
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { FileService } from "alepha/api/files";
-import { $repository } from "alepha/orm";
 import { $action, BadRequestError, NotFoundError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
@@ -31,31 +20,19 @@ import { BayRemovalService } from "../services/BayRemovalService.ts";
 import { StackMachines } from "../services/StackMachines.ts";
 
 /**
- * Backups of apps that run on a Bay, as the machine reports them.
+ * Backups of apps that run on a machine, as the machine reports them.
  *
- * Two doors onto the same data. The host owner reads every instance's
- * events from the host page. A project member reads one copy's backups from
- * its Backups tab, and with `deploy:manage` sends it the backup verbs: the
- * same commands the host page sends, aimed by Lore at the copy's own
+ * A project member reads one copy's backups from its Backups tab, and with
+ * `deploy:manage` sends it the backup verbs, aimed by Lore at the copy's own
  * instance - never at a name the caller chose, so a project can only reach
- * the instances it deployed. Two things stay the owner's: a restore from
+ * the instances it deployed. Two things stay the machine's: a restore from
  * another instance, and the backup policy override (Bay's operator layer).
- *
- * ⚠️ A restore is gated twice more, by the host's `deployAllowed` (here, in
- * `HostCommandService.assertAccepts`) and again by Bay itself from its
- * `welcome` frame.
  */
 export class BackupController {
-  protected readonly hostService = $inject(HostService);
   protected readonly apps = $inject(AppService);
-  protected readonly commands = $inject(HostCommandService);
-  protected readonly events = $inject(HostEventService);
-  protected readonly inventories = $inject(HostInventoryService);
   protected readonly bay = $inject(BayRemovalService);
   protected readonly onMachines = $inject(StackMachines);
   protected readonly files = $inject(FileService);
-  protected readonly rows = $repository(hostCommands);
-  protected readonly hostRows = $repository(hosts);
 
   protected writeGate = () =>
     $ownsProject({
@@ -66,31 +43,6 @@ export class BackupController {
 
   protected readGate = () =>
     $ownsProject({ param: "projectId", requires: "app:read" });
-
-  /** What the machine reported happening, newest first. */
-  listHostEvents = $action({
-    use: [
-      $ownsProject({
-        repository: () => this.hostRows,
-        param: "hostId",
-        requires: "host:read",
-      }),
-    ],
-    method: "GET",
-    path: "/hosts/:hostId/events",
-    schema: {
-      params: z.object({ hostId: z.uuid() }),
-      query: z.object({
-        app: z.string().min(1).max(100).optional(),
-        env: z.string().min(1).max(100).optional(),
-        limit: z.integer().min(1).max(200).optional(),
-      }),
-      response: z.object({ items: z.array(hostEvents.schema) }),
-    },
-    handler: async ({ params, query, user }) => {
-      return { items: await this.events.list(params.hostId, query) };
-    },
-  });
 
   getAppBackup = $action({
     use: [this.readGate()],
@@ -106,40 +58,13 @@ export class BackupController {
       query: z.object({ limit: z.integer().min(1).max(200).optional() }),
       response: appBackupViewSchema,
     },
-    handler: async ({ params, query }) => {
+    handler: async ({ params }) => {
       const instance = await this.apps.load(
         params.projectId,
         params.app,
         params.env,
       );
-      if (instance.machineId) {
-        return await this.machineView(instance);
-      }
-      const target = await this.target(instance);
-      if (target.status !== "ok") {
-        return {
-          status: target.status,
-          events: [],
-          ...(target.host ? { host: this.describe(target.host) } : {}),
-        };
-      }
-      const { host, machineApp } = target;
-      const inventory = await this.inventories.findFor(host.id);
-      const row = inventory?.apps.find(
-        (app) => app.app === machineApp && app.env === instance.env,
-      );
-      return {
-        status: row ? ("reported" as const) : ("not-reported" as const),
-        host: this.describe(host),
-        machineApp,
-        ...(inventory ? { reportedAt: inventory.reportedAt } : {}),
-        ...(row ? { instance: row } : {}),
-        events: await this.events.list(host.id, {
-          app: machineApp,
-          env: instance.env,
-          limit: query.limit ?? 50,
-        }),
-      };
+      return await this.machineView(instance);
     },
   });
 
@@ -166,43 +91,29 @@ export class BackupController {
       );
       if ("from" in body && body.from) {
         throw new BadRequestError(
-          "Restoring from another instance is reserved to the host's console, under host:update in its home project.",
+          "Restoring from another instance is reserved to the machine's console, under machine:update in its home project.",
         );
       }
-      // Bay's operator layer belongs to the host's home project: a project declares its
+      // Bay's operator layer belongs to the machine's home project: a project declares its
       // policy with the deploy (`bay({ backup })`), bounded as the app layer.
       if (body.kind === "backup-policy") {
         throw new BadRequestError(
-          "Overriding the backup policy is reserved to the host's home project: declare it in alepha.config.ts and deploy.",
+          "Overriding the backup policy is reserved to the machine's home project: declare it in alepha.config.ts and deploy.",
         );
       }
-      if (instance.machineId) {
-        const { machine, machineApp } =
-          await this.requireMachineTarget(instance);
-        const input = backupCommandInput(body, machineApp, instance.env);
-        if (
-          BACKUP_KINDS_REFUSED_OFFLINE.includes(body.kind) &&
-          !this.onMachines.isOnline(machine)
-        ) {
-          throw new BadRequestError(
-            `Machine "${machine.slug}" is not connected right now: a ${body.kind} waits for it to be back rather than running hours later.`,
-          );
-        }
-        return this.onMachines.asHostCommand(
-          await this.onMachines.enqueue(machine, input, user.id),
-        );
-      }
-      const { host, machineApp } = await this.requireTarget(instance);
+      const { machine, machineApp } = await this.requireMachineTarget(instance);
       const input = backupCommandInput(body, machineApp, instance.env);
       if (
         BACKUP_KINDS_REFUSED_OFFLINE.includes(body.kind) &&
-        !this.hostService.isOnline(host)
+        !this.onMachines.isOnline(machine)
       ) {
         throw new BadRequestError(
-          `Host "${host.slug}" is not connected right now: a ${body.kind} waits for it to be back rather than running hours later.`,
+          `Machine "${machine.slug}" is not connected right now: a ${body.kind} waits for it to be back rather than running hours later.`,
         );
       }
-      return this.commands.enqueue(host, input, user.id);
+      return this.onMachines.asHostCommand(
+        await this.onMachines.enqueue(machine, input, user.id),
+      );
     },
   });
 
@@ -258,7 +169,7 @@ export class BackupController {
   });
 
   /**
-   * One backup command of this copy. Scoped on the host AND the copy's
+   * One backup command of this copy. Scoped on the machine AND the copy's
    * machine name, so a project cannot read another project's commands on a
    * shared machine by guessing ids, nor its log tails through this door.
    */
@@ -273,55 +184,7 @@ export class BackupController {
       params.app,
       params.env,
     );
-    if (instance.machineId) {
-      return await this.loadMachineCommand(instance, params.commandId);
-    }
-    const target = await this.target(instance);
-    const command =
-      target.status === "ok"
-        ? await this.rows.findOne({
-            where: {
-              id: { eq: params.commandId },
-              hostId: { eq: target.host.id },
-            },
-          })
-        : undefined;
-    if (
-      !command ||
-      target.status !== "ok" ||
-      !(HOST_BACKUP_COMMAND_KINDS as readonly string[]).includes(
-        command.kind,
-      ) ||
-      command.payload.app !== target.machineApp ||
-      command.payload.environment !== instance.env
-    ) {
-      throw new NotFoundError("No such backup command for this app");
-    }
-    return command;
-  }
-
-  protected async requireTarget(instance: AppInstance) {
-    const target = await this.target(instance);
-    switch (target.status) {
-      case "ok":
-        return target;
-      case "no-host":
-        throw new BadRequestError(
-          `${instance.app}/${instance.env} has no host. Choose one on its Settings tab.`,
-        );
-      case "not-bay":
-        throw new BadRequestError(
-          "This copy runs on Cloudflare, whose databases Bay does not back up.",
-        );
-      case "not-lent":
-        throw new NotFoundError(
-          "The host this copy runs on is no longer lent to this project.",
-        );
-      default:
-        throw new BadRequestError(
-          `${instance.app}/${instance.env} has not been deployed to its Bay yet, so there is nothing to back up.`,
-        );
-    }
+    return await this.loadMachineCommand(instance, params.commandId);
   }
 
   /**
@@ -404,24 +267,6 @@ export class BackupController {
       ...(machine.label ? { label: machine.label } : {}),
       online: this.onMachines.isOnline(machine),
       deployAllowed: this.onMachines.runsApps(machine),
-    };
-  }
-
-  /**
-   * The Bay instance a copy is: `BayRemovalService.target`, the one place
-   * that reads a copy's stored machine name.
-   */
-  protected async target(instance: AppInstance) {
-    return this.bay.target(instance);
-  }
-
-  protected describe(host: Host) {
-    return {
-      id: host.id,
-      slug: host.slug,
-      ...(host.label ? { label: host.label } : {}),
-      online: this.hostService.isOnline(host),
-      deployAllowed: host.deployAllowed,
     };
   }
 }

@@ -77,7 +77,7 @@ export class PromptReplyChat {
       body,
       jobId: job.id,
       ...(job.input.session?.id ? { sessionId: job.input.session.id } : {}),
-      ...(job.hostId ? { hostId: job.hostId } : {}),
+      ...(job.machineId ? { hostId: job.machineId } : {}),
       ...(job.input.agent ? { agentCli: job.input.agent } : {}),
       ...(job.input.workspace ? { workspace: job.input.workspace } : {}),
       startedBy: job.startedBy,

@@ -49,7 +49,7 @@ export const HOST_COMMAND_KINDS = [
   // and `stack-remove` takes a stack environment down, both keeping their
   // data on the machine, both held to the deploy switch. ⚠️ Neither has a
   // purge, and none may be added: deleting a copy's data is the one thing no
-  // backup undoes, so it stays `bay remove --purge` run on the machine.
+  // backup undoes, so it stays `bay apps remove`, then deleting its folder run on the machine.
   // Bay's `actionRemove` and `actionStackRemove` are their other half.
   "remove",
   "stack-remove",

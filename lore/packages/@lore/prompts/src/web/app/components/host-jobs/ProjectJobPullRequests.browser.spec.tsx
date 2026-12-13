@@ -75,7 +75,7 @@ const job = (
   ({
     id: "4b1f0c33-9d8a-4f5e-9a51-5c1d1e0f0a11",
     projectId: 1,
-    hostId: "4b1f0c33-9d8a-4f5e-9a51-5c1d1e0f0a12",
+    machineId: "4b1f0c33-9d8a-4f5e-9a51-5c1d1e0f0a12",
     kind: "agent",
     status: "succeeded",
     input: { source: { mode: "write", branch: "lore/q5" } },

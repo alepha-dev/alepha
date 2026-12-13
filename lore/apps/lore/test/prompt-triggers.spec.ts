@@ -1,8 +1,5 @@
-import {
-  AgentJobs,
-  HostCommandService,
-  HostJobController,
-} from "@lore/core/api";
+import { AgentJobs, HostJobController } from "@lore/core/api";
+import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { EpicController, QuestController } from "@lore/plan/api";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptTriggers } from "@lore/prompts/api";
@@ -50,10 +47,11 @@ describe("prompt triggers", () => {
     w.entities.projects.getOne({ where: { id: { eq: w.projectId } } });
   const endJob = async (jobId: string, status: "done" | "failed") => {
     const job = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(job.hostId, { id: job.commandId!, status: "running" });
-    await commands.ack(job.hostId, {
+    await ackMachineCommand(w.alepha, job.machineId!, {
       id: job.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, job.machineId!, job.commandId!, {
       status,
       exitCode: status === "done" ? 0 : 1,
     });
@@ -505,8 +503,7 @@ describe("prompt triggers", () => {
     await hand("triage");
     const before = await agentJobs();
     const running = before.find((it) => it.id === first.jobId)!;
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(running.hostId, {
+    await ackMachineCommand(w.alepha, running.machineId!, {
       id: running.commandId!,
       status: "running",
     });

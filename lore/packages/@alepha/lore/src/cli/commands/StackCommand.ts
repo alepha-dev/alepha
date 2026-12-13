@@ -80,7 +80,7 @@ export class StackCommand {
   public readonly create = $command({
     name: "create",
     description:
-      "Create a stack, with its default host, and upload its first revision",
+      "Create a stack, with its default machine, and upload its first revision",
     flags: z.object({
       project: this.projectFlag,
       name: this.nameFlag,
@@ -91,8 +91,10 @@ export class StackCommand {
             "The compose file; the files it mounts beside it are bundled",
         })
         .optional(),
-      host: z
-        .text({ description: "The host its environments deploy to, by slug" })
+      machine: z
+        .text({
+          description: "The machine its environments deploy to, by slug",
+        })
         .optional(),
     }),
     handler: async ({ flags, print, root }) => {
@@ -107,18 +109,18 @@ export class StackCommand {
           projectId,
           flags.name,
         );
-        const hostId = flags.host
-          ? await this.stacks.hostId(projectId, flags.host)
+        const machineId = flags.machine
+          ? await this.stacks.machineId(projectId, flags.machine)
           : undefined;
         const bundle = flags.file
           ? await this.bundler.bundle(flags.file, root)
           : undefined;
         const stack = await this.stackApi.createStack({
           params: { projectId },
-          body: { name, ...(hostId ? { hostId } : {}) },
+          body: { name, ...(machineId ? { machineId } : {}) },
         });
         print(
-          `Created stack ${stack.name}${flags.host ? `, deploying to ${flags.host}` : ""}.`,
+          `Created stack ${stack.name}${flags.machine ? `, deploying to ${flags.machine}` : ""}.`,
         );
         if (bundle) {
           const revision = await this.stackApi.uploadStackRevision({
@@ -154,10 +156,10 @@ export class StackCommand {
             "Upload this compose file as a new revision before deploying. Without it or --revision, the compose file here is",
         })
         .optional(),
-      host: z
+      machine: z
         .text({
           description:
-            "On an environment's first deploy: its host, by slug, instead of the stack's default",
+            "On an environment's first deploy: its machine, by slug, instead of the stack's default",
         })
         .optional(),
       revision: z
@@ -179,7 +181,7 @@ export class StackCommand {
       "test-hostname": z
         .text({
           description:
-            "Also serve this service on <env>-<stack>.<ip>.sslip.io, from the host's public IP: HTTPS with no DNS to set up",
+            "Also serve this service on <env>-<stack>.<ip>.sslip.io, from the machine's public IP: HTTPS with no DNS to set up",
         })
         .optional(),
       "dry-run": z
@@ -253,12 +255,12 @@ export class StackCommand {
           print(`Uploaded revision ${revision.number}.`);
         }
         if (!existing) {
-          const hostId = flags.host
-            ? await this.stacks.hostId(projectId, flags.host)
+          const machineId = flags.machine
+            ? await this.stacks.machineId(projectId, flags.machine)
             : undefined;
           await this.stackApi.createStackEnvironment({
             params: { projectId, stackId: stack.id },
-            body: { env, ...(hostId ? { hostId } : {}) },
+            body: { env, ...(machineId ? { machineId } : {}) },
           });
           print(`Created environment ${stack.name}/${env}.`);
           stack = await this.stacks.getStack(projectId, name);
@@ -356,7 +358,7 @@ export class StackCommand {
       purge: z
         .boolean()
         .describe(
-          "Also delete its volumes. Lore never asks a machine for that: it forgets the environment and prints the `bay stack destroy --purge` command to run on the machine",
+          "Also delete its volumes. Lore never asks a machine for that: it forgets the environment and prints the `bay stacks destroy --purge` command to run on the machine",
         )
         .optional(),
       yes: z.boolean().describe("Do not ask for confirmation (CI)").optional(),
@@ -426,7 +428,7 @@ export class StackCommand {
             if (!isHttpError(error)) {
               throw error;
             }
-            // Refused before anything was queued: a host that does not
+            // Refused before anything was queued: a machine that does not
             // accept deploys, or one no longer lent. Lore can still forget
             // the environment, and the machine command is printed below.
             refusal = error.message;
@@ -445,7 +447,9 @@ export class StackCommand {
           print("");
           print("On the machine, run:");
           print("");
-          print(`  bay stack destroy ${where}${flags.purge ? " --purge" : ""}`);
+          print(
+            `  bay stacks destroy ${where}${flags.purge ? " --purge" : ""}`,
+          );
         }
       });
     },
@@ -529,7 +533,7 @@ export class StackCommand {
                 })),
           ),
           undefined,
-          "No stack yet. Create one with `lore stack create --file compose.yml --host <host>`.",
+          "No stack yet. Create one with `lore stack create --file compose.yml --machine <machine>`.",
         );
       });
     },
@@ -1055,7 +1059,7 @@ export class StackCommand {
     let stack = await this.stacks.getStack(projectId, name);
     if (create && !stack.environments.some((e) => e.env === env)) {
       // A secret or a route the first deploy needs is set before it, so
-      // these writes create the environment on the stack's own host.
+      // these writes create the environment on the stack's own machine.
       await this.stackApi.createStackEnvironment({
         params: { projectId, stackId: stack.id },
         body: { env },

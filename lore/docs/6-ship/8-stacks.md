@@ -1,10 +1,11 @@
 # Stacks
 
 A stack is a group of services deployed together from one `compose.yml` onto a
-server running [Bay](/bay/docs/guides-introduction): a database, a queue, an
-analytics tool, your own images. Lore stores the file and its revisions, holds
-its variables, and tells the server what to run. The services can be built
-with anything: nothing in a stack needs Alepha.
+[machine](/lore/docs/project-hosts) running
+[Bay](/bay/docs/guides-introduction): a database, a queue, an analytics tool,
+your own images. Lore stores the file and its revisions, holds its variables,
+and tells the machine what to run. The services can be built with anything:
+nothing in a stack needs Alepha.
 
 This page covers Lore's side. The file's format, and what Bay does with it,
 are in [Stacks](/bay/docs/guides-stacks) in the Bay documentation.
@@ -16,8 +17,9 @@ Stacks are the **Deploy stacks** option of the Ship capability, off by default, 
 [Capabilities](/lore/docs/project-capabilities)). It adds **Stacks** to the
 sidebar.
 
-A stack needs somewhere to run: a Bay [host](/lore/docs/project-hosts) lent to
-the project, with **Allow deploys** on. Only a Bay host runs stacks.
+A stack needs somewhere to run: a machine lent to the project that runs apps
+(`apps.enabled` in its [configuration](/lore/docs/project-hosts#configure-it)).
+Only a machine runs stacks.
 
 Reading takes `app:read`, which the default Member rank holds. Everything that
 changes something takes `deploy:manage` and the option on. So does reading a
@@ -31,7 +33,7 @@ deploying one app service alone, and storing a registry credential.
 
 | Word        | What it is                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------------- |
-| Stack       | A name, unique in the project, and a default host. Lowercase letters, digits and hyphens, up to 64. |
+| Stack       | A name, unique in the project, and a default machine. Lowercase letters, digits, hyphens, up to 64. |
 | Environment | One running copy of the stack, such as `production`, addressed as `<stack>/<env>`.                  |
 | Revision    | One numbered upload of the Compose file, with the files it references. A stack has many.            |
 | Member      | An [app instance](/lore/docs/ship-instances) that runs as one service of an environment.            |
@@ -40,25 +42,25 @@ deploying one app service alone, and storing a registry credential.
 flowchart LR
   Revision[Revision 3] -->|deploy| Env1[crm/production]
   Revision -->|deploy| Env2[crm/staging]
-  Env1 --> Host1[Host]
-  Env2 --> Host2[Host]
+  Env1 --> Machine1[Machine]
+  Env2 --> Machine2[Machine]
 ```
 
-An environment deploys to its own host if it names one, and otherwise to the
-stack's default. A deploy never asks where: that is a property of the
+An environment deploys to its own machine if it names one, and otherwise to
+the stack's default. A deploy never asks where: that is a property of the
 environment.
 
 ## Creating a stack
 
 1. Open **Stacks** and click **New stack**. In the dialog, type a **Name**
-   (left empty, it is the project's slug), choose the **Default host**, and
+   (left empty, it is the project's slug), choose the **Default machine**, and
    click **Create**.
 2. In the stack's row menu, choose **Add environment**, type a name such as
    `production` and click **Add environment**.
 3. In the same menu, choose **Upload compose**, pick the **Compose file or
    bundle** and click **Upload**. That is the stack's first revision.
 
-The stacks are a table, filtered by name or host. Each environment in a
+The stacks are a table, filtered by name or machine. Each environment in a
 stack's row is a link to its own page, where the stack is deployed and
 watched.
 
@@ -68,7 +70,7 @@ A revision is a `compose.yml`, or a gzip or zstd tar bundle holding one with
 the files it mounts. Upload it with **Upload compose** in the stack's row menu
 on the **Stacks** page.
 
-Lore checks the file before storing anything, against every host the stack
+Lore checks the file before storing anything, against every machine the stack
 deploys to, so a file the server would refuse is refused at upload. Every
 reason is listed at once:
 
@@ -97,9 +99,10 @@ sends the newest revision. The **Deploys** tab follows it.
 
 Lore checks everything before anything reaches the server, and refuses:
 
-- an environment with no host, or one no longer lent to the project;
-- a host that is not a Bay host, or that does not accept deploys;
-- a revision that cannot run there;
+- an environment with no machine, or one no longer lent to the project;
+- a machine that does not run apps;
+- a revision that cannot run there, such as a TCP port the machine's
+  [ingress](/lore/docs/project-hosts#ingress) cannot serve;
 - a Compose file that uses a required variable this environment has not set,
   naming every one.
 
@@ -137,7 +140,7 @@ other service is touched and nothing of the Compose file is applied.
 
 An instance joins the environment of its own environment name:
 `crm-api/staging` can join `crm/staging`, never `crm/production`. It belongs to
-one environment at a time, and it takes its host from that environment, not
+one environment at a time, and it takes its machine from that environment, not
 from its own **Settings** tab.
 
 ### An image that is an app of the project
@@ -145,8 +148,8 @@ from its own **Settings** tab.
 A service run from an image, with no build pushed to Lore, can still be an app
 instance of the project: create the instance with the service's name and the
 environment's name (`hub/production` for the service `hub` of
-`crm/production`), and give it no host. Lore then treats the stack's deploy as
-that instance's deploy:
+`crm/production`), and give it no machine or account. Lore then treats the
+stack's deploy as that instance's deploy:
 
 - the instance's **Deploy** history lists each deploy of the stack, as
   `crm@r12`;
@@ -175,7 +178,7 @@ service `edge-api` gives `LORE_PERSONA_KEY_EDGE_API`.
 ## The environment page
 
 An environment's page names it at the top, with the revision it runs, its
-host, how many of its services are running and **Deploy revision N**. Under
+machine, how many of its services are running and **Deploy revision N**. Under
 it are seven tabs, each with its own address, so a tab can be linked and
 stays open on a reload:
 
@@ -187,7 +190,7 @@ stays open on a reload:
 | Routes    | The full domains it serves.                                                                  |
 | Variables | Its variables, never their values.                                                           |
 | Volumes   | The named volumes of the running revision, and whether a backup hook covers each.            |
-| Settings  | The stack's default host, this environment's own host, its base domain, and deleting it.     |
+| Settings  | The stack's default machine, this environment's own, its base domain, and deleting it.       |
 
 ⚠️ A stopped service stays stopped, across reboots too. The way back is
 **Start**, or a deploy.
@@ -216,8 +219,8 @@ Compose itself.
 
 A Compose file carries route labels, never full domains, so that production
 and staging can use different ones. Labels resolve against the environment's
-**Base domain**, set on its **Settings** tab (left empty, the host's default
-is used). How labels and base domains work is Bay's, see
+**Base domain**, set on its **Settings** tab (left empty, the machine's
+default is used). How labels and base domains work is Bay's, see
 [Routes and domains](/bay/docs/guides-stacks#routes-and-domains).
 
 The **Routes** tab adds a full domain on top, served by one service: pick the
@@ -227,7 +230,7 @@ The **Routes** tab adds a full domain on top, served by one service: pick the
 
 A server bought for an hour has an IP and no domain. From the command line,
 `--test-hostname <service>` on `lore stack deploy` serves that service on a
-name derived from the host's public IP, before the deploy runs:
+name derived from the machine's public IP, before the deploy runs:
 
 ```bash
 lore stack deploy -e staging --test-hostname web
@@ -241,8 +244,8 @@ The name is `<env>-<stack>.<ip-with-dashes>.sslip.io`. sslip.io answers any
 such name with the IP it contains, so it points at the server at once, and Bay
 gets a real certificate for it as for any route. Nothing is created in
 anyone's DNS, so nothing needs cleaning: the route goes with the environment.
-The IP is the one Lore saw when the server connected, so the host must have
-connected once (`lore host wait`). `lore host get` shows it.
+The IP is the one Lore saw when the machine connected, so it must have
+connected once. The machine's **Overview** tab and `lore machine get` show it.
 
 ## Private registries
 
@@ -261,7 +264,7 @@ See [The lore CLI](/lore/docs/reference-cli#container-registries).
 Lore, with its routes and variables. Its member apps stay, as ordinary
 instances.
 
-⚠️ **Nothing on the host is touched**: what runs keeps running. To take the
+⚠️ **Nothing on the machine is touched**: what runs keeps running. To take the
 environment off the server as well, use `lore stack destroy`, below.
 
 A whole stack, with its revisions, is deleted once it has no environment left:
@@ -273,7 +276,7 @@ changes.
 From a project directory, `lore stack` covers the same ground:
 
 ```bash
-lore stack create --host my-vps --file compose.yml
+lore stack create --machine my-vps --file compose.yml
 lore stack deploy -e staging                 # upload ./compose.yml, then deploy
 lore stack deploy -e staging --file deploy/compose.yml
 lore stack deploy -e staging --revision 4    # a revision already uploaded
@@ -285,8 +288,8 @@ lore stack route add web --domain app.example.com -e production
 
 - The stack's name defaults to the project's slug. `lore stack deploy` uploads
   the Compose file beside the command as a new revision first, and creates the
-  environment on its first deploy, on the stack's default host unless
-  `--host` names another. `-e` defaults to `production`.
+  environment on its first deploy, on the stack's default machine unless
+  `--machine` names another. `-e` defaults to `production`.
 - `lore stack logs` takes up to 2,000 lines, as does the `stack_logs` tool.
   `--grep` keeps the lines matching a regular expression and `--since-seconds` the
   lines of the last so many seconds (`grep` and `sinceSeconds` in the tool),
@@ -311,10 +314,11 @@ Removing goes further than the page does:
 
 - `lore stack destroy --env <env>` asks the server to remove the environment
   first, keeping its volumes, variables and registry credentials, then forgets
-  it in Lore. On a host that does not accept deploys, it forgets the
-  environment and prints the `bay stack destroy` to run on the server.
-- `--purge` asks the server for nothing: Lore never deletes data on a server,
-  so it forgets the environment and prints `bay stack destroy --purge`.
+  it in Lore. When Lore cannot ask the machine, such as one no longer lent, it
+  forgets the environment all the same.
+- `--purge` asks the machine for nothing, since Lore never deletes data on a
+  server: it forgets the environment. Delete the volumes there with
+  `bay stacks destroy <stack>/<env> --purge`.
 - `lore stack delete <name>` deletes a stack with no environment left (`--yes`
   skips the prompt). While one remains, Lore refuses and names each with the
   `lore stack destroy` that forgets it, so nothing still running on a server
@@ -332,16 +336,14 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#stacks).
 | `stack_rollback` | Deploy an earlier revision again.                                                                                            |
 | `stack_logs`     | Two calls: with `service` it asks for the tail and answers a `request`; with that `request` it answers the lines when ready. |
 
-No `stack_*` tool takes a host. Creating a stack, uploading a revision and
+No `stack_*` tool takes a machine. Creating a stack, uploading a revision and
 setting variables and routes have no tool: those are for the page and the
 command line. See [MCP tools](/lore/docs/reference-mcp-tools).
 
 ## Next
 
-- [Hosts](/lore/docs/project-hosts): the servers a stack deploys to.
+- [Machines](/lore/docs/project-hosts): the servers a stack deploys to.
 - [Stacks](/bay/docs/guides-stacks) in the Bay documentation: the Compose
   file, `x-lore` fields, backups and volumes.
-- [A throwaway server](/bay/docs/tutorials-a-throwaway-server): a server, a
-  stack and an app from a shell, in a few minutes.
 - [Deploying an app](/lore/docs/ship-deploying): an app on its own, without a
   stack.

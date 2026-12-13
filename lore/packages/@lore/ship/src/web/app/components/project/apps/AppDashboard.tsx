@@ -61,7 +61,10 @@ const AppDashboard = () => {
   // last-report rows are blank. It is also the normal state right after
   // creation, and where you land - the first impression of the whole feature.
   const bare =
-    !instance.sigil && !instance.url && !instance.hostId && !instance.accountId;
+    !instance.sigil &&
+    !instance.url &&
+    !instance.machineId &&
+    !instance.accountId;
 
   return (
     <div className="flex flex-col gap-4 p-4">

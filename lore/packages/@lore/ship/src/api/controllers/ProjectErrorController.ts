@@ -1,7 +1,7 @@
 import {
   CommentService,
   HostJobs,
-  HostService,
+  MachineReadAccess,
   ResourceRegistry,
   $ownsProject,
   ProjectSecurityService,
@@ -95,7 +95,7 @@ export class ProjectErrorController {
   protected datasets = $inject(DeployAnalytics);
   protected window = $inject(ErrorSeriesWindow);
   protected hostJobs = $inject(HostJobs);
-  protected hostService = $inject(HostService);
+  protected machineAccess = $inject(MachineReadAccess);
   protected projectRows = $repository(projects);
 
   /**
@@ -1104,7 +1104,7 @@ export class ProjectErrorController {
 
   /**
    * The agent job the error's newest report named (#Q4748), for a reader
-   * who may open it: `host:read` in the job's own project, the gate of the
+   * who may open it: `machine:read` in the job's own project, the gate of the
    * job's page and of a host's job list (#Q4524), which may not be the
    * error's project. The context is what the app claimed, so the job must
    * exist here and, when the context names a project too, belong to it.
@@ -1125,8 +1125,9 @@ export class ProjectErrorController {
       where: { id: { eq: job.projectId } },
     });
     if (!project) return undefined;
-    const can = await this.hostService.hostPermissionsIn(job.projectId, user);
-    if (!can.includes("host:read")) return undefined;
+    if (!(await this.machineAccess.canRead(job.projectId, user))) {
+      return undefined;
+    }
     return {
       id: job.id,
       status: job.status,

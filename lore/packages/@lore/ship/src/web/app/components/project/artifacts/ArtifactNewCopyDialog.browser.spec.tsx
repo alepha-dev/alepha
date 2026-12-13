@@ -7,7 +7,7 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { LinkProvider } from "alepha/server/links";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { ArtifactDetail } from "../../../../../api/schemas/artifactDetailSchema.ts";
 import type { ArtifactResource } from "../../../../../api/schemas/artifactResourceSchema.ts";
@@ -17,38 +17,38 @@ import ArtifactNewCopyDialog from "./ArtifactNewCopyDialog.tsx";
 const aProject = projectFixture({ title: "Alepha", slug: "alepha" });
 
 const INSTANCE_ID = "00000000-0000-4000-8000-000000000001";
-const HOST_ID = "00000000-0000-4000-8000-000000000002";
+const MACHINE_ID = "00000000-0000-4000-8000-000000000002";
+const ACCOUNT_ID = "00000000-0000-4000-8000-000000000004";
 
 const variant: ArtifactResource = {
   id: "00000000-0000-4000-8000-000000000003",
   projectId: 1,
   app: "docs",
   tag: "1.0.0",
-  runtime: "workerd",
-  runtimes: ["workerd"],
+  runtime: "node",
+  runtimes: ["node"],
   format: "archive",
   sha256: "a".repeat(64),
   createdAt: "2026-10-01T00:00:00.000Z",
   updatedAt: "2026-10-01T00:00:00.000Z",
 };
 
-const detail: ArtifactDetail = {
-  app: "docs",
-  tag: "1.0.0",
-  pushedAt: variant.updatedAt,
-  variants: [variant],
-  copies: [],
-  deployments: [],
+/**
+ * The same build packed for Cloudflare, which no machine runs.
+ */
+const workerdVariant: ArtifactResource = {
+  ...variant,
+  runtime: "workerd",
+  runtimes: ["workerd"],
 };
 
-const host = (id: string, slug: string, accepted: string) => ({
-  id,
-  slug,
-  type: accepted === "workerd" ? "cloudflare" : "bay",
-  online: true,
-  deployAllowed: true,
-  acceptedRuntimes: [accepted],
-  owner: { id: HOST_ID, name: "owner" },
+const detailOf = (picked: ArtifactResource): ArtifactDetail => ({
+  app: "docs",
+  tag: "1.0.0",
+  pushedAt: picked.updatedAt,
+  variants: [picked],
+  copies: [],
+  deployments: [],
 });
 
 /**
@@ -80,7 +80,10 @@ class RecordingLinkProvider extends LinkProvider {
 }
 
 describe("ArtifactNewCopyDialog", () => {
-  const mount = async (responses: Record<string, unknown> = {}) => {
+  const mount = async (
+    responses: Record<string, unknown> = {},
+    picked: ArtifactResource = variant,
+  ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -94,11 +97,11 @@ describe("ArtifactNewCopyDialog", () => {
 
     const links = alepha.inject(LinkProvider) as RecordingLinkProvider;
     links.responses = {
-      listProjectHosts: {
-        items: [
-          host(HOST_ID, "cf-feunard", "workerd"),
-          host("00000000-0000-4000-8000-000000000004", "ovh", "node"),
-        ],
+      listMachines: {
+        items: [{ id: MACHINE_ID, slug: "vps-acme" }],
+      },
+      listAccounts: {
+        items: [{ id: ACCOUNT_ID, name: "Acme Cloudflare", status: "valid" }],
       },
       createApp: {
         id: INSTANCE_ID,
@@ -118,8 +121,8 @@ describe("ArtifactNewCopyDialog", () => {
         <ArtifactNewCopyDialog
           open
           onOpenChange={() => {}}
-          detail={detail}
-          variant={variant}
+          detail={detailOf(picked)}
+          variant={picked}
           onCreated={(env, deployed) => created.push([env, deployed])}
         />
       </AlephaContext.Provider>,
@@ -128,26 +131,38 @@ describe("ArtifactNewCopyDialog", () => {
     return { links, created };
   };
 
-  const openHosts = async () => {
-    await waitFor(() => {
-      const trigger = document.querySelector("button[role=combobox]");
-      if (!trigger) throw new Error("no host picker yet");
-      fireEvent.click(trigger);
-      if (!document.querySelector("[role=option]")) {
-        throw new Error("the host list did not open");
-      }
-    });
+  /**
+   * Polled on a timer, not with `waitFor`: a click mutates the DOM, `waitFor`
+   * runs again on every mutation, and an empty list would click for ever
+   * without its timeout ever firing.
+   */
+  const openTargets = async () => {
+    await expect
+      .poll(() => {
+        const trigger = document.querySelector("button[role=combobox]");
+        if (!trigger) return 0;
+        if (!document.querySelector("[role=option]")) {
+          fireEvent.click(trigger);
+        }
+        return document.querySelectorAll("[role=option]").length;
+      })
+      .toBeGreaterThan(0);
   };
+
+  const options = () =>
+    [...document.querySelectorAll("[role=option]")].map(
+      (it) => it.textContent ?? "",
+    );
 
   const fill = async () => {
     const env = document.querySelector<HTMLInputElement>(
       "[data-testid=artifact-new-copy] input[type=text], [data-testid=artifact-new-copy] input:not([type])",
     );
     fireEvent.change(env as HTMLInputElement, { target: { value: "Staging" } });
-    await openHosts();
+    await openTargets();
     fireEvent.click(
       [...document.querySelectorAll("[role=option]")].find((it) =>
-        it.textContent?.includes("cf-feunard"),
+        it.textContent?.includes("vps-acme"),
       ) as Element,
     );
   };
@@ -157,19 +172,30 @@ describe("ArtifactNewCopyDialog", () => {
       document.querySelector("[data-testid=artifact-new-copy]") as Element,
     );
 
-  it("offers only the hosts that can run this build", async ({ expect }) => {
+  it("offers a node build the lent machines, never an account", async ({
+    expect,
+  }) => {
     await mount();
 
-    await openHosts();
+    await openTargets();
 
-    const options = [...document.querySelectorAll("[role=option]")].map(
-      (it) => it.textContent,
-    );
-    expect(options).toContain("cf-feunard");
-    expect(options).not.toContain("ovh");
+    expect(options()).toEqual(["vps-acme"]);
   });
 
-  it("creates the copy under the build's app, then its host, then deploys", async ({
+  it("offers a workerd build the Cloudflare account, never a machine", async ({
+    expect,
+  }) => {
+    await mount({}, workerdVariant);
+
+    await openTargets();
+
+    expect(options()).toContainEqual(
+      expect.stringContaining("Acme Cloudflare"),
+    );
+    expect(options()).not.toContain("vps-acme");
+  });
+
+  it("creates the copy under the build's app, then its machine, then deploys", async ({
     expect,
   }) => {
     const { links, created } = await mount();
@@ -178,7 +204,7 @@ describe("ArtifactNewCopyDialog", () => {
     submit();
 
     await waitFor(() => expect(created).toEqual([["staging", true]]));
-    expect(links.calls.filter((it) => it !== "listProjectHosts")).toEqual([
+    expect(links.calls.filter((it) => !it.startsWith("list"))).toEqual([
       "createApp",
       "updateApp",
       "startDeploy",
@@ -187,7 +213,7 @@ describe("ArtifactNewCopyDialog", () => {
       app: "docs",
       env: "staging",
     });
-    expect(links.bodies.updateApp).toEqual({ hostId: HOST_ID });
+    expect(links.bodies.updateApp).toEqual({ machineId: MACHINE_ID });
     expect(links.bodies.startDeploy).toEqual({
       tag: "1.0.0",
       artifactId: variant.id,

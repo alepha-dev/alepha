@@ -43,13 +43,14 @@ export const chatSessions = $entity({
      */
     started: db.default(z.boolean(), false),
     /**
-     * The Agent host that owns `sessionId` on disk; changing hosts resets the
-     * session.
+     * The machine that owns `sessionId` on disk (#Q4968: a machine id since
+     * the Go Bay's hosts went); changing machines resets the session. No
+     * foreign key.
      */
     hostId: z.uuid(),
     /**
-     * The machine that owns `sessionId` on disk, once chat runs on the
-     * TypeScript Bay. No foreign key, like `hostId`.
+     * Unused: `hostId` holds the machine (#Q4968). Kept so the table is not
+     * rebuilt on D1.
      */
     machineId: z.uuid().optional(),
     /**

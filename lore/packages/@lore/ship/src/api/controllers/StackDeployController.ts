@@ -218,7 +218,7 @@ export class StackDeployController {
 
   /**
    * Ask the host to take a stack environment down and forget it (#Q3153,
-   * folio #F1455): `bay stack destroy` without `--purge`, so its volumes,
+   * folio #F1455): `bay stacks destroy` without `--purge`, so its volumes,
    * variables and registry credentials stay on the machine. Lore's own record
    * of the environment is untouched: delete it once the removal is done.
    *

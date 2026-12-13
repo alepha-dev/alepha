@@ -9,7 +9,7 @@ import { stackEnvironmentResourceSchema } from "./stackEnvironmentResourceSchema
  * number uploaded, absent before the first.
  */
 export const stackResourceSchema = stacks.schema
-  .omit({ createdBy: true })
+  .omit({ createdBy: true, hostId: true })
   .extend({
     environments: z.array(stackEnvironmentResourceSchema),
     latestRevision: z.integer().optional(),

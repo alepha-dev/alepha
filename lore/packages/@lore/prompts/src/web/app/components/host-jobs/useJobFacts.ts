@@ -66,7 +66,7 @@ export const useJobFacts = (
   return {
     cause: row(tr("jobs.col.cause"), cause),
     ran: [
-      ...row(tr("jobs.field.host"), job.hostSlug),
+      ...row(tr("jobs.field.host"), job.machineSlug),
       // The agent and the model that ran (#Q4304): the one the run named,
       // else the one the agent CLI reported, as the server reads it once the
       // job ended or the page reads it from the transcript meanwhile.

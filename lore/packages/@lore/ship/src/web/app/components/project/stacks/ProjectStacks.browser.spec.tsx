@@ -22,14 +22,14 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import type { StackResource } from "../../../../../api/schemas/stackResourceSchema.ts";
 import ProjectStacks from "./ProjectStacks.tsx";
 
-const HOST = "00000000-0000-4000-8000-0000000000aa";
+const MACHINE = "00000000-0000-4000-8000-0000000000aa";
 
 const aStack = (over: Partial<StackResource>): StackResource =>
   ({
     id: "00000000-0000-4000-8000-000000000001",
     projectId: 1,
     name: "shop",
-    hostId: HOST,
+    machineId: MACHINE,
     environments: [],
     createdAt: "2026-11-01T10:00:00.000Z",
     updatedAt: "2026-11-01T10:00:00.000Z",
@@ -48,7 +48,7 @@ class FakeLinks extends LinkProvider {
   override client(): any {
     const answers: Record<string, (input: any) => unknown> = {
       listStacks: () => ({ items: world.stacks }),
-      listProjectHosts: () => ({ items: [{ id: HOST, slug: "desktop" }] }),
+      listMachines: () => ({ items: [{ id: MACHINE, slug: "desktop" }] }),
       createStack: (input) => {
         world.created.push(input.body);
         return aStack({ name: input.body.name });

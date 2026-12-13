@@ -20,7 +20,6 @@ import { useState } from "react";
 
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { AgentHostController } from "../../../../../api/controllers/AgentHostController.ts";
-import type { ProjectAgentAccountController } from "../../../../../api/controllers/ProjectAgentAccountController.ts";
 import type { AccountResource } from "../../../../../api/schemas/accountResourceSchema.ts";
 import { agentSpecOf } from "../../../../../api/schemas/agentRegistry.ts";
 import type { HostJobToolQuota } from "../../../../../api/schemas/hostInventoryJobsSchema.ts";
@@ -51,7 +50,7 @@ import ProjectSettingsAccountRotateDialog from "./ProjectSettingsAccountRotateDi
  * `account:read` lists them, `account:manage` changes them, `account:lend`
  * lends them; the controls a rank without one would be refused are left
  * out, a UX hint, since the server checks every write. The host sign-ins
- * are read with `agent_account:read`, as before.
+ * are read with `account:read`, as before.
  */
 const ProjectSettingsAccountsPage = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -59,13 +58,13 @@ const ProjectSettingsAccountsPage = () => {
   const toaster = useToast();
   const dialog = useDialog();
   const api = useClient<AccountController>();
-  const agentApi = useClient<ProjectAgentAccountController>();
+  const agentApi = useClient<AgentHostController>();
   const hostsApi = useClient<AgentHostController>();
   const [project] = useStore(currentProjectAtom);
   const canRead = can("account:read");
   const canManage = can("account:manage");
   const canLend = can("account:lend");
-  const canReadAgents = can("agent_account:read");
+  const canReadAgents = can("account:read");
   const [adding, setAdding] = useState(false);
   const [rotating, setRotating] = useState<AccountResource | undefined>();
   const [lending, setLending] = useState<

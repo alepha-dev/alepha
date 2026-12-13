@@ -1,5 +1,5 @@
-import { HostService } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
+import { MachineConsoleService } from "@lore/core/api";
+import { machineProjects, machines } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -26,14 +26,14 @@ import { createTestProject, DeployTestEntities } from "../src/testing/index.ts";
 class AppRepositories {
   instances = $repository(appInstances);
   sigils = $repository(sigils);
-  hosts = $repository(hosts);
-  grants = $repository(hostProjects);
+  machines = $repository(machines);
+  loans = $repository(machineProjects);
 }
 
 interface TestContext {
   alepha: Alepha;
   service: AppService;
-  hostService: HostService;
+  machineConsole: MachineConsoleService;
   repos: AppRepositories;
 }
 
@@ -62,7 +62,7 @@ const setup = async (): Promise<TestContext> => {
   return {
     alepha,
     service: alepha.inject(AppService),
-    hostService: alepha.inject(HostService),
+    machineConsole: alepha.inject(MachineConsoleService),
     repos,
   };
 };
@@ -72,7 +72,7 @@ const setup = async (): Promise<TestContext> => {
  * credential — these tests are about the instance that holds it.
  */
 let sigilSeq = 0;
-let hostSeq = 0;
+let machineSeq = 0;
 const createTestSigil = async (
   ctx: TestContext,
   projectId: number,
@@ -450,7 +450,7 @@ describe("AppService — the address an operator pins", () => {
   });
 });
 
-describe("AppService — the host an instance deploys to", () => {
+describe("AppService: the machine an instance deploys to", () => {
   let ctx: TestContext;
 
   beforeEach(async () => {
@@ -462,52 +462,45 @@ describe("AppService — the host an instance deploys to", () => {
   });
 
   /**
-   * A host its owner has NOT lent to the project, plus the grant on
-   * request. Two arrangements, because the whole rule is the difference
-   * between them.
+   * A machine homed in another project, plus the loan on request. Two
+   * arrangements, because the whole rule is the difference between them.
    */
-  const anHost = async (
+  const aMachine = async (
     ctx: TestContext,
     projectId: number,
     { lend }: { lend: boolean },
   ) => {
-    // A real `users` row, not a bare uuid: `hosts.ownerUserId` cascades on
-    // that foreign key, so an unbacked id fails at the insert for a reason
-    // that has nothing to do with the host.
-    const users = ctx.alepha.inject(DeployTestEntities).users;
-    const owner = await users.create({});
-    hostSeq += 1;
-    const host = await ctx.repos.hosts.create({
-      ownerUserId: owner.id,
-      projectId,
-      type: "bay",
-      slug: `ovh-${hostSeq}`,
+    machineSeq += 1;
+    const home = await createTestProject(ctx.alepha);
+    const machine = await ctx.repos.machines.create({
+      projectId: home.id,
+      slug: `ovh-${machineSeq}`,
     });
     if (lend) {
-      await ctx.repos.grants.create({ hostId: host.id, projectId });
+      await ctx.repos.loans.create({ machineId: machine.id, projectId });
     }
-    return host;
+    return machine;
   };
 
-  it("accepts a host the project has been lent", async ({ expect }) => {
+  it("accepts a machine the project has been lent", async ({ expect }) => {
     const project = await createTestProject(ctx.alepha);
     const instance = await ctx.service.create({
       projectId: project.id,
       app: "acme",
       env: "production",
     });
-    const host = await anHost(ctx, project.id, { lend: true });
+    const machine = await aMachine(ctx, project.id, { lend: true });
 
-    const updated = await ctx.service.setHost(instance, host.id);
+    const updated = await ctx.service.setMachine(instance, machine.id);
 
-    expect(updated.hostId).toBe(host.id);
+    expect(updated.machineId).toBe(machine.id);
   });
 
   it("refuses one the project was never lent, as a 404", async ({ expect }) => {
-    // Validated against `host_projects` and never against `hosts`:
+    // Validated against `machine_projects` and never against `machines`:
     // resolving the id straight would let a project point at somebody else's
-    // cloud account, which is folio #96's `targetId` hole wearing a foreign
-    // key. The 404 is deliberate too — a project that was never lent a host
+    // machine, which is folio #96's `targetId` hole wearing a foreign key.
+    // The 404 is deliberate too - a project that was never lent a machine
     // should not learn that it exists.
     const project = await createTestProject(ctx.alepha);
     const instance = await ctx.service.create({
@@ -515,38 +508,38 @@ describe("AppService — the host an instance deploys to", () => {
       app: "acme",
       env: "production",
     });
-    const host = await anHost(ctx, project.id, { lend: false });
+    const machine = await aMachine(ctx, project.id, { lend: false });
 
-    await expect(ctx.service.setHost(instance, host.id)).rejects.toThrow(
+    await expect(ctx.service.setMachine(instance, machine.id)).rejects.toThrow(
       NotFoundError,
     );
 
     const stored = await ctx.repos.instances.getById(instance.id);
-    expect(stored.hostId ?? null).toBeNull();
+    expect(stored.machineId ?? null).toBeNull();
   });
 
-  it("clears the host on null", async ({ expect }) => {
+  it("clears the machine on null", async ({ expect }) => {
     const project = await createTestProject(ctx.alepha);
     const instance = await ctx.service.create({
       projectId: project.id,
       app: "acme",
       env: "production",
     });
-    const host = await anHost(ctx, project.id, { lend: true });
-    await ctx.service.setHost(instance, host.id);
+    const machine = await aMachine(ctx, project.id, { lend: true });
+    await ctx.service.setMachine(instance, machine.id);
 
-    const cleared = await ctx.service.setHost(instance, null);
+    const cleared = await ctx.service.setMachine(instance, null);
 
-    expect(cleared.hostId ?? null).toBeNull();
+    expect(cleared.machineId ?? null).toBeNull();
     // ⚠️ Read back from the DATABASE, not from the returned object. The method
     // builds its answer in memory, so asserting on that proves the method
     // returns what it says and nothing about what it wrote - which is exactly
     // how a clear that never reached the column would pass.
     const stored = await ctx.repos.instances.getById(instance.id);
-    expect(stored.hostId ?? null).toBeNull();
+    expect(stored.machineId ?? null).toBeNull();
   });
 
-  it("refuses to detach a host an instance still points at", async ({
+  it("refuses to delete a machine an instance still points at", async ({
     expect,
   }) => {
     // Never cascade: cascading silently breaks other people's projects, while
@@ -558,68 +551,40 @@ describe("AppService — the host an instance deploys to", () => {
       app: "acme",
       env: "production",
     });
-    const host = await anHost(ctx, project.id, { lend: true });
-    await ctx.service.setHost(instance, host.id);
+    const machine = await aMachine(ctx, project.id, { lend: true });
+    await ctx.service.setMachine(instance, machine.id);
 
-    await expect(
-      ctx.hostService.assertUnreferenced(host.id, project.id),
-    ).rejects.toThrow(/acme\/production/);
-  });
-
-  it("lets another project's detach through", async ({ expect }) => {
-    // With a `projectId` the question is narrower: only that project's
-    // instances block a detach.
-    const project = await createTestProject(ctx.alepha);
-    const other = await createTestProject(ctx.alepha);
-    const instance = await ctx.service.create({
-      projectId: project.id,
-      app: "acme",
-      env: "production",
-    });
-    const host = await anHost(ctx, project.id, { lend: true });
-    await ctx.service.setHost(instance, host.id);
-
-    await expect(
-      ctx.hostService.assertUnreferenced(host.id, other.id),
-    ).resolves.toBeUndefined();
-
-    // Without one, any instance anywhere blocks the delete.
-    await expect(ctx.hostService.assertUnreferenced(host.id)).rejects.toThrow();
+    await expect(ctx.machineConsole.delete(machine)).rejects.toThrow(
+      /acme\/production/,
+    );
   });
 
   it("stops blocking once the instance is repointed at nothing", async ({
     expect,
   }) => {
-    // ⚠️ The path the e2e drives: point, refuse, clear, detach. Asserted here
-    // too because the refusal and the clear are two different queries over the
-    // same column, and a `where` that silently stopped filtering would leave
-    // the refusal permanent.
+    // ⚠️ The refusal and the clear are two different queries over the same
+    // column, and a `where` that silently stopped filtering would leave the
+    // refusal permanent.
     const project = await createTestProject(ctx.alepha);
     const instance = await ctx.service.create({
       projectId: project.id,
       app: "acme",
       env: "production",
     });
-    const host = await anHost(ctx, project.id, { lend: true });
-    await ctx.service.setHost(instance, host.id);
-    await expect(
-      ctx.hostService.assertUnreferenced(host.id, project.id),
-    ).rejects.toThrow();
+    const machine = await aMachine(ctx, project.id, { lend: true });
+    await ctx.service.setMachine(instance, machine.id);
+    await expect(ctx.machineConsole.delete(machine)).rejects.toThrow();
 
-    await ctx.service.setHost(instance, null);
+    await ctx.service.setMachine(instance, null);
 
-    await expect(
-      ctx.hostService.assertUnreferenced(host.id, project.id),
-    ).resolves.toBeUndefined();
+    await expect(ctx.machineConsole.delete(machine)).resolves.toBeUndefined();
   });
 
-  it("lets an unreferenced host through", async ({ expect }) => {
+  it("lets an unreferenced machine be deleted", async ({ expect }) => {
     const project = await createTestProject(ctx.alepha);
-    const host = await anHost(ctx, project.id, { lend: true });
+    const machine = await aMachine(ctx, project.id, { lend: true });
 
-    await expect(
-      ctx.hostService.assertUnreferenced(host.id),
-    ).resolves.toBeUndefined();
+    await expect(ctx.machineConsole.delete(machine)).resolves.toBeUndefined();
   });
 });
 

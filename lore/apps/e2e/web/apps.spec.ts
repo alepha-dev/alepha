@@ -3,9 +3,10 @@ import type { Page, Request } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
 import {
+  callApi,
+  createMachineInProject,
   createProjectViaWizard,
   registerAndVerify,
-  setCapability,
 } from "./_helpers.ts";
 
 /**
@@ -103,8 +104,8 @@ const appRows = (page: Page, text: string) =>
  * ⚠️ **`cache: "no-store"`, and it is load-bearing.** Without it the browser
  * serves a poll from its own HTTP cache, so the loop settles on the state
  * BEFORE the write it is waiting for and the next step races it. That cost an
- * hour on the host step below, where a cleared deploy target read as cleared
- * and the server refused the detach anyway.
+ * hour once, where a cleared deploy target read as cleared and the server
+ * refused the next write anyway.
  */
 const waitForInstance = async (
   page: Page,
@@ -368,10 +369,6 @@ test.describe("Apps", () => {
     // up by.
     const pair = `${appName}/${envName}`;
     const projectErrorMessage = `SigilE2E_${t} is not a function`;
-    // ⚠️ Unique per run: `(ownerUserId, slug)` is a unique index, and the suite
-    // shares a worker's database with nothing but itself only because every
-    // fixture here is stamped with `t`.
-    const hostSlug = `ovh-${t}`.slice(0, 20);
 
     await registerAndVerify(page, email, "SigilTest123!");
     const { id: projectId, slug: projectSlug } = await createProjectViaWizard(
@@ -1627,144 +1624,6 @@ test.describe("Apps", () => {
       });
     });
 
-    await test.step("a host cannot be detached while a copy deploys to it", async () => {
-      // ⚠️ The only path that drives `HostService.assertUnreferenced`. It was
-      // a seam doing nothing until #1767 filled it, and without the host
-      // select on the instance's Settings tab there would be no user path to
-      // reach either refusal.
-      await page.goto(`/${projectSlug}/settings/hosts`);
-      await page.waitForLoadState("networkidle");
-
-      await page
-        .getByRole("button", { name: "Add a host", exact: true })
-        .click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible({ timeout: 15_000 });
-      // The caller owns no host yet, so the dialog opens on "create a new
-      // one" - clicked explicitly rather than relied on, since the mode it
-      // lands in depends on what the account happens to hold.
-      await dialog
-        .getByRole("button", { name: "Create a new one", exact: true })
-        .click();
-      // ⚠️ "Name", not "Host slug": the field is a labelled `Control` now
-      // and its accessible name is that label (#Q2049). The old name was an
-      // `aria-label` on a bare input carrying a placeholder, which is the
-      // arrangement feedback #P2143 was about.
-      await dialog
-        .getByRole("textbox", { name: "Name", exact: true })
-        .fill(hostSlug);
-      await dialog
-        .getByRole("button", { name: "Create and lend", exact: true })
-        .click();
-      await expect(dialog).toBeHidden({ timeout: 15_000 });
-      await releasePointerEvents(page);
-      // The secret is shown once, like a token, and dismissing it is what
-      // finishes the flow.
-      await page.getByRole("button", { name: "Done", exact: true }).click();
-      await releasePointerEvents(page);
-      await expect(page.getByText(hostSlug).first()).toBeVisible({
-        timeout: 15_000,
-      });
-
-      // Point the copy at it. The Host section needs Ship's Deploy option
-      // (#Q3632), which switching Ship on leaves off: deploying into
-      // somebody's cloud is opted into on purpose.
-      await setCapability(page, projectId, "ship", {
-        options: { deploy: true },
-      });
-      await page.goto(`/${projectSlug}/apps/${appName}/${envName}/settings`);
-      await page.waitForLoadState("networkidle");
-      // ⚠️ By ROLE and accessible name, not by `[data-slot=select-trigger]`.
-      // The row moved from the raw `Select` onto `Control`, which renders a
-      // Base UI combobox trigger and carries no such slot - a locator naming
-      // an implementation detail of one primitive is what a migration to
-      // another one has to break.
-      const select = page.getByRole("combobox", { name: "Deploys to" });
-      await expect(select).toBeVisible({ timeout: 15_000 });
-      await select.click();
-      await page.getByRole("option", { name: hostSlug }).click();
-      await releasePointerEvents(page);
-      await expect(page.getByText(/Deploy target saved/i)).toBeVisible({
-        timeout: 15_000,
-      });
-
-      // Refused, and the message NAMES the copy, because the operator's next
-      // action is to open it and repoint it.
-      const detached = await page.evaluate(
-        async ({ projectId }) => {
-          const list = await fetch(`/api/projects/${projectId}/hosts`, {
-            cache: "no-store",
-            credentials: "include",
-          });
-          const body = (await list.json()) as { items: { id: string }[] };
-          const host = body.items[0];
-          const r = await fetch(`/api/projects/${projectId}/hosts/${host.id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-          return { status: r.status, body: await r.text() };
-        },
-        { projectId },
-      );
-      expect(detached.status).toBe(409);
-      expect(detached.body).toContain(`${appName}/${envName}`);
-
-      // Cleared, and the detach goes through.
-      //
-      // ⚠️ Waited on the SERVER, not on the toast: one is already on screen
-      // from the save above, so `toBeVisible` is satisfied by the wrong one and
-      // the detach below races the PATCH. That cost an hour, reading as a
-      // refusal that never lifts.
-      await select.click();
-      await page.getByRole("option", { name: "None", exact: true }).click();
-      await releasePointerEvents(page);
-      await expect
-        .poll(
-          async () =>
-            page.evaluate(
-              async ({ projectId, app, env }) => {
-                const r = await fetch(`/api/projects/${projectId}/apps`, {
-                  cache: "no-store",
-                  credentials: "include",
-                });
-                if (!r.ok) return undefined;
-                const body = (await r.json()) as {
-                  items: {
-                    app: string;
-                    env: string;
-                    hostId?: string | null;
-                  }[];
-                };
-                return (
-                  body.items.find((it) => it.app === app && it.env === env)
-                    ?.hostId ?? null
-                );
-              },
-              { projectId, app: appName, env: envName },
-            ),
-          { timeout: 15_000 },
-        )
-        .toBeNull();
-
-      const again = await page.evaluate(
-        async ({ projectId }) => {
-          const list = await fetch(`/api/projects/${projectId}/hosts`, {
-            cache: "no-store",
-            credentials: "include",
-          });
-          const body = (await list.json()) as { items: { id: string }[] };
-          const host = body.items[0];
-          const r = await fetch(`/api/projects/${projectId}/hosts/${host.id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-          return r.status;
-        },
-        { projectId },
-      );
-      expect(again).toBe(200);
-    });
-
     await test.step("deleting both copies empties the list", async () => {
       for (const env of [envName, secondEnv]) {
         await page.goto(`/${projectSlug}/apps/${appName}/${env}/settings`);
@@ -1792,5 +1651,97 @@ test.describe("Apps", () => {
       });
       await expect(page.getByText(/Couldn/i)).toHaveCount(0);
     });
+  });
+
+  test("a machine cannot be deleted while a copy deploys to it", async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(120_000);
+    await registerAndVerify(
+      page,
+      `deploy-target-${Date.now()}@example.com`,
+      "SigilTest123!",
+    );
+    // The Deploy target section needs Ship's Deploy option (#Q3632), which
+    // switching Ship on leaves off: deploying into somebody's cloud is opted
+    // into on purpose.
+    const { id: projectId, slug: projectSlug } = await createProjectViaWizard(
+      page,
+      "Deploy target",
+      { capabilities: ["ship"], options: { ship: ["deploy"] } },
+    );
+    await createMachineInProject(page, baseURL!, projectId, "ovh-deploy");
+    const app = "myapp";
+    const env = "production";
+    const created = await callApi(
+      page,
+      "createApp",
+      "POST",
+      { projectId },
+      { app, env },
+    );
+    expect(created.status).toBe(200);
+
+    // Point the copy at the machine.
+    await page.goto(`/${projectSlug}/apps/${app}/${env}/settings`);
+    await page.waitForLoadState("networkidle");
+    // ⚠️ By ROLE and accessible name, not by `[data-slot=select-trigger]`:
+    // the row is a `Control`, a Base UI combobox trigger with no such slot.
+    const select = page.getByRole("combobox", { name: "Deploys to" });
+    await expect(select).toBeVisible({ timeout: 15_000 });
+    await select.click();
+    await page
+      .getByRole("option", { name: "ovh-deploy (machine)", exact: true })
+      .click();
+    await releasePointerEvents(page);
+    await expect(page.getByText(/Deploy target saved/i)).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Refused, and the message NAMES the copy, because the operator's next
+    // action is to open it and repoint it.
+    const at = { projectId, machine: "ovh-deploy" };
+    const refused = await callApi(page, "deleteMachine", "DELETE", at);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain(`${app}/${env}`);
+
+    // Cleared, and the delete goes through.
+    //
+    // ⚠️ Waited on the SERVER, not on the toast: one is already on screen
+    // from the save above, so `toBeVisible` is satisfied by the wrong one and
+    // the delete below would race the PATCH.
+    await select.click();
+    await page.getByRole("option", { name: "None", exact: true }).click();
+    await releasePointerEvents(page);
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(
+            async ({ projectId, app, env }) => {
+              const r = await fetch(`/api/projects/${projectId}/apps`, {
+                cache: "no-store",
+                credentials: "include",
+              });
+              if (!r.ok) return undefined;
+              const body = (await r.json()) as {
+                items: {
+                  app: string;
+                  env: string;
+                  machineId?: string | null;
+                }[];
+              };
+              return (
+                body.items.find((it) => it.app === app && it.env === env)
+                  ?.machineId ?? null
+              );
+            },
+            { projectId, app, env },
+          ),
+        { timeout: 15_000 },
+      )
+      .toBeNull();
+    const deleted = await callApi(page, "deleteMachine", "DELETE", at);
+    expect(deleted.status).toBe(200);
   });
 });

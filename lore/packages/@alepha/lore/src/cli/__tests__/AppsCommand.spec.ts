@@ -18,7 +18,7 @@ import { LoreDeployer } from "../services/LoreDeployer.ts";
  * `lore apps`: which targets a build produces, and what a deploy is allowed to
  * do on its own.
  *
- * ⚠️ **The two load-bearing cases.** For `build`, that two envs on one host
+ * ⚠️ **The two load-bearing cases.** For `build`, that two envs on one target
  * type give byte-identical output - a value frozen into a stored artifact
  * breaks promotion, which is the whole reason the registry exists. For
  * `deploy`, that a named `--tag` never builds and never mints an instance -
@@ -26,8 +26,10 @@ import { LoreDeployer } from "../services/LoreDeployer.ts";
  * turn a typo in `--env` into a deploy target.
  */
 const create = (
-  instances: Record<string, { id?: string; hostId?: string }> = {},
-  hosts: Array<{ id: string; acceptedRuntimes: string[] }> = [],
+  instances: Record<
+    string,
+    { id?: string; machineId?: string; accountId?: string }
+  > = {},
   deploy: {
     /**
      * What `getDeployment` answers, one entry per poll. The last is
@@ -124,8 +126,12 @@ const create = (
         return found;
       },
     },
-    hosts: {
-      listProjectHosts: async () => ({ items: hosts }),
+    // The machines lent to the project, which the deploy line names the
+    // copy's one from.
+    machines: {
+      listMachines: async () => ({
+        items: [{ id: "bay-1", slug: "vps-ovh" }],
+      }),
     },
     deploys: {
       startDeploy: async ({
@@ -139,7 +145,10 @@ const create = (
           throw deploy.refusal;
         }
         if (deploy.refuseFor?.includes(params.instanceId)) {
-          throw new HttpError({ status: 409 }, { message: "Host is frozen." });
+          throw new HttpError(
+            { status: 409 },
+            { message: "Machine is frozen." },
+          );
         }
         started.push({
           instanceId: params.instanceId,
@@ -258,21 +267,15 @@ describe("lore apps build", () => {
 
   describe("--env", () => {
     const twoCloudflareEnvs = () =>
-      create(
-        {
-          staging: { hostId: "e1" },
-          production: { hostId: "e2" },
-        },
-        [
-          { id: "e1", acceptedRuntimes: ["workerd"] },
-          { id: "e2", acceptedRuntimes: ["workerd"] },
-        ],
-      );
+      create({
+        staging: { accountId: "e1" },
+        production: { accountId: "e2" },
+      });
 
     it("selects a target and nothing else", async () => {
-      const { fs, shell, cli, command } = create({ yyy: { hostId: "bay-1" } }, [
-        { id: "bay-1", acceptedRuntimes: ["node"] },
-      ]);
+      const { fs, shell, cli, command } = create({
+        yyy: { machineId: "bay-1" },
+      });
       await aWorkspace(fs);
 
       await cli.run(command.build, { root: "/project", argv: "--env yyy" });
@@ -286,7 +289,7 @@ describe("lore apps build", () => {
      * different bytes, `--env` has started threading an env-specific value
      * into the build and promotion across environments is broken.
      */
-    it("gives byte-identical output for two envs on one host type", async () => {
+    it("gives byte-identical output for two envs on one target type", async () => {
       const staging = twoCloudflareEnvs();
       await aWorkspace(staging.fs);
       await staging.cli.run(staging.command.build, {
@@ -314,9 +317,7 @@ describe("lore apps build", () => {
     it("refuses an --env that contradicts --target", async () => {
       // A conflict, not a precedence question: silently picking one produces
       // bytes the operator did not ask for and a deploy that fails much later.
-      const { fs, cli, command } = create({ xxx: { hostId: "cf-1" } }, [
-        { id: "cf-1", acceptedRuntimes: ["workerd"] },
-      ]);
+      const { fs, cli, command } = create({ xxx: { accountId: "cf-1" } });
       await aWorkspace(fs);
 
       await expect(
@@ -329,16 +330,16 @@ describe("lore apps build", () => {
       );
     });
 
-    it("refuses an env whose copy has no host", async () => {
+    it("refuses an env whose copy has no machine or account", async () => {
       // Refused, not fallen back on: building every target for an environment
-      // that names no host produces bytes nobody asked for and hides the
+      // that names no target produces bytes nobody asked for and hides the
       // real problem.
-      const { fs, cli, command } = create({ zzz: {} }, []);
+      const { fs, cli, command } = create({ zzz: {} });
       await aWorkspace(fs);
 
       await expect(
         cli.run(command.build, { root: "/project", argv: "--env zzz" }),
-      ).rejects.toThrow(/has no host/);
+      ).rejects.toThrow(/has no machine or account/);
     });
   });
 });
@@ -357,8 +358,7 @@ describe("lore apps deploy", () => {
     refusal?: unknown,
   ) =>
     create(
-      { production: { id: "inst-1", hostId: "cf-1" } },
-      [{ id: "cf-1", acceptedRuntimes: ["workerd"] }],
+      { production: { id: "inst-1", accountId: "cf-1" } },
       { runs, refusal },
     );
 
@@ -398,16 +398,9 @@ describe("lore apps deploy", () => {
   });
 
   it("sets a Bay copy's domains with --domain before deploying (#Q3796)", async () => {
-    const { alepha, cli, command, started, printed } = create(
-      {
-        production: {
-          id: "inst-1",
-          hostId: "bay-1",
-          host: { type: "bay" },
-        } as { id: string; hostId: string },
-      },
-      [{ id: "bay-1", acceptedRuntimes: ["node"] }],
-    );
+    const { alepha, cli, command, started, printed } = create({
+      production: { id: "inst-1", machineId: "bay-1" },
+    });
     const patched: Array<Record<string, unknown>> = [];
     const apps = (
       alepha.inject(LoreDeployer) as unknown as {
@@ -416,7 +409,7 @@ describe("lore apps deploy", () => {
     ).apps;
     apps.updateApp = async ({ body }: { body: Record<string, unknown> }) => {
       patched.push(body);
-      return { id: "inst-1", hostId: "bay-1", host: { type: "bay" }, ...body };
+      return { id: "inst-1", machineId: "bay-1", ...body };
     };
 
     await cli.run(command.deploy, {
@@ -433,24 +426,19 @@ describe("lore apps deploy", () => {
     );
   });
 
-  it("refuses --domain for a copy that is not on a Bay host, before deploying", async () => {
-    const { cli, command, started } = create(
-      {
-        production: {
-          id: "inst-1",
-          hostId: "cf-1",
-          host: { type: "cloudflare" },
-        } as { id: string; hostId: string },
-      },
-      [{ id: "cf-1", acceptedRuntimes: ["workerd"] }],
-    );
+  it("refuses --domain for a copy that is not on a machine, before deploying", async () => {
+    const { cli, command, started } = create({
+      production: { id: "inst-1", accountId: "cf-1" },
+    });
 
     await expect(
       cli.run(command.deploy, {
         root: "/project",
         argv: "--env production --tag 1.0.0 --domain app.example.com",
       }),
-    ).rejects.toThrow("Bay host");
+    ).rejects.toThrow(
+      "--domain sets the domains of a copy on a machine, and docs/production is not on one.",
+    );
     expect(started).toEqual([]);
   });
 
@@ -488,8 +476,8 @@ describe("lore apps deploy", () => {
     expect(commandsOf(shell)).toEqual([]);
   });
 
-  it("names a project, an app and an environment, and no host", async () => {
-    // ⚠️ Structural, not a validation: a client that can name its own host
+  it("names a project, an app and an environment, and no target", async () => {
+    // ⚠️ Structural, not a validation: a client that can name its own target
     // can deploy into somebody else's cloud account (folio #96).
     const { fs, cli, command, started } = aCloudflareCopy();
     await aWorkspace(fs);
@@ -499,11 +487,12 @@ describe("lore apps deploy", () => {
       argv: "--env production",
     });
 
-    // ⚠️ The whole surface, so `--host` cannot be added without this
+    // ⚠️ The whole surface, so `--machine` cannot be added without this
     // failing. `--sigil` is here because it names a credential Lore mints for
-    // this copy; a host is somebody's cloud account, which is the thing a
-    // client must never get to choose. `--domain` names the hostnames the
-    // copy answers on, on the host it already has (#Q3796), never a host.
+    // this copy; a target is somebody's machine or cloud account, which is the
+    // thing a client must never get to choose. `--domain` names the hostnames
+    // the copy answers on, on the machine it already has (#Q3796), never a
+    // machine.
     expect(Object.keys(command.deploy.flags?.shape ?? {}).sort()).toEqual([
       "app",
       "domain",
@@ -513,7 +502,7 @@ describe("lore apps deploy", () => {
       "sigil",
       "tag",
     ]);
-    // The whole body, so a host id cannot be added without this failing.
+    // The whole body, so a machine id cannot be added without this failing.
     expect(started[0].body).toEqual({ tag: "latest" });
     expect(started[0].instanceId).toBe("inst-1");
   });
@@ -578,11 +567,11 @@ describe("lore apps deploy", () => {
 
   it("gives the gate's own words, not a status code", async () => {
     // The person deploying is often not the person who can fix this, so the
-    // message naming whose host it is has to survive the trip.
+    // message naming which account it is has to survive the trip.
     const { fs, cli, command } = aCloudflareCopy(undefined, {
       status: 400,
       message:
-        "The host 'nfo-cf' does not accept deploys. Its owner can turn that on from their Hosts page.",
+        "The account 'acme-cf' does not have a usable Cloudflare token. Somebody with account:manage in its home project can verify or rotate it in Settings > Accounts.",
     });
     await aWorkspace(fs);
 
@@ -592,7 +581,7 @@ describe("lore apps deploy", () => {
         argv: "--env production --tag 0.28.0",
       }),
     ).rejects.toThrow(
-      /The host 'nfo-cf' does not accept deploys\. Its owner can turn that on/,
+      /The account 'acme-cf' does not have a usable Cloudflare token\. Somebody with account:manage/,
     );
   });
 
@@ -608,8 +597,7 @@ describe("lore apps deploy", () => {
     const { fs, cli, command, started, shell } = create(
       // Every other env exists; `production`, which the fake chain resolves to,
       // does not.
-      { staging: { id: "inst-2", hostId: "cf-1" } },
-      [{ id: "cf-1", acceptedRuntimes: ["workerd"] }],
+      { staging: { id: "inst-2", accountId: "cf-1" } },
     );
     await aWorkspace(fs);
 
@@ -662,7 +650,6 @@ describe("lore apps redeploy", () => {
         "a-staging": { id: "inst-a" },
         "b-staging": { id: "inst-b" },
       },
-      [],
       { refuseFor },
     );
 
@@ -726,7 +713,7 @@ describe("lore apps redeploy", () => {
         root: "/project",
         argv: "--suffix=-staging",
       }),
-    ).rejects.toThrow(/1 of 2 copies .*a-staging: Host is frozen\./);
+    ).rejects.toThrow(/1 of 2 copies .*a-staging: Machine is frozen\./);
     // The copy after the failure was still attempted.
     expect(started.map((it) => it.instanceId)).toEqual(["inst-b"]);
   });
@@ -734,9 +721,7 @@ describe("lore apps redeploy", () => {
 
 describe("lore apps destroy", () => {
   const aCloudflareCopy = () =>
-    create({ production: { id: "inst-1", hostId: "cf-1" } }, [
-      { id: "cf-1", acceptedRuntimes: ["workerd"] },
-    ]);
+    create({ production: { id: "inst-1", accountId: "cf-1" } });
 
   /**
    * ⚠️ The accident this exists to prevent. `deploy` falls back to LORE_ENV and
@@ -787,8 +772,8 @@ describe("lore apps destroy", () => {
       const world = create({
         production: {
           id: "inst-1",
-          hostId: "bay-1",
-          host: { slug: "vps-ovh", type: "bay" },
+          machineId: "bay-1",
+          machine: { slug: "vps-ovh" },
           resourceName: "acme-docs-production",
         } as never,
       });
@@ -855,7 +840,7 @@ describe("lore apps destroy", () => {
           root: "/project",
           argv: "--env production --confirm docs/production --purge",
         }),
-      ).rejects.toThrow(/bay remove acme-docs\/production --purge/);
+      ).rejects.toThrow(/bay apps remove acme-docs\/production\n/);
       expect(asked).toEqual([]);
     });
   });

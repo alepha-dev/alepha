@@ -1,5 +1,5 @@
 /**
- * A job status `--status` filters on, in `lore host jobs` and `lore job list`.
+ * A job status `--status` filters on, in `lore job list`.
  */
 export type LoreJobStatusFilter =
   | "queued"
@@ -16,7 +16,7 @@ export class LoreJobStatus {
   /**
    * What an empty job list says (#Q4591). With a status filter it names the
    * status: "no job has run" is false of a machine with hundreds of past
-   * jobs and none running. `where` is `on this host` or `in this project`.
+   * jobs and none running. `where` is `on this machine` or `in this project`.
    */
   public empty(status: LoreJobStatusFilter | undefined, where: string): string {
     switch (status) {

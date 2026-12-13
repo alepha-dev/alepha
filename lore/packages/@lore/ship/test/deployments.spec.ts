@@ -1,15 +1,9 @@
 import {
   ProjectCapabilityController,
   ProjectController,
-  HostService,
-  ProjectHostController,
+  ProjectMachineController,
 } from "@lore/core/api";
-import {
-  projects,
-  projectCapabilities,
-  hostProjects,
-  hosts,
-} from "@lore/core/schemas";
+import { projects, projectCapabilities } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { CloudflareDeployClient } from "alepha/cli/infra-lib";
@@ -41,6 +35,7 @@ import {
   MemoryCloudflareProbeService,
   packedArtifact,
 } from "../src/testing/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * The row a deploy is followed through, and the run that writes it.
@@ -65,8 +60,6 @@ class TestDeployService extends DeployService {
 
 class TestRows {
   public readonly deployments = $repository(deployments);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly projects = $repository(projects);
@@ -143,14 +136,14 @@ const setup = async () => {
   alepha.with(AlephaEmail);
   alepha.with(AlephaApiUsers);
   alepha.with(AlephaFake);
-  // A cloudflare host created through the API proves its token first: the
-  // memory probe passes it, and nothing else here asks Cloudflare.
+  // The memory probe answers for Cloudflare: nothing here asks it for real.
   alepha.with({
     provide: CloudflareProbeService,
     use: MemoryCloudflareProbeService,
   });
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.with(DeployTargetRows);
   // ⚠️ Registered here rather than injected on demand: the container locks at
   // `start()`, so a spec that reaches for a service the container has never
   // seen gets `ContainerLockedError` instead of the assertion it wanted.
@@ -210,7 +203,7 @@ describe("a deployment", () => {
   };
 
   describe("queueing one", () => {
-    it("refuses a copy with no host, before writing anything", async ({
+    it("refuses a copy with nowhere to deploy, before writing anything", async ({
       expect,
     }) => {
       // There is nowhere to deploy to, and a queued row for a deploy that can
@@ -223,7 +216,7 @@ describe("a deployment", () => {
           instanceId: instance.id,
           tag: "latest",
         }),
-      ).rejects.toThrow(/has no host/);
+      ).rejects.toThrow(/has no machine or account/);
 
       expect(await alepha.inject(TestRows).deployments.findMany({})).toEqual(
         [],
@@ -243,7 +236,7 @@ describe("a deployment", () => {
           instanceId: instance.id,
           tag: "0.28.0",
         }),
-      ).rejects.toThrow(/has no host|no artifact tagged/);
+      ).rejects.toThrow(/has no machine or account|no artifact tagged/);
     });
 
     it("refuses a copy from another project", async ({ expect }) => {
@@ -270,26 +263,19 @@ describe("a deployment", () => {
      */
     describe("the format gate", () => {
       /**
-       * A copy on a lent Bay host, so `acceptedRuntimes` is `["node"]` and
+       * A copy on a lent machine, so `acceptedRuntimes` is a Bay's and
        * a node artifact of either format is a candidate as far as `runtime`
        * is concerned.
        */
       const onBay = async () => {
         const w = await world();
         const rows = alepha.inject(TestRows);
-        const host = await rows.hosts.create({
-          projectId: w.project.id,
-          ownerUserId: w.user.id,
-          type: "bay",
-          slug: `bay-${crypto.randomUUID().slice(0, 6)}`,
-          deployAllowed: true,
-          credentialStatus: "valid",
-        } as never);
-        await rows.grants.create({
-          hostId: host.id,
-          projectId: w.project.id,
+        const machine = await alepha
+          .inject(DeployTargetRows)
+          .machine(w.project.id);
+        await rows.instances.updateById(w.instance.id, {
+          machineId: machine.id,
         });
-        await rows.instances.updateById(w.instance.id, { hostId: host.id });
         return { ...w, rows };
       };
 
@@ -485,25 +471,16 @@ describe("a deployment", () => {
       it("never reports 'node, node' when the wrong-variant refusal fires", async ({
         expect,
       }) => {
-        // A Cloudflare host, a node archive and a node image. The refusal
+        // A Cloudflare account, a node archive and a node image. The refusal
         // lists the ARCHIVE runtimes, so it reads `node` once.
         const w = await world();
         const rows = alepha.inject(TestRows);
-        const host = await rows.hosts.create({
-          projectId: w.project.id,
-          ownerUserId: w.user.id,
-          type: "cloudflare",
-          slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-          deployAllowed: true,
-          credentialStatus: "valid",
-          accountId: "acct",
-          credential: "sealed",
-        } as never);
-        await rows.grants.create({
-          hostId: host.id,
-          projectId: w.project.id,
+        const account = await alepha
+          .inject(DeployTargetRows)
+          .cloudflareAccount(w.project.id);
+        await rows.instances.updateById(w.instance.id, {
+          accountId: account.id,
         });
-        await rows.instances.updateById(w.instance.id, { hostId: host.id });
 
         for (const [format, sha, extra] of [
           ["archive", "a", { size: 10, fileId: crypto.randomUUID() }],
@@ -534,11 +511,11 @@ describe("a deployment", () => {
   });
 
   /**
-   * A project that only stores hosts (#E166, review item 14): Ship off, it
-   * creates a cloudflare host and lends it to a project with Ship on, which
-   * deploys an app to it as to any lent host.
+   * A project that only holds machines (#E166, review item 14): Ship off, it
+   * enrols one and lends it to a project with Ship on, which deploys an app
+   * to it as to any lent machine.
    */
-  describe("a host from a project with Ship off", () => {
+  describe("a machine from a project with Ship off", () => {
     it("is created there, lent to a Ship project, and deployed to", async ({
       expect,
     }) => {
@@ -559,31 +536,31 @@ describe("a deployment", () => {
         }),
       ).toBe(0);
 
-      // Through the service the controllers call (#Q4099); the endpoint's
-      // own Ship gate is dropped with the controllers' move (#Q4117).
-      const created = await alepha
-        .inject(HostService)
-        .createCloudflare(w.user, store.id, {
-          slug: "cf-store",
-          accountId: "0123456789abcdef0123456789abcdef",
-          token: `cfut_${"a1B2c3D4e5".repeat(4)}0123abcd`,
-        });
-      const hostId = created.host.id;
-      // A cloudflare host takes deploys from its creation.
-      expect(created.host.deployAllowed).toBe(true);
-      await alepha
-        .inject(ProjectHostController)
-        .attachHost.fetch(
-          { params: { projectId: w.project.id }, body: { hostId } },
-          { user: w.user },
-        );
+      const controller = alepha.inject(ProjectMachineController);
+      await controller.createMachine.fetch(
+        { params: { projectId: store.id }, body: { slug: "vps-store" } },
+        { user: w.user },
+      );
+      const lent = await controller.lendMachine.fetch(
+        {
+          params: { projectId: store.id, machine: "vps-store" },
+          body: { projectId: w.project.id },
+        },
+        { user: w.user },
+      );
+      const machineId = lent.data.id;
+      const targets = alepha.inject(DeployTargetRows);
+      // A new machine runs nothing until its configuration turns apps on.
+      await targets.machines.updateById(machineId, {
+        config: { apps: { enabled: true } },
+      });
 
-      await rows.instances.updateById(w.instance.id, { hostId });
+      await rows.instances.updateById(w.instance.id, { machineId });
       await rows.artifacts.create({
         projectId: w.project.id,
         app: "my-app",
         tag: "1.2.3",
-        runtime: "workerd",
+        runtime: "node",
         sha256: "b".repeat(64),
         size: 10,
         fileId: crypto.randomUUID(),
@@ -596,34 +573,25 @@ describe("a deployment", () => {
       });
 
       expect(deployment.sha256).toBe("b".repeat(64));
-      const host = await rows.hosts.findById(hostId);
-      expect(host?.projectId).toBe(store.id);
+      const machine = await targets.machines.findById(machineId);
+      expect(machine?.projectId).toBe(store.id);
     });
   });
 
   describe("the sigil a build asks for", () => {
     /**
-     * A project, a copy, a lent Cloudflare host and one stored artifact
+     * A project, a copy, a Cloudflare account and one stored artifact
      * whose manifest declares whatever the caller says.
      */
     const deployable = async (env: string[] | undefined) => {
       const w = await world();
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        projectId: w.project.id,
-        ownerUserId: w.user.id,
-        type: "cloudflare",
-        slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-        deployAllowed: true,
-        credentialStatus: "valid",
-        accountId: "acct",
-        credential: "sealed",
-      } as never);
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      } as never);
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
+      const account = await alepha
+        .inject(DeployTargetRows)
+        .cloudflareAccount(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        accountId: account.id,
+      });
       await rows.artifacts.create({
         projectId: w.project.id,
         app: "my-app",
@@ -672,7 +640,7 @@ describe("a deployment", () => {
 
     /**
      * One archive, two slices (#Q2462): the row's primary is `node`, and a
-     * Cloudflare host queues its workerd slice rather than refusing a
+     * Cloudflare account queues its workerd slice rather than refusing a
      * "`node` build".
      */
     it("queues a node-primary archive carrying a workerd slice on Cloudflare", async ({
@@ -1146,12 +1114,13 @@ describe("a deployment", () => {
         status: "queued",
       });
 
-      // No host on the instance, so the run refuses before any side effect.
+      // No machine or account on the instance, so the run refuses before any
+      // side effect.
       await expect(alepha.inject(DeployService).run(row)).rejects.toThrow();
 
       const after = await rows.findById(row.id);
       expect(after?.status).toBe("failed");
-      expect(after?.error).toMatch(/has no host/);
+      expect(after?.error).toMatch(/has no machine or account/);
       expect(after?.finishedAt).toBeDefined();
     });
 
@@ -1331,21 +1300,12 @@ describe("a deployment", () => {
     }) => {
       const w = await world();
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        projectId: w.project.id,
-        ownerUserId: w.user.id,
-        type: "cloudflare",
-        slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-        deployAllowed: true,
-        credentialStatus: "valid",
-        accountId: "acct",
-        credential: "sealed",
-      } as never);
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      } as never);
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
+      const account = await alepha
+        .inject(DeployTargetRows)
+        .cloudflareAccount(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        accountId: account.id,
+      });
       const row = await rows.deployments.create({
         projectId: w.project.id,
         instanceId: w.instance.id,
@@ -1356,14 +1316,6 @@ describe("a deployment", () => {
       } as never);
 
       const service = alepha.inject(DeployService);
-      // The token is opened by the gate since a copy may deploy through an
-      // account (#Q4959).
-      Object.assign(
-        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
-        {
-          seal: { open: () => "token" },
-        },
-      );
       Object.assign(service as unknown as Record<string, unknown>, {
         artifacts: {
           findOne: async () => ({
@@ -1467,8 +1419,8 @@ describe("a deployment", () => {
    */
   describe("the name its resources carry", () => {
     /**
-     * A host on `accountId`, lent to the project, with the copy pointed at
-     * it, and a queued run. The runner is replaced by one that records what it
+     * An account for the Cloudflare account `accountId`, held by the project,
+     * with the copy pointed at it, and a queued run. The runner is replaced by one that records what it
      * was asked for, so the assertion is on the request itself.
      */
     const deployable = async (
@@ -1476,22 +1428,13 @@ describe("a deployment", () => {
       accountId = "acct",
     ) => {
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        projectId: w.project.id,
-        ownerUserId: w.user.id,
-        type: "cloudflare",
-        slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-        deployAllowed: true,
-        credentialStatus: "valid",
-        accountId,
-        credential: "sealed",
-      } as never);
-      await rows.grants.create({
-        hostId: host.id,
-        projectId: w.project.id,
-      } as never);
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
-      return host;
+      const account = await alepha
+        .inject(DeployTargetRows)
+        .cloudflareAccount(w.project.id, { accountId });
+      await rows.instances.updateById(w.instance.id, {
+        accountId: account.id,
+      });
+      return account;
     };
 
     const deploy = async (w: Awaited<ReturnType<typeof world>>) => {
@@ -1506,14 +1449,6 @@ describe("a deployment", () => {
       } as never);
       const asked: Array<{ name: string }> = [];
       const service = alepha.inject(DeployService);
-      // The token is opened by the gate since a copy may deploy through an
-      // account (#Q4959).
-      Object.assign(
-        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
-        {
-          seal: { open: () => "token" },
-        },
-      );
       Object.assign(service as unknown as Record<string, unknown>, {
         artifacts: {
           findOne: async () => ({ id: "x", sha256: "y", runtime: "workerd" }),
@@ -1609,14 +1544,6 @@ describe("a deployment", () => {
         sha256: "a".repeat(64),
         status: "queued",
       } as never);
-      // The token is opened by the gate since a copy may deploy through an
-      // account (#Q4959).
-      Object.assign(
-        alepha.inject(DeployGate) as unknown as Record<string, unknown>,
-        {
-          seal: { open: () => "token" },
-        },
-      );
       Object.assign(service as unknown as Record<string, unknown>, {
         artifacts: {
           findOne: async () => ({ id: "x", sha256: "y", runtime: "workerd" }),
@@ -1952,7 +1879,7 @@ describe("the deploy limits", () => {
         assert: async () => {
           gated++;
           return {
-            kind: "host",
+            kind: "account",
             id: "h",
             slug: "e",
             type: "cloudflare",
@@ -2028,8 +1955,8 @@ describe("the deploy limits", () => {
       limits: { concurrency: async () => 4, timeoutMs: async () => 20 },
       gate: {
         assert: async () => ({
-          kind: "host",
-          id: "h",
+          kind: "account",
+          id: crypto.randomUUID(),
           slug: "e",
           type: "cloudflare",
           cloudflareAccountId: "a",
@@ -2065,15 +1992,15 @@ describe("the deploy gate", () => {
     await alepha.stop();
   });
 
-  it("takes no host from the client, by any route", async ({ expect }) => {
+  it("takes no target from the client, by any route", async ({ expect }) => {
     // Structural rather than a check: the request schemas carry a project, an
     // instance, a tag and whether this copy should have a sigil - and no
-    // host at all. A field added here later is the bug, however carefully it
-    // is validated.
+    // machine or account at all. A field added here later is the bug, however
+    // carefully it is validated.
     //
     // ⚠️ `sigil` is on this list because a sigil is a credential Lore mints
-    // for THIS copy. A host is somebody's cloud account, and a client that
-    // could name one could deploy into it.
+    // for THIS copy. A target is somebody's machine or cloud account, and a
+    // client that could name one could deploy into it.
     const controller = alepha.inject(DeployController);
     const body = (
       controller.startDeploy as never as {
@@ -2089,128 +2016,107 @@ describe("the deploy gate", () => {
     ]);
   });
 
-  it("refuses a copy whose lending was revoked after it was pointed there", async ({
-    expect,
-  }) => {
-    // ⚠️ `host_projects` is a delete, not a cascade onto `app_instances`, so
-    // the column can name a host this project no longer holds. Proving it at
-    // write time is not enough.
-    const rows = alepha.inject(TestRows);
+  /**
+   * A project with one app copy, and the target rows to point it at.
+   */
+  const aCopy = async () => {
     const owner = await aUser(alepha);
     const project = await aProject(alepha, owner);
     await enableApps(alepha, project.id, owner);
     const instance = await anInstance(alepha, project.id, owner);
-    const host = await rows.hosts.create({
-      projectId: project.id,
-      ownerUserId: owner.id,
-      slug: "someones-account",
-      type: "cloudflare",
-      deployAllowed: true,
-    } as never);
-    const grant = await rows.grants.create({
-      hostId: host.id,
-      projectId: project.id,
-    } as never);
-    await rows.instances.updateById(instance.id, { hostId: host.id });
+    return {
+      owner,
+      project,
+      instance,
+      rows: alepha.inject(TestRows),
+      targets: alepha.inject(DeployTargetRows),
+    };
+  };
+
+  it("refuses a copy whose lending was revoked after it was pointed there", async ({
+    expect,
+  }) => {
+    // ⚠️ `machine_projects` is a delete, not a cascade onto `app_instances`,
+    // so the column can name a machine this project no longer holds. Proving
+    // it at write time is not enough.
+    const w = await aCopy();
+    const home = await aProject(alepha, w.owner);
+    const machine = await w.targets.machine(home.id);
+    await w.targets.loans.create({
+      machineId: machine.id,
+      projectId: w.project.id,
+    });
+    await w.rows.instances.updateById(w.instance.id, {
+      machineId: machine.id,
+    });
 
     // With the lending in place it passes.
     const gate = alepha.inject(DeployGate);
-    const withLending = await rows.instances.findById(instance.id);
+    const withLending = await w.rows.instances.findById(w.instance.id);
     await expect(gate.assert(withLending as never)).resolves.toBeDefined();
 
-    await rows.grants.deleteById(grant.id);
+    await w.targets.loans.deleteMany({
+      machineId: { eq: machine.id },
+      projectId: { eq: w.project.id },
+    });
 
     await expect(gate.assert(withLending as never)).rejects.toThrow(
       /no longer lent to this project/,
     );
   });
 
-  it("refuses a host whose owner turned deploys off", async ({ expect }) => {
-    // The message names WHOSE host it is: the person deploying is often not
-    // the person who can flip this, and a Bay machine is stats-only until its
-    // owner says otherwise.
-    const rows = alepha.inject(TestRows);
-    const owner = await aUser(alepha);
-    const project = await aProject(alepha, owner);
-    await enableApps(alepha, project.id, owner);
-    const instance = await anInstance(alepha, project.id, owner);
-    const host = await rows.hosts.create({
-      projectId: project.id,
-      ownerUserId: owner.id,
-      slug: "stats-only",
-      type: "bay",
-      deployAllowed: false,
-    } as never);
-    await rows.grants.create({
-      hostId: host.id,
-      projectId: project.id,
-    } as never);
-    await rows.instances.updateById(instance.id, { hostId: host.id });
+  it("refuses a machine that does not run apps", async ({ expect }) => {
+    // The message names the machine: the person deploying is often not the
+    // person who can turn apps on, and a machine runs nothing until its
+    // configuration says so.
+    const w = await aCopy();
+    const machine = await w.targets.machine(w.project.id);
+    await w.targets.machines.updateById(machine.id, {
+      config: { apps: { enabled: false } },
+    });
+    await w.rows.instances.updateById(w.instance.id, {
+      machineId: machine.id,
+    });
 
     await expect(
       alepha
         .inject(DeployGate)
-        .assert((await rows.instances.findById(instance.id)) as never),
-    ).rejects.toThrow(/'stats-only' does not accept deploys/);
+        .assert((await w.rows.instances.findById(w.instance.id)) as never),
+    ).rejects.toThrow(`The machine '${machine.slug}' does not run apps`);
   });
 
-  it("does not refuse a Bay host for having no Cloudflare credential", async ({
+  it("takes a machine, which holds no Cloudflare credential", async ({
     expect,
   }) => {
-    // ⚠️ `credentialStatus` is `undefined` for a `bay` host rather than
-    // `"valid"`, so a `!== "valid"` test would refuse every Bay deploy.
-    const rows = alepha.inject(TestRows);
-    const owner = await aUser(alepha);
-    const project = await aProject(alepha, owner);
-    await enableApps(alepha, project.id, owner);
-    const instance = await anInstance(alepha, project.id, owner);
-    const host = await rows.hosts.create({
-      projectId: project.id,
-      ownerUserId: owner.id,
-      slug: "a-machine",
-      type: "bay",
-      deployAllowed: true,
-    } as never);
-    await rows.grants.create({
-      hostId: host.id,
-      projectId: project.id,
-    } as never);
-    await rows.instances.updateById(instance.id, { hostId: host.id });
+    const w = await aCopy();
+    const machine = await w.targets.machine(w.project.id);
+    await w.rows.instances.updateById(w.instance.id, {
+      machineId: machine.id,
+    });
 
     await expect(
       alepha
         .inject(DeployGate)
-        .assert((await rows.instances.findById(instance.id)) as never),
-    ).resolves.toMatchObject({ slug: "a-machine" });
+        .assert((await w.rows.instances.findById(w.instance.id)) as never),
+    ).resolves.toMatchObject({ kind: "machine", slug: machine.slug });
   });
 
-  it("refuses a Cloudflare host whose credential stopped working", async ({
-    expect,
-  }) => {
-    const rows = alepha.inject(TestRows);
-    const owner = await aUser(alepha);
-    const project = await aProject(alepha, owner);
-    await enableApps(alepha, project.id, owner);
-    const instance = await anInstance(alepha, project.id, owner);
-    const host = await rows.hosts.create({
-      projectId: project.id,
-      ownerUserId: owner.id,
-      slug: "expired",
-      type: "cloudflare",
-      deployAllowed: true,
-      credentialError: "Token is not valid",
-    } as never);
-    await rows.grants.create({
-      hostId: host.id,
-      projectId: project.id,
-    } as never);
-    await rows.instances.updateById(instance.id, { hostId: host.id });
+  it("refuses an account whose token stopped working", async ({ expect }) => {
+    const w = await aCopy();
+    const account = await w.targets.cloudflareAccount(w.project.id);
+    await w.targets.accounts.updateById(account.id, {
+      status: "invalid",
+      statusMessage: "Token is not valid",
+    });
+    await w.rows.instances.updateById(w.instance.id, {
+      accountId: account.id,
+    });
 
     await expect(
       alepha
         .inject(DeployGate)
-        .assert((await rows.instances.findById(instance.id)) as never),
-    ).rejects.toThrow(/usable Cloudflare credential/);
+        .assert((await w.rows.instances.findById(w.instance.id)) as never),
+    ).rejects.toThrow(/usable Cloudflare token/);
   });
 });
 
@@ -2234,25 +2140,21 @@ describe("rolling back", () => {
   });
 
   const world = async (
-    host: Record<string, unknown>,
+    target: { type: "bay" | "cloudflare" },
     row: Record<string, unknown> = {},
   ) => {
     const rows = alepha.inject(TestRows);
+    const targets = alepha.inject(DeployTargetRows);
     const owner = await aUser(alepha);
     const project = await aProject(alepha, owner);
     await enableApps(alepha, project.id, owner);
     const instance = await anInstance(alepha, project.id, owner);
-    const created = await rows.hosts.create({
-      projectId: project.id,
-      ownerUserId: owner.id,
-      deployAllowed: true,
-      ...host,
-    } as never);
-    await rows.grants.create({
-      hostId: created.id,
-      projectId: project.id,
-    } as never);
-    await rows.instances.updateById(instance.id, { hostId: created.id });
+    await rows.instances.updateById(
+      instance.id,
+      target.type === "bay"
+        ? { machineId: (await targets.machine(project.id)).id }
+        : { accountId: (await targets.cloudflareAccount(project.id)).id },
+    );
     const deployment = await rows.deployments.create({
       projectId: project.id,
       instanceId: instance.id,
@@ -2269,7 +2171,7 @@ describe("rolling back", () => {
     // ⚠️ A Bay machine has NO version history. Unavailable in the plan rather
     // than disabled in the UI, so no caller reaches it by asking directly.
     const { project, deployment } = await world(
-      { slug: "vps", type: "bay" },
+      { type: "bay" },
       { versionId: "v1" },
     );
 
@@ -2288,12 +2190,7 @@ describe("rolling back", () => {
     // onto a D1-bound version, a copy now on Postgres would silently move
     // back onto its old database.
     const { project, instance, deployment, rows } = await world(
-      {
-        slug: "zug",
-        type: "cloudflare",
-        accountId: "acct",
-        credential: "sealed",
-      },
+      { type: "cloudflare" },
       { versionId: "v1", database: "d1:my-app-db", migrationsApplied: 0 },
     );
     await rows.deployments.create({
@@ -2319,12 +2216,7 @@ describe("rolling back", () => {
   });
 
   it("falls back when the run recorded no version", async ({ expect }) => {
-    const { project, deployment } = await world({
-      slug: "zug",
-      type: "cloudflare",
-      accountId: "acct",
-      credential: "sealed",
-    });
+    const { project, deployment } = await world({ type: "cloudflare" });
 
     const plan = await alepha
       .inject(RollbackService)
@@ -2341,26 +2233,13 @@ describe("rolling back", () => {
     // gone, and offering a fast rollback onto one that is not there fails after
     // the operator has already confirmed.
     const { project, instance, deployment } = await world(
-      {
-        slug: "zug",
-        type: "cloudflare",
-        accountId: "acct",
-        credential: "sealed",
-      },
+      { type: "cloudflare" },
       { versionId: "v-gone" },
     );
     await alepha
       .inject(TestRows)
       .instances.updateById(instance.id, { resourceName: "zug-my-app" });
     const service = alepha.inject(RollbackService);
-    // The token is opened by the gate since a copy may deploy through an
-    // account (#Q4959).
-    Object.assign(
-      alepha.inject(DeployGate) as unknown as Record<string, unknown>,
-      {
-        seal: { open: () => "token" },
-      },
-    );
     // The client is constructed per call, so the seam is the listing itself.
     const original = CloudflareDeployClient.prototype.listVersions;
     CloudflareDeployClient.prototype.listVersions = async () => [
@@ -2382,12 +2261,7 @@ describe("rolling back", () => {
     // and the version path invites clicking precisely because it is cheap - so
     // the acknowledgement is REQUIRED rather than displayed.
     const { project, instance, deployment, rows } = await world(
-      {
-        slug: "zug",
-        type: "cloudflare",
-        accountId: "acct",
-        credential: "sealed",
-      },
+      { type: "cloudflare" },
       { versionId: "v1" },
     );
     // A later run against the same copy, with different bytes.
@@ -2405,14 +2279,6 @@ describe("rolling back", () => {
     });
 
     const service = alepha.inject(RollbackService);
-    // The token is opened by the gate since a copy may deploy through an
-    // account (#Q4959).
-    Object.assign(
-      alepha.inject(DeployGate) as unknown as Record<string, unknown>,
-      {
-        seal: { open: () => "token" },
-      },
-    );
     const original = CloudflareDeployClient.prototype.listVersions;
     CloudflareDeployClient.prototype.listVersions = async () => [
       { id: "v1" },
@@ -2452,7 +2318,7 @@ describe("rolling back", () => {
         .inject(RollbackService)
         .plan(ctx.project.id, ctx.deployment.id);
 
-    const bay = { slug: "vps", type: "bay" };
+    const bay = { type: "bay" as const };
 
     it("sums what the later runs recorded applying", async ({ expect }) => {
       const ctx = await world(bay);
@@ -2556,7 +2422,7 @@ describe("rolling back", () => {
         .inject(RollbackService)
         .plan(ctx.project.id, ctx.deployment.id);
 
-    const bay = { slug: "vps", type: "bay" };
+    const bay = { type: "bay" as const };
 
     it("needs no confirmation past migrations that only added", async ({
       expect,
@@ -2673,26 +2539,13 @@ describe("rolling back", () => {
     // It asked about `<app>-<env>` until #Q2473, a name no deploy produces,
     // so the fast path was never offered on a copy Lore had deployed.
     const { project, instance, deployment, rows } = await world(
-      {
-        slug: "zug",
-        type: "cloudflare",
-        accountId: "acct",
-        credential: "sealed",
-      },
+      { type: "cloudflare" },
       { versionId: "v1" },
     );
     await rows.instances.updateById(instance.id, {
       resourceName: "old-slug-my-app-east-preview",
     });
     const service = alepha.inject(RollbackService);
-    // The token is opened by the gate since a copy may deploy through an
-    // account (#Q4959).
-    Object.assign(
-      alepha.inject(DeployGate) as unknown as Record<string, unknown>,
-      {
-        seal: { open: () => "token" },
-      },
-    );
     const asked: string[] = [];
     const original = CloudflareDeployClient.prototype.listVersions;
     CloudflareDeployClient.prototype.listVersions = async (worker: string) => {
@@ -2712,12 +2565,7 @@ describe("rolling back", () => {
     expect,
   }) => {
     const { project, deployment } = await world(
-      {
-        slug: "zug",
-        type: "cloudflare",
-        accountId: "acct",
-        credential: "sealed",
-      },
+      { type: "cloudflare" },
       { versionId: "v1" },
     );
 
@@ -2731,7 +2579,7 @@ describe("rolling back", () => {
 
   it("refuses a run that did not succeed", async ({ expect }) => {
     const { project, deployment } = await world(
-      { slug: "zug", type: "cloudflare", accountId: "a", credential: "c" },
+      { type: "cloudflare" },
       { status: "failed" },
     );
 

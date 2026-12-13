@@ -1,5 +1,14 @@
-import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
-import { hostCommands, hostProjects, hosts } from "@lore/core/schemas";
+import {
+  MachineService,
+  ProjectCapabilityController,
+  ProjectController,
+} from "@lore/core/api";
+import {
+  machineCommands,
+  machineInventories,
+  machineProjects,
+  machines,
+} from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -16,6 +25,7 @@ import {
 import {
   appInstances,
   deployments,
+  monitors,
   stackEnvironments,
   stackRevisions,
   stacks,
@@ -26,14 +36,16 @@ import {
  * `deploy` and `stacks` on, and repositories to arrange rows the API has no verb for.
  */
 export class StackRows {
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
+  public readonly machines = $repository(machines);
+  public readonly loans = $repository(machineProjects);
+  public readonly inventories = $repository(machineInventories);
   public readonly instances = $repository(appInstances);
   public readonly stacks = $repository(stacks);
   public readonly environments = $repository(stackEnvironments);
   public readonly revisions = $repository(stackRevisions);
-  public readonly commands = $repository(hostCommands);
+  public readonly commands = $repository(machineCommands);
   public readonly deployments = $repository(deployments);
+  public readonly monitors = $repository(monitors);
 }
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
@@ -107,28 +119,52 @@ export const stackWorld = async (
 };
 
 /**
- * A `bay` host owned by the world's user and lent to its project.
+ * A machine homed in the world's project and lent to it, running apps unless
+ * `apps: false`.
  */
-export const lentBayHost = async (
+export const lentMachine = async (
   w: StackWorld,
-  options: { deployAllowed?: boolean; lend?: boolean } = {},
+  options: { apps?: boolean; lend?: boolean } = {},
 ) => {
-  const host = await w.rows.hosts.create({
-    ownerUserId: w.user.id,
-    // Homed in the world's project, which its user owns (#E126).
+  const machine = await w.rows.machines.create({
     projectId: w.project.id,
     createdBy: w.user.id,
     slug: `bay-${crypto.randomUUID().slice(0, 6)}`,
-    type: "bay",
-    deployAllowed: options.deployAllowed ?? true,
+    config: { apps: { enabled: options.apps ?? true } },
   });
   if (options.lend ?? true) {
-    await w.rows.grants.create({
-      hostId: host.id,
+    await w.rows.loans.create({
+      machineId: machine.id,
       projectId: w.project.id,
     });
   }
-  return host;
+  return machine;
+};
+
+/**
+ * A machine created as the console creates one and enrolled, so a spec can
+ * call the machine API with its bearer.
+ */
+export const enrolledMachine = async (
+  alepha: Alepha,
+  w: StackWorld,
+  options: { apps?: boolean } = {},
+) => {
+  const service = alepha.inject(MachineService);
+  const { machine } = await service.create({
+    projectId: w.project.id,
+    createdBy: w.user.id,
+    slug: `bay-${crypto.randomUUID().slice(0, 6)}`,
+  });
+  const secret = await service.enrol(machine, {
+    version: "1.2.0",
+    platform: "linux",
+    arch: "arm64",
+  });
+  await w.rows.machines.updateById(machine.id, {
+    config: { apps: { enabled: options.apps ?? true } },
+  });
+  return { machine: await w.rows.machines.getById(machine.id), secret };
 };
 
 export const createInstance = async (
@@ -149,7 +185,7 @@ export const createInstance = async (
 export const createStack = async (
   alepha: Alepha,
   w: StackWorld,
-  body: { name?: string; hostId?: string } = {},
+  body: { name?: string; machineId?: string } = {},
 ) =>
   (
     await alepha
@@ -164,7 +200,7 @@ export const createEnvironment = async (
   alepha: Alepha,
   w: StackWorld,
   stackId: string,
-  body: { env: string; hostId?: string; baseDomain?: string },
+  body: { env: string; machineId?: string; baseDomain?: string },
 ) =>
   (
     await alepha

@@ -58,7 +58,7 @@ permission and one column per rank: tick what each rank may do.
 ![The Ranks tab: a grid of permissions by rank](/screenshots/lore/ranks-light.png)
 
 Permissions are grouped the way the project is: Project, Members, Quests,
-Epics, Releases, Folios, Feedback, Apps, Hosts and so on, each spelled out in
+Epics, Releases, Folios, Feedback, Apps, Machines and so on, each spelled out in
 plain words ("Create, edit and publish releases"). A group only appears when
 its capability is on.
 
@@ -103,5 +103,5 @@ they can give the project back.
   which decides what ranks have to cover.
 - [Notifications](/lore/docs/project-notifications): how members hear about
   what concerns them.
-- [Hosts](/lore/docs/project-hosts): who may add and change the machines a
+- [Machines](/lore/docs/project-hosts): who may add and change the servers a
   project deploys to.

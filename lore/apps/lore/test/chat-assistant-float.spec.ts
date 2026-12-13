@@ -6,11 +6,11 @@ import {
 } from "@lore/chat/api";
 import {
   AgentAccountService,
-  HostCommandService,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
+import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -52,11 +52,9 @@ describe("assistant float personal rooms (#Q4898)", () => {
   });
 
   const enableEngine = async () => {
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -283,15 +281,16 @@ describe("assistant float personal rooms (#Q4898)", () => {
     ).rejects.toThrow(/personal/i);
 
     // Stop cancels the running host job and marks the answer done, preserving streamed text.
-    const host = await w.repos.hosts.getById(w.hostId);
+    const machine = await w.repos.machines.getById(w.machineId);
     const jobId = jobs[0]!.id;
     await w.alepha.inject(HostJobService).pump(w.hostId);
     const dispatched = await w.repos.jobs.getById(jobId);
     if (dispatched.commandId) {
-      await w.alepha
-        .inject(HostCommandService)
-        .ack(w.hostId, { id: dispatched.commandId, status: "running" });
-      await w.alepha.inject(HostJobService).appendLog(host, {
+      await ackMachineCommand(w.alepha, w.machineId, {
+        id: dispatched.commandId,
+        status: "running",
+      });
+      await w.alepha.inject(HostJobService).appendLog(machine, {
         type: "log",
         id: dispatched.commandId,
         stream: "stdout",
