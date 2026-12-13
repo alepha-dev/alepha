@@ -1,18 +1,26 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { MachineService, ProjectMachineController } from "@lore/core/api";
+import {
+  AccountService,
+  MachineService,
+  ProjectMachineController,
+} from "@lore/core/api";
 import { machines } from "@lore/core/schemas";
 import { createTestProject } from "@lore/core/testing";
 import {
   CloudflareAccountService,
+  CloudflareProbeService,
   CloudflareTunnelApi,
   LoreShipApi,
   MachineIngressProber,
   MachineIngressService,
 } from "@lore/ship/api";
 import { appInstances } from "@lore/ship/schemas";
-import { DeployTestEntities } from "@lore/ship/testing";
+import {
+  DeployTestEntities,
+  MemoryCloudflareProbeService,
+} from "@lore/ship/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -30,9 +38,11 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 const ACCOUNT = "0b5f6a3e-2c0d-4f6e-9a51-6f7a1c2d3e4f";
 
 class FakeAccounts extends CloudflareAccountService {
-  override async ingressCredential() {
+  refs: Array<string | undefined> = [];
+  override async ingressCredential(_projectId: number, ref?: string) {
+    this.refs.push(ref);
     return {
-      accountId: ACCOUNT,
+      accountId: ref ?? ACCOUNT,
       apiToken: "cf-api-token",
       cloudflareAccountId: "cf-acct",
       zones: [{ id: "z1", name: "example.app" }],
@@ -113,6 +123,10 @@ const setup = async () => {
   alepha.with({ provide: CloudflareAccountService, use: FakeAccounts });
   alepha.with({ provide: CloudflareTunnelApi, use: FakeTunnels });
   alepha.with({ provide: MachineIngressProber, use: ScriptedProber });
+  alepha.with({
+    provide: CloudflareProbeService,
+    use: MemoryCloudflareProbeService,
+  });
   alepha.with(LoreShipApi);
   const entities = alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repos);
@@ -125,6 +139,7 @@ const setup = async () => {
     tunnels: alepha.inject(CloudflareTunnelApi) as FakeTunnels,
     prober: alepha.inject(MachineIngressProber) as ScriptedProber,
     ingress: alepha.inject(MachineIngressService),
+    accounts: alepha.inject(CloudflareAccountService) as FakeAccounts,
   };
 };
 
@@ -239,6 +254,77 @@ describe("MachineIngressService", () => {
     const before = ctx.tunnels.calls.length;
     await ctx.ingress.adopt(await machine(), "crm.example.app");
     expect(ctx.tunnels.calls.length).toBe(before);
+  });
+
+  it("takes the project's default account for ingress when none is named, the oldest serving one standing in", async ({
+    expect,
+  }) => {
+    const at = { projectId, machine: "box" };
+    await expect(
+      ctx.api.setMachineIngress(
+        { params: at, body: { mode: "cloudflare" } },
+        { user: ada },
+      ),
+    ).rejects.toThrow(/no account serves ingress in this project/);
+
+    const accounts = ctx.alepha.inject(AccountService);
+    const add = (name: string) =>
+      accounts.create(
+        projectId,
+        {
+          name,
+          provider: "cloudflare",
+          capabilities: ["ingress"],
+          config: { accountId: "0123456789abcdef0123456789abcdef" },
+          secret: "cf-api-token-0123456789abcdef",
+        } as never,
+        ada,
+      );
+    const oldest = await add("cf-oldest");
+    const chosen = await add("cf-chosen");
+
+    const set = await ctx.api.setMachineIngress(
+      { params: at, body: { mode: "cloudflare" } },
+      { user: ada },
+    );
+    expect(set).toMatchObject({
+      mode: "cloudflare",
+      accountId: oldest.id,
+      accountName: "cf-oldest",
+      tunnelTokenSet: true,
+    });
+    expect(ctx.accounts.refs).toEqual([oldest.id]);
+    expect(
+      await ctx.api.getMachineIngress({ params: at }, { user: ada }),
+    ).toMatchObject({ accountId: oldest.id, accountName: "cf-oldest" });
+
+    // Set again without an account: the machine keeps the one it holds,
+    // whatever the default now is, and its tunnel's routes are written
+    // again through it.
+    await accounts.setDefault(projectId, chosen.id, "ingress");
+    await deployOn("crm", ["crm.example.app"]);
+    ctx.tunnels.calls = [];
+    const again = await ctx.api.setMachineIngress(
+      { params: at, body: { mode: "cloudflare", replicas: 3 } },
+      { user: ada },
+    );
+    expect(again).toMatchObject({ accountId: oldest.id, replicas: 3 });
+    expect(ctx.accounts.refs).toEqual([oldest.id, oldest.id]);
+    expect(ctx.tunnels.calls).toEqual(["ingress crm.example.app"]);
+
+    // A machine with no ingress yet takes the default set by hand.
+    await ctx.api.createMachine(
+      { params: { projectId }, body: { slug: "box-2" } },
+      { user: ada },
+    );
+    const second = await ctx.api.setMachineIngress(
+      { params: { projectId, machine: "box-2" }, body: { mode: "cloudflare" } },
+      { user: ada },
+    );
+    expect(second).toMatchObject({
+      accountId: chosen.id,
+      accountName: "cf-chosen",
+    });
   });
 
   it("leaves a name that already points somewhere, and refuses one no app on the machine has", async ({

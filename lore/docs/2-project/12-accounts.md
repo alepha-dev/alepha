@@ -125,6 +125,11 @@ account an agent job takes when it names none: a run by hand, on a schedule,
 from the CLI or from an agent. A copy of an app always names its own machine
 or account, in its **Settings** tab.
 
+The default for **ingress** is the Cloudflare account a machine's tunnel is
+created with when its ingress is set to Cloudflare without naming an account
+or giving a tunnel token: the machine then keeps that account. With no
+account set as default, the oldest account serving `ingress` stands in.
+
 A host agent set as the project's default, with `lore agent default` (see
 [Host sign-ins](/lore/docs/agents-jobs#host-sign-ins)), wins over an account's
 mark for **agent**: the mark is hidden while it holds.

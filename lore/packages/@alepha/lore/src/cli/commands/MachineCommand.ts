@@ -591,7 +591,12 @@ export class MachineCommand {
         this.render.entity(print, {
           fields: [
             ["mode", ingress.mode],
-            ["account", ingress.accountId],
+            [
+              "account",
+              ingress.accountName
+                ? `${ingress.accountName} (${ingress.accountId})`
+                : ingress.accountId,
+            ],
             ["tunnel token", ingress.tunnelTokenSet ? "set" : undefined],
             ["replicas", ingress.replicas?.toString()],
             ["acme email", ingress.acmeEmail],
@@ -616,7 +621,10 @@ export class MachineCommand {
       ...MachineCommand.PROJECT_FLAG,
       mode: z.enum(["cloudflare", "caddy", "none"]).describe("The ingress."),
       account: z
-        .text({ description: "cloudflare: the Account's id." })
+        .text({
+          description:
+            "cloudflare: the Account's id. Left out, the machine keeps its account or tunnel token; with neither, the project's default account for ingress.",
+        })
         .optional(),
       "tunnel-token": z
         .text({
@@ -673,7 +681,9 @@ export class MachineCommand {
           print,
           flags.output,
           ingress,
-          `${args} now takes public traffic through ${ingress.mode}`,
+          ingress.mode === "cloudflare" && ingress.accountName
+            ? `${args} now takes public traffic through cloudflare, with the account ${ingress.accountName}`
+            : `${args} now takes public traffic through ${ingress.mode}`,
         );
       });
     },

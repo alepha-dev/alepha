@@ -37,6 +37,7 @@ const MachineIngress = () => {
   return (
     <AccountPage variant="form" className="max-w-3xl gap-4">
       <MachineIngressForm
+        key={ingress.accountId ?? ""}
         ingress={ingress}
         canEdit={machine.can.update}
         onSaved={() => query.refetch()}
