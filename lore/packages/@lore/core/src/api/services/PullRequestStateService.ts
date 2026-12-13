@@ -566,9 +566,17 @@ export class PullRequestStateService {
       const stale = this.olderThan(updatedAt, before);
       const newHead =
         before !== undefined && !stale && before.headSha !== headSha;
+      // Nor its state, title, refs, queue or mergeable state (#Q5105): a
+      // synchronize from before the merge, delivered after the `closed`,
+      // would read the merged row open again. Only what does not depend on
+      // order (a requested review, the author's permission) is written. A
+      // read of GitHub now (the lander's refresh, the backfill) is no late
+      // delivery: its fields are written, though `adoptHead` stamped the
+      // row with a check's time, which a pull request's own may not reach.
+      const read = meta.action === "refreshed" || meta.action === "backfill";
       const patch = before
         ? {
-            ...fields,
+            ...(stale && !read ? {} : fields),
             ...(stale ? {} : { headSha }),
             ...(updatedAt && !stale ? { githubUpdatedAt: updatedAt } : {}),
             ...(newHead
@@ -595,6 +603,8 @@ export class PullRequestStateService {
                 : ("none" as const),
             ...(authorPermission ? { authorPermission } : {}),
           };
+      // A stale delivery with nothing left to write changes nothing.
+      if (before && stale && Object.keys(patch).length === 0) return before;
       if (!before || !newHead) {
         row = await this.write(connection, before, patch, meta);
         break;
