@@ -21,7 +21,7 @@ import { MachineLink } from "../src/link/MachineLink.ts";
 const MACHINE_ID = "0193a9c2-6c55-7000-8000-000000000001";
 const COMMAND_ID = "0193a9c2-6c55-7000-8000-0000000000c1";
 
-async function setup() {
+async function setup(options: { quiet?: boolean } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "bay-link-"));
   const paths: BayPathSet = {
     mode: "user",
@@ -52,6 +52,7 @@ async function setup() {
         received.push(frame);
         if (frame.type !== "hello") return;
         ws.send(JSON.stringify({ type: "welcome", machineId: MACHINE_ID }));
+        if (options.quiet) return;
         ws.send(
           JSON.stringify({
             type: "config",
@@ -104,7 +105,15 @@ async function setup() {
     await lore.stop(true);
     await rm(dir, { recursive: true, force: true });
   };
-  return { paths, received, until, runs: () => runs, state, cleanup };
+  return {
+    paths,
+    received,
+    until,
+    runs: () => runs,
+    state,
+    config,
+    cleanup,
+  };
 }
 
 describe("the Lore link", () => {
@@ -139,6 +148,29 @@ describe("the Lore link", () => {
       const acks = ctx.received.filter((f) => f.type === "ack");
       expect(acks.filter((f) => f.status === "running")).toHaveLength(1);
       expect(acks.every((f) => f.id === COMMAND_ID)).toBe(true);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("says hello again when a config change turns a module on, so Lore learns it", async () => {
+    const ctx = await setup({ quiet: true });
+    try {
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      await ctx.config.set(ctx.paths.config, "runners:enabled", true);
+      await ctx.config.reload();
+      await ctx.until(
+        () => ctx.received.filter((f) => f.type === "hello").length === 2,
+      );
+      const hellos = ctx.received.filter((f) => f.type === "hello");
+      expect(hellos[0].modules).toEqual(["metrics"]);
+      expect(hellos[1].modules).toEqual(["metrics", "runners"]);
+
+      // A change that leaves the modules alone says nothing more.
+      await ctx.config.set(ctx.paths.config, "metrics:interval", "1m");
+      await ctx.config.reload();
+      await Bun.sleep(200);
+      expect(ctx.received.filter((f) => f.type === "hello")).toHaveLength(2);
     } finally {
       await ctx.cleanup();
     }
