@@ -493,10 +493,11 @@ export class MachineConsoleService {
     projectId: number,
     user: UserAccountToken,
   ): Promise<void> {
-    await this.ranks.assert(
-      await this.projectSecurity.organizationIdOf(projectId),
+    await this.projectSecurity.assertRankIn(
+      projectId,
       "machine:lend",
       user,
+      "the borrower",
     );
     const known = await this.loans.findOne({
       where: { machineId: { eq: machine.id }, projectId: { eq: projectId } },

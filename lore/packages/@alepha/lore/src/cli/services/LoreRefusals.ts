@@ -67,6 +67,13 @@ export class LoreRefusals {
   public static readonly EXIT_NOT_AUTHENTICATED = 3;
   public static readonly EXIT_FORBIDDEN = 4;
 
+  /**
+   * A server sentence that names its project already, as
+   * `ProjectSecurityService.assertRankIn` writes it: `Project <slug>, the
+   * borrower: ...`, or `Project #<id>, ...` to a stranger.
+   */
+  public static readonly NAMES_PROJECT = /^Project [^\s,:]+, [^:]+: /;
+
   protected readonly client = $inject(LoreClientService);
 
   /**
@@ -136,13 +143,17 @@ export class LoreRefusals {
     if (isHttpError(error, 403)) {
       // The server's sentence already names the rank and who can grant it
       // (`RankService.refusal`). The project is the one thing it leaves out,
-      // so it is prefixed and the sentence is never rewritten.
+      // so it is prefixed and the sentence is never rewritten. A refusal from
+      // a project the command did not name (the borrower of a loan, the
+      // target of a move) names that project itself, and keeps it: the
+      // command's project would send the reader to the wrong owner.
       return new CommandError(
         { exitCode: LoreRefusals.EXIT_FORBIDDEN },
         {
-          message: context.project
-            ? `Project ${context.project}: ${error.message}`
-            : error.message,
+          message:
+            context.project && !LoreRefusals.NAMES_PROJECT.test(error.message)
+              ? `Project ${context.project}: ${error.message}`
+              : error.message,
           cause: error,
         },
       );

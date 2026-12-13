@@ -298,6 +298,70 @@ describe("accounts", () => {
     ).toMatch(/expired/);
   });
 
+  it("refuses a loan the borrower's rank does not grant naming the borrower and its owner, never the home", async ({
+    expect,
+  }) => {
+    const me = await user();
+    const alice = await CoreTestEntities.of(alepha).users.create({
+      username: "alice",
+    });
+    const home = await createTestProject(alepha, {
+      createdBy: me.id,
+      slug: "everyday",
+    });
+    const borrower = await createTestProject(alepha, {
+      createdBy: alice.id,
+      slug: "s3-reader",
+    });
+    const stranger = await createTestProject(alepha, {
+      createdBy: alice.id,
+      slug: "elsewhere",
+    });
+    await createTestMember(alepha, borrower, me.id);
+    await api.createAccount(
+      { params: { projectId: home.id }, body: acme() },
+      { user: me },
+    );
+
+    await expect(
+      api.lendAccount(
+        {
+          params: { projectId: home.id, account: "Acme" },
+          body: { projectId: borrower.id },
+        },
+        { user: me },
+      ),
+    ).rejects.toThrow(
+      "Project s3-reader, the borrower: Your rank (Member) does not grant account:lend. Ask its owner (alice).",
+    );
+    // A project the caller is no member of reads as the id it sent: neither
+    // its slug nor its owner is told to a stranger.
+    const refused = await api
+      .lendAccount(
+        {
+          params: { projectId: home.id, account: "Acme" },
+          body: { projectId: stranger.id },
+        },
+        { user: me },
+      )
+      .catch((error: Error) => error);
+    expect((refused as Error).message).toBe(
+      `Project #${stranger.id}, the borrower: Your rank does not grant account:lend. Ask the project owner.`,
+    );
+    // A move is refused the same way, naming its target.
+    await expect(
+      api.moveAccount(
+        {
+          params: { projectId: home.id, account: "Acme" },
+          body: { projectId: borrower.id },
+        },
+        { user: me },
+      ),
+    ).rejects.toThrow(
+      "Project s3-reader, the target: Your rank (Member) does not grant account:manage. Ask its owner (alice).",
+    );
+  });
+
   it("lends with account:lend in both projects, narrowed to some capabilities, ended from either side", async ({
     expect,
   }) => {
