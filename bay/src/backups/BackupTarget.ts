@@ -1,4 +1,18 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 
 /** One object a target holds, as a listing reports it. */
 export interface TargetObject {
@@ -127,3 +141,154 @@ export class S3Target implements BackupTarget {
     await this.client.list({ prefix: this.full("bay-probe/"), maxKeys: 1 });
   }
 }
+
+/**
+ * A folder as a target, for a machine with no bucket: a second disk, a
+ * NAS mount. The same layout as S3, one file per key. Every file lands
+ * under a temporary name and is renamed into place, so a listing never
+ * shows half a file, and a manifest, written last, never names one.
+ *
+ * The manifests are signed with a key kept in the folder itself
+ * (`.bay-backup-key`, 0600, minted on first use): a restore on a new
+ * machine needs only the disk. It refuses a bundle written or edited
+ * without that key, and a corrupted one; it is not a defence against a
+ * user who can read the folder, who can read the databases anyway.
+ */
+export class DirTarget implements BackupTarget {
+  public readonly label: string;
+  public readonly root: string;
+  protected key?: Buffer;
+
+  constructor(root: string) {
+    this.root = resolve(root);
+    this.label = `dir://${this.root}`;
+  }
+
+  public get signingKey(): Buffer {
+    if (this.key) return this.key;
+    mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    const file = join(this.root, KEY_FILE);
+    if (!existsSync(file)) {
+      try {
+        writeFileSync(file, randomBytes(32).toString("hex"), {
+          mode: 0o600,
+          flag: "wx",
+        });
+      } catch (error) {
+        // Another process minted it first: read theirs.
+        if ((error as { code?: string }).code !== "EEXIST") throw error;
+      }
+    }
+    const hex = readFileSync(file, "utf8").trim();
+    if (!/^[0-9a-f]{64}$/.test(hex))
+      throw new Error(`${file} is not a backup key Bay wrote`);
+    this.key = createHash("sha256")
+      .update("bay-backup-manifest:v1\0")
+      .update(hex)
+      .digest();
+    return this.key;
+  }
+
+  protected path(key: string): string {
+    const parts = key.split("/");
+    if (
+      !key ||
+      key.startsWith("/") ||
+      parts.some((p) => !p || p === "." || p === ".." || p.startsWith(".bay-"))
+    )
+      throw new Error(`not a backup key: ${key}`);
+    return join(this.root, ...parts);
+  }
+
+  protected async place(key: string, write: (tmp: string) => Promise<void>) {
+    const dest = this.path(key);
+    await mkdir(dirname(dest), { recursive: true, mode: 0o700 });
+    const tmp = `${dest}.${randomBytes(4).toString("hex")}.part`;
+    try {
+      await write(tmp);
+      await rename(tmp, dest);
+    } catch (error) {
+      await rm(tmp, { force: true });
+      throw error;
+    }
+  }
+
+  public async putFile(key: string, path: string): Promise<number> {
+    let size = 0;
+    await this.place(key, async (tmp) => {
+      await copyFile(path, tmp);
+      await chmod(tmp, 0o600);
+      size = (await stat(tmp)).size;
+    });
+    return size;
+  }
+
+  public async put(key: string, body: string | Uint8Array): Promise<void> {
+    await this.place(key, (tmp) => writeFile(tmp, body, { mode: 0o600 }));
+  }
+
+  public async get(key: string): Promise<Uint8Array | undefined> {
+    try {
+      return new Uint8Array(await readFile(this.path(key)));
+    } catch (error) {
+      if ((error as { code?: string }).code === "ENOENT") return undefined;
+      throw error;
+    }
+  }
+
+  public async stream(key: string): Promise<ReadableStream<Uint8Array>> {
+    const path = this.path(key);
+    await stat(path);
+    return Bun.file(path).stream();
+  }
+
+  public async list(prefix: string): Promise<TargetObject[]> {
+    const out: TargetObject[] = [];
+    const walk = async (dir: string, rel: string) => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch (error) {
+        if ((error as { code?: string }).code === "ENOENT") return;
+        throw error;
+      }
+      for (const e of entries) {
+        if (e.name.startsWith(".bay-") || e.name.endsWith(".part")) continue;
+        const key = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          if (key.startsWith(prefix) || prefix.startsWith(`${key}/`))
+            await walk(join(dir, e.name), key);
+        } else if (e.isFile() && key.startsWith(prefix)) {
+          out.push({ key, size: (await stat(join(dir, e.name))).size });
+        }
+      }
+    };
+    await walk(this.root, "");
+    return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+
+  public async delete(key: string): Promise<void> {
+    const path = this.path(key);
+    await rm(path, { force: true });
+    // Leave no empty folder behind, up to the root.
+    let dir = dirname(path);
+    while (dir.startsWith(`${this.root}/`)) {
+      try {
+        await rmdir(dir);
+      } catch {
+        break;
+      }
+      dir = dirname(dir);
+    }
+  }
+
+  public async probe(): Promise<void> {
+    const file = join(this.root, `.bay-probe-${process.pid}`);
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    await writeFile(file, "probe");
+    await rm(file, { force: true });
+    void this.signingKey;
+  }
+}
+
+const KEY_FILE = ".bay-backup-key";

@@ -34,7 +34,7 @@ import {
   NotRolledBackError,
   sha256Hex,
 } from "./BackupStore.ts";
-import { type BackupTarget, S3Target } from "./BackupTarget.ts";
+import { type BackupTarget, DirTarget, S3Target } from "./BackupTarget.ts";
 import {
   BUILT_IN_POLICY,
   type BackupPolicy,
@@ -164,6 +164,7 @@ export class Backups {
         accessKeyId: b.accessKeyId,
         secretAccessKey: b.secretAccessKey,
       });
+    else if (b.target === "dir" && b.path) target = new DirTarget(b.path);
     if (!target) return undefined;
     this.cached = { signature, store: new BackupStore(target) };
     return this.cached.store;
