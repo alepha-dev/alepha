@@ -28,7 +28,7 @@ type Tree = Record<string, any>;
  * An environment's `machineId` wins; with neither a host nor a machine of
  * its own it takes the stack's. A machine runs a project's stacks when it is
  * lent to the project (`machine_projects`, the home project included) and
- * runs apps (`apps.enabled` in the config Lore holds for it).
+ * runs apps (the `apps` module its last hello reported).
  *
  * The rows a stack deploy writes keep their `hostId` column, which holds
  * the machine's id for a machine: the column is a soft reference, and the
@@ -78,10 +78,7 @@ export class StackMachines {
         `The machine ${where} runs on is no longer lent to this project. Ask its home project to lend it again.`,
       );
     }
-    if (
-      options.deploy &&
-      (machine.config as Tree | undefined)?.apps?.enabled !== true
-    ) {
+    if (options.deploy && !this.runsApps(machine)) {
       throw new BadRequestError(
         `The machine '${machine.slug}' does not run apps. Turn apps on in its configuration (apps:enabled) first.`,
       );
@@ -273,9 +270,14 @@ export class StackMachines {
   }
 
   /**
-   * Whether the machine runs apps, in the configuration Lore holds.
+   * Whether the machine runs apps: the modules its last hello reported, the
+   * machine's own word, whatever Lore's copy of its config says (#Q5123).
+   * Only a machine that never said hello falls back to that copy.
    */
   runsApps(machine: Machine): boolean {
+    if (machine.modules) {
+      return machine.modules.includes("apps");
+    }
     return (machine.config as Tree | undefined)?.apps?.enabled === true;
   }
 

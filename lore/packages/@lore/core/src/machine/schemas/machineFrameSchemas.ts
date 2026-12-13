@@ -13,6 +13,15 @@ export const machineHelloFrameSchema = z.object({
   modules: z.array(z.string().max(32)).max(16),
   /** The revision of the remote config the machine runs, 0 when none. */
   configRevision: z.integer().min(0),
+  /**
+   * What the machine's `config.json` holds, as written: without its own
+   * `lore` section, the keys that are facts of the host (`runners:user`,
+   * `runners:path`, `runners:workDir`) and any secret. Lore takes it as its
+   * copy while the two agree on `configRevision`, so a later push from Lore
+   * starts from what the machine has rather than from nothing. Sent again
+   * after every local change (`bay set`). Absent from a Bay older than it.
+   */
+  config: z.record(z.string(), z.any()).optional(),
 });
 
 /**
