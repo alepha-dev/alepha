@@ -20,6 +20,7 @@ import { AppStore } from "../src/apps/AppStore.ts";
 import { stackAppEnv } from "../src/apps/AppSupervisor.ts";
 import { Backups } from "../src/backups/Backups.ts";
 import { DirTarget } from "../src/backups/BackupTarget.ts";
+import { stdinAssignments } from "../src/commands/StacksCommand.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { caddyCertFor } from "../src/ingress/caddy.ts";
 import {
@@ -329,6 +330,15 @@ describe("a stack's app service", () => {
 });
 
 describe("stack variables", () => {
+  it("read from stdin as a .env file writes them, quotes stripped", () => {
+    expect(
+      stdinAssignments(
+        "# vars\nDATABASE_TIMEOUT=\"10000\"\nNAME='a b'\n\nPLAIN=x=y\n",
+      ),
+    ).toEqual({ DATABASE_TIMEOUT: "10000", NAME: "a b", PLAIN: "x=y" });
+    expect(() => stdinAssignments("A=1\nA=2")).toThrow("assigned twice");
+  });
+
   it("refuse a stack environment whose Compose project another one owns", async () => {
     const alepha = Alepha.create();
     await alepha.inject(StateStore).load(join(dir, "state.json"));
