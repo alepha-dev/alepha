@@ -43,6 +43,8 @@ const account = (over: Record<string, unknown>) => ({
 
 const world = {
   calls: [] as Array<{ action: string; request: unknown }>,
+  /** What team-max's last jobs reported (#Q5010). */
+  quota: undefined as unknown[] | undefined,
   defaultAgent: undefined as string | undefined,
 };
 
@@ -76,6 +78,7 @@ class FakeLinkProvider extends LinkProvider {
             name: "team-max",
             config: { kind: "subscription" },
             defaultFor: ["agent"],
+            ...(world.quota ? { quota: world.quota } : {}),
             home: { id: 8, title: "Infra", slug: "infra" },
             isHome: false,
             lentTo: undefined,
@@ -119,6 +122,7 @@ describe("ProjectSettingsAccountsPage", () => {
     cleanup();
     world.calls = [];
     world.defaultAgent = undefined;
+    world.quota = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -248,6 +252,49 @@ describe("ProjectSettingsAccountsPage", () => {
     ).not.toBeNull();
     const items = (await openRowMenu("team-max")).map((it) => it.textContent);
     expect(items).toEqual(["Stop borrowing"]);
+  });
+
+  it("draws a subscription's quota from its last jobs, and a rejected window as limited (#Q5010)", async ({
+    expect,
+  }) => {
+    world.quota = [
+      {
+        window: "seven_day",
+        status: "allowed_warning",
+        utilization: 0.94,
+        resetsAt: "2099-01-01T00:00:00.000Z",
+        seenAt: "2026-12-12T10:00:00.000Z",
+      },
+      {
+        window: "five_hour",
+        status: "allowed",
+        seenAt: "2026-12-12T10:00:00.000Z",
+      },
+    ];
+    await show();
+    const cell = within(rowOf("team-max")).getByTestId("account-quota");
+    expect(cell.textContent).toContain("7d");
+    expect(cell.textContent).toContain("94%");
+    expect(cell.textContent).toContain("as of");
+    // No utilization reported for the five-hour window: no bar invented.
+    expect(cell.textContent).not.toContain("5h");
+    cleanup();
+    await alepha?.stop();
+
+    world.quota = [
+      {
+        window: "five_hour",
+        status: "rejected",
+        utilization: 1,
+        resetsAt: "2099-01-01T00:00:00.000Z",
+        seenAt: "2026-12-12T10:00:00.000Z",
+      },
+    ];
+    await show();
+    expect(
+      within(rowOf("team-max")).getByTestId("account-quota-limited")
+        .textContent,
+    ).toContain("Limited until");
   });
 
   it("speaks French", async ({ expect }) => {

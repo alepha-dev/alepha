@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1e1ae488-573a-4a31-92f4-2cb348ee329a",
+  "prevIds": ["1e6e5809-3c36-4ad9-819d-05cbf84ef11d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "accounts", "quota"],
+      "writes": [
+        "s|col|public.accounts.quota",
+        "n|col|public.accounts.quota",
+        "e|col|public.accounts.quota"
+      ],
+      "reads": ["n|tbl|public.accounts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "accounts",
+        "name": "quota",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

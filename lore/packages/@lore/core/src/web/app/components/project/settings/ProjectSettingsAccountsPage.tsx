@@ -29,6 +29,7 @@ import type { I18n } from "../../../services/I18n.ts";
 import { AgentAvatar } from "../../shared/AgentAvatar.tsx";
 import { AgentQuotaBar } from "../../shared/AgentQuotaBar.tsx";
 import { useRank } from "../../shared/useRank.ts";
+import AccountQuotaCell from "./AccountQuotaCell.tsx";
 import ProjectSettingsAccountAddDialog from "./ProjectSettingsAccountAddDialog.tsx";
 import ProjectSettingsAccountLendDialog from "./ProjectSettingsAccountLendDialog.tsx";
 import ProjectSettingsAccountRotateDialog from "./ProjectSettingsAccountRotateDialog.tsx";
@@ -602,14 +603,17 @@ const ProjectSettingsAccountsPage = () => {
             label: tr("accounts.table.status"),
             cell: (row) =>
               row.rowKind === "account" ? (
-                <Badge
-                  variant="tint"
-                  tone={statusTone(row.account.status)}
-                  title={row.account.statusMessage}
-                  data-testid="account-status"
-                >
-                  {tr(`accounts.status.${row.account.status}` as never)}
-                </Badge>
+                <span className="flex flex-col items-start gap-1">
+                  <Badge
+                    variant="tint"
+                    tone={statusTone(row.account.status)}
+                    title={row.account.statusMessage}
+                    data-testid="account-status"
+                  >
+                    {tr(`accounts.status.${row.account.status}` as never)}
+                  </Badge>
+                  <AccountQuotaCell quota={row.account.quota} />
+                </span>
               ) : row.signedIn ? (
                 <AgentQuotaBar quota={row.quota} />
               ) : (

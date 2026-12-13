@@ -45,6 +45,7 @@ import {
   isGitHubRepository,
   jobRepositoryOf,
 } from "../schemas/jobRepository.ts";
+import { AccountQuotaService } from "./AccountQuotaService.ts";
 import { AgentAccountService } from "./AgentAccountService.ts";
 import {
   AgentJobGitHub,
@@ -138,6 +139,7 @@ export class HostJobService {
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly github = $inject(AgentJobGitHub);
   protected readonly agentAccounts = $inject(AgentAccountService);
+  protected readonly quota = $inject(AccountQuotaService);
 
   constructor() {
     this.port.registerQueue({
@@ -536,6 +538,9 @@ export class HostJobService {
       }
       const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
       if (refusal) return refusal;
+      // A window its last run was refused on, not reset yet (#Q5010).
+      const limited = await this.quota.limitedRefusal(ref);
+      if (limited) return limited;
       const mismatch = this.agentMismatch(
         await this.agentAccounts.get(ref.id),
         agent,

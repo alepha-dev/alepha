@@ -6214,6 +6214,8 @@ export default {
   "accounts.origin.host": "Hôte : $1",
   "accounts.lentTo": "prêté à $1",
   "accounts.neverUsed": "jamais utilisé",
+  "accounts.quota.asOf": "au",
+  "accounts.quota.limited": "Limité jusqu'au $1",
   "accounts.add": "Ajouter un compte",
   "accounts.empty": "Aucun compte pour l'instant",
   "accounts.notAllowed": "Votre rang ne permet pas d'ajouter un compte.",
