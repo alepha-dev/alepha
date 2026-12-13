@@ -299,9 +299,14 @@ jobs:
         run: yarn gen
 
       # Copy `ui/production`, Worker `alepha-ui-production` (#Q2778).
+      # Built here and deployed `--prebuilt`: until the cutover (#Q4956),
+      # production Lore places this copy on a legacy host, from which the CLI
+      # no longer reads a runtime (#Q4967).
       - name: Deploy
         working-directory: framework/apps/ui
-        run: yarn alepha deploy --env production
+        run: |
+          yarn alepha build --runtime workerd
+          yarn alepha deploy --env production --prebuilt
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
@@ -342,9 +347,14 @@ jobs:
       # A demo: its data is disposable. Secrets come from the `shop-production`
       # environment; `deploy` reads each key the build manifest declares from
       # the job env and seals it into copy `shop/production` (#Q2778).
+      # Built here and deployed `--prebuilt`: until the cutover (#Q4956),
+      # production Lore places this copy on a legacy host, from which the CLI
+      # no longer reads a runtime (#Q4967).
       - name: Deploy
         working-directory: framework/apps/examples/shop
-        run: yarn alepha deploy --env production
+        run: |
+          yarn alepha build --runtime workerd
+          yarn alepha deploy --env production --prebuilt
         env:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
