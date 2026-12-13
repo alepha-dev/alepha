@@ -798,6 +798,43 @@ describe("ProjectJob", () => {
     expect(screen.queryByTestId("job-cancel")).toBeNull();
   });
 
+  it("says a finished job's prompt was cleared, and offers no Copy prompt, once input.prompt is gone (#Q4930)", async ({
+    expect,
+  }) => {
+    world.jobs = [
+      job({
+        id: DONE,
+        status: "succeeded",
+        exitCode: 0,
+        input: { agent: "claude" } as never,
+      }),
+    ];
+    world.logs = { [DONE]: { stdout: "", stderr: "", live: false } };
+    await show(DONE);
+
+    fireEvent.click(await screen.findByTestId("job-more"));
+    await screen.findAllByRole("menuitem");
+    expect(screen.getAllByRole("menuitem").map((it) => it.textContent)).toEqual(
+      ["Download log"],
+    );
+    expect(screen.queryByTestId("job-copy-prompt")).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+
+    fireEvent.click(screen.getByText("Prompt"));
+    const notice = await screen.findByTestId("job-prompt-pruned");
+    expect(notice.textContent).toBe(
+      "The rendered prompt is cleared 14 days after a job finishes.",
+    );
+    expect(notice.className).toContain("text-muted-foreground");
+    expect(screen.queryByTestId("job-prompt-text")).toBeNull();
+
+    // The tab is kept in the address, which outlives this case under jsdom.
+    fireEvent.click(screen.getByText("Transcript"));
+    await screen.findByTestId("job-transcript");
+  });
+
   it("shows a finished job's reply once, what the agent did folded under it, and keeps a failure above the reply (#Q4730)", async ({
     expect,
   }) => {

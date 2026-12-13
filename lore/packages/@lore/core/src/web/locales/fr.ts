@@ -3335,6 +3335,8 @@ export default {
   "jobs.tab.prompt": "Invite",
   "jobs.downloadLog": "Télécharger le journal",
   "jobs.copyPrompt": "Copier l'invite",
+  "jobs.prompt.pruned":
+    "L'invite rendue est effacée 14 jours après la fin d'une tâche.",
   "jobs.poke": "Interpeller",
   "jobs.poke.title": "Interpeller la tâche",
   "jobs.poke.description":

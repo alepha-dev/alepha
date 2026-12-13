@@ -339,13 +339,21 @@ const ProjectJob = (props: ProjectJobProps) => {
                 })}
           />
         )}
-        {row && tab === "prompt" && (
+        {row && tab === "prompt" && row.input.prompt && (
           <pre
             className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs break-words whitespace-pre-wrap"
             data-testid="job-prompt-text"
           >
-            {row.input.prompt ?? ""}
+            {row.input.prompt}
           </pre>
+        )}
+        {row && tab === "prompt" && !row.input.prompt && (
+          <p
+            className="text-muted-foreground p-4 text-sm"
+            data-testid="job-prompt-pruned"
+          >
+            {tr("jobs.prompt.pruned")}
+          </p>
         )}
       </DetailLayout>
     </div>
