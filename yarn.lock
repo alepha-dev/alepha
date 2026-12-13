@@ -22,12 +22,12 @@ __metadata:
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
     "@capacitor/app": "npm:8.1.2"
-    "@capacitor/core": "npm:8.6.3"
+    "@capacitor/core": "npm:8.7.1"
     "@capacitor/device": "npm:8.0.3"
     "@capacitor/haptics": "npm:8.0.2"
     "@capacitor/splash-screen": "npm:8.0.2"
-    "@capgo/capacitor-updater": "npm:8.54.2"
-    "@capgo/cli": "npm:8.116.1"
+    "@capgo/capacitor-updater": "npm:8.54.3"
+    "@capgo/cli": "npm:8.127.0"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.3"
@@ -49,7 +49,7 @@ __metadata:
     "@capacitor/device": ^8.0.0
     "@capacitor/haptics": ^8.0.0
     "@capacitor/splash-screen": ^8.0.0
-    "@capgo/capacitor-updater": 8.54.2
+    "@capgo/capacitor-updater": 8.54.3
     alepha: ^0.37.0
     lucide-react: ^1.52.0
   peerDependenciesMeta:
@@ -141,7 +141,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "npm:0.37.0"
-    js-yaml: "npm:5.5.0"
+    js-yaml: "npm:5.6.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.0"
@@ -478,7 +478,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/android@npm:8.6.3, @capacitor/android@npm:^8.0.2":
+"@capacitor/android@npm:8.7.1":
+  version: 8.7.1
+  resolution: "@capacitor/android@npm:8.7.1"
+  peerDependencies:
+    "@capacitor/core": ^8.7.0
+  checksum: 10c0/7160ec36c31a9eb0d9bee94d5df89b1698e885c49dfc136833764c74f5c5b72efe9f8132c013b8bb3933d8ec8f48aa0847dad201d726cfe03fdd53fa1aae3854
+  languageName: node
+  linkType: hard
+
+"@capacitor/android@npm:^8.0.2":
   version: 8.6.3
   resolution: "@capacitor/android@npm:8.6.3"
   peerDependencies:
@@ -496,9 +505,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/cli@npm:8.6.3":
-  version: 8.6.3
-  resolution: "@capacitor/cli@npm:8.6.3"
+"@capacitor/cli@npm:8.7.1":
+  version: 8.7.1
+  resolution: "@capacitor/cli@npm:8.7.1"
   dependencies:
     "@ionic/cli-framework-output": "npm:^2.2.8"
     "@ionic/utils-subprocess": "npm:^3.0.1"
@@ -514,18 +523,27 @@ __metadata:
     prompts: "npm:^2.4.2"
     rimraf: "npm:^6.0.1"
     semver: "npm:^7.6.3"
-    tar: "npm:^7.5.3"
+    tar: "npm:^8.0.2"
     tslib: "npm:^2.8.1"
     xcode: "npm:^4.0.0"
     xml2js: "npm:^0.6.2"
   bin:
     cap: bin/capacitor
     capacitor: bin/capacitor
-  checksum: 10c0/db3e498b314ef78ba50438076cc2834ce39591062d80f949839d2e7a702ee6640b69a2d60f3431397c5d11822b4146d4a227d87613778cce8abacb3a57cab9ac
+  checksum: 10c0/aa6b6e0234746833c0c35fbfab2317b02c01a9f4ccc199c9bc76047ee71d4e756208366914fd907f5581f280c451bcf7e6ba336f31f8ad4a5d7ff250aca15aeb
   languageName: node
   linkType: hard
 
-"@capacitor/core@npm:8.6.3, @capacitor/core@npm:^8.0.2":
+"@capacitor/core@npm:8.7.1":
+  version: 8.7.1
+  resolution: "@capacitor/core@npm:8.7.1"
+  dependencies:
+    tslib: "npm:^2.1.0"
+  checksum: 10c0/6e2e32f4bf8addf43eea9a81b7cd1fe89b801ee89277fdda190843ff4e5d75857a83db356ca36ec483cfdd4a58c1cc48620e92dd0ce1adf50ed4013fe1e5eaa8
+  languageName: node
+  linkType: hard
+
+"@capacitor/core@npm:^8.0.2":
   version: 8.6.3
   resolution: "@capacitor/core@npm:8.6.3"
   dependencies:
@@ -552,7 +570,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/ios@npm:8.6.3, @capacitor/ios@npm:^8.0.2":
+"@capacitor/ios@npm:8.7.1":
+  version: 8.7.1
+  resolution: "@capacitor/ios@npm:8.7.1"
+  peerDependencies:
+    "@capacitor/core": ^8.7.0
+  checksum: 10c0/b7e70927bb46fd9b15e789576a2ec9c2bfaa0d47fbdc367ff0d58cd37f1c845100a270e9908777edd2e9dbba27342314fa392131caa72286ea3d698611c9a194
+  languageName: node
+  linkType: hard
+
+"@capacitor/ios@npm:^8.0.2":
   version: 8.6.3
   resolution: "@capacitor/ios@npm:8.6.3"
   peerDependencies:
@@ -579,12 +606,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/capacitor-updater@npm:8.54.2":
-  version: 8.54.2
-  resolution: "@capgo/capacitor-updater@npm:8.54.2"
+"@capgo/capacitor-updater@npm:8.54.3":
+  version: 8.54.3
+  resolution: "@capgo/capacitor-updater@npm:8.54.3"
   peerDependencies:
     "@capacitor/core": ^8.0.0
-  checksum: 10c0/acdc909e1039f84692bed8493201c6b177a59097d54a2c978a4cbec6e4727cfd43b2cded71291fe45d64ab235319f7003a6c0a06773fa68026352c65dfe33abb
+  checksum: 10c0/72aab115cb8d70326ea863fd5a89c0896ffe84aeea22d14693ee3d4c4b8bd8b3867a670fd01e2b9fe2c7e3c9a66ab87f9d891585e5c9024b3c6e435d2467a818
   languageName: node
   linkType: hard
 
@@ -602,15 +629,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:8.116.1":
-  version: 8.116.1
-  resolution: "@capgo/cli@npm:8.116.1"
+"@capgo/cli@npm:8.127.0":
+  version: 8.127.0
+  resolution: "@capgo/cli@npm:8.127.0"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
     "@inkjs/ui": "npm:^2.0.0"
     "@manypkg/tools": "npm:^2.1.2"
-    "@rrweb/types": "npm:^2.1.1"
+    "@rrweb/types": "npm:^2.4.0"
     "@standard-schema/spec": "npm:^1.1.0"
     "@xmldom/xmldom": "npm:^0.9.10"
     "@xterm/addon-serialize": "npm:^0.14.0"
@@ -624,7 +651,7 @@ __metadata:
     node-pty: "npm:^1.1.0"
     qrcode: "npm:^1.5.4"
     react: "npm:^19.2.8"
-    rrweb-snapshot: "npm:^2.1.1"
+    rrweb-snapshot: "npm:^2.4.0"
     string-width: "npm:^8.2.2"
     typescript: "npm:6.0.3"
     zod: "npm:^4.5.4"
@@ -637,7 +664,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/8ed82b9db4f714b6950add70d4cff02894c95be455ff3f37d52b1dd9c1f84a62219dd4e565dffa6ba906ee7dc7ffde267c9b0c36ab1e05f824c9326d72a17df6
+  checksum: 10c0/e62ac0b711d3e7221583acf48f917974f406044350920d516707fb5a15ea2e438a931d94d5c4bf59df09ee881426a4221efc3b2ba5eb3683462a284c8ba5ef1c
   languageName: node
   linkType: hard
 
@@ -738,10 +765,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-types@npm:^5.20261209.1":
-  version: 5.20261209.1
-  resolution: "@cloudflare/workers-types@npm:5.20261209.1"
-  checksum: 10c0/b7542d443737044604002a8840c235ff7ca34a4f0adc941fd1fff3b251bc3bf2ac280d34c0922936a315d060ce4d39ca4635093f68e52bd64d45a8a642a4f950
+"@cloudflare/workers-types@npm:^5.20261210.1":
+  version: 5.20261210.1
+  resolution: "@cloudflare/workers-types@npm:5.20261210.1"
+  checksum: 10c0/090ceb15ae67703f2885091d9ee81bfedddb551dab1a42021ca47cae0b4527c532335541bfab9a1521bf2332b1cd1dde4a689bef3aa75c766aff53cfffeb1a9d
   languageName: node
   linkType: hard
 
@@ -2549,7 +2576,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    js-yaml: "npm:5.5.0"
+    js-yaml: "npm:5.6.0"
     lucide-react: "npm:^1.90.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -3433,10 +3460,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rrweb/types@npm:^2.1.1":
-  version: 2.1.7
-  resolution: "@rrweb/types@npm:2.1.7"
-  checksum: 10c0/668918f393191a92aaa0a3b1d63831ea0a57602c97a7aaee4dd00e289c191421cabbd579af35ed6e9204576b58092a5cebd05a1d9a53d66c78a42ae3ef1fafa6
+"@rrweb/types@npm:^2.4.0":
+  version: 2.4.0
+  resolution: "@rrweb/types@npm:2.4.0"
+  checksum: 10c0/18ef6c90c67e0922f9353d2618e8b8bb974e831979033a1b9ded990ae6bd55658ffb1ef5daa2c7ba1174ebcdbb2dfff057add9002dad314609bce17c12dd9312
   languageName: node
   linkType: hard
 
@@ -4478,7 +4505,7 @@ __metadata:
   resolution: "alepha@workspace:framework/packages/alepha"
   dependencies:
     "@axe-core/playwright": "npm:^4.14.1"
-    "@cloudflare/workers-types": "npm:^5.20261209.1"
+    "@cloudflare/workers-types": "npm:^5.20261210.1"
     "@faker-js/faker": "npm:^10.6.0"
     "@noble/hashes": "npm:^2.5.0"
     "@playwright/test": "npm:^1.66.0"
@@ -4986,13 +5013,13 @@ __metadata:
     "@alepha/capacitor": "workspace:*"
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
-    "@capacitor/android": "npm:8.6.3"
+    "@capacitor/android": "npm:8.7.1"
     "@capacitor/app": "npm:8.1.2"
-    "@capacitor/cli": "npm:8.6.3"
-    "@capacitor/core": "npm:8.6.3"
+    "@capacitor/cli": "npm:8.7.1"
+    "@capacitor/core": "npm:8.7.1"
     "@capacitor/device": "npm:8.0.3"
     "@capacitor/haptics": "npm:8.0.2"
-    "@capacitor/ios": "npm:8.6.3"
+    "@capacitor/ios": "npm:8.7.1"
     "@capacitor/splash-screen": "npm:8.0.2"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
@@ -7267,14 +7294,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"js-yaml@npm:5.5.0":
-  version: 5.5.0
-  resolution: "js-yaml@npm:5.5.0"
+"js-yaml@npm:5.6.0":
+  version: 5.6.0
+  resolution: "js-yaml@npm:5.6.0"
   dependencies:
     argparse: "npm:^3.0.3"
   bin:
     js-yaml: bin/js-yaml.mjs
-  checksum: 10c0/311619f44dd788657e9b81d4b5c60ff367441f364045e3796bc604a41f25819852748fb173ae82f2553d53cb609d7fdb79e0a74148892cb2c085eebe91839b53
+  checksum: 10c0/ce17a1209c69bdba8725dda4e9a2067eba89461dda23ed24cdfec7dab968b39e5fe1610c5d3cf2ab28588a2c93744ca270bbeb6f50dc618f076e5bd10c94e7fd
   languageName: node
   linkType: hard
 
@@ -8571,15 +8598,15 @@ __metadata:
     "@alepha/capacitor": "workspace:*"
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
-    "@capacitor/android": "npm:8.6.3"
+    "@capacitor/android": "npm:8.7.1"
     "@capacitor/app": "npm:8.1.2"
-    "@capacitor/cli": "npm:8.6.3"
-    "@capacitor/core": "npm:8.6.3"
+    "@capacitor/cli": "npm:8.7.1"
+    "@capacitor/core": "npm:8.7.1"
     "@capacitor/device": "npm:8.0.3"
     "@capacitor/haptics": "npm:8.0.2"
-    "@capacitor/ios": "npm:8.6.3"
+    "@capacitor/ios": "npm:8.7.1"
     "@capacitor/splash-screen": "npm:8.0.2"
-    "@capgo/capacitor-updater": "npm:8.54.2"
+    "@capgo/capacitor-updater": "npm:8.54.3"
     "@playwright/test": "npm:^1.66.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
@@ -9450,7 +9477,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.4.38, postcss@npm:^8.5.34, postcss@npm:^8.5.8":
+"postcss@npm:^8.5.32":
+  version: 8.5.35
+  resolution: "postcss@npm:8.5.35"
+  dependencies:
+    nanoid: "npm:^3.3.20"
+    picocolors: "npm:^1.1.1"
+    source-map-js: "npm:^1.3.0"
+  checksum: 10c0/18ccb23e09799740b784e8ed2d17c0a925f5f200b333da39527b6d97ffeac062eff782215c4421f38cfa7b9d1bc7fbe3e9a7a4f211429e62dd6b3b245d95f70a
+  languageName: node
+  linkType: hard
+
+"postcss@npm:^8.5.34, postcss@npm:^8.5.8":
   version: 8.5.34
   resolution: "postcss@npm:8.5.34"
   dependencies:
@@ -10154,12 +10192,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rrweb-snapshot@npm:^2.1.1":
-  version: 2.1.7
-  resolution: "rrweb-snapshot@npm:2.1.7"
+"rrweb-snapshot@npm:^2.4.0":
+  version: 2.4.0
+  resolution: "rrweb-snapshot@npm:2.4.0"
   dependencies:
-    postcss: "npm:^8.4.38"
-  checksum: 10c0/67dc6e4e8440837f50097214b7aecf1b5acc7558570e1efbc9c6af9d93d980947222db98284d81ab53c7ea4930f7ee4079a059db1651cbc1b8fe89d4eccad895
+    postcss: "npm:^8.5.32"
+  checksum: 10c0/53b1fb5844e00f4ea832729aaba14d01997009f1437ea393cb1197f0d84cebc1ecb46ed38d8e0ac8a99e3e372216df66e12d315253e59da12248d1cfa1f6dc5d
   languageName: node
   linkType: hard
 
@@ -10653,7 +10691,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"source-map-js@npm:^1.2.1, source-map-js@npm:^1.2.4":
+"source-map-js@npm:^1.2.1, source-map-js@npm:^1.2.4, source-map-js@npm:^1.3.0":
   version: 1.3.0
   resolution: "source-map-js@npm:1.3.0"
   checksum: 10c0/c74634dba914a96d6da21a7adb0a9830f5c42d23e9f63ab7d07d13c1668ea152544ae5ea84de0b111e8c7f1830beb6293587c5649c7e896cb06743b23aba4545
@@ -10863,7 +10901,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:^7.5.3, tar@npm:^7.5.4":
+"tar@npm:^7.5.4":
   version: 7.5.22
   resolution: "tar@npm:7.5.22"
   dependencies:
@@ -10873,6 +10911,13 @@ __metadata:
     minizlib: "npm:^3.1.0"
     yallist: "npm:^5.0.0"
   checksum: 10c0/1311f6be85a8157ac4c9147bae43e13923d2a1aae15e4aa1bd5239e4e03d2cf53cfe103dde7f35832fbb4c938b042856bc8e9a0afd29abd05e2d1608788c4fea
+  languageName: node
+  linkType: hard
+
+"tar@npm:^8.0.2":
+  version: 8.1.7
+  resolution: "tar@npm:8.1.7"
+  checksum: 10c0/58a86ff76dc84a473b10fda1b42e1c52cf7813e48740ae864fe0468946f02cdab782a6cd1915d421b3a1ab23b3248bf62915ebcf22a843d50c17a8c4f117aa66
   languageName: node
   linkType: hard
 
