@@ -77,6 +77,13 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
     where: Parameters<Repository<T>["updateOne"]>[0],
     data: Parameters<Repository<T>["updateOne"]>[1],
     event: SourceEvent,
+    opts: {
+      /**
+       * The `updatedAt` stamp to write instead of now: a writer guarding on
+       * the row's `updatedAt` stamps it strictly later (#Q5090).
+       */
+      now?: string;
+    } = {},
   ): Promise<Infer<T>> {
     return this.database.primary(async () => {
       await this.alepha.events.emit("repository:update:before", {
@@ -86,7 +93,7 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
       });
       const row: Record<string, unknown> = { ...data };
       if (Object.hasOwn(z.schema.shape(this.entity.schema), "updatedAt"))
-        row.updatedAt = this.dateTimeProvider.nowISOString();
+        row.updatedAt = opts.now ?? this.dateTimeProvider.nowISOString();
       // RETURNING gives the changed row without reusing a now-false transition
       // predicate. It is also available from D1's prepared native batch.
       const rows = await this.commit(
@@ -97,6 +104,7 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
           row as Parameters<Repository<T>["updateOne"]>[1],
           {
             events: false,
+            ...(opts.now ? { now: opts.now } : {}),
           },
         ),
       );
