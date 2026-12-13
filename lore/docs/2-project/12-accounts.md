@@ -52,13 +52,15 @@ personal Google subscription, and appears beside the accounts as
      classic `ghp_` token does not sign Copilot in.
 4. Paste the secret and click **Add**.
 
-Lore checks a Cloudflare token with Cloudflare as it saves it. A token that
-fails a check is still saved, as **Invalid** with the reason, and serves
-nothing until it passes: fix the token at Cloudflare and use **Verify again**,
-or paste a new one with **Rotate the secret**. Adding it again under the same
-name is refused, since the name is taken. A Claude or Copilot secret is not
-checked when you save it: a wrong one fails the first job that signs in with
-it. The dialog also shows the `lore account create` command that does the same from a
+Lore checks a Cloudflare token with Cloudflare as it saves it, and a Claude
+API key with Anthropic. A Cloudflare token that fails a check is still saved,
+as **Invalid** with the reason, and serves nothing until it passes: fix the
+token at Cloudflare and use **Verify again**, or paste a new one with
+**Rotate the secret**. A Claude API key that Anthropic refuses is saved as
+**Invalid** too, with Anthropic's message, so you see it before a job fails on
+it. Adding it again under the same name is refused, since the name is taken.
+A Claude subscription token and a Copilot token are not checked when you save
+them: a wrong one fails the first job that signs in with it. The dialog also shows the `lore account create` command that does the same from a
 terminal, without pasting the secret into a browser.
 
 ### The Cloudflare token
@@ -101,7 +103,7 @@ Each account shows a status, and Lore keeps it current:
 | **Inconclusive** | The provider could not be reached, or cannot say: nothing is known to be wrong, and the next check tries again.  |
 | **Revoked**      | Revoked in Lore. Nothing uses it any more.                                                                       |
 
-Only Cloudflare accounts are checked with their provider. A Cloudflare token
+Cloudflare accounts and Claude API keys are checked with their provider. A Cloudflare token
 with an expiry shows it under **Expires**. Lore checks every Cloudflare
 account again each night, so a token revoked or narrowed at Cloudflare shows
 within a day. **Verify again**, in the account's menu, checks it now.

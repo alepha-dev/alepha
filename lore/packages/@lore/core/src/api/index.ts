@@ -106,6 +106,7 @@ import { AgentHostService } from "./services/AgentHostService.ts";
 import { AgentJobs } from "./services/AgentJobs.ts";
 import { AgentJobSteps } from "./services/AgentJobSteps.ts";
 import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
+import { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
@@ -425,6 +426,8 @@ export const LoreCoreApi = $module({
     // providers register themselves, and the backfill copies the legacy
     // table, at the first read and nightly.
     AgentAccountProviders,
+    // Checks a claude API key with Anthropic (#Q5116).
+    AnthropicKeyProbe,
     // Copies the legacy `agent_accounts` rows into accounts, at the first
     // read and nightly: an instance that has not run it keeps its accounts
     // there until it does.
@@ -1079,6 +1082,7 @@ export { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
 export { AgentAccountService } from "./services/AgentAccountService.ts";
 export { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
 export { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
+export { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 export { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
 export { MachineAlerts } from "./services/MachineAlerts.ts";
