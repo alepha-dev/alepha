@@ -140,7 +140,7 @@ export class NodeShellProvider implements ShellProvider {
    * Writes the bytes and closes the stream.
    *
    * Closing is the load-bearing half: a child reading to EOF (`ssh` feeding a
-   * request body, `bay deploy -` copying to a temp file) never finishes
+   * request body, `bay apps deploy -` copying to a temp file) never finishes
    * without it, and the symptom is a deploy that hangs rather than fails.
    *
    * EPIPE is swallowed on purpose: a command that exits before reading all its

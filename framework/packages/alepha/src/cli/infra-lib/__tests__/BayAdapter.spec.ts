@@ -118,7 +118,9 @@ describe("BayAdapter  -  the host it deploys to", () => {
     }
 
     expect(
-      shell.wasCalled("ssh -o BatchMode=yes ci@other.example.com bay list"),
+      shell.wasCalled(
+        "ssh -o BatchMode=yes ci@other.example.com bay apps list --json",
+      ),
     ).toBe(true);
   });
 
@@ -156,18 +158,20 @@ describe("BayAdapter  -  the host it deploys to", () => {
     }
   });
 
-  it("probes with `bay list`, which reaches the control socket  -  `bay version` does not", async () => {
-    // On the Go side, "version" is `fmt.Println(version)`: a local constant,
-    // printed without ever dialing the control socket. Probing with it would
-    // prove only that ssh works and `bay` is on PATH  -  every wrong `socket`
-    // path, missing group membership, or `bay serve` being down would all
-    // survive it and only surface after a full build and pack.
+  it("probes with `bay apps list`, which reaches the control socket, not `bay version`", async () => {
+    // `version` is a local constant, printed without ever dialing the
+    // control socket. Probing with it would prove only that ssh works and
+    // `bay` is on PATH: a wrong `socket`, a missing group membership or a
+    // stopped Bay would all survive it and only surface after a full build
+    // and pack.
     const { adapter, shell } = await setup();
 
     await adapter.authenticate(context(), run);
 
     expect(
-      shell.wasCalled("ssh -o BatchMode=yes deploy@bay.example.com bay list"),
+      shell.wasCalled(
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json",
+      ),
     ).toBe(true);
   });
 });
@@ -283,7 +287,7 @@ describe("BayAdapter  -  what it refuses to put on a command line", () => {
 });
 
 describe("BayAdapter  -  the deploy it composes", () => {
-  it("pipes the packed artifact into `bay deploy -`", async () => {
+  it("pipes the packed artifact into `bay apps deploy -`", async () => {
     const { adapter, shell } = await setup();
 
     await adapter.deploy(context(), run);
@@ -291,7 +295,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
     expect(
       shell.wasCalled(
         "ssh -o BatchMode=yes deploy@bay.example.com " +
-          "bay deploy - --name demo --env production",
+          "bay apps deploy - --name demo --env production --json",
       ),
     ).toBe(true);
   });
@@ -301,7 +305,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
 
     await adapter.deploy(context(), run);
 
-    const [call] = shell.getCallsMatching(/bay deploy -/);
+    const [call] = shell.getCallsMatching(/bay apps deploy -/);
     const sent = call.options.stdin as Uint8Array;
     expect(new TextDecoder().decode(sent)).toBe("TARBALL");
   });
@@ -350,7 +354,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
     expect(
       shell.wasCalled(
         "ssh -o BatchMode=yes deploy@bay.example.com " +
-          "bay deploy - --name demo --env production --domain app.example.com",
+          "bay apps deploy - --name demo --env production --json --domain app.example.com",
       ),
     ).toBe(true);
   });
@@ -374,7 +378,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
     expect(
       shell.wasCalled(
         "ssh -o BatchMode=yes deploy@bay.example.com " +
-          "bay deploy - --name demo --env production " +
+          "bay apps deploy - --name demo --env production --json " +
           "--domain example.com --domain www.example.com",
       ),
     ).toBe(true);
@@ -392,13 +396,10 @@ describe("BayAdapter  -  the deploy it composes", () => {
           "-o",
           "BatchMode=yes",
           "deploy@bay.example.com",
-          "bay deploy - --name demo --env production",
+          "bay apps deploy - --name demo --env production --json",
         ].join(" ")]: JSON.stringify({
           url: "https://demo.bay.example.com/",
-          restore: {
-            database: "empty (could not reach the bucket)",
-            warning: "demo/production started on an EMPTY database",
-          },
+          warning: "demo/production started on an EMPTY database",
         }),
       },
     });
@@ -425,15 +426,12 @@ describe("BayAdapter  -  the deploy it composes", () => {
           "-o",
           "BatchMode=yes",
           "deploy@bay.example.com",
-          "bay deploy - --name demo --env production",
+          "bay apps deploy - --name demo --env production --json",
         ].join(" ")]: JSON.stringify({
           url: "https://demo.bay.example.com/",
-          appSecret: "minted",
-          restore: {
-            database: "restored from apps/demo-production/db/x/manifest.json",
-            warning:
-              "demo/production runs on a NEW APP_SECRET over data restored from a backup that carried none",
-          },
+          secretSource: "minted",
+          warning:
+            "demo/production runs on a NEW APP_SECRET over data restored from a backup that carried none",
         }),
       },
     });
@@ -459,7 +457,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
           "-o",
           "BatchMode=yes",
           "deploy@bay.example.com",
-          "bay deploy - --name demo --env production",
+          "bay apps deploy - --name demo --env production --json",
         ].join(" ")]: JSON.stringify({ url: "https://demo.bay.example.com/" }),
       },
     });
@@ -470,7 +468,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
   });
 
   it("reports no URL rather than a link built from a non-JSON answer", async () => {
-    // Anything but JSON means something other than `bay deploy` answered.
+    // Anything but JSON means something other than `bay apps deploy` answered.
     // Turning that into a link is how `up` finishes green pointing at nothing.
     const { adapter, shell } = await setup();
     shell.configure({
@@ -480,7 +478,7 @@ describe("BayAdapter  -  the deploy it composes", () => {
           "-o",
           "BatchMode=yes",
           "deploy@bay.example.com",
-          "bay deploy - --name demo --env production",
+          "bay apps deploy - --name demo --env production --json",
         ].join(" ")]: "-bash: bay: command not found",
       },
     });
@@ -491,14 +489,11 @@ describe("BayAdapter  -  the deploy it composes", () => {
 
 describe("BayAdapter  -  the control socket it can be told about", () => {
   /*
-    Bay's default root is the RELATIVE path `./bay-data`, and an ssh command
-    runs non-interactively with cwd = $HOME, so on any host whose root is not
-    `$HOME/bay-data`  -  every `--root /var/lib/bay` install included  -  Bay's
-    own guess at the socket misses. `$BAY_SOCKET` on the remote host is Bay's
-    escape hatch, but a non-interactive ssh command reads neither
-    `~/.profile` nor, on Debian/Ubuntu's default, `~/.bashrc`, so there is
-    nowhere reliable to export it from. `--control-socket` on every `bay`
-    invocation sidesteps needing a remote shell profile at all.
+    A deploy user of the system Bay needs no `socket`: `bay` dials
+    /run/bay/control.sock through the bay-control group. A Bay run in user
+    mode by another account has its socket elsewhere, and a non-interactive
+    ssh command reads no shell profile to export `BAY_SOCKET` from, so the
+    adapter sets it in front of every `bay` command.
   */
   const socketContext = () =>
     context({
@@ -508,7 +503,7 @@ describe("BayAdapter  -  the control socket it can be told about", () => {
       },
     });
 
-  it("appends --control-socket to the deploy command when one is configured", async () => {
+  it("sets BAY_SOCKET in front of the deploy command when one is configured", async () => {
     const { adapter, shell } = await setup();
 
     await adapter.deploy(socketContext(), run);
@@ -516,17 +511,16 @@ describe("BayAdapter  -  the control socket it can be told about", () => {
     expect(
       shell.wasCalled(
         "ssh -o BatchMode=yes deploy@bay.example.com " +
-          "bay deploy - --name demo --env production " +
-          "--control-socket /var/lib/bay/control.sock",
+          "BAY_SOCKET=/var/lib/bay/control.sock bay apps deploy - --name demo --env production --json",
       ),
     ).toBe(true);
   });
 
-  it("appends --control-socket to `bay list` and `bay remove` too", async () => {
+  it("sets BAY_SOCKET in front of `bay apps list` and `bay apps remove` too", async () => {
     const { adapter, shell } = await setup();
     shell.configure({
       outputs: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list --control-socket /var/lib/bay/control.sock":
+        "ssh -o BatchMode=yes deploy@bay.example.com BAY_SOCKET=/var/lib/bay/control.sock bay apps list --json":
           "[]",
       },
     });
@@ -536,23 +530,23 @@ describe("BayAdapter  -  the control socket it can be told about", () => {
 
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list --control-socket /var/lib/bay/control.sock",
+        "ssh -o BatchMode=yes deploy@bay.example.com BAY_SOCKET=/var/lib/bay/control.sock bay apps list --json",
       ),
     ).toBe(true);
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay remove demo/production --control-socket /var/lib/bay/control.sock",
+        "ssh -o BatchMode=yes deploy@bay.example.com BAY_SOCKET=/var/lib/bay/control.sock bay apps remove demo/production",
       ),
     ).toBe(true);
   });
 
-  it("never puts --control-socket on `id -nG`, which is not a bay command", async () => {
+  it("never puts BAY_SOCKET on `id -nG`, which is not a bay command", async () => {
     const { adapter, shell } = await setup();
     shell.configure({
       outputs: {
         "ssh -o BatchMode=yes deploy@bay.example.com id -nG":
           "deploy docker bay-control",
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list --control-socket /var/lib/bay/control.sock":
+        "ssh -o BatchMode=yes deploy@bay.example.com BAY_SOCKET=/var/lib/bay/control.sock bay apps list --json":
           "[]",
       },
     });
@@ -571,7 +565,8 @@ describe("BayAdapter  -  what it says when ssh fails", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list": message,
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          message,
       },
     });
     return adapter.authenticate(context(), run);
@@ -583,17 +578,17 @@ describe("BayAdapter  -  what it says when ssh fails", () => {
     );
   });
 
-  it("says to set `socket`, not to fix group membership, when Bay never found any socket at all", async () => {
-    // "no control socket found" means Bay never even tried to dial anything  -
-    // nothing was passed via --control-socket and its own relative-path guess
-    // found no file. That is a config problem, not a group problem: the
-    // genuine group failure looks completely different (below) and gets its
-    // own, different advice.
+  it("says to start Bay or set `socket`, not to fix group membership, when no Bay answers", async () => {
+    // What `bay` says when the socket it dialed does not exist: a Bay that
+    // is not running, or one in user mode under another account. Not a
+    // group problem, which looks different (below) and gets other advice.
     await expect(
       failWith(
-        "no control socket found  -  these commands run on the Bay host",
+        "no Bay answers at /run/bay/control.sock: no such file or directory (is it running? BAY_SOCKET names another)",
       ),
-    ).rejects.toThrow(/never found its own control socket/);
+    ).rejects.toThrow(
+      /set `socket`[\s\S]*systemctl status bay|systemctl status bay[\s\S]*set `socket`/,
+    );
   });
 
   it("names the PATH when bay is not installed for that user", async () => {
@@ -616,34 +611,29 @@ describe("BayAdapter  -  what it says when ssh fails", () => {
     // permission/publickey branch would win instead and report the wrong fix).
     await expect(
       failWith(
-        "control api unreachable (is `bay serve` running?): " +
-          "dial unix /var/lib/bay/control.sock: connect: permission denied",
+        "permission denied on /run/bay/control.sock: this user is not in the bay-control group",
       ),
     ).rejects.toThrow(/usermod -aG bay-control/);
   });
 
-  it("names an old bay's stdin limitation, not a PATH problem", async () => {
-    // `open -: no such file or directory` is what a `bay` from before "-"
-    // meant stdin produces: `os.Open("-")` fails just like any other missing
-    // file. It contains "no such file or directory", so this fails if the
-    // upgrade-bay branch were checked after the generic PATH one.
-    await expect(
-      failWith("error: open -: no such file or directory"),
-    ).rejects.toThrow(/too old to read the deploy artifact from stdin/);
-  });
-
-  it("names a bad `socket` value, not a PATH problem", async () => {
-    // A `socket` pointing at nothing produces this exact wording, which also
-    // contains "no such file or directory"  -  so this fails if the
-    // socket-config branch were checked after the generic PATH one.
+  it("names the Go Bay when the host still runs it", async () => {
+    // The Go Bay prints its usage banner for every `bay apps ...` command it
+    // does not know, which is all of them.
     await expect(
       failWith(
-        "control api unreachable (is `bay serve` running?): " +
-          "dial unix /var/lib/bay/wrong.sock: connect: no such file or directory",
+        "bay  -  Alepha application server (PoC)\n\n  bay serve   [--root DIR]",
       ),
-    ).rejects.toThrow(
-      /nothing is listening at the configured control socket path/,
-    );
+    ).rejects.toThrow(/runs the Go Bay[\s\S]*install\.sh/);
+  });
+
+  it("names a missing socket, not a PATH problem", async () => {
+    // Bay's wording carries "no such file or directory", so this fails if
+    // the socket branch were checked after the generic PATH one.
+    await expect(
+      failWith(
+        "no Bay answers at /var/lib/bay/wrong.sock: no such file or directory (is it running? BAY_SOCKET names another)",
+      ),
+    ).rejects.toThrow(/no Bay answers on the control socket/);
   });
 });
 
@@ -652,7 +642,8 @@ describe("BayAdapter  -  inspect", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       outputs: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list": body,
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          body,
       },
     });
     return adapter.inspect(context(), run);
@@ -686,21 +677,6 @@ describe("BayAdapter  -  inspect", () => {
     ]);
   });
 
-  it("still reads a legacy `domain` from a host that has not been upgraded", async () => {
-    const state = await listing(
-      JSON.stringify([
-        {
-          name: "demo",
-          env: "production",
-          domain: "old.example.com",
-          release: "r-1",
-        },
-      ]),
-    )();
-
-    expect(state.workers[0].detail).toBe("old.example.com");
-  });
-
   it("reports only this project and this environment", async () => {
     const state = await listing(
       JSON.stringify([
@@ -730,8 +706,8 @@ describe("BayAdapter  -  inspect", () => {
   });
 
   it("survives a Bay with nothing deployed", async () => {
-    // `bay list` marshals a nil slice as `null`, not `[]`. Calling .filter on
-    // that throws, and the message names neither Bay nor the empty host.
+    // Anything but an array is read as nothing deployed, never fed to
+    // .filter, whose error would name neither Bay nor the host.
     const state = await listing("null")();
 
     expect(state.workers).toEqual([]);
@@ -751,7 +727,7 @@ describe("BayAdapter  -  inspect", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list":
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
           "Permission denied (publickey).",
       },
     });
@@ -762,11 +738,11 @@ describe("BayAdapter  -  inspect", () => {
   });
 
   it("names the host rather than dying on a non-JSON answer", async () => {
-    // A non-JSON answer means something other than `bay list` responded  -  a
+    // A non-JSON answer means something other than `bay apps list` responded  -  a
     // login banner, a stray shell error. The same reasoning `deployedUrl`
-    // already applies to `bay deploy`.
+    // already applies to `bay apps deploy`.
     await expect(listing("-bash: bay: command not found")()).rejects.toThrow(
-      /bay list.*something other than JSON/,
+      /bay apps list.*something other than JSON/,
     );
   });
 });
@@ -779,7 +755,7 @@ describe("BayAdapter  -  teardown", () => {
 
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay remove demo/production",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps remove demo/production",
       ),
     ).toBe(true);
   });
@@ -788,8 +764,8 @@ describe("BayAdapter  -  teardown", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay remove demo/production":
-          "404 Not Found: unknown app demo/production",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps remove demo/production":
+          "no app demo/production on this Bay",
       },
     });
 
@@ -803,7 +779,7 @@ describe("BayAdapter  -  teardown", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay remove app404/production":
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps remove app404/production":
           "failed to remove app404/production: internal server error",
       },
     });
@@ -821,7 +797,8 @@ describe("BayAdapter  -  login and logout", () => {
       outputs: {
         "ssh -o BatchMode=yes deploy@bay.example.com id -nG":
           "deploy docker bay-control",
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list": "[]",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          "[]",
       },
     });
 
@@ -830,14 +807,13 @@ describe("BayAdapter  -  login and logout", () => {
 
   it("earns its 'deploys will be accepted' claim with a real socket round trip", async () => {
     // `id -nG` alone cannot prove the socket is reachable  -  only a genuine
-    // `bay list` call can. If `login` stopped calling it, this is the test
+    // `bay apps list` call can. If `login` stopped calling it, this is the test
     // that would notice.
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list":
-          "control api unreachable (is `bay serve` running?): " +
-          "dial unix /var/lib/bay/control.sock: connect: permission denied",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          "permission denied on /run/bay/control.sock: this user is not in the bay-control group",
       },
       outputs: {
         "ssh -o BatchMode=yes deploy@bay.example.com id -nG":
@@ -849,7 +825,9 @@ describe("BayAdapter  -  login and logout", () => {
       /usermod -aG bay-control/,
     );
     expect(
-      shell.wasCalled("ssh -o BatchMode=yes deploy@bay.example.com bay list"),
+      shell.wasCalled(
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json",
+      ),
     ).toBe(true);
   });
 
@@ -1148,7 +1126,7 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
   };
 
   /**
-   * A workspace whose `bay deploy` fails with this message, whatever random
+   * A workspace whose `bay apps deploy` fails with this message, whatever random
    * secrets path it happens to carry.
    *
    * `MemoryShellProvider` keys its errors on the exact command string, and the
@@ -1165,7 +1143,7 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
     ) => {
       const recorded = await inner(command, options);
       const key = Array.isArray(command) ? command.join(" ") : command;
-      if (/bay deploy -/.test(key)) {
+      if (/bay apps deploy -/.test(key)) {
         throw new AlephaError(message);
       }
       return recorded;
@@ -1181,8 +1159,8 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
     expect(sentPayload(shell)).toBe("STRIPE_KEY=sk_live_1\n");
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay deploy - " +
-          `--name demo --env production --secrets-file ${stagedPath(shell)}`,
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - " +
+          `--name demo --env production --json --secrets-file ${stagedPath(shell)}`,
       ),
     ).toBe(true);
   });
@@ -1201,7 +1179,7 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
 
     const staged = shell.calls.findIndex((c) => /cat >/.test(c.command));
     const deployed = shell.calls.findIndex((c) =>
-      /bay deploy -/.test(c.command),
+      /bay apps deploy -/.test(c.command),
     );
     expect(staged).toBeGreaterThanOrEqual(0);
     expect(deployed).toBeGreaterThan(staged);
@@ -1247,12 +1225,10 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
     expect(stagedPath(shell)).not.toBe(stagedPath(otherShell));
   });
 
-  it("sweeps the staged file when the deploy never reached Bay", async () => {
+  it("sweeps the staged file when the deploy fails", async () => {
     /*
-      Bay consumes the file itself, on success and on every refusal, so the
-      only way one survives is a deploy that never got there  -  ssh refused,
-      `bay` missing, the socket down. That file is plaintext credentials, and
-      the host is about to be logged into by somebody debugging.
+      `bay apps deploy` reads the file as the deploying user and leaves it,
+      and it is plaintext credentials: it goes whatever happened.
     */
     const { adapter, shell } = await failingDeploy("boom");
 
@@ -1390,38 +1366,34 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
     expect(shell.getCallsMatching(/cat >/)).toHaveLength(0);
   });
 
-  it("names the upgrade when the host's `bay` has no `--secrets-file`", async () => {
-    /*
-      `checkFlags` on the Go side refuses a flag it does not know, which is
-      what a `bay` from before `--secrets-file` says. Without the branch this
-      covers, `explain` falls through to its generic "ssh to HOST failed", and
-      the operator has to work out for themselves that the fix is a binary
-      upgrade rather than anything about their app.
+  it("sweeps the staged file after a deploy that succeeded too", async () => {
+    const { adapter, shell } = await withEnvFile("STRIPE_KEY=sk_live_1\n");
 
-      The reassurance in the message is load-bearing too: this fires while the
-      artifact is still on stdin, so nothing was unpacked and the release that
-      was serving still is.
-    */
-    const { adapter, shell } = await failingDeploy(
-      'unknown flag "--secrets-file" (run `bay --help`)',
-    );
+    await adapter.deploy(context(), run);
 
-    await expect(adapter.deploy(context(), run)).rejects.toThrow(
-      /does not know `--secrets-file`[\s\S]*Upgrade `bay` on the host/,
+    const staged = stagedPath(shell);
+    const swept = shell.calls.findIndex(
+      (c) =>
+        c.command ===
+        `ssh -o BatchMode=yes deploy@bay.example.com rm -f ${staged}`,
     );
-    expect(shell.calls.length).toBeGreaterThan(0);
+    const deployed = shell.calls.findIndex((c) =>
+      /bay apps deploy -/.test(c.command),
+    );
+    expect(swept).toBeGreaterThan(deployed);
   });
 
-  it("says nothing was deployed when the old host refused the flag", async () => {
-    // A deploy that failed BEFORE anything moved and a deploy that failed
-    // half-way want opposite reactions, and only the message can tell them
-    // apart.
-    const { adapter } = await failingDeploy(
-      'unknown flag "--secrets-file" (run `bay --help`)',
-    );
+  it("names the upgrade, and says nothing moved, when the host's `bay` is older than a flag", async () => {
+    /*
+      Bay's CLI refuses a flag it does not know before it reads the artifact,
+      so nothing was unpacked and the release that was serving still is: a
+      deploy that failed before anything moved and one that failed half-way
+      want opposite reactions, and only the message can tell them apart.
+    */
+    const { adapter } = await failingDeploy("Unknown flag: --secrets-file");
 
     await expect(adapter.deploy(context(), run)).rejects.toThrow(
-      /Nothing was deployed/,
+      /older than this deploy[\s\S]*install\.sh[\s\S]*Nothing was deployed/,
     );
   });
 
@@ -1602,29 +1574,25 @@ describe("BayAdapter  -  the secrets that ride the deploy", () => {
 describe("BayAdapter  -  the Bay-owned key list", () => {
   it("still matches Bay's own, which is the authority", async () => {
     /*
-      A cross-language guard: a key added to `bayOwnedKeys` on the Go side
-      breaks nothing here  -  the adapter simply starts pushing it, and Bay
-      starts refusing every deploy of any app that sets it. The Go list is the
-      authority. Bay is back in this repository (#Q2765), so this reads its
-      source, and Verify runs the framework on a change to that file (#Q2763).
+      A guard across products: a key added to Bay's `BAY_OWNED_KEYS` breaks
+      nothing here, the adapter simply starts pushing it, and Bay starts
+      refusing every deploy of any app that sets it. Bay's list is the
+      authority, and it is in this repository, so this reads its source.
     */
     const source = await readFile(
-      new URL(
-        "../../../../../../../bay/internal/deploy/deploy.go",
-        import.meta.url,
-      ),
+      new URL("../../../../../../../bay/src/apps/appEnv.ts", import.meta.url),
       "utf8",
     );
     const block = source.match(
-      /var bayOwnedKeys = \[\]string\{([\s\S]*?)\n\}/,
+      /export const BAY_OWNED_KEYS = \[([\s\S]*?)\];/,
     )?.[1];
-    expect(block, "bayOwnedKeys not found in deploy.go").toBeTruthy();
-    const goKeys = [...(block as string).matchAll(/"([A-Z0-9_]+)"/g)]
+    expect(block, "BAY_OWNED_KEYS not found in appEnv.ts").toBeTruthy();
+    const bayKeys = [...(block as string).matchAll(/"([A-Z0-9_]+)"/g)]
       .map((m) => m[1])
       .sort();
 
-    expect(goKeys.length).toBeGreaterThan(0);
-    expect([...BAY_OWNED_SECRET_KEYS].sort()).toEqual(goKeys);
+    expect(bayKeys.length).toBeGreaterThan(0);
+    expect([...BAY_OWNED_SECRET_KEYS].sort()).toEqual(bayKeys);
     // One set with two names, never two copies: Lore reads the exported one
     // and the adapter filters with its own, and a second literal here would
     // let either drift with only the other guarded.
@@ -1637,8 +1605,9 @@ describe("BayAdapter  -  inspect reports the secrets that are set", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       outputs: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list": listBody,
-        "ssh -o BatchMode=yes deploy@bay.example.com bay env list demo/production":
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          listBody,
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps env demo/production --names":
           envBody,
       },
     });
@@ -1684,36 +1653,21 @@ describe("BayAdapter  -  inspect reports the secrets that are set", () => {
     expect(state.secrets.map((s) => s.name)).toEqual(["STRIPE_KEY"]);
   });
 
-  it("names the upgrade when the host's `bay` answers `env list` with its usage banner", async () => {
-    /*
-      The OTHER version gate, and the one `inspect` still walks into: a deploy
-      no longer uses `bay env set`, but `alepha infra status` reads the configured
-      key names back with `bay env list`, and a `bay` that has neither prints
-      its whole usage banner and exits 2.
-
-      Without this branch `explain` falls through to its generic "ssh to HOST
-      failed: <a page of usage text>", and the operator has to work out for
-      themselves that the fix is a binary upgrade. The fixture is the real
-      banner's opening, verbatim.
-    */
+  it("names the upgrade when the host's `bay` does not know `env --names`", async () => {
     const { adapter, shell } = await setup();
     shell.configure({
       outputs: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay list": deployed,
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          deployed,
       },
       errors: {
-        "ssh -o BatchMode=yes deploy@bay.example.com bay env list demo/production":
-          "bay  -  Alepha application server (PoC)\n\n" +
-          "  bay serve   [--root DIR] [--runtimes DIR] [--addr :8080]\n" +
-          "              [--base-domain bay.example.com]\n" +
-          "  bay deploy  (<app.tar.zst>|-) [--name NAME] [--env ENV] [--domain HOST]...\n" +
-          "Client commands accept --control-socket PATH (or $BAY_SOCKET) and must run on\n" +
-          "the Bay host.",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps env demo/production --names":
+          "Unknown flag: --names",
       },
     });
 
     await expect(adapter.inspect(context(), run)).rejects.toThrow(
-      /does not know the command it was sent[\s\S]*Upgrade `bay` on the host/,
+      /older than this deploy/,
     );
   });
 
@@ -1724,15 +1678,16 @@ describe("BayAdapter  -  inspect reports the secrets that are set", () => {
     const { state, shell } = await inspecting("[]", "{}");
 
     expect(state.secrets).toEqual([]);
-    expect(shell.getCallsMatching(/bay env list/)).toHaveLength(0);
+    expect(shell.getCallsMatching(/bay apps env/)).toHaveLength(0);
   });
 });
 
 describe("BayAdapter  -  deploying into a stack environment", () => {
-  const LIST = "ssh -o BatchMode=yes deploy@bay.example.com bay list";
+  const LIST =
+    "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json";
 
   /*
-    What `bay list` answers for `crm/staging` once its compose file is
+    What `bay apps list --json` answers for `crm/staging` once its compose file is
     applied: the app service `api` runs `demo` (its `x-lore.app`), next to a
     Postgres Compose runs. A standalone `demo/staging` is there too, so a
     filter on the app name alone would pick the wrong instance.
@@ -1783,10 +1738,12 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
 
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay deploy crm/staging/api -",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - --name crm.api --env staging --json",
       ),
     ).toBe(true);
-    expect(shell.getCallsMatching(/bay deploy .*--name/)).toHaveLength(0);
+    expect(
+      shell.getCallsMatching(/bay apps deploy - --name demo/),
+    ).toHaveLength(0);
   });
 
   it("carries the backup policy to the stack's service too", async () => {
@@ -1802,7 +1759,7 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
 
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay deploy crm/staging/api - " +
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - --name crm.api --env staging --json " +
           `--backup-policy '{"schedule":{"every":"6h"}}'`,
       ),
     ).toBe(true);
@@ -1827,7 +1784,7 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
 
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay deploy crm/staging/web -",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - --name crm.web --env staging --json",
       ),
     ).toBe(true);
   });
@@ -1849,7 +1806,7 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
 
     expect(
       shell.wasCalled(
-        "ssh -o BatchMode=yes deploy@bay.example.com bay deploy crm/staging/api -",
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - --name crm.api --env staging --json",
       ),
     ).toBe(true);
   });
@@ -1935,7 +1892,7 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
     shell.configure({
       outputs: {
         [LIST]: stackListing,
-        "ssh -o BatchMode=yes deploy@bay.example.com bay env list crm.api/staging":
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps env crm.api/staging --names":
           JSON.stringify({ app: ["STRIPE_KEY"], bayOwned: ["APP_SECRET"] }),
       },
     });
@@ -1957,7 +1914,7 @@ describe("BayAdapter  -  deploying into a stack environment", () => {
     const { adapter, shell } = await setup();
 
     await expect(adapter.teardown(inStack(), run)).rejects.toThrow(
-      /bay stack destroy crm\/staging/,
+      /bay stacks destroy crm\/staging/,
     );
     expect(shell.calls).toHaveLength(0);
   });
@@ -2002,7 +1959,7 @@ describe("BayAdapter  -  the slice of a universal artifact", () => {
 
     await adapter.deploy(on("bun"), run);
 
-    const [call] = shell.getCallsMatching(/bay deploy -/);
+    const [call] = shell.getCallsMatching(/bay apps deploy -/);
     expect(call.command).toContain("--runtime bun");
   });
 
@@ -2032,12 +1989,12 @@ describe("BayAdapter  -  the backup policy that rides the deploy", () => {
     verify: { every: "168h" },
   };
 
-  it("sends the environment's `backup` as inline JSON on `bay deploy`", async () => {
+  it("sends the environment's `backup` as inline JSON on `bay apps deploy`", async () => {
     const { adapter, shell } = await setup();
 
     await adapter.deploy(withBackup(policy), run);
 
-    const [call] = shell.getCallsMatching(/bay deploy -/);
+    const [call] = shell.getCallsMatching(/bay apps deploy -/);
     const sent = /--backup-policy '([^']*)'/.exec(call.command)?.[1];
     expect(sent).toBeDefined();
     expect(JSON.parse(sent as string)).toEqual(policy);
@@ -2059,7 +2016,7 @@ describe("BayAdapter  -  the backup policy that rides the deploy", () => {
 
     await adapter.deploy(withBackup({ window: "it's" }), run);
 
-    const [call] = shell.getCallsMatching(/bay deploy -/);
+    const [call] = shell.getCallsMatching(/bay apps deploy -/);
     expect(call.command).toContain(`--backup-policy '{"window":"it'\\''s"}'`);
   });
 
@@ -2080,24 +2037,22 @@ describe("BayAdapter  -  the backup policy that rides the deploy", () => {
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        [`ssh -o BatchMode=yes deploy@bay.example.com bay deploy - --name demo --env production --backup-policy '{"enabled":true}'`]:
-          'unknown flag "--backup-policy"',
+        [`ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - --name demo --env production --json --backup-policy '{"enabled":true}'`]:
+          "Unknown flag: --backup-policy",
       },
     });
 
     await expect(
       adapter.deploy(withBackup({ enabled: true }), run),
-    ).rejects.toThrow(
-      /does not know `--backup-policy`[\s\S]*Nothing was deployed/,
-    );
+    ).rejects.toThrow(/older than this deploy[\s\S]*Nothing was deployed/);
   });
 
   it("passes Bay's reason on when it refuses the policy", async () => {
     const { adapter, shell } = await setup();
     shell.configure({
       errors: {
-        [`ssh -o BatchMode=yes deploy@bay.example.com bay deploy - --name demo --env production --backup-policy '{"retention":{"keep":400}}'`]:
-          "error: backup policy declared by the app: retention.keep: 400 is more than an app may ask for (365)",
+        [`ssh -o BatchMode=yes deploy@bay.example.com bay apps deploy - --name demo --env production --json --backup-policy '{"retention":{"keep":400}}'`]:
+          "backup policy: retention.keep: Too big: expected number to be <=365",
       },
     });
 
@@ -2137,5 +2092,79 @@ describe("BayAdapter  -  the backup policy that rides the deploy", () => {
       expect(parse({ retention: { weekly: -1 } }).success).toBe(false);
       expect(parse({ prune: "lifecycle" }).success).toBe(false);
     });
+  });
+});
+
+describe("BayAdapter  -  the limits applied after every deploy", () => {
+  const withLimits = (options: Record<string, unknown>) =>
+    context({ options: { host: "deploy@bay.example.com", ...options } });
+
+  it("applies memory and pids with `bay apps harden` once the deploy is in", async () => {
+    // A small host's cap lives in the app's config: nobody has to remember
+    // a `bay harden` after each install.
+    const { adapter, shell } = await setup();
+
+    await adapter.deploy(withLimits({ memory: "384m", pids: 256 }), run);
+
+    const deployed = shell.calls.findIndex((c) =>
+      /bay apps deploy -/.test(c.command),
+    );
+    const hardened = shell.calls.findIndex(
+      (c) =>
+        c.command ===
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps harden demo/production --memory 384m --pids 256",
+    );
+    expect(hardened).toBeGreaterThan(deployed);
+  });
+
+  it("hardens a stack's app service under its member name", async () => {
+    const { adapter, shell } = await setup();
+    shell.configure({
+      outputs: {
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps list --json":
+          JSON.stringify([
+            {
+              name: "crm.api",
+              env: "staging",
+              release: "r-1",
+              stack: "crm",
+              service: "api",
+              serviceKind: "app",
+              stackApp: "demo",
+            },
+          ]),
+      },
+    });
+
+    await adapter.deploy(
+      context({
+        env: "staging",
+        options: { host: "deploy@bay.example.com", stack: "crm", memory: "1g" },
+      }),
+      run,
+    );
+
+    expect(
+      shell.wasCalled(
+        "ssh -o BatchMode=yes deploy@bay.example.com bay apps harden crm.api/staging --memory 1g",
+      ),
+    ).toBe(true);
+  });
+
+  it("sends no harden when no limit is set, leaving Bay's defaults", async () => {
+    const { adapter, shell } = await setup();
+
+    await adapter.deploy(context(), run);
+
+    expect(shell.wasCalledMatching(/bay apps harden/)).toBe(false);
+  });
+
+  it("refuses a memory value that is not one before anything runs", async () => {
+    const { adapter, shell } = await setup();
+
+    await expect(
+      adapter.deploy(withLimits({ memory: "1g; reboot" }), run),
+    ).rejects.toThrow(/Refusing to put memory/);
+    expect(shell.calls).toHaveLength(0);
   });
 });

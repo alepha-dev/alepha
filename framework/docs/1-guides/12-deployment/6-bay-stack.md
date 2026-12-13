@@ -83,19 +83,19 @@ The app applies `migrations/postgres/` itself at boot, as it applies `migrations
 
 Each stack environment has its own variables. `DATABASE_URL` and `REDIS_URL` are what Alepha reads,
 pointing at the services by name; `POSTGRES_PASSWORD` fills the compose file. The `bay` commands on
-this page run on the host and find Bay through `BAY_SOCKET`: the installer puts the socket at
-`/run/bay/control.sock`.
+this page run on the host as a member of the `bay-control` group, which reaches the system Bay's
+socket at `/run/bay/control.sock` with no root.
 
 ```bash
-ssh deploy@bay.example.com 'BAY_SOCKET=/run/bay/control.sock bay stack env set crm/production -' <<'EOF'
+ssh deploy@bay.example.com 'bay stacks env crm/production -' <<'EOF'
 POSTGRES_PASSWORD=a-long-random-password
 DATABASE_URL=postgres://app:a-long-random-password@db:5432/app
 REDIS_URL=redis://redis:6379
 EOF
 ```
 
-Then the same for `crm/staging`, with its own password. `bay stack env list crm/production` shows
-the names, never the values.
+Then the same for `crm/staging`, with its own password. Read from stdin, the values never sit on a
+command line. `bay stacks env crm/production` shows the names, never the values.
 
 The app sees Bay's own keys first (`APP_SECRET`, `SERVER_PORT`, ...), then its own secrets (from
 `.env.production`, sent by `alepha deploy`), then the stack's variables. `DATABASE_URL` is the one
@@ -110,12 +110,12 @@ waiting for its first artifact.
 ```bash
 ssh deploy@bay.example.com 'mkdir -p crm'
 scp compose.yml deploy@bay.example.com:crm/
-ssh deploy@bay.example.com 'BAY_SOCKET=/run/bay/control.sock bay stack deploy crm/production crm/compose.yml'
-ssh deploy@bay.example.com 'BAY_SOCKET=/run/bay/control.sock bay stack deploy crm/staging crm/compose.yml'
+ssh deploy@bay.example.com 'bay stacks deploy crm/production crm'
+ssh deploy@bay.example.com 'bay stacks deploy crm/staging crm'
 ```
 
-The file gets a directory of its own because `bay stack deploy` packs the whole directory it sits
-in, up to 16 MiB: from the home directory, that would take `.ssh` along.
+The file gets a directory of its own because `bay stacks deploy` takes the whole folder it is given,
+up to 16 MiB: from the home directory, that would take `.ssh` along.
 
 Then the app. Point `bay()` at the stack:
 
@@ -145,10 +145,10 @@ alepha deploy --env staging
 takes the traffic once healthy. Postgres and Redis keep running. `alepha infra status --env staging`
 reports the service and the secrets set on it.
 
-A later change to `compose.yml` (a new service, a new Postgres tag) is a `bay stack deploy` again.
+A later change to `compose.yml` (a new service, a new Postgres tag) is a `bay stacks deploy` again.
 It recreates only the services whose definition changed, and restarts the app service with the new
-network and variables. `bay stack rollback crm/production --to 1` reapplies an earlier revision with
-the image digests it ran.
+network and variables. `bay stacks rollback crm/production --revision 1` reapplies an earlier
+revision with the image digests it ran.
 
 ### From Lore
 
@@ -174,8 +174,11 @@ Each gets a base domain, `crm.<bay's domain>` for production and `crm-staging.<b
 staging, which `@` resolves against. Serve a real domain from a service with a route:
 
 ```bash
-ssh deploy@bay.example.com 'BAY_SOCKET=/run/bay/control.sock bay stack route crm/production web myapp.com'
+ssh deploy@bay.example.com 'bay stacks route crm/production --route web=myapp.com'
+ssh deploy@bay.example.com 'bay stacks deploy crm/production crm'
 ```
+
+A route is applied by the next stack deploy, as the file's own `x-lore.routes` are.
 
 The `domain` option of `bay()` is not used in a stack: routes belong to the stack, so they survive
 every app deploy.
@@ -183,16 +186,13 @@ every app deploy.
 ## What backups cover
 
 - **Postgres** is dumped with `pg_dump` inside its container, on Bay's backup schedule, because the
-  file declares `x-lore.backup`. `bay backup list crm/production db` lists the dumps and
-  `bay backup restore crm/production db <backup>` restores one, on the host.
+  file declares `x-lore.backup`. `bay stacks backups crm/production db` lists the dumps and
+  `bay stacks restore crm/production db --backup <key>` restores one, on the host.
 - **Redis** is not backed up: it holds caches, sessions and locks that the app rebuilds. Declare a
   `x-lore.backup` command for it if yours holds anything else.
 - **Uploads** go where they go on a lone app: Bay's apps bucket when one is configured, else the
-  instance's `storage/` directory on the host's disk, which no backup covers. `bay config s3:apps`
-  then `bay storage migrate` moves them to a bucket (see [Bay backups](/bay/docs/guides-backups)).
-
-`bay stack volumes crm/production` lists every volume with the hook that covers it, and names the
-ones nothing covers rather than staying silent about them.
+  instance's `storage/` directory on the host's disk, which no backup covers (see
+  [Bay backups](/bay/docs/guides-backups)).
 
 ## Taking it down
 
@@ -201,7 +201,7 @@ file naming a service Bay no longer runs. Remove the service from `compose.yml` 
 stack, or take the whole environment down on the host:
 
 ```bash
-ssh deploy@bay.example.com 'BAY_SOCKET=/run/bay/control.sock bay stack destroy crm/staging'
+ssh deploy@bay.example.com 'bay stacks destroy crm/staging'
 ```
 
 A plain destroy removes the containers, the routes and the revisions, and keeps the volumes, the

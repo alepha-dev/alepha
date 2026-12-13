@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { $inject, z } from "alepha";
-import { $command } from "alepha/command";
+import { $command, UsageError } from "alepha/command";
 
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
@@ -56,7 +56,7 @@ export class StacksCommand {
     body?: unknown,
   ): Promise<T> {
     return this.control.request<T>(
-      this.paths.resolve(user).socket,
+      this.paths.controlSocket(user),
       body === undefined ? "GET" : "POST",
       path,
       body,
@@ -137,7 +137,7 @@ export class StacksCommand {
             stderr: "pipe",
           });
           if ((await tar.exited) !== 0)
-            throw new Error(
+            throw new UsageError(
               `tar failed: ${await new Response(tar.stderr).text()}`,
             );
           chmodSync(spool, 0o755);
@@ -257,10 +257,16 @@ export class StacksCommand {
   public readonly env = $command({
     name: "env",
     description:
-      "A stack environment's variables: set KEY=VALUE, unset KEY, or list their names",
-    args: z.tuple([keyArg, z.array(z.text()).optional()]),
+      "A stack environment's variables: --set KEY=VALUE, - for KEY=VALUE lines on stdin (out of the process table), --unset KEY, or list their names",
+    args: z.tuple([
+      keyArg,
+      z
+        .text({ title: "-", description: "read KEY=VALUE lines from stdin" })
+        .optional(),
+    ]),
     flags: z.object({
       user: userFlag,
+      set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
       unset: z
         .array(z.text())
         .describe("A variable to remove (repeatable)")
@@ -268,9 +274,20 @@ export class StacksCommand {
     }),
     handler: async ({ args, flags }) => {
       const set: Record<string, string> = {};
-      for (const pair of args[1] ?? []) {
+      if (args[1] !== undefined && args[1] !== "-")
+        throw new UsageError(
+          `${args[1]}: give variables with --set KEY=VALUE, or - to read them from stdin`,
+        );
+      const pairs =
+        args[1] === "-"
+          ? (await Bun.stdin.text())
+              .split("\n")
+              .map((line) => line.trim())
+              .filter((line) => line && !line.startsWith("#"))
+          : (flags.set ?? []);
+      for (const pair of pairs) {
         const i = pair.indexOf("=");
-        if (i < 1) throw new Error(`${pair} is not KEY=VALUE`);
+        if (i < 1) throw new UsageError(`${pair} is not KEY=VALUE`);
         set[pair.slice(0, i)] = pair.slice(i + 1);
       }
       const r = await this.call<{
@@ -291,21 +308,27 @@ export class StacksCommand {
   public readonly route = $command({
     name: "route",
     description:
-      "A stack environment's full-domain routes (service=domain, replacing them all) and base domain",
-    args: z.tuple([keyArg, z.array(z.text()).optional()]),
+      "A stack environment's full-domain routes (--route service=domain, replacing them all) and base domain",
+    args: keyArg,
     flags: z.object({
       user: userFlag,
+      route: z
+        .array(z.text())
+        .describe(
+          "service=domain (repeatable); all of them, replacing the rest",
+        )
+        .optional(),
       baseDomain: z
         .text({ description: "What route labels resolve against" })
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const pairs = args[1];
+      const pairs = flags.route;
       const routes = pairs?.length
         ? pairs.map((pair) => {
             const [service, domain] = pair.split("=");
             if (!service || !domain)
-              throw new Error(`${pair} is not service=domain`);
+              throw new UsageError(`${pair} is not service=domain`);
             return { service, domain };
           })
         : undefined;
@@ -313,7 +336,7 @@ export class StacksCommand {
         routes: Array<{ service: string; domain: string }>;
         baseDomain?: string;
       }>(flags.user, "/v1/stacks/routes", {
-        key: args[0],
+        key: args,
         routes,
         baseDomain: flags.baseDomain,
       });

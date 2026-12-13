@@ -109,6 +109,30 @@ describe("BayPaths", () => {
     }
   });
 
+  it("dials BAY_SOCKET first, then the user's own socket", () => {
+    const previous = {
+      socket: process.env.BAY_SOCKET,
+      home: process.env.BAY_HOME,
+    };
+    try {
+      process.env.BAY_SOCKET = "/srv/apps/control.sock";
+      expect(new BayPaths().controlSocket()).toBe("/srv/apps/control.sock");
+      delete process.env.BAY_SOCKET;
+      process.env.BAY_HOME = "/tmp/bay-home-none";
+      expect(new BayPaths().controlSocket(true)).toBe(
+        "/tmp/bay-home-none/data/control.sock",
+      );
+    } finally {
+      for (const [key, value] of [
+        ["BAY_SOCKET", previous.socket],
+        ["BAY_HOME", previous.home],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   it("forces user mode with --user", () => {
     expect(new BayPaths().mode(true)).toBe("user");
   });

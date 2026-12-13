@@ -2,7 +2,7 @@ import { type Infer, z } from "alepha";
 
 /*
   The backup policy an app declares for one Bay environment, sent with each
-  deploy as `bay deploy --backup-policy <json>`.
+  deploy as `bay apps deploy --backup-policy <json>`.
 
   It mirrors Bay's `backuppolicy.Policy` field for field, so the JSON is sent
   as-is. Bay is the authority: it treats this layer as untrusted input (keep

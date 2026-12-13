@@ -26,21 +26,21 @@ import {
 } from "./InfraAdapter.ts";
 
 /**
- * Deploys to Alepha Bay  -  a self-hosted application server on a machine you own.
+ * Deploys to Alepha Bay, a self-hosted application server on a machine you
+ * own.
  *
  * **There is no credential here, and that is the design.** This drives the
  * `bay` CLI on the host through the machine's own `ssh` binary, and `bay` is
  * itself a thin client of a unix socket whose permissions the kernel enforces.
  * So authorization is two facts that already exist on the host: the SSH key
- * gets you a shell as some user, and that user's membership in the control
- * group gets you the socket. Nothing is stored under `~/.config`, nothing is
- * refreshed, and nothing can leak into a CI log.
+ * gets you a shell as some user, and that user's membership in the
+ * `bay-control` group gets you the system Bay's socket (`0660`, at
+ * `/run/bay/control.sock`). Nothing is stored under `~/.config`, nothing is
+ * refreshed, and nothing can leak into a CI log. No root is needed.
  *
- * This replaced an OAuth device-grant flow against a Bay admin panel  -  an HTTP
- * API that was never written. What it deploys is unchanged: `alepha build`
- * emits `dist/manifest.json`, `alepha pack` wraps it with `migrations/`, and
- * Bay reads the manifest to decide what to provision. A second description of
- * the same app is exactly the code↔infra drift the derived manifest prevents,
+ * Every command is one of `bay apps ...`, through the `bay` shim on the
+ * deploy user's PATH. What it deploys is what `alepha build` and
+ * `alepha pack` emit: Bay reads `manifest.json` to decide what to provision,
  * which is why `provision` stays empty.
  */
 export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
@@ -64,19 +64,26 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   /**
    * The unix group Bay publishes its control socket to.
    *
-   * `defaultControlGroup` on the Go side. A host started with
-   * `--control-group` uses another name, so every message that mentions this
-   * says which group was looked for rather than asserting there is only one.
+   * The group the system Bay gives its socket to; `bay/scripts/install.sh`
+   * creates it.
    */
   protected readonly controlGroup = "bay-control";
 
   /**
    * What an app name and an environment name are allowed to look like.
    *
-   * Matches the keys Bay itself accepts. Anything else is refused before it
-   * reaches a command line  -  see {@link assertSafe}.
+   * Bay's own `NAME_PATTERN`: lowercase letters, digits and inner dashes, 63
+   * at most. Anything else is refused before it reaches a command line (see
+   * {@link assertSafe}).
    */
-  protected readonly appKeyPattern = /^[a-z0-9][a-z0-9._-]*$/;
+  protected readonly appKeyPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+  /**
+   * A stack member's Bay name, `<stack>.<service>`: it comes back from the
+   * Bay and goes onto a command line.
+   */
+  protected readonly memberNamePattern =
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
   /**
    * A plain hostname. Deliberately excludes `*`: Bay answers ACME over HTTP-01
@@ -100,7 +107,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     /^[A-Za-z0-9_][A-Za-z0-9._-]*(@[A-Za-z0-9][A-Za-z0-9.-]*)?$/;
 
   /**
-   * An absolute filesystem path for `--control-socket`, excluding shell
+   * An absolute filesystem path for `BAY_SOCKET`, excluding shell
    * metacharacters.
    *
    * Anchored at both ends like the other patterns here: the value is quoted
@@ -132,24 +139,17 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * The absolute path to Bay's control socket on the host, when this
-   * environment needs to say so explicitly.
+   * The absolute path to Bay's control socket on the host, when `bay` would
+   * not find it by itself.
    *
-   * Bay's default root is the *relative* path `./bay-data`, and an ssh
-   * command runs non-interactively with cwd `$HOME`  -  so on any host whose
-   * Bay root is not `$HOME/bay-data` (every `--root /var/lib/bay` install,
-   * for one), Bay's own guess at the socket path misses and every command
-   * this adapter sends fails to find it. `$BAY_SOCKET` on the Bay host is
-   * Bay's own escape hatch for this, but it cannot be relied on here: a
-   * non-interactive ssh command reads neither `~/.profile` nor, on
-   * Debian/Ubuntu's default, `~/.bashrc`, so there is nowhere reliable to
-   * export it from. Passing `--control-socket` on every command (see
-   * {@link bayArgv}) sidesteps needing a remote shell profile at all.
+   * Undefined is the normal case: a deploy user of the system Bay dials
+   * `/run/bay/control.sock` with no help. A user-mode Bay run by another
+   * user has its socket elsewhere, and a non-interactive ssh command reads
+   * no shell profile to export `BAY_SOCKET` from, so {@link bayArgv} sets it
+   * in front of every command instead.
    *
    * `$BAY_SOCKET` in this process's own environment overrides the config,
-   * the same way `$BAY_HOST` overrides {@link host}. Undefined is the normal
-   * case: with nothing configured, Bay's own default-root guess is left to
-   * work or fail on its own.
+   * the same way `$BAY_HOST` overrides {@link host}.
    */
   protected socket(
     ctx: InfraContext<BayEnvironmentOptions>,
@@ -164,11 +164,10 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
 
   /**
    * What a stack name, and the environment of a stack, are allowed to look
-   * like: `stackNamePattern` on the Go side. Narrower than
-   * {@link appKeyPattern}: no dot, because a member app is named
-   * `<stack>.<service>`.
+   * like: Bay's `NAME_PATTERN` again, with no dot, because a member app is
+   * named `<stack>.<service>`.
    */
-  protected readonly stackKeyPattern = /^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$/;
+  protected readonly stackKeyPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
   /**
    * A compose service name, as Compose allows it. It comes back from the Bay
@@ -198,10 +197,10 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * Every instance on the Bay, from `bay list`.
+   * Every app on the Bay, from `bay apps list --json`.
    *
-   * Stack members are instances too, named `<stack>.<service>`, and carry
-   * their stack, service, kind and, for an app service, the app it runs
+   * Stack members are apps too, named `<stack>.<service>`, and carry their
+   * stack, service, kind and, for an app service, the app it runs
    * (`stackApp`, its `x-lore.app`).
    */
   protected async listInstances(
@@ -210,7 +209,10 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   ): Promise<BayInstance[]> {
     let answer: string;
     try {
-      answer = await this.remote(ctx, this.bayArgv(ctx, ["list"]));
+      answer = await this.remote(
+        ctx,
+        this.bayArgv(ctx, ["apps", "list", "--json"]),
+      );
     } catch (error) {
       throw this.explain(host, error);
     }
@@ -218,18 +220,14 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     try {
       parsed = JSON.parse(answer.trim() || "[]");
     } catch {
-      // Anything but JSON means something other than `bay list` answered  -
-      // the same reasoning `deployedUrl` uses for `bay deploy`. Without this,
-      // `alepha infra status` against a login banner or a shell error dies on a
-      // parse error naming neither Bay nor the host.
+      // Anything but JSON means something other than `bay apps list`
+      // answered: a login banner, a shell error. Without this, `alepha infra
+      // status` dies on a parse error naming neither Bay nor the host.
       throw new AlephaError(
-        `Bay at ${host} answered \`bay list\` with something other than JSON: ${answer.slice(0, 300)}`,
+        `Bay at ${host} answered \`bay apps list\` with something other than JSON: ${answer.slice(0, 300)}`,
       );
     }
-    // `bay list` marshals a nil slice as `null`, not `[]`, on a Bay with
-    // nothing deployed. Calling .filter on that throws with a message naming
-    // neither Bay nor the empty host.
-    return (parsed as BayInstance[] | null) ?? [];
+    return Array.isArray(parsed) ? (parsed as BayInstance[]) : [];
   }
 
   /**
@@ -270,7 +268,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     if (services.length === 0) {
       throw new AlephaError(
         `Stack ${target} on ${host} has no app service. Deploy the stack first ` +
-          `(bay stack deploy ${target} compose.yml, or lore stack deploy), ` +
+          `(bay stacks deploy ${target} <folder>, or lore stack deploy), ` +
           `with a service carrying x-lore: { app: ${ctx.project} }.`,
       );
     }
@@ -283,8 +281,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       .join(", ");
     throw new AlephaError(
       `No service of stack ${target} on ${host} runs ${ctx.project}; its app services are ${named}. ` +
-        `Set x-lore: { app: ${ctx.project} } on one of them and redeploy the stack. ` +
-        "A service listed without its app is from a Bay older than the stackApp field: upgrade it, then redeploy the stack.",
+        `Set x-lore: { app: ${ctx.project} } on one of them and redeploy the stack.`,
     );
   }
 
@@ -352,22 +349,19 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * Builds the argv for one `bay` subcommand, appending `--control-socket
-   * <path>` when one is configured for this environment.
+   * Builds the argv for one `bay` command, with `BAY_SOCKET=<path>` in front
+   * when a socket is configured for this environment: the remote shell reads
+   * a leading assignment as the command's environment.
    *
-   * Every `bay` subcommand accepts the flag, so every caller that runs one
-   * goes through this. `id -nG`, used by {@link login} to check group
-   * membership before ever asking `bay` anything, is NOT a Bay command and
-   * must never be built with this  -  the flag would be meaningless to it.
+   * `id -nG`, used by {@link login} to check group membership before ever
+   * asking `bay` anything, is NOT a Bay command and is never built with this.
    */
   protected bayArgv(
     ctx: InfraContext<BayEnvironmentOptions>,
     args: string[],
   ): string[] {
     const socket = this.socket(ctx);
-    return socket
-      ? ["bay", ...args, "--control-socket", socket]
-      : ["bay", ...args];
+    return socket ? [`BAY_SOCKET=${socket}`, "bay", ...args] : ["bay", ...args];
   }
 
   /**
@@ -399,35 +393,18 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   /**
    * Turns whatever `ssh` failed with into a sentence naming the fix.
    *
-   * Each branch fails at a different layer and wants a different fix, and
-   * several share vocabulary that would misfire if the branches were
-   * reordered  -  each one's comment says which lower branch it would
-   * otherwise fall into, and each is a bad diagnosis for that other cause:
+   * Ordered from the most specific text to the least, since several share
+   * vocabulary:
    *
-   * - "no control socket found" means Bay never even tried to dial anything
-   *    -  nothing was passed via `--control-socket` and its own relative-path
-   *   guess found no file. That is NOT a group problem, so it must not
-   *   produce the `usermod` advice below it.
-   * - A permission-denied dial naming a `.sock` path IS the group problem:
-   *   the socket file was found (its directory is world-readable) but this
-   *   user was refused. The expensive one, because the key works and the
-   *   shell opens before it surfaces.
-   * - A refused `--secrets-file` is a `bay` older than that flag. Ordered
-   *   first because it is the most specific string here and the cheapest to
-   *   act on; it also carries the one reassurance none of the others can, that
-   *   the deploy failed before anything moved.
-   * - A `bay` that answers with its usage banner does not know the subcommand
-   *   it was given, which on a host that has not been upgraded is what a
-   *   secrets push gets. Ordered first because it is the one branch keyed on
-   *   text nothing else produces; checked against the real banner, it matches
-   *   none of the patterns below, so unlike its neighbours it is not sitting
-   *   there to win a race.
-   * - `bay` treating `-` as a literal filename means it predates stdin
-   *   support and needs upgrading  -  not that it is missing from PATH.
-   * - A dial that fails with "no such file or directory" (rather than
-   *   "permission denied") means the configured `socket` path itself is
-   *   wrong  -  the file it names does not exist  -  which is a config fix, not
-   *   a PATH problem or a group problem.
+   * - The Go Bay's usage banner ("Alepha application server") means the host
+   *   runs the Bay this adapter no longer drives.
+   * - "Unknown command" or "Unknown flag" is a TypeScript Bay older than what
+   *   was sent.
+   * - Bay's own refusals ("no Bay answers at ...", "permission denied on
+   *   ...") name the socket: a Bay that is not running, a wrong `socket`, or
+   *   a user outside `bay-control`. They stay ahead of the ssh "Permission
+   *   denied (publickey)" branch, which shares the words.
+   * - A missing `bay` on PATH, worded by bash or dash.
    */
   protected explain(host: string, error: unknown): AlephaError {
     const detail = String(
@@ -435,88 +412,39 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
         (error as Error)?.message ||
         error,
     ).trim();
+    const upgrade =
+      "Install or upgrade the TypeScript Bay on the host (bay/scripts/install.sh).";
 
     if (/Alepha application server/i.test(detail)) {
-      // `bay` prints its whole usage banner and exits 2 for a subcommand it
-      // does not know, which is what a host that predates `bay env` says to
-      // the `bay env list` of `inspect`. Without this branch it falls through
-      // to the generic "ssh to HOST failed", which hands the reader a page of
-      // usage text and no statement of what is wrong or what to do about it.
       return new AlephaError(
-        `Signed in to ${host}, but its \`bay\` does not know the command it was sent: ` +
-          "it answered with its usage banner instead. Upgrade `bay` on the " +
-          `host (see https://github.com/alepha-dev/alepha/blob/main/bay/INSTALL.md). (${detail.slice(0, 200)})`,
+        `${host} runs the Go Bay, which this deploy no longer drives: it answered with its usage banner. ` +
+          `${upgrade} (${detail.slice(0, 200)})`,
       );
     }
-    if (/unknown flag "--secrets-file"/i.test(detail)) {
-      // `checkFlags` refuses a flag it does not know, which is what a `bay`
-      // from before `--secrets-file` says to a deploy carrying secrets. The
-      // good news is in the second sentence: this fires while the artifact is
-      // still on stdin, so nothing has been unpacked and the previous release
-      // is still serving.
+    if (/Unknown (command|flag)/i.test(detail)) {
       return new AlephaError(
-        `Signed in to ${host}, but its \`bay\` does not know \`--secrets-file\`, so this app's ` +
-          "secrets have nowhere to go. Upgrade `bay` on the host (see https://github.com/alepha-dev/alepha/blob/main/bay/INSTALL.md). " +
-          "Nothing was deployed  -  the release that was serving still is. " +
-          `(${detail.slice(0, 200)})`,
+        `Signed in to ${host}, but its \`bay\` does not know what it was sent, so it is older than this ` +
+          `deploy. ${upgrade} Nothing was deployed: the release that was serving still is. (${detail.slice(0, 200)})`,
       );
     }
-    if (/unknown flag "--backup-policy"/i.test(detail)) {
-      // The same refusal as above, from a `bay` that predates per-app backup
-      // policies. Refused while the artifact was still on stdin.
-      return new AlephaError(
-        `Signed in to ${host}, but its \`bay\` does not know \`--backup-policy\`, so this ` +
-          "environment's `backup` option has nowhere to go. Upgrade `bay` on the host (see " +
-          "https://github.com/alepha-dev/alepha/blob/main/bay/INSTALL.md), or remove `backup` " +
-          "for now. Nothing was deployed  -  the release that was serving still is. " +
-          `(${detail.slice(0, 200)})`,
-      );
-    }
-    if (/backup policy declared by the app/i.test(detail)) {
-      // Bay applies an app's policy within bounds the host keeps (keep at
-      // most 365 per rule, never everything forever, no lifecycle pruning)
-      // and checks it before staging the upload.
+    if (/\bbackup policy: /i.test(detail)) {
       return new AlephaError(
         `${host} refused this environment's \`backup\` option: ${detail.slice(0, 300)}. ` +
-          "Fix it in alepha.config.ts. Nothing was deployed  -  the release that was serving still is.",
+          "Fix it in alepha.config.ts. Nothing was deployed: the release that was serving still is.",
       );
     }
-    if (/no control socket found/i.test(detail)) {
+    if (/no Bay answers at/i.test(detail)) {
       return new AlephaError(
-        `Signed in to ${host}, but Bay never found its own control socket  -  nothing was passed via ` +
-          "--control-socket, and its own default guess (a relative path resolved under $HOME) " +
-          `missed. Set \`socket\` for this environment in alepha.config.ts to the socket's actual ` +
-          `path on the host. (${detail})`,
+        `Signed in to ${host}, but no Bay answers on the control socket \`bay\` dialed: it is not running, ` +
+          "or it runs in user mode under another account. Start it (systemctl status bay), or set `socket` " +
+          `for this environment in alepha.config.ts to the socket's path. (${detail})`,
       );
     }
-    if (/permission denied/i.test(detail) && /\.sock/i.test(detail)) {
-      // Must stay ahead of the bare "permission denied" branch below, which
-      // this text also matches and would misdiagnose as a refused SSH key.
+    if (/permission denied on .*\.sock/i.test(detail)) {
       return new AlephaError(
-        `Signed in to ${host}, but Bay's control socket refused that user  -  it is not in the ` +
+        `Signed in to ${host}, but Bay's control socket refused that user: it is not in the ` +
           `"${this.controlGroup}" group. On the host: usermod -aG ${this.controlGroup} <user>, ` +
           `then open a new session. (${detail})`,
-      );
-    }
-    if (/open -:/i.test(detail)) {
-      // `os.Open("-")` failing is what a `bay` from before "-" meant stdin
-      // looks like. Contains "no such file or directory", so it must stay
-      // ahead of the generic PATH branch below, which would otherwise claim
-      // `bay` isn't installed when it plainly is.
-      return new AlephaError(
-        `Signed in to ${host}, but its \`bay\` is too old to read the deploy artifact from stdin  -  ` +
-          `it tried to open a file literally named "-". Upgrade \`bay\` on the host. (${detail})`,
-      );
-    }
-    if (
-      /dial unix/i.test(detail) &&
-      /no such file or directory/i.test(detail)
-    ) {
-      // Also contains "no such file or directory", so it too must stay ahead
-      // of the generic PATH branch below.
-      return new AlephaError(
-        `Signed in to ${host}, but nothing is listening at the configured control socket path. ` +
-          `Check the \`socket\` value for this environment in alepha.config.ts. (${detail})`,
       );
     }
     if (/permission denied|publickey/i.test(detail)) {
@@ -531,9 +459,9 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       // The third alternative is for `dash`, whose login shell says
       // "bay: not found" rather than "command not found".
       return new AlephaError(
-        `Signed in to ${host}, but \`bay\` is not on that user's PATH. Install it, or add its ` +
-          `directory to the login shell's PATH  -  an ssh command runs a non-interactive shell, ` +
-          `which reads a different profile. (${detail})`,
+        `Signed in to ${host}, but \`bay\` is not on that user's PATH. The installer writes it to ` +
+          "/usr/local/bin/bay; an ssh command runs a non-interactive shell, which reads a different " +
+          `profile. ${upgrade} (${detail})`,
       );
     }
     return new AlephaError(`ssh to ${host} failed: ${detail}`);
@@ -542,14 +470,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   /**
    * Checks the Bay answers before anything expensive happens.
    *
-   * Probes with `bay list`, not `bay version`: on the Go side `version` is
-   * `fmt.Println(version)`  -  a local constant, printed without ever dialing
-   * the control socket. It proves only that ssh works and `bay` is on PATH,
-   * so every wrong `socket` path, every missing group membership, and `bay
-   * serve` being down would all survive it and only surface after a full
-   * build and pack  -  exactly the two minutes this method's own reason for
-   * existing is to save. `list` is the cheapest command that actually reaches
-   * the socket, and {@link inspect} already parses its answer.
+   * Probes with `bay apps list`, not `bay version`: `version` is a local
+   * constant, printed without ever dialing the control socket, so a wrong
+   * `socket`, a missing group membership or a stopped Bay would survive it
+   * and only surface after a full build and pack. `apps list` is the
+   * cheapest command that reaches the socket, and {@link inspect} already
+   * parses its answer.
    *
    * Runs first in `up` precisely so a bad host costs a second rather than a
    * two-minute build.
@@ -563,11 +489,11 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       name: `check ${host}`,
       handler: async () => {
         try {
-          await this.remote(ctx, this.bayArgv(ctx, ["list"]));
+          await this.remote(ctx, this.bayArgv(ctx, ["apps", "list", "--json"]));
         } catch (error) {
           throw this.explain(host, error);
         }
-        this.log.info(`Reached ${host}  -  Bay's control socket answered.`);
+        this.log.info(`Reached ${host}: Bay's control socket answered.`);
       },
     });
   }
@@ -580,7 +506,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
    * not depend on the exact wording a denied dial happens to produce on this
    * OS, and it skips an ssh round trip to the control socket that would only
    * fail predictably anyway. Only once that passes does this touch the
-   * socket at all  -  with `bay list`, the same probe {@link authenticate}
+   * socket at all, with `bay apps list`, the same probe {@link authenticate}
    * uses  -  so the closing message is actually earned rather than inferred
    * from `id -nG` alone.
    */
@@ -602,12 +528,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
           throw new AlephaError(
             `Reached ${host}, but that user is not in the "${this.controlGroup}" group, so Bay's ` +
               `control socket is unreachable. On the host: usermod -aG ${this.controlGroup} <user>, ` +
-              "then open a new session. (A Bay started with --control-group uses a different name.)",
+              "then open a new session.",
           );
         }
 
         try {
-          await this.remote(ctx, this.bayArgv(ctx, ["list"]));
+          await this.remote(ctx, this.bayArgv(ctx, ["apps", "list", "--json"]));
         } catch (error) {
           throw this.explain(host, error);
         }
@@ -766,12 +692,11 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * The slice to name with `bay deploy --runtime`, when Bay would not take it
-   * on its own: Bay runs the first node or bun slice in declared order, so a
-   * universal `dist/` (node, workerd, bun) deployed to a `bay({ runtime:
-   * "bun" })` environment has to say `bun`. Undefined when the declared order
-   * already lands on it, which keeps the deploy valid on a Bay that predates
-   * the flag.
+   * The slice to name with `bay apps deploy --runtime`, when Bay would not
+   * take it on its own: Bay runs the first node or bun slice in declared
+   * order, so a universal `dist/` (node, workerd, bun) deployed to a
+   * `bay({ runtime: "bun" })` environment has to say `bun`. Undefined when
+   * the declared order already lands on it.
    */
   protected async sliceToName(
     ctx: InfraContext,
@@ -792,10 +717,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * Packs the artifact and pipes it into `bay deploy -` in one ssh invocation.
+   * Packs the artifact and pipes it into `bay apps deploy -` in one ssh
+   * invocation.
    *
-   * With a `stack`, into `bay deploy <stack>/<env>/<service> -` instead: only
-   * the app's service of that stack environment is redeployed.
+   * With a `stack`, into the app's service of that stack environment, the
+   * Bay app `<stack>.<service>`: only that service is redeployed, blue/green,
+   * and it keeps its `x-lore.app`.
    *
    * Piped rather than staged: `scp` to a temp path would double the artifact on
    * the host's disk, leave litter behind when a deploy dies mid-way, and cost
@@ -810,12 +737,13 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     this.assertSafe("environment", ctx.env, this.appKeyPattern);
     // Validated before `pack` runs: two minutes of work must not precede a
     // rejection that was knowable from the config alone. `socket`'s result
-    // is discarded here  -  it exists purely to validate early; `bayArgv`
+    // is discarded here: it exists purely to validate early; `bayArgv`
     // below re-derives it once there is something to deploy.
     const stack = this.stack(ctx);
     const domains = this.domains(ctx);
     this.socket(ctx);
     const backupPolicy = this.backupPolicy(ctx);
+    const limits = this.limits(ctx);
 
     await this.validateDeployArtifact(ctx);
     const slice = await this.sliceToName(ctx);
@@ -823,15 +751,17 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     // In a stack, the target is the service that runs this app, asked of the
     // Bay before the pack for the same reason: a stack that is not there, or
     // names no service for this app, is knowable without building anything.
-    let target: string | undefined;
+    let name = ctx.project;
     if (stack) {
-      target = `${stack}/${ctx.env}/${await this.stackService(ctx, stack, host)}`;
+      const service = await this.stackService(ctx, stack, host);
+      name = `${stack}.${service}`;
+      this.assertSafe("stack member", name, this.memberNamePattern);
       if (domains.length > 0) {
         // Not passed: a stack service is routed by its stack, and a domain
         // set on the member would be replaced by the next stack deploy.
         this.log.info(
-          `Not passing domain ${domains.join(", ")}: ${target} is routed by its stack ` +
-            "(x-lore.routes, or bay stack route on the host).",
+          `Not passing domain ${domains.join(", ")}: ${stack}/${ctx.env}/${service} is routed by its stack ` +
+            "(x-lore.routes, or bay stacks route on the host).",
         );
       }
     }
@@ -842,10 +772,8 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       handler: async () => {
         // `--name` rather than letting `pack` derive it: left alone it names
         // the artifact after `package.json`, which `infra({ name })` is
-        // free to differ from. `pack` then reported success and the deploy
-        // failed on a file it never wrote. Passing the name makes the two
-        // sides one input instead of two derivations. Safe to interpolate:
-        // `assertSafe` cleared `ctx.project` above, and `pack` re-validates.
+        // free to differ from. Safe to interpolate: `assertSafe` cleared
+        // `ctx.project` above, and `pack` re-validates.
         await this.shell.run(
           await this.cli(ctx, `pack --name ${ctx.project}`),
           { root: ctx.root },
@@ -857,9 +785,9 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       },
     });
 
-    // The app's own secrets ride along with the artifact  -  see `secrets()` for
-    // why this is not a second command. A static site is skipped: it has no
-    // process and no `.env`, and Bay refuses a secrets file for one outright.
+    // The app's own secrets ride along with the artifact (see `secrets()` for
+    // why this is not a second command). A static site is skipped: it has no
+    // process and no `.env`.
     const secretsPath = this.slices.isStaticBuild(this.buildOptions)
       ? undefined
       : await this.stageSecrets(ctx, run);
@@ -868,12 +796,17 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     await run({
       name: `deploy → ${host}`,
       handler: async () => {
-        // `bay deploy <stack>/<env>/<service> -` redeploys that one service
-        // of the stack environment, blue/green, against its current revision.
-        const args = target
-          ? ["deploy", target, "-"]
-          : ["deploy", "-", "--name", ctx.project, "--env", ctx.env];
-        if (!target) {
+        const args = [
+          "apps",
+          "deploy",
+          "-",
+          "--name",
+          name,
+          "--env",
+          ctx.env,
+          "--json",
+        ];
+        if (!stack) {
           for (const domain of domains) {
             args.push("--domain", domain);
           }
@@ -892,39 +825,70 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
         try {
           // `new Uint8Array(...)` copies the buffer `readFile` already holds,
           // so peak memory here is roughly twice the artifact's size. Fine at
-          // the ~10 MB an Alepha bundle plus migrations typically is; this
-          // does not stream, so a much larger artifact would want a
-          // different path.
+          // the ~10 MB an Alepha bundle plus migrations typically is.
           answer = await this.remote(ctx, this.bayArgv(ctx, args), {
             stdin: new Uint8Array(await this.fs.readFile(artifact)),
           });
         } catch (error) {
-          // Bay consumes a file it can read as secrets, on success and on a
-          // refused key. One survives a deploy that never reached Bay (ssh
-          // refused, `bay` missing, the control socket down) or a file Bay
-          // refused unread, which it leaves where it is. Swept here rather than
-          // left, because that file is plaintext credentials.
-          //
-          // Best-effort and silent: whatever went wrong above is the error the
-          // caller needs, and a failed cleanup must not replace it with a
-          // complaint about `rm`.
+          throw this.explain(host, error);
+        } finally {
+          // `bay` reads the file as the deploying user and leaves it: it is
+          // plaintext credentials, so it goes whatever happened. Best-effort
+          // and silent, so a failed `rm` never replaces the deploy's error.
           if (secretsPath) {
             await this.sweepSecrets(ctx, secretsPath);
           }
-          throw this.explain(host, error);
         }
         url = this.deployedUrl(answer);
         const source = this.appSecretSource(answer);
         if (source) {
           this.log.info(`APP_SECRET: ${source}`);
         }
-        const warning = this.restoreWarning(answer);
+        const warning = this.deployWarning(answer);
         if (warning) {
           this.log.warn(warning);
         }
       },
     });
+
+    if (limits.length > 0) {
+      await run({
+        name: `limits → ${name}/${ctx.env}`,
+        handler: async () => {
+          try {
+            await this.remote(
+              ctx,
+              this.bayArgv(ctx, [
+                "apps",
+                "harden",
+                `${name}/${ctx.env}`,
+                ...limits,
+              ]),
+            );
+          } catch (error) {
+            throw this.explain(host, error);
+          }
+        },
+      });
+    }
     return url;
+  }
+
+  /**
+   * The environment's `memory` and `pids` as `bay apps harden` flags, applied
+   * after every deploy so the limits live in the app's config, not on the
+   * host. Empty when neither is set: Bay's own defaults stand.
+   */
+  protected limits(ctx: InfraContext<BayEnvironmentOptions>): string[] {
+    const flags: string[] = [];
+    if (ctx.options.memory) {
+      this.assertSafe("memory", ctx.options.memory, /^(default|[0-9]+[kmg])$/);
+      flags.push("--memory", ctx.options.memory);
+    }
+    if (ctx.options.pids !== undefined) {
+      flags.push("--pids", String(ctx.options.pids));
+    }
+    return flags;
   }
 
   /**
@@ -935,8 +899,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
    * single-quotes it for the remote shell. Bay decodes it strictly and
    * applies its own bounds for an app's layer, so its refusal (see
    * {@link explain}) is the authoritative check; the schema only catches the
-   * shape. Sending nothing is meaningful too: Bay drops the declaration an
-   * earlier release made, because the policy describes this release.
+   * shape.
    *
    * Refused for a static site rather than dropped: it has no process and no
    * database, so a policy there is a config mistake worth hearing about.
@@ -961,12 +924,11 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
    * Where a deploy's secrets wait on the host, for the seconds between being
    * written and being consumed.
    *
-   * `/tmp` because it is the one directory both parties can reach: the file is
-   * written by the deploying user over ssh and read by `bay serve` as root.
-   * The name is 16 random bytes, which is the real defence  -  a predictable
-   * path on a shared box can be pre-created by another user as a symlink, and
-   * `cat >` would write the secrets straight through it. Bay refuses a symlink
-   * as well (`O_NOFOLLOW`), so both ends have to fail before that works.
+   * `/tmp`, written by the deploying user over ssh and read by the same user's
+   * `bay apps deploy`, which hands the values to Bay over its socket. The
+   * name is 16 random bytes, which is the real defence: a predictable path
+   * on a shared box can be pre-created by another user as a symlink, and
+   * `cat >` would write the secrets straight through it.
    */
   protected secretsPath(): string {
     return `/tmp/.bay-secrets-${randomBytes(16).toString("hex")}`;
@@ -985,9 +947,9 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   /**
    * Writes this deploy's secrets to the host, and returns where.
    *
-   * Returns `undefined` when there is nothing to send, which is what keeps
+   * Returns `undefined` when there is nothing to send, which keeps
    * `--secrets-file` off the deploy command line for an app that has no
-   * secrets  -  and off it entirely for a host whose `bay` is older.
+   * secrets.
    *
    * `umask 077; cat > PATH` rather than `scp`. Two reasons, and the first is
    * the one that matters: `scp` reproduces the LOCAL file's mode, so a
@@ -1051,11 +1013,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * Removes a staged secrets file the deploy never got to consume.
+   * Removes the staged secrets file once the deploy is over, whatever its
+   * outcome.
    *
-   * Deliberately swallows everything. It runs on a path where something has
-   * already failed, and the caller is about to throw the error that actually
-   * explains the deploy  -  replacing it with an `rm` failure would bury it.
+   * Deliberately swallows everything: on a failed deploy the caller is
+   * about to throw the error that explains it, and an `rm` failure must not
+   * bury it.
    */
   protected async sweepSecrets(
     ctx: InfraContext<BayEnvironmentOptions>,
@@ -1069,48 +1032,40 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * Pulls the served URL out of what `bay deploy` printed.
+   * Pulls the served URL out of what `bay apps deploy --json` printed.
    *
    * Returns nothing when the answer is not JSON, rather than turning the text
-   * into a link. Anything but JSON means something other than `bay deploy`
-   * answered  -  a login banner, a shell error  -  and reporting one of those as
-   * an address is how `up` finishes green pointing at nothing.
+   * into a link. Anything but JSON means something other than Bay answered
+   * (a login banner, a shell error), and reporting one of those as an
+   * address is how `up` finishes green pointing at nothing.
    */
   protected deployedUrl(answer: string): string | undefined {
-    try {
-      const parsed = JSON.parse(answer);
-      return typeof parsed?.url === "string" ? parsed.url : undefined;
-    } catch {
-      return undefined;
-    }
+    return this.field(answer, "url");
   }
 
   /**
-   * Where the instance's `APP_SECRET` came from, out of what `bay deploy`
-   * printed: `kept`, `snapshot`, `lore` or `minted`. A recovered host that
-   * minted a new key over restored data signs every MFA user out, and Bay
-   * also says that as a warning; the source is printed on every deploy so a
-   * new key is never silent.
+   * Where the instance's `APP_SECRET` came from (`secretSource`): `kept`,
+   * `snapshot`, `lore` or `minted`. A recovered host that minted a new key
+   * over restored data signs every MFA user out, so the source is printed on
+   * every deploy and a new key is never silent.
    */
   protected appSecretSource(answer: string): string | undefined {
-    try {
-      const source = JSON.parse(answer)?.appSecret;
-      return typeof source === "string" && source ? source : undefined;
-    } catch {
-      return undefined;
-    }
+    return this.field(answer, "secretSource");
   }
 
   /**
-   * What Bay warned about the database, out of what `bay deploy` printed.
-   *
-   * A failed auto-restore does not fail the deploy: the app starts on an empty
-   * database, and the URL alone would report that as a success.
+   * What Bay warned about (`warning`): an auto-restore that failed and left
+   * the app on an empty database, a key minted over restored data. The
+   * deploy succeeded, and the URL alone would report it as a plain success.
    */
-  protected restoreWarning(answer: string): string | undefined {
+  protected deployWarning(answer: string): string | undefined {
+    return this.field(answer, "warning");
+  }
+
+  protected field(answer: string, key: string): string | undefined {
     try {
-      const warning = JSON.parse(answer)?.restore?.warning;
-      return typeof warning === "string" ? warning : undefined;
+      const value = JSON.parse(answer)?.[key];
+      return typeof value === "string" && value ? value : undefined;
     } catch {
       return undefined;
     }
@@ -1126,23 +1081,23 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   async migrate(): Promise<void> {}
 
   // -------------------------------------------------------------------------
-  // secrets (the file `bay deploy --secrets-file` reads)
+  // secrets (the file `bay apps deploy --secrets-file` reads)
   // -------------------------------------------------------------------------
 
   /**
    * The keys Bay writes into every instance's `.env` itself.
    *
-   * A mirror of `bayOwnedKeys` in Bay's `internal/deploy/deploy.go` (`bay/` in
-   * this repository), which is the authority  -  Bay REFUSES a push containing
+   * A mirror of `BAY_OWNED_KEYS` in Bay's `src/apps/appEnv.ts` (`bay/` in
+   * this repository), which is the authority: Bay refuses a push containing
    * one of these, naming it.
    * Filtering here turns that refusal into a skipped key with a log line
    * instead of a failed deploy, which matters because a workspace's
    * `.env.production` legitimately carries `APP_SECRET` and `DATABASE_URL` for
    * the platform it was first written for.
    *
-   * The copy is guarded rather than trusted: `BayAdapter.spec.ts` reads the Go
+   * The copy is guarded rather than trusted: `BayAdapter.spec.ts` reads Bay's
    * source and fails if the two lists diverge. Without that, a key added on
-   * the Go side would not break anything here  -  it would just start failing
+   * Bay's side would not break anything here: it would just start failing
    * every deploy of any app that happens to set it.
    *
    * The set itself is {@link BAY_OWNED_SECRET_KEYS}, declared beside the
@@ -1218,16 +1173,17 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
    * app boots once WITHOUT its secrets, and a failure at that step lands after
    * the code already has  -  a half-deployed release serving without its
    * configuration. So {@link deploy} stages them to a 0600 file on the host and
-   * passes `--secrets-file`; Bay merges them during provision, before the
-   * release is swapped in and before the process starts. There is no window.
+   * passes `--secrets-file`; Bay merges them before the release is swapped in
+   * and before the process starts. There is no window.
    *
-   * `bay env set` is still the way to change a running app's configuration
-   * without redeploying it  -  see {@link inspect}, which reads the result back.
+   * `bay apps env --set` is still the way to change a running app's
+   * configuration without redeploying it (see {@link inspect}, which reads
+   * the result back).
    */
   override async secrets(): Promise<void> {}
 
   /**
-   * Renders the file `bay deploy --secrets-file` reads.
+   * Renders the file `bay apps deploy --secrets-file` reads.
    *
    * One `KEY=VALUE` per line, so a value containing a newline would arrive as
    * two variables  -  the second one a fragment of a secret, under a name the
@@ -1250,12 +1206,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
-   * The names of the variables actually set on the instance, asked of the host.
+   * The names of the variables actually set on the instance, asked of the
+   * host with `bay apps env --names`.
    *
-   * Names only  -  `bay env list` never answers with a value, so neither does
-   * this. Bay's own keys are reported separately by the host and deliberately
-   * dropped here: `APP_SECRET` and `DATABASE_URL` exist on every instance and
-   * listing them as this app's secrets would drown the two the author set.
+   * Names only, never a value. Bay's own keys are left out by Bay:
+   * `APP_SECRET` and `DATABASE_URL` exist on every instance, and listing
+   * them as this app's secrets would drown the ones the author set.
    */
   protected async instanceSecrets(
     ctx: InfraContext<BayEnvironmentOptions>,
@@ -1264,12 +1220,14 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   ): Promise<SecretState[]> {
     // The instance's own name, which for a stack member is `<stack>.<service>`
     // and came back from the Bay: checked before it reaches a command line.
-    this.assertSafe("instance name", name, this.appKeyPattern);
+    if (!this.memberNamePattern.test(name)) {
+      this.assertSafe("instance name", name, this.appKeyPattern);
+    }
     let answer: string;
     try {
       answer = await this.remote(
         ctx,
-        this.bayArgv(ctx, ["env", "list", `${name}/${ctx.env}`]),
+        this.bayArgv(ctx, ["apps", "env", `${name}/${ctx.env}`, "--names"]),
       );
     } catch (error) {
       throw this.explain(host, error);
@@ -1279,13 +1237,13 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       parsed = JSON.parse(answer.trim() || "{}");
     } catch {
       throw new AlephaError(
-        `Bay at ${host} answered \`bay env list\` with something other than JSON: ${answer.slice(0, 300)}`,
+        `Bay at ${host} answered \`bay apps env --names\` with something other than JSON: ${answer.slice(0, 300)}`,
       );
     }
     const keys = (parsed as { app?: string[] | null } | null)?.app ?? [];
     return keys
-      .filter((name): name is string => typeof name === "string")
-      .map((name) => ({ name, deployed: true }));
+      .filter((key): key is string => typeof key === "string")
+      .map((key) => ({ name: key, deployed: true }));
   }
 
   async inspect(
@@ -1322,11 +1280,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       workers: mine.map((a) => ({
         name: stack ? `${stack}/${a.env}/${a.service}` : `${a.name}/${a.env}`,
         exists: true,
-        // `domains` is the live field, canonical first. `domain` is
-        // `LegacyDomain` on the Go side  -  folded into `domains` and cleared on
-        // load, so it is absent from anything a current Bay writes. Reading
-        // only it reported `undefined` for every app.
-        detail: a.domains?.[0] ?? a.domain,
+        detail: a.domains?.[0],
         version: a.release,
       })),
       // Bay provisions these itself, from the manifest, and exposes no
@@ -1347,7 +1301,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
    * Cloudflare the data lives in D1 and R2, which outlive the worker; on Bay the
    * database and the uploads sit in the app's own directory, so a naive teardown
    * would delete them with no way back. "Stop serving this" is the usual intent,
-   * and destroying data has to be asked for  -  `bay remove --purge`, on the host.
+   * and destroying data has to be asked for, on the host.
    */
   async teardown(
     ctx: InfraContext<BayEnvironmentOptions>,
@@ -1358,12 +1312,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     this.assertSafe("environment", ctx.env, this.appKeyPattern);
     const stack = this.stack(ctx);
     if (stack) {
-      // `bay remove` on one member would leave the stack's compose file naming
+      // Removing one member would leave the stack's compose file naming
       // a service Bay no longer runs, and the next stack deploy would bring it
       // back. A stack is taken down as a whole, on purpose, on the host.
       throw new AlephaError(
         `${ctx.project} is deployed into stack ${stack}/${ctx.env}, which is removed as a whole: ` +
-          `remove its service from compose.yml and redeploy the stack, or run bay stack destroy ${stack}/${ctx.env} on ${host}.`,
+          `remove its service from compose.yml and redeploy the stack, or run bay stacks destroy ${stack}/${ctx.env} on ${host}.`,
       );
     }
 
@@ -1373,7 +1327,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
         try {
           await this.remote(
             ctx,
-            this.bayArgv(ctx, ["remove", `${ctx.project}/${ctx.env}`]),
+            this.bayArgv(ctx, ["apps", "remove", `${ctx.project}/${ctx.env}`]),
           );
         } catch (error) {
           const detail = String(
@@ -1382,12 +1336,10 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
               error,
           );
           // Already gone is the outcome `down` asked for. Failing here would
-          // make a re-run of a partly-finished teardown impossible. Both
-          // patterns are word-bounded: Bay echoes the app name back in some
-          // errors, and an app legitimately named e.g. "app404" must not have
-          // an unrelated failure read as "already removed" just because its
-          // own name contains "404".
-          if (!/\bunknown app\b|\b404\b/i.test(detail)) {
+          // make a re-run of a partly-finished teardown impossible. Bay says
+          // "no app <name>/<env> on this Bay"; matched as a phrase, so an app
+          // whose own name contains "app" is never read as already removed.
+          if (!/\bno app \S+ on this Bay\b/i.test(detail)) {
             throw this.explain(host, error);
           }
           this.log.info(
@@ -1404,14 +1356,14 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
 }
 
 /**
- * One instance as `bay list` answers it: `state.App` on the Go side, with
- * only the fields this adapter reads.
+ * One app as `bay apps list --json` answers it, with only the fields this
+ * adapter reads.
  */
 interface BayInstance {
+  key: string;
   name: string;
   env: string;
   domains?: string[];
-  domain?: string;
   release: string;
   /**
    * Set on a stack member: its stack, its service, and whether it is an app

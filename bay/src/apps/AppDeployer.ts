@@ -233,7 +233,8 @@ export class AppDeployer {
       let domains = opts.domains?.length
         ? opts.domains
         : (existing?.domains ?? []);
-      if (!domains.length) {
+      // A stack's app service is routed by its stack: none is fine.
+      if (!domains.length && !existing?.stack) {
         if (!opts.baseDomain)
           throw new Error("no domain given and no apps:baseDomain configured");
         domains = [`${subdomain(name, opts.env)}.${opts.baseDomain}`];
@@ -365,7 +366,8 @@ export class AppDeployer {
     let domains = opts.domains?.length
       ? opts.domains
       : (existing?.domains ?? []);
-    if (!domains.length) {
+    // A stack's app service is routed by its stack: none is fine.
+    if (!domains.length && !existing?.stack) {
       if (!opts.baseDomain)
         throw new Error("no domain given and no apps:baseDomain configured");
       domains = [`${subdomain(opts.name, opts.env)}.${opts.baseDomain}`];

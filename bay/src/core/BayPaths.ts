@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +14,8 @@ import { join } from "node:path";
  * specs and the smoke test run a Bay without touching the real home.
  */
 export type BayMode = "system" | "user";
+
+const SYSTEM_SOCKET = "/run/bay/control.sock";
 
 export interface BayPathSet {
   mode: BayMode;
@@ -36,6 +39,24 @@ export class BayPaths {
     return process.getuid?.() === 0 ? "system" : "user";
   }
 
+  /**
+   * The control socket a client command dials. `BAY_SOCKET` wins. A user
+   * that is not root and runs no Bay of its own (no user-mode socket) is a
+   * deploy user of the system Bay, reaching `/run/bay/control.sock` through
+   * the `bay-control` group: an ssh deploy needs no `--user` and no root.
+   */
+  public controlSocket(user?: boolean): string {
+    const configured = process.env.BAY_SOCKET;
+    if (configured) {
+      return configured;
+    }
+    const own = this.resolve(user);
+    if (user || own.mode === "system" || existsSync(own.socket)) {
+      return own.socket;
+    }
+    return existsSync(SYSTEM_SOCKET) ? SYSTEM_SOCKET : own.socket;
+  }
+
   public resolve(user?: boolean): BayPathSet {
     const mode = this.mode(user);
     if (mode === "system") {
@@ -43,7 +64,7 @@ export class BayPaths {
         mode,
         config: "/etc/bay/config.json",
         state: "/var/lib/bay/state.json",
-        socket: "/run/bay/control.sock",
+        socket: SYSTEM_SOCKET,
         pidFile: "/run/bay/bay.pid",
         dataDir: "/var/lib/bay",
       };

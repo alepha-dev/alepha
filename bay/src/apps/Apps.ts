@@ -648,6 +648,12 @@ export class Apps {
                 .catch(() => "unknown");
         return {
           key: k,
+          name: app.name,
+          env: app.env,
+          stack: app.stack,
+          service: app.service,
+          serviceKind: app.serviceKind,
+          stackApp: app.stackApp,
           domains: app.domains,
           release: app.release,
           runtime: app.runtime,

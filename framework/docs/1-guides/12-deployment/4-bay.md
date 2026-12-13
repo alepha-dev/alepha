@@ -48,8 +48,8 @@ export `BAY_HOST`.
 comma-separated list (`"myapp.com,www.myapp.com"`), each host passed to Bay as its own `--domain`.
 
 `runtime` is `"node"` (the default) or `"bun"`. With `"bun"`, the deploy builds and ships the `bun`
-slice alone, and Bay runs it in its `oven/bun` image instead of `node`. A static site ignores it:
-nothing is spawned.
+slice alone, and Bay runs it on its Bun image instead of Node. A static site ignores it: nothing is
+spawned.
 
 ```typescript
 bay({ host: "deploy@bay.example.com", runtime: "bun" });
@@ -76,25 +76,31 @@ outright - the pattern that keeps this value off a command line safely accepts a
 address, or `user@host`, but not a colon. Reach an IPv6-only host through a `~/.ssh/config` alias
 instead, the same as any other connection detail this field does not carry directly.
 
-If the Bay was started with a `--root` other than its default (`./bay-data`, resolved under the
-deploy user's home), also set `socket` - an **absolute** path; the validation pattern requires a
-leading `/`, since the value is passed straight through as `--control-socket <path>` with no
-resolution against a working directory:
+`socket` is for a Bay that the deploy user would not find on its own. A deploy user of the system
+Bay needs nothing: `bay` dials `/run/bay/control.sock`, which the `bay-control` group may open. A Bay
+run in user mode by another account keeps its socket in that account's home, so name it, as an
+**absolute** path:
 
 ```typescript
-bay({ host: "deploy@bay.example.com", socket: "/run/bay/control.sock" });
+bay({
+  host: "deploy@bay.example.com",
+  socket: "/home/apps/.local/share/bay/control.sock",
+});
 ```
 
-Bay's own guess at its control socket is `<root>/control.sock`, but every command this adapter sends
-runs as a non-interactive `ssh` command, whose shell starts in `$HOME` - so that guess only lands when
-the root really is `./bay-data` under the deploy user's home, and misses for any other root. Bay's
-`$BAY_SOCKET` environment variable is its own escape hatch for this, but it cannot be relied on here:
-a non-interactive shell reads neither `~/.profile` nor, on stock Debian/Ubuntu, `~/.bashrc`. Setting
-`socket` (or exporting `BAY_SOCKET` in the CLI's own environment, which overrides the config the same
-way `BAY_HOST` overrides `host`) sidesteps needing a remote shell profile at all - it is appended as
-`--control-socket <path>` to every `bay` command this adapter runs. Leave it unset only when the Bay
-genuinely runs with its default root under the deploy user's home, which a production install
-usually does not.
+It is set as `BAY_SOCKET=<path>` in front of every `bay` command the adapter runs, since a
+non-interactive ssh command reads no shell profile to export it from. Exporting `BAY_SOCKET` in the
+CLI's own environment overrides the config, the same way `BAY_HOST` overrides `host`.
+
+`memory` and `pids` cap the app's container, applied with `bay apps harden` after every deploy, so a
+small host's limit lives in the app's config rather than in a command someone has to remember:
+
+```typescript
+bay({ host: "deploy@bay.example.com", memory: "384m", pids: 256 });
+```
+
+`memory` takes `768m`, `2g` or `default`; `pids` a count from 64 to 32768. Left out, Bay's own
+defaults stand.
 
 ## Prerequisites on the host
 
@@ -102,9 +108,9 @@ Bay itself, installed and running (see above), and two things outside Alepha:
 
 1. **Your public key is in `~/.ssh/authorized_keys`** for the user you connect as. Alepha never
    handles the key - it runs `ssh`, and `ssh` does what it always does.
-2. **That user is in the `bay-control` group.** Bay publishes its control socket at mode `0660` owned
-   by that group, so membership _is_ the deploy permission - there is no token to issue, store or
-   revoke.
+2. **That user is in the `bay-control` group.** The system Bay publishes its control socket at mode
+   `0660` owned by that group, so membership _is_ the deploy permission - there is no token to issue,
+   store or revoke, and the user needs no root.
 
 ```bash
 sudo usermod -aG bay-control deploy   # on the host; the user must then reopen their session
@@ -117,17 +123,14 @@ alepha infra login --env production
 ```
 
 It confirms the key, the group, and Bay's control socket itself: after checking that the user is in
-`bay-control`, it makes a real `bay list` call over the socket, rather than the version check alone
-that would prove no more than "ssh works and `bay` is on PATH". Those failures look nothing alike and
-only one of them is about SSH, so it is worth running once before the first deploy - the group problem
-otherwise surfaces halfway through as a permission error mentioning neither Bay nor the group.
+`bay-control`, it makes a real `bay apps list` call over the socket, rather than the version check
+alone that would prove no more than "ssh works and `bay` is on PATH". Those failures look nothing
+alike and only one of them is about SSH, so it is worth running once before the first deploy.
 
-If that command (or `bay list`, behind `alepha infra status`) fails with a raw detail saying "no
-control socket found" rather than a plain permission error naming a `.sock` path, the group is not the
-problem - it means Bay never even tried to dial anything, because its own guess at the socket path
-missed entirely. Set `socket`, above, to the actual path. A permission error that _does_ name a `.sock`
-path is the genuine group problem instead: Bay found the socket file but refused to dial it for that
-user.
+When it fails, the message says which layer: the SSH key, `bay` missing from the user's PATH (the
+installer writes it to `/usr/local/bin/bay`), no Bay answering on the socket (not running, or a
+user-mode Bay whose `socket` was not set), the user outside `bay-control`, or a host still running
+the Go Bay, which this adapter no longer drives.
 
 `alepha infra logout --env production` exists but always refuses: nothing was stored, so there is nothing to
 forget, and refusing loudly is safer than doing nothing quietly, which would look like access had been
@@ -146,7 +149,7 @@ invocation that pipes the artifact straight into the Bay's own CLI:
 
 ```bash
 ssh -o BatchMode=yes deploy@bay.example.com \
-  'bay deploy - --name myapp --env production --domain myapp.com' < myapp-latest.tar.zst
+  'bay apps deploy - --name myapp --env production --json --domain myapp.com' < myapp-latest.tar.zst
 ```
 
 Nothing is staged on the host first, so a deploy that dies mid-way leaves no half-uploaded artifact
@@ -165,17 +168,17 @@ sequenceDiagram
   participant New as New release
   CLI->>CLI: alepha build, then alepha pack
   CLI->>Host: ssh, stage the secrets file
-  CLI->>Host: ssh, pipe the artifact to bay deploy
+  CLI->>Host: ssh, pipe the artifact to bay apps deploy
   Host->>Host: read the manifest, create what it declares
   Host->>New: start, with the secrets merged into .env
   New-->>Host: /health answers
   Host->>Old: swap traffic away, keep for rollback
 ```
 
-Each release runs in a container of its own, from Bay's `node:<major>-slim` image, or
-`oven/bun:<major>-slim` for a Bun slice. The major is the one the build recorded in the manifest, from
-`engines` in `package.json` (`node` or `bun`) or else the runtime that ran the build when it is the
-same one, so the app runs on the runtime it was built for whatever the host has installed.
+Each release runs in a container of its own, on Bay's Node or Bun image for the major the build
+recorded in the manifest, from `engines` in `package.json` (`node` or `bun`) or else the runtime that
+ran the build when it is the same one, so the app runs on the runtime it was built for whatever the
+host has installed.
 
 ### Into a stack
 
@@ -191,16 +194,19 @@ infra({
 ```
 
 `alepha deploy --env staging` then asks the Bay which service of `crm/staging` runs this app and
-redeploys that service alone, blue/green, leaving Postgres and Redis running:
+redeploys that service alone, blue/green, leaving Postgres and Redis running. On the Bay the service
+is the app `crm.<service>`:
 
 ```bash
-ssh -o BatchMode=yes deploy@bay.example.com 'bay deploy crm/staging/api -' < myapp-latest.tar.zst
+ssh -o BatchMode=yes deploy@bay.example.com \
+  'bay apps deploy - --name crm.api --env staging --json' < myapp-latest.tar.zst
 ```
 
-The stack environment must exist first (`bay stack deploy crm/staging compose.yml` on the host, or
-`lore stack deploy`). `domain` is not used: a stack service is routed by its stack (`x-lore.routes`,
-`bay stack route`). `alepha infra status` reports the service, and `alepha infra down` refuses: a
-stack is taken down as a whole, with `bay stack destroy`. `BAY_STACK` overrides `stack`, like
+The service keeps its `x-lore.app`, so the next deploy finds it again. The stack environment must
+exist first (`bay stacks deploy crm/staging <folder>` on the host, or `lore stack deploy`). `domain`
+is not used: a stack service is routed by its stack (`x-lore.routes`, `bay stacks route`).
+`alepha infra status` reports the service, and `alepha infra down` refuses: a stack is taken down as
+a whole, with `bay stacks destroy`. `BAY_STACK` overrides `stack`, like
 `BAY_HOST`. The walkthrough, with the compose file, variables, staging and backups, is
 [Postgres and Redis on a Bay Stack](/docs/guides-deployment-bay-stack).
 
@@ -221,13 +227,13 @@ no manifest and no `.env.<env>` file there is no allowlist at all, and nothing i
 narrow it, or to add a key the app reads through `process.env` rather than `$env`.
 
 **They travel with the deploy, not after it.** The values are staged to a 0600 file on the host and
-that file's path is handed to `bay deploy`:
+that file's path is handed to `bay apps deploy`:
 
 ```bash
 ssh -o BatchMode=yes deploy@bay.example.com 'umask 077; cat > /tmp/.bay-secrets-<random>' \
   < the-filtered-assignments
 ssh -o BatchMode=yes deploy@bay.example.com \
-  'bay deploy - --name myapp --env production --secrets-file /tmp/.bay-secrets-<random>' < myapp-latest.tar.zst
+  'bay apps deploy - --name myapp --env production --json --secrets-file /tmp/.bay-secrets-<random>' < myapp-latest.tar.zst
 ```
 
 Bay merges that file into the instance's `.env` before the release is swapped in and before the
@@ -237,9 +243,9 @@ deploy with the previous release still serving.
 The file never holds a value on a command line - an argument sits in the host's process table for any
 user running `ps`, and in the local shell's history. `umask 077` before the redirect rather than a
 `chmod` after it, so the file is 0600 from the instant it exists; the name is 16 random bytes, so a
-predictable path cannot be pre-created by another user as a symlink. Bay consumes the file whether
-the deploy succeeds or is refused, and the CLI sweeps one Bay never read, so an aborted deploy
-strands no plaintext credentials on the host.
+predictable path cannot be pre-created by another user as a symlink. `bay apps deploy` reads it as
+the deploying user and hands the values to Bay over its socket, and the CLI removes it once the
+deploy is over, whatever its outcome, so no plaintext credentials stay on the host.
 
 Two classes of key are dropped even when the app declares them, each with a line in the deploy log
 saying so:
@@ -250,25 +256,20 @@ saying so:
   are the platform's business rather than the app's.
 
 `alepha infra status` reports the names that are actually set on the host, asked of it with
-`bay env list` - names only; Bay never answers with a value.
+`bay apps env <app>/<env> --names` - names only, never a value.
 
 If there is nothing to send, the deploy says so rather than finishing quietly. A **static site** is
 skipped entirely and says so too: it has no process, so it has no environment, and anything it needs
 at build time is already inside the artifact.
 
-To change a running app's configuration **without** redeploying it, use Bay's own `bay env set` on
-the host; see [Bay's documentation](https://alepha.dev/bay).
-
-> This needs a `bay` on the host new enough to know `--secrets-file`. An older one refuses the flag,
-> and the CLI turns that into `its bay does not know --secrets-file … Upgrade bay on the host`. That
-> failure happens **before anything is unpacked**, so the release that was serving still is.
+To change a running app's configuration **without** redeploying it, use Bay's own
+`bay apps env <app>/<env> --set KEY=VALUE` on the host; see [Bay's documentation](https://alepha.dev/bay).
 
 ## Backups
 
 Bay backs up each app's SQLite databases (everything under its `data/`) to the host's S3 bucket by
 itself, and restores them on a fresh host. The bucket, its keys and the host-wide defaults are the
-host's (`bay config s3:backups`, `bay config backup`); the app chooses only when and how many, with
-`backup`:
+host's (`bay config`); the app chooses only when and how many, with `backup`:
 
 ```typescript
 bay({
@@ -289,14 +290,13 @@ bay({
 });
 ```
 
-It is sent with each deploy as `bay deploy --backup-policy '<json>'`. Fields left out come from the
-host's defaults, and an operator override on the host (`bay backup config`, or Lore) still wins over
-it. It describes the release being deployed: remove it and deploy, and Bay drops it.
+It is sent with each deploy as `bay apps deploy --backup-policy '<json>'`. Fields left out come from
+the host's defaults, and an operator override on the host (`bay apps backup --policy`, or Lore) still
+wins over it.
 
 Unknown keys are refused here, because Bay refuses them too. Bay also bounds what an app may ask for
-(every 5m to 31d, keep 1 to 365 per rule, never "keep everything", never bucket-lifecycle pruning):
-a refused policy fails the deploy with Bay's reason **before anything is unpacked**, as does a `bay`
-too old to know `--backup-policy`. A static site has no database, so `backup` there is refused before
+(keep 1 to 365 per rule, never "keep everything"): a refused policy fails the deploy with Bay's
+reason, with the release that was serving still serving. A static site has no database, so `backup` there is refused before
 the pack. The fields, the layers and the restore commands are in
 [Bay's documentation](https://alepha.dev/bay).
 
@@ -329,7 +329,7 @@ alepha infra down --env production
 `down` unregisters the app and stops serving it. The database and the uploads are **kept**, in the
 app's own directory on the host - on Bay they live inside the instance rather than in a managed
 service, so a teardown that deleted them would have no way back. Destroying them is a separate,
-deliberate act on the host itself, with Bay's own CLI: `bay remove <app>/<env> --purge`.
+deliberate act on the host itself, with Bay's own CLI.
 
 ## Bay versus Cloudflare
 
