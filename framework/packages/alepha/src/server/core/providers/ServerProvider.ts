@@ -519,6 +519,17 @@ export class ServerProvider {
   public async handleWebRequest(ev: WebRequestEvent): Promise<void> {
     const req = ev.req;
     const url = new URL(req.url);
+    // Behind a proxy that ends TLS (Bun on a host, behind a tunnel or Caddy)
+    // the request arrives as http: the proxy's x-forwarded-proto says what
+    // the client used, as `getUrlBase` does for Node. Without it every
+    // absolute URL an action builds from `url.origin` (an MCP resource, an
+    // OAuth issuer, a callback) points at http.
+    if (
+      url.protocol === "http:" &&
+      req.headers.get("x-forwarded-proto")?.toLowerCase() === "https"
+    ) {
+      url.protocol = "https:";
+    }
     let { route, params } = this.router.match(`/${req.method}${url.pathname}`);
 
     // See `handleNodeRequest` for why HEAD falls back to GET on a miss.
