@@ -1128,7 +1128,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@cloudflare/workers-types": "^5.20261209.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@faker-js/faker": "^10.6.0",
     "@noble/hashes": "^2.5.0",
     "@playwright/test": "^1.66.0",
