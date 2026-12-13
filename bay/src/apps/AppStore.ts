@@ -44,6 +44,62 @@ export interface AppRecord {
   deployedAt?: string;
   /** When it last answered a visitor (a status under 400), flushed by the proxy. */
   lastRequestAt?: string;
+  /** "s3" once `bay apps storage migrate` moved its uploads to the storage bucket. */
+  storageBackend?: "s3";
+  /** Its backups, as the backups module records them. */
+  backup?: AppBackupState;
+}
+
+/** What Bay knows of an app's backups, under its record in state.json. */
+export interface AppBackupState {
+  last?: BackupRecord;
+  failure?: { at: string; stage: string; error: string; consecutive: number };
+  /** Scheduled backups paused: it started on an empty database its backups were not restored into. */
+  restorePending?: { since: string; reason: string };
+  lastRestore?: {
+    at: string;
+    key: string;
+    trigger: string;
+    reason?: string;
+    preRestoreKey?: string;
+    appSecret?: string;
+  };
+  lastVerify?: { at: string; key: string; ok: boolean; error?: string };
+  catalog?: {
+    listedAt: string;
+    count: number;
+    totalBytes: number;
+    oldestAt?: string;
+    newestAt?: string;
+  };
+  /** The policy the app declares at deploy: the `app` layer. */
+  declared?: Record<string, unknown>;
+  /** The policy an operator set: the `operator` layer. */
+  operator?: Record<string, unknown>;
+  /**
+   * Restored from another machine's backup: its prefix is this machine's
+   * from now on, so the collision probe lets it write there.
+   */
+  adopted?: boolean;
+}
+
+export interface BackupRecord {
+  at: string;
+  key: string;
+  trigger: string;
+  tag?: string;
+  release?: string;
+  rawBytes: number;
+  storedBytes: number;
+  durationMs: number;
+  databases: Array<{
+    path: string;
+    rawBytes: number;
+    integrity: string;
+    tables: number;
+    topTables?: Array<{ table: string; rows: number }>;
+  }>;
+  anomalies?: string[];
 }
 
 export const FIRST_APP_UID = 61000;

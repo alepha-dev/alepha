@@ -40,6 +40,8 @@ export const MACHINE_CONFIG_SECRET_KEYS = [
   "apps:ingress:cloudflare:tunnelToken",
   "apps:backup:accessKeyId",
   "apps:backup:secretAccessKey",
+  "apps:storage:accessKeyId",
+  "apps:storage:secretAccessKey",
 ] as const;
 
 /**

@@ -6,6 +6,9 @@ import { Apps } from "./apps/Apps.ts";
 import { AppsDoctorChecks } from "./apps/AppsDoctorChecks.ts";
 import { AppStore } from "./apps/AppStore.ts";
 import { AppSupervisor } from "./apps/AppSupervisor.ts";
+import { Backups } from "./backups/Backups.ts";
+import { BackupsDoctorChecks } from "./backups/BackupsDoctorChecks.ts";
+import { StorageMigrator } from "./backups/StorageMigrator.ts";
 import { AppsCommand } from "./commands/AppsCommand.ts";
 import { ConfigCommand } from "./commands/ConfigCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
@@ -85,6 +88,8 @@ export const AlephaBay = $module({
     AppStore,
     AppDeployer,
     AppSupervisor,
+    Backups,
+    StorageMigrator,
     Apps,
     AppProxy,
     InstallLayout,
@@ -99,6 +104,7 @@ export const AlephaBay = $module({
     MetricsDoctorChecks,
     RunnersDoctorChecks,
     AppsDoctorChecks,
+    BackupsDoctorChecks,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,

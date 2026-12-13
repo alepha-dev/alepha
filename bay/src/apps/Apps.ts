@@ -21,6 +21,7 @@ import {
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
+import { Backups } from "../backups/Backups.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
@@ -30,6 +31,7 @@ import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import {
   AppDeployer,
   type DeployResult,
+  SECRET_MINTED,
   type ImageDeployOptions,
   type ImageDeployResult,
   instanceDir,
@@ -64,6 +66,8 @@ export interface DeployInput {
   slice?: string;
   secrets?: Record<string, string>;
   appSecretCandidate?: string;
+  /** The backup policy the app declares: the `app` layer. */
+  backupPolicy?: Record<string, unknown>;
 }
 
 export interface DeployOutcome {
@@ -72,6 +76,10 @@ export interface DeployOutcome {
   warning?: string;
   image?: string;
   pruned: string[];
+  /** The pre-deploy backup taken, when the policy asks for one. */
+  preDeployBackup?: string;
+  /** What a first deploy did with its empty database: restored, or why not. */
+  database?: Record<string, unknown>;
 }
 
 /** A deploy that did not land, and what it left serving. */
@@ -112,7 +120,7 @@ export class Apps {
   protected readonly store = $inject(AppStore);
   protected readonly deployer = $inject(AppDeployer);
   public readonly supervisor = $inject(AppSupervisor);
-  protected readonly claims = new Map<string, string>();
+  protected readonly backups = $inject(Backups);
   protected root?: string;
 
   constructor() {
@@ -166,14 +174,7 @@ export class Apps {
   }
 
   protected claim(key: string, what: string): () => void {
-    const holder = this.claims.get(key);
-    if (holder)
-      throw new ControlRefusal(
-        `${key} is busy (${holder}): try again once it is done`,
-        409,
-      );
-    this.claims.set(key, what);
-    return () => this.claims.delete(key);
+    return this.supervisor.claim(key, what);
   }
 
   public app(key: string): AppRecord {
@@ -206,6 +207,24 @@ export class Apps {
         !existing.stopped &&
         (await this.supervisor.running(existing)),
       );
+      const deployStart = new Date();
+      if (input.backupPolicy && existing)
+        await this.backups.declare(key, input.backupPolicy).catch((error) => {
+          throw new DeployFailure(
+            `backup policy: ${(error as Error).message}`,
+            {
+              running: blueGreen,
+            },
+          );
+        });
+      const preDeployBackup = existing
+        ? await this.backups.beforeDeploy(key).catch((error) => {
+            throw new DeployFailure(
+              `the pre-deploy backup failed, so nothing was deployed: ${(error as Error).message}`,
+              { running: blueGreen },
+            );
+          })
+        : undefined;
       const hold = blueGreen ? () => {} : this.supervisor.hold(key);
       let result: DeployResult;
       try {
@@ -226,8 +245,20 @@ export class Apps {
           running: blueGreen,
         });
       }
-      const app = result.app;
+      let app = result.app;
+      let database: Record<string, unknown> | undefined;
       try {
+        const deployed = appKey(app.name, app.env);
+        if (input.backupPolicy && !existing)
+          await this.backups.declare(deployed, input.backupPolicy);
+        if (result.databaseCreated) {
+          database = await this.backups.autoRestore(
+            deployed,
+            deployStart,
+            result.secretSource === SECRET_MINTED,
+          );
+          app = this.store.get(deployed) ?? app;
+        }
         if (!app.static) await this.supervisor.prepareRuntime(app);
         if (blueGreen) await this.supervisor.replace(app);
         else await this.supervisor.start(app);
@@ -250,6 +281,8 @@ export class Apps {
         warning: runtime?.warning,
         image: runtime?.ref,
         pruned,
+        preDeployBackup,
+        database,
       };
     } finally {
       release();
@@ -719,6 +752,7 @@ export class Apps {
         Object.entries(secrets).filter(([k]) => !isBayOwned(k)),
       ),
       appSecretCandidate: current ? undefined : lore.value,
+      backupPolicy: cmd.backupPolicy,
     });
     // Escrow: Lore holds the key the instance runs on.
     const running = loadEnvFile(join(instance, ".env")).APP_SECRET;
@@ -741,7 +775,10 @@ export class Apps {
       release: outcome.result.release,
       previous: outcome.result.previous,
       url: outcome.url,
-      warning: outcome.warning,
+      warning:
+        [outcome.warning, outcome.database?.warning]
+          .filter(Boolean)
+          .join("; ") || undefined,
       appSecretSource: outcome.result.secretSource,
       image: outcome.image,
       running: true,
@@ -878,6 +915,7 @@ export class Apps {
             domains: input.domains,
             slice: input.slice,
             secrets,
+            backupPolicy: input.backupPolicy,
           });
           return {
             key: appKey(outcome.result.app.name, outcome.result.app.env),
@@ -888,6 +926,8 @@ export class Apps {
             warning: outcome.warning,
             secretSource: outcome.result.secretSource,
             pruned: outcome.pruned,
+            preDeployBackup: outcome.preDeployBackup,
+            database: outcome.database,
           };
         } catch (error) {
           if (error instanceof DeployFailure) {
