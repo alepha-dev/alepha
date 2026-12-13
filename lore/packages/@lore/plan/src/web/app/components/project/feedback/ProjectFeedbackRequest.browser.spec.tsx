@@ -1,5 +1,14 @@
 import { Toaster } from "@alepha/ui";
-import { I18n, ShellExtensionRegistry } from "@lore/core/web";
+import {
+  appendDictationText,
+  I18n,
+  ShellExtensionRegistry,
+  type SpeechRecognitionErrorEvent,
+  type SpeechRecognitionInstance,
+  SpeechRecognitionProvider,
+  type SpeechRecognitionResultEvent,
+  useVoiceDictation,
+} from "@lore/core/web";
 import {
   act,
   cleanup,
@@ -23,13 +32,6 @@ import { afterEach, describe, it } from "vitest";
 import { FeedbackSubmitShortcut } from "./FeedbackSubmitShortcut.ts";
 import ProjectFeedbackRequest from "./ProjectFeedbackRequest.tsx";
 import { readDraftFromQuery } from "./readDraftFromQuery.ts";
-import {
-  type SpeechRecognitionErrorEvent,
-  type SpeechRecognitionInstance,
-  SpeechRecognitionProvider,
-  type SpeechRecognitionResultEvent,
-} from "./SpeechRecognitionProvider.ts";
-import { appendDictationText, useVoiceDictation } from "./useVoiceDictation.ts";
 
 describe("readDraftFromQuery", () => {
   const manyTags = (count: number) => {

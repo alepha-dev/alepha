@@ -1,4 +1,4 @@
-import { I18n } from "@lore/core/web";
+import { I18n, SpeechRecognitionProvider } from "@lore/core/web";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -48,7 +48,8 @@ describe("ChatComposer", () => {
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with(AlephaReact)
-      .with(AlephaReactI18n);
+      .with(AlephaReactI18n)
+      .with(SpeechRecognitionProvider);
     alepha.inject(I18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
@@ -233,7 +234,8 @@ describe("ChatComposer", () => {
         .with(AlephaLogger)
         .with(AlephaDateTime)
         .with(AlephaReact)
-        .with(AlephaReactI18n);
+        .with(AlephaReactI18n)
+        .with(SpeechRecognitionProvider);
       alepha.inject(I18n);
       await alepha.start();
       render(

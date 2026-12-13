@@ -22,7 +22,7 @@ import {
   type MarkdownLinkRenderer,
   MarkdownView,
 } from "../markdown/MarkdownView.tsx";
-import { AiChatComposer } from "./AiChatComposer.tsx";
+import { AiChatComposer, type AiChatComposerProps } from "./AiChatComposer.tsx";
 import {
   AiChatConfirmCard,
   type AiChatConfirmCardProps,
@@ -77,6 +77,13 @@ export interface AiChatViewProps {
    * Default true. Never on a touch screen, where it would open the keyboard.
    */
   focusOnOpen?: boolean;
+  /**
+   * Renders the composer in place of `AiChatComposer`, with the props it
+   * would get: an app with its own message box (attachments, commands,
+   * dictation) keeps the panel and swaps the field. It must call `onSend`
+   * and `onStop` as `AiChatComposer` does, and honour `busy` and `waiting`.
+   */
+  renderComposer?: (props: AiChatComposerProps) => ReactNode;
   /**
    * The app's own controls in the panel's header, before the history menu:
    * a link to the assistant's help page, say. `AiChatHeaderButton` gives an
@@ -376,14 +383,21 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         )}
       </div>
       <div className="border-border border-t px-3 pt-3 pb-2.5">
-        <AiChatComposer
-          busy={busy}
-          waiting={chat.pending?.kind === "confirm"}
-          placeholder={props.placeholder}
-          focusOnOpen={props.focusOnOpen !== false}
-          onSend={(message) => chat.send(message)}
-          onStop={() => chat.stop()}
-        />
+        {(() => {
+          const composer: AiChatComposerProps = {
+            busy,
+            waiting: chat.pending?.kind === "confirm",
+            placeholder: props.placeholder,
+            focusOnOpen: props.focusOnOpen !== false,
+            onSend: (message) => void chat.send(message),
+            onStop: () => chat.stop(),
+          };
+          return props.renderComposer ? (
+            props.renderComposer(composer)
+          ) : (
+            <AiChatComposer {...composer} />
+          );
+        })()}
       </div>
     </div>
   );

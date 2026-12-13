@@ -931,6 +931,36 @@ describe("AiChat", () => {
     );
   });
 
+  it("renders the app's own composer through renderComposer, sending through the same callback", async () => {
+    const { view } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "Done." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        placeholder: "Ask away",
+        renderComposer: (composer) => (
+          <button
+            type="button"
+            data-testid="own-composer"
+            data-placeholder={composer.placeholder}
+            onClick={() => composer.onSend("hello")}
+          >
+            send
+          </button>
+        ),
+      },
+    );
+    expect(view.queryByTestId("ai-chat-composer")).toBeNull();
+    const own = view.getByTestId("own-composer");
+    expect(own.getAttribute("data-placeholder")).toBe("Ask away");
+    fireEvent.click(own);
+    expect(await view.findByText("Done.")).toBeTruthy();
+  });
+
   it("locks the composer while a confirmation waits", async () => {
     const { view, say } = await mount((l) => {
       l.streams.push([

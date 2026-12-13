@@ -6,6 +6,7 @@ import {
   currentProjectAtom,
   ElementReferenceRegistry,
   I18n,
+  SpeechRecognitionProvider,
 } from "@lore/core/web";
 import {
   act,
@@ -245,7 +246,8 @@ describe("AssistantPanel", () => {
       .with(ToolTrace)
       .with(ChatFeedHub)
       .with(ElementReferenceRegistry)
-      .with(AssistantSuggestionRegistry);
+      .with(AssistantSuggestionRegistry)
+      .with(SpeechRecognitionProvider);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentUserAtom, {

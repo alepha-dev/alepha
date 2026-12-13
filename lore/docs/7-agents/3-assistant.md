@@ -30,6 +30,13 @@ Reopen an earlier conversation from the history menu: it lists your
 conversations in this project with whoever answers now, `@lore` or the project
 agent you picked. Moving to another project closes the card.
 
+The box sends with **Enter**; **Shift+Enter** starts a new line, and the
+round button stops an answer while it runs. The microphone, where the
+browser offers speech recognition, types what you say. Type `/` for the
+commands: **`/clear`** starts a new conversation. The one you were in is not
+deleted: it stays in the history menu. While an answer is on its way,
+`/clear` is not offered: stop the answer first.
+
 **It knows the page you are on.** On a quest, an epic, a folio, a use case or
 an error, "this quest", "this epic", "this use case" or "this error" means the
 one in front of you: "what is missing in this use case?" needs no number. The
