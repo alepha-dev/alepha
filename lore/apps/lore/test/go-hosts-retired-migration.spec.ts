@@ -64,7 +64,19 @@ describe("go hosts retired migration", () => {
 
     const host = "6f1c2f9a-2b5e-4c1d-9a3e-8d7b6c5a4f30";
     const command = "7a2d3e0b-3c6f-4d2e-8b4f-9e8c7d6b5a41";
-    insert(db, "hosts", { id: host, project_id: 1, slug: "ovh-1" });
+    const cloudflare = "8b3e4f1c-4d7a-4e3f-9c5a-0f9d8e7c6b52";
+    insert(db, "hosts", {
+      id: host,
+      project_id: 1,
+      slug: "ovh-1",
+      type: "bay",
+    });
+    insert(db, "hosts", {
+      id: cloudflare,
+      project_id: 1,
+      slug: "cf-1",
+      type: "cloudflare",
+    });
     insert(db, "host_commands", { id: command, host_id: host });
     insert(db, "host_jobs", { id: "j1", project_id: 1, host_id: host });
     insert(db, "host_job_logs", { id: "l1", job_id: "j1" });
@@ -78,6 +90,12 @@ describe("go hosts retired migration", () => {
       id: "i2",
       env: "staging",
       resource_host_id: "a-machine",
+    });
+    insert(db, "app_instances", {
+      id: "i3",
+      env: "production",
+      host_id: cloudflare,
+      resource_host_id: cloudflare,
     });
     insert(db, "stacks", { id: "s1", host_id: host });
     insert(db, "stack_environments", { id: "e1", host_id: host });
@@ -122,6 +140,12 @@ describe("go hosts retired migration", () => {
       { id: "i1", host_id: null, resource_host_id: null },
       // A machine's id is not a host's: it stays.
       { id: "i2", host_id: null, resource_host_id: "a-machine" },
+      // A Cloudflare host's id stays, for the repoint to an account to carry.
+      {
+        id: "i3",
+        host_id: null,
+        resource_host_id: "8b3e4f1c-4d7a-4e3f-9c5a-0f9d8e7c6b52",
+      },
     ]);
     expect(all(db, "SELECT host_id FROM stacks")).toEqual([{ host_id: null }]);
     expect(all(db, "SELECT host_id FROM stack_environments")).toEqual([
