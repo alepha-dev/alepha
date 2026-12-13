@@ -53,20 +53,20 @@ That list is the whole run. A quest filed while you work is not part of it: it w
 
 If the project verifies on CI, every push runs it on the pull request, and that run is the source of truth: a green local check is not. Do not wait for it before starting the next quest, but read each run as it lands, and fix a red one in the commit of the quest it belongs to before going on.
 
-If main moves and the pull request conflicts, rebase the branch onto the latest main and push with \`--force-with-lease\`. Never merge main into it: a merge commit breaks one commit per quest.
+If main moves and the pull request conflicts, leave the conflict: Lore's landing job rebases it with the other ready pull requests in view. Never merge main into it: a merge commit breaks one commit per quest.
 
 When a quest cannot be done as written, say so in a comment on it (\`quest_comment_add\`) and move on to the next on the list. Do not guess at a decision that is the owner's to make.
 
 ## When the list is done
 
 1. Once every quest on the list is completed, left with a comment, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, the run ends: read no new list. Review the pull request (below), then mark it ready for review: main receives one commit per quest, a blocked quest never holds back the ones that are done, and a review fix goes into the commit of the quest it belongs to. Then ${landingRule({ base: "main", quests: "each quest of the pull request", indent: "   " })}
-2. If you are still there once it has merged: a rebase gives every commit a new sha, so record for each quest the commit main received with \`quest_commit_add\` (find it in main's log by the quest's reference). Delete the branch locally, and on the remote if the merge did not, and remove the worktree.
+2. Remove the worktree, and stop: do not wait for the merge. Lore records on each quest the commit main receives.
 
-Never stop with a quest you accepted still in progress: complete it, or leave it with a comment on why it cannot be done as written and hand it back with \`quest_unassign\`. If the pull request has not merged when you stop, say so in your reply with its link: its quests are completed, but not on main yet.
+Never stop with a quest you accepted still in progress: complete it, or leave it with a comment on why it cannot be done as written and hand it back with \`quest_unassign\`. Your reply gives the pull request's link: its quests are landing until Lore merges it.
 
 ## Then report in your reply
 
-- **What shipped**, in a few lines: the quests completed, the pull request, and whether it has merged.
+- **What shipped**, in a few lines: the quests completed, and the pull request, landing.
 - **Left to their owners**, one line: the quests you left because they are assigned to somebody else, each with its assignee. Omit the line when there were none.
 - **Every quest you could not do as written**, numbered, one block each: what it asked, what stopped you, and the two or three ways forward with the one you would take. The decision is the owner's, and they are reading here.
 

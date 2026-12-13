@@ -235,7 +235,7 @@ describe("lore prompt run, and prompt_run", () => {
       "**Leave alone what is pinned on purpose**",
     );
     expect(write.input.prompt).toContain(
-      "`gh pr merge <number> --auto --rebase`",
+      "Never merge the pull request, never turn on auto-merge",
     );
   });
 

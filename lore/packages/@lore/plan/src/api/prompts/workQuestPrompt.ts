@@ -1,4 +1,5 @@
 import { foundWorkRule } from "./foundWorkRule.ts";
+import { landingFixRule } from "./landingFixRule.ts";
 import { landingRule } from "./landingRule.ts";
 import { reviewStepRule } from "./reviewStepRule.ts";
 import { unfinishedQuestRule } from "./unfinishedQuestRule.ts";
@@ -30,12 +31,14 @@ The quest: {{quest.url}}
 6. Push the branch and open a pull request into main. Its title names {{quest.reference}}, and its description links the quest. Record it on the quest with \`quest_pull_request_add\` (its URL, number and title), rather than posting its link as a comment.
 7. If the project verifies on CI, the run on the pull request is the source of truth and a green local check is not: wait for it, or carry on with something else and read it when it lands. Fix and push again until it is green.
 8. Review it first (below), then, once the review's fixes are pushed, ${landingRule({ base: "main", quests: "the quest", indent: "   " })}
-9. Complete the quest in this run. \`quest_complete\` with a short note: what shipped, what was left out and why, and the pull request. Completing it says the work is done, not that it has shipped. Do not record the branch's sha: the rebase merge replaces it. A fix after that, for a red run or a review, still goes into the quest's one commit.
-10. If you are still there once it has merged, record the commit main received with \`quest_commit_add\` (find it in main's log by {{quest.reference}}). Delete the branch locally, and on the remote if the merge did not, and remove the worktree.
+9. Complete the quest in this run. \`quest_complete\` with a short note: what shipped, what was left out and why, and the pull request. Completing it while its pull request is open makes it \`landing\`: Lore completes it when the pull request merges. Do not record the branch's sha: the rebase merge replaces it, and Lore records the commit main receives. A fix after that, for a red run or a review, still goes into the quest's one commit.
+10. Remove the worktree, and stop: do not wait for the merge.
 
-Never stop with the quest still accepted: complete it, or, when you stop on a question below, hand it back with \`quest_unassign\` once the question is written. If the pull request has not merged when you stop, say so in your reply, with its link: the quest is completed, and not on main yet.
+Never stop with the quest still accepted: complete it, or, when you stop on a question below, hand it back with \`quest_unassign\` once the question is written. Your reply gives the pull request's link: the quest is landing until Lore merges it.
 
 If the quest cannot be done as written, say so in a comment and stop. Do not guess at a decision that is the owner's to make, and put the question in your reply as well: what the quest asks, what stopped you, and the two or three ways forward with the one you would take. The comment is the record; your reply is what the person who sent you here reads.
+
+${landingFixRule({ item: "the quest", quests: "the quest" })}
 
 ${reviewStepRule}
 

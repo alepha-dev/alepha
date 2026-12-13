@@ -29,11 +29,11 @@ The report: {{feedback.url}}
 6. Push the branch and open a pull request into main. Its title names the quest and {{feedback.reference}}, and its description links the quest. Record it on the quest with \`quest_pull_request_add\` (its URL, number and title), rather than posting its link as a comment.
 7. If the project verifies on CI, the run on the pull request is the source of truth and a green local check is not: fix and push again until it is green.
 8. Review it first (below), then, once the review's fixes are pushed, ${landingRule({ base: "main", quests: "the quest", indent: "   " })}
-9. Complete the quest in this run. \`quest_complete\` with a short note: what changed, what was left out, and the pull request. Do not record the branch's sha: the rebase merge replaces it. A fix after that, for a red run or a review, still goes into the quest's one commit.
+9. Complete the quest in this run. \`quest_complete\` with a short note: what changed, what was left out, and the pull request. Completing it while its pull request is open makes it \`landing\`: Lore completes it when the pull request merges. Do not record the branch's sha: the rebase merge replaces it. A fix after that, for a red run or a review, still goes into the quest's one commit.
 10. Then tell the reporter in the feedback's discussion what changed, in one or two sentences: say it is on its way, never that it has shipped, since it lands when the pull request merges.
-11. If you are still there once it has merged, record the commit main received with \`quest_commit_add\` (find it in main's log by the quest's reference). Delete the branch locally, and on the remote if the merge did not, and remove the worktree.
+11. Remove the worktree, and stop: do not wait for the merge. Lore records the commit main receives.
 
-Never stop with the quest still accepted: complete it, or, when it waits on the owner's answer (below), hand it back with \`quest_unassign\` once the question is written. If the pull request has not merged when you stop, say so in your reply with its link: the quest is completed, and not on main yet.
+Never stop with the quest still accepted: complete it, or, when it waits on the owner's answer (below), hand it back with \`quest_unassign\` once the question is written. Your reply gives the pull request's link: the quest is landing until Lore merges it.
 
 ${reviewStepRule}
 

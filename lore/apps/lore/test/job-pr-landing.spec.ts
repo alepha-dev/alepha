@@ -905,15 +905,19 @@ describe("what a job is told, and what main received (#Q4690)", () => {
       mode: "write" as const,
       branch: "lore/q5",
     };
-    expect(preamble.render(write, "https://github.com/acme/web")).toContain(
-      "Lore lands this project's job pull requests too",
-    );
-    expect(
-      preamble.render(write, "https://github.com/acme/web", "review"),
-    ).toContain("Never merge it and never turn on auto-merge");
-    expect(
-      preamble.render(write, "https://github.com/acme/web", "github"),
-    ).toContain("If the repository refuses it, never merge it yourself");
+    // One text whatever the policy: no job merges (#Q5102).
+    for (const policy of [undefined, "review", "github"] as const) {
+      const text = preamble.render(
+        write,
+        "https://github.com/acme/web",
+        policy,
+      );
+      expect(text).toContain(
+        "Lore lands this project's job pull requests, never the job",
+      );
+      expect(text).toContain("Never merge it, never turn on auto-merge");
+      expect(text).not.toContain("gh pr merge");
+    }
     // A read job opens no pull request.
     expect(
       preamble.render({ mode: "read" }, "https://github.com/acme/web"),

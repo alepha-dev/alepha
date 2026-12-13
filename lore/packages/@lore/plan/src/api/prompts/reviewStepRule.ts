@@ -1,13 +1,13 @@
 /**
- * The review every work prompt runs before its pull request may merge
- * (#Q4332): the work prompts turn on auto-merge (#Q4537), so
- * the review moves into the run. A sub-agent reads the change cold; it never
+ * The review every work prompt runs before its pull request may land
+ * (#Q4332): nobody reviews a job's pull request after its run (Lore lands
+ * it once green, #Q5101), so the review is in the run. A sub-agent reads the change cold; it never
  * gets the author's reasoning, since a reviewer that shares it agrees with
  * it.
  */
-export const reviewStepRule = `## The review, before the pull request may merge
+export const reviewStepRule = `## The review, before the pull request may land
 
-Before you mark the pull request ready, or turn on auto-merge, start a sub-agent to review it deeply. One round:
+Before you mark the pull request ready, start a sub-agent to review it deeply. One round:
 
 - Give it the diff against main, the quests with their objectives, and the repository's AGENTS.md or CLAUDE.md. Never your own reasoning or notes: a reviewer that shares them agrees with them.
 - Ask it for bugs (a case the change gets wrong, with the input that shows it), for work beyond or short of each quest's objectives, and for anything the repository's instructions require that the change lacks.

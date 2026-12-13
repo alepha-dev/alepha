@@ -127,7 +127,7 @@ describe("prompt runs that continue a job", () => {
 
     // A fresh run still refuses a completed quest.
     await expect(run("work-quest", { args })).rejects.toThrow(
-      `accepts a quest todo or in_progress, and ${quest.shortId} is completed`,
+      `accepts a quest todo or in_progress or landing, and ${quest.shortId} is completed`,
     );
     // So does a continue that names another completed quest.
     await expect(
