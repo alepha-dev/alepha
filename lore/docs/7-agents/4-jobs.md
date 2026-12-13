@@ -603,7 +603,8 @@ lore job logs <id> --follow
 workspace, source, branch and commit), how it ended and its reply; `lore job
 cancel <id>` stops it. `lore job poke <id> "<message>"` pokes a running job,
 and with no message sends Wake up. `lore job land <number>` lands a pull
-request a job left open. A job succeeds or fails by the agent's exit code: what
+request a job left open, and `lore job land-now` lands every ready one
+without the five-minute wait. A job succeeds or fails by the agent's exit code: what
 it did is what it wrote to Lore.
 
 ### Run free text
@@ -644,16 +645,16 @@ prompt of its own would, besides `machine:read`.
 
 ## Freezing the jobs
 
-Jobs start on their own: a prompt's trigger, a follow-up that lands a job's
-pull request. To release, or to upgrade Bay on a machine, freeze them first:
+Jobs start on their own: a prompt's trigger, the landing job that lands the
+job pull requests. To release, or to upgrade Bay on a machine, freeze them first:
 the snowflake **Freeze jobs** button in the toolbar of
 **Settings ▸ Prompts ▸ Jobs**.
 
 - Every job waiting in the queue is cancelled.
 - A running job is left to finish.
 - Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
-  prompt, `lore prompt run`, `lore agent run`, a chat message, **Land the PR**.
-  Triggers and follow-ups start nothing.
+  prompt, `lore prompt run`, `lore agent run`, a chat message, **Land the PR**
+  and Land now. Triggers and the landing job start nothing.
 - Clicking the snowflake again (**Unfreeze jobs**) lets them start again.
   Nothing cancelled is replayed.
 
@@ -677,7 +678,8 @@ twin of `lore agent run`, and answers the job's id and page; the
 accounts by name. No tool adds one: a secret given to a tool would land in the
 agent's transcript, so adding stays with Settings and `lore account create`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, `job_poke` pokes a running one,
-`job_pull_request_land` lands a pull request a job left open, and
+`job_pull_request_land` lands a pull request a job left open,
+`job_landing_now` lands every ready one without the wait, and
 `job_freeze` and `job_unfreeze` freeze the project's jobs and let them start
 again. Called with an agent job's own key, `prompt_run`, `agent_run`,
 `job_poke`, `job_freeze` and `job_unfreeze` are refused: a job never drives a

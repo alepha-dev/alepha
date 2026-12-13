@@ -147,7 +147,7 @@ export class ContextLimitContinuation {
    */
   public static originOf(
     cause: PromptJobCause | undefined,
-  ): "hand" | "event" | "schedule" {
+  ): "hand" | "event" | "schedule" | "landing" {
     if (!cause) return "hand";
     if (cause.kind === "continuation") return cause.origin ?? "hand";
     return cause.kind;

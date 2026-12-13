@@ -29,6 +29,7 @@ import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import { type Prompt, prompts } from "../entities/prompts.ts";
+import { AgentJobService } from "./AgentJobService.ts";
 import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
 import { PromptRunService } from "./PromptRunService.ts";
 import { PromptService } from "./PromptService.ts";
@@ -885,7 +886,10 @@ export class PromptTriggers {
         (job) =>
           job.cause &&
           job.cause.kind !== "hand" &&
-          job.cause.kind !== "continuation",
+          job.cause.kind !== "continuation" &&
+          // The lander's (#Q5101): outside the ceilings, or landing would
+          // stop silently and leave every pull request open.
+          job.cause.kind !== "landing",
       )
       .map((job) => job.queuedAt);
   }
@@ -945,6 +949,29 @@ export class PromptTriggers {
     return this.security.createUser({ id: userId, roles }, { realm });
   }
 
+  /**
+   * The lander's landing job (#Q5101): a built-in run by its key on
+   * `startedBy`'s behalf, through core's port.
+   */
+  protected readonly onStartBuiltins = $hook({
+    on: "start",
+    handler: () => {
+      this.alepha.inject(AgentJobService).registerBuiltins(async (request) => {
+        const out = await this.runs.run(
+          request.projectId,
+          await this.ownerToken(request.startedBy),
+          request.name,
+          {},
+          request.cause,
+        );
+        return {
+          ...(out.jobId ? { jobId: out.jobId } : {}),
+          ...(out.queuedBehind ? { queuedBehind: out.queuedBehind } : {}),
+        };
+      });
+    },
+  });
+
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
     handler: async ({ job }) => {
@@ -977,7 +1004,10 @@ export class PromptTriggers {
       if (row.pending && !autoContinue) {
         await this.scheduleSettle(row, job.id);
       }
-      if (ContextLimitContinuation.originOf(job.cause) === "hand") return;
+      const origin = ContextLimitContinuation.originOf(job.cause);
+      // Neither a member's run nor the lander's counts toward disabling a
+      // trigger (#Q5101).
+      if (origin === "hand" || origin === "landing") return;
       if (job.status === "succeeded") {
         if (row.consecutiveFailures > 0) {
           await this.rows.updateById(row.id, { consecutiveFailures: 0 });

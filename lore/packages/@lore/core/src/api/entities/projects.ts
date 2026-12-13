@@ -147,6 +147,14 @@ export const projects = $entity({
       .meta({ mode: "text" })
       .optional(),
     /**
+     * When the lander's wait runs out (#Q5101): set by a new readiness edge
+     * of a job pull request (a write job's end, a new head sha, a batch's
+     * end with ready pull requests left), five minutes ahead, and cleared
+     * by the run that claims it. Persisted so a restart or another isolate
+     * keeps the wait, and so a sweep can tell a wait from none.
+     */
+    landingDueAt: z.string().optional(),
+    /**
      * The Kanban board's configurable column NAMES, in order. The board is
      * always there with Work. Capped at 5 by the
      * controller. Default is a single "In Progress" lane so existing

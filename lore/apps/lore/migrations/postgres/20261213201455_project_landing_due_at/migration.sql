@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "landing_due_at" text;

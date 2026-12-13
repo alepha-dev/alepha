@@ -5,15 +5,18 @@ import { type Infer, z } from "alepha";
  * `startedBy`), a project event (`event`, with its name), the prompt's
  * schedule (`schedule`), or an automatic continuation after a context-size
  * cutoff (`continuation`, naming its `parentJobId`, 1-based `attempt`,
- * `reason`, and the root run's `origin`).
+ * `reason`, and the root run's `origin`), or the lander (`landing`,
+ * #Q5101: the landing job of a batch; `byHand` when a member asked Land now
+ * or Land the PR, which lands even while the project's jobs are frozen).
  */
 export const promptJobCauseSchema = z.object({
-  kind: z.enum(["hand", "event", "schedule", "continuation"]),
+  kind: z.enum(["hand", "event", "schedule", "continuation", "landing"]),
   event: z.string().max(64).optional(),
   parentJobId: z.uuid().optional(),
   attempt: z.integer().min(1).max(20).optional(),
   reason: z.string().max(64).optional(),
-  origin: z.enum(["hand", "event", "schedule"]).optional(),
+  origin: z.enum(["hand", "event", "schedule", "landing"]).optional(),
+  byHand: z.boolean().optional(),
 });
 
 export type PromptJobCause = Infer<typeof promptJobCauseSchema>;

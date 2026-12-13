@@ -16,8 +16,9 @@ import {
 /**
  * `lore job`: a project's host jobs from a shell (#Q3984), the twins of
  * `job_list`, `job_get`, `job_cancel` and `job_poke` (#Q4456), `job_freeze`
- * and `job_unfreeze` (#Q4917), `job_pull_request_land` (#Q5087), plus
- * `logs`, which follows a running job's output until it ends.
+ * and `job_unfreeze` (#Q4917), `job_pull_request_land` (#Q5087) and
+ * `job_landing_now` (#Q5101), plus `logs`, which follows a running job's
+ * output until it ends.
  */
 export class JobCommand {
   protected readonly client = $inject(LoreClientService);
@@ -310,7 +311,7 @@ export class JobCommand {
   public readonly land = $command({
     name: "land",
     description:
-      "Land the PR: start a follow-up job on the branch of a pull request an agent job left open, which fixes its checks, rebases, and lets the project's merge policy merge it",
+      "Land the PR: land a pull request an agent job left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job into one landing pull request",
     args: z.text({
       title: "number",
       description: "The pull request's number on GitHub.",
@@ -327,7 +328,7 @@ export class JobCommand {
           size: "rich",
           atFile: true,
           description:
-            "What to ask of the follow-up job: a check to look at, a hint on the conflict.",
+            "What to ask of the landing job about this pull request: a check to look at, a hint on the conflict.",
         })
         .optional(),
       ...LoreOutput.FLAGS,
@@ -348,11 +349,46 @@ export class JobCommand {
           print,
           flags.output,
           out,
-          `Landing pull request #${number}: follow-up job ${out.jobId}`,
+          `Pull request #${number}: ${JobCommand.landed(out)}`,
         );
       });
     },
   });
+
+  public readonly landNow = $command({
+    name: "land-now",
+    description:
+      "Land now: the project's ready job pull requests land without the five-minute wait, merged if one alone is green and clean, else stacked by the landing job into one landing pull request",
+    flags: z.object({
+      project: z
+        .text({
+          aliases: ["p"],
+          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const out = await this.api.landNow({ params: { projectId } });
+        this.render.written(print, flags.output, out, JobCommand.landed(out));
+      });
+    },
+  });
+
+  /**
+   * What Land now and Land the PR did, in one line.
+   */
+  static landed(out: { outcome: string; jobId?: string }): string {
+    if (out.outcome === "merged") return "merged by Lore";
+    if (out.outcome === "auto-merge") return "GitHub's auto-merge turned on";
+    if (out.outcome === "waiting") {
+      return "waiting on its checks: Lore merges it once they pass";
+    }
+    return `landing job ${out.jobId ?? "queued"}`;
+  }
 
   public readonly logs = $command({
     name: "logs",
@@ -439,6 +475,7 @@ export class JobCommand {
       this.cancel,
       this.poke,
       this.land,
+      this.landNow,
       this.logs,
       this.freeze,
       this.unfreeze,

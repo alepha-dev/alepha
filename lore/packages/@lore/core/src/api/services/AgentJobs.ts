@@ -140,8 +140,39 @@ export interface AgentJobRequest {
  */
 export interface AgentJobRunner {
   start(request: AgentJobRequest): Promise<HostJobSummary>;
+  /**
+   * Runs a registered built-in prompt by its key, with its `prepare`
+   * (#Q5101): what core cannot do itself, `PromptRunService` being in
+   * `@lore/prompts`. Answers the job started, or the one it waits behind.
+   */
+  runBuiltin(request: AgentBuiltinRun): Promise<AgentBuiltinStarted>;
   resolve(projectId: number, run: AgentRunPick): Promise<AgentRunResolved>;
   choices(projectId: number): Promise<AgentRunOption[]>;
+}
+
+/**
+ * A built-in prompt run the server starts (#Q5101).
+ */
+export interface AgentBuiltinRun {
+  projectId: number;
+  /**
+   * The built-in's key, `land-pull-requests`.
+   */
+  name: string;
+  /**
+   * Whose run it is: the permissions are theirs.
+   */
+  startedBy: string;
+  cause: PromptJobCause;
+}
+
+/**
+ * What {@link AgentJobRunner.runBuiltin} answers: the job started, or the
+ * running one it waits behind as the prompt's one queued run.
+ */
+export interface AgentBuiltinStarted {
+  jobId?: string;
+  queuedBehind?: string;
 }
 
 /**
@@ -208,6 +239,16 @@ export class AgentJobs {
 
   public get available(): boolean {
     return this.runner !== undefined;
+  }
+
+  /**
+   * Runs a registered built-in by its key (#Q5101), refused as
+   * {@link start} is with no Agent host or Prompts off.
+   */
+  public async runBuiltin(
+    request: AgentBuiltinRun,
+  ): Promise<AgentBuiltinStarted> {
+    return (await this.need(request.projectId)).runBuiltin(request);
   }
 
   public async start(request: AgentJobRequest): Promise<HostJobSummary> {

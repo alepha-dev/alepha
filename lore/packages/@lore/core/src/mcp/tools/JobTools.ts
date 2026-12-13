@@ -4,8 +4,10 @@ import { $repository } from "alepha/orm";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import { HostJobController } from "../../api/controllers/HostJobController.ts";
+import { hostJobs } from "../../api/entities/hostJobs.ts";
 import { pullRequests } from "../../api/entities/pullRequests.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
+import { JobPullRequestLander } from "../../api/services/JobPullRequestLander.ts";
 import { LandingBatchService } from "../../api/services/LandingBatchService.ts";
 import {
   jobGetParamsSchema,
@@ -16,6 +18,8 @@ import {
   jobFreezeResultSchema,
   jobPokeParamsSchema,
   jobProjectParamsSchema,
+  jobLandingNowParamsSchema,
+  jobLandingNowResultSchema,
   jobPullRequestLandParamsSchema,
   jobPullRequestLandResultSchema,
   landingSkipParamsSchema,
@@ -36,6 +40,8 @@ export class JobTools {
   protected readonly keys = $inject(JobKeyService);
   protected readonly batches = $inject(LandingBatchService);
   protected readonly pullRequestRows = $repository(pullRequests);
+  protected readonly hostJobs = $repository(hostJobs);
+  protected readonly lander = $inject(JobPullRequestLander);
 
   job_list = $tool({
     title: "List host jobs",
@@ -112,7 +118,7 @@ export class JobTools {
   job_pull_request_land = $tool({
     title: "Land a job's pull request",
     description:
-      "Land the PR: starts a follow-up job on the branch of a pull request an agent job opened and left open (red checks, a conflict with its base, behind, or waiting), which fixes the failing checks, rebases, and lets the project's merge policy merge it. Answers the follow-up's job id. Refused with the reason: the pull request is not a job's or is a draft, closed or merged, a job still works its branch, a follow-up is already at work on it, it had 3 follow-ups already, the project is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
+      "Land the PR: lands a pull request an agent job opened and left open now, without the five-minute wait, with the project's other ready job pull requests. A lone one green and clean is merged (or given auto-merge, by the project's policy); otherwise one batch opens and the landing job stacks it into one landing pull request, the note shown under this pull request. Clears a landing run's skip on it. Answers what Lore did and the landing job. Refused with the reason: the pull request is not a job's or is a draft, closed or merged, a job still works its branch, a batch is landing (named), the project leaves its pull requests for review, is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
     schema: {
       params: jobPullRequestLandParamsSchema,
       result: jobPullRequestLandResultSchema,
@@ -138,6 +144,33 @@ export class JobTools {
   });
 
   /**
+   * Land now (#Q5101): the project's ready job pull requests, without the
+   * wait. The twin of `lore job land-now`.
+   */
+  job_landing_now = $tool({
+    title: "Land the job pull requests now",
+    description:
+      "Land now: the project's ready job pull requests land without the five-minute wait. A lone one green and clean is merged (or given auto-merge, by the project's policy); otherwise one batch opens and the landing job stacks it into one landing pull request. Answers what Lore did and the landing job. Refused with the reason: a batch is landing (named), nothing is ready, the project leaves its pull requests for review, is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
+    schema: {
+      params: jobLandingNowParamsSchema,
+      result: jobLandingNowResultSchema,
+    },
+    handler: async ({ params }) => {
+      const key = await this.keys.current();
+      if (key && !this.keys.isChatCallTo(key, ["job_landing_now"])) {
+        throw new ForbiddenError(
+          "An agent job cannot land pull requests: a job never starts a job",
+        );
+      }
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      return this.jobs.landNow({ params: { projectId } });
+    },
+  });
+
+  /**
    * The landing job records a source it left out (#Q5100). Its key only, on
    * a source of its own batch: nothing else decides what a batch skips.
    */
@@ -155,8 +188,20 @@ export class JobTools {
         params.project,
         params.project_name,
       );
-      const batch = await this.batches.openOf(projectId);
-      if (!key || !batch || batch.jobId !== key.jobId) {
+      const open = await this.batches.openOf(projectId);
+      let batch = key && open?.jobId === key.jobId ? open : undefined;
+      if (key && open && !batch) {
+        // A run that started queued behind another is adopted here, by the
+        // batch its job names as its subject.
+        const keyJob = await this.hostJobs.findOne({
+          where: { id: { eq: key.jobId } },
+        });
+        const adopted = keyJob
+          ? await this.lander.batchOfRun(keyJob)
+          : undefined;
+        if (adopted?.id === open.id) batch = adopted;
+      }
+      if (!key || !batch) {
         throw new ForbiddenError(
           "Only the job landing the project's open batch records a skip",
         );

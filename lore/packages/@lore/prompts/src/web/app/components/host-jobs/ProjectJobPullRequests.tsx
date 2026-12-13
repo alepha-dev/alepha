@@ -82,7 +82,7 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
   const [landingPr, setLandingPr] = useState<number | undefined>(
     ended ? props.land : undefined,
   );
-  const land = useAction<[number, string], { jobId: string }>(
+  const land = useAction<[number, string], { outcome: string; jobId?: string }>(
     {
       handler: async (_ctx, number, note) => {
         const started = await api.landJobPullRequest({

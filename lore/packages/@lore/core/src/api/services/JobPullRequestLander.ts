@@ -1,12 +1,15 @@
-import { $hook, $inject } from "alepha";
+import { $hook, $inject, z } from "alepha";
+import { $job } from "alepha/api/jobs";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
+import type { LandingBatch } from "../entities/landingBatches.ts";
 import type { ProjectRepository } from "../entities/projectRepositories.ts";
 import { projects } from "../entities/projects.ts";
-import type { PullRequestRow } from "../entities/pullRequests.ts";
+import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
@@ -15,75 +18,126 @@ import { AgentJobs } from "./AgentJobs.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubTokenService } from "./GitHubTokenService.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
+import { JobPullRequestApp } from "./JobPullRequestApp.ts";
 import {
   type JobPullRequest,
   JobPullRequestService,
 } from "./JobPullRequestService.ts";
+import { LandingBatchService } from "./LandingBatchService.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { PullRequestStateService } from "./PullRequestStateService.ts";
 
 /**
- * What Lore did with one job pull request.
+ * What one decision of the lander did for a project.
+ *
+ * - `merged`: the App merged a lone pull request, or the landing pull
+ *   request;
+ * - `auto-merge`: the App turned GitHub's auto-merge on instead (the
+ *   `github` policy, or a repository whose merge queue refused the App);
+ * - `landing`: a batch opened and its landing job started;
+ * - `waiting`: a lone pull request whose checks or mergeable state are not
+ *   settled, or a landing pull request still running its checks;
+ * - `nothing`: nothing ready, a batch already open, or the `review` policy.
  */
 export type JobPullRequestLanding =
   | "merged"
-  | "rebasing"
+  | "auto-merge"
+  | "landing"
   | "waiting"
-  | "kept-open"
-  | "skipped";
+  | "nothing";
 
 /**
- * Lore lands the pull requests its agent jobs open (#Q4690).
+ * What Land now, Land the PR, `job_pull_request_land` and `lore job land`
+ * answer: what Lore did, and the landing job when one started.
+ */
+export interface LandNowOutcome {
+  outcome: Exclude<JobPullRequestLanding, "nothing">;
+  jobId?: string;
+}
+
+/**
+ * Lore lands the pull requests its agent jobs open (#Q4690), one batch at a
+ * time (#Q5101, epic #E211): jobs never merge.
  *
- * A job ended with its pull request open: the repository refused auto-merge
- * (a private one on GitHub Free does), or main moved and it conflicts, or
- * the job ended before CI did. Landing must not hang on a paid GitHub
- * feature, nor on an agent staying alive through a ten-minute CI run, so
- * Lore does it, through its GitHub App, under the project's merge policy:
+ * ## Ready
  *
- * - `lore` (the default): a job's pull request that is ready (not a draft),
- *   every check green and GitHub's mergeable state `clean` is rebase-merged
- *   by the App, at the head sha the checks passed on. One that conflicts
- *   with its base (`dirty`, or `behind` where the branch must be up to
- *   date) gets a short follow-up job on its branch that rebases it, pushes
- *   with `--force-with-lease` and waits for CI; at most
- *   {@link MAX_FOLLOW_UPS} of them, after which it stays open.
- * - `github`: Lore leaves landing to GitHub's auto-merge, which the job
- *   turned on.
- * - `leave for review`: Lore merges nothing.
+ * A job's pull request is ready to land when the newest job of its branch
+ * succeeded and none is queued or running, it is not a draft, its head is a
+ * `lore/*` branch of the connected repository (never the landing branch
+ * `lore/land`) into the default branch, by the team or trusted, and it was
+ * not skipped at its current head sha (a landing run's `landing_skip`, until
+ * its branch moves or a member asks to land it).
  *
- * A pull request kept open (a CI still red, the follow-ups spent, or the
- * policy) is what "Needs you" lists as "PR open, job finished" (#Q4691).
- * From there a member starts the same follow-up by hand, Land the PR on
- * the job's page ({@link landByHand}, #Q4696), which also reads the red
- * checks.
+ * ## The wait
  *
- * ## Whose pull requests
+ * Only a new readiness edge arms it, five minutes ahead, persisted on the
+ * project (`landingDueAt`) with a delayed job keyed by its due time: a write
+ * job's end (never the landing job's own), a pull request's new head sha or
+ * its draft marked ready, and a batch's end while ready pull requests
+ * remain. Each edge pushes it back, so three epics ending minutes apart
+ * make one batch. Neither a sweep nor any other row change arms it.
  *
- * Only a job's, on the project's connected repository: its head is the
- * branch Lore gave a write job (`JobPullRequestService`), not a fork's, its
- * base is the repository's default branch, its author is on the team or a
- * member trusted it, and no job of the branch is still queued or running
- * (a running job lands its own). A person's pull request is never touched.
+ * ## The decision
  *
- * ## When
+ * When the wait runs out the server claims it (a conditional write on the
+ * due time) and, with no batch open:
  *
- * On every change to a pull request row (a check, a status, a push, ready
- * for review) for that one, and every five minutes for all of them: the
- * job's end, and GitHub's mergeable state, which no delivery announces,
- * are only seen by looking.
+ * - one ready pull request, green and `clean`, is merged by the App
+ *   (`lore`) or given GitHub's auto-merge (`github`), and no job starts;
+ *   pending checks wait for their delivery, which decides again; red,
+ *   `dirty` or `behind` gets the landing job, as a batch of one;
+ * - more, and that one when it needs work, open a batch (the one open batch
+ *   per project is the claim across isolates) and start the
+ *   `land-pull-requests` built-in on it. A refused start (no Agent host,
+ *   Prompts off, jobs frozen) ends the batch `abandoned`.
+ *
+ * While a batch is open nothing else merges, lone pull requests included:
+ * each merge to the base would put the landing pull request behind again.
+ *
+ * ## The landing pull request
+ *
+ * Once its job ended, a green and `clean` landing pull request is merged by
+ * the App or given auto-merge, by the same policy. One that stopped being
+ * mergeable (the base moved, a check went red on a rerun, a merge queue
+ * ejected it) gets the landing job again on the same batch, at most
+ * {@link LandingBatchService.MAX_RUNS} runs in all; past that the App
+ * closes it with a comment, the batch ends `abandoned`, its sources are
+ * skipped at their head sha, and Plan comments on and tags their quests.
+ * The merge itself completes the quests (Plan's merge hook, #Q5099).
+ *
+ * ## Policy
+ *
+ * `lore` (the default) merges through the App, and turns auto-merge on when
+ * a merge queue refuses it; `github` turns auto-merge on; `review` starts
+ * nothing and merges nothing.
  */
 export class JobPullRequestLander {
   /**
-   * How many follow-up jobs rebase one pull request before Lore leaves it
-   * open for a person.
+   * The wait between the last readiness edge and the batch.
    */
-  public static readonly MAX_FOLLOW_UPS = 3;
+  public static readonly WAIT_MINUTES = 5;
 
   /**
-   * The subject of a follow-up job: one per pull request row, counted.
+   * The landing job's fixed branch (#Q5100): never a source.
    */
-  public static readonly SUBJECT = "pull_request_land";
+  public static readonly LANDING_BRANCH = "lore/land";
+
+  /**
+   * The built-in that lands a batch.
+   */
+  public static readonly LANDING_PROMPT = "land-pull-requests";
+
+  /**
+   * The subject of a landing job, as its `prepare` plans it.
+   */
+  public static readonly LANDING_SUBJECT = "landing_batch";
+
+  /**
+   * How long an open batch may wait for its run to start or to open its
+   * landing pull request before the sweep gives it up: past any job's
+   * own time limit, so only a lost start or a lost end reaches it.
+   */
+  public static readonly ORPHAN_HOURS = 6;
 
   /**
    * What the App asks for a merge: no more.
@@ -97,32 +151,303 @@ export class JobPullRequestLander {
   protected readonly log = $logger();
   protected readonly projects = $repository(projects);
   protected readonly jobs = $repository(hostJobs);
+  protected readonly rows = $repository(pullRequests);
   protected readonly jobPullRequests = $inject(JobPullRequestService);
   protected readonly states = $inject(PullRequestStateService);
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly client = $inject(GitHubClient);
   protected readonly tokens = $inject(GitHubTokenService);
   protected readonly agentJobs = $inject(AgentJobs);
-  protected readonly starting = new Set<string>();
+  protected readonly batches = $inject(LandingBatchService);
+  protected readonly app = $inject(JobPullRequestApp);
+  protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * The wait running out: one push per edge, keyed by the due time it
+   * armed, so only the latest one finds its time still set.
+   */
+  public readonly wait = $job({
+    name: "pull-requests.landing-wait",
+    description:
+      "Lands a project's ready job pull requests once five minutes passed since the last one became ready.",
+    schema: z.object({ projectId: z.integer() }),
+    retention: { ok: { days: 2 }, error: { days: 14 } },
+    handler: async ({ payload }) => {
+      await this.landDue(payload.projectId);
+    },
+  });
 
   protected readonly onStart = $hook({
     on: "start",
     handler: () => {
       this.states.onPullRequest(async (change) => {
         if (change.silent) return;
-        const { row } = change;
-        if (row.state !== "open" || !row.headRef.startsWith("lore/")) return;
-        await this.landProject(change.connection.projectId, row.id).catch(
+        const { row, before } = change;
+        if (!row.headRef.startsWith("lore/")) return;
+        await this.onRow(change.connection.projectId, row, before).catch(
           (error) =>
-            this.log.warn("Job pull request not landed", {
+            this.log.warn("Job pull request change not handled", {
               projectId: change.connection.projectId,
               number: row.number,
               error,
             }),
         );
       });
+      this.batches.onEnd(async ({ batch }) => {
+        // A merge or a person's close frees the project: what is still
+        // ready waits again. The lander's own abandon re-arms itself.
+        if (batch.status === "merged" || batch.status === "closed") {
+          await this.arm(batch.projectId);
+        } else if (batch.status === "abandoned") {
+          // What became ready while it was open waits again; its own
+          // sources do not, or a failing run would loop.
+          const sources = await this.batches.sourcesOf(batch.id);
+          await this.arm(
+            batch.projectId,
+            new Set(sources.map((it) => it.pullRequestId)),
+          );
+        }
+      });
     },
   });
+
+  protected readonly onJobEnded = $hook({
+    on: "host:job:ended",
+    handler: async ({ job }) => {
+      if (job.kind !== "agent") return;
+      await this.onJobEnd(job).catch((error) =>
+        this.log.warn("Job end not handled by the lander", {
+          jobId: job.id,
+          error,
+        }),
+      );
+    },
+  });
+
+  // ---- edges ------------------------------------------------------------
+
+  protected async onRow(
+    projectId: number,
+    row: PullRequestRow,
+    before: PullRequestRow | undefined,
+  ): Promise<void> {
+    if (row.headRef === JobPullRequestLander.LANDING_BRANCH) {
+      await this.onLandingRow(projectId, row);
+      return;
+    }
+    if (row.state !== "open") return;
+    const moved =
+      !before ||
+      before.headSha !== row.headSha ||
+      (before.state === "draft" && row.state === "open");
+    if (moved) {
+      if (await this.isReady(projectId, row)) await this.arm(projectId);
+      return;
+    }
+    // A lone pull request that waited on its checks: their delivery
+    // decides again, with no wait armed and no batch open.
+    if (
+      before.checks !== row.checks ||
+      before.mergeableState !== row.mergeableState
+    ) {
+      const project = await this.projects.findOne({
+        where: { id: { eq: projectId } },
+      });
+      if (project?.landingDueAt) return;
+      if (await this.batches.openOf(projectId)) return;
+      if (!(await this.isReady(projectId, row))) return;
+      await this.land(projectId);
+    }
+  }
+
+  protected async onLandingRow(
+    projectId: number,
+    row: PullRequestRow,
+  ): Promise<void> {
+    if (row.state !== "open" && row.state !== "draft") return;
+    const batch = await this.batches.openOf(projectId);
+    if (!batch) return;
+    if (!batch.landingPullRequestId) {
+      await this.batches.setLandingPullRequest(batch.id, row.id);
+    } else if (batch.landingPullRequestId !== row.id) {
+      return;
+    }
+    await this.checkLanding(projectId);
+  }
+
+  protected async onJobEnd(job: HostJobSummary): Promise<void> {
+    if (job.subjectType === JobPullRequestLander.LANDING_SUBJECT) {
+      const batch = await this.batchOfRun(job);
+      if (!batch || batch.status !== "open") return;
+      if (!batch.landingPullRequestId) {
+        // Every source skipped, or the run stopped before opening one.
+        // Never re-armed from here: a failing run would loop.
+        await this.batches.end(
+          batch.id,
+          "abandoned",
+          job.status === "succeeded"
+            ? "The landing run opened no landing pull request: every source was skipped"
+            : `The landing run ${job.status.replace("_", " ")} before opening a landing pull request`,
+        );
+        return;
+      }
+      await this.checkLanding(job.projectId);
+      return;
+    }
+    if (job.input.source?.mode !== "write") return;
+    await this.arm(job.projectId);
+  }
+
+  /**
+   * The open batch a landing run works: the one that recorded its job, or,
+   * for a run that started queued behind another (its id unknown when it
+   * was asked for), the open batch it names as its subject, which adopts
+   * it.
+   */
+  async batchOfRun(job: {
+    id: string;
+    projectId: number;
+    subjectType?: string;
+    subjectId?: string;
+  }): Promise<LandingBatch | undefined> {
+    const recorded = await this.batches.ofJob(job.id);
+    if (recorded) return recorded;
+    if (job.subjectType !== JobPullRequestLander.LANDING_SUBJECT) {
+      return undefined;
+    }
+    const open = await this.batches.openOf(job.projectId);
+    if (!open || open.id !== job.subjectId) return undefined;
+    if (open.jobId) return undefined;
+    await this.batches.setJob(open.id, job.id);
+    return { ...open, jobId: job.id };
+  }
+
+  /**
+   * Arms the project's wait, five minutes ahead, when it has a ready pull
+   * request and lands them: pushed back by each new edge. With `beyond`,
+   * only a ready pull request outside it arms.
+   */
+  async arm(projectId: number, beyond?: Set<string>): Promise<boolean> {
+    if ((await this.policyOf(projectId)) === "review") return false;
+    const ready = await this.ready(projectId);
+    if (!ready.some((it) => !beyond?.has(it.row.id))) return false;
+    const due = this.dateTime
+      .now()
+      .add(JobPullRequestLander.WAIT_MINUTES, "minute")
+      .toISOString();
+    await this.projects.updateById(projectId, { landingDueAt: due });
+    await this.wait.push(
+      { projectId },
+      {
+        key: `landing:${projectId}:${due}`,
+        delay: [JobPullRequestLander.WAIT_MINUTES * 60, "seconds"],
+      },
+    );
+    return true;
+  }
+
+  /**
+   * The wait ran out: claimed by a conditional write on the due time, so
+   * one isolate decides, then {@link land}. A due time still ahead was
+   * pushed back by a later edge, whose own job decides.
+   */
+  async landDue(projectId: number): Promise<JobPullRequestLanding> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    const due = project?.landingDueAt;
+    if (!due) return "nothing";
+    if (due > this.dateTime.nowISOString()) return "nothing";
+    const claimed = await this.projects.updateMany(
+      { id: { eq: projectId }, landingDueAt: { eq: due } },
+      { landingDueAt: null as never },
+    );
+    if (claimed.length === 0) return "nothing";
+    try {
+      return (await this.land(projectId)).outcome;
+    } catch (error) {
+      this.log.info("Job pull requests not landed", { projectId, error });
+      return "nothing";
+    }
+  }
+
+  /**
+   * Every five minutes: a wait whose job was lost, and the landing pull
+   * request of every open batch, whose mergeable state no delivery
+   * announces. Arms nothing.
+   */
+  async sweep(): Promise<Record<JobPullRequestLanding, number>> {
+    const counts: Record<JobPullRequestLanding, number> = {
+      merged: 0,
+      "auto-merge": 0,
+      landing: 0,
+      waiting: 0,
+      nothing: 0,
+    };
+    const now = this.dateTime.nowISOString();
+    const due = await this.projects.findMany({
+      where: { landingDueAt: { lte: now } },
+      columns: ["id"],
+      limit: 200,
+    });
+    for (const { id } of due) counts[await this.landDue(id)]++;
+    for (const batch of await this.batches.openAll()) {
+      try {
+        if (await this.endOrphan(batch)) {
+          counts.nothing++;
+          continue;
+        }
+        counts[await this.checkLanding(batch.projectId)]++;
+      } catch (error) {
+        this.log.warn("Landing pull request not checked", {
+          projectId: batch.projectId,
+          error,
+        });
+      }
+    }
+    return counts;
+  }
+
+  /**
+   * An open batch with no landing pull request whose run is gone: its job
+   * ended and the end was lost, or no job was recorded for longer than
+   * {@link ORPHAN_HOURS} (a start lost between the claim and the run).
+   * Ended `abandoned`, which frees the project.
+   */
+  protected async endOrphan(batch: LandingBatch): Promise<boolean> {
+    if (batch.landingPullRequestId) return false;
+    if (batch.jobId) {
+      const job = await this.jobs.findOne({
+        where: { id: { eq: batch.jobId } },
+      });
+      if (job && (job.status === "queued" || job.status === "running")) {
+        return false;
+      }
+    } else if (!this.isOrphan(batch)) {
+      return false;
+    }
+    const ended = await this.batches.end(
+      batch.id,
+      "abandoned",
+      batch.jobId
+        ? "The landing run ended before opening a landing pull request"
+        : "The landing run never started",
+    );
+    return !!ended;
+  }
+
+  /**
+   * Whether an open batch has had no recorded job for longer than
+   * {@link ORPHAN_HOURS}.
+   */
+  protected isOrphan(batch: LandingBatch): boolean {
+    const since = this.dateTime.of(batch.updatedAt);
+    return this.dateTime
+      .now()
+      .isAfter(since.add(JobPullRequestLander.ORPHAN_HOURS, "hour"));
+  }
+
+  // ---- readiness --------------------------------------------------------
 
   /**
    * The policy of a project: absent, Lore merges.
@@ -135,87 +460,332 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Every project with a job pull request open, landed (the sweep).
+   * The project's job pull requests ready to land, oldest job first. With
+   * `include`, that row is ready whatever its job's end (a member asked).
    */
-  async sweep(): Promise<Record<JobPullRequestLanding, number>> {
-    const counts: Record<JobPullRequestLanding, number> = {
-      merged: 0,
-      rebasing: 0,
-      waiting: 0,
-      "kept-open": 0,
-      skipped: 0,
-    };
-    const rows = await this.states.openJobBranchProjects();
-    for (const projectId of rows) {
-      try {
-        const done = await this.landProject(projectId);
-        for (const it of done) counts[it]++;
-      } catch (error) {
-        this.log.warn("Job pull requests of a project not landed", {
-          projectId,
-          error,
-        });
-      }
-    }
-    return counts;
-  }
-
-  /**
-   * A project's job pull requests left open, each landed if it can be, or
-   * only the one whose row id is given.
-   */
-  async landProject(
-    projectId: number,
-    rowId?: string,
-  ): Promise<JobPullRequestLanding[]> {
-    if ((await this.policyOf(projectId)) !== "lore") return [];
+  async ready(projectId: number, include?: string): Promise<JobPullRequest[]> {
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection) return [];
-    const open = (await this.jobPullRequests.open(projectId)).filter(
-      (it) => rowId === undefined || it.row.id === rowId,
-    );
-    const out: JobPullRequestLanding[] = [];
-    for (const it of open) out.push(await this.land(connection, it));
+    const out: JobPullRequest[] = [];
+    for (const it of await this.jobPullRequests.open(projectId)) {
+      if (!this.eligible(connection, it.row)) continue;
+      if (it.row.id !== include && it.job.status !== "succeeded") continue;
+      if (
+        it.row.id !== include &&
+        (await this.batches.skippedAt(it.row.id, it.row.headSha))
+      ) {
+        continue;
+      }
+      out.push(it);
+    }
     return out;
   }
 
+  protected async isReady(
+    projectId: number,
+    row: PullRequestRow,
+  ): Promise<boolean> {
+    return (await this.ready(projectId)).some((it) => it.row.id === row.id);
+  }
+
   /**
-   * One job pull request: merged, rebased by a follow-up job, waited for,
-   * or kept open.
+   * Lore lands a job's pull request only: on the repository's own branch
+   * (a fork's head reads `owner:branch`), never the landing branch, into its
+   * default branch, open, and not from outside the team.
+   */
+  eligible(connection: ProjectRepository, row: PullRequestRow): boolean {
+    return (
+      row.state === "open" &&
+      row.repositoryId === connection.repositoryId &&
+      row.headRef.startsWith("lore/") &&
+      row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
+      !row.headRef.includes(":") &&
+      row.baseRef === connection.defaultBranch &&
+      !this.states.outside(row)
+    );
+  }
+
+  // ---- the decision -----------------------------------------------------
+
+  /**
+   * The decision once the wait ran out, or at once for Land now: a lone
+   * pull request merged or waited for, or a batch opened and its landing
+   * job started.
    */
   async land(
-    connection: ProjectRepository,
-    { row, job }: JobPullRequest,
-  ): Promise<JobPullRequestLanding> {
-    if (!this.eligible(connection, row)) return "skipped";
-    // Only the work of a run that finished: a job that failed, timed out
-    // or was cancelled may have stopped before its review, or on purpose.
-    if (job.status !== "succeeded") return "kept-open";
-    if (row.checks === "failing") return "kept-open";
-    const repo = { owner: connection.owner, name: connection.name };
-    // GitHub's mergeable state, read now: no delivery says when it settles.
-    const fresh = await this.client.getPullRequest(
-      await this.repositories.readToken(connection),
-      repo,
-      row.number,
+    projectId: number,
+    options: {
+      byHand?: boolean;
+      startedBy?: string;
+      include?: string;
+      notes?: Map<string, string>;
+    } = {},
+  ): Promise<{ outcome: JobPullRequestLanding; jobId?: string }> {
+    const policy = await this.policyOf(projectId);
+    if (policy === "review") return { outcome: "nothing" };
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection) return { outcome: "nothing" };
+    if (await this.batches.openOf(projectId)) return { outcome: "nothing" };
+    const ready = await this.ready(projectId, options.include);
+    if (ready.length === 0) return { outcome: "nothing" };
+    if (ready.length === 1) {
+      const lone = await this.lone(connection, policy, ready[0]!.row);
+      if (lone === "settling") {
+        // Green, its mergeable state not settled: no delivery says when it
+        // does, so the wait looks again.
+        await this.arm(projectId);
+        return { outcome: "waiting" };
+      }
+      // A member asked to land a pull request whose job did not succeed: it
+      // is ready for this call only, so the landing job waits on its
+      // checks rather than a later delivery that would not take it.
+      const asked = options.include === ready[0]!.row.id;
+      if (lone !== "work" && !(lone === "waiting" && asked)) {
+        return { outcome: lone };
+      }
+    }
+    const carriers = await this.batches.carriersOf(
+      projectId,
+      ready.map((it) => it.row.url),
     );
-    // Kept on the row, silently (no event, and no second landing): Needs
-    // you shows the state the lander saw, and a close no delivery brought
-    // stops reading as open.
-    if (fresh && typeof fresh === "object" && fresh.number === row.number) {
-      await this.states.upsertFrom(connection, fresh, {
-        event: "pull_request",
-        action: "refreshed",
-        silent: true,
+    const opened = await this.batches.open(
+      projectId,
+      ready.map(({ row }) => {
+        const carried = carriers.get(row.url);
+        const note = options.notes?.get(row.id);
+        return {
+          pullRequestId: row.id,
+          headSha: row.headSha,
+          ...(carried?.questIds.length ? { questIds: carried.questIds } : {}),
+          ...(carried?.epicIds.length ? { epicIds: carried.epicIds } : {}),
+          ...(note ? { note } : {}),
+        };
+      }),
+    );
+    // Another isolate opened one first.
+    if (!opened) return { outcome: "nothing" };
+    const startedBy =
+      options.startedBy ??
+      ready.at(-1)?.job.startedBy ??
+      (await this.ownerOf(projectId));
+    const jobId = await this.startRun(opened.batch, {
+      ...(startedBy ? { startedBy } : {}),
+      ...(options.byHand ? { byHand: true } : {}),
+    });
+    return jobId ? { outcome: "landing", jobId } : { outcome: "nothing" };
+  }
+
+  /**
+   * A lone ready pull request: merged or given auto-merge when green and
+   * clean, waited for while its checks run, `work` for the landing job
+   * when red or in conflict.
+   */
+  protected async lone(
+    connection: ProjectRepository,
+    policy: JobMergePolicy,
+    row: PullRequestRow,
+  ): Promise<"merged" | "auto-merge" | "waiting" | "settling" | "work"> {
+    const fresh = await this.refresh(connection, row);
+    if (!fresh) return "waiting";
+    if (fresh.headSha !== row.headSha) return "waiting";
+    if (fresh.checks === "failing") return "work";
+    if (fresh.mergeable === "dirty" || fresh.mergeable === "behind") {
+      return "work";
+    }
+    if (fresh.checks !== "passing") return "waiting";
+    if (fresh.mergeable !== "clean") return "settling";
+    return await this.mergeByPolicy(connection, policy, row);
+  }
+
+  /**
+   * Counts one more landing run on the batch and starts it, or ends the
+   * batch `abandoned` when the start is refused. Answers the job, if any.
+   * By hand, the refusal is thrown once the batch ended.
+   */
+  protected async startRun(
+    batch: LandingBatch,
+    options: { startedBy?: string; byHand?: boolean },
+  ): Promise<string | undefined> {
+    if (!(await this.batches.rerun(batch.id))) return undefined;
+    if (!options.startedBy) {
+      await this.batches.end(
+        batch.id,
+        "abandoned",
+        "Nobody to run the landing job as: the project has no owner",
+      );
+      return undefined;
+    }
+    try {
+      const started = await this.agentJobs.runBuiltin({
+        projectId: batch.projectId,
+        name: JobPullRequestLander.LANDING_PROMPT,
+        startedBy: options.startedBy,
+        cause: {
+          kind: "landing",
+          ...(options.byHand ? { byHand: true } : {}),
+        },
       });
+      const jobId = started.jobId ?? started.queuedBehind;
+      if (started.jobId) await this.batches.setJob(batch.id, started.jobId);
+      return jobId;
+    } catch (error) {
+      await this.batches.end(
+        batch.id,
+        "abandoned",
+        `The landing job did not start: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      if (options.byHand) throw error;
+      this.log.info("Landing job not started", {
+        projectId: batch.projectId,
+        error,
+      });
+      return undefined;
     }
-    if (fresh?.state !== "open" || fresh?.draft === true) return "skipped";
-    if (String(fresh?.head?.sha ?? "") !== row.headSha) return "waiting";
-    const mergeable = String(fresh?.mergeable_state ?? "unknown");
-    if (mergeable === "dirty" || mergeable === "behind") {
-      return await this.rebase(connection, row, job);
+  }
+
+  /**
+   * The open batch's landing pull request, once its job ended: merged or
+   * given auto-merge when green and clean, run again when it stopped being
+   * mergeable, given up on past the last run.
+   */
+  async checkLanding(projectId: number): Promise<JobPullRequestLanding> {
+    const batch = await this.batches.openOf(projectId);
+    if (!batch?.landingPullRequestId) return "nothing";
+    if (batch.jobId) {
+      const job = await this.jobs.findOne({
+        where: { id: { eq: batch.jobId } },
+      });
+      if (job?.status === "queued" || job?.status === "running") {
+        return "waiting";
+      }
     }
-    if (row.checks !== "passing" || mergeable !== "clean") return "waiting";
+    // A run counted whose job is not recorded yet: started by another
+    // isolate, or queued behind a running one. Its end decides.
+    if (!batch.jobId && batch.runs > 0 && !this.isOrphan(batch)) {
+      return "waiting";
+    }
+    const row = await this.rows.findOne({
+      where: { id: { eq: batch.landingPullRequestId } },
+    });
+    if (!row || row.state !== "open") return "nothing";
+    const policy = await this.policyOf(projectId);
+    if (policy === "review") return "nothing";
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection) return "nothing";
+    const fresh = await this.refresh(connection, row);
+    if (!fresh) return "waiting";
+    // A merge queue that ejected it turned auto-merge off: its checks or
+    // its base say why, below.
+    const stuck =
+      fresh.checks === "failing" ||
+      fresh.mergeable === "dirty" ||
+      fresh.mergeable === "behind";
+    if (stuck) {
+      if (batch.runs >= LandingBatchService.MAX_RUNS) {
+        await this.giveUp(batch, row, fresh);
+        return "nothing";
+      }
+      const startedBy =
+        (await this.startedByOf(batch)) ?? (await this.ownerOf(projectId));
+      const jobId = await this.startRun(batch, startedBy ? { startedBy } : {});
+      return jobId ? "landing" : "nothing";
+    }
+    if (fresh.checks !== "passing" || fresh.mergeable !== "clean") {
+      // GitHub's auto-merge waits on the checks itself.
+      if (policy === "github" && !fresh.autoMerge) {
+        await this.autoMerge(projectId, row.number);
+        return "auto-merge";
+      }
+      return "waiting";
+    }
+    return await this.mergeByPolicy(connection, policy, row);
+  }
+
+  /**
+   * Past the last run: the App closes the landing pull request with a
+   * comment, the batch ends `abandoned` with its quests flagged, each source
+   * is skipped at its head sha, and what else is ready waits again.
+   */
+  protected async giveUp(
+    batch: LandingBatch,
+    row: PullRequestRow,
+    fresh: { checks: string; mergeable: string },
+  ): Promise<void> {
+    const why =
+      fresh.checks === "failing"
+        ? "a check is still red"
+        : `it is ${fresh.mergeable} with its base`;
+    const reason = `Landing pull request #${row.number} (${row.url}) is still not mergeable after ${LandingBatchService.MAX_RUNS} landing runs: ${why}.`;
+    const sources = await this.batches.sourcesOf(batch.id);
+    // Ended first: the close below then finds no open batch to end.
+    const ended = await this.batches.end(batch.id, "abandoned", reason, {
+      flagQuests: true,
+    });
+    if (!ended) return;
+    for (const source of sources) {
+      if (source.outcome === "skipped") continue;
+      await this.batches.skip(batch.id, source.pullRequestId, reason);
+    }
+    await this.app
+      .comment(
+        batch.projectId,
+        row.number,
+        `${reason} Lore closes it; each source stays open, and its quests are tagged needs-answer.`,
+      )
+      .catch((error) =>
+        this.log.warn("Landing pull request not commented on", {
+          number: row.number,
+          error,
+        }),
+      );
+    await this.app.close(batch.projectId, row.number).catch((error) =>
+      this.log.warn("Landing pull request not closed", {
+        number: row.number,
+        error,
+      }),
+    );
+    await this.arm(batch.projectId);
+  }
+
+  // ---- the merge --------------------------------------------------------
+
+  /**
+   * The project's policy on a green, clean pull request: `lore` merges
+   * through the App, falling back to auto-merge when a merge queue refuses;
+   * `github` turns auto-merge on.
+   */
+  protected async mergeByPolicy(
+    connection: ProjectRepository,
+    policy: JobMergePolicy,
+    row: PullRequestRow,
+  ): Promise<"merged" | "auto-merge" | "waiting"> {
+    if (policy === "github") {
+      // GitHub refuses auto-merge on a pull request already clean: merged
+      // through the App then, as auto-merge would have at once.
+      if (await this.autoMerge(connection.projectId, row.number)) {
+        return "auto-merge";
+      }
+      const merged = await this.merge(connection, row);
+      return merged === "queue" ? "waiting" : merged;
+    }
+    const merged = await this.merge(connection, row);
+    if (merged === "queue") {
+      await this.autoMerge(connection.projectId, row.number);
+      return "auto-merge";
+    }
+    return merged;
+  }
+
+  /**
+   * The App rebase-merges a pull request at the head sha its checks passed
+   * on (`land()` of old): `queue` when the repository's merge queue refused
+   * it, `waiting` on any other refusal (merged meanwhile, the head moved, a
+   * review required): the next change or sweep looks again.
+   */
+  protected async merge(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): Promise<"merged" | "queue" | "waiting"> {
     const token = await this.tokens.installationToken({
       installationId: connection.installationId,
       repositoryId: connection.repositoryId,
@@ -224,7 +794,7 @@ export class JobPullRequestLander {
     try {
       const merged = await this.client.mergePullRequest(
         token.token,
-        repo,
+        { owner: connection.owner, name: connection.name },
         row.number,
         { sha: row.headSha, merge_method: "rebase" },
       );
@@ -235,9 +805,8 @@ export class JobPullRequestLander {
       });
       return "merged";
     } catch (error) {
-      // Merged meanwhile (by the job, or a delivery handled twice), the
-      // head moved, or a rule GitHub enforces (a merge queue, a review):
-      // nothing to land now. The next change or sweep looks again.
+      const message = error instanceof Error ? error.message : String(error);
+      if (/merge queue/i.test(message)) return "queue";
       this.log.info("Job pull request not merged", {
         projectId: connection.projectId,
         number: row.number,
@@ -247,88 +816,92 @@ export class JobPullRequestLander {
     }
   }
 
+  protected async autoMerge(
+    projectId: number,
+    number: number,
+  ): Promise<boolean> {
+    const answer = await this.app
+      .enableAutoMerge(projectId, number)
+      .catch((error: unknown) => ({
+        enabled: false as const,
+        refusal: error instanceof Error ? error.message : String(error),
+      }));
+    if (!answer.enabled) {
+      this.log.info("Auto-merge not turned on", {
+        projectId,
+        number,
+        refusal: answer.refusal,
+      });
+    }
+    return answer.enabled;
+  }
+
   /**
-   * Lore merges a job's pull request only: on the repository's own branch
-   * (a fork's head reads `owner:branch`), into its default branch, ready,
-   * and not from outside the team.
+   * GitHub's view of a pull request, read now (no delivery says when its
+   * mergeable state settles), kept on the row silently.
    */
-  eligible(connection: ProjectRepository, row: PullRequestRow): boolean {
-    return (
-      row.state === "open" &&
-      row.repositoryId === connection.repositoryId &&
-      row.headRef.startsWith("lore/") &&
-      !row.headRef.includes(":") &&
-      row.baseRef === connection.defaultBranch &&
-      !this.states.outside(row)
+  protected async refresh(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): Promise<
+    | { headSha: string; checks: string; mergeable: string; autoMerge: boolean }
+    | undefined
+  > {
+    const fresh = await this.client.getPullRequest(
+      await this.repositories.readToken(connection),
+      { owner: connection.owner, name: connection.name },
+      row.number,
+    );
+    if (!fresh || typeof fresh !== "object" || fresh.number !== row.number) {
+      return undefined;
+    }
+    const kept = await this.states.upsertFrom(connection, fresh, {
+      event: "pull_request",
+      action: "refreshed",
+      silent: true,
+    });
+    if (fresh.state !== "open" || fresh.draft === true) return undefined;
+    return {
+      headSha: String(fresh.head?.sha ?? ""),
+      checks: kept?.checks ?? row.checks,
+      mergeable: String(fresh.mergeable_state ?? "unknown"),
+      autoMerge: !!fresh.auto_merge,
+    };
+  }
+
+  // ---- by hand ----------------------------------------------------------
+
+  /**
+   * Land now (#Q5101): a member skips the wait. Refused while a batch is
+   * landing, naming its landing pull request, and when nothing is ready.
+   */
+  async landNow(request: {
+    projectId: number;
+    startedBy?: string;
+  }): Promise<LandNowOutcome> {
+    await this.refuseOpenBatch(request.projectId);
+    if ((await this.policyOf(request.projectId)) === "review") {
+      throw new BadRequestError(
+        "This project leaves its job pull requests for review: Lore lands none",
+      );
+    }
+    return await this.landByHand(
+      request.projectId,
+      request.startedBy ? { startedBy: request.startedBy } : {},
     );
   }
 
   /**
-   * A follow-up job that rebases a conflicting pull request, unless one is
-   * at work on it or the rounds are spent.
-   */
-  protected async rebase(
-    connection: ProjectRepository,
-    row: PullRequestRow,
-    job: JobPullRequest["job"],
-  ): Promise<JobPullRequestLanding> {
-    const followUps = await this.followUpsOf(connection.projectId, row.id);
-    if (
-      followUps.some((it) => it.status === "queued" || it.status === "running")
-    ) {
-      return "rebasing";
-    }
-    // Two deliveries, or a delivery and the sweep, landing the same pull
-    // request at once in this process: one follow-up, not two.
-    if (this.starting.has(row.id)) return "rebasing";
-    if (followUps.length >= JobPullRequestLander.MAX_FOLLOW_UPS) {
-      return "kept-open";
-    }
-    this.starting.add(row.id);
-    try {
-      await this.agentJobs.start({
-        projectId: connection.projectId,
-        prompt: [
-          AgentJobs.PREAMBLE_MARKER,
-          "",
-          this.rebasePrompt(connection, row, followUps.length + 1),
-        ].join("\n"),
-        source: { mode: "write", branch: row.headRef },
-        lane: "write",
-        workspace: `land-${row.number}`,
-        ...(job.startedBy ? { startedBy: job.startedBy } : {}),
-        subjectType: JobPullRequestLander.SUBJECT,
-        subjectId: row.id,
-        timeoutSeconds: 3_600,
-      });
-      return "rebasing";
-    } catch (error) {
-      // No Agent host, Prompts off or paused: the pull request stays open,
-      // listed under Needs you.
-      this.log.info("Job pull request rebase not started", {
-        projectId: connection.projectId,
-        number: row.number,
-        error,
-      });
-      return "kept-open";
-    } finally {
-      this.starting.delete(row.id);
-    }
-  }
-
-  /**
-   * Land the PR by its number alone (#Q5087): the job is the newest one of
-   * the pull request's branch, as "Needs you" pairs them
-   * (`JobPullRequestService.open`), then {@link landByHand} with its
-   * refusals. What `job_pull_request_land` and `lore job land` call, so a
-   * chat agent asked about a stuck pull request needs no job id.
+   * Land the PR by its number (#Q5087): the job is the newest one of the
+   * pull request's branch, as "Needs you" pairs them, then
+   * {@link landJobPullRequest}.
    */
   async landPullRequestByHand(request: {
     projectId: number;
     number: number;
     note?: string;
     startedBy?: string;
-  }): Promise<HostJobSummary> {
+  }): Promise<LandNowOutcome> {
     const left = await this.jobPullRequests.open(request.projectId);
     const found = left.find((it) => it.row.number === request.number);
     if (!found) {
@@ -336,7 +909,7 @@ export class JobPullRequestLander {
         `Pull request #${request.number} is not a job's pull request left open: no job opened it, it is merged or closed, or a job still works its branch`,
       );
     }
-    return this.landByHand({
+    return this.landJobPullRequest({
       job: found.job,
       number: request.number,
       ...(request.note ? { note: request.note } : {}),
@@ -345,29 +918,26 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Land the PR, by hand (#Q4696): a member asks, from the page of a job
-   * that ended, for a follow-up job on its pull request's branch, whatever
-   * keeps it open (a red check, a conflict, behind, or waiting). The same
-   * follow-up as {@link rebase}: same subject, so the two share one count
-   * and one "already at work" check, same workspace, same ceilings, the
-   * member as its starter. Its prompt reads the failing checks too, and
-   * the project's merge policy decides the merge, as for any job.
+   * Land the PR (#Q4696), from the page of a job that ended: Land now for
+   * the project, with this pull request in, its skip cleared and the
+   * member's note kept for the landing run. A lone one green and clean is
+   * merged at once.
    *
-   * Refused with a reason when the pull request is not one Lore may land,
-   * the job still runs, a follow-up is already queued or running on it, or
-   * the follow-ups are spent; and, through {@link AgentJobs.start}, when the
-   * project has no Agent host or Prompts is off.
+   * Refused with the reason when the job still runs, the pull request is not
+   * one Lore lands or is a draft, a job still works its branch, a batch is
+   * landing, or, through {@link AgentJobs}, the project has no Agent host or
+   * Prompts is off.
    */
-  async landByHand(request: {
+  async landJobPullRequest(request: {
     job: HostJob;
     number: number;
     note?: string;
     startedBy?: string;
-  }): Promise<HostJobSummary> {
+  }): Promise<LandNowOutcome> {
     const { job } = request;
     if (job.status === "queued" || job.status === "running") {
       throw new ConflictError(
-        "This job is still running: it lands its own pull request",
+        "This job is still running: Lore lands its pull request once it ends",
       );
     }
     const connection = await this.repositories.connectionOf(job.projectId);
@@ -396,60 +966,74 @@ export class JobPullRequestLander {
           : `Pull request #${row.number} is not one Lore lands: it must be on a job's branch into ${connection.defaultBranch}, by the team or trusted by a member`,
       );
     }
-    const followUps = await this.followUpsOf(connection.projectId, row.id);
-    const busy = followUps.find(
-      (it) => it.status === "queued" || it.status === "running",
-    );
-    if (busy || this.starting.has(row.id)) {
-      throw new ConflictError(
-        `A follow-up job is already landing pull request #${row.number}`,
-      );
-    }
     // A `lore/q<n>` branch is every write job's of its quest: one still at
-    // work on it lands its own, as the automatic path waits for it too.
+    // work on it lands its own work first.
     if ((await this.atWorkOn(job.projectId, [branch!])).has(branch!)) {
       throw new ConflictError(
-        `A job is still working on ${branch}: it lands its own pull request`,
+        `A job is still working on ${branch}: Lore lands it once that job ends`,
       );
     }
-    if (followUps.length >= JobPullRequestLander.MAX_FOLLOW_UPS) {
+    await this.refuseOpenBatch(job.projectId);
+    if ((await this.policyOf(job.projectId)) === "review") {
       throw new BadRequestError(
-        `Pull request #${row.number} already had ${JobPullRequestLander.MAX_FOLLOW_UPS} follow-up jobs: land it yourself on GitHub`,
+        "This project leaves its job pull requests for review: Lore lands none",
       );
     }
-    const policy = await this.policyOf(connection.projectId);
-    this.starting.add(row.id);
-    try {
-      return await this.agentJobs.start({
-        projectId: connection.projectId,
-        prompt: [
-          AgentJobs.PREAMBLE_MARKER,
-          "",
-          this.landPrompt(connection, row, {
-            round: followUps.length + 1,
-            policy,
-            ...(request.note?.trim() ? { note: request.note.trim() } : {}),
-          }),
-        ].join("\n"),
-        source: { mode: "write", branch: row.headRef },
-        lane: "write",
-        workspace: `land-${row.number}`,
-        ...(request.startedBy ? { startedBy: request.startedBy } : {}),
-        // A member asked (#Q4917): it lands even while jobs are frozen.
-        byHand: true,
-        subjectType: JobPullRequestLander.SUBJECT,
-        subjectId: row.id,
-        timeoutSeconds: 3_600,
-      });
-    } finally {
-      this.starting.delete(row.id);
-    }
+    await this.batches.clearSkip(row.id);
+    const note = request.note?.trim();
+    return await this.landByHand(job.projectId, {
+      include: row.id,
+      ...(note ? { notes: new Map([[row.id, note]]) } : {}),
+      ...(request.startedBy ? { startedBy: request.startedBy } : {}),
+    });
   }
 
+  protected async landByHand(
+    projectId: number,
+    options: {
+      include?: string;
+      notes?: Map<string, string>;
+      startedBy?: string;
+    },
+  ): Promise<LandNowOutcome> {
+    // The wait is skipped, not left to start a second decision.
+    await this.projects.updateById(projectId, {
+      landingDueAt: null as never,
+    });
+    const done = await this.land(projectId, { ...options, byHand: true });
+    if (done.outcome === "nothing") {
+      await this.refuseOpenBatch(projectId);
+      throw new BadRequestError(
+        "No job pull request is ready to land: each is a draft, still has a job at work on its branch, ended with its job failed, or was skipped by a landing run at its current head",
+      );
+    }
+    return {
+      outcome: done.outcome,
+      ...(done.jobId ? { jobId: done.jobId } : {}),
+    };
+  }
+
+  protected async refuseOpenBatch(projectId: number): Promise<void> {
+    const batch = await this.batches.openOf(projectId);
+    if (!batch) return;
+    const landing = batch.landingPullRequestId
+      ? await this.rows.findOne({
+          where: { id: { eq: batch.landingPullRequestId } },
+        })
+      : undefined;
+    throw new ConflictError(
+      landing
+        ? `A batch is landing in pull request #${landing.number} (${landing.url}): Lore takes the next one once it ends`
+        : "A batch is landing: its job has not opened its landing pull request yet. Lore takes the next one once it ends",
+    );
+  }
+
+  // ---- reads ------------------------------------------------------------
+
   /**
-   * The jobs at work on the job's open pull requests (#Q4696), a follow-up
-   * or any job still on their branch: what its page shows instead of Land
-   * the PR, linked. Read for one job's page,
+   * The jobs at work on the job's open pull requests: the landing job of
+   * the open batch holding one, or any job still on its branch. What its
+   * page shows instead of Land the PR, linked. Read for one job's page,
    * never for a list.
    */
   async landingOf(
@@ -468,25 +1052,14 @@ export class JobPullRequestLander {
         (row.state === "open" || row.state === "draft"),
     );
     if (rows.length === 0) return [];
-    // A follow-up landing it, or any job still at work on its branch (a
-    // `lore/q<n>` branch is shared): either way not the page's to start.
     const atWork = await this.atWorkOn(job.projectId, [branch]);
-    const followUps = await this.jobs.findMany({
-      where: {
-        projectId: { eq: job.projectId },
-        subjectType: { eq: JobPullRequestLander.SUBJECT },
-        subjectId: { inArray: rows.map((row) => row.id) },
-        status: { inArray: ["queued", "running"] },
-      },
-      columns: ["id", "subjectId"],
-      limit: 20,
-    });
-    return rows.flatMap((row) => {
-      const at =
-        followUps.find((it) => it.subjectId === row.id)?.id ??
-        atWork.get(row.headRef);
-      return at ? [{ number: row.number, jobId: at }] : [];
-    });
+    const out: Array<{ number: number; jobId: string }> = [];
+    for (const row of rows) {
+      const batch = await this.batches.holding(row.id);
+      const at = batch?.jobId ?? atWork.get(row.headRef);
+      if (at) out.push({ number: row.number, jobId: at });
+    }
+    return out;
   }
 
   /**
@@ -518,71 +1091,20 @@ export class JobPullRequestLander {
     return out;
   }
 
-  /**
-   * A pull request's follow-up jobs, every status: the count a ceiling
-   * reads, and whether one is at work.
-   */
-  protected async followUpsOf(projectId: number, rowId: string) {
-    return await this.jobs.findMany({
-      where: {
-        projectId: { eq: projectId },
-        subjectType: { eq: JobPullRequestLander.SUBJECT },
-        subjectId: { eq: rowId },
-      },
-      columns: ["id", "status"],
-      limit: 20,
+  protected async startedByOf(
+    batch: LandingBatch,
+  ): Promise<string | undefined> {
+    if (!batch.jobId) return undefined;
+    const job = await this.jobs.findOne({
+      where: { id: { eq: batch.jobId } },
     });
+    return job?.startedBy ?? undefined;
   }
 
-  /**
-   * The words of a follow-up a member started from the job's page (#Q4696):
-   * read the red checks and fix what the branch broke, or rerun a flaky
-   * one, say so when main is red too, rebase when behind or in conflict,
-   * and leave the merge to the project's policy.
-   */
-  landPrompt(
-    connection: ProjectRepository,
-    row: PullRequestRow,
-    options: { round: number; policy: JobMergePolicy; note?: string },
-  ): string {
-    const base = connection.defaultBranch;
-    const merge =
-      options.policy === "lore"
-        ? "Do not merge it, and do not turn on auto-merge: Lore merges it once every check is green and GitHub reports it mergeable."
-        : options.policy === "github"
-          ? `Do not merge it yourself. The project leaves the merge to GitHub's auto-merge: turn it on (\`gh pr merge ${row.number} --auto --rebase\`). If the repository refuses it, stop once every check is green: a member merges it.`
-          : "Do not merge it, and do not turn on auto-merge: the project leaves its job pull requests for review, so stop once every check is green.";
-    const note = options.note
-      ? `\n\nThe member who started this run adds, and it comes before the steps below where they disagree:\n\n> ${options.note.replace(/\n/g, "\n> ")}`
-      : "";
-    return `Pull request #${row.number} "${row.title}" (${row.url}) is still open after the agent job that opened it ended. A member asked Lore to land it from the job's page: this run makes it mergeable (round ${options.round} of ${JobPullRequestLander.MAX_FOLLOW_UPS}).${note}
-
-1. You are on its branch \`${row.headRef}\`. Read where it stands: \`gh pr view ${row.number}\` and \`gh pr checks ${row.number}\`.
-2. A red check: read its log (\`gh run view <run-id> --log-failed\`). If the branch broke it, fix it in the commit it belongs to. If it is flaky (it passes on a rerun, or fails on something outside the change), rerun it (\`gh run rerun <run-id> --failed\`). If the same check is red on \`${base}\` too (read the latest runs there with \`gh run list --branch ${base}\`), say so in your reply and leave it: do not fix \`${base}\` from this branch.
-3. If it conflicts with \`${base}\`, or is behind it where the repository requires it up to date: fetch, and rebase it onto the latest \`origin/${base}\`. Resolve each conflict keeping what both sides meant, never dropping one side's change to make the rebase pass. Keep the branch's commits as they are, one per quest: never squash them, never merge ${base} into the branch.
-4. Run the checks the repository's agent instructions (AGENTS.md or CLAUDE.md) name, and fix what is red, in the commit it belongs to.
-5. Push with \`--force-with-lease\` when you changed the branch, then watch the checks (\`gh pr checks ${row.number} --watch\`). A red check: back to step 2.
-6. ${merge}
-
-If a check cannot go green without a decision that is not yours, or a conflict needs one, stop, and write a comment with \`quest_comment_add\` on each quest the pull request names: what is red or in conflict, what you tried, and what it would take. Add the tag \`needs-answer\` to them with \`quest_update\`, keeping their other tags. End with a short reply: what you changed, what is still red and why.`;
-  }
-
-  /**
-   * The follow-up's words: rebase, push, watch CI, never merge (Lore does).
-   */
-  rebasePrompt(
-    connection: ProjectRepository,
-    row: PullRequestRow,
-    round: number,
-  ): string {
-    const base = connection.defaultBranch;
-    return `Pull request #${row.number} "${row.title}" (${row.url}) conflicts with ${base}, or is behind it where the repository requires it up to date. Lore opened it through an agent job; this run only makes it mergeable again (round ${round} of ${JobPullRequestLander.MAX_FOLLOW_UPS}).
-
-1. You are on its branch \`${row.headRef}\`. Fetch, and rebase it onto the latest \`origin/${base}\`. Resolve each conflict keeping what both sides meant: read the commits on both sides, never drop one side's change to make the rebase pass. Keep the branch's commits as they are, one per quest: never squash them, never merge ${base} into the branch.
-2. Run the checks the repository's agent instructions (AGENTS.md or CLAUDE.md) name, and fix what the rebase broke, in the commit it belongs to.
-3. Push with \`--force-with-lease\`, then watch the checks (\`gh pr checks ${row.number} --watch\`). A red check: fix it in the commit it belongs to, push, and watch again.
-4. Do not merge it, and do not turn on auto-merge: Lore merges it once every check is green.
-
-If a conflict cannot be resolved without a decision that is not yours (two changes that contradict each other), stop without pushing, and write a comment with \`quest_comment_add\` on each quest the pull request names: the conflict, the two sides, and what it would take. Add the tag \`needs-answer\` to them with \`quest_update\`, keeping their other tags.`;
+  protected async ownerOf(projectId: number): Promise<string | undefined> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.createdBy ?? undefined;
   }
 }
