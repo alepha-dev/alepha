@@ -124,6 +124,7 @@ export class ConfigStore {
         "runners:user: as root, agent jobs need an unprivileged user to run as (bay set runners:user bay-runner)",
       );
     }
+    checkKeyIsolation(config);
     if (config.runners.user === "root") {
       throw new AlephaError("runners:user: an agent job never runs as root");
     }
@@ -201,3 +202,33 @@ export class ConfigStore {
     return value;
   }
 }
+
+const sameBucketPrefixes = (a: string, b: string) => {
+  const x = `${a.replace(/^\/+|\/+$/g, "")}/`;
+  const y = `${b.replace(/^\/+|\/+$/g, "")}/`;
+  return x.startsWith(y) || y.startsWith(x);
+};
+
+/**
+ * The backup credentials are never an app's: every app holding the storage
+ * key could otherwise delete every backup on the machine. Nor may the two
+ * share a bucket under overlapping prefixes, where an app's uploads would
+ * land among the backups.
+ */
+export const checkKeyIsolation = (config: BayConfig): void => {
+  const backup = config.apps.backup;
+  const storage = config.apps.storage;
+  if (backup.target !== "s3" || !storage.bucket) return;
+  if (backup.accessKeyId && backup.accessKeyId === storage.accessKeyId)
+    throw new AlephaError(
+      "apps:backup:accessKeyId: this is also the apps' storage key (apps:storage:accessKeyId), and an app holding it could delete every backup: mint a separate key for backups",
+    );
+  if (
+    backup.bucket === storage.bucket &&
+    (backup.endpoint ?? "") === (storage.endpoint ?? "") &&
+    sameBucketPrefixes(backup.prefix, storage.prefix)
+  )
+    throw new AlephaError(
+      `apps:storage:prefix: the apps' uploads and the backups share bucket ${storage.bucket} under overlapping prefixes (${storage.prefix}, ${backup.prefix}): give them distinct prefixes, or distinct buckets`,
+    );
+};

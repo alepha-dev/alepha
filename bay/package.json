@@ -39,6 +39,8 @@
     "@sigstore/verify": "^4.1.5",
     "@types/bun": "^1.4.5",
     "alepha": "workspace:*",
+    "cron-schedule": "^8.0.1",
+    "s3mini": "^1.0.3",
     "typescript": "^7.0.2"
   },
   "engines": {

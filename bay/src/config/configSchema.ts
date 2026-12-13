@@ -1,6 +1,7 @@
 import { MACHINE_CONFIG_SECRET_KEYS } from "@lore/core/machine";
 import { type Infer, z } from "alepha";
 
+import { backupPolicySchema } from "../backups/policy.ts";
 import { DURATION_PATTERN } from "./duration.ts";
 
 /**
@@ -97,6 +98,27 @@ export const appsConfigSchema = z
         accessKeyId: z.string().optional(),
         secretAccessKey: z.string().optional(),
         schedule: z.string().default("0 3 * * *"),
+        /**
+         * The rest of the global backup policy (retention, onDeploy,
+         * verify); `enabled` and `schedule` above win over its own.
+         */
+        policy: backupPolicySchema.optional(),
+      })
+      .loose()
+      .prefault({}),
+    /**
+     * The bucket apps keep their uploads in once `bay apps storage migrate`
+     * moved them there. Never the backup credentials: an app holding them
+     * could delete every backup.
+     */
+    storage: z
+      .object({
+        endpoint: z.url().optional(),
+        bucket: z.string().optional(),
+        prefix: z.string().default("uploads"),
+        region: z.string().default("auto"),
+        accessKeyId: z.string().optional(),
+        secretAccessKey: z.string().optional(),
       })
       .loose()
       .prefault({}),

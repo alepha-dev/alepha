@@ -250,6 +250,8 @@ export const machineAppDeployPayloadSchema = machineAppPayloadSchema.extend({
   }),
   runtime: z.enum(["node", "bun", "static"]).optional(),
   domains: z.array(z.string().min(1).max(253)).max(20).optional(),
+  /** The backup policy the app declares: Bay's `app` layer, checked there. */
+  backupPolicy: z.record(z.string(), z.any()).optional(),
 });
 
 export type MachineAppDeployPayload = Infer<
@@ -259,6 +261,30 @@ export type MachineAppDeployPayload = Infer<
 export const machineAppLogsPayloadSchema = machineAppPayloadSchema.extend({
   lines: z.integer().min(1).max(2000).optional(),
 });
+
+/** `backup`: one backup now, optionally tagged. */
+export const machineAppBackupPayloadSchema = machineAppPayloadSchema.extend({
+  tag: z.string().max(40).optional(),
+});
+
+/**
+ * `restore`: a backup put back in place of the live databases, by key or
+ * the newest at or before `at`. A dry run downloads and checks it and
+ * changes nothing; a real one says why.
+ */
+export const machineAppRestorePayloadSchema = machineAppPayloadSchema.extend({
+  key: z.string().max(300).optional(),
+  at: z.string().max(40).optional(),
+  dryRun: z.boolean().optional(),
+  withKey: z.boolean().optional(),
+  reason: z.string().max(500).optional(),
+});
+
+/** `backup-policy`: the operator layer of an app's backup policy; null clears it. */
+export const machineAppBackupPolicyPayloadSchema =
+  machineAppPayloadSchema.extend({
+    policy: z.record(z.string(), z.any()).nullable(),
+  });
 
 /**
  * What an app command did, uploaded as `outcome.json` through
@@ -285,6 +311,8 @@ export const machineAppOutcomeSchema = z.object({
     )
     .max(2000)
     .optional(),
+  /** What a backup verb reports: the backup taken, the list, the restore. */
+  backup: z.record(z.string(), z.any()).optional(),
 });
 
 export type MachineAppOutcome = Infer<typeof machineAppOutcomeSchema>;

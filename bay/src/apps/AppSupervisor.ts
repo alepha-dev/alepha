@@ -13,6 +13,7 @@ import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { StateStore } from "../config/StateStore.ts";
+import { ControlRefusal } from "../control/ControlServer.ts";
 import { allocatePort, instanceDir, swapRelease } from "./AppDeployer.ts";
 import { loadEnvFile } from "./appEnv.ts";
 import { type AppRecord, AppStore, appKey, upstreamPort } from "./AppStore.ts";
@@ -133,6 +134,7 @@ export class AppSupervisor {
     { count: number; released: Promise<void>; release: () => void }
   >();
   protected readonly watches = new Map<string, AbortController>();
+  protected readonly claims = new Map<string, string>();
   protected dockerClient?: DockerClient;
   /** Overridden by specs. */
   public readyTimeoutMillis = READY_TIMEOUT_MILLIS;
@@ -155,6 +157,21 @@ export class AppSupervisor {
   }
 
   /** Requests to this app wait while it is held: a stop-start, or the switch of a blue/green. */
+  /**
+   * One operation per app at a time (a deploy, a restore, a stop): a
+   * second one is refused, naming the first, rather than queued.
+   */
+  public claim(key: string, what: string): () => void {
+    const holder = this.claims.get(key);
+    if (holder)
+      throw new ControlRefusal(
+        `${key} is busy (${holder}): try again once it is done`,
+        409,
+      );
+    this.claims.set(key, what);
+    return () => this.claims.delete(key);
+  }
+
   public hold(key: string): () => void {
     let entry = this.holds.get(key);
     if (!entry) {
