@@ -149,7 +149,8 @@ test.describe("Hosts with Ship off", () => {
       capabilities: ["prompts"],
     });
 
-    // Settings > Hosts, and both kinds offered.
+    // Settings > Hosts: a Bay host is offered, and Cloudflare now points to
+    // Accounts rather than being a host kind.
     await page.goto(`/${project.slug}/settings/hosts`);
     await expect(
       page.getByRole("link", { name: "Hosts", exact: true }).first(),
@@ -162,7 +163,12 @@ test.describe("Hosts with Ship off", () => {
       .getByRole("button", { name: "Create a new one", exact: true })
       .click();
     await expect(dialog.getByText("Bay", { exact: true })).toBeVisible();
-    await expect(dialog.getByText("Cloudflare", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "Cloudflare" })).toHaveCount(
+      0,
+    );
+    await expect(dialog.getByTestId("host-create-retired")).toContainText(
+      "Cloudflare deploys through an account",
+    );
     await page.keyboard.press("Escape");
 
     const { id: hostId, secret } = await createHostInProject(
