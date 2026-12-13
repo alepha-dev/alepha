@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -14,6 +15,7 @@ import {
 } from "../src/apps/AppProxy.ts";
 import { type AppRecord, AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
+import { isDialFailure, ReplicaPool } from "../src/apps/ReplicaPool.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 
 /**
@@ -256,6 +258,238 @@ describe("AppProxy", () => {
     expect(store.get("api/production")?.lastRequestAt).toBeDefined();
     // Started again for afterAll.
     proxy.start(dir, "127.0.0.1", 0);
+  });
+});
+
+describe("AppProxy replica pool", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bay-pool-"));
+  let proxy: AppProxy;
+  let store: AppStore;
+  let supervisor: AppSupervisor;
+  let base: string;
+  const backends: Array<ReturnType<typeof Bun.serve>> = [];
+  const hits: Array<Array<{ method: string; path: string }>> = [[], [], []];
+
+  /** A replica answering its index; `/slow` waits until released. */
+  const gates: Array<() => void> = [];
+  const replica = (i: number, port = 0) =>
+    Bun.serve<{ i: number }>({
+      port,
+      async fetch(request, server) {
+        if (request.headers.get("upgrade") === "websocket")
+          return server.upgrade(request, { data: { i } })
+            ? undefined
+            : new Response("no", { status: 400 });
+        const path = new URL(request.url).pathname;
+        if (path !== "/health") hits[i]!.push({ method: request.method, path });
+        if (path === "/slow")
+          await new Promise<void>((resolve) => gates.push(resolve));
+        return new Response(String(i + 1));
+      },
+      websocket: {
+        open(ws) {
+          ws.send(`replica ${ws.data.i + 1}`);
+        },
+        message() {},
+      },
+    });
+  const app = (
+    name: string,
+    ports: number[],
+    domain = `${name}.example.app`,
+  ): AppRecord => ({
+    name,
+    env: "production",
+    domains: [domain],
+    release: "r1",
+    port: 3000,
+    runtime: "node",
+    static: false,
+    replicas: ports.map((port, i) => ({
+      index: i + 1,
+      port,
+      container: `bay-${name}-production-blue-${i + 1}`,
+    })),
+    replicaCount: ports.length,
+  });
+  const get = (host: string, path = "/", init: RequestInit = {}) =>
+    fetch(`${base}${path}`, {
+      ...init,
+      headers: { host, ...(init.headers as Record<string, string>) },
+    });
+
+  beforeAll(async () => {
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    store = alepha.inject(AppStore);
+    supervisor = alepha.inject(AppSupervisor);
+    proxy = alepha.inject(AppProxy);
+    for (const i of [0, 1, 2]) backends.push(replica(i));
+    await store.upsert(
+      app(
+        "pool",
+        backends.map((b) => b.port!),
+      ),
+    );
+    proxy.start(dir, "127.0.0.1", 0);
+    base = `http://127.0.0.1:${proxy.port}`;
+  });
+
+  afterAll(async () => {
+    await proxy.stop();
+    for (const b of backends) await b.stop(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("spreads requests evenly across the replicas", async () => {
+    const counts = [0, 0, 0];
+    for (let n = 0; n < 300; n++) {
+      const text = await (await get("pool.example.app", "/d")).text();
+      counts[Number(text) - 1]!++;
+    }
+    for (const c of counts) expect(Math.abs(c - 100)).toBeLessThanOrEqual(10);
+  });
+
+  it("sends the next request to the replica with the fewest in flight", async () => {
+    const slow = get("pool.example.app", "/slow");
+    const deadline = Date.now() + 2000;
+    while (!gates.length && Date.now() < deadline) await Bun.sleep(10);
+    const busy = hits.findIndex((h) => h.at(-1)?.path === "/slow");
+    const seen = new Set<string>();
+    for (let n = 0; n < 6; n++)
+      seen.add(await (await get("pool.example.app", "/q")).text());
+    expect(seen.has(String(busy + 1))).toBe(false);
+    gates.shift()!();
+    expect((await slow).status).toBe(200);
+  });
+
+  it("fails no GET while one replica of three dies under load, and re-admits it", async () => {
+    let stop = false;
+    const failures: number[] = [];
+    let served = 0;
+    const worker = async () => {
+      while (!stop) {
+        const response = await get("pool.example.app", "/load");
+        if (response.status !== 200) failures.push(response.status);
+        else served++;
+        await response.text();
+      }
+    };
+    const workers = [worker(), worker(), worker(), worker()];
+    await Bun.sleep(200);
+    const port = backends[1]!.port!;
+    await backends[1]!.stop(true);
+    await Bun.sleep(500);
+    expect(supervisor.ejected.has(port)).toBe(true);
+    backends[1] = replica(1, port);
+    const deadline = Date.now() + 5000;
+    while (supervisor.ejected.has(port) && Date.now() < deadline)
+      await Bun.sleep(50);
+    expect(supervisor.ejected.has(port)).toBe(false);
+    hits[1]!.length = 0;
+    await Bun.sleep(300);
+    stop = true;
+    await Promise.all(workers);
+    expect(failures).toEqual([]);
+    expect(served).toBeGreaterThan(50);
+    expect(hits[1]!.length).toBeGreaterThan(0);
+  });
+
+  it("spreads WebSocket connections across the replicas, one at a time", async () => {
+    const landed: string[] = [];
+    const sockets: WebSocket[] = [];
+    for (let n = 0; n < 3; n++) {
+      const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws`, {
+        headers: { host: "pool.example.app" },
+      } as unknown as string[]);
+      sockets.push(ws);
+      landed.push(
+        await new Promise<string>((resolve) =>
+          ws.addEventListener("message", (e) => resolve(String(e.data)), {
+            once: true,
+          }),
+        ),
+      );
+    }
+    expect(new Set(landed).size).toBe(3);
+    // A drain closes the sockets on the ports leaving the pool with 1001.
+    const closed = new Promise<number>((resolve) =>
+      sockets[0]!.addEventListener("close", (e) => resolve(e.code)),
+    );
+    const leaving = store
+      .get("pool/production")!
+      .replicas!.find((r) => `replica ${r.index}` === landed[0])!;
+    await proxy.drain([leaving.port], 1000);
+    expect(await closed).toBe(1001);
+    for (const ws of sockets) ws.close();
+  });
+
+  it("retries a reset GET once elsewhere, never a reset POST, and any method after a dial failure", async () => {
+    const connections = [0, 0];
+    const resetters = [0, 1].map((i) =>
+      createServer((socket) => {
+        connections[i]!++;
+        socket.once("data", () => socket.destroy());
+      }).listen(0, "127.0.0.1"),
+    );
+    await Promise.all(
+      resetters.map((r) => new Promise((ok) => r.once("listening", ok))),
+    );
+    const ports = resetters.map((r) => (r.address() as { port: number }).port);
+    try {
+      await store.upsert(app("resets", ports));
+      // A POST that reached an app is never sent again: one connection, a 502.
+      const post = await get("resets.example.app", "/w", {
+        method: "POST",
+        body: "pay",
+      });
+      expect(post.status).toBe(502);
+      expect(connections[0]! + connections[1]!).toBe(1);
+      // A GET is tried once more, on the other replica, and no further.
+      supervisor.ejected.clear();
+      connections[0] = connections[1] = 0;
+      const read = await get("resets.example.app", "/r");
+      expect(read.status).toBe(502);
+      expect(connections).toEqual([1, 1]);
+
+      // Nothing listening: a POST goes to the next replica, which answers.
+      const closed = createServer().listen(0, "127.0.0.1");
+      await new Promise((ok) => closed.once("listening", ok));
+      const dead = (closed.address() as { port: number }).port;
+      closed.close();
+      hits[0]!.length = 0;
+      await store.upsert(app("dial", [dead, backends[0]!.port!]));
+      for (let n = 0; n < 2; n++) {
+        const response = await get("dial.example.app", "/form", {
+          method: "POST",
+          body: "x",
+        });
+        expect(response.status).toBe(200);
+      }
+      expect(hits[0]!.filter((h) => h.method === "POST")).toHaveLength(2);
+    } finally {
+      for (const r of resetters) r.close();
+    }
+  });
+});
+
+describe("ReplicaPool", () => {
+  it("picks the least busy, ties in turn, and counts a release once", () => {
+    const pool = new ReplicaPool();
+    const members = [
+      { index: 1, port: 1 },
+      { index: 2, port: 2 },
+    ];
+    const release = pool.acquire(1);
+    expect(pool.pick("a", members)?.port).toBe(2);
+    expect(pool.pick("a", members)?.port).toBe(2);
+    release();
+    release();
+    expect(pool.busy(1)).toBe(0);
+    const picks = [0, 1, 2, 3].map((_) => pool.pick("a", members)!.port);
+    expect(new Set(picks)).toEqual(new Set([1, 2]));
+    expect(isDialFailure("ECONNREFUSED")).toBe(true);
+    expect(isDialFailure("ECONNRESET")).toBe(false);
   });
 });
 

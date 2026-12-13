@@ -34,6 +34,7 @@ import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import {
   AppSupervisor,
+  memoryRefusal,
   nanoCpusFor,
   parseMemory,
   parsePids,
@@ -647,6 +648,49 @@ describe("replicas", () => {
       { index: 1, port: 41234, container: "bay-old-production" },
     ]);
     expect(store.usedPorts().has(41234)).toBe(true);
+  });
+
+  it("refuse a blue/green start that memory cannot hold beside the serving pool", async () => {
+    expect(
+      memoryRefusal("a/b", 3, 512 * 1024 ** 2, 2 * 1024 ** 3),
+    ).toBeUndefined();
+    expect(memoryRefusal("a/b", 3, 512 * 1024 ** 2, 1024 ** 3)).toContain(
+      "a/b: starting 3 replica(s) at 512 MiB each needs 1536 MiB, and this machine has 1024 MiB available",
+    );
+    expect(memoryRefusal("a/b", 32, 1024 ** 3, undefined)).toBeUndefined();
+    const { root, deploy, store, supervisor } = await setup();
+    const { app } = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({})),
+      env: "production",
+      baseDomain: "example.app",
+      replicas: 4,
+    });
+    supervisor.availableMemory = () => 1024 ** 3;
+    expect(
+      await failure(() => supervisor.replace(store.get("acme/production")!)),
+    ).toContain("starting 4 replica(s)");
+    expect(app.replicaCount).toBe(4);
+    // A pool that does not grow is never held to it: a redeploy, a restart
+    // or the watchdog's rollback at the count it runs.
+    await store.patch("acme/production", (a) => {
+      a.replicas = [1, 2, 3, 4].map((index) => ({
+        index,
+        port: 41000 + index,
+        container: `bay-acme-production-blue-${index}`,
+      }));
+    });
+    supervisor.availableMemory = () => 1024 ** 2;
+    // No container here: the swap stops at its launch, past the check.
+    (supervisor as unknown as { launch: () => Promise<never> }).launch =
+      async () => {
+        throw new Error("no container in a unit spec");
+      };
+    const refused = await failure(() =>
+      supervisor.replace(store.get("acme/production")!),
+    );
+    expect(refused).toContain("no container in a unit spec");
+    expect(refused).not.toContain("replica(s) at");
   });
 
   it("merge each replica's lines in time order, [#idx] first", () => {

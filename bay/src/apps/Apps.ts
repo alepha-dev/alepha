@@ -805,6 +805,9 @@ export class Apps {
             index: r.index,
             port: r.port,
             state: r.state,
+            // Serving: running, and not out of the proxy's pool.
+            healthy:
+              r.state === "running" && !this.supervisor.ejected.has(r.port),
             restarts: r.restarts,
           })),
           memoryBytes: app.memoryBytes,
