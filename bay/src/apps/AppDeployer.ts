@@ -466,8 +466,11 @@ export class AppDeployer {
       }
       env.DATABASE_URL = `sqlite://${databasePath}`;
     }
-    if (m.resources.bucket && !env.S3_ENDPOINT && !env.STORAGE_PATH)
-      env.STORAGE_PATH = storageDir;
+    // Bay's, rewritten on every deploy like the other Bay-owned keys: a value
+    // the .env already held (a stale path carried from another layout) would
+    // point outside the container's mounts.
+    if (m.resources.bucket && !env.S3_ENDPOINT) env.STORAGE_PATH = storageDir;
+    else delete env.STORAGE_PATH;
 
     env.APP_NAME = `${name}-${opts.env}`;
     env.DATA_DIR = scratchDir;

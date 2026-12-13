@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readlinkSync,
@@ -372,6 +373,36 @@ describe("AppDeployer", () => {
     expect(again.previous).toBe(result.release);
     expect(again.app.port).toBe(result.app.port);
     expect(loadEnvFile(join(instance, ".env")).APP_SECRET).toBe("c".repeat(64));
+  });
+
+  it("rewrite STORAGE_PATH on every deploy, whatever the .env held", async () => {
+    const { deploy } = await deployer();
+    const root = join(dir, "data");
+    const instance = join(root, "apps", "acme-staging");
+    mkdirSync(instance, { recursive: true });
+    // A path from another layout, outside what the container mounts.
+    writeFileSync(
+      join(instance, ".env"),
+      'STORAGE_PATH="/opt/bay/data/apps/acme-staging/storage"\n',
+    );
+    await deploy.run({
+      root,
+      artifact: archive(serverArtifact({ bucket: true })),
+      env: "staging",
+      baseDomain: "example.app",
+    });
+    expect(loadEnvFile(join(instance, ".env")).STORAGE_PATH).toBe(
+      join(instance, "storage"),
+    );
+
+    // No bucket any more: the key goes.
+    await deploy.run({
+      root,
+      artifact: archive(serverArtifact({}), "b.tar.zst"),
+      env: "staging",
+      baseDomain: "example.app",
+    });
+    expect(loadEnvFile(join(instance, ".env")).STORAGE_PATH).toBeUndefined();
   });
 
   it("refuses a bad name, a claimed domain, a Bay-owned secret, and cleans up after itself", async () => {

@@ -82,6 +82,7 @@ export const serverArtifact = (options: {
   entry?: string;
   script?: string;
   database?: boolean;
+  bucket?: boolean;
   extra?: TarEntry[];
 }): Buffer =>
   zstdTar([
@@ -98,7 +99,10 @@ export const serverArtifact = (options: {
             entry: options.entry ?? "server/index.js",
           },
         ],
-        resources: { hasDatabase: Boolean(options.database) },
+        resources: {
+          hasDatabase: Boolean(options.database),
+          hasBucket: Boolean(options.bucket),
+        },
       }),
     },
     { name: "server/", type: "5" },
