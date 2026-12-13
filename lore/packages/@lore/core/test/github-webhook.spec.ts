@@ -11,6 +11,7 @@ import { describe, it } from "vitest";
 
 import { AdminGitHubController } from "../src/api/controllers/AdminGitHubController.ts";
 import { githubDeliveries } from "../src/api/entities/githubDeliveries.ts";
+import { githubRedeliveries } from "../src/api/entities/githubRedeliveries.ts";
 import { projectRepositories } from "../src/api/entities/projectRepositories.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { GitHubDeliveryService } from "../src/api/services/GitHubDeliveryService.ts";
@@ -26,6 +27,7 @@ import { MemoryGitHubTransport } from "../src/testing/MemoryGitHubTransport.ts";
 
 class Rows {
   deliveries = $repository(githubDeliveries);
+  redeliveries = $repository(githubRedeliveries);
   repositories = $repository(projectRepositories);
 }
 
@@ -248,7 +250,7 @@ describe("the GitHub webhook endpoint", () => {
     expect(ctx.seen).toEqual([`d-fail:${ctx.project.id}`]);
   });
 
-  it("sweeps a delivery left pending past its minute, and prunes after seven days", async ({
+  it("sweeps a delivery left pending past its minute, and prunes it and its redelivery ask after three days, as GitHub's own list does", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -262,14 +264,60 @@ describe("the GitHub webhook endpoint", () => {
       payload: issue(),
       receivedAt: dateTime.nowISOString(),
     });
+    await ctx.rows.redeliveries.create({
+      id: "d-asked",
+      hookDeliveryId: 1,
+      askedAt: dateTime.nowISOString(),
+    });
     await ctx.deliveries.sweep();
     expect(await ctx.status("d-lost")).toBe("pending");
     await dateTime.travel(2, "minutes");
     await ctx.deliveries.sweep();
     expect(await ctx.status("d-lost")).toBe("handled");
-    await dateTime.travel(8, "days");
+    await dateTime.travel(2, "days");
+    await ctx.deliveries.sweep();
+    expect(await ctx.status("d-lost")).toBe("handled");
+    expect(await ctx.rows.redeliveries.findMany({})).toHaveLength(1);
+    await dateTime.travel(1, "day");
     await ctx.deliveries.sweep();
     expect(await ctx.status("d-lost")).toBeUndefined();
+    expect(await ctx.rows.redeliveries.findMany({})).toHaveLength(0);
+  });
+
+  it("prunes a backlog in chunks, at most 900 rows a sweep across both tables", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const dateTime = ctx.alepha.inject(DateTimeProvider);
+    const old = new Date(dateTime.nowMillis() - 4 * 86_400_000).toISOString();
+    await ctx.rows.deliveries.createMany(
+      Array.from({ length: 850 }, (_, i) => ({
+        id: `d-old-${i}`,
+        event: "check_run",
+        repositoryId: 101,
+        status: "handled" as const,
+        attempts: 1,
+        receivedAt: old,
+      })),
+    );
+    await ctx.rows.redeliveries.createMany(
+      Array.from({ length: 120 }, (_, i) => ({
+        id: `r-old-${i}`,
+        hookDeliveryId: i,
+        askedAt: old,
+      })),
+    );
+
+    // One statement binds a chunk of ids: under D1's 100-parameter ceiling.
+    expect(GitHubDeliveryService.PRUNE_CHUNK_SIZE).toBeLessThanOrEqual(90);
+    expect((await ctx.deliveries.sweep()).pruned).toBe(
+      GitHubDeliveryService.PRUNE_MAX_PER_TICK,
+    );
+    expect(await ctx.rows.deliveries.findMany({})).toHaveLength(0);
+    expect(await ctx.rows.redeliveries.findMany({})).toHaveLength(70);
+
+    expect((await ctx.deliveries.sweep()).pruned).toBe(70);
+    expect(await ctx.rows.redeliveries.findMany({})).toHaveLength(0);
   });
 
   it("disconnects the project when GitHub says the App was uninstalled", async ({

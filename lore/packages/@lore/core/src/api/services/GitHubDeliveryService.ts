@@ -59,9 +59,24 @@ export class GitHubDeliveryService {
   public static readonly MAX_BYTES = 1_048_576;
 
   /**
-   * How long a delivery is kept: GitHub lists its own for three days.
+   * How long a delivery is kept: three days, the window GitHub lists its own
+   * deliveries for. Past it `redeliver()` never asks about a GUID, so the row
+   * guards nothing.
    */
-  public static readonly KEEP_MS = 7 * 24 * 3_600_000;
+  public static readonly KEEP_MS = 3 * 24 * 3_600_000;
+
+  /**
+   * Rows one prune statement deletes: ids bound into one `IN (...)`, under
+   * D1's 100-parameter ceiling.
+   */
+  public static readonly PRUNE_CHUNK_SIZE = 90;
+
+  /**
+   * Rows one sweep prunes, both tables together: a backlog (the first sweep
+   * after the window shrank) drains over several sweeps instead of one
+   * statement D1 would time out on.
+   */
+  public static readonly PRUNE_MAX_PER_TICK = 900;
 
   /**
    * How old a `pending` row must be before the sweep takes it: the deferred
@@ -233,7 +248,8 @@ export class GitHubDeliveryService {
 
   /**
    * Retries what the deferred handling left: `pending` past its grace, and
-   * `failed` under the attempt cap. Prunes rows past seven days.
+   * `failed` under the attempt cap. Prunes rows past three days, at most
+   * {@link PRUNE_MAX_PER_TICK} a sweep in chunks of {@link PRUNE_CHUNK_SIZE}.
    */
   async sweep(): Promise<{ handled: number; pruned: number }> {
     const now = this.dateTime.nowMillis();
@@ -259,10 +275,52 @@ export class GitHubDeliveryService {
       if ((await this.handle(row.id)) === "handled") handled++;
     }
     const cutoff = new Date(now - GitHubDeliveryService.KEEP_MS).toISOString();
-    const pruned =
-      (await this.rows.deleteMany({ receivedAt: { lt: cutoff } })).length +
-      (await this.asks.deleteMany({ askedAt: { lt: cutoff } })).length;
+    let pruned = await this.prune(
+      GitHubDeliveryService.PRUNE_MAX_PER_TICK,
+      (limit) =>
+        this.rows.findMany({
+          where: { receivedAt: { lt: cutoff } },
+          columns: ["id"],
+          limit,
+        }),
+      (ids) => this.rows.deleteMany({ id: { inArray: ids } }),
+    );
+    pruned += await this.prune(
+      GitHubDeliveryService.PRUNE_MAX_PER_TICK - pruned,
+      (limit) =>
+        this.asks.findMany({
+          where: { askedAt: { lt: cutoff } },
+          columns: ["id"],
+          limit,
+        }),
+      (ids) => this.asks.deleteMany({ id: { inArray: ids } }),
+    );
     return { handled, pruned };
+  }
+
+  /**
+   * Deletes what `find` returns, a chunk at a time, until it returns less
+   * than a chunk or `budget` rows are gone. One `DELETE ... RETURNING` of a
+   * whole backlog timed out on D1, and past 100 ids it is refused there.
+   */
+  protected async prune(
+    budget: number,
+    find: (limit: number) => Promise<Array<{ id: string }>>,
+    remove: (ids: string[]) => Promise<unknown>,
+  ): Promise<number> {
+    let deleted = 0;
+    while (deleted < budget) {
+      const chunk = Math.min(
+        GitHubDeliveryService.PRUNE_CHUNK_SIZE,
+        budget - deleted,
+      );
+      const rows = await find(chunk);
+      if (rows.length === 0) break;
+      await remove(rows.map((row) => row.id));
+      deleted += rows.length;
+      if (rows.length < chunk) break;
+    }
+    return deleted;
   }
 
   /**
