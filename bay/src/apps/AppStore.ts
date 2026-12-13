@@ -1,6 +1,21 @@
 import { $inject } from "alepha";
 
 import { StateStore } from "../config/StateStore.ts";
+import { containerName } from "./DockerClient.ts";
+
+/** How many replicas an app may run. */
+export const MAX_REPLICAS = 32;
+
+/** One container serving an app: its index from 1, its loopback port, its name. */
+export interface ReplicaRecord {
+  index: number;
+  /** Where it is published on the host's loopback: what the proxy dials. */
+  port: number;
+  container: string;
+}
+
+/** The two slots a blue/green deploy alternates between. */
+export type ReplicaSlot = "blue" | "green";
 
 /**
  * One app instance as Bay records it, under `apps` in state.json, keyed
@@ -14,8 +29,14 @@ export interface AppRecord {
   release: string;
   /** The port the app listens on inside its container (SERVER_PORT). */
   port: number;
-  /** Where its container is published on the host's loopback: what the proxy dials. */
+  /** Its first replica's loopback port: what a single-target caller dials. */
   hostPort?: number;
+  /** The containers serving it, one per replica; none before its first start. */
+  replicas?: ReplicaRecord[];
+  /** How many replicas it runs: declared at deploy, by `x-lore.replicas`, or by a scale. Default 1. */
+  replicaCount?: number;
+  /** The blue/green slot its replicas run in. */
+  slot?: ReplicaSlot;
   /** "image" for an app shipped as a container image instead of an archive. */
   runtime: "node" | "bun" | "static" | "image";
   runtimeVersion?: string;
@@ -132,7 +153,49 @@ export const instanceSegment = (name: string, env: string): string =>
 export const domainOf = (app: AppRecord): string | undefined => app.domains[0];
 
 export const upstreamPort = (app: AppRecord): number =>
-  app.hostPort || app.port;
+  app.replicas?.[0]?.port || app.hostPort || app.port;
+
+/** The replica count an app runs at: 1 unless declared or scaled. */
+export const replicaCountOf = (app: AppRecord): number => app.replicaCount ?? 1;
+
+/** A replica count Bay runs: an integer from 1 to {@link MAX_REPLICAS}. */
+export const checkReplicaCount = (n: unknown, what = "replicas"): number => {
+  if (
+    typeof n !== "number" ||
+    !Number.isInteger(n) ||
+    n < 1 ||
+    n > MAX_REPLICAS
+  )
+    throw new Error(
+      `${what} must be an integer from 1 to ${MAX_REPLICAS}, not ${String(n)}`,
+    );
+  return n;
+};
+
+/** Why an app whose SQLite Bay manages runs one replica. */
+export const sqliteRefusal = (key: string, n: number): string =>
+  `${key} cannot run ${n} replicas: Bay manages its SQLite database, which one process at a time writes. Put Postgres in the stack and give the app its DATABASE_URL (and REDIS_URL for shared cache, locks and sessions), then scale it`;
+
+/** `bay-<name>-<env>-<slot>-<idx>`: one replica's container. */
+export const replicaContainer = (
+  key: string,
+  slot: ReplicaSlot,
+  index: number,
+): string => `${containerName(key)}-${slot}-${index}`;
+
+/**
+ * A record written before replicas existed (one `hostPort`, one container
+ * named for the instance) read as one replica, in place: the next write
+ * persists it. A static site, and an app service before its first deploy,
+ * have none.
+ */
+export const migrateReplicas = (key: string, app: AppRecord): AppRecord => {
+  if (app.replicas || app.static) return app;
+  const port = app.hostPort;
+  if (!port) return app;
+  app.replicas = [{ index: 1, port, container: containerName(key) }];
+  return app;
+};
 
 /**
  * The apps this Bay runs. A change is written to state.json at once, and
@@ -148,17 +211,20 @@ export class AppStore {
   }
 
   public list(): AppRecord[] {
-    return Object.values(
+    return Object.entries(
       this.state.current.apps as unknown as Record<string, AppRecord>,
-    ).sort((a, b) =>
-      appKey(a.name, a.env).localeCompare(appKey(b.name, b.env)),
-    );
+    )
+      .map(([key, app]) => migrateReplicas(key, app))
+      .sort((a, b) =>
+        appKey(a.name, a.env).localeCompare(appKey(b.name, b.env)),
+      );
   }
 
   public get(key: string): AppRecord | undefined {
-    return (this.state.current.apps as unknown as Record<string, AppRecord>)[
-      key
-    ];
+    const app = (
+      this.state.current.apps as unknown as Record<string, AppRecord>
+    )[key];
+    return app ? migrateReplicas(key, app) : undefined;
   }
 
   public async upsert(app: AppRecord): Promise<void> {
@@ -177,6 +243,7 @@ export class AppStore {
     await this.state.update((state) => {
       const app = state.apps[key] as unknown as AppRecord | undefined;
       if (!app) return;
+      migrateReplicas(key, app);
       change(app);
       next = { ...app };
     });
@@ -206,6 +273,7 @@ export class AppStore {
     for (const app of this.list()) {
       if (app.port) used.add(app.port);
       if (app.hostPort) used.add(app.hostPort);
+      for (const r of app.replicas ?? []) used.add(r.port);
     }
     return used;
   }

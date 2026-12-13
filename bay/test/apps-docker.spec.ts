@@ -23,6 +23,7 @@ import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppProxy } from "../src/apps/AppProxy.ts";
+import { Apps } from "../src/apps/Apps.ts";
 import { AppStore, upstreamPort } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { DockerClient, dockerSocket } from "../src/apps/DockerClient.ts";
@@ -114,7 +115,11 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
     await supervisor.prepareRuntime(first.app);
     await supervisor.start(first.app);
     expect(await get()).toBe("one");
-    const inspect = await supervisor.docker.inspect(`bay-acme-${env}`);
+    expect(store.get(key)!.replicas!.map((r) => r.container)).toEqual([
+      `bay-acme-${env}-blue-1`,
+    ]);
+    const inspect = await supervisor.docker.inspect(`bay-acme-${env}-blue-1`);
+    expect(inspect?.Config.Env).toContain("BAY_REPLICA_INDEX=1");
     expect(inspect?.HostConfig).toMatchObject({
       ReadonlyRootfs: true,
       CapDrop: ["ALL"],
@@ -148,8 +153,10 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
     expect(failures).toEqual([]);
     expect(seen.has("two")).toBe(true);
     expect(await get()).toBe("two");
+    // The other slot serves; the first one is gone.
+    expect(store.get(key)!.slot).toBe("green");
     expect(
-      await supervisor.docker.inspect(`bay-acme-${env}-next`),
+      await supervisor.docker.inspect(`bay-acme-${env}-blue-1`),
     ).toBeUndefined();
   });
 
@@ -164,7 +171,7 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
     expect(error).toContain("never became ready");
     expect(await get()).toBe("two");
     expect(
-      await supervisor.docker.inspect(`bay-acme-${env}-next`),
+      await supervisor.docker.inspect(`bay-acme-${env}-blue-1`),
     ).toBeUndefined();
     // Put the store back on the release that serves, as Apps does.
     await supervisor.rollbackTo(store.get(key)!, broken.previous!);
@@ -223,7 +230,9 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
       ).text();
       expect(page).toContain("nginx");
       expect(store.get(key2)?.healthCheck).toBe("http");
-      const inspect = await supervisor.docker.inspect(`bay-web-${env}`);
+      const inspect = await supervisor.docker.inspect(
+        store.get(key2)!.replicas![0]!.container,
+      );
       expect(inspect?.HostConfig.Mounts ?? []).toEqual([]);
       expect(inspect?.HostConfig.Memory).toBe(512 * 1024 * 1024);
     } finally {
@@ -234,9 +243,143 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
   it("stops durably and starts again", async () => {
     await supervisor.stop(store.get(key)!);
     expect(store.get(key)!.stopped).toBe(true);
-    expect(await supervisor.docker.state(`bay-acme-${env}`)).toBe("exited");
+    expect(
+      await supervisor.docker.state(store.get(key)!.replicas![0]!.container),
+    ).toBe("exited");
     await supervisor.start(store.get(key)!);
     expect(await get()).toBe("two");
+  });
+});
+
+describe.skipIf(!hasDocker)("replicas on Docker", () => {
+  let dir: string;
+  let root: string;
+  let supervisor: AppSupervisor;
+  let deployer: AppDeployer;
+  let store: AppStore;
+  let apps: Apps;
+  const env = `r${process.pid}`;
+  const key = `pool/${env}`;
+  // Each replica answers its own index, so a test sees which one served.
+  const script = `require("node:http").createServer((q, r) => { if (q.url === "/crash") process.exit(1); console.log("hit " + q.url); r.end(process.env.BAY_REPLICA_INDEX + "/" + process.env.BAY_REPLICAS); }).listen(Number(process.env.SERVER_PORT), process.env.SERVER_HOST);`;
+  const ask = async (port: number) =>
+    (
+      await fetch(`http://127.0.0.1:${port}/x`, {
+        signal: AbortSignal.timeout(5000),
+      })
+    ).text();
+
+  beforeAll(async () => {
+    dir = mkdtempSync(
+      join(
+        process.platform === "darwin" ? process.env.HOME! : tmpdir(),
+        ".bay-replicas-docker-",
+      ),
+    );
+    root = join(dir, "data");
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    supervisor = alepha.inject(AppSupervisor);
+    deployer = alepha.inject(AppDeployer);
+    store = alepha.inject(AppStore);
+    apps = alepha.inject(Apps);
+    supervisor.use(root, new DockerClient(socket));
+    supervisor.readyTimeoutMillis = 30_000;
+  });
+
+  afterAll(async () => {
+    const app = store?.get(key);
+    if (app) await supervisor.remove(app).catch(() => {});
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("starts N replicas, each on its own port with its own index", async () => {
+    const artifact = join(dir, "a.tar.zst");
+    writeFileSync(artifact, serverArtifact({ project: "pool", script }));
+    const { app } = await deployer.run({
+      root,
+      artifact,
+      env,
+      domains: [`pool-${env}.example.app`],
+      replicas: 3,
+    });
+    expect(app.replicaCount).toBe(3);
+    await supervisor.prepareRuntime(app);
+    await supervisor.start(app);
+    const replicas = store.get(key)!.replicas!;
+    expect(replicas.map((r) => r.container)).toEqual([
+      `bay-pool-${env}-blue-1`,
+      `bay-pool-${env}-blue-2`,
+      `bay-pool-${env}-blue-3`,
+    ]);
+    expect(new Set(replicas.map((r) => r.port)).size).toBe(3);
+    expect(await Promise.all(replicas.map((r) => ask(r.port)))).toEqual([
+      "1/3",
+      "2/3",
+      "3/3",
+    ]);
+  });
+
+  it("restarts a replica that dies alone, its siblings serving on", async () => {
+    const [one, two, three] = store.get(key)!.replicas!;
+    // A crash, not a kill: Docker never restarts a container stopped by hand.
+    await fetch(`http://127.0.0.1:${two!.port}/crash`).catch(() => {});
+    expect(await ask(one!.port)).toBe("1/3");
+    expect(await ask(three!.port)).toBe("3/3");
+    const deadline = Date.now() + 20_000;
+    let back = "";
+    while (!back && Date.now() < deadline) {
+      back = await ask(two!.port).catch(() => "");
+      if (!back) await Bun.sleep(250);
+    }
+    expect(back).toBe("2/3");
+    expect(await supervisor.docker.restartCount(two!.container)).toBe(1);
+  });
+
+  it("multiplexes the replicas' logs, [#idx] first, or one replica's", async () => {
+    const lines = await apps.logs(key, 50);
+    const text = lines.map((l) => l.text);
+    for (const i of [1, 2, 3]) expect(text).toContain(`[#${i}] hit /x`);
+    const one = await apps.logs(key, 50, 3);
+    expect(one.length).toBeGreaterThan(0);
+    expect(one.every((l) => l.text.startsWith("[#3] hit /"))).toBe(true);
+    expect(
+      await apps.logs(key, 50, 9).then(
+        () => "",
+        (e: Error) => e.message,
+      ),
+    ).toContain("no replica #9");
+  });
+
+  it("scales down by draining the highest indexes, then up behind a health check", async () => {
+    const before = store.get(key)!.replicas!;
+    expect(await apps.scale(key, 1)).toMatchObject({
+      from: 3,
+      to: 1,
+      applied: true,
+    });
+    expect(store.get(key)!.replicas!.map((r) => r.index)).toEqual([1]);
+    expect(
+      await supervisor.docker.inspect(before[2]!.container),
+    ).toBeUndefined();
+    expect(await apps.scale(key, 2)).toMatchObject({ from: 1, to: 2 });
+    const after = store.get(key)!.replicas!;
+    expect(after.map((r) => r.index)).toEqual([1, 2]);
+    expect(await ask(after[1]!.port)).toBe("2/2");
+    expect(store.get(key)!.replicaCount).toBe(2);
+  });
+
+  it("replaces every replica at once on a redeploy, at the count it kept", async () => {
+    const app = structuredClone(store.get(key)!);
+    await supervisor.replace(store.get(key)!);
+    const now = store.get(key)!;
+    expect(now.slot).toBe("green");
+    expect(now.replicas!.map((r) => r.container)).toEqual([
+      `bay-pool-${env}-green-1`,
+      `bay-pool-${env}-green-2`,
+    ]);
+    for (const r of app.replicas!)
+      expect(await supervisor.docker.inspect(r.container)).toBeUndefined();
   });
 });
 

@@ -20,13 +20,17 @@ import {
   checkAppSecret,
   loadEnvFile,
   refuseBayOwned,
+  stackBringsDatabase,
   writeEnvFile,
 } from "./appEnv.ts";
 import {
   type AppRecord,
   AppStore,
   appKey,
+  checkReplicaCount,
   instanceSegment,
+  sqliteRefusal,
+  stackProject,
 } from "./AppStore.ts";
 import { candidateName, containerName } from "./DockerClient.ts";
 import {
@@ -55,6 +59,8 @@ export interface DeployOptions {
   secrets?: Record<string, string>;
   /** A key for an instance that has none: the one Lore holds for this copy. */
   appSecretCandidate?: string;
+  /** How many replicas it runs from now on; else the count it ran at. */
+  replicas?: number;
 }
 
 export interface DeployResult {
@@ -84,6 +90,7 @@ export interface ImageDeployOptions {
   containerPort: number;
   healthPath?: string;
   secrets?: Record<string, string>;
+  replicas?: number;
 }
 
 export interface ImageDeployResult {
@@ -280,6 +287,10 @@ export class AppDeployer {
       renameSync(staging, releaseDir);
       placed = releaseDir;
 
+      const replicas =
+        opts.replicas === undefined
+          ? existing?.replicaCount
+          : checkReplicaCount(opts.replicas);
       let port = 0;
       let provisioned:
         | Awaited<ReturnType<AppDeployer["provision"]>>
@@ -287,6 +298,24 @@ export class AppDeployer {
       if (!isStatic(manifest)) {
         port = existing?.port || (await allocatePort(this.store.usedPorts()));
         provisioned = this.provision(opts, name, instance, manifest, port);
+        // One process at a time writes the SQLite Bay manages: a stack's
+        // own database (its DATABASE_URL) is what lets an app scale.
+        if (
+          (replicas ?? 1) > 1 &&
+          provisioned.databasePath &&
+          !(
+            existing?.stack &&
+            stackBringsDatabase(
+              opts.root,
+              stackProject(existing.stack, opts.env),
+            )
+          )
+        )
+          throw new Error(sqliteRefusal(key, replicas!));
+      } else if ((replicas ?? 1) > 1) {
+        throw new Error(
+          `${key} is a static site: there is no process to replicate`,
+        );
       }
       swapRelease(instance, release);
       placed = undefined;
@@ -306,6 +335,7 @@ export class AppDeployer {
         crons: manifest.crons.length,
         secretSource: provisioned?.secretSource,
         deployedAt: new Date().toISOString(),
+        ...(replicas ? { replicaCount: replicas } : {}),
       };
       if (app.static) delete app.hostPort;
       await this.store.upsert(app);
@@ -414,6 +444,9 @@ export class AppDeployer {
       containerPort: opts.containerPort,
       healthPath: opts.healthPath,
       deployedAt: new Date().toISOString(),
+      ...(opts.replicas === undefined
+        ? {}
+        : { replicaCount: checkReplicaCount(opts.replicas) }),
     };
     await this.store.upsert(app);
     return { app, previous: existing };

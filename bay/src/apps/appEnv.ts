@@ -148,3 +148,13 @@ export const checkAppSecret = (value: string): void => {
       throw new Error("the key holds a space or a control character");
   }
 };
+
+/**
+ * Whether a stack environment brings its own database: a DATABASE_URL in
+ * its variables that is not SQLite (a Postgres service in the stack). Its
+ * app services then run on it, whatever SQLite Bay provisioned for them.
+ */
+export const stackBringsDatabase = (root: string, project: string): boolean => {
+  const url = loadEnvFile(join(root, "stacks", project, ".env")).DATABASE_URL;
+  return Boolean(url && !url.startsWith("sqlite://"));
+};

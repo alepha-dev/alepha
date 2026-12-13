@@ -108,6 +108,24 @@ describe("x-lore", () => {
   });
 });
 
+describe("x-lore.replicas", () => {
+  it("is read on an app service, 1 to 32", () => {
+    expect(parseXLore("web", { app: "shop", replicas: 3 }).replicas).toBe(3);
+    expect(parseXLore("web", { app: "shop", replicas: 32 }).replicas).toBe(32);
+    expect(parseXLore("web", { app: "shop" }).replicas).toBeUndefined();
+  });
+
+  it("is refused out of range, not an integer, or on a service Compose runs", async () => {
+    for (const bad of [0, 33, 1.5, "3", -1])
+      expect(
+        await failure(() => parseXLore("web", { app: "shop", replicas: bad })),
+      ).toContain("x-lore.replicas must be an integer from 1 to 32");
+    expect(await failure(() => parseXLore("db", { replicas: 2 }))).toContain(
+      "replicas only applies to an app service",
+    );
+  });
+});
+
 describe("compose file", () => {
   it("finds the variables used with no value and no default", () => {
     const text = "a: ${A}\nb: ${B:-x}\nc: $C\nd: $$E\ne: ${F-y}\nf: ${G:?need}";

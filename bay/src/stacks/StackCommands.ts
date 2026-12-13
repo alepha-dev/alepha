@@ -239,6 +239,18 @@ export class StackCommands {
           return { ok: true };
         }),
       );
+    this.control.route("POST", "/v1/stacks/scale", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as { service?: unknown; replicas?: unknown };
+        return this.stacks.scale(
+          stack,
+          env,
+          textOf(b.service),
+          Number(b.replicas),
+        );
+      }),
+    );
     this.control.route("POST", "/v1/stacks/destroy", ({ body }) =>
       refusing(async () => {
         const { stack, env } = keyOf(body);

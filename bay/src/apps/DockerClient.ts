@@ -185,10 +185,20 @@ export const createBody = (spec: ContainerSpec): Record<string, any> => {
   return body;
 };
 
-export const specHash = (spec: ContainerSpec): string =>
-  createHash("sha256")
-    .update(stable(createBody(spec)))
+/**
+ * The definition's hash, which says whether a running container is the one
+ * Bay would create now. `BAY_REPLICAS` is left out: it is the count when the
+ * replica started, and a scale must not make every sibling look changed.
+ * `BAY_REPLICA_INDEX` is too: the container's name already carries it, and
+ * an app started by a Bay from before replicas would otherwise look changed
+ * and be restarted on the upgrade.
+ */
+export const specHash = (spec: ContainerSpec): string => {
+  const { BAY_REPLICAS: _count, BAY_REPLICA_INDEX: _index, ...env } = spec.env;
+  return createHash("sha256")
+    .update(stable(createBody({ ...spec, env })))
     .digest("hex");
+};
 
 /**
  * The pull endpoint's `fromImage` and `tag`. The tag is never empty: an
@@ -535,11 +545,27 @@ export class DockerClient {
     }
   }
 
-  public async logs(name: string, tail: number): Promise<LogLine[]> {
+  /** The tail of a container's output; `timestamps` prefixes each line with Docker's RFC 3339 time. */
+  public async logs(
+    name: string,
+    tail: number,
+    timestamps = false,
+  ): Promise<LogLine[]> {
     const response = await this.request("GET", `/containers/${name}/logs`, {
-      query: { stdout: "1", stderr: "1", tail: String(tail) },
+      query: {
+        stdout: "1",
+        stderr: "1",
+        tail: String(tail),
+        ...(timestamps ? { timestamps: "1" } : {}),
+      },
     });
     return parseDockerLogs(new Uint8Array(await response.arrayBuffer()));
+  }
+
+  /** How many times Docker restarted the container after it died: 0 when absent. */
+  public async restartCount(name: string): Promise<number> {
+    const info = await this.inspect(name);
+    return Number(info?.RestartCount ?? 0);
   }
 
   /** Containers Bay created, by their instance key. */
