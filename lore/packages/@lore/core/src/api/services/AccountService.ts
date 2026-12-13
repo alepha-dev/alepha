@@ -141,7 +141,10 @@ export class AccountService {
   /**
    * Renames an account of this, its home, project, narrows or widens its
    * capabilities, or changes its non-secret config. Never its secret.
-   * Narrowing is refused while something uses a capability it drops.
+   * Narrowing is refused while something uses a capability it drops. A
+   * widened account is checked again for what it now serves, and its loans
+   * that followed every capability keep the ones they had: widening is not
+   * lending. A provider's `fixedConfig` keys never change while it is used.
    */
   public async update(
     projectId: number,
@@ -173,7 +176,23 @@ export class AccountService {
     } else if (body.capabilities !== undefined) {
       patch.capabilities = capabilities;
     }
+    const added = capabilities.filter(
+      (it) => !account.capabilities.includes(it),
+    );
     if (body.config !== undefined) {
+      const moved = (provider.fixedConfig ?? []).filter(
+        (key) =>
+          body.config?.[key] !== undefined &&
+          account.config[key] !== undefined &&
+          body.config[key] !== account.config[key],
+      );
+      if (moved.length) {
+        await this.assertUnused(
+          account,
+          (refs) => refs,
+          `its ${moved.join(", ")} changes`,
+        );
+      }
       patch.config = this.configOf(
         provider,
         { ...account.config, ...body.config },
@@ -185,6 +204,19 @@ export class AccountService {
     }
     if (dropped.length) {
       await this.dropDefaults(account.id, dropped);
+    }
+    if (added.length) {
+      await this.links.updateMany(
+        {
+          accountId: { eq: account.id },
+          projectId: { ne: account.projectId },
+          capabilities: { isNull: true },
+        },
+        { capabilities: account.capabilities },
+      );
+    }
+    if ((added.length || patch.config) && !account.revokedAt) {
+      await this.reverify(await this.accounts.getById(account.id));
     }
     const updated = await this.accounts.getById(account.id);
     await this.audit("update", updated, projectId, user);
@@ -227,6 +259,8 @@ export class AccountService {
       status: verified?.status ?? "active",
       statusMessage: (verified?.message ?? null) as never,
       expiresAt: (verified?.expiresAt ?? null) as never,
+      // The quota was the old secret's: a new token starts unknown.
+      quota: null as never,
       ...(verified
         ? {
             config: { ...account.config, ...verified.config },
@@ -870,6 +904,7 @@ export class AccountService {
         home: ref(row.projectId),
         isHome,
         defaultFor: served.filter((it) => defaults.get(it) === row.id),
+        defaultSetFor: served.filter((it) => here?.defaultFor.includes(it)),
         ...(isHome
           ? {
               lentTo: links

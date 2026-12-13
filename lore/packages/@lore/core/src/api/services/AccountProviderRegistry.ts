@@ -99,6 +99,12 @@ export interface AccountProvider {
    */
   validateSecret?: (secret: string) => void;
   /**
+   * The config keys that say WHICH account at the provider this is (a
+   * Cloudflare account id). Changing one is refused while anything uses the
+   * account: its resources live in the old one.
+   */
+  fixedConfig?: string[];
+  /**
    * Proves the credential against the provider, for the capabilities asked.
    * Absent, an account is `active` as created.
    */
