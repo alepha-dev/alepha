@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { $inject } from "alepha";
 
 import {
@@ -8,10 +11,17 @@ import {
   JOB_TOOLS,
 } from "./adapters.ts";
 import {
+  CLAUDE_KEYCHAIN_SERVICE,
+  claudeAccessToken,
+  fetchClaudeUsage,
+  parseRateLimitEvent,
+} from "./claudeQuota.ts";
+import {
   parseAgyModels,
   parseAgyUsage,
   signInCommand,
   type ToolProbe,
+  type ToolQuota,
 } from "./hostChecks.ts";
 import { type JobSpec, PULL_REF } from "./jobSpec.ts";
 import { cut, type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
@@ -23,6 +33,59 @@ import { cut, type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
  */
 export class ToolProbes {
   protected readonly runner = $inject(ProcessRunner);
+  /** How the usage endpoint is reached; a spec swaps it. */
+  protected fetcher: typeof fetch = fetch;
+  /** The last rate-limit windows a Claude job on the host login reported, by jobs user. */
+  protected readonly rateLimits = new Map<string, ToolQuota[]>();
+
+  /**
+   * A line a Claude job on the jobs user's own login wrote: a
+   * `rate_limit_event` there is that login's quota, kept as the fallback
+   * when the usage endpoint gives nothing. A job on an agent account
+   * reports that account's quota, never the host's: not passed here.
+   */
+  public noteClaudeLine(user: JobsUser, line: string): void {
+    const quota = parseRateLimitEvent(line);
+    if (quota) this.rateLimits.set(user.name, quota);
+  }
+
+  /**
+   * The host Claude sign-in's quota: the usage endpoint with the jobs
+   * user's own access token, held for this one request and never written
+   * or refreshed, else the last rate-limit event, else unknown.
+   */
+  public async claudeQuota(user: JobsUser): Promise<ToolQuota[] | undefined> {
+    const stored = await this.claudeCredentials(user);
+    const token = stored ? claudeAccessToken(stored) : undefined;
+    const quota = token
+      ? await fetchClaudeUsage(token, this.fetcher)
+      : undefined;
+    return quota ?? this.rateLimits.get(user.name);
+  }
+
+  /**
+   * Claude Code's stored credentials for the jobs user: the file it keeps
+   * on Linux, or the login keychain on macOS. Undefined when unreadable.
+   */
+  protected async claudeCredentials(
+    user: JobsUser,
+  ): Promise<string | undefined> {
+    const file = await readFile(
+      join(user.home, ".claude", ".credentials.json"),
+      "utf8",
+    ).catch(() => undefined);
+    if (file || process.platform !== "darwin") return file;
+    const keychain = await this.runner
+      .tool(
+        user,
+        "security",
+        ["find-generic-password", "-s", CLAUDE_KEYCHAIN_SERVICE, "-w"],
+        {},
+        "/usr/bin/security",
+      )
+      .catch(() => undefined);
+    return keychain?.code === 0 ? keychain.stdout : undefined;
+  }
 
   /**
    * Each agent CLI, then the other tools, found or not on the jobs user's
@@ -113,9 +176,13 @@ export class ToolProbes {
           (await run("claude", ["auth", "status"]))?.stdout ?? "",
         );
         if (typeof status?.loggedIn !== "boolean") return {};
-        return status.loggedIn
-          ? { signedIn: true, account: String(status.email ?? "").trim() }
-          : { signedIn: false };
+        if (!status.loggedIn) return { signedIn: false };
+        const quota = await this.claudeQuota(user).catch(() => undefined);
+        return {
+          signedIn: true,
+          account: String(status.email ?? "").trim(),
+          ...(quota ? { quota } : {}),
+        };
       }
       case "gh": {
         const status = await run("gh", [

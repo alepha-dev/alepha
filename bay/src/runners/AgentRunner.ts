@@ -303,7 +303,10 @@ export class AgentRunner {
       }
     }
 
+    // The host login's quota, from a job on it (never one on an account).
+    const hostClaude = adapter.name === "claude" && !spec.agentAccount;
     const lines = new LineSplitter((line) => {
+      if (hostClaude) this.probes.noteClaudeLine(ctx.user, line);
       reader?.line(line);
       acp?.line(line);
       closer?.line(line);
