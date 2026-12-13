@@ -390,7 +390,7 @@ export class AccountCommand {
       project: this.projectFlag,
       capability: z.text({
         maxLength: 32,
-        description: "agent, deploy or ingress",
+        description: "agent or ingress (deploy takes no default)",
       }),
       ...LoreOutput.FLAGS,
     }),

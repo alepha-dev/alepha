@@ -388,7 +388,10 @@ export {
   type AccountProject,
   accountProjects,
 } from "../api/entities/accountProjects.ts";
-export type { AccountStatus } from "../api/schemas/accountStatuses.ts";
+export {
+  ACCOUNT_NO_DEFAULT_CAPABILITIES,
+  type AccountStatus,
+} from "../api/schemas/accountStatuses.ts";
 export {
   type AccountResource,
   accountResourceSchema,

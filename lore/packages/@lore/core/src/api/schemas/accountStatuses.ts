@@ -12,3 +12,12 @@ export const ACCOUNT_STATUSES = [
 ] as const;
 
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+/**
+ * The capabilities a project sets no default account for (#Q5081): nothing
+ * reads one. A copy deploys through the account its Settings tab names, and
+ * `alepha deploy` creating a copy picks its host or account on the Lore
+ * side, never from a mark. `AccountService` refuses the mark and lists none
+ * for them; the Accounts page does not offer it.
+ */
+export const ACCOUNT_NO_DEFAULT_CAPABILITIES: readonly string[] = ["deploy"];

@@ -45,7 +45,9 @@ export const accountUpdateParamsSchema = projectParamsSchema.extend({
 
 export const accountDefaultParamsSchema = projectParamsSchema.extend({
   name,
-  capability,
+  capability: capability.describe(
+    "agent or ingress: deploy takes no default, a copy names its account.",
+  ),
 });
 
 export const accountLendParamsSchema = projectParamsSchema.extend({

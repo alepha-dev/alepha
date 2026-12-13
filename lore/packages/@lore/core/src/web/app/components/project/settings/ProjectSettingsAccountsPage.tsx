@@ -21,6 +21,7 @@ import { useState } from "react";
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { AgentHostController } from "../../../../../api/controllers/AgentHostController.ts";
 import type { AccountResource } from "../../../../../api/schemas/accountResourceSchema.ts";
+import { ACCOUNT_NO_DEFAULT_CAPABILITIES } from "../../../../../api/schemas/accountStatuses.ts";
 import { agentSpecOf } from "../../../../../api/schemas/agentRegistry.ts";
 import type { HostJobToolQuota } from "../../../../../api/schemas/hostInventoryJobsSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
@@ -384,7 +385,10 @@ const ProjectSettingsAccountsPage = () => {
     const actions: RowActionEntry<AccountTableRow>[] = [];
     const live = !account.revokedAt;
     const defaults = defaultsOf(account);
-    const open = account.capabilities.filter((it) => !defaults.includes(it));
+    const open = account.capabilities.filter(
+      (it) =>
+        !defaults.includes(it) && !ACCOUNT_NO_DEFAULT_CAPABILITIES.includes(it),
+    );
     if (canManage && live && open.length > 0) {
       actions.push({
         icon: Star,
