@@ -76,6 +76,75 @@ export class ServerLinksProvider {
    */
   protected static readonly MAX_REGISTRY_CACHE = 128;
 
+  /**
+   * The audiences registered with {@link registerAudience}.
+   */
+  protected readonly audiences: LinkAudience[] = [];
+
+  /**
+   * Keep some actions out of `/api/_links` for everyone but one kind of
+   * caller, recognised by its credential rather than by a user.
+   *
+   * An audience owns links (by path, typically a prefix) and admits a caller
+   * from its `authorization` header. A link an audience owns is listed, and
+   * its schema served, only to a caller that audience admits; to anyone else
+   * it does not exist, not even as a restricted action. That is the
+   * machine-facing half of an API: a Bay presenting its own bearer sees the
+   * actions it calls, while a browser or an anonymous caller sees none of
+   * them.
+   *
+   * Listing is not enforcement: each owned action still checks the
+   * credential itself (a middleware on the action). The registry is cached
+   * per identity AND per set of admitted audiences.
+   */
+  public registerAudience(audience: LinkAudience): void {
+    if (this.audiences.some((it) => it.name === audience.name)) {
+      throw new AlephaError(
+        `Link audience "${audience.name}" is registered twice`,
+      );
+    }
+    this.audiences.push(audience);
+    this.registryCache.clear();
+  }
+
+  /**
+   * The names of the audiences that admit this caller, sorted.
+   */
+  protected async admittedAudiences(authorization?: string): Promise<string[]> {
+    if (this.audiences.length === 0 || !authorization) {
+      return [];
+    }
+    const admitted: string[] = [];
+    for (const audience of this.audiences) {
+      try {
+        if (await audience.admits(authorization)) {
+          admitted.push(audience.name);
+        }
+      } catch (error) {
+        this.log.warn(
+          `Link audience ${audience.name} failed to check a caller`,
+          error,
+        );
+      }
+    }
+    return admitted.sort();
+  }
+
+  /**
+   * Whether `link` is owned by an audience that did not admit the caller.
+   */
+  protected hiddenByAudience(
+    link: HttpClientLink,
+    admitted: readonly string[],
+  ): boolean {
+    for (const audience of this.audiences) {
+      if (audience.owns(link) && !admitted.includes(audience.name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public get prefix() {
     return this.serverApi.prefix;
   }
@@ -341,10 +410,11 @@ export class ServerLinksProvider {
         }),
       ),
     },
-    handler: async ({ body, user }) => {
+    handler: async ({ body, user, headers }) => {
       // Schemas are read off the actions: classes made lazy chunks are
       // imported first (#Q3407).
       await this.alepha.loadDeclared();
+      const admitted = await this.admittedAudiences(headers.authorization);
       const result: Record<string, { body?: string; response?: string }> = {};
 
       for (const name of body.actions) {
@@ -353,6 +423,7 @@ export class ServerLinksProvider {
           .find((l) => l.name === name && !l.host);
 
         if (!link) continue;
+        if (this.hiddenByAudience(link, admitted)) continue;
         if (!this.isLinkAccessible(link, user)) continue;
 
         const entry: { body?: string; response?: string } = {};
@@ -773,7 +844,13 @@ export class ServerLinksProvider {
   protected async registryEntry(
     options: GetApiLinksOptions,
   ): Promise<RegistryCacheEntry> {
-    const key = this.registryCacheKey(options.user);
+    const audiences =
+      options.audiences ??
+      (await this.admittedAudiences(options.authorization));
+    const key =
+      audiences.length > 0
+        ? `${this.registryCacheKey(options.user)}|audiences=${audiences.join(",")}`
+        : this.registryCacheKey(options.user);
 
     const cached = this.registryCache.get(key);
     if (cached) {
@@ -784,7 +861,7 @@ export class ServerLinksProvider {
       return cached;
     }
 
-    const response = await this.getUserApiLinks(options);
+    const response = await this.getUserApiLinks({ ...options, audiences });
     const json = JSON.stringify(response);
     const etag = `"${await this.crypto.hash(json)}"`;
     const entry: RegistryCacheEntry = { response, json, etag };
@@ -851,10 +928,17 @@ export class ServerLinksProvider {
       }
     }
 
+    const admitted =
+      options.audiences ??
+      (await this.admittedAudiences(options.authorization));
+
     // Add local links
     for (const link of this.linkProvider.getServerLinks()) {
       // SKIP REMOTE LINKS, remote links are handled separately for security
       if (link.host) continue;
+      // Not even "restricted": to a caller its audience does not admit, an
+      // owned action does not exist.
+      if (this.hiddenByAudience(link, admitted)) continue;
       if (!this.isLinkAccessible(link, user)) {
         if (user) restricted.push(link.name);
         continue;
@@ -1015,6 +1099,24 @@ export class ServerLinksProvider {
 export interface GetApiLinksOptions {
   user?: UserAccountToken;
   authorization?: string;
+  /**
+   * The audiences that admitted the caller, when already known; read from
+   * `authorization` otherwise.
+   */
+  audiences?: string[];
+}
+
+/**
+ * A kind of caller that sees actions nobody else does: see
+ * {@link ServerLinksProvider.registerAudience}.
+ */
+export interface LinkAudience {
+  /** Stable name, part of the registry's cache key. */
+  name: string;
+  /** Whether this audience owns `link` (hides it from everyone else). */
+  owns: (link: HttpClientLink) => boolean;
+  /** Whether the caller holding this `authorization` header is admitted. */
+  admits: (authorization: string) => boolean | Promise<boolean>;
 }
 
 interface RegistryCacheEntry {

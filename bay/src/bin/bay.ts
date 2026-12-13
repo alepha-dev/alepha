@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { Alepha, run } from "alepha";
 import { AlephaCommand } from "alepha/command";
+import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { AlephaBay } from "../index.ts";
 
@@ -20,6 +21,9 @@ const alepha = Alepha.create({
 });
 
 alepha.with(AlephaCommand);
+// The client half of the links module: `$client<MachineApi>` and nothing
+// that serves.
+alepha.with(AlephaServerLinksClient);
 alepha.with(AlephaBay);
 
 run(alepha);

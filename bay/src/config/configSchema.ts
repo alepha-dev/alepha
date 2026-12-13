@@ -1,3 +1,4 @@
+import { MACHINE_CONFIG_SECRET_KEYS } from "@lore/core/machine";
 import { type Infer, z } from "alepha";
 
 import { DURATION_PATTERN } from "./duration.ts";
@@ -24,7 +25,10 @@ export const loreConfigSchema = z
   .object({
     /** Lore's address, `https://lore.alepha.app`. No link without it. */
     url: z.url().optional(),
-    /** This machine's bearer, `mch_live_...`, minted at enrolment. */
+    /**
+     * This machine's bearer, `mch_live_...`. A one-time enrolment token
+     * (`mch_enr_...`) put here is traded for the bearer on the next start.
+     */
     token: z.string().optional(),
     /**
      * The npm registry Bay installs itself from: npmjs by default, a mirror
@@ -137,11 +141,9 @@ export type BayConfig = Infer<typeof configSchema>;
 /**
  * The keys whose values `bay get` masks unless `--reveal`, as colon paths.
  */
-export const SECRET_KEYS = [
+export const SECRET_KEYS: string[] = [
   "lore:token",
-  "apps:ingress:cloudflare:tunnelToken",
-  "apps:backup:accessKeyId",
-  "apps:backup:secretAccessKey",
+  ...MACHINE_CONFIG_SECRET_KEYS,
 ];
 
 /**

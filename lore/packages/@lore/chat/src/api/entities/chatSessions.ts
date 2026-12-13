@@ -48,6 +48,11 @@ export const chatSessions = $entity({
      */
     hostId: z.uuid(),
     /**
+     * The machine that owns `sessionId` on disk, once chat runs on the
+     * TypeScript Bay. No foreign key, like `hostId`.
+     */
+    machineId: z.uuid().optional(),
+    /**
      * The agent CLI (`claude` or `copilot`); changing CLIs resets the session.
      */
     agentCli: z.text({ maxLength: 32 }),

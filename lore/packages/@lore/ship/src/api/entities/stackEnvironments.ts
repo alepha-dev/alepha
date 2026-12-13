@@ -1,4 +1,4 @@
-import { hosts } from "@lore/core/schemas";
+import { hosts, machines } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
@@ -26,6 +26,14 @@ export const stackEnvironments = $entity({
      */
     env: z.string().min(1).max(100),
     hostId: db.ref(z.uuid().optional(), () => hosts.cols.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * The machine (TypeScript Bay) this row targets, the successor of
+     * `hostId`; set one or the other. Nullable and set null, so the column
+     * lands as a plain `ALTER TABLE ADD COLUMN`.
+     */
+    machineId: db.ref(z.uuid().optional(), () => machines.cols.id, {
       onDelete: "set null",
     }),
     /**

@@ -11,6 +11,7 @@ import { HostFrontDoorController } from "./controllers/HostFrontDoorController.t
 import { HostPullController } from "./controllers/HostPullController.ts";
 import { InsightsController } from "./controllers/InsightsController.ts";
 import { LiveQuestController } from "./controllers/LiveQuestController.ts";
+import { MachinePullController } from "./controllers/MachinePullController.ts";
 import { MonitorController } from "./controllers/MonitorController.ts";
 import { ProjectErrorController } from "./controllers/ProjectErrorController.ts";
 import { ProjectErrorThreadController } from "./controllers/ProjectErrorThreadController.ts";
@@ -288,6 +289,7 @@ export const LoreShipApi = $module({
     UptimePushController,
     BackupController,
     HostPullController,
+    MachinePullController,
     SigilAnalyticsController,
     InsightsController,
     MonitorController,

@@ -16,6 +16,7 @@ import { CoreDoctorChecks } from "./core/CoreDoctorChecks.ts";
 import { ServiceManager } from "./core/ServiceManager.ts";
 import { BayDaemon } from "./daemon/BayDaemon.ts";
 import { CoreParts } from "./daemon/CoreParts.ts";
+import { MachineLink } from "./link/MachineLink.ts";
 
 /**
  * Bay, the machine agent: the CLI and the daemon in one module.
@@ -39,6 +40,7 @@ export const AlephaBay = $module({
     ControlClient,
     ControlServer,
     CoreParts,
+    MachineLink,
     CoreDoctorChecks,
     VersionCommand,
     DoctorCommand,

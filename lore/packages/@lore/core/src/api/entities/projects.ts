@@ -106,6 +106,12 @@ export const projects = $entity({
      */
     defaultDeployHostId: z.uuid().optional(),
     /**
+     * The machine twins of `defaultHostId` and `defaultDeployHostId`, for
+     * the TypeScript Bay. No foreign key, for the same reason.
+     */
+    defaultMachineId: z.uuid().optional(),
+    defaultDeployMachineId: z.uuid().optional(),
+    /**
      * Errors retention window, in days. A daily purge cron deletes `open`
      * errors whose `lastSeenAt` is older than this many days (resolved and
      * `quest:`-forwarded errors are kept as audit trail). `null`/absent

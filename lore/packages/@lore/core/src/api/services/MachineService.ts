@@ -1,0 +1,340 @@
+import { $inject, AlephaError } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+
+import {
+  MACHINE_CONFIG_SECRET_KEYS,
+  MACHINE_LOCAL_CONFIG_SECTION,
+} from "../../machine/constants.ts";
+import type {
+  MachineConfigAckFrame,
+  MachineConfigFrame,
+  MachineEventFrame,
+  MachineHelloFrame,
+  MachineInventoryFrame,
+  MachineStatsFrame,
+} from "../../machine/schemas/machineFrameSchemas.ts";
+import { machineEvents } from "../entities/machineEvents.ts";
+import { machineInventories } from "../entities/machineInventories.ts";
+import { machineProjects } from "../entities/machineProjects.ts";
+import { type Machine, machines } from "../entities/machines.ts";
+import { machineStats } from "../entities/machineStats.ts";
+import { CredentialSealService } from "./CredentialSealService.ts";
+import { MachineCommandTransport } from "./MachineCommandTransport.ts";
+import { MachineTokenService } from "./MachineTokenService.ts";
+
+type Tree = Record<string, unknown>;
+
+/**
+ * A machine's life on Lore's side: created with an enrolment token, enrolled,
+ * connected, and what it reports. The member-facing surface (pages, CLI,
+ * MCP) calls into this.
+ */
+export class MachineService {
+  /** Stats rows kept per machine, oldest dropped first. */
+  public static readonly KEEP_STATS = 1440;
+
+  /** Events kept per machine, oldest dropped first. */
+  public static readonly KEEP_EVENTS = 1000;
+
+  protected readonly log = $logger();
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly tokens = $inject(MachineTokenService);
+  protected readonly seal = $inject(CredentialSealService);
+  protected readonly transport = $inject(MachineCommandTransport);
+  protected readonly machines = $repository(machines);
+  protected readonly projects = $repository(machineProjects);
+  protected readonly events = $repository(machineEvents);
+  protected readonly stats = $repository(machineStats);
+  protected readonly inventories = $repository(machineInventories);
+
+  /**
+   * A machine in a project, waiting for its Bay: the answer carries the
+   * one-time enrolment token, shown this once.
+   */
+  async create(input: {
+    projectId: number;
+    slug: string;
+    label?: string;
+    createdBy?: string;
+  }): Promise<{ machine: Machine; enrolmentToken: string }> {
+    const enrolment = await this.tokens.mintEnrolment();
+    const machine = await this.machines.create({
+      projectId: input.projectId,
+      slug: input.slug,
+      label: input.label,
+      createdBy: input.createdBy,
+      enrolmentHash: enrolment.hash,
+      enrolmentExpiresAt: enrolment.expiresAt,
+    });
+    await this.projects.create({
+      machineId: machine.id,
+      projectId: input.projectId,
+      createdBy: input.createdBy,
+    });
+    return { machine, enrolmentToken: enrolment.secret };
+  }
+
+  /**
+   * Trades an enrolment token for the machine's bearer, and retires the
+   * token: a copy left in a shell history cannot mint a second bearer (and
+   * lock the real Bay out). A Bay that crashed before writing its bearer
+   * is given a new token from Settings > Machines (re-enrol).
+   */
+  async enrol(
+    machine: Machine,
+    input: { version: string; platform: string; arch: string },
+  ): Promise<string> {
+    const minted = await this.tokens.mint();
+    await this.machines.updateById(machine.id, {
+      secretHash: minted.hash,
+      secretPrefix: minted.prefix,
+      version: input.version,
+      platform: input.platform,
+      arch: input.arch,
+      enrolmentHash: null,
+      enrolmentExpiresAt: null,
+    });
+    this.log.info("Machine enrolled", { machineId: machine.id });
+    return minted.secret;
+  }
+
+  async connected(
+    machine: Machine,
+    connectionId: string,
+    publicIp: string | undefined,
+  ): Promise<void> {
+    const now = this.now();
+    await this.machines.updateById(machine.id, {
+      connectedAt: now,
+      lastSeenAt: now,
+      connectionId,
+      disconnectedAt: null,
+      offlineSince: null,
+      ...(publicIp ? { publicIp } : {}),
+      // The first link opened with the bearer retires the enrolment token.
+      ...(machine.enrolmentHash
+        ? { enrolmentHash: null, enrolmentExpiresAt: null }
+        : {}),
+    });
+  }
+
+  async disconnected(machineId: string, connectionId: string): Promise<void> {
+    await this.machines.updateMany(
+      { id: { eq: machineId }, connectionId: { eq: connectionId } },
+      { disconnectedAt: this.now() },
+    );
+  }
+
+  async hello(machine: Machine, frame: MachineHelloFrame): Promise<void> {
+    await this.machines.updateById(machine.id, {
+      version: frame.version,
+      platform: frame.platform,
+      arch: frame.arch,
+      modules: frame.modules,
+      lastSeenAt: this.now(),
+    });
+  }
+
+  async seen(machineId: string): Promise<void> {
+    await this.machines.updateById(machineId, { lastSeenAt: this.now() });
+  }
+
+  /**
+   * Records an event once: a replay of the same id is a no-op.
+   */
+  async recordEvent(
+    machine: Machine,
+    frame: MachineEventFrame,
+  ): Promise<boolean> {
+    const known = await this.events.findOne({
+      where: { machineId: { eq: machine.id }, eventId: { eq: frame.id } },
+    });
+    if (known) {
+      return false;
+    }
+    await this.events.create({
+      machineId: machine.id,
+      eventId: frame.id,
+      kind: frame.kind,
+      at: frame.at,
+      data: frame.data,
+    });
+    await this.trimEvents(machine.id);
+    return true;
+  }
+
+  async recordStats(machine: Machine, frame: MachineStatsFrame): Promise<void> {
+    await this.stats.create({
+      machineId: machine.id,
+      at: frame.at,
+      gauges: frame.gauges,
+    });
+    await this.trimStats(machine.id);
+  }
+
+  async recordInventory(
+    machine: Machine,
+    frame: MachineInventoryFrame,
+  ): Promise<void> {
+    const current = await this.inventories.findOne({
+      where: { machineId: { eq: machine.id } },
+    });
+    if (current) {
+      await this.inventories.updateById(current.id, {
+        at: frame.at,
+        data: frame.data,
+      });
+      return;
+    }
+    await this.inventories.create({
+      machineId: machine.id,
+      at: frame.at,
+      data: frame.data,
+    });
+  }
+
+  /**
+   * Replaces the configuration Lore holds for a machine, and returns the
+   * new revision. Secrets are sealed apart; the machine's own `lore`
+   * section is refused, since the machine owns it.
+   */
+  async setConfig(machineId: string, config: Tree): Promise<number> {
+    if (MACHINE_LOCAL_CONFIG_SECTION in config) {
+      throw new AlephaError(
+        `The "${MACHINE_LOCAL_CONFIG_SECTION}" section is the machine's own and is never set from Lore`,
+      );
+    }
+    const machine = await this.machines.findOne({
+      where: { id: { eq: machineId } },
+    });
+    if (!machine) {
+      throw new AlephaError(`No machine ${machineId}`);
+    }
+    const plain = structuredClone(config);
+    const secrets: Record<string, string> = {};
+    for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+      const value = this.take(plain, key.split(":"));
+      if (typeof value === "string") {
+        secrets[key] = value;
+      }
+    }
+    const revision = (machine.configRevision ?? 0) + 1;
+    await this.machines.updateById(machineId, {
+      config: plain,
+      configSecrets: Object.keys(secrets).length
+        ? await this.seal.seal(
+            JSON.stringify(secrets),
+            CredentialSealService.MACHINE_PURPOSE,
+          )
+        : null,
+      configRevision: revision,
+      configError: null,
+    });
+    // A connected machine gets it now; any other on its next `hello`.
+    const updated = await this.machines.findOne({
+      where: { id: { eq: machineId } },
+    });
+    const frame = updated ? await this.configFrame(updated) : undefined;
+    if (updated && frame) {
+      await this.transport.push(updated, frame);
+    }
+    return revision;
+  }
+
+  /**
+   * The configuration frame for a machine, secrets opened, or nothing when
+   * Lore holds none.
+   */
+  async configFrame(machine: Machine): Promise<MachineConfigFrame | undefined> {
+    if (!machine.config || !machine.configRevision) {
+      return undefined;
+    }
+    const config = structuredClone(machine.config) as Tree;
+    if (machine.configSecrets) {
+      const secrets = JSON.parse(
+        await this.seal.open(
+          machine.configSecrets,
+          CredentialSealService.MACHINE_PURPOSE,
+        ),
+      ) as Record<string, string>;
+      for (const [key, value] of Object.entries(secrets)) {
+        this.put(config, key.split(":"), value);
+      }
+    }
+    return { type: "config", revision: machine.configRevision, config };
+  }
+
+  async configAcked(
+    machine: Machine,
+    frame: MachineConfigAckFrame,
+  ): Promise<void> {
+    if (frame.revision !== machine.configRevision) {
+      return;
+    }
+    await this.machines.updateById(
+      machine.id,
+      frame.status === "applied"
+        ? { configAckRevision: frame.revision, configError: null }
+        : {
+            configError: (frame.reason ?? "refused, no reason given").slice(
+              0,
+              2000,
+            ),
+          },
+    );
+  }
+
+  protected async trimStats(machineId: string): Promise<void> {
+    const count = await this.stats.count({ machineId: { eq: machineId } });
+    if (count <= MachineService.KEEP_STATS) return;
+    const oldest = await this.stats.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: { column: "at", direction: "asc" },
+      limit: count - MachineService.KEEP_STATS,
+    });
+    await this.stats.deleteMany({ id: { inArray: oldest.map((it) => it.id) } });
+  }
+
+  protected async trimEvents(machineId: string): Promise<void> {
+    const count = await this.events.count({ machineId: { eq: machineId } });
+    if (count <= MachineService.KEEP_EVENTS) return;
+    const oldest = await this.events.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: { column: "at", direction: "asc" },
+      limit: count - MachineService.KEEP_EVENTS,
+    });
+    await this.events.deleteMany({
+      id: { inArray: oldest.map((it) => it.id) },
+    });
+  }
+
+  protected now(): string {
+    return new Date(this.dateTime.nowMillis()).toISOString();
+  }
+
+  /** Removes the value at `path` from `tree` and returns it. */
+  protected take(tree: Tree, path: string[]): unknown {
+    let node: unknown = tree;
+    for (const key of path.slice(0, -1)) {
+      if (!node || typeof node !== "object") return undefined;
+      node = (node as Tree)[key];
+    }
+    if (!node || typeof node !== "object") return undefined;
+    const last = path[path.length - 1];
+    const value = (node as Tree)[last];
+    delete (node as Tree)[last];
+    return value;
+  }
+
+  /** Sets `value` at `path` in `tree`, making the sections on the way. */
+  protected put(tree: Tree, path: string[], value: unknown): void {
+    let node = tree;
+    for (const key of path.slice(0, -1)) {
+      if (!node[key] || typeof node[key] !== "object") node[key] = {};
+      node = node[key] as Tree;
+    }
+    node[path[path.length - 1]] = value;
+  }
+}

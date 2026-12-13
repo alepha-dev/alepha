@@ -15,6 +15,8 @@ export const stateSchema = z
         connected: z.boolean().default(false),
         lastConnectedAt: z.string().optional(),
         lastConfigSyncAt: z.string().optional(),
+        /** The revision of Lore's config this machine last applied. */
+        configRevision: z.integer().min(0).default(0),
       })
       .loose()
       .prefault({}),
