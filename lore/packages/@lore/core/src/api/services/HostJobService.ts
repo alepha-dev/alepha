@@ -1382,6 +1382,76 @@ export class HostJobService {
   }
 
   /**
+   * How long a finished job keeps its rendered prompt in `input.prompt`.
+   */
+  public static readonly PROMPT_KEEP_DAYS = 14;
+
+  /**
+   * Jobs one prune statement clears.
+   */
+  public static readonly PROMPT_PRUNE_BATCH = 50;
+
+  /**
+   * Jobs one daily pass clears at most; the rest waits for the next day.
+   */
+  public static readonly PROMPT_PRUNE_MAX = 500;
+
+  /**
+   * Clears the rendered prompt (`input.prompt`, 11 to 17 KB an agent job)
+   * from every job that ended more than {@link PROMPT_KEEP_DAYS} ago (#Q4930).
+   * Every other key of `input`, and every column (`prompt`, `promptHash`,
+   * `args`, `result`), stays: the job page says the prompt was cleared, and
+   * nothing that reruns or continues a job reads a finished one's
+   * `input.prompt`. Returns how many jobs it cleared.
+   *
+   * One statement a batch, in the database, so a prompt never crosses the
+   * wire, and a job already cleared is never selected again. `ended_at` is
+   * ISO text on both dialects, so the cutoff is bound as ISO text: through
+   * `LoreDatabase.timestamp()` it would be a number on SQLite, which sorts
+   * before any text, and nothing would ever be cleared.
+   */
+  public async prunePrompts(): Promise<number> {
+    const cutoff = new Date(
+      this.dateTime.nowMillis() - HostJobService.PROMPT_KEEP_DAYS * 86_400_000,
+    ).toISOString();
+    const pg = this.databaseProvider.dialect === "postgresql";
+    let cleared = 0;
+    while (cleared < HostJobService.PROMPT_PRUNE_MAX) {
+      const batch = Math.min(
+        HostJobService.PROMPT_PRUNE_BATCH,
+        HostJobService.PROMPT_PRUNE_MAX - cleared,
+      );
+      const rows = await this.jobs.query(
+        pg
+          ? sql`UPDATE host_jobs SET input = input - 'prompt'
+              WHERE id IN (
+                SELECT id FROM host_jobs
+                WHERE status IN ('succeeded', 'failed', 'cancelled', 'timed_out')
+                  AND ended_at IS NOT NULL
+                  AND ended_at < ${cutoff}
+                  AND input ? 'prompt'
+                LIMIT ${batch}
+              )
+              RETURNING id`
+          : sql`UPDATE host_jobs SET input = json_remove(input, '$.prompt')
+              WHERE id IN (
+                SELECT id FROM host_jobs
+                WHERE status IN ('succeeded', 'failed', 'cancelled', 'timed_out')
+                  AND ended_at IS NOT NULL
+                  AND ended_at < ${cutoff}
+                  AND json_type(input, '$.prompt') IS NOT NULL
+                LIMIT ${batch}
+              )
+              RETURNING id`,
+        z.object({ id: z.string() }),
+      );
+      cleared += rows.length;
+      if (rows.length < batch) break;
+    }
+    return cleared;
+  }
+
+  /**
    * Every host with a queued job, dispatched up to its free slots. What the
    * quarter-hour job runs, so nothing waits on an ack that was lost.
    */

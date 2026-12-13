@@ -503,7 +503,8 @@ came from marked.
 
 **Run again**, in the toolbar, runs the same prompt on the same items. The
 **⋮** menu beside it holds the rest: **Download log** saves the whole log,
-stderr included, **Copy prompt** copies the words the agent received, and
+stderr included, **Copy prompt** copies the words the agent received (until the prompt is
+cleared, 14 days after the job ends), and
 **Cancel** stops a running job. The page follows a running job as it goes.
 
 ### Poke a running job
@@ -634,7 +635,8 @@ session, with the words you give it next.
 branch, tag, commit or `pull/<n>/head` the agent reads, `--timeout` its time in
 seconds, and `--idle` how long the agent may stay silent before it is poked,
 then stopped. The agent reads the project's repository and never writes to it.
-The job's **Prompt** tab shows the words it ran.
+The job's **Prompt** tab shows the words it ran, for 14 days after the job
+ends: the rendered prompt is then cleared, and the tab says so.
 
 Free text skips the review a saved prompt gets, so running it needs
 `prompt:manage` and `machine:update` in the project, as writing and running a

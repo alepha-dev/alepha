@@ -3324,6 +3324,8 @@ export default {
   "jobs.tab.prompt": "Prompt",
   "jobs.downloadLog": "Download log",
   "jobs.copyPrompt": "Copy prompt",
+  "jobs.prompt.pruned":
+    "The rendered prompt is cleared 14 days after a job finishes.",
   "jobs.poke": "Poke",
   "jobs.poke.title": "Poke the job",
   "jobs.poke.description":

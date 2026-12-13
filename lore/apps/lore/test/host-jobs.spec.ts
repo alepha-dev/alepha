@@ -32,6 +32,7 @@ import { Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import { AlephaApiUsers } from "alepha/api/users";
 import { BackgroundTaskProvider } from "alepha/background";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -1630,5 +1631,113 @@ describe("HostJobService", () => {
     expect(pokes.map((it) => it.message)).toEqual([
       HostJobService.OVERRUN_POKE,
     ]);
+  });
+});
+
+describe("HostJobService.prunePrompts (#Q4930)", () => {
+  let w: World;
+  beforeEach(async () => {
+    w = await setup();
+  });
+  afterEach(async () => {
+    await w.alepha.stop();
+  });
+
+  const DAY = 86_400_000;
+
+  /** A job row as it stands once ended `daysAgo` days ago, or still live. */
+  const row = (
+    id: string,
+    status:
+      | "queued"
+      | "running"
+      | "succeeded"
+      | "failed"
+      | "cancelled"
+      | "timed_out",
+    daysAgo: number | undefined,
+  ) => {
+    const now = w.alepha.inject(DateTimeProvider).nowMillis();
+    return {
+      id,
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent" as const,
+      status,
+      input: {
+        agent: "claude",
+        model: "opus",
+        workspace: "triage",
+        prompt: "x".repeat(12_000),
+        timeoutSeconds: 900,
+        source: { mode: "read" as const },
+      },
+      queuedAt: new Date(now - 30 * DAY).toISOString(),
+      prompt: "work-quest",
+      promptHash: "abc",
+      result: "Shipped.",
+      ...(daysAgo === undefined
+        ? {}
+        : { endedAt: new Date(now - daysAgo * DAY).toISOString() }),
+    };
+  };
+
+  const inputOf = async (id: string) =>
+    (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).input;
+
+  it("clears input.prompt from jobs ended past 14 days, keeping every other key and column, and leaves live and recent jobs alone", async ({
+    expect,
+  }) => {
+    const ids = {
+      old: crypto.randomUUID(),
+      oldFailed: crypto.randomUUID(),
+      recent: crypto.randomUUID(),
+      running: crypto.randomUUID(),
+      queued: crypto.randomUUID(),
+    };
+    await w.repos.jobs.createMany([
+      row(ids.old, "succeeded", 20),
+      row(ids.oldFailed, "timed_out", 15),
+      row(ids.recent, "succeeded", 10),
+      row(ids.running, "running", undefined),
+      row(ids.queued, "queued", undefined),
+    ]);
+
+    expect(await w.service.prunePrompts()).toBe(2);
+
+    const old = await w.repos.jobs.getOne({ where: { id: { eq: ids.old } } });
+    expect(old.input).toEqual({
+      agent: "claude",
+      model: "opus",
+      workspace: "triage",
+      timeoutSeconds: 900,
+      source: { mode: "read" },
+    });
+    expect(old.prompt).toBe("work-quest");
+    expect(old.promptHash).toBe("abc");
+    expect(old.result).toBe("Shipped.");
+    expect((await inputOf(ids.oldFailed)).prompt).toBeUndefined();
+    expect((await inputOf(ids.recent)).prompt).toHaveLength(12_000);
+    expect((await inputOf(ids.running)).prompt).toHaveLength(12_000);
+    expect((await inputOf(ids.queued)).prompt).toHaveLength(12_000);
+
+    // Nothing is selected twice: a second pass clears nothing.
+    expect(await w.service.prunePrompts()).toBe(0);
+  });
+
+  it("clears at most 500 jobs a pass, in batches, and the next pass takes the rest", async ({
+    expect,
+  }) => {
+    await w.repos.jobs.createMany(
+      Array.from({ length: 520 }, () =>
+        row(crypto.randomUUID(), "succeeded", 20),
+      ),
+    );
+
+    expect(await w.service.prunePrompts()).toBe(
+      HostJobService.PROMPT_PRUNE_MAX,
+    );
+    expect(await w.service.prunePrompts()).toBe(20);
+    expect(await w.service.prunePrompts()).toBe(0);
   });
 });
