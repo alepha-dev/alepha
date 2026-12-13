@@ -379,7 +379,7 @@ describe("accounts", () => {
         },
         { user: me },
       ),
-    ).rejects.toThrow(/does not serve deploy/);
+    ).rejects.toThrow(/Nothing takes a default account for deploy/);
 
     // The borrower cannot change what it was lent.
     await expect(
@@ -454,24 +454,43 @@ describe("accounts", () => {
       { user: me },
     );
 
-    // The oldest usable stands in until one is set by hand.
-    expect((await service.defaultFor(home.id, "deploy"))?.id).toBe(first.id);
+    // Nothing reads a default for deploy (#Q5081): never offered, never set.
+    await expect(
+      api.setDefaultAccount(
+        {
+          params: { projectId: home.id, account: "Second" },
+          body: { capability: "deploy" },
+        },
+        { user: me },
+      ),
+    ).rejects.toThrow(/Nothing takes a default account for deploy/);
     expect(
-      await service.defaultFor(home.id, "deploy", { fallback: false }),
+      (
+        await api.listAccounts(
+          { params: { projectId: home.id }, query: {} },
+          { user: me },
+        )
+      ).items.flatMap((it) => [...it.defaultFor, ...(it.defaultSetFor ?? [])]),
+    ).not.toContain("deploy");
+
+    // The oldest usable stands in until one is set by hand.
+    expect((await service.defaultFor(home.id, "ingress"))?.id).toBe(first.id);
+    expect(
+      await service.defaultFor(home.id, "ingress", { fallback: false }),
     ).toBeUndefined();
     const set = await api.setDefaultAccount(
       {
         params: { projectId: home.id, account: "Second" },
-        body: { capability: "deploy" },
+        body: { capability: "ingress" },
       },
       { user: me },
     );
-    expect(set.defaultFor).toEqual(["deploy"]);
-    expect((await service.defaultFor(home.id, "deploy"))?.id).toBe(second.id);
+    expect(set.defaultFor).toEqual(["ingress"]);
+    expect((await service.defaultFor(home.id, "ingress"))?.id).toBe(second.id);
     await api.setDefaultAccount(
       {
         params: { projectId: home.id, account: "First" },
-        body: { capability: "deploy" },
+        body: { capability: "ingress" },
       },
       { user: me },
     );
@@ -480,7 +499,7 @@ describe("accounts", () => {
     });
     expect(
       links
-        .filter((it) => it.defaultFor.includes("deploy"))
+        .filter((it) => it.defaultFor.includes("ingress"))
         .map((it) => it.accountId),
     ).toEqual([first.id]);
 
@@ -523,14 +542,14 @@ describe("accounts", () => {
         await rows.links.findMany({ where: { accountId: { eq: first.id } } })
       ).flatMap((it) => it.defaultFor),
     ).toEqual([]);
-    expect((await service.defaultFor(home.id, "deploy"))?.id).toBe(second.id);
+    expect((await service.defaultFor(home.id, "ingress"))?.id).toBe(second.id);
 
     // Move: the old home keeps no row and loses its default; a loan to the
     // target becomes its home row.
     await api.setDefaultAccount(
       {
         params: { projectId: home.id, account: "Second" },
-        body: { capability: "deploy" },
+        body: { capability: "ingress" },
       },
       { user: me },
     );
@@ -548,7 +567,7 @@ describe("accounts", () => {
       },
       { user: me },
     );
-    expect(moved.wasDefaultFor).toEqual(["deploy"]);
+    expect(moved.wasDefaultFor).toEqual(["ingress"]);
     expect(moved.account).toMatchObject({
       isHome: true,
       capabilities: ["deploy", "ingress"],
@@ -557,7 +576,7 @@ describe("accounts", () => {
     expect(
       await rows.links.findMany({ where: { accountId: { eq: second.id } } }),
     ).toMatchObject([{ projectId: target.id }]);
-    expect(await service.defaultFor(home.id, "deploy")).toBeUndefined();
+    expect(await service.defaultFor(home.id, "ingress")).toBeUndefined();
   });
 
   it("moves with account:manage in both projects, a name clash and a use in the old home refused", async ({

@@ -119,11 +119,14 @@ naming the account.
 
 ## Defaults
 
-An account can be the project's **default** for each capability it serves,
+An account can be the project's **default** for **agent** and **ingress**,
 with **Set as default** in its menu. The default for **agent** is the
 account an agent job takes when it names none: a run by hand, on a schedule,
-from the CLI or from an agent. A copy of an app always names its own machine
-or account, in its **Settings** tab.
+from the CLI or from an agent. Until one is set, the oldest account serving
+the capability stands in.
+
+**deploy** has no default: a copy of an app always names its own machine or
+account, in its **Settings** tab.
 
 The default for **ingress** is the Cloudflare account a machine's tunnel is
 created with when its ingress is set to Cloudflare without naming an account

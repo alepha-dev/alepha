@@ -19,7 +19,10 @@ import { type Account, accounts } from "../entities/accounts.ts";
 import { projects } from "../entities/projects.ts";
 import type { AccountMoveResult } from "../schemas/accountMoveResultSchema.ts";
 import type { AccountResource } from "../schemas/accountResourceSchema.ts";
-import type { AccountStatus } from "../schemas/accountStatuses.ts";
+import {
+  ACCOUNT_NO_DEFAULT_CAPABILITIES,
+  type AccountStatus,
+} from "../schemas/accountStatuses.ts";
 import type { CreateAccountBody } from "../schemas/createAccountBodySchema.ts";
 import type { UpdateAccountBody } from "../schemas/updateAccountBodySchema.ts";
 import {
@@ -332,6 +335,13 @@ export class AccountService {
     if (account.revokedAt) {
       throw new ConflictError(`"${account.name}" is already revoked`);
     }
+    // Revoking wipes the secret, and a tunnel and its DNS can only be taken
+    // down with it (#Q5081): its uses of `ingress` hold the revoke.
+    await this.assertUnused(
+      account,
+      (refs) => refs.filter((it) => it.capability === "ingress"),
+      "it is revoked",
+    );
     const revoked = await this.accounts.updateMany(
       { id: { eq: account.id }, revokedAt: { isNull: true } },
       {
@@ -589,6 +599,11 @@ export class AccountService {
     ref: string,
     capability: string,
   ): Promise<AccountResource> {
+    if (ACCOUNT_NO_DEFAULT_CAPABILITIES.includes(capability)) {
+      throw new BadRequestError(
+        `Nothing takes a default account for ${capability}: a copy deploys through the account its Settings tab names`,
+      );
+    }
     const { account, link } = await this.find(projectId, ref);
     if (this.statusOf(account) === "revoked") {
       throw new ConflictError(`"${account.name}" is revoked`);
@@ -863,8 +878,10 @@ export class AccountService {
       };
     };
     // The defaults as a use resolves them, fallback included, once per
-    // capability any of these accounts serves here.
-    const capabilities = [...new Set(rows.flatMap((row) => row.capabilities))];
+    // capability any of these accounts serves here and a default exists for.
+    const capabilities = [
+      ...new Set(rows.flatMap((row) => row.capabilities)),
+    ].filter((it) => !ACCOUNT_NO_DEFAULT_CAPABILITIES.includes(it));
     const defaults = new Map<string, string | undefined>();
     for (const capability of capabilities) {
       defaults.set(
@@ -904,7 +921,11 @@ export class AccountService {
         home: ref(row.projectId),
         isHome,
         defaultFor: served.filter((it) => defaults.get(it) === row.id),
-        defaultSetFor: served.filter((it) => here?.defaultFor.includes(it)),
+        defaultSetFor: served.filter(
+          (it) =>
+            here?.defaultFor.includes(it) &&
+            !ACCOUNT_NO_DEFAULT_CAPABILITIES.includes(it),
+        ),
         ...(isHome
           ? {
               lentTo: links
