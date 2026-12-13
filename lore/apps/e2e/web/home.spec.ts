@@ -203,7 +203,9 @@ test.describe("Home (board)", () => {
     await page.goto(`/${slug}/activity`);
     await page.waitForLoadState("networkidle");
 
-    // By its path, whichever way the client sends it: alone, or in a batch.
+    // Whichever way the client sends it: alone, by its path, or in a batch,
+    // which names its actions in the URL (`/api/_batch?actions=getHomeBoard,
+    // getLegalPages` when the footer's read is still pending, #Q5097).
     const boardPath = await apiPath(page, "getHomeBoard");
     let release = () => {};
     const held = new Promise<void>((resolve) => {
@@ -211,7 +213,12 @@ test.describe("Home (board)", () => {
     });
     await page.route("**/api/**", async (route) => {
       const request = route.request();
-      if (`${request.url()} ${request.postData()}`.includes(boardPath)) {
+      const url = new URL(request.url());
+      const batched = (url.searchParams.get("actions") ?? "").split(",");
+      if (
+        batched.includes("getHomeBoard") ||
+        `${request.url()} ${request.postData()}`.includes(boardPath)
+      ) {
         await held;
       }
       await route.continue();
