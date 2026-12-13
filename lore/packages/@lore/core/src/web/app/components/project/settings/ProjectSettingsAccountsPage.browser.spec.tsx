@@ -276,8 +276,10 @@ describe("ProjectSettingsAccountsPage", () => {
     expect(cell.textContent).toContain("7d");
     expect(cell.textContent).toContain("94%");
     expect(cell.textContent).toContain("as of");
-    // No utilization reported for the five-hour window: no bar invented.
-    expect(cell.textContent).not.toContain("5h");
+    // No utilization reported for the five-hour window: no bar invented. The
+    // reset countdown, in parentheses, is left out: it reads "…d 5h" for an
+    // hour a day.
+    expect(cell.textContent?.replace(/\([^)]*\)/g, "")).not.toContain("5h");
     cleanup();
     await alepha?.stop();
 
