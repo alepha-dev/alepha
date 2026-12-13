@@ -81,4 +81,45 @@ describe("bay CLI", () => {
       await rm(home, { recursive: true, force: true });
     }
   });
+
+  it("sets, gets and deletes keys, reloading a running Bay, and stops it over its socket", async () => {
+    const home = await mkdtemp(join(tmpdir(), "bay-cli-"));
+    const env = { BAY_HOME: home, HOME: home, XDG_CONFIG_HOME: home };
+    try {
+      expect(
+        (await bay(["set", "metrics:interval", "5m"], env)).stdout,
+      ).toContain("not running");
+      const proc = Bun.spawn(["bun", bin, "start", "--user", "--foreground"], {
+        env: { ...process.env, ...env },
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        if (
+          (await bay(["doctor", "--json", "--user"], env)).stdout.includes(
+            '"running',
+          )
+        ) {
+          break;
+        }
+        await Bun.sleep(100);
+      }
+      const set = await bay(["set", "apps:proxy:port", "8081"], env);
+      expect(set.stdout).toContain("apps:proxy:port set, Bay reloaded");
+      expect((await bay(["get", "apps:proxy:port"], env)).stdout.trim()).toBe(
+        "8081",
+      );
+      await bay(["del", "apps:proxy:port"], env);
+      expect((await bay(["get", "apps:proxy:port"], env)).stdout.trim()).toBe(
+        "8080",
+      );
+      const refused = await bay(["set", "apps:proxy:port", "high"], env);
+      expect(refused.code).not.toBe(0);
+      expect((await bay(["stop", "--user"], env)).code).toBe(0);
+      expect(await proc.exited).toBe(0);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

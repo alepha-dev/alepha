@@ -1,6 +1,7 @@
 import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 
+import { ControlClient } from "../control/ControlClient.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
@@ -21,6 +22,7 @@ export class LifecycleCommand {
   protected readonly paths = $inject(BayPaths);
   protected readonly services = $inject(ServiceManager);
   protected readonly daemon = $inject(BayDaemon);
+  protected readonly control = $inject(ControlClient);
 
   public readonly start = $command({
     name: "start",
@@ -44,9 +46,18 @@ export class LifecycleCommand {
 
   public readonly stop = $command({
     name: "stop",
-    description: "Stop the Bay service",
+    description: "Stop the Bay service (or a Bay started with --foreground)",
     flags: z.object({ user: userFlag }),
     handler: async ({ flags }) => {
+      const paths = this.paths.resolve(flags.user);
+      if (
+        !this.services.installed(paths.mode) &&
+        (await this.control.alive(paths.socket))
+      ) {
+        // No service: a foreground Bay, stopped over its socket.
+        await this.control.request(paths.socket, "POST", "/v1/stop");
+        return;
+      }
       await this.service("stop", flags.user);
     },
   });
