@@ -1,14 +1,15 @@
 # The Cloudflare token
 
-To deploy to a Cloudflare account, Lore needs an API token that you create at
-Cloudflare and paste into the form that adds a Cloudflare
-[host](/lore/docs/project-hosts), beside the account id. This page says which
-token to create.
+To deploy to a Cloudflare account, or to open a Bay host's front door through
+it, Lore needs an API token that you create at Cloudflare and paste into the
+form that adds a Cloudflare [account](/lore/docs/project-accounts), beside the
+account id. This page says which token to create.
 
 ## What to create
 
-A **Custom token** with these permissions, limited to the one account the
-host deploys to:
+A **Custom token** limited to the one Cloudflare account. Which permissions
+depend on the capabilities the Lore account serves: `deploy` needs the first
+six rows, `ingress` the first row and the last two, and both need all eight.
 
 | Permission             | Access | What it is for                                             |
 | ---------------------- | ------ | ---------------------------------------------------------- |
@@ -21,10 +22,11 @@ host deploys to:
 | **Cloudflare Tunnel**  | Edit   | The tunnel a Bay host's front door runs.                   |
 | **Notifications**      | Edit   | The alert that says a front door's tunnel is down.         |
 
-All eight are required: Lore refuses a token that is missing any of them. All
-eight are **Account** permissions.
+Lore refuses a token missing one its capabilities need, and does not ask for
+the others: an `ingress`-only token needs no Workers permission. All eight are
+**Account** permissions.
 
-One **Zone** permission is required too, for a Bay host's front door:
+`ingress` needs one **Zone** permission too, for a Bay host's front door:
 
 | Permission | Access | What it is for                                                             |
 | ---------- | ------ | -------------------------------------------------------------------------- |
@@ -39,16 +41,17 @@ A copy that runs on **Postgres** (its `DATABASE_URL` names a Postgres server)
 also needs **Hyperdrive**, Edit. Lore does not check it when you save, since
 most copies never use it: without it, the deploy stops at its Hyperdrive
 step with Cloudflare's "Authentication error". Add it to the token at
-Cloudflare; the host needs no change.
+Cloudflare; the account needs no change.
 
 The quickest way:
 
 1. Open Cloudflare's token form with the permissions already added:
    [Open the Custom token form with the permissions added](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22notification%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=lore-deploy).
-   Lore shows the same link under the token field, as **Mint one with the
-   right permissions**.
+   The link above asks for all nine. Lore's own link, under the token field
+   as **Mint a token for these capabilities**, asks only for those of the
+   capabilities you ticked.
 2. Under **Account Resources**, choose **Include** and pick the one account
-   this host names.
+   the Lore account names.
 3. **Continue to summary**, then **Create Token**.
 4. Copy the token. Cloudflare shows it once.
 5. Back in Lore, paste it into **Cloudflare API token**, with the
@@ -60,9 +63,8 @@ the token: a deploy token should reach the account it deploys to and no other.
 
 ⚠️ **Do not start from the "Edit Cloudflare Workers" template.** It is the one
 most people reach for, and it is wrong in both directions. It covers **four**
-of the eight (Account Settings, Workers Scripts, KV and R2) and misses **D1,
-Queues, Cloudflare Tunnel and Notifications**, so Lore refuses a token made
-from it. It also grants **nine things a
+of the eight (Account Settings, Workers Scripts, KV and R2) and misses **D1
+and Queues**, so Lore refuses a token made from it for `deploy`. It also grants **nine things a
 Lore deploy never uses**: Cloudflare Pages, Containers, Workers Observability,
 Workers Builds Configuration, Workers Agents Configuration, Workers Tail, User
 Details, Memberships, and a Zone-level Workers Routes.
@@ -92,9 +94,9 @@ prefilled link:
 5. Give it a name you will recognise in six months, such as `lore-deploy`.
 6. Add the permissions from the tables above.
 7. Under **Account Resources**, choose **Include** and pick the one account
-   this host will name, not "All accounts".
+   the Lore account will name, not "All accounts".
 8. **TTL** and **Client IP Address Filtering** are optional. If you set an
-   expiry, Lore shows it on the host and checks the token again every night,
+   expiry, Lore shows it on the account and checks the token again every night,
    so you find out it lapsed before a deploy does.
 9. **Continue to summary**, then **Create Token**.
 10. Copy the token. Cloudflare shows it once.
@@ -135,11 +137,11 @@ the account.
 Lore checks the token with Cloudflare before it saves anything, and the dialog
 says **Checking with Cloudflare…** meanwhile.
 
-- **Every check passes.** The host is created, lent to the project, and
-  ready to deploy to.
+- **Every check passes.** The account is created in the project, ready for
+  the capabilities it serves.
 - **One fails.** The message names the missing permission, in Cloudflare's own
   words, beside the field it concerns. Nothing is saved, so there is no
-  half-made host to repair: fix the token, or create a better one, and try
+  half-made account to repair: fix the token, or create a better one, and try
   again.
 - **Cloudflare cannot be reached.** Lore says so and saves nothing. It does
   not mark the token as invalid: an outage says nothing about your token.
@@ -179,36 +181,35 @@ The token is **encrypted at rest**. What Lore shows of it is its prefix plus
 eight characters (`cfut_a1B2c3D4`), or the first eight for an older token with
 no prefix: enough to tell two tokens apart, and far too few to rebuild one.
 
-⚠️ **Lore never shows the token back, not even right after you save it.** This
-differs from a Bay host, whose secret Lore creates and shows once. Here you
-brought the token and already have it. The only way to change it is **Replace
-token**, in the host's drawer, and nothing is revealed after that either.
+⚠️ **Lore never shows the token back, not even right after you save it.** Here you
+brought the token and already have it. The only way to change it is **Rotate
+the secret**, in the account's menu (or `lore account rotate`), and nothing
+is revealed after that either.
 
 ## The nightly check
 
-Once a night Lore asks Cloudflare again about every Cloudflare host. If a
-token has stopped passing, the host shows as **credential invalid** with the
-reason, and deploys to it are refused until the token is replaced. A token
-revoked or narrowed at Cloudflare shows within a day, not at the first deploy
-that fails, and whoever turned on a host bell is told (see
-[Hosts](/lore/docs/project-hosts#who-is-told)).
+Once a night Lore asks Cloudflare again about every Cloudflare account. If a
+token has stopped passing, the account shows as **Invalid** with the reason,
+and deploys through it are refused until the token is replaced. A token
+revoked or narrowed at Cloudflare shows within a day on the Accounts page,
+not at the first deploy that fails.
 
-**Check again**, in the host's drawer, does the same thing on demand, which
+**Verify again**, in the account's menu, does the same thing on demand, which
 is what you want right after widening a token at Cloudflare.
 
-## Deleting a host does not revoke the token
+## Deleting an account does not revoke the token
 
-⚠️ Deleting the host removes Lore's copy of the token, and the projects the
-host was lent to lose a place to deploy. The token itself goes on existing
+⚠️ Deleting the account removes Lore's copy of the token, and the projects
+it was lent to lose a place to deploy. The token itself goes on existing
 and working, for anything else that holds it. To revoke it, go back to where
 you created it, **API Tokens** for a user token or **Account API Tokens** for
 an account-owned one, and delete it there.
 
 ## Next
 
-- [Hosts](/lore/docs/project-hosts): lending the host to other projects,
+- [Accounts](/lore/docs/project-accounts): lending the account to other projects,
   who can manage it, deleting it.
-- [Deploying an app](/lore/docs/ship-deploying): pick the host and ship a
+- [Deploying an app](/lore/docs/ship-deploying): pick the account and ship a
   build.
 - [Notifications](/lore/docs/project-notifications): who is told about a
   failing token.

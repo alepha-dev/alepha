@@ -1,0 +1,202 @@
+# Accounts
+
+An account is a credential Lore holds for a project at an outside provider:
+a Cloudflare API token, a Claude subscription token or API key, a GitHub
+token for Copilot. Lore keeps it sealed, uses it for the work it was added
+for, and never shows it back: after you save it, Lore shows its last
+characters only.
+
+A project's accounts are in **Settings ▸ Hosts ▸ Accounts**: the ones it is the home
+of, and the ones other projects lend it, with the project's
+[hosts](/lore/docs/project-hosts) listed below them. A host is a machine; an
+account is a credential. A job runs on a host and signs in with an account,
+and a copy of an app deploys to a host or through an account.
+
+## Providers and capabilities
+
+Each account comes from one **provider** and serves one or more
+**capabilities**, the kinds of work it is used for:
+
+| Provider       | What you paste                                                | Capabilities        |
+| -------------- | ------------------------------------------------------------- | ------------------- |
+| **Cloudflare** | An API token, with the Cloudflare account id it is limited to | `deploy`, `ingress` |
+| **Claude**     | A subscription token or an Anthropic API key                  | `agent`             |
+| **Copilot**    | A fine-grained GitHub token with the Copilot permission       | `agent`             |
+
+| Capability  | What it is for                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [chat agent](/lore/docs/project-chat-agents). |
+| **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                       |
+| **ingress** | A Bay host's front door: its Cloudflare Tunnel and the DNS records that point a domain at it.                         |
+
+A Cloudflare account may serve both of its capabilities, or one: a token for
+`ingress` only needs no Workers permission at all.
+
+**Antigravity** has no account. It signs in on the Agent host itself, with a
+personal Google subscription, and appears beside the accounts as
+**Antigravity (host)**. See [Host sign-ins](/lore/docs/agents-jobs#host-sign-ins).
+
+## Adding an account
+
+1. Open **Settings ▸ Hosts ▸ Accounts** and click **Add an account**.
+2. Pick the **Provider** and give the account a **Name**, such as
+   `cf-production` or `team-max`. It is unique inside its home project.
+3. Fill in what the provider asks:
+   - **Cloudflare**: tick the **Capabilities** the account serves, then the
+     **Cloudflare account id**. **Mint a token for these capabilities** opens
+     Cloudflare's token form with exactly the permissions those capabilities
+     need.
+   - **Claude**: pick the **Kind**. A **Subscription** token comes from
+     `claude setup-token`; an **API key** is an Anthropic key.
+   - **Copilot**: a fine-grained GitHub token with the Copilot permission. A
+     classic `ghp_` token does not sign Copilot in.
+4. Paste the secret and click **Add**.
+
+Lore checks a Cloudflare token with Cloudflare before it saves anything,
+and saves nothing when a check fails. A Claude or Copilot secret is not
+checked when you save it: a wrong one fails the first job that signs in with
+it. The dialog also shows the `lore account create` command that does the same from a
+terminal, without pasting the secret into a browser.
+
+### The Cloudflare token
+
+Create a **Custom token** limited to the one Cloudflare account, with the
+permissions of the capabilities the Lore account serves:
+
+| Permission             | Scope   | Access | Needed for             |
+| ---------------------- | ------- | ------ | ---------------------- |
+| **Account Settings**   | Account | Read   | `deploy` and `ingress` |
+| **Workers Scripts**    | Account | Edit   | `deploy`               |
+| **D1**                 | Account | Edit   | `deploy`               |
+| **Workers KV Storage** | Account | Edit   | `deploy`               |
+| **Workers R2 Storage** | Account | Edit   | `deploy`               |
+| **Queues**             | Account | Edit   | `deploy`               |
+| **Cloudflare Tunnel**  | Account | Edit   | `ingress`              |
+| **Notifications**      | Account | Edit   | `ingress`              |
+| **DNS**                | Zone    | Edit   | `ingress`              |
+
+⚠️ The token form opens on **All accounts**. Narrow **Account Resources** to
+the one account before you create the token.
+
+Both kinds of Cloudflare token work: a user token (`cfut_`) and an
+account-owned token (`cfat_`), which belongs to a team account and survives
+the person who made it leaving. Everything else about the token, how to make
+one by hand and what each error means, is in
+[The Cloudflare token](/lore/docs/ship-cloudflare-token).
+
+## Status
+
+Each account shows a status, and Lore keeps it current:
+
+| Status           | What it means                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Active**       | The last check passed.                                                                                           |
+| **Invalid**      | The provider refused the secret, or it lacks a permission one of its capabilities needs. The message says which. |
+| **Inconclusive** | The provider could not be reached, or cannot say: nothing is known to be wrong, and the next check tries again.  |
+| **Revoked**      | Revoked in Lore. Nothing uses it any more.                                                                       |
+
+Only Cloudflare accounts are checked with their provider. A Cloudflare token
+with an expiry shows it under **Expires**. Lore checks every Cloudflare
+account again each night, so a token revoked or narrowed at Cloudflare shows
+within a day. **Verify again**, in the account's menu, checks it now.
+
+### A Claude subscription's quota
+
+A Claude subscription shows how much of it is spent: its five-hour and weekly
+windows, with the same bars as a host's sign-in. Lore reads them from the
+account's own jobs, so they are **as of** the last job that ran with it, not
+live. A window the provider refused shows **Limited until** its reset, and
+jobs that would take the account are refused until then, with a message
+naming the account.
+
+## Defaults
+
+An account can be the project's **default** for each capability it serves,
+with **Set as default** in its menu. The default for **agent** is the
+account an agent job takes when it names none: a run by hand, on a schedule,
+from the CLI or from an agent. A copy of an app always names its own host or
+account, in its **Settings** tab.
+
+A host agent set as the project's default (see
+[Host sign-ins](/lore/docs/agents-jobs#host-sign-ins)) wins over an account's
+mark for **agent**: the mark is hidden while it holds.
+
+## Lending
+
+An account is lent to another project like a host: **Lend to a project** in
+its menu. Lending can be for all of the account's capabilities or only some:
+a Cloudflare account may be lent for `ingress` while only its home deploys
+through it. Lending hands the secret to the borrower's work, so it needs
+`account:lend` in both projects.
+
+The home ends a loan with **Stop lending**; the borrower with **Stop
+borrowing**. A loan the borrower still deploys through is refused until its
+copies point elsewhere.
+
+## Rotating, moving, revoking, deleting
+
+- **Rotate the secret** replaces it with a new one, checked first. The old
+  one stops working in Lore at once.
+- **Rename** changes the name.
+- **Move to a project** changes its home. Its secret, id and loans stay; the
+  new project's members manage it, and the project it leaves stops using it.
+- **Revoke** stops the account for good: it stays listed as a record, and
+  everything that uses it fails from then on. Revoke the token at its
+  provider too.
+- **Delete** erases the secret and the account. It is refused while a copy of
+  an app deploys through it.
+
+⚠️ Neither Revoke nor Delete revokes the token at the provider. Go back to
+where you created it and delete it there.
+
+## From the terminal
+
+`lore account` does everything the page does. The secret is read from the
+terminal without echo, or from standard input when it is piped, and never
+from an argument, where the shell history would keep it.
+
+```bash
+lore account create cf-production --provider cloudflare --account-id 0123456789abcdef0123456789abcdef --capabilities deploy,ingress
+```
+
+```bash
+lore account create team-max --provider claude --kind subscription
+```
+
+```bash
+lore account list
+```
+
+```bash
+lore account default team-max --capability agent
+```
+
+```bash
+lore account lend cf-production --to docs --capabilities ingress
+```
+
+The other verbs are `get`, `update` (rename, narrow the capabilities),
+`rotate`, `verify`, `unlend`, `move`, `revoke` and `delete`.
+
+Agents reach the same through the `account_*` MCP tools, which never carry a
+secret: they list, verify, lend and revoke accounts, and there is no tool
+that creates one or replaces its secret.
+
+The older `lore agent account` commands and `agent_account_*` tools still
+work, on the agent accounts only, and will be removed.
+
+## Permissions
+
+| Permission       | Lets a member                                                     |
+| ---------------- | ----------------------------------------------------------------- |
+| `account:read`   | see the project's accounts, never their secrets                   |
+| `account:manage` | add, verify, rotate, rename, set as default, revoke, delete, move |
+| `account:lend`   | lend an account to another project, and end a loan                |
+
+## Next
+
+- [Agent jobs](/lore/docs/agents-jobs): which account a job signs in with.
+- [Deploying an app](/lore/docs/ship-deploying): point a copy at a
+  Cloudflare account.
+- [The Cloudflare token](/lore/docs/ship-cloudflare-token): every permission
+  and error.

@@ -26,6 +26,7 @@ const GUIDES = [
   "agents-prompts",
   "ship-artifacts",
   "ship-cloudflare-token",
+  "project-accounts",
   "project-dashboard",
   "project-chat-agents",
   "project-github",

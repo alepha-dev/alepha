@@ -21,12 +21,13 @@ be deployed to without a rebuild: a preview per branch, or a copy per customer.
 
 ## The pieces
 
-| Thing            | What it is                                                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------------------- |
-| **Host**         | A Bay machine or Cloudflare account. It belongs to a project and is lent to the ones that deploy onto it. |
-| **App instance** | One deployed copy, named by a pair: an app and an environment. `my-app` in `production`.                  |
-| **Artifact**     | A build somebody pushed, named by a tag. It never changes, except under the tag `latest`.                 |
-| **Deployment**   | One run of "put this build on that copy", with its log.                                                   |
+| Thing            | What it is                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| **Host**         | A Bay machine. It belongs to a project and is lent to the ones that deploy onto it.       |
+| **Account**      | A Cloudflare account Lore holds a token for, serving `deploy`. Lent like a host.          |
+| **App instance** | One deployed copy, named by a pair: an app and an environment. `my-app` in `production`.  |
+| **Artifact**     | A build somebody pushed, named by a tag. It never changes, except under the tag `latest`. |
+| **Deployment**   | One run of "put this build on that copy", with its log.                                   |
 
 See [Apps and instances](/lore/docs/ship-instances),
 [Hosts](/lore/docs/project-hosts) and [Artifacts](/lore/docs/ship-artifacts).
@@ -47,7 +48,7 @@ Creating a copy needs the `app:manage` permission. Deploying, rolling back and
 changing what a copy runs with need `deploy:manage`. The owner holds both, and
 a [rank](/lore/docs/project-members) can be given them.
 
-## 2. Add or borrow a host
+## 2. Add or borrow a host or an account
 
 Open **Settings ▸ Hosts** and choose **Add a host**. The host
 belongs to this project and is lent to it. A host another project lends to
@@ -58,10 +59,12 @@ Ship, reports its stats and runs agent jobs, and the project that is its home
 may have Ship off and only lend it to the projects that deploy. A host takes
 deploys once its **Allow deploys** switch is on.
 
-A Cloudflare host needs an account id and an API token, and Lore checks the
-token against that account before the host exists. See
-[The Cloudflare token](/lore/docs/ship-cloudflare-token) for the permissions it
-needs. Everything else about hosts, lending included, is in
+To deploy as Cloudflare Workers, add a Cloudflare **account** instead, in
+**Settings ▸ Hosts ▸ Accounts**, serving `deploy`: an account id and an API token,
+checked with Cloudflare before anything is saved. See
+[Accounts](/lore/docs/project-accounts), and
+[The Cloudflare token](/lore/docs/ship-cloudflare-token) for the permissions.
+Everything else about hosts, lending included, is in
 [Hosts](/lore/docs/project-hosts).
 
 ## 3. Create the copy
@@ -70,8 +73,10 @@ needs. Everything else about hosts, lending included, is in
 2. Type the app and the environment. Both are free names: `production`,
    `staging`, `eu-staging` and `pr-1841` are all fine, so you slice a fleet as
    finely as you want.
-3. Open the copy's **Settings** tab and pick its host under **Deploys to**.
-   Only hosts lent to the project are offered.
+3. Open the copy's **Settings** tab and pick its host or account under
+   **Deploys to**. Only the hosts lent to the project, and the Cloudflare
+   accounts serving `deploy` in it, are offered. From a terminal,
+   `lore apps instance update` takes `--host` or `--account`.
 
 Creating the copy creates nothing in your cloud account. Choosing its host
 is what makes its **Deploy** and **Environment** tabs appear.
