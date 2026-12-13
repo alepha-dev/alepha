@@ -75,6 +75,8 @@ const GAPS: string[] = [];
 const JOB_KEY_ONLY: Record<string, string> = {
   memory_update:
     "Chat-agent job-key only; members edit an agent's memory folio directly via `lore folio update`.",
+  landing_skip:
+    "The landing job's key only, on a source of its own batch (#Q5100); a member's Land the PR clears a skip.",
 };
 
 /**

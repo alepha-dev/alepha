@@ -56,18 +56,26 @@ prompt itself asks for (working a quest needs to update quests).
 
 ## The built-in prompts
 
-| Prompt                         | Takes                                | Code       | What it does                                                                  |
-| ------------------------------ | ------------------------------------ | ---------- | ----------------------------------------------------------------------------- |
-| **Review Epic**                | an epic, draft or ready              | read-only  | sharpens a plan before anyone works it, and files one review on the epic      |
-| **Work on epic**               | an epic, ready or in progress        | read-write | works the epic quest by quest, in one pull request                            |
-| **Work on quest**              | a quest, to do or in progress        | read-write | one quest, one branch, one pull request, one commit                           |
-| **Work on feedback**           | a feedback item, pending or accepted | read-write | accepts the report, files the quest, does the work, tells the reporter        |
-| **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects   |
-| **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, in one pull request      |
-| **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you    |
-| **Review PR**                  | a pull request                       | read-only  | reviews the diff with `gh pr review`, and sums it up on the quest             |
-| **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability |
-| **Dependency update**          | nothing                              | read-write | updates what is a minor or a patch behind, and opens a pull request if green  |
+| Prompt                         | Takes                                | Code       | What it does                                                                      |
+| ------------------------------ | ------------------------------------ | ---------- | --------------------------------------------------------------------------------- |
+| **Review Epic**                | an epic, draft or ready              | read-only  | sharpens a plan before anyone works it, and files one review on the epic          |
+| **Work on epic**               | an epic, ready or in progress        | read-write | works the epic quest by quest, in one pull request                                |
+| **Work on quest**              | a quest, to do or in progress        | read-write | one quest, one branch, one pull request, one commit                               |
+| **Work on feedback**           | a feedback item, pending or accepted | read-write | accepts the report, files the quest, does the work, tells the reporter            |
+| **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects       |
+| **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, in one pull request          |
+| **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you        |
+| **Review PR**                  | a pull request                       | read-only  | reviews the diff with `gh pr review`, and sums it up on the quest                 |
+| **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability     |
+| **Dependency update**          | nothing                              | read-write | updates what is a minor or a patch behind, and opens a pull request if green      |
+| **Land pull requests**         | nothing                              | read-write | stacks the waiting job pull requests into one landing pull request, and greens it |
+
+**Land pull requests** lands a batch Lore stored: Lore picks the job pull
+requests ready to land and starts it on the branch `lore/land`. With no batch
+open, a run is refused. It merges and closes nothing itself; Lore merges the
+landing pull request once green, then closes the pull requests it carried. A
+pull request it cannot land is skipped, with a comment on its quests, and
+waits until its branch moves.
 
 With **Ship** on, one more:
 
@@ -212,6 +220,7 @@ The built-ins come pinned to their pages, until you change where they show:
 | Investigate error                 | Error view    |
 | Weekly status, Review PR          | nowhere       |
 | Security check, Dependency update | nowhere       |
+| Land pull requests                | nowhere       |
 
 Requirements' built-ins, with that option on, come pinned the same way: **Test
 a use case**, **Write the end-to-end spec** and **Prepare a demo** on the Use
