@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 
+import { parseAssignments } from "../apps/appEnv.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
@@ -45,6 +46,19 @@ interface Outcome {
 }
 
 /** `bay stacks ...`: the Compose stacks this machine runs, through the control socket. */
+/**
+ * `KEY=VALUE` lines read on stdin, as a `.env` file writes them: quotes
+ * stripped (`A="1"` is `1`), comments and blanks skipped, a key twice
+ * refused.
+ */
+export const stdinAssignments = (text: string): Record<string, string> => {
+  try {
+    return parseAssignments(text);
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+};
+
 export class StacksCommand {
   protected readonly paths = $inject(BayPaths);
   protected readonly control = $inject(ControlClient);
@@ -278,14 +292,10 @@ export class StacksCommand {
         throw new UsageError(
           `${args[1]}: give variables with --set KEY=VALUE, or - to read them from stdin`,
         );
-      const pairs =
-        args[1] === "-"
-          ? (await Bun.stdin.text())
-              .split("\n")
-              .map((line) => line.trim())
-              .filter((line) => line && !line.startsWith("#"))
-          : (flags.set ?? []);
-      for (const pair of pairs) {
+      if (args[1] === "-")
+        Object.assign(set, stdinAssignments(await Bun.stdin.text()));
+      // A --set value is literal: the shell has already taken its quotes.
+      for (const pair of flags.set ?? []) {
         const i = pair.indexOf("=");
         if (i < 1) throw new UsageError(`${pair} is not KEY=VALUE`);
         set[pair.slice(0, i)] = pair.slice(i + 1);
