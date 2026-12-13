@@ -430,10 +430,11 @@ export class AccountService {
     }
     // ⚠️ ranks: imperative. A loan hands the credential to the borrower:
     // its rank is asked too, of a project the path does not name.
-    await this.ranks.assert(
-      await this.projectSecurity.organizationIdOf(borrowerId),
+    await this.projectSecurity.assertRankIn(
+      borrowerId,
       "account:lend",
       user,
+      "the borrower",
     );
     const lent =
       capabilities === undefined
@@ -556,10 +557,11 @@ export class AccountService {
       throw new BadRequestError("No such project");
     }
     // ⚠️ ranks: imperative. The target is a project the path does not name.
-    await this.ranks.assert(
-      await this.projectSecurity.organizationIdOf(targetId),
+    await this.projectSecurity.assertRankIn(
+      targetId,
       "account:manage",
       user,
+      "the target",
     );
     const clash = await this.accounts.findOne({
       where: { projectId: { eq: targetId }, name: { eq: account.name } },

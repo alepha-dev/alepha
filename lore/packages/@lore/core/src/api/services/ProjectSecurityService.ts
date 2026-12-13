@@ -1,12 +1,13 @@
 import { $inject, Alepha } from "alepha";
 import { organizationMembers, RankService } from "alepha/api/organizations";
+import { users } from "alepha/api/users";
 import { $repository } from "alepha/orm";
 import {
   ResourceGateMemoProvider,
   SecurityProvider,
   type UserAccountToken,
 } from "alepha/security";
-import { BadRequestError } from "alepha/server";
+import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import {
   type ProjectCapability,
@@ -68,6 +69,7 @@ export class ProjectSecurityService {
   capabilities = $repository(projectCapabilities);
   protected readonly registry = $inject(CapabilityRegistry);
   protected readonly bound = $inject(BoundParameters);
+  protected readonly users = $repository(users);
 
   /**
    * Which projects this user OWNS and that still exist.
@@ -174,6 +176,75 @@ export class ProjectSecurityService {
       { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
     );
     return project.organizationId!;
+  }
+
+  /**
+   * `RankService.assert` in a project the request's path does not name: the
+   * borrower of a loan, the target of a move. A refusal names that project
+   * and its owners to a member of it (a stranger reads the id it sent), so
+   * the reader asks the right person:
+   * the rank's own sentence says "this project", and the CLI would otherwise
+   * prefix it with the project the command named, which is the other one.
+   *
+   * The sentence starts `Project <slug>, <role>:`, which the CLI's
+   * `LoreRefusals` reads as a sentence that already names its project.
+   *
+   * ⚠️ ranks: imperative. Resolved here, not with `$inject`: `RankService`
+   * reads the policy provider, which injects this class.
+   */
+  async assertRankIn(
+    projectId: number,
+    permission: string,
+    user: UserAccountToken,
+    role: string,
+  ): Promise<void> {
+    const project = await this.projects.getOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
+    try {
+      await this.alepha
+        .inject(RankService)
+        .assert(project.organizationId!, permission, user);
+    } catch (error) {
+      if (!(error instanceof ForbiddenError)) throw error;
+      const member = await this.members.findOne({
+        where: {
+          organizationId: { eq: project.organizationId! },
+          userId: { eq: user.id },
+        },
+      });
+      // A stranger is told the id it sent, never the slug or the owners: the
+      // id is all a loan's body names, and a private project stays unnamed.
+      const named = member && project.slug ? project.slug : `#${project.id}`;
+      const owners = member ? await this.ownersOf(project.organizationId!) : [];
+      const sentence = owners.length
+        ? error.message.replace(
+            /Ask the project owner\.$/,
+            `Ask its owner (${owners.join(", ")}).`,
+          )
+        : error.message;
+      throw new ForbiddenError(`Project ${named}, ${role}: ${sentence}`);
+    }
+  }
+
+  /**
+   * The usernames of an organization's owners, for a refusal told to one of
+   * its members.
+   */
+  protected async ownersOf(organizationId: string): Promise<string[]> {
+    const rows = await this.members.findMany({
+      where: { organizationId: { eq: organizationId }, rank: { eq: "owner" } },
+    });
+    if (rows.length === 0) return [];
+    const people = await this.users.findMany({
+      where: { id: { inArray: rows.map((row) => row.userId) } },
+      columns: ["id", "username"],
+    });
+    return people
+      .map((person) => person.username)
+      .filter((name): name is string => !!name)
+      .sort();
   }
 
   /**

@@ -52,6 +52,18 @@ class Board {
       );
     },
   });
+
+  lendAccount = $action({
+    method: "POST",
+    path: "/lendAccount",
+    use: [$secure()],
+    schema: { response: z.text() },
+    handler: (): string => {
+      throw new ForbiddenError(
+        "Project s3-reader, the borrower: Your rank (Member) does not grant account:lend. Ask its owner (alice).",
+      );
+    },
+  });
 }
 
 /**
@@ -184,6 +196,20 @@ describe("LoreRefusals", () => {
     expect(error.data.exitCode).toBe(4);
     expect(error.message).toBe(
       "Project alepha: Your rank (Contributor) does not grant quest:create. Ask somebody who holds rank:manage.",
+    );
+  });
+
+  it("keeps a rank refusal that names another project, never prefixing the command's", async ({
+    expect,
+  }) => {
+    const { hostname, token } = await serve();
+    const commands = await cli({ LORE_URL: hostname, LORE_API_KEY: token });
+
+    const error = await refusal(commands, () => commands.api.lendAccount());
+
+    expect(error.data.exitCode).toBe(4);
+    expect(error.message).toBe(
+      "Project s3-reader, the borrower: Your rank (Member) does not grant account:lend. Ask its owner (alice).",
     );
   });
 
