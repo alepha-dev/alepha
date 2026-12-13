@@ -11,7 +11,10 @@ UPDATE "chat_agents" SET "host_id" = NULL WHERE "host_id" IN (SELECT "id" FROM "
 --> statement-breakpoint
 UPDATE "deployments" SET "command_id" = NULL WHERE "command_id" IN (SELECT "id" FROM "host_commands");
 --> statement-breakpoint
-UPDATE "app_instances" SET "resource_host_id" = NULL WHERE "resource_host_id" IN (SELECT "id" FROM "hosts");
+-- A Cloudflare host's id stays in "resource_host_id": repointing the copy to
+-- an account carries it into "resource_account_id", so its next deploy finds
+-- its Worker, D1 and R2 by name instead of creating empty ones.
+UPDATE "app_instances" SET "resource_host_id" = NULL WHERE "resource_host_id" IN (SELECT "id" FROM "hosts" WHERE "type" <> 'cloudflare');
 --> statement-breakpoint
 UPDATE "app_instances" SET "host_id" = NULL WHERE "host_id" IS NOT NULL;
 --> statement-breakpoint
