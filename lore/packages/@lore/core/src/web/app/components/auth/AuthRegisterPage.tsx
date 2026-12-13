@@ -6,8 +6,11 @@ import { useEffect } from "react";
 
 import type { InvitationTokenPreview } from "../../../../api/schemas/invitationTokenPreviewSchema.ts";
 import type { I18n } from "../../services/I18n.ts";
+import LegalConsent from "../legal/LegalConsent.tsx";
+import LegalLinks from "../legal/LegalLinks.tsx";
 import PageHeader from "../shared/header/PageHeader.tsx";
 import AuthBrand from "./AuthBrand.tsx";
+import AuthFrame from "./AuthFrame.tsx";
 import AuthRegisterInvitationNotice from "./AuthRegisterInvitationNotice.tsx";
 import { resolveRegisterIntent } from "./registerIntents.ts";
 
@@ -123,25 +126,40 @@ const AuthRegisterPage = (props: AuthRegisterPageProps) => {
   return (
     <>
       <PageHeader />
-      <AuthRegister
-        realmConfig={props.realmConfig}
-        message={message}
-        logo={<AuthBrand />}
-        // The realm may well be closed; the token is what says this one
-        // address may pass. The server checks it again through
-        // `isPreAuthorized`, so rendering the form is presentation only.
-        preAuthorized={invited}
-        lockedEmail={invited ? invitation?.email : undefined}
-        // The email code needs no token: the invitation is found by its
-        // address there. Passing one on a code realm would keep the password
-        // form, so it goes only where there is no code (a Lore without mail).
-        preAuthToken={
-          invited && !props.realmConfig.settings.signIn?.includes("code")
-            ? props.invitationToken
-            : undefined
+      <AuthFrame
+        footer={
+          <>
+            {/*
+              Only where an account can be created: a closed realm shows
+              "Registration is not available" instead of the form.
+            */}
+            {invited || props.realmConfig.settings.registrationAllowed ? (
+              <LegalConsent />
+            ) : null}
+            <LegalLinks className="justify-center pb-6" />
+          </>
         }
-        redirect={invitedRedirect}
-      />
+      >
+        <AuthRegister
+          realmConfig={props.realmConfig}
+          message={message}
+          logo={<AuthBrand />}
+          // The realm may well be closed; the token is what says this one
+          // address may pass. The server checks it again through
+          // `isPreAuthorized`, so rendering the form is presentation only.
+          preAuthorized={invited}
+          lockedEmail={invited ? invitation?.email : undefined}
+          // The email code needs no token: the invitation is found by its
+          // address there. Passing one on a code realm would keep the password
+          // form, so it goes only where there is no code (a Lore without mail).
+          preAuthToken={
+            invited && !props.realmConfig.settings.signIn?.includes("code")
+              ? props.invitationToken
+              : undefined
+          }
+          redirect={invitedRedirect}
+        />
+      </AuthFrame>
     </>
   );
 };

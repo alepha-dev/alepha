@@ -51,6 +51,10 @@ export class ProjectSlugService {
     "settings",
     // GitHub's return after a project installs the App (#Q4362).
     "github",
+    // The instance's legal pages (#Q5022).
+    "legal",
+    "privacy",
+    "terms",
     "robots",
     "manifest",
     "favicon",

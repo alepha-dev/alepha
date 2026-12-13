@@ -4106,6 +4106,26 @@ export default {
   "parameters.lore.artifact": "Artifacts",
   "parameters.lore.campaign": "Projects",
   "parameters.lore.deploy": "Deployments",
+  "parameters.lore.legal": "Legal pages",
+  "parameters.lore.legal.desc":
+    "This instance's legal notice, privacy policy and terms of use, in Markdown. A page left empty is not published, and no link points to it.",
+  "parameters.lore.legal.notice": "Legal notice",
+  "parameters.lore.legal.notice.desc": "Published at /legal.",
+  "parameters.lore.legal.privacy": "Privacy policy",
+  "parameters.lore.legal.privacy.desc": "Published at /privacy.",
+  "parameters.lore.legal.terms": "Terms of use",
+  "parameters.lore.legal.terms.desc": "Published at /terms.",
+  // The instance's legal pages (#Q5022): their links, and the line under the
+  // sign-up form. `$1` and `$2` are where the links go.
+  "legal.nav": "Legal",
+  "legal.notice": "Legal notice",
+  "legal.privacy": "Privacy policy",
+  "legal.terms": "Terms of use",
+  "legal.consent.both": "By creating an account you accept the $1 and the $2.",
+  "legal.consent.termsOnly": "By creating an account you accept the $1.",
+  "legal.consent.privacyOnly": "By creating an account you accept the $1.",
+  "legal.consent.terms": "Terms of use",
+  "legal.consent.privacy": "Privacy policy",
 
   // Epics
   "project.menu.epics": "Epics",

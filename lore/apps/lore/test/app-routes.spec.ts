@@ -35,6 +35,11 @@ import { type LoreRouter, bootLore } from "./fixtures/bootLore.ts";
  * route with no guard at all.
  */
 const NAV_ROUTE_NAMES = [
+  // The instance's legal pages (#Q5022): the footers and the sign-up line,
+  // legal/legalLinks.ts and LegalConsent.tsx.
+  "legalNotice",
+  "legalPrivacy",
+  "legalTerms",
   // Sidebar + breadcrumbs — ProjectView.tsx
   "project",
   "projectQuests",
