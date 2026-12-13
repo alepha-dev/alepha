@@ -729,6 +729,110 @@ export class PullRequestStateService {
   }
 
   /**
+   * Reads a pull request's checks again from GitHub, for its head sha, and
+   * writes them on the row (#Q5089): the deliveries keep `suites` and
+   * `statuses` by read-modify-write, so a check run and its suite's
+   * completion handled at the same time can leave a suite `in_progress`
+   * for good, and a delivery GitHub never sent leaves it the same. The
+   * rows read pending although every check finished, and nothing that
+   * trusts them merges.
+   *
+   * The suites are rebuilt from the head's latest check runs, grouped by
+   * suite (a suite no run belongs to, as an App that requested one and
+   * never ran, is not waited for), and the statuses from the latest status
+   * per context. The transition raises its event as a delivery would; the
+   * listeners are told silently, so the lander reading it does not land
+   * twice. Returns the row unchanged when GitHub cannot be read.
+   */
+  async refreshChecks(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): Promise<PullRequestRow> {
+    if (!row.headSha) return row;
+    const repo = { owner: connection.owner, name: connection.name };
+    let runs: unknown[];
+    let statusList: unknown[];
+    try {
+      const token = await this.repositories.readToken(connection);
+      [runs, statusList] = await Promise.all([
+        this.client.listCheckRuns(token, repo, row.headSha),
+        this.client.listCommitStatuses(token, repo, row.headSha),
+      ]);
+    } catch {
+      return row;
+    }
+    // Nothing to read (an installation that predates `checks: read`, or
+    // GitHub not caught up): the row is no worse kept than emptied.
+    if (runs.length === 0 && statusList.length === 0) return row;
+    const suites: Record<string, string> = {};
+    const failingChecks: NonNullable<PullRequestRow["failingChecks"]> = [];
+    for (const it of runs) {
+      const run = this.text.object(it);
+      const id = this.text.integer(run?.id);
+      if (!run || id === undefined) continue;
+      const suiteId = this.text.integer(this.text.object(run.check_suite)?.id);
+      const key = String(suiteId ?? `run-${id}`);
+      const status = this.text.text(run.status, 20) ?? "queued";
+      const conclusion = this.text.text(run.conclusion, 20) ?? "";
+      const failing =
+        status === "completed" &&
+        PullRequestStateService.FAILING.includes(conclusion);
+      // Within a suite a failure wins, then a run still at work, then a
+      // pass: the order the rollup reads them in.
+      const value = failing
+        ? `completed:${conclusion}`
+        : status === "completed"
+          ? `completed:${conclusion || "success"}`
+          : `${status}:`;
+      const rank = (it: string | undefined) =>
+        it === undefined
+          ? 0
+          : PullRequestStateService.FAILING.includes(it.split(":")[1] ?? "")
+            ? 3
+            : it.startsWith("completed:")
+              ? 1
+              : 2;
+      if (rank(value) > rank(suites[key])) suites[key] = value;
+      if (failing) {
+        failingChecks.push({
+          id,
+          name: this.text.text(run.name, 200) ?? `check ${id}`,
+          ...(this.text.text(run.html_url, 500)
+            ? { url: this.text.text(run.html_url, 500) }
+            : {}),
+        });
+      }
+    }
+    const statuses: Record<string, string> = {};
+    // Newest first: the first status of a context is its latest.
+    for (const it of statusList) {
+      const status = this.text.object(it);
+      const name = this.text.text(status?.context, 200);
+      const state = this.text.text(status?.state, 20);
+      if (name && state && !(name in statuses)) statuses[name] = state;
+    }
+    const checks = this.rollup(suites, statuses);
+    const patch = {
+      suites,
+      statuses,
+      checks,
+      failingChecks: failingChecks.slice(-20),
+    };
+    const updated = await this.write(connection, row, patch, {
+      action: "refreshed",
+    });
+    await this.notify({
+      row: updated,
+      before: row,
+      event: "check_suite",
+      action: "refreshed",
+      connection,
+      silent: true,
+    });
+    return updated;
+  }
+
+  /**
    * The rollup of a head's suites and statuses.
    */
   rollup(
