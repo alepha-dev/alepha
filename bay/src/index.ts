@@ -1,5 +1,11 @@
 import { $module } from "alepha";
 
+import { AppDeployer } from "./apps/AppDeployer.ts";
+import { Apps } from "./apps/Apps.ts";
+import { AppsDoctorChecks } from "./apps/AppsDoctorChecks.ts";
+import { AppStore } from "./apps/AppStore.ts";
+import { AppSupervisor } from "./apps/AppSupervisor.ts";
+import { AppsCommand } from "./commands/AppsCommand.ts";
 import { ConfigCommand } from "./commands/ConfigCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
 import { InstallCommand } from "./commands/InstallCommand.ts";
@@ -75,6 +81,10 @@ export const AlephaBay = $module({
     ToolProbes,
     AgentRunner,
     Runners,
+    AppStore,
+    AppDeployer,
+    AppSupervisor,
+    Apps,
     InstallLayout,
     Provenance,
     BunInstaller,
@@ -86,11 +96,13 @@ export const AlephaBay = $module({
     UpgradeDoctorChecks,
     MetricsDoctorChecks,
     RunnersDoctorChecks,
+    AppsDoctorChecks,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,
     ConfigCommand,
     InstallCommand,
     RunnersCommand,
+    AppsCommand,
   ],
 });

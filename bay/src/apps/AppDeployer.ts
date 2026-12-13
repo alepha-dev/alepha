@@ -1,0 +1,488 @@
+import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { dirname, join } from "node:path";
+
+import { $inject } from "alepha";
+import { HeadersFileReader } from "alepha/server/static";
+
+import {
+  checkAppSecret,
+  loadEnvFile,
+  refuseBayOwned,
+  writeEnvFile,
+} from "./appEnv.ts";
+import {
+  type AppRecord,
+  AppStore,
+  appKey,
+  instanceSegment,
+} from "./AppStore.ts";
+import { candidateName, containerName } from "./DockerClient.ts";
+import {
+  type AppManifest,
+  isStatic,
+  loadManifest,
+  PUBLIC_DIR,
+} from "./manifest.ts";
+import { untar } from "./untar.ts";
+
+/** A name or an env Bay puts in a path, a container name and a domain. */
+export const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const KEEP_RELEASES = 3;
+
+export interface DeployOptions {
+  /** Bay's apps root: instances live under `<root>/apps`. */
+  root: string;
+  artifact: string;
+  name?: string;
+  env: string;
+  /** Canonical first; empty keeps the instance's, else `<name>[-<env>].<baseDomain>`. */
+  domains?: string[];
+  baseDomain?: string;
+  slice?: string;
+  /** The app's own env vars, merged into its `.env` before it starts. */
+  secrets?: Record<string, string>;
+  /** A key for an instance that has none: the one Lore holds for this copy. */
+  appSecretCandidate?: string;
+}
+
+export interface DeployResult {
+  app: AppRecord;
+  manifest: AppManifest;
+  release: string;
+  /** The release served before, empty on a first deploy. */
+  previous?: string;
+  databasePath?: string;
+  databaseCreated: boolean;
+  /** "kept", "minted" or "lore"; empty for a static site. */
+  secretSource?: string;
+}
+
+export const SECRET_KEPT = "kept";
+export const SECRET_MINTED = "minted";
+export const SECRET_FROM_LORE = "lore";
+
+export interface ImageDeployOptions {
+  root: string;
+  name: string;
+  env: string;
+  domains?: string[];
+  baseDomain?: string;
+  /** `ref@sha256:...`: by digest only, so a rollback returns to exactly what it replaced. */
+  image: string;
+  containerPort: number;
+  healthPath?: string;
+  secrets?: Record<string, string>;
+}
+
+export interface ImageDeployResult {
+  app: AppRecord;
+  previous?: AppRecord;
+}
+
+export const instanceDir = (root: string, name: string, env: string): string =>
+  join(root, "apps", instanceSegment(name, env));
+
+/**
+ * Whether two apps' containers would share a name: their own, or one's
+ * blue/green candidate (`<name>-next`) and the other's own. `shop/prod`'s
+ * candidate is `shop/prod-next`'s container, and creating a candidate
+ * force-removes whatever holds its name.
+ */
+export const namesCollide = (a: string, b: string): boolean =>
+  containerName(a) === containerName(b) ||
+  candidateName(a) === containerName(b) ||
+  containerName(a) === candidateName(b);
+
+/** `acme` for production, `acme-staging` otherwise. */
+export const subdomain = (name: string, env: string): string =>
+  !env || env === "production" ? name : `${name}-${env}`;
+
+/** A free loopback port, never one an app already holds. */
+export const allocatePort = async (used: Set<number>): Promise<number> => {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const port = await new Promise<number>((resolve, reject) => {
+      const server = createServer();
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        server.close(() =>
+          resolve(typeof address === "object" && address ? address.port : 0),
+        );
+      });
+    });
+    if (port && !used.has(port)) return port;
+  }
+  throw new Error("no free port found");
+};
+
+const releaseName = (instance: string): string => {
+  // 2026-12-13-104512.123, UTC: sorts in deploy order.
+  const iso = new Date().toISOString();
+  const base = `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 23)}`;
+  const dir = join(instance, "releases");
+  if (!existsSync(join(dir, base))) return base;
+  for (let i = 2; i < 100; i++) {
+    if (!existsSync(join(dir, `${base}-${i}`))) return `${base}-${i}`;
+  }
+  return base;
+};
+
+/** Point `current` at a release, atomically. */
+export const swapRelease = (instance: string, release: string): void => {
+  const current = join(instance, "current");
+  const tmp = `${current}.tmp`;
+  rmSync(tmp, { force: true });
+  symlinkSync(join("releases", release), tmp);
+  renameSync(tmp, current);
+};
+
+/**
+ * `_headers` in the public folder must parse: a release whose headers Bay's
+ * proxy cannot read is refused here, not at the first request.
+ */
+const checkHeaders = (release: string): void => {
+  const path = join(release, PUBLIC_DIR, "_headers");
+  if (!existsSync(path)) return;
+  try {
+    new HeadersFileReader().read(
+      readFileSync(path, "utf8"),
+      `${PUBLIC_DIR}/_headers`,
+    );
+  } catch (error) {
+    throw new Error(`refusing the release: ${(error as Error).message}`);
+  }
+};
+
+/**
+ * Turns an artifact into a registered instance: unpacked into a fresh
+ * release, its manifest validated, its `.env` provisioned, `current`
+ * swapped. It does not start it: starting is what needs a health check
+ * around it.
+ */
+export class AppDeployer {
+  protected readonly store = $inject(AppStore);
+
+  public async run(opts: DeployOptions): Promise<DeployResult> {
+    mkdirSync(join(opts.root, "apps"), { recursive: true, mode: 0o755 });
+    const staging = join(
+      opts.root,
+      `.unpack-${randomBytes(6).toString("hex")}`,
+    );
+    mkdirSync(staging, { mode: 0o755 });
+    let placed: string | undefined;
+    try {
+      try {
+        await untar(opts.artifact, staging);
+      } catch (error) {
+        throw new Error(`unpack: ${(error as Error).message}`);
+      }
+      const manifest = loadManifest(staging, opts.slice);
+      checkHeaders(staging);
+
+      const name = opts.name || manifest.name;
+      if (!name)
+        throw new Error(
+          "the artifact declares no project name and no name was given",
+        );
+      for (const [what, value] of [
+        ["name", name],
+        ["env", opts.env],
+      ] as const) {
+        if (!NAME_PATTERN.test(value)) {
+          throw new Error(
+            `the ${what} "${value}" is not one Bay can use: lowercase letters, digits and inner dashes, 63 at most`,
+          );
+        }
+      }
+      const key = appKey(name, opts.env);
+      const existing = this.store.get(key);
+      if (existing?.runtime === "image") {
+        throw new Error(
+          `${key} runs an image; remove it before deploying an archive under the same name`,
+        );
+      }
+
+      let domains = opts.domains?.length
+        ? opts.domains
+        : (existing?.domains ?? []);
+      if (!domains.length) {
+        if (!opts.baseDomain)
+          throw new Error("no domain given and no apps:baseDomain configured");
+        domains = [`${subdomain(name, opts.env)}.${opts.baseDomain}`];
+      }
+      domains = domains.map((d) => d.toLowerCase());
+      if (new Set(domains).size !== domains.length)
+        throw new Error("a domain was given twice");
+      for (const host of domains) {
+        const owner = this.store.claimedBy(host);
+        if (owner && owner !== key) {
+          throw new Error(
+            `domain ${host} is already served by ${owner}; pass another domain, or remove that app first`,
+          );
+        }
+      }
+      const clash = this.store
+        .list()
+        .find(
+          (a) =>
+            appKey(a.name, a.env) !== key &&
+            namesCollide(appKey(a.name, a.env), key),
+        );
+      if (clash) {
+        throw new Error(
+          `${key} would share its container name with ${appKey(clash.name, clash.env)}; rename one of them`,
+        );
+      }
+      if (
+        isStatic(manifest) &&
+        opts.secrets &&
+        Object.keys(opts.secrets).length
+      ) {
+        throw new Error(
+          `${key} is a static site: it has no process, so it has no environment for the ${Object.keys(opts.secrets).length} value(s) in its secret set`,
+        );
+      }
+      if (opts.secrets) refuseBayOwned(opts.secrets);
+
+      const instance = instanceDir(opts.root, name, opts.env);
+      const release = releaseName(instance);
+      const releaseDir = join(instance, "releases", release);
+      mkdirSync(dirname(releaseDir), { recursive: true, mode: 0o755 });
+      renameSync(staging, releaseDir);
+      placed = releaseDir;
+
+      let port = 0;
+      let provisioned:
+        | Awaited<ReturnType<AppDeployer["provision"]>>
+        | undefined;
+      if (!isStatic(manifest)) {
+        port = existing?.port || (await allocatePort(this.store.usedPorts()));
+        provisioned = this.provision(opts, name, instance, manifest, port);
+      }
+      swapRelease(instance, release);
+      placed = undefined;
+
+      const app: AppRecord = {
+        ...existing,
+        name,
+        env: opts.env,
+        domains,
+        release,
+        port,
+        runtime: manifest.runtime,
+        runtimeVersion: manifest.runtimeVersion,
+        entry: manifest.entry,
+        static: isStatic(manifest),
+        databasePath: provisioned?.databasePath,
+        crons: manifest.crons.length,
+        secretSource: provisioned?.secretSource,
+        deployedAt: new Date().toISOString(),
+      };
+      if (app.static) delete app.hostPort;
+      await this.store.upsert(app);
+      return {
+        app,
+        manifest,
+        release,
+        previous: existing?.release,
+        databasePath: provisioned?.databasePath,
+        databaseCreated: Boolean(provisioned?.databaseCreated),
+        secretSource: provisioned?.secretSource,
+      };
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+      if (placed) rmSync(placed, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * Register an image app: its domains, its host port and its `.env`.
+   * Nothing is pulled or started here, and there is no release folder: the
+   * image is the release, and a rollback is the previous record.
+   */
+  public async runImage(opts: ImageDeployOptions): Promise<ImageDeployResult> {
+    if (!opts.image.includes("@sha256:")) {
+      throw new Error(
+        `image "${opts.image}" has no digest: an image app deploys by digest (ref@sha256:...), so a rollback can return to exactly what it replaced`,
+      );
+    }
+    if (
+      !Number.isInteger(opts.containerPort) ||
+      opts.containerPort <= 0 ||
+      opts.containerPort > 65535
+    ) {
+      throw new Error(
+        "an image app needs the port it listens on inside the image (--port)",
+      );
+    }
+    if (opts.healthPath && !opts.healthPath.startsWith("/"))
+      throw new Error(`health path "${opts.healthPath}" must start with /`);
+    for (const [what, value] of [
+      ["name", opts.name],
+      ["env", opts.env],
+    ] as const) {
+      if (!NAME_PATTERN.test(value)) {
+        throw new Error(
+          `the ${what} "${value}" is not one Bay can use: lowercase letters, digits and inner dashes, 63 at most`,
+        );
+      }
+    }
+    const key = appKey(opts.name, opts.env);
+    const existing = this.store.get(key);
+    if (existing && existing.runtime !== "image") {
+      throw new Error(
+        `${key} runs an archive; remove it before deploying an image under the same name`,
+      );
+    }
+    let domains = opts.domains?.length
+      ? opts.domains
+      : (existing?.domains ?? []);
+    if (!domains.length) {
+      if (!opts.baseDomain)
+        throw new Error("no domain given and no apps:baseDomain configured");
+      domains = [`${subdomain(opts.name, opts.env)}.${opts.baseDomain}`];
+    }
+    domains = domains.map((d) => d.toLowerCase());
+    for (const host of domains) {
+      const owner = this.store.claimedBy(host);
+      if (owner && owner !== key)
+        throw new Error(`domain ${host} is already served by ${owner}`);
+    }
+    const clash = this.store
+      .list()
+      .find(
+        (a) =>
+          appKey(a.name, a.env) !== key &&
+          namesCollide(appKey(a.name, a.env), key),
+      );
+    if (clash)
+      throw new Error(
+        `${key} would share its container name with ${appKey(clash.name, clash.env)}; rename one of them`,
+      );
+    if (opts.secrets) refuseBayOwned(opts.secrets);
+
+    const instance = instanceDir(opts.root, opts.name, opts.env);
+    mkdirSync(instance, { recursive: true, mode: 0o700 });
+    const envPath = join(instance, ".env");
+    const env = loadEnvFile(envPath);
+    if (!existsSync(envPath) || opts.secrets)
+      writeEnvFile(envPath, { ...env, ...opts.secrets });
+
+    const app: AppRecord = {
+      ...existing,
+      name: opts.name,
+      env: opts.env,
+      domains,
+      release: opts.image.slice(
+        opts.image.indexOf("@sha256:") + 8,
+        opts.image.indexOf("@sha256:") + 20,
+      ),
+      port: existing?.port || (await allocatePort(this.store.usedPorts())),
+      runtime: "image",
+      static: false,
+      image: opts.image,
+      containerPort: opts.containerPort,
+      healthPath: opts.healthPath,
+      deployedAt: new Date().toISOString(),
+    };
+    await this.store.upsert(app);
+    return { app, previous: existing };
+  }
+
+  /**
+   * The instance's own folders (outside any release: they belong to the
+   * app, not to one build of it) and its `.env`: the secret set merged,
+   * APP_SECRET kept, else Lore's, else minted, a SQLite database when the
+   * app declares one and brings no DATABASE_URL, and the Bay-owned keys.
+   */
+  protected provision(
+    opts: DeployOptions,
+    name: string,
+    instance: string,
+    m: AppManifest,
+    port: number,
+  ) {
+    const dataDir = join(instance, "data");
+    const storageDir = join(instance, "storage");
+    const scratchDir = join(instance, "scratch");
+    for (const dir of [dataDir, storageDir, scratchDir])
+      mkdirSync(dir, { recursive: true, mode: 0o755 });
+
+    const envPath = join(instance, ".env");
+    const env = loadEnvFile(envPath);
+    Object.assign(env, opts.secrets ?? {});
+
+    let secretSource = SECRET_KEPT;
+    if (!env.APP_SECRET) {
+      if (opts.appSecretCandidate) {
+        checkAppSecret(opts.appSecretCandidate);
+        env.APP_SECRET = opts.appSecretCandidate;
+        secretSource = SECRET_FROM_LORE;
+      } else {
+        env.APP_SECRET = randomBytes(32).toString("hex");
+        secretSource = SECRET_MINTED;
+      }
+    }
+
+    let databasePath: string | undefined;
+    let databaseCreated = false;
+    const userDatabase =
+      env.DATABASE_URL && !env.DATABASE_URL.startsWith("sqlite://");
+    if (m.resources.database && !userDatabase) {
+      databasePath = join(dataDir, "app.db");
+      if (!existsSync(databasePath)) {
+        writeFileSync(databasePath, "", { mode: 0o600 });
+        databaseCreated = true;
+      }
+      env.DATABASE_URL = `sqlite://${databasePath}`;
+    }
+    if (m.resources.bucket && !env.S3_ENDPOINT && !env.STORAGE_PATH)
+      env.STORAGE_PATH = storageDir;
+
+    env.APP_NAME = `${name}-${opts.env}`;
+    env.DATA_DIR = scratchDir;
+    env.SERVER_PORT = String(port);
+    env.SERVER_HOST = "127.0.0.1";
+    env.NODE_ENV = "production";
+    writeEnvFile(envPath, env);
+    return { databasePath, databaseCreated, secretSource };
+  }
+
+  /**
+   * Keep the release being served, the one before it (the rollback
+   * target) and the newest others up to KEEP_RELEASES; remove the rest.
+   */
+  public pruneReleases(
+    root: string,
+    app: AppRecord,
+    previous?: string,
+  ): string[] {
+    const dir = join(instanceDir(root, app.name, app.env), "releases");
+    if (!existsSync(dir)) return [];
+    const all = readdirSync(dir)
+      .filter((r) => statSync(join(dir, r)).isDirectory())
+      .sort()
+      .toReversed();
+    const keep = new Set([app.release, previous].filter(Boolean) as string[]);
+    for (const r of all) {
+      if (keep.size >= KEEP_RELEASES) break;
+      keep.add(r);
+    }
+    const pruned = all.filter((r) => !keep.has(r));
+    for (const r of pruned)
+      rmSync(join(dir, r), { recursive: true, force: true });
+    return pruned;
+  }
+}

@@ -43,6 +43,11 @@ export const stateSchema = z
       .loose()
       .prefault({}),
     apps: z.record(z.string(), z.object({}).loose()).default({}),
+    /** Runtime image tag to the digest `bay runtimes pull` last resolved. */
+    runtimes: z
+      .object({ locks: z.record(z.string(), z.string()).default({}) })
+      .loose()
+      .prefault({}),
     stacks: z.record(z.string(), z.object({}).loose()).default({}),
     ingress: z.object({}).loose().default({}),
     runners: z.object({}).loose().default({}),

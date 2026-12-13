@@ -1,0 +1,958 @@
+import { createHash } from "node:crypto";
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+import {
+  type MachineAppOutcome,
+  machineAppDeployPayloadSchema,
+  machineAppLogsPayloadSchema,
+  machineAppPayloadSchema,
+} from "@lore/core/machine";
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { StateStore } from "../config/StateStore.ts";
+import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
+import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
+import {
+  AppDeployer,
+  type DeployResult,
+  type ImageDeployOptions,
+  type ImageDeployResult,
+  instanceDir,
+  swapRelease,
+} from "./AppDeployer.ts";
+import {
+  checkAppSecret,
+  isBayOwned,
+  loadEnvFile,
+  parseAssignments,
+  refuseBayOwned,
+  writeEnvFile,
+} from "./appEnv.ts";
+import { type AppRecord, AppStore, appKey, domainOf } from "./AppStore.ts";
+import {
+  AppSupervisor,
+  parseMemory,
+  parsePids,
+  RELAXABLE,
+} from "./AppSupervisor.ts";
+import { containerName } from "./DockerClient.ts";
+import { RUNTIME_IMAGES, imageRef } from "./runtimeImages.ts";
+
+export const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024 * 1024;
+export const KEEP_ARTIFACTS = 5;
+
+export interface DeployInput {
+  artifact: string;
+  name?: string;
+  env: string;
+  domains?: string[];
+  slice?: string;
+  secrets?: Record<string, string>;
+  appSecretCandidate?: string;
+}
+
+export interface DeployOutcome {
+  result: DeployResult;
+  url?: string;
+  warning?: string;
+  image?: string;
+  pruned: string[];
+}
+
+/** A deploy that did not land, and what it left serving. */
+export class DeployFailure extends Error {
+  public readonly detail: {
+    release?: string;
+    rolledBackTo?: string;
+    running?: boolean;
+  };
+
+  constructor(message: string, detail: DeployFailure["detail"] = {}) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+/** `<project>-<app>`, or `<app>` with no project. */
+export const instanceName = (payload: {
+  app: string;
+  project?: string;
+}): string =>
+  payload.project ? `${payload.project}-${payload.app}` : payload.app;
+
+/**
+ * Bay's `apps` module: app instances deployed from `alepha pack`
+ * artifacts, run as hardened containers, replaced blue/green, and rolled
+ * back when a release fails its first two minutes. Linux only, like the
+ * Go Bay's deploy role: on macOS the config refuses `apps:enabled`.
+ */
+export class Apps {
+  protected readonly log = $logger();
+  protected readonly config = $inject(ConfigStore);
+  protected readonly state = $inject(StateStore);
+  protected readonly daemon = $inject(BayDaemon);
+  protected readonly control = $inject(ControlServer);
+  protected readonly link = $inject(MachineLink);
+  protected readonly inventory = $inject(MachineInventory);
+  protected readonly store = $inject(AppStore);
+  protected readonly deployer = $inject(AppDeployer);
+  public readonly supervisor = $inject(AppSupervisor);
+  protected readonly claims = new Map<string, string>();
+  protected root?: string;
+
+  constructor() {
+    this.daemon.register({
+      name: "apps",
+      start: async ({ paths }) => {
+        if (!this.config.current.apps.enabled) return;
+        this.root = this.config.current.apps.dataDir ?? paths.dataDir;
+        this.supervisor.use(this.root);
+        await this.reconcile();
+      },
+      stop: () => {},
+    });
+    this.inventory.register("apps", () => this.inventoryPart());
+    this.registerCommands();
+    this.registerRoutes();
+  }
+
+  protected get appsRoot(): string {
+    if (!this.root || !this.config.current.apps.enabled) {
+      throw new ControlRefusal(
+        "apps is off on this Bay (bay set apps true, on Linux)",
+        409,
+      );
+    }
+    return this.root;
+  }
+
+  /**
+   * On boot: every app that is not stopped runs. A container whose
+   * definition is the one Bay would create now is left running; any other
+   * is started again.
+   */
+  public async reconcile(): Promise<void> {
+    for (const app of this.store.list()) {
+      if (app.stopped || app.static) continue;
+      const key = appKey(app.name, app.env);
+      try {
+        const spec = await this.supervisor.containerSpec(app);
+        const reason = await this.supervisor.docker.adoptable(
+          containerName(key),
+          spec,
+        );
+        if (!reason) continue;
+        this.log.info("Starting an app on boot", { app: key, reason });
+        await this.supervisor.start(app);
+      } catch (error) {
+        this.log.error("An app did not start on boot", { app: key, error });
+      }
+    }
+  }
+
+  protected claim(key: string, what: string): () => void {
+    const holder = this.claims.get(key);
+    if (holder)
+      throw new ControlRefusal(
+        `${key} is busy (${holder}): try again once it is done`,
+        409,
+      );
+    this.claims.set(key, what);
+    return () => this.claims.delete(key);
+  }
+
+  public app(key: string): AppRecord {
+    const app = this.store.get(key);
+    if (!app) throw new ControlRefusal(`no app ${key} on this Bay`, 404);
+    return app;
+  }
+
+  /**
+   * Deploy an artifact. A running app is replaced blue/green, and a release
+   * that never becomes ready leaves the previous container serving; one that
+   * was not running is started, and rolled back to its previous release if
+   * it does not come up. Either way a new release is watched for two minutes.
+   */
+  public async deploy(input: DeployInput): Promise<DeployOutcome> {
+    const root = this.appsRoot;
+    // The name keys the lock, the pre-deploy backup and blue/green: a
+    // deploy without one would skip all three on a running app.
+    if (!input.name)
+      throw new ControlRefusal(
+        "a deploy needs the app's name (--name): it is what Bay locks, backs up and swaps blue/green",
+      );
+    const key = appKey(input.name, input.env);
+    const release = this.claim(key, "deploy");
+    try {
+      const existing = this.store.get(key);
+      const blueGreen = Boolean(
+        existing &&
+        !existing.static &&
+        !existing.stopped &&
+        (await this.supervisor.running(existing)),
+      );
+      const hold = blueGreen ? () => {} : this.supervisor.hold(key);
+      let result: DeployResult;
+      try {
+        result = await this.deployer.run({
+          root,
+          artifact: input.artifact,
+          name: input.name,
+          env: input.env,
+          domains: input.domains,
+          baseDomain: this.config.current.apps.baseDomain,
+          slice: input.slice,
+          secrets: input.secrets,
+          appSecretCandidate: input.appSecretCandidate,
+        });
+      } catch (error) {
+        hold();
+        throw new DeployFailure((error as Error).message, {
+          running: blueGreen,
+        });
+      }
+      const app = result.app;
+      try {
+        if (!app.static) await this.supervisor.prepareRuntime(app);
+        if (blueGreen) await this.supervisor.replace(app);
+        else await this.supervisor.start(app);
+      } catch (error) {
+        throw await (blueGreen
+          ? this.restoreCandidate(result, error as Error)
+          : this.restoreUnstartable(result, error as Error));
+      } finally {
+        hold();
+      }
+      if (result.previous && result.previous !== result.release) {
+        void this.supervisor.watchAndRollback(app, result.previous);
+      }
+      const pruned = this.deployer.pruneReleases(root, app, result.previous);
+      const runtime = app.static ? undefined : this.supervisor.runtimeRef(app);
+      const domain = domainOf(app);
+      return {
+        result,
+        url: domain ? `https://${domain}/` : undefined,
+        warning: runtime?.warning,
+        image: runtime?.ref,
+        pruned,
+      };
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * Deploy an image app: register it, then start it, blue/green when it
+   * serves. A failure puts the previous record back, so the instance names
+   * what is actually running; a first deploy that fails is removed.
+   */
+  public async deployImage(
+    input: Omit<ImageDeployOptions, "root" | "baseDomain">,
+  ): Promise<AppRecord> {
+    const root = this.appsRoot;
+    const key = appKey(input.name, input.env);
+    const release = this.claim(key, "deploy");
+    try {
+      const existing = this.store.get(key);
+      const wasRunning = Boolean(
+        existing &&
+        !existing.stopped &&
+        (await this.supervisor.running(existing)),
+      );
+      let result: ImageDeployResult;
+      try {
+        result = await this.deployer.runImage({
+          ...input,
+          root,
+          baseDomain: this.config.current.apps.baseDomain,
+        });
+      } catch (error) {
+        throw new DeployFailure((error as Error).message, {
+          running: wasRunning,
+        });
+      }
+      try {
+        await this.supervisor.prepareRuntime(result.app);
+        if (wasRunning) await this.supervisor.replace(result.app);
+        else await this.supervisor.start(result.app);
+      } catch (error) {
+        if (result.previous) await this.store.upsert(result.previous);
+        else await this.supervisor.remove(result.app).catch(() => {});
+        throw new DeployFailure(
+          `${key} did not become ready on ${input.image}: ${(error as Error).message}`,
+          {
+            running: wasRunning,
+          },
+        );
+      }
+      return this.app(key);
+    } finally {
+      release();
+    }
+  }
+
+  /** The new container never became ready: the previous one kept serving; `current` goes back. */
+  protected async restoreCandidate(
+    result: DeployResult,
+    cause: Error,
+  ): Promise<DeployFailure> {
+    const key = appKey(result.app.name, result.app.env);
+    const detail: DeployFailure["detail"] = {
+      release: result.release,
+      running: true,
+    };
+    if (result.previous && result.previous !== result.release) {
+      try {
+        swapRelease(this.supervisor.instance(result.app), result.previous);
+        await this.store.patch(key, (a) => {
+          a.release = result.previous!;
+        });
+        detail.rolledBackTo = result.previous;
+      } catch (error) {
+        this.log.error(
+          "The candidate failed and current could not be put back",
+          { app: key, error },
+        );
+      }
+    }
+    return new DeployFailure(
+      `release ${result.release} did not become ready and was never switched to; ${key} kept serving: ${cause.message}`,
+      detail,
+    );
+  }
+
+  /** A release that will not boot, on an app that was not serving: back to the previous one. */
+  protected async restoreUnstartable(
+    result: DeployResult,
+    cause: Error,
+  ): Promise<DeployFailure> {
+    const key = appKey(result.app.name, result.app.env);
+    const detail: DeployFailure["detail"] = {
+      release: result.release,
+      running: false,
+    };
+    if (!result.previous || result.previous === result.release) {
+      return new DeployFailure(
+        `${key} is DOWN: release ${result.release} did not become ready and there is no earlier release to fall back to: ${cause.message}`,
+        detail,
+      );
+    }
+    try {
+      await this.supervisor.rollbackTo(this.app(key), result.previous);
+    } catch (error) {
+      return new DeployFailure(
+        `${key} is DOWN: release ${result.release} did not become ready AND the rollback to ${result.previous} failed: ${cause.message} (rollback: ${(error as Error).message})`,
+        detail,
+      );
+    }
+    detail.rolledBackTo = result.previous;
+    detail.running = true;
+    return new DeployFailure(
+      `release ${result.release} did not become ready and was rolled back to ${result.previous}, which is serving again: ${cause.message}`,
+      detail,
+    );
+  }
+
+  public async start(key: string): Promise<void> {
+    const release = this.claim(key, "start");
+    try {
+      await this.supervisor.prepareRuntime(this.app(key));
+      await this.supervisor.start(this.app(key));
+    } finally {
+      release();
+    }
+  }
+
+  public async stop(key: string): Promise<void> {
+    const release = this.claim(key, "stop");
+    try {
+      await this.supervisor.stop(this.app(key));
+    } finally {
+      release();
+    }
+  }
+
+  /** Refuses an app nobody runs: `start` is the way back from `stop`. */
+  public async restart(key: string): Promise<void> {
+    const release = this.claim(key, "restart");
+    try {
+      const app = this.app(key);
+      if (app.stopped)
+        throw new ControlRefusal(`${key} is stopped: start it instead`, 409);
+      await this.supervisor.restart(app);
+    } finally {
+      release();
+    }
+  }
+
+  /** Unregister and stop serving; its data, `.env` and releases stay. */
+  public async remove(key: string): Promise<void> {
+    const release = this.claim(key, "remove");
+    try {
+      await this.supervisor.remove(this.app(key));
+    } finally {
+      release();
+    }
+  }
+
+  public async logs(key: string, lines = 200) {
+    const app = this.app(key);
+    if (app.static) return [];
+    return this.supervisor.docker.logs(containerName(key), lines);
+  }
+
+  /** The app's own variables; Bay-owned keys are shown by name only. */
+  public env(key: string): { values: Record<string, string>; owned: string[] } {
+    const env = loadEnvFile(
+      join(this.supervisor.instance(this.app(key)), ".env"),
+    );
+    const values: Record<string, string> = {};
+    const owned: string[] = [];
+    for (const [k, v] of Object.entries(env)) {
+      if (isBayOwned(k)) owned.push(k);
+      else values[k] = v;
+    }
+    return { values, owned: owned.sort() };
+  }
+
+  /** Set or unset the app's own variables, then restart it when it runs. */
+  public async setEnv(
+    key: string,
+    set: Record<string, string>,
+    unset: string[] = [],
+  ): Promise<string[]> {
+    refuseBayOwned(set);
+    refuseBayOwned(Object.fromEntries(unset.map((k) => [k, ""])));
+    const app = this.app(key);
+    if (app.static)
+      throw new ControlRefusal(
+        `${key} is a static site: it has no environment`,
+        409,
+      );
+    const path = join(this.supervisor.instance(app), ".env");
+    const env = loadEnvFile(path);
+    const changed: string[] = [];
+    for (const [k, v] of Object.entries(set)) {
+      if (env[k] !== v) changed.push(k);
+      env[k] = v;
+    }
+    for (const k of unset) {
+      if (k in env) changed.push(k);
+      delete env[k];
+    }
+    if (!changed.length) return [];
+    writeEnvFile(path, env);
+    if (!app.stopped) await this.restart(key);
+    return changed.sort();
+  }
+
+  /**
+   * Replace the instance's APP_SECRET with a fresh key, or the one given:
+   * every session it signed is signed out, every link it signed stops
+   * verifying. The new key is escrowed with Lore at the next deploy.
+   */
+  public async replaceSecret(key: string, value?: string): Promise<void> {
+    const app = this.app(key);
+    if (app.static)
+      throw new ControlRefusal(
+        `${key} is a static site: it has no APP_SECRET`,
+        409,
+      );
+    const next =
+      value ?? (await import("node:crypto")).randomBytes(32).toString("hex");
+    checkAppSecret(next);
+    const path = join(this.supervisor.instance(app), ".env");
+    const env = loadEnvFile(path);
+    env.APP_SECRET = next;
+    writeEnvFile(path, env);
+    await this.store.patch(key, (a) => {
+      a.secretSource = value ? "operator" : "minted";
+    });
+    if (!app.stopped) await this.restart(key);
+  }
+
+  /** Memory, pids, and which hardening is relaxed; applied by a restart. */
+  public async harden(
+    key: string,
+    options: {
+      memory?: string;
+      pids?: string;
+      relax?: string[];
+      enforce?: string[];
+    },
+  ): Promise<AppRecord> {
+    if (
+      this.app(key).runtime === "image" &&
+      (options.relax?.length || options.enforce?.length)
+    ) {
+      throw new ControlRefusal(
+        `${key} is an image app: it runs with its image's own user and capabilities already`,
+      );
+    }
+    for (const what of [...(options.relax ?? []), ...(options.enforce ?? [])]) {
+      if (!RELAXABLE.includes(what))
+        throw new ControlRefusal(
+          `"${what}" is not something Bay relaxes: ${RELAXABLE.join(", ")}`,
+        );
+    }
+    const memory =
+      options.memory === undefined ? undefined : parseMemory(options.memory);
+    const pids =
+      options.pids === undefined ? undefined : parsePids(options.pids);
+    const app = await this.store.patch(key, (a) => {
+      if (options.memory !== undefined) a.memoryBytes = memory;
+      if (options.pids !== undefined) a.pidsLimit = pids;
+      const relaxed = new Set(a.relaxed ?? []);
+      for (const r of options.relax ?? []) relaxed.add(r);
+      for (const r of options.enforce ?? []) relaxed.delete(r);
+      a.relaxed = [...relaxed].sort();
+    });
+    if (!app.stopped && !app.static) await this.restart(key);
+    return app;
+  }
+
+  /** Each runtime image, its pinned ref, and the lock `pull` recorded. */
+  public runtimes() {
+    const locks = (this.state.current.runtimes?.locks ?? {}) as Record<
+      string,
+      string
+    >;
+    return RUNTIME_IMAGES.map((image) => ({
+      runtime: image.runtime,
+      major: image.major,
+      tag: image.tag,
+      ref: locks[image.tag] || imageRef(image),
+      locked: Boolean(locks[image.tag]),
+    }));
+  }
+
+  /** Resolve each runtime tag to its newest digest, and record it: a patched base image reaches the apps at their next restart. */
+  public async pullRuntimes(): Promise<Array<{ tag: string; ref: string }>> {
+    const pulled: Array<{ tag: string; ref: string }> = [];
+    for (const image of RUNTIME_IMAGES) {
+      const ref = await this.supervisor.docker.resolveDigest(image.tag);
+      pulled.push({ tag: image.tag, ref });
+    }
+    await this.state.update((state) => {
+      state.runtimes.locks = Object.fromEntries(
+        pulled.map((p) => [p.tag, p.ref]),
+      );
+    });
+    return pulled;
+  }
+
+  public async status(key?: string) {
+    const apps = key ? [this.app(key)] : this.store.list();
+    return Promise.all(
+      apps.map(async (app) => {
+        const k = appKey(app.name, app.env);
+        const state = app.static
+          ? app.stopped
+            ? "stopped"
+            : "serving"
+          : app.stopped
+            ? "stopped"
+            : await this.supervisor.docker
+                .state(containerName(k))
+                .catch(() => "unknown");
+        return {
+          key: k,
+          domains: app.domains,
+          release: app.release,
+          runtime: app.runtime,
+          image: app.image,
+          state,
+          port: app.hostPort ?? app.port,
+          memoryBytes: app.memoryBytes,
+          pidsLimit: app.pidsLimit,
+          relaxed: app.relaxed ?? [],
+          deployedAt: app.deployedAt,
+        };
+      }),
+    );
+  }
+
+  protected async inventoryPart(): Promise<
+    Record<string, unknown> | undefined
+  > {
+    if (!this.config.current.apps.enabled || !this.root) return undefined;
+    return { list: await this.status().catch(() => []) };
+  }
+
+  // ---------------------------------------------------------------- the link
+
+  /**
+   * The artifact a deploy names, held under `<root>/artifacts/<sha256>`:
+   * downloaded once, checked against the digest the command names and the
+   * one Lore sends, and kept for the next deploy of the same build.
+   */
+  protected async pullArtifact(
+    id: string,
+    sha256: string,
+    context: CommandContext,
+  ): Promise<string> {
+    const dir = join(this.appsRoot, "artifacts");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const dest = join(dir, `${sha256}.tar`);
+    if (existsSync(dest)) return dest;
+    context.ack("running", { step: "downloading" });
+    const response = await context.api.machineArtifact.fetch({
+      params: { id },
+    });
+    const announced = response.headers.get("x-artifact-sha256")?.toLowerCase();
+    if (announced && announced !== sha256) {
+      throw new Error(
+        `Lore serves an artifact of digest ${announced}, not the ${sha256} the command names`,
+      );
+    }
+    const file = response.data as { stream: () => ReadableStream<Uint8Array> };
+    const tmp = `${dest}.${process.pid}.part`;
+    const hash = createHash("sha256");
+    let size = 0;
+    try {
+      await pipeline(
+        Readable.fromWeb(file.stream() as any),
+        async function* (source) {
+          for await (const chunk of source as AsyncIterable<Buffer>) {
+            size += chunk.length;
+            if (size > MAX_ARTIFACT_BYTES)
+              throw new Error("the artifact is over 2 GiB");
+            hash.update(chunk);
+            yield chunk;
+          }
+        },
+        createWriteStream(tmp, { mode: 0o600 }),
+      );
+      context.ack("running", { step: "verifying" });
+      const got = hash.digest("hex");
+      if (got !== sha256)
+        throw new Error(
+          `the artifact downloaded has digest ${got}, not ${sha256}`,
+        );
+      renameSync(tmp, dest);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    return dest;
+  }
+
+  /** Keep the newest artifacts only. */
+  protected pruneArtifacts(): void {
+    const dir = join(this.appsRoot, "artifacts");
+    if (!existsSync(dir)) return;
+    const files = readdirSync(dir)
+      .filter((f) => f.endsWith(".tar"))
+      .map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs }))
+      .sort((a, b) => b.at - a.at);
+    for (const { f } of files.slice(KEEP_ARTIFACTS))
+      rmSync(join(dir, f), { force: true });
+  }
+
+  /** Upload what an app command did, then ack it. */
+  protected async finish(
+    id: string,
+    context: CommandContext,
+    outcome: MachineAppOutcome,
+  ): Promise<void> {
+    try {
+      await context.api.machineResult({
+        params: { id },
+        body: {
+          file: new File([JSON.stringify(outcome)], "outcome.json", {
+            type: "application/json",
+          }),
+        },
+      });
+    } catch (error) {
+      this.log.warn("Could not upload an app command's outcome", {
+        command: id,
+        error,
+      });
+    }
+    context.ack(
+      outcome.status,
+      outcome.reason ? { reason: outcome.reason } : undefined,
+    );
+  }
+
+  protected async deployCommand(
+    id: string,
+    payload: unknown,
+    context: CommandContext,
+  ): Promise<void> {
+    const cmd = machineAppDeployPayloadSchema.parse(payload);
+    const name = instanceName(cmd);
+    const key = appKey(name, cmd.environment);
+    const artifact = await this.pullArtifact(id, cmd.artifact.sha256, context);
+    context.ack("running", { step: "deploying" });
+    const secrets = await context.api.machineSecrets({ params: { id } });
+    // The key Lore holds for this copy: asked by value only when the instance has none.
+    const instance = instanceDir(this.appsRoot, name, cmd.environment);
+    const current = loadEnvFile(join(instance, ".env")).APP_SECRET;
+    const lore = await context.api.machineAppSecret({
+      params: { id },
+      query: current ? {} : { value: "1" },
+    });
+    const outcome = await this.deploy({
+      artifact,
+      name,
+      env: cmd.environment,
+      domains: cmd.domains,
+      slice: cmd.runtime,
+      secrets: Object.fromEntries(
+        Object.entries(secrets).filter(([k]) => !isBayOwned(k)),
+      ),
+      appSecretCandidate: current ? undefined : lore.value,
+    });
+    // Escrow: Lore holds the key the instance runs on.
+    const running = loadEnvFile(join(instance, ".env")).APP_SECRET;
+    if (running && !outcome.result.app.static) {
+      const sha = createHash("sha256").update(running).digest("hex");
+      if (sha !== lore.sha256) {
+        await context.api
+          .machinePushAppSecret({ params: { id }, body: { value: running } })
+          .catch((error) =>
+            this.log.warn("Could not escrow the APP_SECRET with Lore", {
+              app: key,
+              error,
+            }),
+          );
+      }
+    }
+    this.pruneArtifacts();
+    await this.finish(id, context, {
+      status: "done",
+      release: outcome.result.release,
+      previous: outcome.result.previous,
+      url: outcome.url,
+      warning: outcome.warning,
+      appSecretSource: outcome.result.secretSource,
+      image: outcome.image,
+      running: true,
+    });
+  }
+
+  protected registerCommands(): void {
+    const handle = (
+      kind: string,
+      run: (
+        id: string,
+        payload: unknown,
+        context: CommandContext,
+      ) => Promise<void>,
+    ) => {
+      this.link.handle(kind, async (command, context) => {
+        try {
+          if (!this.config.current.apps.enabled)
+            throw new Error(
+              "this machine does not run apps (apps:enabled is off)",
+            );
+          await run(command.id, command.payload, context);
+        } catch (error) {
+          const detail = error instanceof DeployFailure ? error.detail : {};
+          await this.finish(command.id, context, {
+            status: "failed",
+            reason: (error as Error).message.slice(0, 2000),
+            ...detail,
+          });
+        }
+      });
+    };
+    const keyOf = (payload: unknown) => {
+      const cmd = machineAppPayloadSchema.parse(payload);
+      return appKey(instanceName(cmd), cmd.environment);
+    };
+    handle("deploy", (id, payload, context) =>
+      this.deployCommand(id, payload, context),
+    );
+    for (const kind of ["start", "stop", "restart", "remove"] as const) {
+      handle(kind, async (id, payload, context) => {
+        await this[kind](keyOf(payload));
+        await this.finish(id, context, { status: "done" });
+      });
+    }
+    handle("logs", async (id, payload, context) => {
+      const cmd = machineAppLogsPayloadSchema.parse(payload);
+      const lines = await this.logs(
+        appKey(instanceName(cmd), cmd.environment),
+        cmd.lines ?? 200,
+      );
+      await this.finish(id, context, {
+        status: "done",
+        logs: lines.map((l) => ({
+          stream: l.stream,
+          text: l.text.slice(0, 8192),
+        })),
+      });
+    });
+  }
+
+  // ------------------------------------------------------- the control socket
+
+  protected registerRoutes(): void {
+    const keyOf = (body: unknown): string => {
+      const key = (body as { key?: unknown })?.key;
+      if (typeof key !== "string" || !key.includes("/"))
+        throw new ControlRefusal("an app is named <name>/<env>");
+      return key;
+    };
+    const refusing = async <T>(run: () => Promise<T>): Promise<T> => {
+      try {
+        return await run();
+      } catch (error) {
+        if (error instanceof ControlRefusal) throw error;
+        throw new ControlRefusal((error as Error).message);
+      }
+    };
+    this.control.route("GET", "/v1/apps", () =>
+      refusing(async () => ({ apps: await this.status() })),
+    );
+    this.control.route("POST", "/v1/apps/status", ({ body }) =>
+      refusing(async () => ({ apps: await this.status(keyOf(body)) })),
+    );
+    this.control.route("POST", "/v1/apps/deploy", ({ body }) =>
+      refusing(async () => {
+        const input = body as Partial<DeployInput> & {
+          secretsText?: string;
+          image?: string;
+          port?: number;
+          healthPath?: string;
+        };
+        const secrets = input.secretsText
+          ? parseAssignments(input.secretsText)
+          : undefined;
+        if (typeof input.image === "string") {
+          if (typeof input.name !== "string" || typeof input.env !== "string") {
+            throw new ControlRefusal("an image deploy takes a name and an env");
+          }
+          try {
+            const app = await this.deployImage({
+              name: input.name,
+              env: input.env,
+              domains: input.domains,
+              image: input.image,
+              containerPort: Number(input.port),
+              healthPath: input.healthPath,
+              secrets,
+            });
+            return {
+              key: appKey(app.name, app.env),
+              release: app.release,
+              url: domainOf(app) ? `https://${domainOf(app)}/` : undefined,
+              image: app.image,
+              healthCheck: app.healthCheck,
+            };
+          } catch (error) {
+            if (error instanceof DeployFailure)
+              throw new ControlRefusal(error.message, 502);
+            throw error;
+          }
+        }
+        if (
+          typeof input.artifact !== "string" ||
+          typeof input.env !== "string"
+        ) {
+          throw new ControlRefusal("deploy takes an artifact path and an env");
+        }
+        try {
+          const outcome = await this.deploy({
+            artifact: input.artifact,
+            name: input.name,
+            env: input.env,
+            domains: input.domains,
+            slice: input.slice,
+            secrets,
+          });
+          return {
+            key: appKey(outcome.result.app.name, outcome.result.app.env),
+            release: outcome.result.release,
+            previous: outcome.result.previous,
+            url: outcome.url,
+            image: outcome.image,
+            warning: outcome.warning,
+            secretSource: outcome.result.secretSource,
+            pruned: outcome.pruned,
+          };
+        } catch (error) {
+          if (error instanceof DeployFailure) {
+            throw new ControlRefusal(
+              `${error.message}${error.detail.rolledBackTo ? ` (now on ${error.detail.rolledBackTo})` : ""}`,
+              502,
+            );
+          }
+          throw error;
+        }
+      }),
+    );
+    for (const verb of ["start", "stop", "restart", "remove"] as const) {
+      this.control.route("POST", `/v1/apps/${verb}`, ({ body }) =>
+        refusing(async () => {
+          await this[verb](keyOf(body));
+          return { ok: true };
+        }),
+      );
+    }
+    this.control.route("POST", "/v1/apps/logs", ({ body }) =>
+      refusing(async () => ({
+        lines: await this.logs(
+          keyOf(body),
+          Number((body as any)?.lines) || 200,
+        ),
+      })),
+    );
+    this.control.route("POST", "/v1/apps/env", ({ body }) =>
+      refusing(async () => this.env(keyOf(body))),
+    );
+    this.control.route("POST", "/v1/apps/env/set", ({ body }) =>
+      refusing(async () => {
+        const b = body as { set?: Record<string, string>; unset?: string[] };
+        return {
+          changed: await this.setEnv(keyOf(body), b.set ?? {}, b.unset ?? []),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/apps/secret/replace", ({ body }) =>
+      refusing(async () => {
+        await this.replaceSecret(
+          keyOf(body),
+          (body as { value?: string }).value,
+        );
+        return { ok: true };
+      }),
+    );
+    this.control.route("POST", "/v1/apps/harden", ({ body }) =>
+      refusing(async () => {
+        const app = await this.harden(
+          keyOf(body),
+          body as Parameters<Apps["harden"]>[1],
+        );
+        return {
+          memoryBytes: app.memoryBytes,
+          pidsLimit: app.pidsLimit,
+          relaxed: app.relaxed ?? [],
+        };
+      }),
+    );
+    this.control.route("GET", "/v1/runtimes", () => ({
+      runtimes: this.runtimes(),
+    }));
+    this.control.route("POST", "/v1/runtimes/pull", () =>
+      refusing(async () => ({ pulled: await this.pullRuntimes() })),
+    );
+  }
+}

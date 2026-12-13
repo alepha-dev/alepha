@@ -222,3 +222,69 @@ export const machineJobWorkspaceRemovePayloadSchema = z.object({
   project: z.string().min(1).max(63),
   workspace: z.string().min(1).max(63).optional(),
 });
+
+/**
+ * The app commands' payloads (Bay's `apps` module). An instance is named
+ * `<project>-<app>` in `environment`, or `<app>` with no project: one path
+ * segment on the machine, so two projects' `api` never meet.
+ */
+const appName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
+
+export const machineAppPayloadSchema = z.object({
+  app: appName,
+  environment: appName,
+  project: appName.optional(),
+});
+
+export type MachineAppPayload = Infer<typeof machineAppPayloadSchema>;
+
+/**
+ * `deploy`: the artifact is pulled through `machineArtifact` and checked
+ * against `sha256`; the secret set and the APP_SECRET through their own
+ * endpoints, never in the frame.
+ */
+export const machineAppDeployPayloadSchema = machineAppPayloadSchema.extend({
+  artifact: z.object({
+    id: z.union([z.string().max(64), z.integer()]),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  runtime: z.enum(["node", "bun", "static"]).optional(),
+  domains: z.array(z.string().min(1).max(253)).max(20).optional(),
+});
+
+export type MachineAppDeployPayload = Infer<
+  typeof machineAppDeployPayloadSchema
+>;
+
+export const machineAppLogsPayloadSchema = machineAppPayloadSchema.extend({
+  lines: z.integer().min(1).max(2000).optional(),
+});
+
+/**
+ * What an app command did, uploaded as `outcome.json` through
+ * `machineResult` before its ack: the release now serving, the one it
+ * rolled back to, the URL, and a warning to show whoever deployed.
+ */
+export const machineAppOutcomeSchema = z.object({
+  status: z.enum(["done", "failed"]),
+  reason: z.string().max(2000).optional(),
+  release: z.string().max(64).optional(),
+  previous: z.string().max(64).optional(),
+  rolledBackTo: z.string().max(64).optional(),
+  running: z.boolean().optional(),
+  url: z.string().max(300).optional(),
+  warning: z.string().max(2000).optional(),
+  appSecretSource: z.string().max(16).optional(),
+  image: z.string().max(300).optional(),
+  logs: z
+    .array(
+      z.object({
+        stream: z.enum(["stdout", "stderr"]),
+        text: z.string().max(8192),
+      }),
+    )
+    .max(2000)
+    .optional(),
+});
+
+export type MachineAppOutcome = Infer<typeof machineAppOutcomeSchema>;

@@ -1,0 +1,517 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { Alepha } from "alepha";
+
+import {
+  AppDeployer,
+  namesCollide,
+  subdomain,
+} from "../src/apps/AppDeployer.ts";
+import {
+  checkAppSecret,
+  loadEnvFile,
+  parseAssignments,
+  quoteEnvValue,
+  refuseBayOwned,
+  unquoteEnvValue,
+  writeEnvFile,
+} from "../src/apps/appEnv.ts";
+import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
+import { AppStore } from "../src/apps/AppStore.ts";
+import {
+  nanoCpusFor,
+  parseMemory,
+  parsePids,
+} from "../src/apps/AppSupervisor.ts";
+import {
+  containerName,
+  createBody,
+  dockerSocket,
+  parseDockerLogs,
+  specHash,
+} from "../src/apps/DockerClient.ts";
+import { loadManifest } from "../src/apps/manifest.ts";
+import { selectRuntime } from "../src/apps/runtimeImages.ts";
+import { untar } from "../src/apps/untar.ts";
+import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { StateStore } from "../src/config/StateStore.ts";
+import { BayDoctor } from "../src/core/BayDoctor.ts";
+import {
+  gzipTar,
+  serverArtifact,
+  tarball,
+  zstdTar,
+} from "./fixtures/tarball.ts";
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "bay-apps-"));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const archive = (bytes: Buffer, name = "a.tar.zst") => {
+  const path = join(dir, name);
+  writeFileSync(path, bytes);
+  return path;
+};
+
+const failure = async (run: () => Promise<unknown>): Promise<string> => {
+  try {
+    await run();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("expected a failure");
+};
+
+describe("untar", () => {
+  it("extracts zstd and gzip archives, a pax long name, and resets modes", async () => {
+    const long = `deep/${"x".repeat(120)}.js`;
+    const out = join(dir, "out");
+    await untar(
+      archive(
+        zstdTar([
+          { name: "a/", type: "5" },
+          { name: "a/b.txt", data: "hi", mode: 0o4755 },
+          { name: long, data: "long" },
+        ]),
+      ),
+      out,
+    );
+    expect(readFileSync(join(out, "a/b.txt"), "utf8")).toBe("hi");
+    expect(statSync(join(out, "a/b.txt")).mode & 0o7000).toBe(0);
+    expect(readFileSync(join(out, long), "utf8")).toBe("long");
+    const out2 = join(dir, "out2");
+    await untar(
+      archive(gzipTar([{ name: "c.txt", data: "gz" }]), "b.tar.gz"),
+      out2,
+    );
+    expect(readFileSync(join(out2, "c.txt"), "utf8")).toBe("gz");
+  });
+
+  it("refuses escapes, links, oversize entries and unknown compression", async () => {
+    expect(
+      await failure(() =>
+        untar(
+          archive(zstdTar([{ name: "../evil", data: "x" }])),
+          join(dir, "o1"),
+        ),
+      ),
+    ).toContain("escapes");
+    expect(
+      await failure(() =>
+        untar(
+          archive(zstdTar([{ name: "/etc/evil", data: "x" }])),
+          join(dir, "o2"),
+        ),
+      ),
+    ).toContain("escapes");
+    expect(
+      await failure(() =>
+        untar(archive(zstdTar([{ name: "link", type: "2" }])), join(dir, "o3")),
+      ),
+    ).toContain("unsupported type");
+    expect(
+      await failure(() =>
+        untar(
+          archive(zstdTar([{ name: "big", data: "123456" }])),
+          join(dir, "o4"),
+          4,
+        ),
+      ),
+    ).toContain("over the 4 limit");
+    expect(
+      await failure(() =>
+        untar(archive(tarball([{ name: "a", data: "x" }])), join(dir, "o5")),
+      ),
+    ).toContain("neither a gzip nor a zstd");
+    expect(existsSync(join(dir, "evil"))).toBe(false);
+  });
+});
+
+describe("manifest", () => {
+  const release = (manifest: unknown) => {
+    const path = join(dir, "rel");
+    rmSync(path, { recursive: true, force: true });
+    Bun.spawnSync(["mkdir", "-p", path]);
+    writeFileSync(join(path, "manifest.json"), JSON.stringify(manifest));
+    return path;
+  };
+
+  it("picks the first runnable slice, or the one named", () => {
+    const path = release({
+      project: "acme",
+      runtimes: [
+        { runtime: "static" },
+        { runtime: "bun", runtimeVersion: "1", entry: "server/index.js" },
+      ],
+      resources: { hasDatabase: true },
+    });
+    expect(loadManifest(path)).toMatchObject({
+      name: "acme",
+      runtime: "bun",
+      runtimeVersion: "1",
+      resources: { database: true },
+    });
+    expect(() => loadManifest(path, "static")).toThrow("cannot use a database");
+    expect(() => loadManifest(path, "node")).toThrow('no "node" slice');
+  });
+
+  it("refuses workerd, an exact version, an entry outside the release, and a missing manifest", () => {
+    expect(() =>
+      loadManifest(
+        release({ project: "a", runtimes: [{ runtime: "workerd" }] }),
+      ),
+    ).toThrow("Cloudflare Workers");
+    expect(() =>
+      loadManifest(
+        release({
+          project: "a",
+          runtimes: [
+            { runtime: "node", runtimeVersion: "22.1.0", entry: "a.js" },
+          ],
+        }),
+      ),
+    ).toThrow('declare a major (e.g. "22")');
+    expect(() =>
+      loadManifest(
+        release({
+          project: "a",
+          runtimes: [{ runtime: "node", entry: "../a.js" }],
+        }),
+      ),
+    ).toThrow("outside the release");
+    expect(() => loadManifest(join(dir, "nothing"))).toThrow(
+      "not an `alepha pack` artifact",
+    );
+  });
+});
+
+describe("app env", () => {
+  it("round-trips values through the .env file, 0600", () => {
+    const path = join(dir, ".env");
+    const env = { A: 'quote " back \\ line\nend', B: "plain", EMPTY: "" };
+    writeEnvFile(path, env);
+    expect(loadEnvFile(path)).toEqual(env);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(unquoteEnvValue(quoteEnvValue("a\tb"))).toBe("a\tb");
+  });
+
+  it("parses assignments and refuses Bay-owned keys and bad secrets", () => {
+    expect(parseAssignments("# c\nA=1\nB='two'\n\nC=\"3\"")).toEqual({
+      A: "1",
+      B: "two",
+      C: "3",
+    });
+    expect(() => parseAssignments("A=1\nA=2")).toThrow("assigned twice");
+    expect(() => parseAssignments("1A=1")).toThrow("not a usable");
+    expect(() => refuseBayOwned({ SERVER_PORT: "1", APP_SECRET: "x" })).toThrow(
+      "APP_SECRET, SERVER_PORT are managed by Bay",
+    );
+    expect(() => checkAppSecret("a b")).toThrow("space");
+    expect(() => checkAppSecret("x".repeat(4097))).toThrow("4096");
+    checkAppSecret("a".repeat(64));
+  });
+});
+
+describe("container definition", () => {
+  const spec = {
+    key: "acme/production",
+    image: "node:22-slim@sha256:abc",
+    cmd: ["node", "server/index.js"],
+    env: { B: "2", A: "1" },
+    workDir: "/app",
+    mounts: [{ source: "/srv/rel", target: "/app", readOnly: true }],
+    port: 4000,
+    hostPort: 4100,
+    memoryBytes: 512 * 1024 * 1024,
+    pidsLimit: 256,
+    nanoCpus: nanoCpusFor(4),
+    user: "61000:61000",
+    readOnlyRootfs: true,
+    dropCapabilities: true,
+  };
+
+  it("is hardened and publishes on loopback only", () => {
+    const body = createBody(spec);
+    expect(body.Env).toEqual(["A=1", "B=2"]);
+    expect(body.HostConfig).toMatchObject({
+      CapDrop: ["ALL"],
+      ReadonlyRootfs: true,
+      SecurityOpt: ["no-new-privileges:true"],
+      RestartPolicy: { Name: "always" },
+      Init: true,
+      PidsLimit: 256,
+      NanoCpus: 2e9,
+      PortBindings: { "4000/tcp": [{ HostIp: "127.0.0.1", HostPort: "4100" }] },
+    });
+    expect(body.HostConfig.Mounts[0]).toMatchObject({
+      Source: "/srv/rel",
+      ReadOnly: true,
+    });
+    expect(nanoCpusFor(1)).toBe(1e9);
+    expect(containerName("acme/production")).toBe("bay-acme-production");
+  });
+
+  it("hashes the same definition the same way, whatever the key order", () => {
+    expect(specHash(spec)).toBe(specHash({ ...spec, env: { A: "1", B: "2" } }));
+    expect(specHash(spec)).not.toBe(specHash({ ...spec, memoryBytes: 1024 }));
+  });
+
+  it("refuses a tcp DOCKER_HOST and demultiplexes logs", () => {
+    expect(() => dockerSocket("tcp://10.0.0.1:2375")).toThrow();
+    expect(dockerSocket("unix:///run/d.sock")).toBe("/run/d.sock");
+    const frame = (stream: number, text: string) => {
+      const head = Buffer.alloc(8);
+      head[0] = stream;
+      head.writeUInt32BE(Buffer.byteLength(text), 4);
+      return Buffer.concat([head, Buffer.from(text)]);
+    };
+    expect(
+      parseDockerLogs(
+        Buffer.concat([frame(1, "out\n"), frame(2, "err one\nerr two\n")]),
+      ),
+    ).toEqual([
+      { stream: "stdout", text: "out" },
+      { stream: "stderr", text: "err one" },
+      { stream: "stderr", text: "err two" },
+    ]);
+  });
+
+  it("parses limits and picks runtimes", () => {
+    expect(parseMemory("768m")).toBe(768 * 1024 * 1024);
+    expect(parseMemory("default")).toBeUndefined();
+    expect(() => parseMemory("1m")).toThrow("outside");
+    expect(parsePids("512")).toBe(512);
+    expect(() => parsePids("10")).toThrow("64 to 32768");
+    expect(selectRuntime("node", "22").ref).toContain("node:22");
+    expect(selectRuntime("node", undefined).warning).toContain(
+      "names no node major",
+    );
+    expect(() => selectRuntime("node", "18")).toThrow("supported majors");
+    expect(
+      selectRuntime("node", "22", { "node:22-slim": "node:22-slim@sha256:new" })
+        .ref,
+    ).toBe("node:22-slim@sha256:new");
+  });
+});
+
+describe("container names", () => {
+  it("collide when one app's candidate is another's container", () => {
+    expect(namesCollide("shop/prod", "shop/prod-next")).toBe(true);
+    expect(namesCollide("shop/prod-next", "shop/prod")).toBe(true);
+    expect(namesCollide("shop/prod", "shop/staging")).toBe(false);
+  });
+});
+
+describe("AppDeployer", () => {
+  const deployer = async () => {
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    return {
+      deploy: alepha.inject(AppDeployer),
+      store: alepha.inject(AppStore),
+    };
+  };
+
+  it("unpacks a release, provisions its .env and points current at it", async () => {
+    const { deploy, store } = await deployer();
+    const root = join(dir, "data");
+    const result = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({ database: true })),
+      env: "staging",
+      baseDomain: "example.app",
+      secrets: { API_KEY: "k" },
+      appSecretCandidate: "c".repeat(64),
+    });
+    expect(result.app).toMatchObject({
+      name: "acme",
+      env: "staging",
+      domains: ["acme-staging.example.app"],
+      runtime: "node",
+    });
+    expect(result.secretSource).toBe("lore");
+    expect(result.databaseCreated).toBe(true);
+    const instance = join(root, "apps", "acme-staging");
+    expect(readlinkSync(join(instance, "current"))).toBe(
+      `releases/${result.release}`,
+    );
+    const env = loadEnvFile(join(instance, ".env"));
+    expect(env).toMatchObject({
+      API_KEY: "k",
+      APP_SECRET: "c".repeat(64),
+      APP_NAME: "acme-staging",
+      DATABASE_URL: `sqlite://${join(instance, "data", "app.db")}`,
+      SERVER_HOST: "127.0.0.1",
+      NODE_ENV: "production",
+    });
+    expect(Number(env.SERVER_PORT)).toBe(result.app.port);
+    expect(store.get("acme/staging")?.release).toBe(result.release);
+
+    // A second deploy keeps the key, the port and the domain.
+    const again = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({}), "b.tar.zst"),
+      env: "staging",
+      baseDomain: "example.app",
+    });
+    expect(again.secretSource).toBe("kept");
+    expect(again.previous).toBe(result.release);
+    expect(again.app.port).toBe(result.app.port);
+    expect(loadEnvFile(join(instance, ".env")).APP_SECRET).toBe("c".repeat(64));
+  });
+
+  it("refuses a bad name, a claimed domain, a Bay-owned secret, and cleans up after itself", async () => {
+    const { deploy } = await deployer();
+    const root = join(dir, "data");
+    await deploy.run({
+      root,
+      artifact: archive(serverArtifact({})),
+      env: "production",
+      domains: ["shop.example.app"],
+    });
+    expect(subdomain("acme", "production")).toBe("acme");
+    expect(
+      await failure(() =>
+        deploy.run({
+          root,
+          artifact: archive(serverArtifact({ project: "other" }), "o.tar.zst"),
+          env: "production",
+          domains: ["shop.example.app"],
+        }),
+      ),
+    ).toContain("already served by acme/production");
+    expect(
+      await failure(() =>
+        deploy.run({
+          root,
+          artifact: archive(serverArtifact({}), "n.tar.zst"),
+          name: "Bad_Name",
+          env: "production",
+        }),
+      ),
+    ).toContain("not one Bay can use");
+    expect(
+      await failure(() =>
+        deploy.run({
+          root,
+          artifact: archive(serverArtifact({}), "s.tar.zst"),
+          env: "production",
+          secrets: { SERVER_PORT: "1" },
+        }),
+      ),
+    ).toContain("managed by Bay");
+    const evil = archive(
+      zstdTar([
+        { name: "manifest.json", data: "{}" },
+        { name: "../../escape", data: "x" },
+      ]),
+      "e.tar.zst",
+    );
+    expect(
+      await failure(() =>
+        deploy.run({ root, artifact: evil, env: "production" }),
+      ),
+    ).toContain("escapes");
+    const leftovers = Bun.spawnSync(["ls", "-a", root]).stdout.toString();
+    expect(leftovers).not.toContain(".unpack-");
+    const releases = Bun.spawnSync([
+      "ls",
+      join(root, "apps", "acme-production", "releases"),
+    ])
+      .stdout.toString()
+      .trim()
+      .split("\n");
+    expect(releases).toHaveLength(1);
+    expect(
+      lstatSync(
+        join(root, "apps", "acme-production", "current"),
+      ).isSymbolicLink(),
+    ).toBe(true);
+  });
+
+  it("refuses a release whose _headers the proxy could not apply", async () => {
+    const { deploy } = await deployer();
+    const bad = serverArtifact({
+      extra: [
+        {
+          name: "public/_headers",
+          data: "not-a-path\n  X-Frame-Options: DENY\n",
+        },
+      ],
+    });
+    expect(
+      await failure(() =>
+        deploy.run({
+          root: join(dir, "data"),
+          artifact: archive(bad),
+          env: "production",
+          baseDomain: "example.app",
+        }),
+      ),
+    ).toContain("refusing the release");
+    const good = serverArtifact({
+      extra: [
+        {
+          name: "public/_headers",
+          data: "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+        },
+      ],
+    });
+    await deploy.run({
+      root: join(dir, "data"),
+      artifact: archive(good, "g.tar.zst"),
+      env: "production",
+      baseDomain: "example.app",
+    });
+  });
+
+  it("prunes old releases but keeps current and the rollback target", async () => {
+    const { deploy } = await deployer();
+    const root = join(dir, "data");
+    const results = [];
+    for (let i = 0; i < 5; i++) {
+      results.push(
+        await deploy.run({
+          root,
+          artifact: archive(serverArtifact({}), `r${i}.tar.zst`),
+          env: "production",
+          baseDomain: "example.app",
+        }),
+      );
+    }
+    const last = results.at(-1)!;
+    const pruned = deploy.pruneReleases(root, last.app, last.previous);
+    expect(pruned).toHaveLength(2);
+    expect(pruned).not.toContain(last.release);
+    expect(pruned).not.toContain(last.previous);
+  });
+});
+
+describe("apps doctor", () => {
+  it("says apps are Linux only on macOS, and skips Docker while apps is off", async () => {
+    const alepha = Alepha.create();
+    alepha.inject(ConfigStore).platform = "darwin";
+    alepha.inject(AppsDoctorChecks);
+    const report = await alepha.inject(BayDoctor).run();
+    expect(report.checks.find((c) => c.name === "apps.platform")).toMatchObject(
+      { status: "skip", detail: expect.stringContaining("Linux only") },
+    );
+    expect(report.checks.find((c) => c.name === "apps.docker")?.status).toBe(
+      "skip",
+    );
+  });
+});

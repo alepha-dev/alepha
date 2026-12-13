@@ -1,0 +1,461 @@
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
+import { $inject, z } from "alepha";
+import { $command } from "alepha/command";
+
+import { ControlClient } from "../control/ControlClient.ts";
+import { BayOutput } from "../core/BayOutput.ts";
+import { BayPaths } from "../core/BayPaths.ts";
+
+const userFlag = z
+  .boolean()
+  .describe("The user-mode Bay, even as root")
+  .optional();
+const keyArg = z.text({ title: "app", description: "<name>/<env>" });
+
+interface AppStatus {
+  key: string;
+  domains: string[];
+  release: string;
+  runtime: string;
+  image?: string;
+  state: string;
+  port: number;
+  memoryBytes?: number;
+  pidsLimit?: number;
+  relaxed: string[];
+  deployedAt?: string;
+}
+
+const mib = (bytes?: number) =>
+  bytes ? `${Math.round(bytes / 1024 / 1024)}m` : "default";
+
+/** `bay apps ...` and `bay runtimes ...`: the apps this machine runs, through the control socket. */
+export class AppsCommand {
+  protected readonly paths = $inject(BayPaths);
+  protected readonly control = $inject(ControlClient);
+  protected readonly out = $inject(BayOutput);
+
+  protected call<T>(
+    user: boolean | undefined,
+    method: "GET" | "POST",
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.control.request<T>(
+      this.paths.resolve(user).socket,
+      method,
+      path,
+      body,
+      30 * 60_000,
+    );
+  }
+
+  protected printStatus(apps: AppStatus[]): void {
+    if (!apps.length) {
+      this.out.line("no apps");
+      return;
+    }
+    for (const a of apps) {
+      this.out.line(
+        `${a.key.padEnd(36)} ${a.state.padEnd(10)} ${a.release.padEnd(24)} ${a.domains[0] ?? ""}`,
+      );
+    }
+  }
+
+  public readonly list = $command({
+    name: "list",
+    description: "The apps this machine runs",
+    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    handler: async ({ flags }) => {
+      const { apps } = await this.call<{ apps: AppStatus[] }>(
+        flags.user,
+        "GET",
+        "/v1/apps",
+      );
+      if (flags.json) this.out.json(apps);
+      else this.printStatus(apps);
+    },
+  });
+
+  public readonly status = $command({
+    name: "status",
+    description: "One app: its state, release, image and limits",
+    args: keyArg,
+    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    handler: async ({ args, flags }) => {
+      const { apps } = await this.call<{ apps: AppStatus[] }>(
+        flags.user,
+        "POST",
+        "/v1/apps/status",
+        { key: args },
+      );
+      const a = apps[0]!;
+      if (flags.json) {
+        this.out.json(a);
+        return;
+      }
+      this.out.line(`app       ${a.key}`);
+      this.out.line(`state     ${a.state}`);
+      this.out.line(`release   ${a.release}`);
+      this.out.line(`runtime   ${a.runtime}${a.image ? ` (${a.image})` : ""}`);
+      this.out.line(`domains   ${a.domains.join(", ")}`);
+      this.out.line(`port      127.0.0.1:${a.port}`);
+      this.out.line(
+        `limits    memory ${mib(a.memoryBytes)}, pids ${a.pidsLimit ?? "default"}`,
+      );
+      this.out.line(
+        `relaxed   ${a.relaxed.length ? a.relaxed.join(", ") : "nothing"}`,
+      );
+    },
+  });
+
+  public readonly deploy = $command({
+    name: "deploy",
+    description:
+      "Deploy an `alepha pack` artifact (.tar.zst, or - for stdin), or a container image with --image",
+    args: z
+      .text({
+        title: "artifact",
+        description:
+          "the .tar.zst `alepha pack` wrote, or - to read it from stdin",
+      })
+      .optional(),
+    flags: z.object({
+      user: userFlag,
+      name: z
+        .text({
+          description:
+            "The app's name, which keys its lock, backups and blue/green",
+        })
+        .optional(),
+      env: z.text({ description: "The environment" }).default("production"),
+      domain: z
+        .array(z.text())
+        .describe("A domain it answers on, canonical first (repeatable)")
+        .optional(),
+      runtime: z
+        .enum(["node", "bun", "static"])
+        .describe("The runtime slice to run")
+        .optional(),
+      image: z
+        .text({
+          description:
+            "Deploy this image instead (ref@sha256:..., by digest only)",
+        })
+        .optional(),
+      port: z
+        .number()
+        .int()
+        .describe("An image app's port inside its image")
+        .optional(),
+      health: z
+        .text({
+          description: "An image app's path answering 2xx when it is ready",
+        })
+        .optional(),
+      secretsFile: z
+        .text({ description: "A file of KEY=VALUE lines merged into its .env" })
+        .optional(),
+      json: z.boolean().optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const secretsText = flags.secretsFile
+        ? readFileSync(flags.secretsFile, "utf8")
+        : undefined;
+      let spooled: string | undefined;
+      let body: Record<string, unknown>;
+      if (flags.image) {
+        if (args) throw new Error("give an artifact or --image, not both");
+        if (!flags.name) throw new Error("an image deploy needs --name");
+        body = {
+          image: flags.image,
+          port: flags.port,
+          healthPath: flags.health,
+          name: flags.name,
+          env: flags.env,
+          domains: flags.domain,
+          secretsText,
+        };
+      } else {
+        if (!args)
+          throw new Error(
+            "give the artifact to deploy, - for stdin, or --image",
+          );
+        let artifact = resolve(args);
+        if (args === "-") {
+          // Spooled where Bay can read it, then removed whatever happens.
+          const dir = mkdtempSync(join(tmpdir(), "bay-deploy-"));
+          spooled = join(dir, "artifact.tar.zst");
+          await Bun.write(spooled, Bun.stdin);
+          chmodSync(dir, 0o755);
+          chmodSync(spooled, 0o644);
+          artifact = spooled;
+        }
+        body = {
+          artifact,
+          name: flags.name,
+          env: flags.env,
+          domains: flags.domain,
+          slice: flags.runtime,
+          secretsText,
+        };
+      }
+      let result: Record<string, any>;
+      try {
+        result = await this.call<Record<string, any>>(
+          flags.user,
+          "POST",
+          "/v1/apps/deploy",
+          body,
+        );
+      } finally {
+        if (spooled) rmSync(dirname(spooled), { recursive: true, force: true });
+      }
+      if (flags.json) {
+        this.out.json(result);
+        return;
+      }
+      this.out.line(
+        `deployed ${result.key}: release ${result.release}${result.previous ? ` (was ${result.previous})` : ""}`,
+      );
+      if (result.url) this.out.line(`serving ${result.url}`);
+      if (result.image) this.out.line(`image ${result.image}`);
+      if (result.healthCheck) this.out.line(`ready by ${result.healthCheck}`);
+      if (result.warning) this.out.line(`warning: ${result.warning}`);
+    },
+  });
+
+  protected verb(
+    name: "start" | "stop" | "restart" | "remove",
+    description: string,
+  ) {
+    return $command({
+      name,
+      description,
+      args: keyArg,
+      flags: z.object({ user: userFlag }),
+      handler: async ({ args, flags }) => {
+        await this.call(flags.user, "POST", `/v1/apps/${name}`, { key: args });
+        this.out.line(
+          `${args}: ${name === "remove" ? "removed (its data stays)" : `${name}${name.endsWith("p") ? "ped" : "ed"}`}`,
+        );
+      },
+    });
+  }
+
+  public readonly start = this.verb("start", "Start a stopped app");
+  public readonly stop = this.verb(
+    "stop",
+    "Stop an app, durably: it stays down across a reboot",
+  );
+  public readonly restart = this.verb(
+    "restart",
+    "Restart an app on its release, with no gap",
+  );
+  public readonly remove = this.verb(
+    "remove",
+    "Stop serving an app and forget it; its data, .env and releases stay",
+  );
+
+  public readonly logs = $command({
+    name: "logs",
+    description: "The tail of an app's output",
+    args: keyArg,
+    flags: z.object({
+      user: userFlag,
+      lines: z.number().int().min(1).max(5000).default(200),
+    }),
+    handler: async ({ args, flags }) => {
+      const { lines } = await this.call<{
+        lines: Array<{ stream: string; text: string }>;
+      }>(flags.user, "POST", "/v1/apps/logs", {
+        key: args,
+        lines: flags.lines,
+      });
+      for (const l of lines)
+        this.out.line(l.stream === "stderr" ? `! ${l.text}` : l.text);
+    },
+  });
+
+  public readonly env = $command({
+    name: "env",
+    description:
+      "An app's own variables: list them, or --set KEY=VALUE / --unset KEY (restarts it)",
+    args: keyArg,
+    flags: z.object({
+      user: userFlag,
+      set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
+      unset: z.array(z.text()).describe("KEY (repeatable)").optional(),
+      json: z.boolean().optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      if (flags.set?.length || flags.unset?.length) {
+        const set: Record<string, string> = {};
+        for (const pair of flags.set ?? []) {
+          const eq = pair.indexOf("=");
+          if (eq <= 0) throw new Error(`--set ${pair}: expected KEY=VALUE`);
+          set[pair.slice(0, eq)] = pair.slice(eq + 1);
+        }
+        const { changed } = await this.call<{ changed: string[] }>(
+          flags.user,
+          "POST",
+          "/v1/apps/env/set",
+          {
+            key: args,
+            set,
+            unset: flags.unset ?? [],
+          },
+        );
+        this.out.line(
+          changed.length
+            ? `changed ${changed.join(", ")}; ${args} restarted`
+            : "nothing changed",
+        );
+        return;
+      }
+      const env = await this.call<{
+        values: Record<string, string>;
+        owned: string[];
+      }>(flags.user, "POST", "/v1/apps/env", { key: args });
+      if (flags.json) {
+        this.out.json(env);
+        return;
+      }
+      for (const [k, v] of Object.entries(env.values).sort(([a], [b]) =>
+        a.localeCompare(b),
+      ))
+        this.out.line(`${k}=${v}`);
+      this.out.line(`# Bay-owned: ${env.owned.join(", ")}`);
+    },
+  });
+
+  public readonly secretReplace = $command({
+    name: "replace",
+    description:
+      "Give an app a new APP_SECRET: every session and signed link it issued stops working",
+    args: keyArg,
+    flags: z.object({
+      user: userFlag,
+      valueFile: z
+        .text({
+          description: "Read the key from this file instead of minting one",
+        })
+        .optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      await this.call(flags.user, "POST", "/v1/apps/secret/replace", {
+        key: args,
+        value: flags.valueFile
+          ? readFileSync(flags.valueFile, "utf8").trim()
+          : undefined,
+      });
+      this.out.line(`${args} runs on a new APP_SECRET`);
+    },
+  });
+
+  public readonly secret = $command({
+    name: "secret",
+    description: "An app's APP_SECRET",
+    children: [this.secretReplace],
+    handler: () => {},
+  });
+
+  public readonly harden = $command({
+    name: "harden",
+    description:
+      "Set an app's memory and pids ceilings, and relax or enforce its hardening (restarts it)",
+    args: keyArg,
+    flags: z.object({
+      user: userFlag,
+      memory: z.text({ description: "768m, 2g, or default" }).optional(),
+      pids: z
+        .text({ description: "A count from 64 to 32768, or default" })
+        .optional(),
+      relax: z.array(z.enum(["writable-rootfs", "capabilities"])).optional(),
+      enforce: z.array(z.enum(["writable-rootfs", "capabilities"])).optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const r = await this.call<{
+        memoryBytes?: number;
+        pidsLimit?: number;
+        relaxed: string[];
+      }>(flags.user, "POST", "/v1/apps/harden", {
+        key: args,
+        memory: flags.memory,
+        pids: flags.pids,
+        relax: flags.relax,
+        enforce: flags.enforce,
+      });
+      this.out.line(
+        `${args}: memory ${mib(r.memoryBytes)}, pids ${r.pidsLimit ?? "default"}, relaxed ${r.relaxed.length ? r.relaxed.join(", ") : "nothing"}`,
+      );
+    },
+  });
+
+  public readonly apps = $command({
+    name: "apps",
+    description: "The apps this machine runs (Linux)",
+    children: [
+      this.list,
+      this.status,
+      this.deploy,
+      this.start,
+      this.stop,
+      this.restart,
+      this.remove,
+      this.logs,
+      this.env,
+      this.secret,
+      this.harden,
+    ],
+    handler: () => {},
+  });
+
+  public readonly runtimesList = $command({
+    name: "list",
+    description:
+      "The runtime images apps run on, and the digest each is pinned to",
+    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    handler: async ({ flags }) => {
+      const { runtimes } = await this.call<{
+        runtimes: Array<{
+          runtime: string;
+          major: string;
+          ref: string;
+          locked: boolean;
+        }>;
+      }>(flags.user, "GET", "/v1/runtimes");
+      if (flags.json) {
+        this.out.json(runtimes);
+        return;
+      }
+      for (const r of runtimes)
+        this.out.line(
+          `${`${r.runtime} ${r.major}`.padEnd(10)} ${r.ref}${r.locked ? " (pulled)" : ""}`,
+        );
+    },
+  });
+
+  public readonly runtimesPull = $command({
+    name: "pull",
+    description:
+      "Resolve each runtime tag to its newest digest; apps take it at their next restart",
+    flags: z.object({ user: userFlag }),
+    handler: async ({ flags }) => {
+      const { pulled } = await this.call<{
+        pulled: Array<{ tag: string; ref: string }>;
+      }>(flags.user, "POST", "/v1/runtimes/pull");
+      for (const p of pulled) this.out.line(`${p.tag.padEnd(20)} ${p.ref}`);
+    },
+  });
+
+  public readonly runtimes = $command({
+    name: "runtimes",
+    description: "The runtime images apps run on",
+    children: [this.runtimesList, this.runtimesPull],
+    handler: () => {},
+  });
+}
