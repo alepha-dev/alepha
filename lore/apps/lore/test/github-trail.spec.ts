@@ -682,6 +682,180 @@ describe("pull requests from GitHub", () => {
     });
   });
 
+  it("never moves a row back to an older head on a late synchronize: pushes B then C, both delivered after C's check (#Q5096)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    const b = "b".repeat(40);
+    const c = "c".repeat(40);
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 11,
+        head_sha: c,
+        status: "completed",
+        conclusion: "success",
+        updated_at: "2026-12-13T10:05:00Z",
+        pull_requests: [
+          { number: 118, head: { ref: "fix/login", sha: c }, base: {} },
+        ],
+      },
+    });
+    expect(await ctx.row()).toMatchObject({ headSha: c, checks: "passing" });
+
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: b },
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: c,
+      checks: "passing",
+      suites: { "11": "completed:success" },
+      githubUpdatedAt: "2026-12-13T10:05:00Z",
+    });
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: c },
+        updated_at: "2026-12-13T10:02:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: c,
+      checks: "passing",
+      suites: { "11": "completed:success" },
+    });
+
+    // A later push still moves it.
+    const d = "d".repeat(40);
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: d },
+        updated_at: "2026-12-13T10:06:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: d,
+      checks: "pending",
+      suites: {},
+      githubUpdatedAt: "2026-12-13T10:06:00Z",
+    });
+  });
+
+  it("counts a commit status of a new head delivered before the synchronize, read once from GitHub on the move (#Q5096)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    const next = "c".repeat(40);
+    // Delivered before the synchronize: no row has its head, it is dropped.
+    await ctx.deliver("status", {
+      sha: next,
+      context: "ci/legacy",
+      state: "failure",
+    });
+    expect((await ctx.row())!.statuses ?? {}).toEqual({});
+    ctx.github.on(
+      "GET",
+      new RegExp(`^/repos/acme/web/commits/${next}/statuses$`),
+      {
+        json: [
+          { context: "ci/legacy", state: "failure" },
+          { context: "ci/legacy", state: "pending" },
+          { context: "ci/lint", state: "success" },
+        ],
+      },
+    );
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: next },
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "failing",
+      statuses: { "ci/legacy": "failure", "ci/lint": "success" },
+    });
+    // The opened delivery read its own head's, once.
+    const sent = () =>
+      ctx.github.sent(
+        "GET",
+        new RegExp(`^/repos/acme/web/commits/${next}/statuses$`),
+      ).length;
+    expect(sent()).toBe(1);
+
+    // A delivery on the same head reads nothing, and neither does a read.
+    await ctx.deliver("pull_request", {
+      action: "edited",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: next },
+        updated_at: "2026-12-13T10:02:00Z",
+      }),
+    });
+    await ctx.states.ofProject(ctx.project.id);
+    expect(sent()).toBe(1);
+  });
+
+  it("counts a commit status delivered before the check that moves the row to its head, then its synchronize (#Q5096)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    const next = "c".repeat(40);
+    await ctx.deliver("status", {
+      sha: next,
+      context: "ci/legacy",
+      state: "failure",
+    });
+    ctx.github.on(
+      "GET",
+      new RegExp(`^/repos/acme/web/commits/${next}/statuses$`),
+      { json: [{ context: "ci/legacy", state: "failure" }] },
+    );
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 11,
+        head_sha: next,
+        status: "completed",
+        conclusion: "success",
+        updated_at: "2026-12-13T10:05:00Z",
+        pull_requests: [
+          { number: 118, head: { ref: "fix/login", sha: next }, base: {} },
+        ],
+      },
+    });
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: next },
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "failing",
+      statuses: { "ci/legacy": "failure" },
+      suites: { "11": "completed:success" },
+    });
+  });
+
   it("keeps one failing check per name, the latest run's (#Q4695)", async ({
     expect,
   }) => {
