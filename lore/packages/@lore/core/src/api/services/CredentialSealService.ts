@@ -107,6 +107,12 @@ export class CredentialSealService {
    */
   public static readonly ACCOUNTS_PURPOSE = "lore:accounts:v1";
 
+  /**
+   * The secrets of a machine's remote configuration (a tunnel token, a
+   * bucket's keys), sealed apart from the rest of its config.
+   */
+  public static readonly MACHINE_PURPOSE = "lore:machines:v1";
+
   public static readonly KEY_VERSION = 1;
 
   protected readonly crypto = $inject(CryptoProvider);

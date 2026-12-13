@@ -1,0 +1,2434 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8130c84d-0936-4894-9d77-a814adba9f7f",
+  "prevIds": ["1e1ae488-573a-4a31-92f4-2cb348ee329a"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machine_commands"],
+      "writes": [
+        "s|tbl|public.machine_commands",
+        "n|tbl|public.machine_commands",
+        "e|tbl|public.machine_commands",
+        "n|rel|public.machine_commands",
+        "n|type|public.machine_commands",
+        "n|rel|public.machine_commands_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machine_events"],
+      "writes": [
+        "s|tbl|public.machine_events",
+        "n|tbl|public.machine_events",
+        "e|tbl|public.machine_events",
+        "n|rel|public.machine_events",
+        "n|type|public.machine_events",
+        "n|rel|public.machine_events_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machine_inventories"],
+      "writes": [
+        "s|tbl|public.machine_inventories",
+        "n|tbl|public.machine_inventories",
+        "e|tbl|public.machine_inventories",
+        "n|rel|public.machine_inventories",
+        "n|type|public.machine_inventories",
+        "n|rel|public.machine_inventories_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machine_projects"],
+      "writes": [
+        "s|tbl|public.machine_projects",
+        "n|tbl|public.machine_projects",
+        "e|tbl|public.machine_projects",
+        "n|rel|public.machine_projects",
+        "n|type|public.machine_projects",
+        "n|rel|public.machine_projects_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machine_stats"],
+      "writes": [
+        "s|tbl|public.machine_stats",
+        "n|tbl|public.machine_stats",
+        "e|tbl|public.machine_stats",
+        "n|rel|public.machine_stats",
+        "n|type|public.machine_stats",
+        "n|rel|public.machine_stats_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machines"],
+      "writes": [
+        "s|tbl|public.machines",
+        "n|tbl|public.machines",
+        "e|tbl|public.machines",
+        "n|rel|public.machines",
+        "n|type|public.machines",
+        "n|rel|public.machines_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "app_instances", "machine_id"],
+      "writes": [
+        "s|col|public.app_instances.machine_id",
+        "n|col|public.app_instances.machine_id",
+        "e|col|public.app_instances.machine_id"
+      ],
+      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "machine_id"],
+      "writes": [
+        "s|col|public.chat_sessions.machine_id",
+        "n|col|public.chat_sessions.machine_id",
+        "e|col|public.chat_sessions.machine_id"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "host_jobs", "machine_id"],
+      "writes": [
+        "s|col|public.host_jobs.machine_id",
+        "n|col|public.host_jobs.machine_id",
+        "e|col|public.host_jobs.machine_id"
+      ],
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "projects", "default_machine_id"],
+      "writes": [
+        "s|col|public.projects.default_machine_id",
+        "n|col|public.projects.default_machine_id",
+        "e|col|public.projects.default_machine_id"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "default_deploy_machine_id"
+      ],
+      "writes": [
+        "s|col|public.projects.default_deploy_machine_id",
+        "n|col|public.projects.default_deploy_machine_id",
+        "e|col|public.projects.default_deploy_machine_id"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "stack_environments",
+        "machine_id"
+      ],
+      "writes": [
+        "s|col|public.stack_environments.machine_id",
+        "n|col|public.stack_environments.machine_id",
+        "e|col|public.stack_environments.machine_id"
+      ],
+      "reads": ["n|tbl|public.stack_environments", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "stacks", "machine_id"],
+      "writes": [
+        "s|col|public.stacks.machine_id",
+        "n|col|public.stacks.machine_id",
+        "e|col|public.stacks.machine_id"
+      ],
+      "reads": ["n|tbl|public.stacks", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_commands",
+        "machine_commands_machine_id_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_commands_machine_id_status_idx",
+        "n|idx|public.machine_commands_machine_id_status_idx",
+        "e|idx|public.machine_commands_machine_id_status_idx",
+        "n|rel|public.machine_commands_machine_id_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_commands",
+        "n|sch|public",
+        "n|col|public.machine_commands.machine_id",
+        "n|col|public.machine_commands.status"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_commands",
+        "machine_commands_machine_id_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_commands_machine_id_created_at_idx",
+        "n|idx|public.machine_commands_machine_id_created_at_idx",
+        "e|idx|public.machine_commands_machine_id_created_at_idx",
+        "n|rel|public.machine_commands_machine_id_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_commands",
+        "n|sch|public",
+        "n|col|public.machine_commands.machine_id",
+        "n|col|public.machine_commands.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_events",
+        "machine_events_machine_id_event_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_events_machine_id_event_id_idx",
+        "n|idx|public.machine_events_machine_id_event_id_idx",
+        "e|idx|public.machine_events_machine_id_event_id_idx",
+        "n|rel|public.machine_events_machine_id_event_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_events",
+        "n|sch|public",
+        "n|col|public.machine_events.machine_id",
+        "n|col|public.machine_events.event_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_events",
+        "machine_events_machine_id_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_events_machine_id_at_idx",
+        "n|idx|public.machine_events_machine_id_at_idx",
+        "e|idx|public.machine_events_machine_id_at_idx",
+        "n|rel|public.machine_events_machine_id_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_events",
+        "n|sch|public",
+        "n|col|public.machine_events.machine_id",
+        "n|col|public.machine_events.at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_inventories",
+        "machine_inventories_machine_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_inventories_machine_id_idx",
+        "n|idx|public.machine_inventories_machine_id_idx",
+        "e|idx|public.machine_inventories_machine_id_idx",
+        "n|rel|public.machine_inventories_machine_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_inventories",
+        "n|sch|public",
+        "n|col|public.machine_inventories.machine_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_projects",
+        "machine_projects_machine_id_project_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_projects_machine_id_project_id_idx",
+        "n|idx|public.machine_projects_machine_id_project_id_idx",
+        "e|idx|public.machine_projects_machine_id_project_id_idx",
+        "n|rel|public.machine_projects_machine_id_project_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_projects",
+        "n|sch|public",
+        "n|col|public.machine_projects.machine_id",
+        "n|col|public.machine_projects.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_projects",
+        "machine_projects_project_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_projects_project_id_idx",
+        "n|idx|public.machine_projects_project_id_idx",
+        "e|idx|public.machine_projects_project_id_idx",
+        "n|rel|public.machine_projects_project_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_projects",
+        "n|sch|public",
+        "n|col|public.machine_projects.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_stats",
+        "machine_stats_machine_id_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_stats_machine_id_at_idx",
+        "n|idx|public.machine_stats_machine_id_at_idx",
+        "e|idx|public.machine_stats_machine_id_at_idx",
+        "n|rel|public.machine_stats_machine_id_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_stats",
+        "n|sch|public",
+        "n|col|public.machine_stats.machine_id",
+        "n|col|public.machine_stats.at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machines",
+        "machines_project_id_slug_idx"
+      ],
+      "writes": [
+        "s|idx|public.machines_project_id_slug_idx",
+        "n|idx|public.machines_project_id_slug_idx",
+        "e|idx|public.machines_project_id_slug_idx",
+        "n|rel|public.machines_project_id_slug_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machines.project_id",
+        "n|col|public.machines.slug"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machines",
+        "machines_secret_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.machines_secret_hash_idx",
+        "n|idx|public.machines_secret_hash_idx",
+        "e|idx|public.machines_secret_hash_idx",
+        "n|rel|public.machines_secret_hash_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machines.secret_hash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machines",
+        "machines_enrolment_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.machines_enrolment_hash_idx",
+        "n|idx|public.machines_enrolment_hash_idx",
+        "e|idx|public.machines_enrolment_hash_idx",
+        "n|rel|public.machines_enrolment_hash_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machines.enrolment_hash"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "app_instances"],
+      "writes": [
+        "s|fk|public.app_instances.app_instances_machine_id_machines_id_fkey",
+        "n|fk|public.app_instances.app_instances_machine_id_machines_id_fkey",
+        "e|fk|public.app_instances.app_instances_machine_id_machines_id_fkey",
+        "n|con|public.app_instances.app_instances_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.app_instances",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.app_instances.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_commands"],
+      "writes": [
+        "s|fk|public.machine_commands.machine_commands_machine_id_machines_id_fkey",
+        "n|fk|public.machine_commands.machine_commands_machine_id_machines_id_fkey",
+        "e|fk|public.machine_commands.machine_commands_machine_id_machines_id_fkey",
+        "n|con|public.machine_commands.machine_commands_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_commands",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machine_commands.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_commands"],
+      "writes": [
+        "s|fk|public.machine_commands.machine_commands_requested_by_users_id_fkey",
+        "n|fk|public.machine_commands.machine_commands_requested_by_users_id_fkey",
+        "e|fk|public.machine_commands.machine_commands_requested_by_users_id_fkey",
+        "n|con|public.machine_commands.machine_commands_requested_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_commands",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.machine_commands.requested_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_events"],
+      "writes": [
+        "s|fk|public.machine_events.machine_events_machine_id_machines_id_fkey",
+        "n|fk|public.machine_events.machine_events_machine_id_machines_id_fkey",
+        "e|fk|public.machine_events.machine_events_machine_id_machines_id_fkey",
+        "n|con|public.machine_events.machine_events_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_events",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machine_events.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_inventories"],
+      "writes": [
+        "s|fk|public.machine_inventories.machine_inventories_machine_id_machines_id_fkey",
+        "n|fk|public.machine_inventories.machine_inventories_machine_id_machines_id_fkey",
+        "e|fk|public.machine_inventories.machine_inventories_machine_id_machines_id_fkey",
+        "n|con|public.machine_inventories.machine_inventories_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_inventories",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machine_inventories.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_projects"],
+      "writes": [
+        "s|fk|public.machine_projects.machine_projects_machine_id_machines_id_fkey",
+        "n|fk|public.machine_projects.machine_projects_machine_id_machines_id_fkey",
+        "e|fk|public.machine_projects.machine_projects_machine_id_machines_id_fkey",
+        "n|con|public.machine_projects.machine_projects_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_projects",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machine_projects.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_projects"],
+      "writes": [
+        "s|fk|public.machine_projects.machine_projects_project_id_projects_id_fkey",
+        "n|fk|public.machine_projects.machine_projects_project_id_projects_id_fkey",
+        "e|fk|public.machine_projects.machine_projects_project_id_projects_id_fkey",
+        "n|con|public.machine_projects.machine_projects_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_projects",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.machine_projects.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_projects"],
+      "writes": [
+        "s|fk|public.machine_projects.machine_projects_created_by_users_id_fkey",
+        "n|fk|public.machine_projects.machine_projects_created_by_users_id_fkey",
+        "e|fk|public.machine_projects.machine_projects_created_by_users_id_fkey",
+        "n|con|public.machine_projects.machine_projects_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_projects",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.machine_projects.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_stats"],
+      "writes": [
+        "s|fk|public.machine_stats.machine_stats_machine_id_machines_id_fkey",
+        "n|fk|public.machine_stats.machine_stats_machine_id_machines_id_fkey",
+        "e|fk|public.machine_stats.machine_stats_machine_id_machines_id_fkey",
+        "n|con|public.machine_stats.machine_stats_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_stats",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machine_stats.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machines"],
+      "writes": [
+        "s|fk|public.machines.machines_project_id_projects_id_fkey",
+        "n|fk|public.machines.machines_project_id_projects_id_fkey",
+        "e|fk|public.machines.machines_project_id_projects_id_fkey",
+        "n|con|public.machines.machines_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.machines.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machines"],
+      "writes": [
+        "s|fk|public.machines.machines_created_by_users_id_fkey",
+        "n|fk|public.machines.machines_created_by_users_id_fkey",
+        "e|fk|public.machines.machines_created_by_users_id_fkey",
+        "n|con|public.machines.machines_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.machines.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "stack_environments"],
+      "writes": [
+        "s|fk|public.stack_environments.stack_environments_machine_id_machines_id_fkey",
+        "n|fk|public.stack_environments.stack_environments_machine_id_machines_id_fkey",
+        "e|fk|public.stack_environments.stack_environments_machine_id_machines_id_fkey",
+        "n|con|public.stack_environments.stack_environments_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.stack_environments",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.stack_environments.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "stacks"],
+      "writes": [
+        "s|fk|public.stacks.stacks_machine_id_machines_id_fkey",
+        "n|fk|public.stacks.stacks_machine_id_machines_id_fkey",
+        "e|fk|public.stacks.stacks_machine_id_machines_id_fkey",
+        "n|con|public.stacks.stacks_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.stacks",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.stacks.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_commands",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_events",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_inventories",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_projects",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_stats",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machines",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "app_instances",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'pending'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "payload",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "requested_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "timeout_seconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "sent_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "running_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "finished_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "step",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "result_file_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "event_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "machine_projects_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "gauges",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "secret_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "secret_prefix",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "enrolment_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "enrolment_expires_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "connected_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "disconnected_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "last_seen_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "public_ip",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "platform",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "arch",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "modules",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "config",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "config_secrets",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "config_revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "config_ack_revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "config_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "offline_since",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "expires_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "default_machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "default_deploy_machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stack_environments",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stacks",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "machine_commands_machine_id_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "machine_commands_machine_id_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "machine_events_machine_id_event_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "machine_events_machine_id_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "machine_inventories_machine_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_projects_machine_id_project_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_projects_project_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "machine_stats_machine_id_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "machines_project_id_slug_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "machines_secret_hash_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "secret_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "machines_enrolment_hash_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "enrolment_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "app_instances",
+        "name": "app_instances_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "machine_commands_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "machine_commands_requested_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["requested_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "machine_events_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "machine_inventories_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_projects_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_projects_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_projects_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["created_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "machine_stats_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "machines_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "machines_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["created_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stack_environments",
+        "name": "stack_environments_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stacks",
+        "name": "stacks_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_commands",
+        "name": "machine_commands_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_events",
+        "name": "machine_events_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_inventories",
+        "name": "machine_inventories_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "machine_projects_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stats",
+        "name": "machine_stats_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "machines_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -38,6 +38,12 @@ export const hostJobs = $entity({
       onDelete: "cascade",
     }),
     hostId: db.ref(z.uuid(), () => hosts.cols.id, { onDelete: "cascade" }),
+    /**
+     * The machine (TypeScript Bay) that runs this job. No foreign key: a
+     * reference added here would rebuild a table that has a cascading child
+     * (`host_job_logs`), which D1 turns into a wipe.
+     */
+    machineId: z.uuid().optional(),
     kind: z.enum(HOST_JOB_KINDS).meta({ mode: "text" }),
     status: db.default(
       z.enum(HOST_JOB_STATUSES).meta({ mode: "text" }),

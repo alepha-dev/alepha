@@ -1,0 +1,76 @@
+import { type Infer, z } from "alepha";
+import { users } from "alepha/api/users";
+import { $entity, db } from "alepha/orm";
+
+import { projects } from "./projects.ts";
+
+/**
+ * A computer running the TypeScript Bay (`@alepha/bay`), linked to Lore.
+ *
+ * The successor of `hosts` for Bay: a machine enrols with a one-time token,
+ * holds one outbound WebSocket on `/ws/machines`, and calls the machine API
+ * (`/api/machines/*`) with its own bearer. `hosts` is left untouched while
+ * the Go Bay still runs, and goes when it does.
+ *
+ * Its home project is `projectId`, and `machine_projects` lends it to
+ * others. New columns are optional with no `db.default`, so each lands as a
+ * plain `ALTER TABLE ADD COLUMN` (see "Migration safety on D1" in
+ * `apps/lore/AGENTS.md`).
+ */
+export const machines = $entity({
+  name: "machines",
+  schema: z.object({
+    id: db.primaryKey(z.uuid()),
+    createdAt: db.createdAt(),
+    updatedAt: db.updatedAt(),
+    /**
+     * The home project. Restrict: a project holding machines is not deleted
+     * from under them.
+     */
+    projectId: db.ref(z.integer(), () => projects.cols.id, {
+      onDelete: "restrict",
+    }),
+    createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
+      onDelete: "set null",
+    }),
+    slug: z.string().min(1).max(64),
+    label: z.string().max(100).optional(),
+    /** Hash of the machine's bearer; the bearer itself is never stored. */
+    secretHash: z.string().max(256).optional(),
+    /** The bearer's first characters, so a member can tell two apart. */
+    secretPrefix: z.string().max(32).optional(),
+    /** Hash of the one-time enrolment token, cleared once traded. */
+    enrolmentHash: z.string().max(256).optional(),
+    enrolmentExpiresAt: z.string().optional(),
+    connectedAt: z.string().optional(),
+    disconnectedAt: z.string().optional(),
+    /** The link that holds the machine now; a stale disconnect is ignored. */
+    connectionId: z.string().max(64).optional(),
+    lastSeenAt: z.string().optional(),
+    publicIp: z.string().max(45).optional(),
+    /** What `hello` said. */
+    version: z.string().max(32).optional(),
+    platform: z.string().max(32).optional(),
+    arch: z.string().max(32).optional(),
+    modules: z.array(z.string().max(32)).max(16).optional(),
+    /**
+     * The configuration Lore holds for the machine, without its secrets,
+     * which are sealed in `configSecrets` under `lore:machines:v1`.
+     */
+    config: z.record(z.string(), z.any()).optional(),
+    configSecrets: z.string().max(8192).optional(),
+    configRevision: z.integer().min(0).optional(),
+    /** The revision the machine last applied, from `config-ack`. */
+    configAckRevision: z.integer().min(0).optional(),
+    configError: z.string().max(2000).optional(),
+    offlineSince: z.string().optional(),
+    expiresAt: z.string().optional(),
+  }),
+  indexes: [
+    { columns: ["projectId", "slug"], unique: true },
+    { columns: ["secretHash"], unique: true },
+    { columns: ["enrolmentHash"], unique: true },
+  ],
+});
+
+export type Machine = Infer<typeof machines.schema>;

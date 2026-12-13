@@ -418,6 +418,16 @@ export {
 } from "../api/schemas/agentAccountMoveResultSchema.ts";
 export { hosts, HOST_TYPES } from "../api/entities/hosts.ts";
 export type { Host, HostType } from "../api/entities/hosts.ts";
+
+// ---- machines (#E205) ----
+export { machineCommands } from "../api/entities/machineCommands.ts";
+export type { MachineCommand } from "../api/entities/machineCommands.ts";
+export { machineEvents } from "../api/entities/machineEvents.ts";
+export { machineInventories } from "../api/entities/machineInventories.ts";
+export { machineProjects } from "../api/entities/machineProjects.ts";
+export { machines } from "../api/entities/machines.ts";
+export type { Machine } from "../api/entities/machines.ts";
+export { machineStats } from "../api/entities/machineStats.ts";
 export type { HostInventoryStack } from "../api/schemas/hostInventoryStackSchema.ts";
 export { adminHostResourceSchema } from "../api/schemas/adminHostResourceSchema.ts";
 export type { AdminHostResource } from "../api/schemas/adminHostResourceSchema.ts";

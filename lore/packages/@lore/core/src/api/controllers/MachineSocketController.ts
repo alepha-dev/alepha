@@ -1,0 +1,128 @@
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import { $channel, $websocket } from "alepha/websocket";
+
+import { MACHINE_WS_PATH } from "../../machine/constants.ts";
+import {
+  machineClientFrameSchema,
+  machineServerFrameSchema,
+} from "../../machine/schemas/machineFrameSchemas.ts";
+import { type Machine, machines } from "../entities/machines.ts";
+import { MachineCommandService } from "../services/MachineCommandService.ts";
+import { MachineService } from "../services/MachineService.ts";
+import { MachineTokenService } from "../services/MachineTokenService.ts";
+
+/**
+ * The link a machine holds open to Lore: one outbound WebSocket, a room per
+ * machine. On `hello` Lore answers `welcome`, then the configuration it
+ * holds when the machine runs an older revision, then every command the
+ * machine has not acknowledged, under their own ids.
+ *
+ * A disconnect only counts when it is the link that holds the machine now
+ * (`connectionId`): a reconnect racing the old socket's close is not marked
+ * offline.
+ */
+export class MachineSocketController {
+  protected readonly log = $logger();
+  protected readonly machines = $repository(machines);
+  protected readonly tokens = $inject(MachineTokenService);
+  protected readonly service = $inject(MachineService);
+  protected readonly commands = $inject(MachineCommandService);
+
+  channel = $channel({
+    path: MACHINE_WS_PATH,
+    description: "The connection a machine holds open to Lore",
+    // As the client sees it: `in` is what Lore sends, `out` what the
+    // machine sends.
+    schema: {
+      in: machineServerFrameSchema,
+      out: machineClientFrameSchema,
+    },
+  });
+
+  socket = $websocket({
+    channel: this.channel,
+    authorize: async ({ headers, ip }) => {
+      const machine = await this.tokens.verify(
+        this.tokens.bearer(headers.authorization),
+      );
+      if (!machine) {
+        return undefined;
+      }
+      this.ipOf.set(machine.id, this.publicIpOf(ip));
+      return { roomId: machine.id };
+    },
+    onConnect: async ({ connectionId, roomIds }) => {
+      const machine = await this.machineOf(roomIds[0]);
+      if (!machine) return;
+      await this.service.connected(
+        machine,
+        connectionId,
+        this.ipOf.get(machine.id),
+      );
+      this.ipOf.delete(machine.id);
+    },
+    onDisconnect: async ({ connectionId, roomIds }) => {
+      const machineId = roomIds[0];
+      if (!machineId) return;
+      await this.service.disconnected(machineId, connectionId);
+    },
+    handler: async ({ roomId, message, reply }) => {
+      const machine = await this.machineOf(roomId);
+      if (!machine) return;
+
+      switch (message.type) {
+        case "hello": {
+          await this.service.hello(machine, message);
+          await reply({
+            message: { type: "welcome", machineId: machine.id },
+          });
+          const config = await this.service.configFrame(machine);
+          if (config && config.revision !== message.configRevision) {
+            await reply({ message: config });
+          }
+          for (const command of await this.commands.pendingFor(machine.id)) {
+            await this.commands.markSent(command);
+            await reply({ message: this.commands.frameOf(command) });
+          }
+          return;
+        }
+        case "ack":
+          await this.commands.ack(machine.id, message);
+          return;
+        case "event":
+          await this.service.recordEvent(machine, message);
+          return;
+        case "stats":
+          await this.service.recordStats(machine, message);
+          await this.service.seen(machine.id);
+          return;
+        case "inventory":
+          await this.service.recordInventory(machine, message);
+          return;
+        case "config-ack":
+          await this.service.configAcked(machine, message);
+          return;
+      }
+    },
+  });
+
+  /** The address seen at authorize, held until the connect is recorded. */
+  protected readonly ipOf = new Map<string, string | undefined>();
+
+  protected async machineOf(
+    roomId: string | undefined,
+  ): Promise<Machine | undefined> {
+    if (!roomId) return undefined;
+    return await this.machines.findOne({ where: { id: { eq: roomId } } });
+  }
+
+  protected publicIpOf(raw: string | undefined): string | undefined {
+    const ip = raw?.trim();
+    if (!ip || ip.length > 45) {
+      return undefined;
+    }
+    return /^[0-9.]+$|^[0-9a-f:]+$/i.test(ip) ? ip : undefined;
+  }
+}

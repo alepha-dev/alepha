@@ -12,3 +12,5 @@
 
 export * from "./constants.ts";
 export * from "./schemas/machineVersionSchema.ts";
+export * from "./schemas/machineApiSchemas.ts";
+export * from "./schemas/machineFrameSchemas.ts";
