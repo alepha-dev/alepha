@@ -53,6 +53,8 @@ export const appsConfigSchema = z
   .object({
     enabled: z.boolean().default(false),
     dataDir: z.string().optional(),
+    /** Apps with no domain of their own answer on `<name>[-<env>].<baseDomain>`. */
+    baseDomain: z.string().optional(),
     proxy: z
       .object({
         bind: z.string().default("127.0.0.1"),

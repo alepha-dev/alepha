@@ -1,0 +1,474 @@
+import { createHash } from "node:crypto";
+
+/**
+ * The slice of the Docker Engine API Bay speaks: plain HTTP over the
+ * daemon's unix socket, the API version pinned in the path so a daemon
+ * upgrade cannot change a response shape under Bay.
+ */
+export const DOCKER_API_VERSION = "1.44";
+export const DEFAULT_DOCKER_SOCKET = "/var/run/docker.sock";
+export const DOCKER_KEY_LABEL = "dev.alepha.bay.key";
+export const DOCKER_SPEC_LABEL = "dev.alepha.bay.spec";
+
+const CALL_TIMEOUT = 30_000;
+const START_TIMEOUT = 120_000;
+const PULL_TIMEOUT = 15 * 60_000;
+const STOP_MARGIN = 15_000;
+
+/** Three files of 10 MB: Docker's default keeps everything, and fills the disk. */
+const LOG_CONFIG = {
+  Type: "json-file",
+  Config: { "max-file": "3", "max-size": "10m" },
+};
+
+export class DockerError extends Error {
+  public readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(`docker: ${status} ${message}`);
+    this.status = status;
+  }
+}
+
+/**
+ * The socket from DOCKER_HOST when it names a unix socket, the default
+ * otherwise. A tcp:// DOCKER_HOST is refused: the Engine API is
+ * root-equivalent, and Bay only speaks it over a socket whose file mode is
+ * the authorization.
+ */
+export const dockerSocket = (host = process.env.DOCKER_HOST): string => {
+  if (!host) return DEFAULT_DOCKER_SOCKET;
+  if (host.startsWith("unix://")) return host.slice("unix://".length);
+  throw new Error(
+    `DOCKER_HOST=${host}: Bay only talks to Docker over a unix socket`,
+  );
+};
+
+/** `bay-<name>-<env>`: one name per instance. */
+export const containerName = (key: string): string =>
+  `bay-${key.replaceAll("/", "-")}`;
+export const candidateName = (key: string): string =>
+  `${containerName(key)}-next`;
+
+export interface Mount {
+  source: string;
+  target: string;
+  readOnly?: boolean;
+}
+
+/** What a container runs and how it is fenced. */
+export interface ContainerSpec {
+  key: string;
+  image: string;
+  cmd?: string[];
+  env: Record<string, string>;
+  workDir?: string;
+  mounts: Mount[];
+  /** The app's port inside the container. */
+  port?: number;
+  /** Where it is published on the host's loopback. */
+  hostPort?: number;
+  memoryBytes?: number;
+  pidsLimit?: number;
+  nanoCpus?: number;
+  user?: string;
+  readOnlyRootfs?: boolean;
+  dropCapabilities?: boolean;
+  stopGraceSeconds?: number;
+  noRestart?: boolean;
+  registryAuth?: string;
+}
+
+export interface LogLine {
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+/** JSON with every object's keys sorted, so a definition always hashes the same. */
+const stable = (value: unknown): string =>
+  JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : v,
+  );
+
+/**
+ * The container definition. RestartPolicy `always` makes Docker the
+ * supervisor (a crash and a reboot both bring it back); Init makes the
+ * runtime not PID 1, so SIGTERM stops it. Hardened by default: no new
+ * privileges, every capability dropped, a read-only root with a small
+ * /tmp, memory, pids and CPU ceilings, and the port on the host's loopback.
+ */
+export const createBody = (spec: ContainerSpec): Record<string, any> => {
+  const host: Record<string, any> = {
+    Mounts: spec.mounts.map((m) => ({
+      Type: "bind",
+      Source: m.source,
+      Target: m.target,
+      ReadOnly: Boolean(m.readOnly),
+    })),
+    RestartPolicy: { Name: spec.noRestart ? "no" : "always" },
+    Init: true,
+    SecurityOpt: ["no-new-privileges:true"],
+    LogConfig: LOG_CONFIG,
+  };
+  if (spec.dropCapabilities) host.CapDrop = ["ALL"];
+  if (spec.readOnlyRootfs) {
+    host.ReadonlyRootfs = true;
+    host.Tmpfs = { "/tmp": "rw,noexec,nosuid,size=64m" };
+  }
+  if (spec.memoryBytes) host.Memory = spec.memoryBytes;
+  if (spec.pidsLimit) host.PidsLimit = spec.pidsLimit;
+  if (spec.nanoCpus) host.NanoCpus = spec.nanoCpus;
+  const body: Record<string, any> = {
+    Image: spec.image,
+    Env: Object.entries(spec.env)
+      .map(([k, v]) => `${k}=${v}`)
+      .sort(),
+    Labels: { [DOCKER_KEY_LABEL]: spec.key },
+    StopTimeout: spec.stopGraceSeconds ?? 30,
+    HostConfig: host,
+  };
+  if (spec.user) body.User = spec.user;
+  if (spec.cmd?.length) body.Cmd = spec.cmd;
+  if (spec.workDir) body.WorkingDir = spec.workDir;
+  if (spec.port) {
+    const port = `${spec.port}/tcp`;
+    body.ExposedPorts = { [port]: {} };
+    host.PortBindings = {
+      [port]: [
+        { HostIp: "127.0.0.1", HostPort: String(spec.hostPort || spec.port) },
+      ],
+    };
+  }
+  return body;
+};
+
+export const specHash = (spec: ContainerSpec): string =>
+  createHash("sha256")
+    .update(stable(createBody(spec)))
+    .digest("hex");
+
+/**
+ * The pull endpoint's `fromImage` and `tag`. The tag is never empty: an
+ * empty one asks for every tag of the repository.
+ */
+export const splitImageRef = (ref: string): [string, string] => {
+  const at = ref.indexOf("@");
+  if (at >= 0) {
+    let name = ref.slice(0, at);
+    const colon = name.lastIndexOf(":");
+    if (colon > name.lastIndexOf("/")) name = name.slice(0, colon);
+    return [name, ref.slice(at + 1)];
+  }
+  const colon = ref.lastIndexOf(":");
+  if (colon > ref.lastIndexOf("/"))
+    return [ref.slice(0, colon), ref.slice(colon + 1)];
+  return [ref, "latest"];
+};
+
+/** Docker's multiplexed log stream (8-byte frame headers) as lines. */
+export const parseDockerLogs = (stream: Uint8Array): LogLine[] => {
+  const lines: LogLine[] = [];
+  const view = Buffer.from(stream);
+  let at = 0;
+  const push = (kind: number, text: string) => {
+    for (const line of text.split("\n")) {
+      if (line)
+        lines.push({ stream: kind === 2 ? "stderr" : "stdout", text: line });
+    }
+  };
+  // A TTY container sends a raw stream with no frames.
+  if (
+    view.length >= 8 &&
+    (view[0] === 1 || view[0] === 2) &&
+    view[1] === 0 &&
+    view[2] === 0 &&
+    view[3] === 0
+  ) {
+    while (at + 8 <= view.length) {
+      const kind = view[at]!;
+      const size = view.readUInt32BE(at + 4);
+      push(kind, view.subarray(at + 8, at + 8 + size).toString("utf8"));
+      at += 8 + size;
+    }
+    return lines;
+  }
+  push(1, view.toString("utf8"));
+  return lines;
+};
+
+/**
+ * Docker over its unix socket. Containers outlive Bay on purpose: an
+ * upgrade or a crash of Bay never takes an app down.
+ */
+export class DockerClient {
+  public readonly socket: string;
+
+  constructor(socket = dockerSocket()) {
+    this.socket = socket;
+  }
+
+  public async request(
+    method: string,
+    path: string,
+    options: {
+      query?: Record<string, string>;
+      body?: unknown;
+      headers?: Record<string, string>;
+      timeoutMs?: number;
+    } = {},
+  ): Promise<Response> {
+    const query = options.query ? `?${new URLSearchParams(options.query)}` : "";
+    const response = await fetch(
+      `http://docker/v${DOCKER_API_VERSION}${path}${query}`,
+      {
+        method,
+        unix: this.socket,
+        headers: {
+          ...(options.body === undefined
+            ? {}
+            : { "content-type": "application/json" }),
+          ...options.headers,
+        },
+        body:
+          options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: AbortSignal.timeout(options.timeoutMs ?? CALL_TIMEOUT),
+      } as RequestInit,
+    );
+    if (response.status >= 400) {
+      const text = await response.text();
+      let message = text.trim();
+      try {
+        message = JSON.parse(text).message ?? message;
+      } catch {}
+      throw new DockerError(response.status, message);
+    }
+    return response;
+  }
+
+  public async json<T = any>(
+    method: string,
+    path: string,
+    options?: Parameters<DockerClient["request"]>[2],
+  ): Promise<T> {
+    const response = await this.request(method, path, options);
+    const text = await response.text();
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /** Whether the daemon answers, and its API version and server version. */
+  public async info(): Promise<{
+    serverVersion: string;
+    apiVersion: string;
+    os: string;
+  }> {
+    const version = await this.json("GET", "/version");
+    return {
+      serverVersion: version.Version,
+      apiVersion: version.ApiVersion,
+      os: version.Os,
+    };
+  }
+
+  /** Pull the image when the daemon lacks it; one already held is never pulled again. */
+  public async ensureImage(image: string, auth?: string): Promise<void> {
+    try {
+      await this.request("GET", `/images/${image}/json`);
+      return;
+    } catch (error) {
+      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+    }
+    await this.pull(image, auth);
+  }
+
+  /** Pull `ref` and answer `tag@digest` it now resolves to. */
+  public async resolveDigest(tag: string, auth?: string): Promise<string> {
+    await this.pull(tag, auth);
+    const [from] = splitImageRef(tag);
+    const info = await this.json("GET", `/images/${tag}/json`);
+    const norm = (r: string) =>
+      r.replace(/^docker\.io\//, "").replace(/^library\//, "");
+    for (const repoDigest of (info.RepoDigests ?? []) as string[]) {
+      const [repo, digest] = repoDigest.split("@");
+      if (digest && norm(repo!) === norm(from)) return `${tag}@${digest}`;
+    }
+    throw new Error(`${tag} has no registry digest after a pull`);
+  }
+
+  protected async pull(image: string, auth?: string): Promise<void> {
+    const [fromImage, tag] = splitImageRef(image);
+    const response = await this.request("POST", "/images/create", {
+      query: { fromImage, tag },
+      headers: auth ? { "X-Registry-Auth": auth } : undefined,
+      timeoutMs: PULL_TIMEOUT,
+    });
+    for (const line of (await response.text()).split("\n")) {
+      try {
+        const error = JSON.parse(line).error;
+        if (error) throw new Error(`pull ${image}: ${error}`);
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith("pull "))
+          throw error;
+      }
+    }
+  }
+
+  public async removeImage(ref: string): Promise<void> {
+    await this.request("DELETE", `/images/${ref}`).catch((error) => {
+      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+    });
+  }
+
+  public async inspect(name: string): Promise<Record<string, any> | undefined> {
+    try {
+      return await this.json("GET", `/containers/${name}/json`);
+    } catch (error) {
+      if (error instanceof DockerError && error.status === 404)
+        return undefined;
+      throw error;
+    }
+  }
+
+  /** Create and start `name` from `spec`, replacing any container of that name. */
+  public async create(name: string, spec: ContainerSpec): Promise<void> {
+    await this.removeContainer(name);
+    await this.ensureImage(spec.image, spec.registryAuth);
+    const body = createBody(spec);
+    body.Labels[DOCKER_SPEC_LABEL] = specHash(spec);
+    await this.request("POST", "/containers/create", {
+      query: { name },
+      body,
+      timeoutMs: START_TIMEOUT,
+    });
+    await this.request("POST", `/containers/${name}/start`, {
+      timeoutMs: START_TIMEOUT,
+    });
+  }
+
+  public async removeContainer(name: string): Promise<void> {
+    await this.request("DELETE", `/containers/${name}`, {
+      query: { force: "true" },
+    }).catch((error) => {
+      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+    });
+  }
+
+  /** SIGTERM, then SIGKILL past `graceSeconds`; no container or a stopped one is fine. */
+  public async stop(name: string, graceSeconds: number): Promise<void> {
+    await this.request("POST", `/containers/${name}/stop`, {
+      query: { t: String(graceSeconds) },
+      timeoutMs: graceSeconds * 1000 + STOP_MARGIN,
+    }).catch((error) => {
+      if (
+        !(error instanceof DockerError) ||
+        (error.status !== 404 && error.status !== 304)
+      )
+        throw error;
+    });
+  }
+
+  /** Stop and turn the restart policy off, so it stays down across a reboot. */
+  public async park(name: string, graceSeconds: number): Promise<void> {
+    await this.request("POST", `/containers/${name}/update`, {
+      body: { RestartPolicy: { Name: "no" } },
+    }).catch((error) => {
+      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+    });
+    await this.stop(name, graceSeconds);
+  }
+
+  public async rename(from: string, to: string): Promise<void> {
+    await this.request("POST", `/containers/${from}/rename`, {
+      query: { name: to },
+    });
+  }
+
+  /** "running", "restarting", "exited", ... or "absent". */
+  public async state(name: string): Promise<string> {
+    const info = await this.inspect(name);
+    if (!info) return "absent";
+    if (info.State?.Restarting) return "restarting";
+    return String(info.State?.Status ?? "unknown");
+  }
+
+  public async running(name: string): Promise<boolean> {
+    const info = await this.inspect(name);
+    return Boolean(info?.State?.Running && !info.State.Restarting);
+  }
+
+  /**
+   * Whether the running container is the one `spec` would create now:
+   * undefined when it is, the reason otherwise.
+   */
+  public async adoptable(
+    name: string,
+    spec: ContainerSpec,
+  ): Promise<string | undefined> {
+    const info = await this.inspect(name);
+    if (!info?.State?.Running || info.State.Restarting) return "not running";
+    const label = info.Config?.Labels?.[DOCKER_SPEC_LABEL];
+    if (!label) return "no label";
+    if (label !== specHash(spec)) return "spec changed";
+    const image = await this.json("GET", `/images/${spec.image}/json`).catch(
+      () => undefined,
+    );
+    if (!image?.Id || image.Id !== info.Image) return "image changed";
+    return undefined;
+  }
+
+  /**
+   * Wait for the image's own healthcheck. `declared` false when the image
+   * has none, and the caller probes the port instead.
+   */
+  public async waitHealthy(
+    name: string,
+    timeoutMs: number,
+  ): Promise<{ declared: boolean; error?: string }> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const info = await this.inspect(name);
+      const health = info?.State?.Health;
+      if (!health) return { declared: false };
+      const last = String(health.Log?.at(-1)?.Output ?? "").trim();
+      if (health.Status === "healthy") return { declared: true };
+      if (health.Status === "unhealthy")
+        return {
+          declared: true,
+          error: `the image's healthcheck reports unhealthy: ${last}`,
+        };
+      if (Date.now() > deadline)
+        return {
+          declared: true,
+          error: `the image's healthcheck did not pass within ${timeoutMs / 1000}s: ${last}`,
+        };
+      await Bun.sleep(500);
+    }
+  }
+
+  public async logs(name: string, tail: number): Promise<LogLine[]> {
+    const response = await this.request("GET", `/containers/${name}/logs`, {
+      query: { stdout: "1", stderr: "1", tail: String(tail) },
+    });
+    return parseDockerLogs(new Uint8Array(await response.arrayBuffer()));
+  }
+
+  /** Containers Bay created, by their instance key. */
+  public async listBay(): Promise<
+    Array<{ name: string; key: string; state: string }>
+  > {
+    const list = await this.json<any[]>("GET", "/containers/json", {
+      query: {
+        all: "true",
+        filters: JSON.stringify({ label: [DOCKER_KEY_LABEL] }),
+      },
+    });
+    return list.map((c) => ({
+      name: String(c.Names?.[0] ?? "").replace(/^\//, ""),
+      key: c.Labels?.[DOCKER_KEY_LABEL] ?? "",
+      state: c.State ?? "",
+    }));
+  }
+}
