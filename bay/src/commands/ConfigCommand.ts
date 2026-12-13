@@ -1,5 +1,5 @@
-import { $inject, AlephaError, z } from "alepha";
-import { $command } from "alepha/command";
+import { $inject, z } from "alepha";
+import { $command, CommandError } from "alepha/command";
 
 import { parseValue } from "../config/colonPath.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -50,7 +50,8 @@ export class ConfigCommand {
       const key = args ? this.store.resolveKey(args) : undefined;
       let value = this.store.get(config, key);
       if (value === undefined) {
-        throw new AlephaError(`${key} is not set and has no default`);
+        // One line and exit 1, like any refusal: not a crash.
+        throw new CommandError(`${key} is not set and has no default`);
       }
       if (!flags.reveal) {
         value = this.store.mask(value, key);
