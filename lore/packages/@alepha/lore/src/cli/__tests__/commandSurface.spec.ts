@@ -224,7 +224,16 @@ describe("the Lore CLI command surface", () => {
         "attachment",
       ],
       insights: ["read"],
-      job: ["list", "get", "cancel", "poke", "logs", "freeze", "unfreeze"],
+      job: [
+        "list",
+        "get",
+        "cancel",
+        "poke",
+        "land",
+        "logs",
+        "freeze",
+        "unfreeze",
+      ],
       agent: ["hosts", "run", "account"],
       prompt: [
         "list",

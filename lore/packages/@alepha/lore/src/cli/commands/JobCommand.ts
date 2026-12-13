@@ -1,6 +1,6 @@
 import type { HostJobController } from "@lore/core/api";
 import { $inject, z } from "alepha";
-import { $command } from "alepha/command";
+import { $command, UsageError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
 
@@ -16,8 +16,8 @@ import {
 /**
  * `lore job`: a project's host jobs from a shell (#Q3984), the twins of
  * `job_list`, `job_get`, `job_cancel` and `job_poke` (#Q4456), `job_freeze`
- * and `job_unfreeze` (#Q4917), plus `logs`, which follows a running job's
- * output until it ends.
+ * and `job_unfreeze` (#Q4917), `job_pull_request_land` (#Q5087), plus
+ * `logs`, which follows a running job's output until it ends.
  */
 export class JobCommand {
   protected readonly client = $inject(LoreClientService);
@@ -307,6 +307,53 @@ export class JobCommand {
     },
   });
 
+  public readonly land = $command({
+    name: "land",
+    description:
+      "Land the PR: start a follow-up job on the branch of a pull request an agent job left open, which fixes its checks, rebases, and lets the project's merge policy merge it",
+    args: z.text({
+      title: "number",
+      description: "The pull request's number on GitHub.",
+    }),
+    flags: z.object({
+      project: z
+        .text({
+          aliases: ["p"],
+          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
+        })
+        .optional(),
+      note: z
+        .text({
+          size: "rich",
+          atFile: true,
+          description:
+            "What to ask of the follow-up job: a check to look at, a hint on the conflict.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const number = Number(args.replace(/^#/, ""));
+        if (!Number.isInteger(number) || number < 1) {
+          throw new UsageError(`Not a pull request number: ${args}`);
+        }
+        const { projectId } = await this.projects.named(flags.project, context);
+        const out = await this.api.landProjectPullRequest({
+          params: { projectId, number },
+          body: flags.note ? { note: flags.note } : {},
+        });
+        this.render.written(
+          print,
+          flags.output,
+          out,
+          `Landing pull request #${number}: follow-up job ${out.jobId}`,
+        );
+      });
+    },
+  });
+
   public readonly logs = $command({
     name: "logs",
     description:
@@ -385,12 +432,13 @@ export class JobCommand {
   public readonly job = $command({
     name: "job",
     description:
-      "A project's host jobs (agent jobs on an Agent host): list, read, follow, poke, cancel, and freeze them all",
+      "A project's host jobs (agent jobs on an Agent host): list, read, follow, poke, cancel, land a job's pull request, and freeze them all",
     children: [
       this.list,
       this.get,
       this.cancel,
       this.poke,
+      this.land,
       this.logs,
       this.freeze,
       this.unfreeze,

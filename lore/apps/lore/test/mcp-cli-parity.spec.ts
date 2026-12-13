@@ -40,6 +40,7 @@ const ALIASES: Record<string, string> = {
   // as two levels (#Q3707).
   quest_pull_request_add: "quest pull-request add",
   epic_pull_request_add: "epic pull-request add",
+  job_pull_request_land: "job land",
   // `verify` is the Alepha CLI's own verb, never a Lore command (#E153).
   criterion_verify_link: "criterion link",
   // One subject, `lore dashboard`, whose verbs read as the page's (#Q4206).

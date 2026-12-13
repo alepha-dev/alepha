@@ -32,7 +32,8 @@ export type ConfirmVerb =
   | "rollback"
   | "rollbackTo"
   | "set"
-  | "revoke";
+  | "revoke"
+  | "land";
 
 export type ConfirmClause =
   | "to"
@@ -70,6 +71,7 @@ const NOUNS = [
   "workflow",
   "workflow_run",
   "agent_account",
+  "pull_request",
 ] as const;
 
 export type ConfirmNoun = (typeof NOUNS)[number];
@@ -87,6 +89,7 @@ const VERBS = new Set<string>([
   "rollback",
   "set",
   "revoke",
+  "land",
 ]);
 
 /**
@@ -101,6 +104,7 @@ const SHAPES: Record<
   deploy_rollback: { verb: "rollbackTo", noun: "deploy" },
   workflow_rerun: { noun: "workflow_run" },
   workflow_cancel: { noun: "workflow_run" },
+  job_pull_request_land: { noun: "pull_request" },
   folio_row_delete: { noun: "rows", target: "rows" },
   folio_column_set: { noun: "folio_columns" },
 };

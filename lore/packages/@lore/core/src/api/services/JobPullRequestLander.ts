@@ -317,6 +317,34 @@ export class JobPullRequestLander {
   }
 
   /**
+   * Land the PR by its number alone (#Q5087): the job is the newest one of
+   * the pull request's branch, as "Needs you" pairs them
+   * (`JobPullRequestService.open`), then {@link landByHand} with its
+   * refusals. What `job_pull_request_land` and `lore job land` call, so a
+   * chat agent asked about a stuck pull request needs no job id.
+   */
+  async landPullRequestByHand(request: {
+    projectId: number;
+    number: number;
+    note?: string;
+    startedBy?: string;
+  }): Promise<HostJobSummary> {
+    const left = await this.jobPullRequests.open(request.projectId);
+    const found = left.find((it) => it.row.number === request.number);
+    if (!found) {
+      throw new NotFoundError(
+        `Pull request #${request.number} is not a job's pull request left open: no job opened it, it is merged or closed, or a job still works its branch`,
+      );
+    }
+    return this.landByHand({
+      job: found.job,
+      number: request.number,
+      ...(request.note ? { note: request.note } : {}),
+      ...(request.startedBy ? { startedBy: request.startedBy } : {}),
+    });
+  }
+
+  /**
    * Land the PR, by hand (#Q4696): a member asks, from the page of a job
    * that ended, for a follow-up job on its pull request's branch, whatever
    * keeps it open (a red check, a conflict, behind, or waiting). The same

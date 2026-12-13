@@ -171,6 +171,11 @@ Land the PR is refused, with the reason, when the project has no Agent host,
 Prompts is off, a follow-up is already at work on that pull request, or it
 already had three.
 
+The same action takes the pull request's number alone, from a shell or an
+agent: `lore job land 118`, or the `job_pull_request_land` MCP tool. Lore
+finds the job of its branch. A chat agent asked about a stuck pull request
+can call it too, once the member who asked approves its confirmation card.
+
 ## What Lore does not do
 
 - It does not merge a pull request a person opened, nor one from a fork.

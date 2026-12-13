@@ -649,3 +649,46 @@ describe("Land the PR, by hand from the job's page (#Q4696)", () => {
     await expect(ctx.land(118)).rejects.toThrow("already had 3 follow-up jobs");
   });
 });
+
+describe("Land the PR by its number, from the MCP and the CLI (#Q5087)", () => {
+  it("finds the job of the pull request's branch and starts the same follow-up, refusing a pull request no job left open", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    const data = ctx.pr();
+    ctx.live.set(118, { ...data, mergeable_state: "dirty" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    ctx.agentJobs.started.length = 0;
+    await ctx.rows.jobs.deleteMany({
+      subjectType: { eq: JobPullRequestLander.SUBJECT },
+    });
+    const controller = ctx.alepha.inject(HostJobController);
+    const user = { id: ctx.project.createdBy!, roles: ["user"] };
+    const land = (number: number, note?: string) =>
+      controller.landProjectPullRequest.run(
+        {
+          params: { projectId: ctx.project.id, number },
+          body: note ? { note } : {},
+        },
+        { user },
+      );
+
+    await expect(land(119)).rejects.toThrow(
+      "Pull request #119 is not a job's pull request left open",
+    );
+    const answer = await land(118, "the conflict is in the fee tiers");
+    expect(answer.jobId).toBeTruthy();
+    expect(ctx.agentJobs.started).toHaveLength(1);
+    expect(ctx.agentJobs.started[0]).toMatchObject({
+      projectId: ctx.project.id,
+      source: { mode: "write", branch: "lore/q5" },
+      workspace: "land-118",
+      subjectType: JobPullRequestLander.SUBJECT,
+      startedBy: ctx.project.createdBy,
+    });
+    expect(ctx.agentJobs.started[0]!.prompt).toContain(
+      "> the conflict is in the fee tiers",
+    );
+  });
+});

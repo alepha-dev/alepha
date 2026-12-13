@@ -650,7 +650,8 @@ lore job logs <id> --follow
 `lore job get <id>` shows what a job ran (prompt, args, agent, model,
 workspace, source, branch and commit), how it ended and its reply; `lore job
 cancel <id>` stops it. `lore job poke <id> "<message>"` pokes a running job,
-and with no message sends Wake up. A job succeeds or fails by the agent's exit code: what
+and with no message sends Wake up. `lore job land <number>` lands a pull
+request a job left open. A job succeeds or fails by the agent's exit code: what
 it did is what it wrote to Lore.
 
 ### Run free text
@@ -723,7 +724,8 @@ twin of `lore agent run`, and answers the job's id and page; the
 accounts by name (the older `agent_account_*` tools still do it for agent
 accounts). No tool adds one: a secret given to a tool would land in the
 agent's transcript, so adding stays with Settings and `lore account create`; `job_list`, `job_get` and
-`job_cancel` read and stop jobs, `job_poke` pokes a running one, and
+`job_cancel` read and stop jobs, `job_poke` pokes a running one,
+`job_pull_request_land` lands a pull request a job left open, and
 `job_freeze` and `job_unfreeze` freeze the project's jobs and let them start
 again. Called with an agent job's own key, `prompt_run`, `agent_run`,
 `job_poke`, `job_freeze` and `job_unfreeze` are refused: a job never drives a
