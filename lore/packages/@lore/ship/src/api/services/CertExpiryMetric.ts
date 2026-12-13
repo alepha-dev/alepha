@@ -99,13 +99,14 @@ export class CertExpiryMetric implements DashboardMetricResolver {
   }
 
   /**
-   * The certificates Caddy holds on the project's own machines (#Q5091),
-   * from each one's last inventory, linked to its console.
+   * The certificates Caddy holds on the project's machines (#Q5091), its
+   * own and those lent to it (#Q5109), from each one's last inventory,
+   * linked to its console.
    */
   protected async machineRows(projectId: number, projectSlug?: string) {
-    const { owned } = await this.machineMetrics.ofProject(projectId);
+    const { owned, lent } = await this.machineMetrics.ofProject(projectId);
     const rows: CardRow[] = [];
-    for (const machine of owned) {
+    for (const machine of [...owned, ...lent]) {
       for (const cert of await this.machineMetrics.certificates(machine.id)) {
         if (Number.isNaN(Date.parse(cert.notAfter))) continue;
         const days = this.daysLeft(cert.notAfter);
