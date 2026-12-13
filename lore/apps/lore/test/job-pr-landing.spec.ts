@@ -1,13 +1,16 @@
 import { generateKeyPairSync } from "node:crypto";
 
 import {
+  type AgentBuiltinRun,
   AgentJobs,
   type AgentJobRequest,
   GitHubDeliveryService,
   GitHubTransport,
   GitHubWebhookSignature,
   HostJobController,
+  type HostJobSummary,
   JobPullRequestLander,
+  LandingBatchService,
   ProjectController,
 } from "@lore/core/api";
 import {
@@ -23,6 +26,7 @@ import { quests } from "@lore/plan/schemas";
 import { AgentRunPreamble } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -60,6 +64,32 @@ class RecordingAgentJobs extends AgentJobs {
    */
   public refusal?: Error;
   protected readonly rows = $repository(hostJobs);
+
+  public readonly builtins: AgentBuiltinRun[] = [];
+
+  /**
+   * The landing job, as the real runner would start it: its job row on
+   * `lore/land`, its subject the batch.
+   */
+  override async runBuiltin(request: AgentBuiltinRun) {
+    if (this.refusal) throw this.refusal;
+    this.builtins.push(request);
+    const row = await this.rows.create({
+      projectId: request.projectId,
+      machineId: this.machineId!,
+      kind: "agent",
+      status: "running",
+      startedBy: request.startedBy,
+      input: {
+        timeoutSeconds: 600,
+        source: { mode: "write", branch: "lore/land" },
+      },
+      subjectType: JobPullRequestLander.LANDING_SUBJECT,
+      subjectId: "batch",
+      queuedAt: new Date().toISOString(),
+    });
+    return { jobId: row.id };
+  }
 
   override async start(request: AgentJobRequest) {
     if (this.refusal) throw this.refusal;
@@ -172,10 +202,23 @@ const setup = async () => {
   // GitHub's own view of each pull request, as a spec sets it.
   const live = new Map<number, Record<string, unknown>>();
   github.on("GET", /^\/repos\/acme\/web\/pulls\/(\d+)$/, (_request, match) => ({
-    json: live.get(Number(match[1])) ?? {},
+    json: {
+      node_id: `PR_${match[1]}`,
+      ...live.get(Number(match[1])),
+    },
   }));
   github.on("PUT", /^\/repos\/acme\/web\/pulls\/(\d+)\/merge$/, {
     json: { merged: true, sha: "f".repeat(40) },
+  });
+  github.on("POST", /^\/repos\/acme\/web\/issues\/(\d+)\/comments$/, {
+    status: 201,
+    json: { id: 1 },
+  });
+  github.on("PATCH", /^\/repos\/acme\/web\/pulls\/(\d+)$/, {
+    json: { state: "closed" },
+  });
+  github.on("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/.+$/, {
+    status: 204,
   });
 
   const url = `${alepha.inject(NodeHttpServerProvider).hostname}/api/github/webhook`;
@@ -260,6 +303,69 @@ const setup = async () => {
     });
   const merges = () =>
     github.sent("PUT", /^\/repos\/acme\/web\/pulls\/\d+\/merge$/);
+  const batches = alepha.inject(LandingBatchService);
+  const projectRow = () =>
+    rows.projects.getOne({ where: { id: { eq: project.id } } });
+  /**
+   * The wait runs out: its due time put in the past, then the delayed job's
+   * handler.
+   */
+  const expire = async () => {
+    const at = (await projectRow()).landingDueAt;
+    if (at) {
+      await rows.projects.updateById(project.id, {
+        landingDueAt: new Date(Date.parse(at) - 10 * 60_000).toISOString(),
+      });
+    }
+    return lander.landDue(project.id);
+  };
+  /**
+   * A job's end, as the host reports it.
+   */
+  const ended = async (
+    jobId: string,
+    status: HostJobSummary["status"] = "succeeded",
+  ) => {
+    const row = await rows.jobs.getOne({ where: { id: { eq: jobId } } });
+    await rows.jobs.updateById(jobId, {
+      status,
+      endedAt: new Date().toISOString(),
+    });
+    await alepha.events.emit("host:job:ended", {
+      job: {
+        id: row.id,
+        projectId: row.projectId,
+        kind: "agent",
+        status,
+        queuedAt: row.queuedAt,
+        input: row.input,
+        ...(row.subjectType ? { subjectType: row.subjectType } : {}),
+        ...(row.subjectId ? { subjectId: row.subjectId } : {}),
+      } as HostJobSummary,
+    });
+  };
+  /**
+   * A second job pull request, on quest 6's branch.
+   */
+  const second = () => ({
+    id: 9010,
+    number: 130,
+    title: "Fix the logout (#Q6)",
+    html_url: "https://github.com/acme/web/pull/130",
+    head: { ref: "lore/q6", sha: "e".repeat(40), repo: { id: 101 } },
+  });
+  /**
+   * The landing pull request the landing job opens.
+   */
+  const landingPr = (over: Record<string, unknown> = {}) =>
+    pr({
+      id: 9200,
+      number: 200,
+      title: "Land #118, #130",
+      html_url: "https://github.com/acme/web/pull/200",
+      head: { ref: "lore/land", sha: "9".repeat(40), repo: { id: 101 } },
+      ...over,
+    });
   return {
     alepha,
     rows,
@@ -274,16 +380,27 @@ const setup = async () => {
     job,
     merges,
     agentJobs,
+    batches,
+    projectRow,
+    expire,
+    ended,
+    second,
+    landingPr,
   };
 };
 
-describe("Lore lands a job's pull request (#Q4690)", () => {
-  it("rebase-merges a job's pull request once it is ready, green and clean, at the sha it checked", async ({
+describe("the lander: the wait, then one decision (#Q5101)", () => {
+  it("merges a lone pull request, green and clean, once the wait ran out, at the sha it checked, and starts no job", async ({
     expect,
   }) => {
     const ctx = await setup();
     await ctx.job("succeeded");
     await ctx.open();
+    // Armed, not merged: the wait comes first.
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+    expect(ctx.merges()).toHaveLength(0);
+    expect(await ctx.lander.landDue(ctx.project.id)).toBe("nothing");
+    expect(await ctx.expire()).toBe("merged");
     const sent = ctx.merges();
     expect(sent).toHaveLength(1);
     expect(sent[0]!.url).toContain("/repos/acme/web/pulls/118/merge");
@@ -291,29 +408,192 @@ describe("Lore lands a job's pull request (#Q4690)", () => {
       merge_method: "rebase",
       sha: HEAD,
     });
+    expect(ctx.agentJobs.builtins).toHaveLength(0);
+    expect(ctx.agentJobs.started).toHaveLength(0);
+    // Claimed: a second run of the job finds nothing due.
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    expect(await ctx.lander.landDue(ctx.project.id)).toBe("nothing");
   });
 
-  it("waits while the job still runs, and lands it on the sweep once it ended", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    const running = await ctx.job("running");
-    await ctx.open();
-    expect(ctx.merges()).toHaveLength(0);
-    await ctx.rows.jobs.updateById(running.id, {
-      status: "succeeded",
-      endedAt: new Date().toISOString(),
-    });
-    const counts = await ctx.lander.sweep();
-    expect(counts.merged).toBe(1);
-    expect(ctx.merges()).toHaveLength(1);
-  });
-
-  it("never merges a person's pull request, a draft, one with a red check or one GitHub does not call clean", async ({
+  it("gives three pull requests ready minutes apart one batch: each edge pushes the wait back", async ({
     expect,
   }) => {
     const ctx = await setup();
     await ctx.job("succeeded");
+    await ctx.open();
+    const first = (await ctx.projectRow()).landingDueAt!;
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    const pushed = (await ctx.projectRow()).landingDueAt!;
+    expect(pushed >= first).toBe(true);
+    await ctx.job("succeeded", "lore/q7");
+    await ctx.open({
+      id: 9011,
+      number: 131,
+      title: "Fix the signup (#Q7)",
+      html_url: "https://github.com/acme/web/pull/131",
+      head: { ref: "lore/q7", sha: "8".repeat(40), repo: { id: 101 } },
+    });
+    expect(await ctx.expire()).toBe("landing");
+    expect(ctx.merges()).toHaveLength(0);
+    const batch = await ctx.batches.openOf(ctx.project.id);
+    const found = await ctx.batches.get(batch!.id);
+    expect(found!.sources).toHaveLength(3);
+    expect(found!.batch.runs).toBe(1);
+    expect(ctx.agentJobs.builtins).toEqual([
+      {
+        projectId: ctx.project.id,
+        name: "land-pull-requests",
+        startedBy: ctx.project.createdBy,
+        cause: { kind: "landing" },
+      },
+    ]);
+    // The source of quest 5 records the quest it carries.
+    const quest5Source = found!.sources.find((it) =>
+      it.questIds?.includes(ctx.quest5.id),
+    );
+    expect(quest5Source).toBeTruthy();
+  });
+
+  it("is not re-armed by a sweep or by the landing job's own end, and is by a write job's end", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    expect(await ctx.expire()).toBe("landing");
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    await ctx.lander.sweep();
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    // The landing job ends without a landing pull request: every source
+    // skipped. The batch ends, and nothing re-arms.
+    const batch = await ctx.batches.openOf(ctx.project.id);
+    await ctx.ended(batch!.jobId!, "failed");
+    expect((await ctx.batches.get(batch!.id))!.batch.status).toBe("abandoned");
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    // A write job's end does.
+    const other = await ctx.job("running", "lore/q9");
+    await ctx.ended(other.id);
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+  });
+
+  it("never retakes a pull request skipped at its head sha, until its branch moves", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    await ctx.expire();
+    const batch = await ctx.batches.openOf(ctx.project.id);
+    const [row118] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 118 } },
+    });
+    await ctx.batches.skip(batch!.id, row118!.id, "conflicts with #130");
+    await ctx.batches.end(batch!.id, "closed");
+    // Re-armed by the batch's end, with #130 only.
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+    const ready = await ctx.lander.ready(ctx.project.id);
+    expect(ready.map((it) => it.row.number)).toEqual([130]);
+    // A new push on #118 brings it back.
+    const moved = ctx.pr({
+      head: { ref: "lore/q5", sha: "7".repeat(40), repo: { id: 101 } },
+    });
+    ctx.live.set(118, { ...moved, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: moved,
+    });
+    expect(
+      (await ctx.lander.ready(ctx.project.id)).map((it) => it.row.number),
+    ).toEqual([118, 130]);
+  });
+
+  it("merges nothing, lone pull requests included, while a batch is open", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const held = await ctx.batches.open(ctx.project.id, []);
+    await ctx.job("succeeded");
+    await ctx.open();
+    expect(await ctx.expire()).toBe("nothing");
+    expect(ctx.merges()).toHaveLength(0);
+    // The batch's end re-arms the wait for what is still ready.
+    await ctx.batches.end(held!.batch.id, "merged");
+    expect(await ctx.expire()).toBe("merged");
+  });
+
+  it("starts one landing job when two isolates decide at once", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    const at = (await ctx.projectRow()).landingDueAt!;
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: new Date(Date.parse(at) - 10 * 60_000).toISOString(),
+    });
+    const both = await Promise.all([
+      ctx.lander.landDue(ctx.project.id),
+      ctx.lander.landDue(ctx.project.id),
+    ]);
+    expect(both.filter((it) => it === "landing")).toHaveLength(1);
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+    // Two decisions past the claim (Land now and the wait) open one batch.
+    const again = await Promise.all([
+      ctx.lander.land(ctx.project.id),
+      ctx.lander.land(ctx.project.id),
+    ]);
+    expect(again.map((it) => it.outcome)).toEqual(["nothing", "nothing"]);
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+  });
+
+  it("gives a lone pull request with a red check or a conflict the landing job, as a batch of one", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open({}, "dirty");
+    expect(await ctx.expire()).toBe("landing");
+    expect(ctx.merges()).toHaveLength(0);
+    const batch = await ctx.batches.openOf(ctx.project.id);
+    expect((await ctx.batches.sourcesOf(batch!.id)).length).toBe(1);
+  });
+
+  it("waits on a lone pull request whose checks still run, and merges it when their delivery says green", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    const data = ctx.pr();
+    ctx.live.set(118, { ...data, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    expect(await ctx.expire()).toBe("waiting");
+    expect(ctx.merges()).toHaveLength(0);
+    expect(ctx.agentJobs.builtins).toHaveLength(0);
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 77,
+        head_sha: HEAD,
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    expect(ctx.merges()).toHaveLength(1);
+  });
+
+  it("refuses a draft, a person's pull request, a fork and a job that failed, and lands nothing under the review policy", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("failed");
+    await ctx.open();
     // A person's branch, no job behind it.
     await ctx.open({
       id: 9002,
@@ -322,67 +602,300 @@ describe("Lore lands a job's pull request (#Q4690)", () => {
       user: { login: "alice", id: 555 },
       head: { ref: "fix/login", sha: "b".repeat(40), repo: { id: 101 } },
     });
-    // A branch named like a job's that no job of the project worked.
-    await ctx.open({
-      id: 9003,
-      number: 120,
-      html_url: "https://github.com/acme/web/pull/120",
-      head: {
-        ref: "lore/job-deadbeef",
-        sha: "c".repeat(40),
-        repo: { id: 101 },
-      },
-    });
-    // A fork naming its branch like the job's.
+    // A fork naming its branch like a job's.
+    await ctx.job("succeeded", "lore/q8");
     await ctx.open({
       id: 9004,
       number: 121,
       html_url: "https://github.com/acme/web/pull/121",
-      head: { ref: "lore/q5", sha: "d".repeat(40), repo: { id: 999 } },
+      head: { ref: "lore/q8", sha: "d".repeat(40), repo: { id: 999 } },
     });
-    // The job's own, still a draft, then blocked.
-    await ctx.open({ draft: true });
-    expect(ctx.merges()).toHaveLength(0);
-    ctx.live.set(118, { ...ctx.pr(), mergeable_state: "blocked" });
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open({ ...ctx.second(), draft: true });
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+
+    const controller = ctx.alepha.inject(ProjectController);
+    const user = { id: ctx.project.createdBy!, roles: ["user"] };
+    await controller.updateProjectById.run(
+      { params: { id: ctx.project.id }, body: { jobMergePolicy: "review" } },
+      { user },
+    );
     await ctx.deliver("pull_request", {
       action: "ready_for_review",
-      pull_request: ctx.pr(),
+      pull_request: ctx.second(),
     });
-    expect(await ctx.lander.sweep()).toMatchObject({ merged: 0 });
-    expect(ctx.merges()).toHaveLength(0);
-    // A red check keeps it open, for Needs you.
-    await ctx.deliver("check_suite", {
-      action: "completed",
-      check_suite: {
-        id: 78,
-        head_sha: HEAD,
-        status: "completed",
-        conclusion: "failure",
-      },
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    expect(await ctx.lander.land(ctx.project.id)).toEqual({
+      outcome: "nothing",
     });
-    ctx.live.set(118, { ...ctx.pr(), mergeable_state: "clean" });
-    expect(await ctx.lander.sweep()).toMatchObject({
-      merged: 0,
-      "kept-open": 1,
-    });
-    expect(ctx.merges()).toHaveLength(0);
   });
 
-  it("never merges the pull request of a job that failed or was cancelled", async ({
+  it("turns on GitHub's auto-merge under the github policy, and when a merge queue refuses the App", async ({
     expect,
   }) => {
     const ctx = await setup();
-    const failed = await ctx.job("failed");
+    const controller = ctx.alepha.inject(ProjectController);
+    const user = { id: ctx.project.createdBy!, roles: ["user"] };
+    await controller.updateProjectById.run(
+      { params: { id: ctx.project.id }, body: { jobMergePolicy: "github" } },
+      { user },
+    );
+    let refuse = false;
+    ctx.github.on("POST", /^\/graphql$/, () =>
+      refuse
+        ? {
+            json: {
+              errors: [{ message: "Pull request is in clean status" }],
+            },
+          }
+        : {
+            json: {
+              data: {
+                enablePullRequestAutoMerge: { pullRequest: { number: 1 } },
+              },
+            },
+          },
+    );
+    await ctx.job("succeeded");
     await ctx.open();
+    expect(await ctx.expire()).toBe("auto-merge");
     expect(ctx.merges()).toHaveLength(0);
-    await ctx.rows.jobs.updateById(failed.id, { status: "cancelled" });
-    expect(await ctx.lander.sweep()).toMatchObject({
-      merged: 0,
-      "kept-open": 1,
+
+    // GitHub refuses auto-merge on a pull request already clean: the App
+    // merges it then, as auto-merge would have at once.
+    refuse = true;
+    expect(await ctx.lander.land(ctx.project.id)).toEqual({
+      outcome: "merged",
     });
-    expect(ctx.merges()).toHaveLength(0);
+    expect(ctx.merges()).toHaveLength(1);
+    refuse = false;
+
+    // Back to the default, on a repository with a merge queue.
+    await controller.updateProjectById.run(
+      { params: { id: ctx.project.id }, body: { jobMergePolicy: null } },
+      { user },
+    );
+    ctx.github.on("PUT", /^\/repos\/acme\/web\/pulls\/(\d+)\/merge$/, {
+      status: 405,
+      json: { message: "Changes must be made through the merge queue" },
+    });
+    expect(await ctx.lander.land(ctx.project.id)).toEqual({
+      outcome: "auto-merge",
+    });
   });
 
+  it("refuses to start a landing job with no Agent host, ending the batch abandoned", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    ctx.agentJobs.refusal = new Error("No Agent host");
+    await ctx.job("succeeded");
+    await ctx.open({}, "dirty");
+    expect(await ctx.expire()).toBe("nothing");
+    expect(await ctx.batches.openOf(ctx.project.id)).toBeUndefined();
+    const [ended] = await ctx.batches.recent(ctx.project.id);
+    expect(ended).toMatchObject({ status: "abandoned" });
+    expect(ended!.reason).toContain("No Agent host");
+  });
+});
+
+describe("the landing pull request (#Q5101)", () => {
+  /**
+   * Two ready pull requests in one batch, its landing job at work and its
+   * landing pull request opened.
+   */
+  const landing = async (mergeable = "clean") => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    await ctx.expire();
+    const data = ctx.landingPr();
+    ctx.live.set(200, { ...data, mergeable_state: mergeable });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 90,
+        head_sha: "9".repeat(40),
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    return { ...ctx, batch };
+  };
+
+  it("is recorded on the batch, and merged by the App once its job ended green and clean", async ({
+    expect,
+  }) => {
+    const ctx = await landing();
+    expect(ctx.batch.landingPullRequestId).toBeTruthy();
+    // Its job still runs: nothing merges.
+    expect(ctx.merges()).toHaveLength(0);
+    await ctx.ended(ctx.batch.jobId!);
+    const sent = ctx.merges();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toContain("/pulls/200/merge");
+  });
+
+  it("is run again on the same batch when it stopped being mergeable, then given up on after its third run", async ({
+    expect,
+  }) => {
+    const ctx = await landing("behind");
+    await ctx.ended(ctx.batch.jobId!);
+    expect(ctx.agentJobs.builtins).toHaveLength(2);
+    let batch = (await ctx.batches.get(ctx.batch.id))!.batch;
+    expect(batch.runs).toBe(2);
+    await ctx.ended(batch.jobId!);
+    expect(ctx.agentJobs.builtins).toHaveLength(3);
+    batch = (await ctx.batches.get(ctx.batch.id))!.batch;
+    await ctx.ended(batch.jobId!);
+    // No fourth run: the landing pull request is closed with a comment.
+    expect(ctx.agentJobs.builtins).toHaveLength(3);
+    const ended = (await ctx.batches.get(ctx.batch.id))!;
+    expect(ended.batch.status).toBe("abandoned");
+    expect(ended.batch.reason).toContain("after 3 landing runs");
+    expect(
+      ctx.github.sent("POST", /^\/repos\/acme\/web\/issues\/200\/comments$/),
+    ).toHaveLength(1);
+    expect(
+      ctx.github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/200$/),
+    ).toHaveLength(1);
+    // Its sources are skipped at their head, and quest 5 is flagged.
+    expect(ended.sources.every((it) => it.outcome === "skipped")).toBe(true);
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+    const quest = await ctx.rows.quests.findById(ctx.quest5.id);
+    expect(quest!.tags).toContain("needs-answer");
+  });
+});
+
+describe("Land now, and Land the PR (#Q5101, #Q4696, #Q5087)", () => {
+  const as = (ctx: Awaited<ReturnType<typeof setup>>) => {
+    const controller = ctx.alepha.inject(HostJobController);
+    const user = { id: ctx.project.createdBy!, roles: ["user"] };
+    return {
+      now: () =>
+        controller.landNow.run(
+          { params: { projectId: ctx.project.id } },
+          { user },
+        ),
+      byNumber: (number: number, note?: string) =>
+        controller.landProjectPullRequest.run(
+          {
+            params: { projectId: ctx.project.id, number },
+            body: note ? { note } : {},
+          },
+          { user },
+        ),
+      fromJob: (jobId: string, number: number, note?: string) =>
+        controller.landJobPullRequest.run(
+          { params: { jobId, number }, body: note ? { note } : {} },
+          { user },
+        ),
+    };
+  };
+
+  it("lands without the wait, and is refused when nothing is ready or while a batch is landing, naming its landing pull request", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const land = as(ctx);
+    await expect(land.now()).rejects.toThrow(
+      "No job pull request is ready to land",
+    );
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    const started = await land.now();
+    expect(started.outcome).toBe("landing");
+    expect(started.jobId).toBeTruthy();
+    expect(ctx.agentJobs.builtins[0]!.cause).toEqual({
+      kind: "landing",
+      byHand: true,
+    });
+    // The wait was skipped, not left to decide again.
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    await expect(land.now()).rejects.toThrow(
+      "its job has not opened its landing pull request yet",
+    );
+    const data = ctx.landingPr();
+    ctx.live.set(200, { ...data, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    await expect(land.now()).rejects.toThrow(
+      "A batch is landing in pull request #200",
+    );
+    await expect(land.byNumber(118)).rejects.toThrow(
+      "A batch is landing in pull request #200",
+    );
+  });
+
+  it("Land the PR clears the pull request's skip, keeps the note under its source, and merges a lone green one at once", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const land = as(ctx);
+    const job = await ctx.job("succeeded");
+    await ctx.open({}, "dirty");
+    await ctx.expire();
+    const first = (await ctx.batches.openOf(ctx.project.id))!;
+    const [row] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 118 } },
+    });
+    await ctx.batches.skip(first.id, row!.id, "the fee tiers conflict");
+    await ctx.ended(first.jobId!);
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+
+    await expect(land.byNumber(119)).rejects.toThrow(
+      "Pull request #119 is not a job's pull request left open",
+    );
+    const answer = await land.fromJob(
+      job.id,
+      118,
+      "the conflict is in the fee tiers",
+    );
+    expect(answer.outcome).toBe("landing");
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    const [source] = await ctx.batches.sourcesOf(batch.id);
+    expect(source).toMatchObject({
+      pullRequestId: row!.id,
+      note: "the conflict is in the fee tiers",
+    });
+    await ctx.ended(batch.jobId!);
+
+    // Clean now, and alone: merged at once, no job.
+    ctx.live.set(118, { ...ctx.pr(), mergeable_state: "clean" });
+    const before = ctx.agentJobs.builtins.length;
+    expect(await land.byNumber(118)).toEqual({ outcome: "merged" });
+    expect(ctx.agentJobs.builtins).toHaveLength(before);
+    expect(ctx.merges()).toHaveLength(1);
+  });
+
+  it("Land the PR refuses with the reason: the job still runs, not the job's, a draft", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const land = as(ctx);
+    const running = await ctx.job("running");
+    await ctx.open();
+    await expect(land.fromJob(running.id, 118)).rejects.toThrow(
+      "This job is still running",
+    );
+    const other = await ctx.job("succeeded", "lore/q6");
+    await expect(land.fromJob(other.id, 118)).rejects.toThrow(
+      "Pull request #118 is not this job's",
+    );
+    await ctx.open({ ...ctx.second(), draft: true });
+    await expect(land.fromJob(other.id, 130)).rejects.toThrow(
+      "is a draft: mark it ready for review first",
+    );
+  });
+});
+
+describe("what a job is told, and what main received (#Q4690)", () => {
   it("tells a write job how the project's pull requests land, above its prompt", async ({
     expect,
   }) => {
@@ -407,84 +920,13 @@ describe("Lore lands a job's pull request (#Q4690)", () => {
     ).not.toContain("pull requests land");
   });
 
-  it("merges nothing under the GitHub auto-merge and leave-for-review policies", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    const controller = ctx.alepha.inject(ProjectController);
-    const user = { id: ctx.project.createdBy!, roles: ["user"] };
-    await controller.updateProjectById.run(
-      { params: { id: ctx.project.id }, body: { jobMergePolicy: "review" } },
-      { user },
-    );
-    await ctx.job("succeeded");
-    await ctx.open();
-    expect(ctx.merges()).toHaveLength(0);
-    await controller.updateProjectById.run(
-      { params: { id: ctx.project.id }, body: { jobMergePolicy: "github" } },
-      { user },
-    );
-    expect(await ctx.lander.sweep()).toMatchObject({ merged: 0 });
-    expect(ctx.merges()).toHaveLength(0);
-    // Back to the default, stored as no value: Lore merges.
-    const reset = await controller.updateProjectById.run(
-      { params: { id: ctx.project.id }, body: { jobMergePolicy: null } },
-      { user },
-    );
-    expect(reset.jobMergePolicy).toBeUndefined();
-    expect(await ctx.lander.sweep()).toMatchObject({ merged: 1 });
-  });
-
-  it("starts a follow-up job that rebases a conflicting pull request, three at most, then keeps it open", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    const started = ctx.agentJobs.started;
-    await ctx.job("succeeded");
-    await ctx.open({}, "dirty");
-    expect(ctx.merges()).toHaveLength(0);
-    expect(started).toHaveLength(1);
-    const request = started[0]!;
-    expect(request).toMatchObject({
-      projectId: ctx.project.id,
-      source: { mode: "write", branch: "lore/q5" },
-      subjectType: JobPullRequestLander.SUBJECT,
-      startedBy: ctx.project.createdBy,
-    });
-    expect(request.prompt).toContain("rebase it onto the latest `origin/main`");
-    expect(request.prompt).toContain("--force-with-lease");
-    expect(request.prompt).toContain("Do not merge it");
-    // The state the lander read is kept, for Needs you.
-    const [stored] = await ctx.rows.pullRequests.findMany({
-      where: { number: { eq: 118 } },
-    });
-    expect(stored?.mergeableState).toBe("dirty");
-    // While it runs, nothing more starts.
-    await ctx.lander.sweep();
-    expect(started).toHaveLength(1);
-    // Each round ends still dirty: the third is the last.
-    for (let round = 2; round <= 4; round++) {
-      const followUps = await ctx.rows.jobs.findMany({
-        where: { subjectType: { eq: JobPullRequestLander.SUBJECT } },
-      });
-      for (const it of followUps) {
-        await ctx.rows.jobs.updateById(it.id, {
-          status: "succeeded",
-          endedAt: new Date().toISOString(),
-        });
-      }
-      await ctx.lander.sweep();
-    }
-    expect(started).toHaveLength(3);
-    expect(await ctx.lander.sweep()).toMatchObject({ "kept-open": 1 });
-  });
-
   it("records on the quest the commit main received from a merge Lore made", async ({
     expect,
   }) => {
     const ctx = await setup();
     await ctx.job("succeeded");
     await ctx.open();
+    await ctx.expire();
     expect(ctx.merges()).toHaveLength(1);
     // GitHub's push to main after the App's rebase merge.
     await ctx.deliver("push", {
@@ -499,195 +941,65 @@ describe("Lore lands a job's pull request (#Q4690)", () => {
   });
 });
 
-describe("Land the PR, by hand from the job's page (#Q4696)", () => {
-  /**
-   * A job's pull request whose checks went red after its job succeeded:
-   * the case Lore keeps open on its own.
-   */
-  const red = async () => {
-    const ctx = await setup();
-    const ended = await ctx.job("succeeded");
-    const data = ctx.pr();
-    ctx.live.set(118, { ...data, mergeable_state: "unstable" });
-    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
-    await ctx.deliver("check_run", {
-      action: "completed",
-      check_run: {
-        id: 5,
-        name: "test",
-        head_sha: HEAD,
-        status: "completed",
-        conclusion: "failure",
-        check_suite: { id: 78 },
-      },
-    });
-    await ctx.deliver("check_suite", {
-      action: "completed",
-      check_suite: {
-        id: 78,
-        head_sha: HEAD,
-        status: "completed",
-        conclusion: "failure",
-      },
-    });
-    const controller = ctx.alepha.inject(HostJobController);
-    const user = { id: ctx.project.createdBy!, roles: ["user"] };
-    const land = (number: number, note?: string, jobId = ended.id) =>
-      controller.landJobPullRequest.run(
-        { params: { jobId, number }, body: note ? { note } : {} },
-        { user },
-      );
-    return { ...ctx, ended, controller, user, land };
-  };
-
-  it("starts a follow-up on the pull request's branch that reads the red checks, with the member's note, and leaves the merge to Lore", async ({
-    expect,
-  }) => {
-    const ctx = await red();
-    expect(ctx.merges()).toHaveLength(0);
-    // Red, Lore keeps it open on its own: nothing started.
-    expect(ctx.agentJobs.started).toHaveLength(0);
-
-    const answer = await ctx.land(
-      118,
-      "ignore the fee tiers spec, it is red on main too",
-    );
-    expect(ctx.agentJobs.started).toHaveLength(1);
-    const request = ctx.agentJobs.started[0]!;
-    expect(request).toMatchObject({
-      projectId: ctx.project.id,
-      source: { mode: "write", branch: "lore/q5" },
-      lane: "write",
-      workspace: "land-118",
-      subjectType: JobPullRequestLander.SUBJECT,
-      startedBy: ctx.project.createdBy,
-      timeoutSeconds: 3_600,
-    });
-    expect(request.prompt).toContain(
-      "> ignore the fee tiers spec, it is red on main too",
-    );
-    expect(request.prompt).toContain("gh pr checks 118");
-    expect(request.prompt).toContain("gh run rerun");
-    expect(request.prompt).toContain("red on `main` too");
-    expect(request.prompt).toContain("rebase it onto the latest `origin/main`");
-    expect(request.prompt).toContain(
-      "Lore merges it once every check is green",
-    );
-    expect(request.prompt).toContain("round 1 of 3");
-
-    // The job's page links to the follow-up instead of offering it again.
-    const job = await ctx.controller.getJob.run(
-      { params: { jobId: ctx.ended.id } },
-      { user: ctx.user },
-    );
-    expect(job.landing).toEqual([{ number: 118, jobId: answer.jobId }]);
-    await expect(ctx.land(118)).rejects.toThrow(
-      "A follow-up job is already landing pull request #118",
-    );
-    expect(ctx.agentJobs.started).toHaveLength(1);
-  });
-
-  it("tells a project that leaves its pull requests for review to stop at green", async ({
-    expect,
-  }) => {
-    const ctx = await red();
-    await ctx.alepha
-      .inject(ProjectController)
-      .updateProjectById.run(
-        { params: { id: ctx.project.id }, body: { jobMergePolicy: "review" } },
-        { user: ctx.user },
-      );
-    await ctx.land(118);
-    const prompt = ctx.agentJobs.started[0]!.prompt;
-    expect(prompt).toContain("stop once every check is green");
-    expect(prompt).not.toContain("The member who started this run adds");
-  });
-
-  it("refuses with the reason: not the job's pull request, a job still running, follow-ups spent, no Agent host", async ({
-    expect,
-  }) => {
-    const ctx = await red();
-    await expect(ctx.land(119)).rejects.toThrow(
-      "Pull request #119 is not this job's",
-    );
-    const running = await ctx.job("running");
-    await expect(ctx.land(118, undefined, running.id)).rejects.toThrow(
-      "still running",
-    );
-    // Another job of the shared lore/q5 branch at work: it lands its own,
-    // and the ended job's page links to it instead.
-    await expect(ctx.land(118)).rejects.toThrow(
-      "A job is still working on lore/q5",
-    );
-    const page = await ctx.controller.getJob.run(
-      { params: { jobId: ctx.ended.id } },
-      { user: ctx.user },
-    );
-    expect(page.landing).toEqual([{ number: 118, jobId: running.id }]);
-    await ctx.rows.jobs.deleteById(running.id);
-
-    ctx.agentJobs.refusal = new Error(
-      "This project has no Agent host: make one of its hosts an Agent host first",
-    );
-    await expect(ctx.land(118)).rejects.toThrow("no Agent host");
-    ctx.agentJobs.refusal = undefined;
-
-    for (let round = 1; round <= 3; round++) {
-      await ctx.land(118);
-      const followUps = await ctx.rows.jobs.findMany({
-        where: { subjectType: { eq: JobPullRequestLander.SUBJECT } },
-      });
-      for (const it of followUps) {
-        await ctx.rows.jobs.updateById(it.id, {
-          status: "succeeded",
-          endedAt: new Date().toISOString(),
-        });
-      }
-    }
-    expect(ctx.agentJobs.started).toHaveLength(3);
-    await expect(ctx.land(118)).rejects.toThrow("already had 3 follow-up jobs");
-  });
-});
-
-describe("Land the PR by its number, from the MCP and the CLI (#Q5087)", () => {
-  it("finds the job of the pull request's branch and starts the same follow-up, refusing a pull request no job left open", async ({
+describe("a batch whose run is in flight or lost (#Q5101)", () => {
+  it("waits on a run counted whose job is not recorded yet, never starting a second one", async ({
     expect,
   }) => {
     const ctx = await setup();
     await ctx.job("succeeded");
-    const data = ctx.pr();
-    ctx.live.set(118, { ...data, mergeable_state: "dirty" });
+    await ctx.open({}, "dirty");
+    await ctx.expire();
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    const first = batch.jobId!;
+    const data = ctx.landingPr();
+    ctx.live.set(200, { ...data, mergeable_state: "behind" });
     await ctx.deliver("pull_request", { action: "opened", pull_request: data });
-    ctx.agentJobs.started.length = 0;
-    await ctx.rows.jobs.deleteMany({
-      subjectType: { eq: JobPullRequestLander.SUBJECT },
-    });
-    const controller = ctx.alepha.inject(HostJobController);
-    const user = { id: ctx.project.createdBy!, roles: ["user"] };
-    const land = (number: number, note?: string) =>
-      controller.landProjectPullRequest.run(
-        {
-          params: { projectId: ctx.project.id, number },
-          body: note ? { note } : {},
-        },
-        { user },
-      );
+    // Another isolate counted the next run and is starting it.
+    expect(await ctx.batches.rerun(batch.id)).toBe(true);
+    await ctx.ended(first);
+    expect(await ctx.lander.checkLanding(ctx.project.id)).toBe("waiting");
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+  });
 
-    await expect(land(119)).rejects.toThrow(
-      "Pull request #119 is not a job's pull request left open",
-    );
-    const answer = await land(118, "the conflict is in the fee tiers");
-    expect(answer.jobId).toBeTruthy();
-    expect(ctx.agentJobs.started).toHaveLength(1);
-    expect(ctx.agentJobs.started[0]).toMatchObject({
-      projectId: ctx.project.id,
-      source: { mode: "write", branch: "lore/q5" },
-      workspace: "land-118",
-      subjectType: JobPullRequestLander.SUBJECT,
-      startedBy: ctx.project.createdBy,
-    });
-    expect(ctx.agentJobs.started[0]!.prompt).toContain(
-      "> the conflict is in the fee tiers",
-    );
+  it("ends a batch whose run never started once the sweep finds it orphaned", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open({}, "dirty");
+    await ctx.expire();
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    // The run counted, its start lost before its job was recorded.
+    expect(await ctx.batches.rerun(batch.id)).toBe(true);
+    await ctx.lander.sweep();
+    expect(await ctx.batches.openOf(ctx.project.id)).toBeDefined();
+    await ctx.alepha
+      .inject(DateTimeProvider)
+      .travel(JobPullRequestLander.ORPHAN_HOURS + 1, "hours");
+    await ctx.lander.sweep();
+    expect(await ctx.batches.openOf(ctx.project.id)).toBeUndefined();
+    const [ended] = await ctx.batches.recent(ctx.project.id);
+    expect(ended).toMatchObject({ status: "abandoned" });
+    expect(ended!.reason).toContain("never started");
+  });
+
+  it("arms the wait again when a batch is abandoned and a pull request outside it is ready", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open({}, "dirty");
+    await ctx.expire();
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    // A second pull request becomes ready while the batch lands: its wait
+    // runs out with the batch open, and nothing starts.
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    expect(await ctx.expire()).toBe("nothing");
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    // The landing run fails before opening its landing pull request.
+    await ctx.ended(batch.jobId!, "failed");
+    expect(await ctx.batches.openOf(ctx.project.id)).toBeUndefined();
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
   });
 });

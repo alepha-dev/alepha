@@ -3,6 +3,8 @@ import {
   CommentService,
   JobKeyService,
   JobPullRequestApp,
+  JobPullRequestLander,
+  type LandingBatchEnd,
   LandingBatchService,
   type PullRequestChange,
   PullRequestStateService,
@@ -24,6 +26,7 @@ import { BadRequestError, ForbiddenError } from "alepha/server";
 import { type Epic, epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import type { PullRequest } from "../schemas/pullRequestSchema.ts";
+import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 
@@ -67,9 +70,9 @@ export class QuestLandingService {
   public static readonly CLIENT = "lore-landing";
 
   /**
-   * The landing job's fixed branch (#Q5100).
+   * The landing job's fixed branch (#Q5100), core's.
    */
-  public static readonly LANDING_BRANCH = "lore/land";
+  public static readonly LANDING_BRANCH = JobPullRequestLander.LANDING_BRANCH;
 
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
@@ -88,6 +91,10 @@ export class QuestLandingService {
   protected readonly onStart = $hook({
     on: "start",
     handler: () => {
+      this.batches.registerCarriers((projectId, urls) =>
+        this.carriersOf(projectId, urls),
+      );
+      this.batches.onEnd((end) => this.onBatchEnd(end));
       this.states.onPullRequest(async (change) => {
         await this.onChange(change).catch((error) =>
           this.log.warn("Landing not updated from a pull request change", {
@@ -162,6 +169,111 @@ export class QuestLandingService {
     return new Map(
       found.map((it) => [it.id, (it.pullRequests ?? []).map((pr) => pr.url)]),
     );
+  }
+
+  /**
+   * The quests and epics each pull request URL carries, for a batch's
+   * sources (#Q5101): the quests that record it among those not done (open,
+   * or landing), and the epics that record it among those not done.
+   */
+  async carriersOf(
+    projectId: number,
+    urls: string[],
+  ): Promise<Map<string, { questIds: number[]; epicIds: number[] }>> {
+    const wanted = new Set(urls);
+    const out = new Map<string, { questIds: number[]; epicIds: number[] }>();
+    const entry = (url: string) => {
+      const found = out.get(url) ?? { questIds: [], epicIds: [] };
+      out.set(url, found);
+      return found;
+    };
+    const epicRows = await this.epics.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["ready", "in_progress", "landing"] },
+      },
+      limit: 500,
+    });
+    for (const epic of epicRows) {
+      for (const pr of epic.pullRequests ?? []) {
+        if (wanted.has(pr.url)) entry(pr.url).epicIds.push(epic.id);
+      }
+    }
+    const questRows = await this.quests.findMany({
+      where: {
+        projectId: { eq: projectId },
+        or: [
+          { completedAt: { isNull: true }, shelvedAt: { isNull: true } },
+          { landingAt: { isNotNull: true } },
+        ],
+      },
+      limit: 2000,
+    });
+    for (const quest of questRows) {
+      for (const pr of quest.pullRequests ?? []) {
+        if (wanted.has(pr.url)) entry(pr.url).questIds.push(quest.id);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A batch the lander gave up on (#Q5101): each source's quests get one
+   * comment saying what failed and where, and the `needs-answer` tag.
+   */
+  protected async onBatchEnd(end: LandingBatchEnd): Promise<void> {
+    if (!end.flagQuests) return;
+    const ids = [
+      ...new Set(
+        end.sources
+          // A source the run skipped was flagged by the run itself.
+          .filter((it) => it.outcome !== "skipped")
+          .flatMap((it) => it.questIds ?? []),
+      ),
+    ];
+    const epicIds = [...new Set(end.sources.flatMap((it) => it.epicIds ?? []))];
+    const rows = [
+      ...(ids.length
+        ? await this.quests.findMany({ where: { id: { inArray: ids } } })
+        : []),
+      ...(epicIds.length
+        ? await this.quests.findMany({
+            where: {
+              epicId: { inArray: epicIds },
+              landingAt: { isNotNull: true },
+            },
+            limit: 1000,
+          })
+        : []),
+    ];
+    const seen = new Set<number>();
+    const body = `Lore could not land this work: ${end.batch.reason ?? "its landing pull request never became mergeable"} The pull request stays open; Lore takes it again once its branch moves, or when a member asks Land the PR on it.`;
+    for (const quest of rows) {
+      if (seen.has(quest.id)) continue;
+      seen.add(quest.id);
+      if (!quest.tags.includes(QUEST_NEEDS_ANSWER_TAG)) {
+        await this.quests.updateById(quest.id, {
+          tags: [...quest.tags, QUEST_NEEDS_ANSWER_TAG],
+        });
+      }
+      const author = quest.completedBy ?? quest.acceptedBy ?? quest.createdBy;
+      if (!author) continue;
+      await this.comments
+        .add({
+          type: PlanCommentSubjects.QUEST,
+          projectId: quest.projectId,
+          subjectId: quest.id,
+          authorId: author,
+          body,
+          source: { kind: "mcp", client: QuestLandingService.CLIENT },
+        })
+        .catch((error) =>
+          this.log.warn("Quest of an abandoned batch not commented on", {
+            questId: quest.id,
+            error,
+          }),
+        );
+    }
   }
 
   // ---- the merge hook ---------------------------------------------------

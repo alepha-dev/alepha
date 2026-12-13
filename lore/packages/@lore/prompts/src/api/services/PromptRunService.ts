@@ -261,8 +261,9 @@ export class PromptRunService {
       ...(prompt.idleSeconds ? { idleSeconds: prompt.idleSeconds } : {}),
       startedBy: user.id,
       // Run by a member, not by its trigger (#Q4917): the one run that
-      // still starts while the project's jobs are frozen.
-      ...(cause.kind === "hand" ? { byHand: true } : {}),
+      // still starts while the project's jobs are frozen. A landing run a
+      // member asked for (Land now, Land the PR) too (#Q5101).
+      ...(cause.kind === "hand" || cause.byHand ? { byHand: true } : {}),
       // The job whose event started a triggered run: the chain guard reads
       // it (#Q4277).
       ...(startedByJobId ? { startedByJobId } : {}),

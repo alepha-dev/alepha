@@ -77,6 +77,7 @@ describe("chat agents", () => {
           agent: "claude",
         }),
         choices: async () => [],
+        runBuiltin: async () => ({}),
       });
       await kit.alepha.inject(AgentAccountService).create(
         kit.projectId,

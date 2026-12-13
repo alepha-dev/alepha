@@ -1,5 +1,6 @@
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import { $repository, DbConflictError } from "alepha/orm";
 
 import {
@@ -32,6 +33,29 @@ export interface LandingBatchWithSources {
 }
 
 /**
+ * A batch that just ended, as {@link LandingBatchService.onEnd} hears it.
+ */
+export interface LandingBatchEnd {
+  batch: LandingBatch;
+  sources: LandingBatchSource[];
+  /**
+   * The lander gave up on it after its last run (#Q5101): each source's
+   * quests get a comment and the `needs-answer` tag.
+   */
+  flagQuests?: boolean;
+}
+
+/**
+ * The quests and epics each pull request URL carries: Plan's to answer
+ * (core reads no quest), registered with
+ * {@link LandingBatchService.registerCarriers}.
+ */
+export type LandingCarriers = (
+  projectId: number,
+  urls: string[],
+) => Promise<Map<string, { questIds: number[]; epicIds: number[] }>>;
+
+/**
  * The landing batches of a project (#Q5106, epic #E211): the one place that
  * writes `landing_batches` and `landing_batch_sources`.
  *
@@ -52,9 +76,42 @@ export class LandingBatchService {
    */
   public static readonly MAX_RUNS = 3;
 
+  protected readonly log = $logger();
+  protected readonly endListeners: Array<
+    (end: LandingBatchEnd) => Promise<void>
+  > = [];
+  protected carriers?: LandingCarriers;
+
   protected readonly batches = $repository(landingBatches);
   protected readonly sources = $repository(landingBatchSources);
   protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * Heard after a batch ended, once: the lander re-arms its wait, Plan
+   * flags the quests of a batch given up on.
+   */
+  onEnd(listener: (end: LandingBatchEnd) => Promise<void>): void {
+    this.endListeners.push(listener);
+  }
+
+  /**
+   * Plan's answer to which quests and epics a pull request carries.
+   */
+  registerCarriers(carriers: LandingCarriers): void {
+    this.carriers = carriers;
+  }
+
+  /**
+   * The quests and epics each URL carries, as Plan reads them; empty with
+   * no Plan.
+   */
+  async carriersOf(
+    projectId: number,
+    urls: string[],
+  ): Promise<Map<string, { questIds: number[]; epicIds: number[] }>> {
+    if (!this.carriers || urls.length === 0) return new Map();
+    return await this.carriers(projectId, urls);
+  }
 
   /**
    * The project's open batch, if any.
@@ -65,6 +122,16 @@ export class LandingBatchService {
         where: { openProjectId: { eq: projectId } },
       })) ?? undefined
     );
+  }
+
+  /**
+   * Every open batch, one per project at most: the lander's sweep.
+   */
+  async openAll(): Promise<LandingBatch[]> {
+    return await this.batches.findMany({
+      where: { status: { eq: "open" } },
+      limit: 500,
+    });
   }
 
   /**
@@ -240,7 +307,10 @@ export class LandingBatchService {
     if (batch.runs >= LandingBatchService.MAX_RUNS) return false;
     const counted = await this.batches.updateMany(
       { id: { eq: batchId }, status: { eq: "open" }, runs: { eq: batch.runs } },
-      { runs: batch.runs + 1, ...(jobId ? { jobId } : {}) },
+      // The job of the run before is cleared in the same write: until the
+      // new run's job is recorded, the batch reads as a start in flight, so
+      // a second isolate never judges the ended job and starts again.
+      { runs: batch.runs + 1, jobId: (jobId ?? null) as never },
     );
     return counted.length === 1;
   }
@@ -269,6 +339,7 @@ export class LandingBatchService {
     batchId: string,
     status: Exclude<LandingBatchStatus, "open">,
     reason?: string,
+    options: { flagQuests?: boolean } = {},
   ): Promise<LandingBatch | undefined> {
     const ended = await this.batches.updateMany(
       { id: { eq: batchId }, status: { eq: "open" } },
@@ -286,10 +357,25 @@ export class LandingBatchService {
         { outcome: "landed" },
       );
     }
-    return (
-      (await this.batches.findOne({ where: { id: { eq: batchId } } })) ??
-      undefined
-    );
+    const batch = await this.batches.findOne({
+      where: { id: { eq: batchId } },
+    });
+    if (!batch) return undefined;
+    const sources = await this.sourcesOf(batchId);
+    for (const listener of this.endListeners) {
+      await listener({
+        batch,
+        sources,
+        ...(options.flagQuests ? { flagQuests: true } : {}),
+      }).catch((error) =>
+        this.log.warn("A landing batch's end not handled", {
+          batchId,
+          status,
+          error,
+        }),
+      );
+    }
+    return batch;
   }
 
   /**

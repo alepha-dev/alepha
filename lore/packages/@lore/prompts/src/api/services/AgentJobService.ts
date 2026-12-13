@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  type AgentBuiltinRun,
+  type AgentBuiltinStarted,
   AgentAccountService,
   type AgentHostRef,
   type AgentJobRequest,
@@ -29,7 +31,7 @@ import {
   type JobMergePolicy,
   projects,
 } from "@lore/core/schemas";
-import { $inject, Alepha } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -91,6 +93,31 @@ export class AgentJobService {
     // The runner of core's port (#E175): Plan reaches it through
     // `AgentJobs`, never through this class.
     this.agentJobs.register(this);
+  }
+
+  protected builtins?: (
+    request: AgentBuiltinRun,
+  ) => Promise<AgentBuiltinStarted>;
+
+  /**
+   * Runs a registered built-in by its key, as `PromptRunService` runs any
+   * prompt, on behalf of `startedBy` (#Q5101): the lander's landing job.
+   * `PromptTriggers` registers the run ({@link registerBuiltins}), this
+   * class being one `PromptRunService` injects.
+   */
+  public async runBuiltin(
+    request: AgentBuiltinRun,
+  ): Promise<AgentBuiltinStarted> {
+    if (!this.builtins) {
+      throw new AlephaError("No built-in prompt runner is registered");
+    }
+    return await this.builtins(request);
+  }
+
+  public registerBuiltins(
+    run: (request: AgentBuiltinRun) => Promise<AgentBuiltinStarted>,
+  ): void {
+    this.builtins = run;
   }
 
   /**
@@ -524,11 +551,12 @@ export class AgentJobService {
 
   /**
    * The tools a chat agent may start a job through, as its member (#Q5093):
-   * a prompt run, and Land the PR (#Q5087).
+   * a prompt run, Land the PR (#Q5087) and Land now (#Q5101).
    */
   public static readonly CHAT_STARTS: ReadonlySet<string> = new Set([
     "prompt_run",
     "job_pull_request_land",
+    "job_landing_now",
   ]);
 
   /**

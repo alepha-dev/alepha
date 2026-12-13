@@ -42,6 +42,7 @@ const ALIASES: Record<string, string> = {
   quest_pull_request_add: "quest pull-request add",
   epic_pull_request_add: "epic pull-request add",
   job_pull_request_land: "job land",
+  job_landing_now: "job land-now",
   // A past participle, as the status it clears (`landing`); `E3` names an epic.
   quest_mark_landed: "quest landed",
   // `verify` is the Alepha CLI's own verb, never a Lore command (#E153).

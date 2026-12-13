@@ -130,49 +130,77 @@ or **The host's gh login**, which means the jobs user's own credentials.
 A job's pull request lands once its checks are green. **Settings > General >
 GitHub > Job pull requests** says who merges it:
 
-- **Lore merges when green**, the default. Once the job ended, Lore
-  rebase-merges the pull request through the App when it is ready for review,
-  every check is green and GitHub reports it mergeable, at the commit the
-  checks ran on. This needs no paid GitHub feature, and no agent waiting for
-  CI. If it conflicts with the default branch, Lore starts a short follow-up
-  job on its branch that rebases it, pushes and waits for CI, three times at
-  most.
-- **GitHub auto-merge**: the job turns on auto-merge and GitHub lands it.
-  Neither the job nor Lore merges it otherwise.
-- **Leave for review**: nobody merges it, the job included. It waits for you.
+- **Lore merges when green**, the default. Lore merges through the App, at
+  the commit the checks ran on. This needs no paid GitHub feature, and no
+  agent waiting for CI. On a repository whose merge queue refuses the App,
+  Lore turns GitHub's auto-merge on instead.
+- **GitHub auto-merge**: Lore turns auto-merge on and GitHub lands it.
+- **Leave for review**: nobody merges it. It waits for you.
 
 The job is told the policy when it starts, so under the default it may land
 its own pull request before it ends, and Lore lands only what it left open.
-Lore merges only after a job that succeeded: the pull request of a job that
-failed, timed out or was cancelled waits for you. A repository with no
-checks at all, one whose rules ask for a review or a merge queue, or one that
-does not allow rebase merges, refuses Lore's merge: its pull requests wait
-for you too.
 
-Lore only ever merges a pull request a job of the project opened: on the
+#### One batch at a time
+
+A job's pull request is **ready to land** once the job that opened it
+succeeded and no other job works its branch, and it is not a draft. Lore does
+not land it at once: it waits **five minutes** after the last pull request
+became ready, so the work of several jobs ending close together lands
+together. Each newly ready pull request (a job ending, a new push, a draft
+marked ready) starts the five minutes again.
+
+When the wait runs out:
+
+- **One pull request alone**, every check green and GitHub reporting it
+  mergeable, is merged (or given auto-merge, by the policy). No job starts.
+  One whose checks still run is merged when they pass.
+- **Several**, or one alone that is red, in conflict or behind, become one
+  **batch**. Lore starts the **Land pull requests** job on it: the job
+  stacks them onto the latest default branch in one **landing pull request**
+  on the branch `lore/land`, fixes what goes red, and stops once it is green.
+  Lore then merges the landing pull request by the policy, completes the
+  quests it carried, and closes each pull request it landed with a comment.
+
+A pull request too hard to land with the others (a conflict or a red check
+whose fix is not plain) is **skipped**: the job leaves it out, comments on its
+quests and tags them `needs-answer`. Lore does not take it again until its
+branch moves, or until you ask to land it.
+
+While a batch is landing, Lore merges nothing else, a lone pull request
+included: each merge to the default branch would put the landing pull
+request behind again. If the landing pull request stops being mergeable
+after its job ended (someone pushed to the default branch, a check went red
+on a rerun, a merge queue ejected it), Lore runs the job again on the same
+batch, three runs in all. After the third, Lore closes the landing pull
+request with a comment, and each pull request of the batch stays open, its
+quests tagged `needs-answer`.
+
+Lore only ever lands a pull request a job of the project opened: on the
 repository's own branch that a job worked, into its default branch, by an
 author on the team or one a member trusted. A pull request opened by a person,
-or from a fork, is never merged. A pull request still open after its job
-ended, because a check stays red, the follow-ups did not resolve a conflict
-or the policy leaves it, is listed in **Needs you** on the dashboard as **PR
-open, job finished**. Once it merges, the commits the default branch received
-are recorded on their quests, as for any push.
+or from a fork, is never merged, nor one whose job failed, timed out or was
+cancelled. A pull request still open after its job ended is listed in **Needs
+you** on the dashboard as **PR open, job finished**. Once it merges, the
+commits the default branch received are recorded on their quests, as for any
+push.
 
-To act on one, open the job's page (the **Needs you** row leads there) and
-press **Land the PR** beside its pull request. Lore starts a follow-up job on
-its branch. That job reads the failing checks, fixes what the branch broke or
-reruns a flaky check, and says so when a check is red on the default branch
-too. It rebases the branch when it is behind or in conflict, pushes and waits
-for CI. The merge policy then decides the merge, as for any job's pull
-request. You may add a note the agent reads first, such as a check to ignore.
-Land the PR is refused, with the reason, when the project has no Agent host,
-Prompts is off, a follow-up is already at work on that pull request, or it
-already had three.
+#### Landing by hand
 
-The same action takes the pull request's number alone, from a shell or an
-agent: `lore job land 118`, or the `job_pull_request_land` MCP tool. Lore
-finds the job of its branch. A chat agent asked about a stuck pull request
-can call it too, with the rights of the member who asked.
+**Land now** skips the five minutes and lands what is ready:
+`lore job land-now`, or the `job_landing_now` MCP tool. It is refused while a
+batch is landing (naming its landing pull request), or when nothing is ready.
+
+To land one pull request, open its job's page (the **Needs you** row leads
+there) and press **Land the PR** beside it. It is Land now with that pull
+request in, even one whose job failed or that a landing job skipped. You may
+add a note, shown to the landing job under that pull request, such as a check
+to ignore. The same action takes the pull request's number alone, from a
+shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
+tool. A chat agent asked about a stuck pull request can call either, with the
+rights of the member who asked.
+
+Both are refused, with the reason, when a batch is landing, the project leaves
+its pull requests for review, has no Agent host, or Prompts is off.
 
 ## What Lore does not do
 

@@ -683,8 +683,10 @@ export {
 } from "./services/JobPullRequestService.ts";
 export { JobPullRequestApp } from "./services/JobPullRequestApp.ts";
 export {
+  type LandingBatchEnd,
   LandingBatchService,
   type LandingBatchWithSources,
+  type LandingCarriers,
   type LandingSourceInput,
 } from "./services/LandingBatchService.ts";
 export {
@@ -886,6 +888,8 @@ export {
 } from "./services/ProjectEventListeners.ts";
 export { AgentJobs } from "./services/AgentJobs.ts";
 export type {
+  AgentBuiltinRun,
+  AgentBuiltinStarted,
   AgentJobRequest,
   AgentJobRunner,
   AgentRunOption,
@@ -1116,6 +1120,7 @@ export { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 export {
   JobPullRequestLander,
   type JobPullRequestLanding,
+  type LandNowOutcome,
 } from "./services/JobPullRequestLander.ts";
 export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";

@@ -741,18 +741,19 @@ An agent job is a prompt run on one of the project's Agent hosts. The `lore
 job` commands work whatever the capabilities: a job's history outlives the
 switch.
 
-| Command                      | What it does                                                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore agent hosts`           | The project's Agent hosts: whether each is available, its agent CLIs, the tools its jobs user has (including host sign-in state and compact quota), and which is the default.         |
-| `lore agent default <agent>` | Make a signed-in host agent (`claude`, `copilot` or `antigravity`) the project's default. An account as the default is `lore account default`.                                        |
-| `lore job list`              | The project's jobs, newest first.                                                                                                                                                     |
-| `lore job get <id>`          | One job: its prompt, args and cause, what it ran (agent, model, workspace, source, ref, branch, commit), how it ended and its reply.                                                  |
-| `lore job logs <id>`         | A job's output.                                                                                                                                                                       |
-| `lore job cancel <id>`       | Stop a job.                                                                                                                                                                           |
-| `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, or Antigravity) a message, the second argument; without one, Wake up.                                                                 |
-| `lore job land <number>`     | Land the PR: a follow-up job on the branch of a pull request an agent job left open fixes its checks, rebases, and lets the merge policy merge it. `--note` adds what it reads first. |
-| `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                               |
-| `lore job unfreeze`          | Let triggers and follow-ups start jobs again.                                                                                                                                         |
+| Command                      | What it does                                                                                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore agent hosts`           | The project's Agent hosts: whether each is available, its agent CLIs, the tools its jobs user has (including host sign-in state and compact quota), and which is the default. |
+| `lore agent default <agent>` | Make a signed-in host agent (`claude`, `copilot` or `antigravity`) the project's default. An account as the default is `lore account default`.                                |
+| `lore job list`              | The project's jobs, newest first.                                                                                                                                             |
+| `lore job get <id>`          | One job: its prompt, args and cause, what it ran (agent, model, workspace, source, ref, branch, commit), how it ended and its reply.                                          |
+| `lore job logs <id>`         | A job's output.                                                                                                                                                               |
+| `lore job cancel <id>`       | Stop a job.                                                                                                                                                                   |
+| `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, or Antigravity) a message, the second argument; without one, Wake up.                                                         |
+| `lore job land <number>`     | Land the PR: lands a pull request an agent job left open now, with the other ready ones: merged if alone and green, else by the landing job. `--note` adds what it reads.     |
+| `lore job land-now`          | Land now: every ready job pull request, without the five-minute wait.                                                                                                         |
+| `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                       |
+| `lore job unfreeze`          | Let triggers and the landing job start jobs again.                                                                                                                            |
 
 See [Agent jobs](/lore/docs/agents-jobs).
 

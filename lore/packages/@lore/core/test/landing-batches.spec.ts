@@ -217,13 +217,16 @@ describe("Landing batches (#Q5106)", () => {
     const id = opened!.batch.id;
     const jobId = crypto.randomUUID();
     expect(await batches.rerun(id, jobId)).toBe(true);
+    expect((await batches.ofJob(jobId))?.id).toBe(id);
     expect(await batches.rerun(id)).toBe(true);
     expect(await batches.rerun(id)).toBe(true);
     expect(await batches.rerun(id)).toBe(false);
     const read = await batches.get(id);
     expect(read?.batch.runs).toBe(LandingBatchService.MAX_RUNS);
-    expect(read?.batch.jobId).toBe(jobId);
-    expect((await batches.ofJob(jobId))?.id).toBe(id);
+    // A counted run clears the job of the run before: until its own job is
+    // recorded, the batch reads as a start in flight.
+    expect(read?.batch.jobId).toBeUndefined();
+    expect(await batches.ofJob(jobId)).toBeUndefined();
 
     await batches.end(id, "abandoned");
     const b = await pullRequest();

@@ -27,6 +27,7 @@ import {
   type HostMachineJob,
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
+import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
@@ -277,14 +278,13 @@ export class HostJobController {
   });
 
   /**
-   * Land the PR (#Q4696): from the page of a job that ended, a follow-up job
-   * on its pull request's branch that fixes or reruns the red checks,
-   * rebases it when behind or in conflict, and leaves the merge to the
-   * project's policy (`JobPullRequestLander.landByHand`). Under Poke's rank:
-   * it continues work somebody already started, on its branch. Refused with
-   * the reason: the job still runs, the pull request is not one Lore lands,
-   * a follow-up is already at work on it or they are spent, the project has
-   * no Agent host, or Prompts is off.
+   * Land the PR (#Q4696), from the page of a job that ended: Land now for
+   * the project with this pull request in, its skip cleared and the note
+   * kept for the landing run (`JobPullRequestLander.landJobPullRequest`,
+   * #Q5101). A lone one green and clean merges at once. Under Poke's rank:
+   * it continues work somebody already started. Refused with the reason:
+   * the job still runs, the pull request is not one Lore lands, a batch is
+   * landing, the project has no Agent host, or Prompts is off.
    */
   landJobPullRequest = $action({
     use: [this.ownsJob("machine:read")],
@@ -298,17 +298,16 @@ export class HostJobController {
          */
         note: z.string().max(2000).optional(),
       }),
-      response: z.object({ jobId: z.uuid() }),
+      response: landNowResponseSchema,
     },
     handler: async ({ params, body, user }) => {
       const row = this.owned.get<HostJob>();
-      const started = await this.lander.landByHand({
+      return await this.lander.landJobPullRequest({
         job: row,
         number: params.number,
         ...(body.note ? { note: body.note } : {}),
         ...(user?.id ? { startedBy: user.id } : {}),
       });
-      return { jobId: started.id };
     },
   });
 
@@ -332,16 +331,39 @@ export class HostJobController {
          */
         note: z.string().max(2000).optional(),
       }),
-      response: z.object({ jobId: z.uuid() }),
+      response: landNowResponseSchema,
     },
     handler: async ({ params, body, user }) => {
-      const started = await this.lander.landPullRequestByHand({
+      return await this.lander.landPullRequestByHand({
         projectId: params.projectId,
         number: params.number,
         ...(body.note ? { note: body.note } : {}),
         ...(user?.id ? { startedBy: user.id } : {}),
       });
-      return { jobId: started.id };
+    },
+  });
+
+  /**
+   * Land now (#Q5101): the project's ready job pull requests land without
+   * the five-minute wait, a lone green one merged at once, more in one
+   * batch and its landing job. Under Land the PR's rank. Refused while a
+   * batch is landing (naming its landing pull request), when nothing is
+   * ready, under the review policy, and with no Agent host or Prompts off.
+   * The twin of `job_landing_now` and `lore job land-now`.
+   */
+  landNow = $action({
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
+    method: "POST",
+    path: "/projects/:projectId/landing/now",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: landNowResponseSchema,
+    },
+    handler: async ({ params, user }) => {
+      return await this.lander.landNow({
+        projectId: params.projectId,
+        ...(user?.id ? { startedBy: user.id } : {}),
+      });
     },
   });
 

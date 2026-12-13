@@ -81,17 +81,29 @@ export const jobPullRequestLandParamsSchema = projectParamsSchema.extend({
     .max(2000)
     .optional()
     .describe(
-      "What to ask of the follow-up job, read before its steps: a check to look at, a hint on the conflict.",
+      "What to ask of the landing job about this pull request, shown under it in the batch: a check to look at, a hint on the conflict.",
     ),
 });
 
 export const jobPullRequestLandResultSchema = z.object({
+  outcome: z
+    .enum(["merged", "auto-merge", "landing", "waiting"])
+    .describe(
+      "What Lore did: `merged` (a lone pull request, green and clean, merged by the App), `auto-merge` (GitHub's auto-merge turned on instead), `landing` (a batch opened and its landing job started), `waiting` (a lone pull request whose checks still run, landed when they pass).",
+    ),
   jobId: z
     .string()
-    .describe(
-      "The follow-up job landing the pull request: job_get follows it.",
-    ),
+    .optional()
+    .describe("The landing job, when one started: job_get follows it."),
 });
+
+// -----------------------------------------------------------------------------
+// job_landing_now
+// -----------------------------------------------------------------------------
+
+export const jobLandingNowParamsSchema = projectParamsSchema;
+
+export const jobLandingNowResultSchema = jobPullRequestLandResultSchema;
 
 // -----------------------------------------------------------------------------
 // job_freeze, job_unfreeze
