@@ -218,6 +218,23 @@ const sameBucketPrefixes = (a: string, b: string) => {
 export const checkKeyIsolation = (config: BayConfig): void => {
   const backup = config.apps.backup;
   const storage = config.apps.storage;
+  if (backup.target === "dir") {
+    if (backup.path && !backup.path.startsWith("/"))
+      throw new AlephaError(
+        `apps:backup:path: ${backup.path} is not an absolute path`,
+      );
+    const data = config.apps.dataDir?.replace(/\/+$/, "");
+    if (
+      backup.path &&
+      data &&
+      (`${backup.path.replace(/\/+$/, "")}/`.startsWith(`${data}/`) ||
+        `${data}/`.startsWith(`${backup.path.replace(/\/+$/, "")}/`))
+    )
+      throw new AlephaError(
+        `apps:backup:path: ${backup.path} overlaps apps:dataDir (${data}): backups go on another disk than the data they keep`,
+      );
+    return;
+  }
   if (backup.target !== "s3" || !storage.bucket) return;
   if (backup.accessKeyId && backup.accessKeyId === storage.accessKeyId)
     throw new AlephaError(

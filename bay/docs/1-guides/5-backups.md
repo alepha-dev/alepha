@@ -63,6 +63,39 @@ the app's own backups, and Bay refuses it. R2 scopes a token to a bucket, not a 
 isolation means one bucket per app. `--check` re-runs the proof, `--clear`
 falls back to the host-wide key.
 
+### A folder instead of a bucket
+
+A machine with no bucket, such as a home server, backs up to a folder on
+another disk: a second drive, or a NAS mounted on the host.
+
+```bash
+bay set apps:backup:target dir
+bay set apps:backup:path /mnt/backup/bay
+bay set apps:backup:enabled true
+bay doctor
+```
+
+Everything on this page works the same with a folder: the snapshots, the
+schedule, the policies and retention, `bay apps restore` with `--dry-run` and
+`--at`, and the `APP_SECRET` carried beside each snapshot. The folder holds
+the same layout a bucket would, `<name>-<env>/db/<timestamp>/`, and every file
+lands under a temporary name before it is renamed into place, so a crash never
+leaves half a backup that looks whole.
+
+**The folder must be on another filesystem than the apps' data.** A backup
+that dies with the disk it backs up is not one. Bay refuses a path inside the
+apps' data folder, or one that contains it, and `bay doctor` fails while the
+folder sits on the same filesystem (mount the other disk first). It also
+reports the free space left there.
+
+The manifests are signed with a key Bay mints in the folder itself,
+`.bay-backup-key`, readable by Bay alone: moving the disk to a new machine is
+all a restore there needs. Keep the folder readable by the Bay user only, as
+you would a bucket: whoever reads it reads the databases.
+
+When both a bucket and a folder are configured, `apps:backup:target` decides,
+and it is `s3` unless set: one target per machine.
+
 ## The schedule
 
 `bay serve` takes a snapshot of every app every `--backup-interval`, **24 hours**
