@@ -64,7 +64,7 @@ export class DeployTools {
     title: "Deploy a stored build",
     description:
       "Ship a build that has already been pushed onto one deployed copy. ⚠️ **Nothing here builds.** A tag with no stored artifact is refused rather than built, which is the point of having a registry: a build that passed staging on Tuesday must be the same bytes when it is promoted on Friday. Omitting the tag deploys `latest`, the one tag whose bytes may be replaced in place, so it promotes whatever was pushed last rather than a version somebody chose. There is deliberately no host argument: where a copy deploys to is a property of the copy, and an agent that could name a host could deploy into somebody else's cloud account. Needs `deploy:manage`. Answers immediately with a run id; follow it with `deploy_status`.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: deployStartParamsSchema,
       result: deployStartResultSchema,
@@ -130,7 +130,7 @@ export class DeployTools {
     title: "Roll a copy back",
     description:
       "Point a deployed copy back at something it ran before. Takes the fast path when Cloudflare still holds that version - seconds, no upload - and redeploys the stored build when it does not, saying which it did. ⚠️ **A rollback changes the code and not the database.** If that build will not fit the current schema (a dropped table or column, a new NOT NULL column with no default, a tightened constraint), this refuses once and names each change; a rollback past migrations that only added to the schema goes through. A build pushed without its schema falls back to refusing when migrations have landed since, and names how many. Pass `acknowledge_migrations` to proceed knowing the old build will run against the current schema. Needs `deploy:manage`.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: deployRollbackParamsSchema,
       result: deployRollbackResultSchema,

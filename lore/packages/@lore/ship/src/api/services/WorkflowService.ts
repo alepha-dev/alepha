@@ -216,9 +216,8 @@ export class WorkflowService {
   }
 
   /**
-   * An agent job never starts, re-runs or cancels a workflow through Lore —
-   * except a chat job key holding an active one-shot member approval grant for
-   * that workflow call (#Q4896).
+   * An agent job never starts, re-runs or cancels a workflow through Lore,
+   * except a chat agent's own call, under its member's rights (#Q5093).
    */
   protected async refuseJobKey(user: UserAccountToken): Promise<void> {
     // The caller's token, then the request's: a tool call reaches the
@@ -228,15 +227,12 @@ export class WorkflowService {
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
     if (!key) return;
-    const grant = keys.approvedCall();
     if (
-      key.chatSessionId &&
-      grant &&
-      grant.sessionId === key.chatSessionId &&
-      grant.approvedBy === key.userId &&
-      (grant.tool === "workflow_run" ||
-        grant.tool === "workflow_rerun" ||
-        grant.tool === "workflow_cancel")
+      keys.isChatCallTo(key, [
+        "workflow_run",
+        "workflow_rerun",
+        "workflow_cancel",
+      ])
     ) {
       return;
     }

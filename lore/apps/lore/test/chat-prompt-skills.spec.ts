@@ -27,11 +27,10 @@ import {
  *   `ChatSkillDirectory` port and instructs calling `prompt_get`.
  * - `prompts.chatSkill = false` opts any prompt out of chat.
  * - Turning `prompts` capability off omits skills and the `prompt_create` rule.
- * - `prompt_create` is card-gated in chat: held behind a confirmation card,
- *   executed after member approval via the one-shot grant, while non-chat job
- *   keys and other `prompt_*` writes stay refused.
+ * - `prompt_create` runs from chat at once, with no card (#Q5093), while
+ *   non-chat job keys and other `prompt_*` writes stay refused.
  */
-describe("prompts as chat skills and card-gated prompt_create (#Q4901)", () => {
+describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", () => {
   let w: AutomationWorld;
 
   beforeEach(async () => {
@@ -177,11 +176,15 @@ describe("prompts as chat skills and card-gated prompt_create (#Q4901)", () => {
     );
   });
 
-  it("holds prompt_create behind a confirmation card in chat and executes after approval, while refusing non-chat job keys and other prompt writes", async ({
+  it("runs prompt_create from chat with no card, while refusing non-chat job keys and other prompt writes (#Q5093)", async ({
     expect,
   }) => {
     expect(ChatToolPolicy.isExcluded("prompt_create")).toBe(false);
-    expect(ChatToolPolicy.needsConfirmation("prompt_create")).toBe(true);
+    expect(
+      ChatToolPolicy.needsConfirmation("prompt_create", {
+        destructiveHint: false,
+      }),
+    ).toBe(false);
     for (const excluded of [
       "prompt_update",
       "prompt_delete",
@@ -228,41 +231,14 @@ describe("prompts as chat skills and card-gated prompt_create (#Q4901)", () => {
       source: "read",
     };
 
-    // 1. First MCP call is held on a confirmation card; prompt is NOT created yet.
-    const held = await w.mcp(chatKey, "prompt_create", createArgs);
-    const heldText = held.result?.content?.[0]?.text ?? "";
-    expect(heldText).toContain("confirmation card in Lore");
-    await expect(
-      prompts.getPrompt.run(
-        { params: { projectId: w.projectId, name: "debug-flake" } },
-        { user: w.owner },
-      ),
-    ).rejects.toThrow();
-
-    const [pending] = await w.repos.chatPendingCalls.findMany({
-      where: { projectId: { eq: w.projectId } },
-    });
-    expect(pending).toMatchObject({
-      tool: "prompt_create",
-      status: "pending",
-    });
-
-    // 2. Member approves the confirmation card.
-    await messages.decideChatAgentCall.run(
-      {
-        params: {
-          projectId: w.projectId,
-          roomId: general.id,
-          messageId: pending!.messageId,
-        },
-        body: { decision: "approve" },
-      },
-      { user: w.owner },
-    );
-
-    // 3. Retrying with exact same arguments succeeds through the one-shot grant!
+    // 1. A chat agent is trusted: the prompt is saved at once, no card.
     const created = await w.mcp(chatKey, "prompt_create", createArgs);
     expect(created.result?.isError).not.toBe(true);
+    expect(
+      await w.repos.chatPendingCalls.findMany({
+        where: { projectId: { eq: w.projectId } },
+      }),
+    ).toHaveLength(0);
     const fetched = await prompts.getPrompt.run(
       { params: { projectId: w.projectId, name: "debug-flake" } },
       { user: w.owner },
@@ -273,7 +249,7 @@ describe("prompts as chat skills and card-gated prompt_create (#Q4901)", () => {
       chatSkill: true,
     });
 
-    // 4. Non-chat prompt job key is STILL refused on `prompt_create`.
+    // 2. Non-chat prompt job key is STILL refused on `prompt_create`.
     const runOut = await w.alepha
       .inject(PromptRunService)
       .run(w.projectId, w.owner, "weekly-status", {});

@@ -24,7 +24,7 @@ export class ChatToolPolicy {
   public static readonly REPORTER =
     "Writes to an outside reporter, and its gate checks no project rank: stays on the Feedback page.";
   public static readonly REDEPLOYS =
-    "Redeploys every copy of the project's apps that shows its personas: a deploy stays on its page.";
+    "Redeploys every copy of the project's apps that shows its personas, all at once, as a side effect of editing one: stays on the Personas page.";
   public static readonly FORGE =
     "Connects the project to its forge through an install and a sign-in in the browser: stays on the settings page.";
   public static readonly SETTINGS =
@@ -107,38 +107,16 @@ export class ChatToolPolicy {
   };
 
   /**
-   * Non-destructive MCP tools that still require a member's explicit approval
-   * on a confirmation card before a chat session may run them (#Q4631, #Q4896):
-   * release publishes, cross-project feedback, prompt runs, deploys, rollbacks,
-   * workflow runs, and Land the PR's follow-up job (#Q5087).
-   */
-  public static readonly CARDED: ReadonlySet<string> = new Set([
-    "release_publish",
-    "feedback_submit",
-    "prompt_create",
-    "prompt_run",
-    "deploy_start",
-    "deploy_rollback",
-    "stack_deploy",
-    "stack_rollback",
-    "workflow_run",
-    "workflow_rerun",
-    "workflow_cancel",
-    "job_pull_request_land",
-  ]);
-
-  /**
-   * Whether a chat job key's call to `name` must be held for member approval
-   * on a confirmation card before executing (#Q4896): every MCP tool declaring
-   * `destructiveHint: true` plus {@link CARDED}.
+   * Whether a chat job key's call to `name` is held for the member's approval
+   * on a confirmation card before it runs (#Q4896): only a tool declaring
+   * `destructiveHint: true`, a delete nobody can take back. Nothing else asks:
+   * a chat agent is trusted, under its member's rank (#Q5093).
    */
   public static needsConfirmation(
-    name: string,
+    _name: string,
     annotations?: { destructiveHint?: boolean },
   ): boolean {
-    return (
-      annotations?.destructiveHint === true || ChatToolPolicy.CARDED.has(name)
-    );
+    return annotations?.destructiveHint === true;
   }
 
   /**

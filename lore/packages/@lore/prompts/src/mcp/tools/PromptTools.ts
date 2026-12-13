@@ -46,22 +46,14 @@ export class PromptTools {
   }
 
   /**
-   * A job key may read prompts, never change or run one — except a chat job
-   * key holding an active one-shot member approval grant for that exact call
-   * (#Q4896, #Q4901).
+   * A job key may read prompts, never change or run one, except a chat
+   * agent's own call to `allowedTool` (`prompt_create`, `prompt_run`): a chat
+   * agent is trusted, under its member's rights (#Q4901, #Q5093).
    */
   protected async refuseJobKey(allowedTool?: string): Promise<void> {
     const key = await this.keys.current();
     if (!key) return;
-    const grant = this.keys.approvedCall();
-    if (
-      allowedTool &&
-      key.chatSessionId &&
-      grant &&
-      grant.sessionId === key.chatSessionId &&
-      grant.approvedBy === key.userId &&
-      grant.tool === allowedTool
-    ) {
+    if (allowedTool && this.keys.isChatCallTo(key, [allowedTool])) {
       return;
     }
     throw new ForbiddenError(

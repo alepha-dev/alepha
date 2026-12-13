@@ -117,11 +117,11 @@ export class JobKeyService {
   protected epicMembership?: EpicMembership;
 
   /**
-   * Context key holding the active one-shot member approval grant for the
-   * current MCP tool call (#Q4896). Seeded per `/mcp` request and cleared on
-   * `mcp:tool:call:end`.
+   * Context key holding the chat job key's current MCP tool call (#Q5093,
+   * was the one-shot approval grant of #Q4896). Seeded per `/mcp` request
+   * and cleared on `mcp:tool:call:end`.
    */
-  public static readonly APPROVED_CALL_KEY = "lore.mcp.approvedCall";
+  public static readonly CHAT_CALL_KEY = "lore.mcp.chatCall";
 
   /**
    * The outside text no member trusted (#Q4287): Plan's, registered here,
@@ -159,21 +159,41 @@ export class JobKeyService {
   }
 
   /**
-   * Registers `@lore/chat`'s confirmation-card gate for risky chat writes
-   * (#Q4896).
+   * Registers `@lore/chat`'s confirmation-card gate for a chat's destructive
+   * calls (#Q4896, #Q5093).
    */
   public registerChatApprovalGate(gate: ChatToolApprovalGate): void {
     this.chatApprovalGate = gate;
   }
 
   /**
-   * The active one-shot member approval grant for the current MCP tool call,
-   * or `undefined` outside a member-approved chat tool call (#Q4896).
+   * The MCP tool call a chat job key is making now, past every check of
+   * {@link onToolCall}, or `undefined` outside one (#Q5093). A chat agent is
+   * trusted to start what a member could (a prompt run, a workflow, Land the
+   * PR) under the member's own rights; the services that refuse every other
+   * job key read this to tell the chat's call apart.
    */
-  public approvedCall(): ChatToolApprovalGrant | undefined {
-    return this.alepha.context.get<{ grant?: ChatToolApprovalGrant }>(
-      JobKeyService.APPROVED_CALL_KEY,
-    )?.grant;
+  public chatCall(): ChatToolCall | undefined {
+    return this.alepha.context.get<{ call?: ChatToolCall }>(
+      JobKeyService.CHAT_CALL_KEY,
+    )?.call;
+  }
+
+  /**
+   * Whether the current MCP call is a chat job key's call to one of `tools`
+   * (#Q5093): `key` is the caller's job key, as the reader resolved it.
+   */
+  public isChatCallTo(
+    key: Pick<JobKey, "chatSessionId" | "userId"> | undefined,
+    tools: Iterable<string>,
+  ): boolean {
+    const call = this.chatCall();
+    if (!call || !key?.chatSessionId) return false;
+    return (
+      call.sessionId === key.chatSessionId &&
+      call.userId === key.userId &&
+      new Set(tools).has(call.tool)
+    );
   }
 
   /**
@@ -322,8 +342,8 @@ export class JobKeyService {
     handler: ({ request }) => {
       const path = request.url.pathname;
       if (path === "/mcp" || path.startsWith("/mcp/")) {
-        this.alepha.context.set<{ grant?: ChatToolApprovalGrant }>(
-          JobKeyService.APPROVED_CALL_KEY,
+        this.alepha.context.set<{ call?: ChatToolCall }>(
+          JobKeyService.CHAT_CALL_KEY,
           {},
         );
         return;
@@ -371,17 +391,18 @@ export class JobKeyService {
 
   /**
    * Every MCP call made with a job key: the run pinned to the key's project,
-   * a pinned quest, feedback item, epic or error the only one named, and any
-   * chat write requiring confirmation held until the member approves (#Q4896).
+   * a pinned quest, feedback item, epic or error the only one named, and a
+   * chat's destructive call held until the member approves it on a card
+   * (#Q4896). Nothing else in a chat asks (#Q5093): bots are trusted.
    */
   protected readonly onToolCall = $hook({
     on: "mcp:tool:call:begin",
     handler: async ({ name, args, context, annotations }) => {
-      const grantHolder = this.alepha.context.get<{
-        grant?: ChatToolApprovalGrant;
-      }>(JobKeyService.APPROVED_CALL_KEY);
-      if (grantHolder) {
-        grantHolder.grant = undefined;
+      const holder = this.alepha.context.get<{ call?: ChatToolCall }>(
+        JobKeyService.CHAT_CALL_KEY,
+      );
+      if (holder) {
+        holder.call = undefined;
       }
       const request = this.alepha.store.get("alepha.http.request") as
         | { user?: UserAccountToken }
@@ -394,14 +415,13 @@ export class JobKeyService {
       await this.checkEpicQuest(key, name, args);
       await this.checkOutsideText(key, name, args);
 
-      let approvedCrossProjectFeedback = false;
       if (
         key.chatSessionId &&
         ChatToolPolicy.needsConfirmation(name, annotations)
       ) {
         if (!this.chatApprovalGate) {
           throw new ForbiddenError(
-            `Tool '${name}' requires member confirmation, which is unavailable`,
+            `Tool '${name}' deletes for good and needs a member's confirmation, which is unavailable`,
           );
         }
         const argumentsHash = JobKeyService.argumentsHash(args);
@@ -418,15 +438,20 @@ export class JobKeyService {
             },
           });
         }
-        if (grantHolder) {
-          grantHolder.grant = verdict.grant;
-        }
-        if (name === "feedback_submit") {
-          approvedCrossProjectFeedback = true;
-        }
       }
 
-      if (!approvedCrossProjectFeedback) {
+      if (key.chatSessionId && holder) {
+        holder.call = {
+          sessionId: key.chatSessionId,
+          userId: key.userId,
+          tool: name,
+        };
+      }
+
+      // A chat agent files feedback into another project as the member, the
+      // reporter's own gate deciding (#Q4631, #Q5093): the one call a chat
+      // key makes outside its room's project.
+      if (!(key.chatSessionId && name === "feedback_submit")) {
         this.mcp.pin(key.projectId);
       }
     },
@@ -435,11 +460,11 @@ export class JobKeyService {
   protected readonly onToolEnd = $hook({
     on: "mcp:tool:call:end",
     handler: () => {
-      const grantHolder = this.alepha.context.get<{
-        grant?: ChatToolApprovalGrant;
-      }>(JobKeyService.APPROVED_CALL_KEY);
-      if (grantHolder) {
-        grantHolder.grant = undefined;
+      const holder = this.alepha.context.get<{ call?: ChatToolCall }>(
+        JobKeyService.CHAT_CALL_KEY,
+      );
+      if (holder) {
+        holder.call = undefined;
       }
     },
   });
@@ -678,8 +703,18 @@ export interface OutsideText {
 }
 
 /**
- * An active one-shot member approval grant for the current MCP tool call
- * (#Q4896), stamped with the approving member and consumed atomically.
+ * The MCP tool call a chat job key is making now (#Q5093): its chat session,
+ * the member the key acts for, and the tool.
+ */
+export interface ChatToolCall {
+  sessionId: string;
+  userId: string;
+  tool: string;
+}
+
+/**
+ * A one-shot member approval of a destructive chat call (#Q4896), stamped
+ * with the approving member and consumed atomically.
  */
 export interface ChatToolApprovalGrant {
   callId: string;
@@ -690,8 +725,8 @@ export interface ChatToolApprovalGrant {
 
 /**
  * Port registered by `@lore/chat` (`ChatPendingCallService`) so `JobKeyService`
- * holds risky chat writes for member confirmation and consumes one-shot grants
- * (#Q4896).
+ * holds a chat's destructive calls for member confirmation and consumes
+ * one-shot grants (#Q4896, #Q5093).
  */
 export interface ChatToolApprovalGate {
   checkOrHold(input: {
