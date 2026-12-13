@@ -25,8 +25,8 @@ const job = (id: number, over: Partial<HostJobResource>): HostJobResource =>
   ({
     id: `00000000-0000-4000-8000-00000000000${id}`,
     projectId: 1,
-    hostId: "00000000-0000-4000-8000-0000000000aa",
-    hostSlug: "desktop",
+    machineId: "00000000-0000-4000-8000-0000000000aa",
+    machineSlug: "desktop",
     kind: "agent",
     status: "succeeded",
     input: { profile: "read" },
@@ -49,7 +49,7 @@ const JOBS = [
   job(2, {
     prompt: "triage-errors",
     status: "failed",
-    hostSlug: "laptop",
+    machineSlug: "laptop",
     costUsd: 2.25,
     inputTokens: 1_234_000,
     outputTokens: 950,

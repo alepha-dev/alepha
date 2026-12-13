@@ -3,7 +3,6 @@ import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import type {
   AccountController,
-  ProjectHostController,
   ProjectMachineController,
 } from "@lore/core/api";
 import {
@@ -46,18 +45,14 @@ const MACHINE = "machine:";
 
 /**
  * The select's value for where an instance deploys: its machine, its
- * account, its host, or nothing.
+ * account, or nothing.
  */
-const valueOf = (instance?: {
-  hostId?: string;
-  accountId?: string;
-  machineId?: string;
-}) =>
+const valueOf = (instance?: { accountId?: string; machineId?: string }) =>
   instance?.machineId
     ? `${MACHINE}${instance.machineId}`
     : instance?.accountId
       ? `${ACCOUNT}${instance.accountId}`
-      : (instance?.hostId ?? CLEARED);
+      : CLEARED;
 
 /**
  * The one field this row is. Required, so `Control` does not make it
@@ -67,38 +62,21 @@ const valueOf = (instance?: {
 const hostFieldSchema = z.object({ hostId: z.text() });
 
 /**
- * Where this deployed copy deploys to.
+ * Where this deployed copy deploys to: a machine lent to the project, or an
+ * account serving `deploy` there.
  *
- * **The host is per instance, never per app**, which is the case the whole
- * level exists for: `docs` deploys to Cloudflare and `bay` runs on the OVH VPS,
- * and both are "production", so one row per environment could not serve both.
+ * **The target is per instance, never per app**: `docs` deploys to Cloudflare
+ * and `bay` runs on a machine, and both are "production".
  *
- * ## Why it ships before there is anything to deploy
- *
- * There is no Deploy tab in v3 - that is epic #1's - and this row is still
- * worth having. A host is a FACT about the instance whether or not a deploy
- * exists yet, and without the row `AppService.setHost`'s lending check and
- * `HostService.assertUnreferenced`'s two refusals would be live code that no
- * user path can reach and no e2e can drive.
- *
- * ## The list is what the project was LENT
- *
- * `listProjectHosts` is the same read the project's own Hosts settings page
- * does. The select never offers anything else, and the server validates against
- * `host_projects` regardless: a host belongs to its home project and is lent to a
- * project, so resolving an id against `hosts` directly would let a project
- * point at somebody else's cloud account.
- *
- * With nothing lent, the row says so in words and links to the page that lends
- * one, the way that page's own empty state does. Offering an empty select would
- * be a control that changes nothing.
+ * With nothing to offer, the row says so in words and links to the page that
+ * lends a machine. Offering an empty select would be a control that changes
+ * nothing.
  */
 const AppSettingsHost = () => {
   const { tr } = useI18n<I18n, "en">();
   const { can } = useRank();
   const toaster = useToast();
   const appApi = useClient<AppController>();
-  const hostApi = useClient<ProjectHostController>();
   const accountApi = useClient<AccountController>();
   const machineApi = useClient<ProjectMachineController>();
 
@@ -118,20 +96,6 @@ const AppSettingsHost = () => {
     handler: () => {},
     onChange: (_key, value) => void select(String(value)),
   });
-
-  const { data } = useQuery(
-    {
-      enabled: Boolean(project),
-      key: ["project-hosts", project?.id],
-      handler: async () => {
-        if (!project) return undefined;
-        return await hostApi.listProjectHosts({
-          params: { projectId: project.id },
-        });
-      },
-    },
-    [project?.id],
-  );
 
   // The accounts that can take a deploy here (#Q4959): a copy may deploy
   // through one instead of a host. A key without `account:read` reads none.
@@ -197,13 +161,12 @@ const AppSettingsHost = () => {
     );
   }
 
-  const isOwner = can("host:lend");
-  const hosts = data?.items ?? [];
+  const isOwner = can("machine:lend");
   const accounts = (accountData?.items ?? []).filter(
     (account) => account.status !== "revoked",
   );
   const machines = machineData?.items ?? [];
-  const none = hosts.length === 0 && accounts.length === 0 && !machines.length;
+  const none = accounts.length === 0 && !machines.length;
 
   const select = async (value: string) => {
     // ⚠️ Also the re-entrancy guard for the restore below: putting the field
@@ -219,16 +182,14 @@ const AppSettingsHost = () => {
         },
         // `null` clears it, which is a real operation: an instance that was
         // pointed at the wrong host has to be able to stop pointing anywhere.
-        // Choosing an account clears the host on the server, and a host the
-        // account (#Q4959).
+        // Choosing an account clears the machine on the server, and a machine
+        // the account (#Q4959).
         body:
           value === CLEARED
-            ? { hostId: null, accountId: null, machineId: null }
+            ? { accountId: null, machineId: null }
             : value.startsWith(MACHINE)
               ? { machineId: value.slice(MACHINE.length) }
-              : value.startsWith(ACCOUNT)
-                ? { accountId: value.slice(ACCOUNT.length) }
-                : { hostId: value },
+              : { accountId: value.slice(ACCOUNT.length) },
       });
       setInstance(updated);
       setInstances(
@@ -266,7 +227,7 @@ const AppSettingsHost = () => {
               textLinkUnderlineClassName,
               "hover:text-foreground text-sm",
             )}
-            href={`/${project.slug}/settings/hosts`}
+            href={`/${project.slug}/settings/machines`}
           >
             {tr("app.settings.host.manage")}
           </Link>
@@ -289,10 +250,6 @@ const AppSettingsHost = () => {
                 value: CLEARED,
                 label: tr("app.settings.host.clear"),
               },
-              ...hosts.map((host) => ({
-                value: host.id,
-                label: host.label ? `${host.slug} (${host.label})` : host.slug,
-              })),
               ...accounts.map((account) => ({
                 value: `${ACCOUNT}${account.id}`,
                 label: tr("app.settings.host.account", {

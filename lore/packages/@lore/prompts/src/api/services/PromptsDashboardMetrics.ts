@@ -9,7 +9,7 @@ import { runningJobsFiltersSchema } from "../schemas/runningJobsFiltersSchema.ts
  * running. Declarative and browser-safe, like `DeployAppsDashboardMetrics`;
  * injected by `LorePromptsApi` and `LorePromptsWeb`.
  *
- * Read with `host:read`, like the Hosts card, and offered only while the
+ * Read with `machine:read`, like the Hosts card, and offered only while the
  * project has the `prompts` capability: off, no agent job runs.
  */
 export class PromptsDashboardMetrics {
@@ -27,7 +27,7 @@ export class PromptsDashboardMetrics {
       presentation: "list",
       scopeKinds: ["projects"],
       filters: runningJobsFiltersSchema,
-      requires: "host:read",
+      requires: "machine:read",
       needs: { capability: "prompts" },
       link: (_scope, target) =>
         target.projectSlug

@@ -17,12 +17,10 @@ const envNameSchema = z
 
 const environmentSummarySchema = z.object({
   env: z.string(),
-  hostId: z
-    .string()
+  machineId: z
+    .uuid()
     .optional()
-    .describe(
-      "The environment's own host, when it overrides the stack's default.",
-    ),
+    .describe("The default machine its environments deploy to."),
   baseDomain: z.string().optional(),
   revision: z
     .integer()
@@ -46,10 +44,10 @@ export const stackListResultSchema = z.object({
   stacks: z.array(
     z.object({
       name: z.string(),
-      hostId: z
-        .string()
+      machineId: z
+        .uuid()
         .optional()
-        .describe("The default host its environments deploy to."),
+        .describe("This environment's machine, when it overrides the stack's."),
       latestRevision: z.integer().optional(),
       environments: z.array(environmentSummarySchema),
     }),

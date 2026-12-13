@@ -14,7 +14,6 @@ import {
 import type { Machine } from "../entities/machines.ts";
 import type { HostCommandPayload } from "../schemas/hostCommandPayloadSchema.ts";
 import type { HostCommandKind } from "../schemas/hostCommandValues.ts";
-import { HostCommandService } from "./HostCommandService.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
 
 declare module "alepha" {
@@ -32,9 +31,79 @@ declare module "alepha" {
  * The command queue of the machines: enqueue, deliver over the link, settle
  * on the machine's acks. The rules are the host queue's (the id is the
  * contract, a terminal ack for a settled id is ignored), and so are the
- * timeouts, read from {@link HostCommandService.RUN_TIMEOUT_SECONDS}.
+ * timeouts, {@link MachineCommandService.RUN_TIMEOUT_SECONDS}.
  */
 export class MachineCommandService {
+  /**
+   * How long each kind may spend `running`. A restart is a stop and a start;
+   * a deploy downloads, verifies and boots, and a large artifact on a slow
+   * link needs the room.
+   *
+   * `start` is given more than `stop` because it waits for readiness: the
+   * machine's `readyTimeout` is 60 s and a cold Node boot can use most of it,
+   * while a stop is one `systemctl disable --now` bounded by a 30 s grace.
+   *
+   * ⚠️ A number too small here is not a harmless approximation. The sweep
+   * fails a `running` command past its stamp and IGNORES the later `done`, so
+   * the queue would say "failed" about work the machine finished.
+   *
+   * The `Record<HostCommandKind, number>` type is what stops a new kind
+   * shipping without one: it refuses to compile until every variant has a
+   * number.
+   */
+  public static readonly RUN_TIMEOUT_SECONDS: Record<HostCommandKind, number> =
+    {
+      restart: 120,
+      deploy: 900,
+      // Pulls every image of the stack before Compose applies it, so the
+      // longest of the deploys.
+      "stack-deploy": 1800,
+      stop: 120,
+      start: 180,
+      // ⚠️ A placeholder until `time bay backup <largest app>/production` is run
+      // once on the OVH box and this is set to double it (the owner's Q3
+      // ruling). `deploy`'s number, because a snapshot plus a verify plus an
+      // upload is the same order of work as a download plus an unpack plus a
+      // boot. Too small here is the failure that matters: the sweep marks the
+      // row failed, ignores the later `done`, and the console then says a
+      // backup failed while `lastBackupAt` moved.
+      backup: 900,
+      // A bounded tail of a journal, answered over the pull route. Short
+      // because it is a read: if it has not come back in a minute, nobody is
+      // still looking at the page that asked.
+      logs: 60,
+      // A listing of the bucket under one prefix: seconds, unless the bucket
+      // is slow or down, which is what `target-probe` is for.
+      "backups-list": 120,
+      // Downloads the backup and opens every database in it.
+      "backup-verify": 900,
+      "target-probe": 60,
+      "backup-policy": 60,
+      // Fetches, verifies, takes a pre-restore backup, stops the app, swaps
+      // the databases and starts it again.
+      restore: 1800,
+      // Stops one instance and unregisters it, as `stop` does plus a write.
+      remove: 120,
+      // `compose down` on every service of the environment.
+      "stack-remove": 600,
+      // A download of some tens of megabytes, a checksum, and a handoff that
+      // gives the new Bay 60 s to say it is ready.
+      upgrade: 300,
+      // A job's own deadline is in its spec and enforced by the machine, up
+      // to Bay's ceiling of twelve hours. The dispatcher times each job-run
+      // by that job's own time plus a margin (#Q4718); this, the ceiling plus
+      // the clone and a margin, is only for a command enqueued without one.
+      "job-run": 12 * 3600 + 600,
+      // A kill of a process group.
+      "job-cancel": 60,
+      // One line written to a job's stdin.
+      "job-message": 60,
+      // An `rm -rf` of a clone or two.
+      "job-workspace-remove": 300,
+      // A write of one small file.
+      "jobs-limits": 60,
+    };
+
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -56,7 +125,7 @@ export class MachineCommandService {
       requestedBy,
       timeoutSeconds:
         input.timeoutSeconds ??
-        HostCommandService.RUN_TIMEOUT_SECONDS[input.kind],
+        MachineCommandService.RUN_TIMEOUT_SECONDS[input.kind],
     });
     const transport = this.alepha.inject(MachineCommandTransport);
     if (await transport.push(machine, this.frameOf(created))) {
@@ -140,6 +209,40 @@ export class MachineCommandService {
       kind: command.kind,
       payload: command.payload as Record<string, unknown>,
     };
+  }
+
+  /**
+   * Fails every open command past its time (#Q4968), so a lost ack never
+   * leaves a deploy or a job running forever: its clock starts when it was
+   * last moved (picked up, sent, created). A `job-run` the machine was still
+   * running is failed with the step `timed_out`, which its job reads as
+   * such. Answers how many it failed.
+   */
+  async sweep(now = this.dateTime.nowMillis()): Promise<number> {
+    const open = await this.commands.findMany({
+      where: { status: { inArray: ["pending", "sent", "running"] } },
+    });
+    let failed = 0;
+    for (const command of open) {
+      const since = Date.parse(
+        command.runningAt ?? command.sentAt ?? command.createdAt,
+      );
+      if (now - since < command.timeoutSeconds * 1000) continue;
+      const running = command.status === "running";
+      const updated = await this.commands.updateById(command.id, {
+        status: "failed",
+        finishedAt: new Date(now).toISOString(),
+        ...(running && command.kind === "job-run" ? { step: "timed_out" } : {}),
+        reason: running
+          ? `The machine did not end the command within ${command.timeoutSeconds} s`
+          : `The machine did not pick the command up within ${command.timeoutSeconds} s`,
+      });
+      await this.alepha.events.emit("machine:command:progressed", {
+        command: updated,
+      });
+      failed += 1;
+    }
+    return failed;
   }
 
   protected now(): string {

@@ -1,6 +1,6 @@
 import { sigilConfig } from "@alepha/lore/sigil";
 import { CredentialSealService } from "@lore/core/api";
-import { hosts } from "@lore/core/schemas";
+import { machines } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import {
   BAY_OWNED_SECRET_KEYS,
@@ -42,7 +42,7 @@ import { LORE_MANAGED_SECRET_KEYS } from "../schemas/loreManagedSecretKeys.ts";
 export class AppSecretService {
   protected readonly rows = $repository(appSecrets);
   protected readonly instances = $repository(appInstances);
-  protected readonly hosts = $repository(hosts);
+  protected readonly machines = $repository(machines);
   protected readonly artifacts = $repository(artifacts);
   protected readonly deployments = $repository(deployments);
   protected readonly seal = $inject(CredentialSealService);
@@ -203,10 +203,10 @@ export class AppSecretService {
     if (instance.stackEnvironmentId) {
       return {};
     }
-    const host = instance.hostId
-      ? await this.hosts.findById(instance.hostId)
+    const machine = instance.machineId
+      ? await this.machines.findById(instance.machineId)
       : undefined;
-    return host?.type === "bay" ? { host: host.slug } : undefined;
+    return machine ? { host: machine.slug } : undefined;
   }
 
   /**
@@ -781,7 +781,7 @@ export class AppSecretService {
       return;
     }
     const where = bay.host
-      ? `This copy deploys to the Bay host '${bay.host}'`
+      ? `This copy deploys to the machine '${bay.host}'`
       : "This copy is a stack's app service, which runs on a Bay";
     if (key === AppSecretService.GENERATED_KEY) {
       // ⚠️ Not "never reaches the app" any more: Lore holds the machine's

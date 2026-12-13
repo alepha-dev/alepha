@@ -42,8 +42,8 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
   const started = job.startedAt ?? job.queuedAt;
   const detail =
     job.status === "queued" || running
-      ? job.hostSlug
-      : [job.hostSlug, tr(JOB_HEADER_STATUS[job.status])]
+      ? job.machineSlug
+      : [job.machineSlug, tr(JOB_HEADER_STATUS[job.status])]
           .filter(Boolean)
           .join(" · ");
 

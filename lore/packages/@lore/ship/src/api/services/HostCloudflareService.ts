@@ -1,18 +1,17 @@
-import {
-  HostProjectEvents,
-  SourceRepository,
-  CredentialSealService,
-  HostTypeRegistry,
-  type HostCredentialCheck,
-  HostEventFields,
-} from "@lore/core/api";
-import { projects, type Host, hosts } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
-import { ConflictError } from "alepha/server";
 
 import { CloudflareProbeService } from "./CloudflareProbeService.ts";
+
+/**
+ * What a token check answers: passed (with the token's expiry when it has
+ * one), failed on a field, or inconclusive when Cloudflare could not be
+ * reached.
+ */
+export type CloudflareTokenCheck =
+  | { outcome: "passed"; expiresAt?: string }
+  | { outcome: "failed"; message: string; field: "accountId" | "token" }
+  | { outcome: "inconclusive"; message: string };
 
 /**
  * One permission group, and the cheap `GET` that proves a token carries it.
@@ -37,8 +36,10 @@ export interface CloudflarePermissionProbe {
 }
 
 /**
- * Everything Lore does with a Cloudflare host's credential: mask it, prove
- * it against the account it names, and record what the proof said.
+ * What Lore does with a Cloudflare token: mask it, and prove it against the
+ * account it names. A `cloudflare` account (`CloudflareAccountProvider`)
+ * checks its token here; the Go Bay's cloudflare hosts that also did went
+ * with #Q4968.
  *
  * ## Cloudflare never names the missing permission, so the probe does
  *
@@ -52,9 +53,9 @@ export interface CloudflarePermissionProbe {
  * ## Every probe is required
  *
  * The owner's ruling of 2026-09-05. The set is what a Lore deploy needs
- * across the apps Lore may deploy, so a token is either fit for the host
- * or it is not, and epic #1's gate has one question to ask,
- * `credentialStatus === "valid"`, rather than a capability matrix. A read
+ * across the apps Lore may deploy, so a token is either fit or it is not,
+ * rather than a capability matrix (an account narrows it to its
+ * capabilities, #E206). A read
  * passing does not prove Edit, and nothing can prove Edit short of writing;
  * the message says "Edit" and the guide names the template.
  *
@@ -73,11 +74,6 @@ export interface CloudflarePermissionProbe {
  * the one.
  */
 export class HostCloudflareService {
-  /**
-   * Injected so the events this class records are in the catalog
-   * whatever booted it (#Q3889).
-   */
-  protected readonly eventDefinitions = $inject(HostProjectEvents);
   /**
    * How much of a pasted token {@link mask} keeps.
    *
@@ -214,25 +210,8 @@ export class HostCloudflareService {
   public static readonly UNREACHABLE =
     "Cloudflare could not be reached, try again";
 
-  protected readonly hosts = $repository(hosts);
   protected readonly probes = $inject(CloudflareProbeService);
-  protected readonly seal = $inject(CredentialSealService);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly sources = $inject(SourceRepository.of(hosts));
-  protected readonly projects = $repository(projects);
-  protected readonly fields = $inject(HostEventFields);
-  protected readonly types = $inject(HostTypeRegistry);
-
-  constructor() {
-    // The `cloudflare` type's behaviour, told to core (#E166, #Q4098): core
-    // owns the host, Ship owns what a Cloudflare credential is.
-    this.types.register("cloudflare", {
-      credentialStatus: (host) => this.credentialStatus(host),
-      mask: (token) => this.mask(token),
-      check: (input) => this.check(input),
-      recheck: (host) => this.recheck(host),
-    });
-  }
 
   /**
    * The first characters of a token, enough for a person to tell two apart
@@ -252,9 +231,8 @@ export class HostCloudflareService {
    * Proves a token against the account it names: identity first, then one
    * probe per permission group.
    *
-   * Called before the row is written on a create, before the column changes
-   * on a replace, on demand from the owner's drawer, and every night by
-   * {@link recheck}.
+   * Called before an account's token is written, and when it is verified
+   * again.
    */
   async check(
     input: {
@@ -266,7 +244,7 @@ export class HostCloudflareService {
      * when absent.
      */
     keys?: readonly string[],
-  ): Promise<HostCredentialCheck> {
+  ): Promise<CloudflareTokenCheck> {
     const identity = await this.checkIdentity(input);
     if (identity.outcome !== "passed") {
       return identity;
@@ -309,108 +287,6 @@ export class HostCloudflareService {
   }
 
   /**
-   * Re-runs every probe for one host and records the outcome on the row.
-   *
-   * The three callers are the drawer's "Check again", the nightly sweep, and
-   * nothing else: creation and replacement check BEFORE they write, so they
-   * call {@link check} rather than this.
-   *
-   * ⚠️ An inconclusive answer leaves the row exactly as it was. That is what
-   * keeps a Cloudflare outage from flipping every host in the instance at
-   * midnight and emailing every owner about it.
-   */
-  async recheck(host: Host): Promise<HostCredentialCheck> {
-    if (host.type !== "cloudflare") {
-      return {
-        outcome: "failed",
-        field: "token",
-        message: "Only a cloudflare host has a token to check",
-      };
-    }
-    if (!host.credential || !host.accountId) {
-      return {
-        outcome: "failed",
-        field: "token",
-        message: "This host has no Cloudflare credential to check",
-      };
-    }
-
-    const token = await this.seal.open(
-      host.credential,
-      CredentialSealService.HOST_PURPOSE,
-    );
-    const check = await this.check({ accountId: host.accountId, token });
-    if (check.outcome === "inconclusive") {
-      return check;
-    }
-
-    const checkedAt = this.dateTime.now().toISOString();
-    const patch = {
-      credentialCheckedAt: checkedAt,
-      credentialError: check.outcome === "failed" ? check.message : null,
-      credentialExpiresAt:
-        check.outcome === "passed" ? (check.expiresAt ?? null) : null,
-    };
-    // A token that was working and has just failed raises
-    // `host.credential_invalid` in the host's home project (#Q3627), in the
-    // same write as the failure, once per occurrence: the WHERE names the
-    // row as it was read, valid.
-    if (check.outcome === "failed" && !host.credentialError) {
-      try {
-        await this.sources.sourceUpdate(
-          { id: host.id, credentialError: { isNull: true } },
-          patch,
-          {
-            projectId: host.projectId,
-            resourceId: host.id,
-            name: "host.credential_invalid",
-            subjectId: host.id,
-            fields: this.fields.build(
-              await this.projects.getById(host.projectId),
-              host,
-              "credential_invalid",
-              checkedAt,
-            ),
-          },
-        );
-        return check;
-      } catch (error) {
-        // Another check recorded the failure first: write the row alone.
-        if (!(error instanceof ConflictError)) throw error;
-      }
-    }
-    await this.hosts.updateById(host.id, patch);
-    return check;
-  }
-
-  /**
-   * Whether this row's credential currently counts as usable.
-   *
-   * Two values and no `unknown`: a cloudflare host cannot exist without a
-   * passed check (#1629), so there is no state between them to name. The
-   * expiry is applied HERE rather than by the sweep, so a token that expires
-   * at noon reads invalid at noon instead of at the next midnight.
-   */
-  credentialStatus(
-    host: Host,
-    now = this.dateTime.nowMillis(),
-  ): "valid" | "invalid" | undefined {
-    if (host.type !== "cloudflare") {
-      return undefined;
-    }
-    if (host.credentialError) {
-      return "invalid";
-    }
-    if (
-      host.credentialExpiresAt &&
-      Date.parse(host.credentialExpiresAt) <= now
-    ) {
-      return "invalid";
-    }
-    return "valid";
-  }
-
-  /**
    * Token validity and expiry, through the endpoint that matches the kind.
    *
    * A `cfat_` token is account-owned and verifies through the account's
@@ -422,7 +298,7 @@ export class HostCloudflareService {
   protected async checkIdentity(input: {
     accountId: string;
     token: string;
-  }): Promise<HostCredentialCheck> {
+  }): Promise<CloudflareTokenCheck> {
     const path = input.token.startsWith(
       HostCloudflareService.ACCOUNT_TOKEN_MARKER,
     )
@@ -483,7 +359,7 @@ export class HostCloudflareService {
    * `0` is a network error or a timeout; a `429` is Cloudflare asking to be
    * asked later; a `5xx` is Cloudflare failing. None of the three is
    * evidence about the token, and treating any of them as one is how an
-   * outage becomes a fleet of invalid hosts.
+   * outage becomes a fleet of invalid accounts.
    */
   protected isTransportFailure(status: number): boolean {
     return status === 0 || status === 429 || status >= 500;

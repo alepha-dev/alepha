@@ -1,4 +1,4 @@
-import { accounts, hosts } from "@lore/core/schemas";
+import { accounts, machines } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { deployments } from "../entities/deployments.ts";
@@ -16,12 +16,10 @@ export const artifactDetailSchema = artifactGroupSchema.extend({
     z.object({
       id: z.uuid(),
       env: z.string(),
-      host: hosts.schema
-        .pick({ slug: true, type: true, label: true })
-        .optional(),
+      machine: machines.schema.pick({ slug: true, label: true }).optional(),
       /**
        * The account the copy deploys through, when its target is an account
-       * rather than a host (#Q4959).
+       * rather than a machine (#Q4959).
        */
       account: accounts.schema.pick({ name: true, provider: true }).optional(),
       /**

@@ -6,12 +6,12 @@ import {
 } from "@lore/chat/api";
 import {
   AgentAccountService,
-  HostCommandService,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
 import { ChatToolPolicy } from "@lore/core/schemas";
 import { createTestMemberByProjectId } from "@lore/core/testing";
+import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -44,10 +44,9 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
       },
       { user: w.owner },
     );
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -216,7 +215,7 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
     expect(chatJob).toBeDefined();
     await w.alepha.inject(HostJobService).pump(w.hostId);
     const dispatched = await w.repos.jobs.getById(chatJob!.id);
-    await w.alepha.inject(HostCommandService).ack(w.hostId, {
+    await ackMachineCommand(w.alepha, w.machineId, {
       id: dispatched.commandId!,
       status: "running",
     });

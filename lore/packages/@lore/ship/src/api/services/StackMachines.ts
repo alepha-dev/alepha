@@ -231,7 +231,14 @@ export class StackMachines {
       if (!stack || !env) {
         continue;
       }
-      stacks.push({ stack, env, stopped: Boolean(entry.stopped) });
+      stacks.push({
+        stack,
+        env,
+        stopped: Boolean(entry.stopped),
+        notBackedUp: Array.isArray(entry.notBackedUp)
+          ? (entry.notBackedUp as string[])
+          : undefined,
+      });
       for (const svc of (entry.services ?? []) as Tree[]) {
         apps.push({
           stack,

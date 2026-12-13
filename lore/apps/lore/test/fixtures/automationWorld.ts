@@ -9,27 +9,28 @@ import {
   chatSessions,
 } from "@lore/chat/api";
 import {
-  HostCommandService,
-  HostCommandTransport,
   HostJobService,
   LoreInboxRecipientProvider,
+  MachineCommandTransport,
 } from "@lore/core/api";
 import { eventSubscriptions, projectEvents } from "@lore/core/api";
 import {
   comments,
-  hostCommands,
   hostJobLogs,
   hostJobs,
-  hosts,
+  machineCommands,
+  machineInventories,
+  machines,
 } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import {
+  ackMachineCommand,
+  ConnectedMachineTransport,
+  createTestMachine,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { FeedbackController } from "@lore/plan/api";
 import { feedback, quests } from "@lore/plan/schemas";
-import {
-  AgentHostService,
-  PromptController,
-  PromptTriggers,
-} from "@lore/prompts/api";
+import { PromptController, PromptTriggers } from "@lore/prompts/api";
 import { promptQueue, prompts } from "@lore/prompts/schemas";
 import { projectErrors, sigils } from "@lore/ship/schemas";
 import { Alepha, AlephaError } from "alepha";
@@ -59,14 +60,12 @@ import { ManualCronProvider } from "./ManualCronProvider.ts";
 
 /**
  * The world a prompt run or trigger spec runs in (#E172, #E174): Lore's api and mcp, a
- * project whose one Agent host reports `claude`, available, and
- * helpers to file feedback and to end a job as its host would.
+ * project whose one machine runs jobs and reports `claude`, signed in, and
+ * helpers to file feedback and to end a job as its machine would.
+ *
+ * `hostId` is that machine's id, the same value as `machineId`: the agent
+ * surfaces still call the machine that runs a job its host.
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
 
 /**
  * Holds every dispatch: a spec runs the jobs itself, with `drain`, so what
@@ -80,11 +79,12 @@ export class AutomationRepos {
   executions = $repository(jobExecutionEntity);
   jobs = $repository(hostJobs);
   logs = $repository(hostJobLogs);
-  hosts = $repository(hosts);
+  machines = $repository(machines);
+  inventories = $repository(machineInventories);
   prompts = $repository(prompts);
   queue = $repository(promptQueue);
   events = $repository(projectEvents);
-  commands = $repository(hostCommands);
+  commands = $repository(machineCommands);
   errors = $repository(projectErrors);
   sigils = $repository(sigils);
   feedback = $repository(feedback);
@@ -99,6 +99,16 @@ export class AutomationRepos {
   chatMentions = $repository(chatMentions);
 }
 
+/**
+ * Registers the repositories of `@lore/core/testing/machines` in a container,
+ * to be called before its `start()`: the helpers there inject them on first
+ * use, which a started container refuses. The read itself fails, there is no
+ * database yet, and only the registration is kept.
+ */
+export const registerTestMachines = async (alepha: Alepha): Promise<void> => {
+  await setTestRunners(alepha, "", {}).catch(() => undefined);
+};
+
 export const automationWorld = async (env: Record<string, unknown> = {}) => {
   const dataDir = await mkdtemp(join(tmpdir(), "lore-automations-"));
   const alepha = Alepha.create({
@@ -110,7 +120,10 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
       ...env,
     },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with({ provide: CronProvider, use: ManualCronProvider });
   alepha.with({ provide: JobQueueProvider, use: HeldQueue });
   // The inbox files by account, as the app wires it (#Q4276).
@@ -127,23 +140,27 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
   bootLore(alepha, ["api", "mcp"]);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(AutomationRepos);
+  await registerTestMachines(alepha);
   await alepha.start();
   // Stored as a `user`, as the token below says: a prompt run with no
   // request builds its token from the owner's stored roles (#Q4775).
   const user = await entities.users.create({ roles: ["user"] });
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
-    jobsTools: [{ name: "claude", kind: "agent", found: true, version: "2" }],
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
+    runners: {
+      tools: [
+        {
+          kind: "agent",
+          name: "claude",
+          found: true,
+          signedIn: true,
+          version: "2",
+        },
+      ],
+    },
   });
-  await alepha
-    .inject(AgentHostService)
-    .setAgentHost(
-      await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-      true,
-    );
-  const commands = alepha.inject(HostCommandService);
   let shortIds = 0;
   const baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
   return {
@@ -152,8 +169,9 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
     entities,
     repos,
     owner,
-    hostId: host.id,
-    projectId: host.projectId,
+    hostId: machine.id,
+    machineId: machine.id,
+    projectId: machine.projectId,
     baseUrl,
     triggers: alepha.inject(PromptTriggers),
     controller: alepha.inject(PromptController),
@@ -165,14 +183,14 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
       (
         await alepha.inject(FeedbackController).submitFeedback.fetch(
           {
-            params: { projectId: host.projectId },
+            params: { projectId: machine.projectId },
             body: { title, description: `${title}: nothing happens.` },
           },
           { user: owner },
         )
       ).data,
     /**
-     * A job's key, minted as its host would pull its spec.
+     * A job's key, minted as its machine would pull its spec.
      */
     keyOf: async (jobId: string) => {
       const row = await repos.jobs.getOne({ where: { id: { eq: jobId } } });
@@ -206,7 +224,7 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
      */
     file: (title = "The save button fails") =>
       repos.feedback.create({
-        projectId: host.projectId,
+        projectId: machine.projectId,
         shortId: ++shortIds,
         title,
         description: `${title}: nothing happens on click.`,
@@ -214,7 +232,7 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
         untrusted: false,
       }),
     /**
-     * Ends a job as its host would: the running job's command acknowledged.
+     * Ends a job as its machine would: the running job's command acknowledged.
      * A queued job is dispatched first.
      */
     finish: async (
@@ -223,11 +241,17 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
     ) => {
       if (!jobId) throw new AlephaError("The run started no job");
       const job = await repos.jobs.getOne({ where: { id: { eq: jobId } } });
-      if (!job.commandId) {
+      if (!job.commandId || !job.machineId) {
         throw new AlephaError(`Job ${jobId} was never dispatched`);
       }
-      await commands.ack(job.hostId, { id: job.commandId, status: "running" });
-      await commands.ack(job.hostId, { id: job.commandId, status });
+      await ackMachineCommand(alepha, job.machineId, {
+        id: job.commandId,
+        status: "running",
+      });
+      await ackMachineCommand(alepha, job.machineId, {
+        id: job.commandId,
+        status,
+      });
     },
     /**
      * Runs every held job of these names that is due: the event deliveries

@@ -30,7 +30,7 @@ commits and pull requests there.
 | **Reports**  | Charts over the project's history, with the [quality](/lore/docs/project-quality) your tests report as an option.                          | [Reports](/lore/docs/project-reports)           |
 
 Every project also has a [dashboard](/lore/docs/project-dashboard), members with
-[ranks](/lore/docs/project-members), [hosts](/lore/docs/project-hosts) and
+[ranks](/lore/docs/project-members), [machines](/lore/docs/project-hosts) and
 [notifications](/lore/docs/project-notifications), whatever its capabilities.
 [Capabilities](/lore/docs/project-capabilities) explains each one and its
 options.

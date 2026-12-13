@@ -129,7 +129,7 @@ export class PromptTriggers {
         resource: "prompts",
         subject: "prompt",
         fields: { prompt: "text", job_id: "text", reason: "text" },
-        permission: "host:read",
+        permission: "machine:read",
         // Offered only while the project has Prompts on (#E175).
         needs: { capability: "prompts" },
         message: (it) => ({

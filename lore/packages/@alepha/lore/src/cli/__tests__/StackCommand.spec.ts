@@ -79,8 +79,8 @@ describe("lore stack", () => {
       alepha.inject(LoreStackService) as unknown as Record<string, unknown>,
       {
         stacks: { listStacks: async () => ({ items: [stack()] }) },
-        hosts: {
-          listProjectHosts: async () => ({
+        machines: {
+          listMachines: async () => ({
             items: [{ id: "e1", slug: "vps-ovh" }],
           }),
         },
@@ -176,7 +176,7 @@ describe("lore stack", () => {
           if (options.removal === "refused") {
             throw Object.assign(
               new Error(
-                'Host "vps-ovh" does not accept deploys; its owner has to allow them first',
+                "The machine 'vps-ovh' does not accept deploys; its owner has to allow them first",
               ),
               { name: "HttpError", status: 403 },
             );
@@ -232,17 +232,17 @@ describe("lore stack", () => {
     });
   });
 
-  it("create names the stack after the project and sets its default host", async ({
+  it("create names the stack after the project and sets its default machine", async ({
     expect,
   }) => {
     const { run, calls } = create();
-    await run("create", "--host vps-ovh");
+    await run("create", "--machine vps-ovh");
     expect(calls).toEqual([
       {
         name: "createStack",
         request: {
           params: { projectId: 7 },
-          body: { name: "hello", hostId: "e1" },
+          body: { name: "hello", machineId: "e1" },
         },
       },
     ]);
@@ -324,7 +324,7 @@ describe("lore stack", () => {
     const { run, calls, printed } = create({ environments: ["staging"] });
     await run("destroy", "--env staging --purge --yes");
     expect(calls.map((c) => c.name)).toEqual(["deleteEnvironment"]);
-    expect(printed).toContain("  bay stack destroy hello/staging --purge");
+    expect(printed).toContain("  bay stacks destroy hello/staging --purge");
   });
 
   describe("destroy over the connector (#Q3153)", () => {
@@ -342,7 +342,7 @@ describe("lore stack", () => {
         "deleteEnvironment",
       ]);
       expect(printed.join("\n")).toContain("its volumes are kept");
-      expect(printed.join("\n")).not.toContain("bay stack destroy");
+      expect(printed.join("\n")).not.toContain("bay stacks destroy");
     });
 
     it("keeps Lore's record when the machine could not remove it", async ({

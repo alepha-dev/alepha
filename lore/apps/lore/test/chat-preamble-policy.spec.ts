@@ -9,7 +9,6 @@ import {
 } from "@lore/chat/api";
 import {
   AgentAccountService,
-  HostCommandService,
   HostJobService,
   ProjectCapabilityController,
   ProjectController,
@@ -17,6 +16,7 @@ import {
 } from "@lore/core/api";
 import { ChatToolPolicy } from "@lore/core/schemas";
 import { createTestMemberByProjectId } from "@lore/core/testing";
+import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import { AgentRunPreamble } from "@lore/prompts/api";
 import { FolioController } from "@lore/remember/api";
 import { ApiKeyController } from "alepha/api/keys";
@@ -50,11 +50,9 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
         { user: w.owner },
       );
     }
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -136,16 +134,15 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
 
   const startAndFinishClaudeTurn = async (jobId: string, text: string) => {
     const jobs = w.alepha.inject(HostJobService);
-    const commands = w.alepha.inject(HostCommandService);
     await jobs.pump(w.hostId);
     const job = await w.repos.jobs.getById(jobId);
-    await commands.ack(w.hostId, {
+    await ackMachineCommand(w.alepha, w.machineId, {
       id: job.commandId!,
       status: "running",
     });
-    const host = await w.repos.hosts.getById(w.hostId);
+    const machine = await w.repos.machines.getById(w.machineId);
     const line = `${JSON.stringify({ type: "result", subtype: "success", result: text })}\n`;
-    await jobs.appendLog(host, {
+    await jobs.appendLog(machine, {
       type: "log",
       id: job.commandId!,
       stream: "stdout",
@@ -365,7 +362,8 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     const names = w.alepha.inject(ChatAgentService).toolNames();
     expect(names).toContain("quest_list");
     expect(names).toContain("epic_list");
-    expect(names).toContain("agent_account_list");
+    expect(names).toContain("folio_list");
+    expect(names).not.toContain("account_list");
     expect(names).not.toContain("sigil_list");
     expect(names).not.toContain("persona_signin_url");
     expect(names).not.toContain("chat_room_list");
@@ -378,7 +376,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
   it("enforces ChatToolPolicy.EXCLUDED and agent.tools server-side on tools/list and tools/call, and a room message cannot widen tools", async ({
     expect,
   }) => {
-    // Create a project agent limited strictly to `quest_list` and `agent_account_list`.
+    // Create a project agent limited strictly to `quest_list` and `folio_list`.
     await w.alepha.inject(ChatAgentController).createChatAgent.run(
       {
         params: { projectId: w.projectId },
@@ -386,7 +384,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
           handle: "triage",
           name: "Triage",
           prePrompt: "Triage quests only.",
-          tools: ["quest_list", "agent_account_list"],
+          tools: ["quest_list", "folio_list"],
         },
       },
       { user: w.owner },
@@ -413,7 +411,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     // (plus project-agent memory_update, #Q4897).
     const agentListed = await listTools(agentToken);
     expect(agentListed.sort()).toEqual([
-      "agent_account_list",
+      "folio_list",
       "memory_update",
       "quest_list",
     ]);
@@ -424,10 +422,10 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     });
     expect(okQuest.result?.isError).not.toBe(true);
 
-    const okAccount = await w.mcp(agentToken, "agent_account_list", {
+    const okFolio = await w.mcp(agentToken, "folio_list", {
       project: w.projectId,
     });
-    expect(okAccount.result?.isError).not.toBe(true);
+    expect(okFolio.result?.isError).not.toBe(true);
 
     // Excluded tools are refused server-side.
     for (const excludedTool of [
@@ -436,6 +434,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       "chat_message_send",
       "chat_agent_update",
       "project_list",
+      "account_list",
     ]) {
       const denied = await w.mcp(agentToken, excludedTool, {
         project: w.projectId,
@@ -457,11 +456,11 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     );
 
     // Meanwhile, `@lore` (no `agent.tools` narrowing) sees allowed tools including
-    // `agent_account_list` and `folio_search`, still hides/refuses `EXCLUDED`.
+    // `folio_list` and `folio_search`, still hides/refuses `EXCLUDED`.
     await w.alepha.inject(ChatMessageController).sendChatMessage.run(
       {
         params: { projectId: w.projectId, roomId: generalRoomId },
-        body: { body: "@lore check accounts" },
+        body: { body: "@lore check the folios" },
       },
       { user: w.owner },
     );
@@ -476,7 +475,8 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     const loreListed = await listTools(loreToken);
     expect(loreListed).toContain("quest_list");
     expect(loreListed).toContain("folio_search");
-    expect(loreListed).toContain("agent_account_list");
+    expect(loreListed).toContain("folio_list");
+    expect(loreListed).not.toContain("account_list");
     expect(loreListed).not.toContain("sigil_list");
     expect(loreListed).not.toContain("chat_room_list");
     expect(loreListed).not.toContain("project_list");

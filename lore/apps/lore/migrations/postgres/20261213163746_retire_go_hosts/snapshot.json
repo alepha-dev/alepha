@@ -1,0 +1,472 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dacacf62-c905-402b-9ecb-0bf4ecc33870",
+  "prevIds": ["550b8ce3-14d9-4619-8701-214856eaa977"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "analytics_host_stats_raw"],
+      "writes": [
+        "s|tbl|public.analytics_host_stats_raw",
+        "n|tbl|public.analytics_host_stats_raw",
+        "e|tbl|public.analytics_host_stats_raw",
+        "n|rel|public.analytics_host_stats_raw",
+        "n|type|public.analytics_host_stats_raw"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "analytics_host_stats_rolled"],
+      "writes": [
+        "s|tbl|public.analytics_host_stats_rolled",
+        "n|tbl|public.analytics_host_stats_rolled",
+        "e|tbl|public.analytics_host_stats_rolled",
+        "n|rel|public.analytics_host_stats_rolled",
+        "n|type|public.analytics_host_stats_rolled"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "host_events"],
+      "writes": [
+        "s|tbl|public.host_events",
+        "n|tbl|public.host_events",
+        "e|tbl|public.host_events",
+        "n|rel|public.host_events",
+        "n|type|public.host_events"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "host_inventories"],
+      "writes": [
+        "s|tbl|public.host_inventories",
+        "n|tbl|public.host_inventories",
+        "e|tbl|public.host_inventories",
+        "n|rel|public.host_inventories",
+        "n|type|public.host_inventories"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "host_projects"],
+      "writes": [
+        "s|tbl|public.host_projects",
+        "n|tbl|public.host_projects",
+        "e|tbl|public.host_projects",
+        "n|rel|public.host_projects",
+        "n|type|public.host_projects"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "host_job_logs"],
+      "writes": [
+        "s|tbl|public.host_job_logs",
+        "n|tbl|public.host_job_logs",
+        "e|tbl|public.host_job_logs",
+        "n|rel|public.host_job_logs",
+        "n|type|public.host_job_logs"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "front_door_dns_records"],
+      "writes": [
+        "s|tbl|public.front_door_dns_records",
+        "n|tbl|public.front_door_dns_records",
+        "e|tbl|public.front_door_dns_records",
+        "n|rel|public.front_door_dns_records",
+        "n|type|public.front_door_dns_records"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "projects", "default_host_id"],
+      "writes": [
+        "s|col|public.projects.default_host_id",
+        "n|col|public.projects.default_host_id",
+        "e|col|public.projects.default_host_id"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "default_deploy_host_id"
+      ],
+      "writes": [
+        "s|col|public.projects.default_deploy_host_id",
+        "n|col|public.projects.default_deploy_host_id",
+        "e|col|public.projects.default_deploy_host_id"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"analytics_host_stats_raw\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"analytics_host_stats_rolled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"host_events\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"host_inventories\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"host_projects\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"host_job_logs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"front_door_dns_records\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"time_bucket\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"cpu\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"memory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"samples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"time_bucket\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"cpu\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"memory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"samples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"event_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"app\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"env\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_events\",\"data\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"reported_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"bay_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"machine\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"apps\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"app_count\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_inventories\",\"stacks\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_projects\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_projects\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_projects\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_projects\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_projects\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_job_logs\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_job_logs\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_job_logs\",\"job_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_job_logs\",\"stream\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_job_logs\",\"offset\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_job_logs\",\"data\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"disk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"disk_samples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"load\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_raw\",\"load_samples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"disk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"disk_samples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"load\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_host_stats_rolled\",\"load_samples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"projects\",\"default_host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"projects\",\"default_deploy_host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"hostname\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"zone_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"record_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"front_door_dns_records\",\"previous\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"analytics_host_stats_raw_time_bucket_host_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"analytics_host_stats_rolled_time_bucket_host_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_events_host_id_event_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_events_host_id_app_env_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_inventories_host_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_projects_host_id_project_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_projects_project_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_job_logs_job_id_stream_offset_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"front_door_dns_records_host_id_hostname_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"analytics_host_stats_raw\",\"analytics_estate_stats_raw_estate_id_estates_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"analytics_host_stats_rolled\",\"analytics_estate_stats_rolled_estate_id_estates_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_events\",\"estate_events_estate_id_estates_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_inventories\",\"estate_inventories_estate_id_estates_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_projects\",\"estate_projects_estate_id_estates_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_projects\",\"estate_projects_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_projects\",\"estate_projects_created_by_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_job_logs\",\"host_job_logs_job_id_host_jobs_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"front_door_dns_records\",\"front_door_dns_records_host_id_hosts_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"host_events\",\"estate_events_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"host_inventories\",\"estate_inventories_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"host_projects\",\"estate_projects_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"host_job_logs\",\"host_job_logs_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"front_door_dns_records\",\"front_door_dns_records_pkey\"]"
+    }
+  ]
+}

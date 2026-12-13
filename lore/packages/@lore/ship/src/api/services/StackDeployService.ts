@@ -1,12 +1,5 @@
-import { HostCommandService } from "@lore/core/api";
 import { machineAppOutcomeSchema } from "@lore/core/machine";
-import {
-  projects,
-  hostCommands,
-  hostProjects,
-  hosts,
-  hostCommandResultSchema,
-} from "@lore/core/schemas";
+import { projects } from "@lore/core/schemas";
 import type { HostCommand } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
@@ -53,7 +46,7 @@ import { StackVariableService } from "./StackVariableService.ts";
  *
  * ## A copy that is one of the stack's services
  *
- * A copy with no host of its own and no stack environment, named like one of
+ * A copy with no machine of its own and no stack environment, named like one of
  * the revision's services in an environment of the same name (`hub` /
  * `production` beside the stack environment `production` that runs the
  * service `hub`), is **paired** with it: the stack deploy is its deploy.
@@ -77,11 +70,8 @@ export class StackDeployService {
   protected readonly appDeployments = $repository(deployments);
   protected readonly instances = $repository(appInstances);
   protected readonly artifacts = $repository(artifacts);
-  protected readonly commands = $repository(hostCommands);
   protected readonly environments = $repository(stackEnvironments);
   protected readonly revisions = $repository(stackRevisions);
-  protected readonly hosts = $repository(hosts);
-  protected readonly grants = $repository(hostProjects);
   protected readonly projects = $repository(projects);
   protected readonly stacks = $inject(StackService);
   protected readonly variables = $inject(StackVariableService);
@@ -89,7 +79,6 @@ export class StackDeployService {
   protected readonly apps = $inject(AppService);
   protected readonly registries = $inject(RegistryCredentialService);
   protected readonly targets = $inject(StackTargets);
-  protected readonly queue = $inject(HostCommandService);
   protected readonly onMachines = $inject(StackMachines);
   protected readonly files = $inject(FileService);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -113,15 +102,7 @@ export class StackDeployService {
     );
     const where = `${stack.name}/${environment.env}`;
 
-    const machineId = this.onMachines.machineIdOf(stack, environment);
-    const machine = machineId
-      ? await this.onMachines.machineFor(stack.projectId, machineId, where, {
-          deploy: true,
-        })
-      : undefined;
-    const host = machine
-      ? undefined
-      : await this.hostFor(stack, environment, where);
+    const machine = await this.deployMachineOf(stack, environment, where);
 
     const revisions = await this.stacks.revisionsOf(stack);
     const revision =
@@ -136,13 +117,8 @@ export class StackDeployService {
       );
     }
     const model = JSON.parse(revision.model) as StackModel;
-    if (machine) {
-      this.targets.assert(model, ["bay"]);
-      this.onMachines.assertIngress(model, machine);
-    } else if (host) {
-      this.targets.assert(model, [host.type]);
-      this.targets.assertFrontDoor(model, host);
-    }
+    this.targets.assert(model, ["bay"]);
+    this.onMachines.assertIngress(model, machine);
     await this.variables.assertComplete(model, environment, stack.name);
 
     // What a paired copy's set must carry (the persona snapshot), written
@@ -177,18 +153,19 @@ export class StackDeployService {
         baseDomain: environment.baseDomain,
       },
     };
-    const command = machine
-      ? await this.onMachines.enqueue(machine, stackDeploy, input.createdBy)
-      : await this.queue.enqueue(host!, stackDeploy, input.createdBy);
-    const target = (machine ?? host)!;
+    const command = await this.onMachines.enqueue(
+      machine,
+      stackDeploy,
+      input.createdBy,
+    );
     const row = await this.rows.create({
       projectId: stack.projectId,
       environmentId: environment.id,
       revisionId: revision.id,
       revision: revision.number,
       sha256: revision.sha256,
-      // A machine's id for a machine: the column is a soft reference.
-      hostId: target.id,
+      // The machine's id: the column is a soft reference.
+      hostId: machine.id,
       commandId: command.id,
       status: "queued",
       createdBy: input.createdBy,
@@ -210,7 +187,7 @@ export class StackDeployService {
           ...(input.reason ? [{ at: now, text: input.reason }] : []),
           {
             at: now,
-            text: `Queued with ${where} revision ${revision.number} on ${target.slug}`,
+            text: `Queued with ${where} revision ${revision.number} on ${machine.slug}`,
           },
         ],
       });
@@ -222,7 +199,7 @@ export class StackDeployService {
    * The copies a stack environment's deploy also deploys (see "A copy that
    * is one of the stack's services" above): in the project, in an
    * environment of the same name, named like one of the model's services,
-   * with no host and no stack environment of their own.
+   * with no machine and no stack environment of their own.
    */
   async pairedCopies(
     projectId: number,
@@ -240,7 +217,7 @@ export class StackDeployService {
         app: { inArray: names },
       },
     });
-    return copies.filter((c) => !c.hostId && !c.stackEnvironmentId);
+    return copies.filter((c) => !c.machineId && !c.stackEnvironmentId);
   }
 
   /**
@@ -253,7 +230,7 @@ export class StackDeployService {
   ): Promise<
     { stackId: string; environmentId: string; revision: number } | undefined
   > {
-    if (instance.hostId || instance.stackEnvironmentId) {
+    if (instance.machineId || instance.stackEnvironmentId) {
       return undefined;
     }
     const stacks = await this.stacks.list(instance.projectId);
@@ -316,46 +293,23 @@ export class StackDeployService {
   }
 
   /**
-   * The host a stack environment deploys to, checked: lent to the project,
-   * a Bay, accepting deploys. The same messages as an app deploy.
+   * The machine a stack environment deploys to, checked: lent to the
+   * project and running apps.
    */
-  protected async hostFor(
-    stack: { projectId: number; hostId?: string },
-    environment: { hostId?: string },
+  protected async deployMachineOf(
+    stack: { projectId: number; machineId?: string },
+    environment: { machineId?: string },
     where: string,
   ) {
-    const hostId = environment.hostId ?? stack.hostId;
-    if (!hostId) {
+    const machineId = this.onMachines.machineIdOf(stack, environment);
+    if (!machineId) {
       throw new BadRequestError(
-        `${where} has no host, so there is nowhere to deploy it. Choose one on the stack's Settings.`,
+        `${where} has no machine, so there is nowhere to deploy it. Choose one on the stack's Settings.`,
       );
     }
-    const host = await this.hosts.findById(hostId);
-    const grant = host
-      ? await this.grants.findOne({
-          where: {
-            hostId: { eq: host.id },
-            projectId: { eq: stack.projectId },
-          },
-        })
-      : undefined;
-    if (!host || !grant) {
-      throw new NotFoundError(
-        `The host ${where} deploys to is no longer lent to this project. Ask its home project to lend it again.`,
-      );
-    }
-    if (host.type !== "bay") {
-      throw new BadRequestError(
-        `The host '${host.slug}' is a ${host.type} host, and only a Bay runs stacks today.`,
-      );
-    }
-    if (!host.deployAllowed) {
-      throw new BadRequestError(
-        `The host '${host.slug}' does not accept deploys. Somebody with host:update in its home project can turn that on from its console.`,
-      );
-    }
-
-    return host;
+    return await this.onMachines.machineFor(stack.projectId, machineId, where, {
+      deploy: true,
+    });
   }
 
   /**
@@ -386,16 +340,7 @@ export class StackDeployService {
       environment.stackId,
     );
     const where = `${stack.name}/${environment.env}`;
-    const machineId = this.onMachines.machineIdOf(stack, environment);
-    const machine = machineId
-      ? await this.onMachines.machineFor(stack.projectId, machineId, where, {
-          deploy: true,
-        })
-      : undefined;
-    const host = machine
-      ? undefined
-      : await this.hostFor(stack, environment, where);
-    const target = (machine ?? host)!;
+    const machine = await this.deployMachineOf(stack, environment, where);
     if (!environment.revision) {
       throw new BadRequestError(
         `${where} has never been deployed, so ${instance.app} has no service to go into yet: deploy the stack first`,
@@ -439,9 +384,11 @@ export class StackDeployService {
         },
       },
     };
-    const command = machine
-      ? await this.onMachines.enqueue(machine, memberDeploy, input.createdBy)
-      : await this.queue.enqueue(host!, memberDeploy, input.createdBy);
+    const command = await this.onMachines.enqueue(
+      machine,
+      memberDeploy,
+      input.createdBy,
+    );
     return await this.appDeployments.create({
       projectId: instance.projectId,
       instanceId: instance.id,
@@ -456,7 +403,7 @@ export class StackDeployService {
       log: [
         {
           at: new Date(this.dateTime.nowMillis()).toISOString(),
-          text: `Queued for ${service.name} in ${where} on ${target.slug}`,
+          text: `Queued for ${service.name} in ${where} on ${machine.slug}`,
         },
       ],
     });
@@ -487,46 +434,18 @@ export class StackDeployService {
       throw new BadRequestError(`${input.service} is not a service name`);
     }
     const machineId = this.onMachines.machineIdOf(stack, environment);
-    if (machineId) {
-      const machine = await this.onMachines.machineFor(
-        stack.projectId,
-        machineId,
-        `${stack.name}/${environment.env}`,
-      );
-      const command = await this.onMachines.enqueue(
-        machine,
-        {
-          kind: "logs",
-          payload: {
-            app: `${stack.name}.${input.service}`,
-            environment: environment.env,
-            logs: { lines: Math.min(Math.max(input.lines, 1), 2000) },
-          },
-        },
-        input.createdBy,
-      );
-      return this.onMachines.asHostCommand(command);
-    }
-    const hostId = environment.hostId ?? stack.hostId;
-    const host = hostId ? await this.hosts.findById(hostId) : undefined;
-    const grant = host
-      ? await this.grants.findOne({
-          where: {
-            hostId: { eq: host.id },
-            projectId: { eq: stack.projectId },
-          },
-        })
-      : undefined;
-    if (!host || !grant || host.type !== "bay") {
+    if (!machineId) {
       throw new BadRequestError(
-        `${stack.name}/${environment.env} runs on no Bay this project can read logs from`,
+        `${stack.name}/${environment.env} runs on no machine this project can read logs from`,
       );
     }
-    if (!/^[a-z0-9]([a-z0-9_.-]{0,98}[a-z0-9])?$/.test(input.service)) {
-      throw new BadRequestError(`${input.service} is not a service name`);
-    }
-    return await this.queue.enqueue(
-      host,
+    const machine = await this.onMachines.machineFor(
+      stack.projectId,
+      machineId,
+      `${stack.name}/${environment.env}`,
+    );
+    const command = await this.onMachines.enqueue(
+      machine,
       {
         kind: "logs",
         payload: {
@@ -543,6 +462,7 @@ export class StackDeployService {
       },
       input.createdBy,
     );
+    return this.onMachines.asHostCommand(command);
   }
 
   /**
@@ -569,9 +489,7 @@ export class StackDeployService {
     const onMachine = await this.onMachines.command(input.commandId);
     const command = onMachine
       ? this.onMachines.asHostCommand(onMachine)
-      : await this.commands.findOne({
-          where: { id: { eq: input.commandId } },
-        });
+      : undefined;
     if (
       !command ||
       command.kind !== "logs" ||
@@ -587,27 +505,17 @@ export class StackDeployService {
     }
     try {
       const file = await this.files.streamFile(command.resultFileId);
-      if (onMachine) {
-        // A machine answers with its outcome: one entry per line, by stream.
-        const outcome = machineAppOutcomeSchema.parse(
-          JSON.parse(await file.text()),
-        );
-        return {
-          status: "done",
-          lines: (outcome.logs ?? []).map((l) => ({
-            level: l.stream === "stderr" ? "error" : undefined,
-            text: l.text,
-            raw: l.text,
-          })),
-        };
-      }
-      const result = hostCommandResultSchema.parse(
+      // A machine answers with its outcome: one entry per line, by stream.
+      const outcome = machineAppOutcomeSchema.parse(
         JSON.parse(await file.text()),
       );
       return {
         status: "done",
-        lines: result.lines,
-        ...(result.truncated ? { truncated: result.truncated } : {}),
+        lines: (outcome.logs ?? []).map((l) => ({
+          level: l.stream === "stderr" ? "error" : undefined,
+          text: l.text,
+          raw: l.text,
+        })),
       };
     } catch {
       return { status: "expired", reason: "Logs are kept for 24 hours" };
@@ -663,13 +571,6 @@ export class StackDeployService {
       return {};
     }
   }
-
-  protected readonly onCommandProgressed = $hook({
-    on: "host:command:progressed",
-    handler: async (event) => {
-      await this.progressed(event);
-    },
-  });
 
   protected async progressed({
     command,
@@ -795,12 +696,9 @@ export class StackDeployService {
       return rows;
     }
     const ids = open.map((r) => r.commandId);
-    const commands: HostCommand[] = [
-      ...(await this.commands.findMany({ where: { id: { inArray: ids } } })),
-      ...(await this.onMachines.commandsByIds(ids)).map((c) =>
-        this.onMachines.asHostCommand(c),
-      ),
-    ];
+    const commands: HostCommand[] = (
+      await this.onMachines.commandsByIds(ids)
+    ).map((c) => this.onMachines.asHostCommand(c));
     const byId = new Map(commands.map((c) => [c.id, c]));
     const out: StackDeployment[] = [];
     for (const row of rows) {

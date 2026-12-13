@@ -1,5 +1,5 @@
 import { JobTools } from "@lore/core/mcp";
-import { hostJobs, hosts } from "@lore/core/schemas";
+import { hostJobs, machines } from "@lore/core/schemas";
 import { createTestProject } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -15,7 +15,7 @@ import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 class Repos {
-  hosts = $repository(hosts);
+  machines = $repository(machines);
   jobs = $repository(hostJobs);
 }
 
@@ -30,7 +30,7 @@ describe("how long a prompt usually takes", () => {
   let jobTools: JobTools;
   let project: Awaited<ReturnType<typeof createTestProject>>;
   let ownerId: string;
-  let hostId: string;
+  let machineId: string;
 
   beforeEach(async () => {
     alepha = Alepha.create({
@@ -49,11 +49,10 @@ describe("how long a prompt usually takes", () => {
     await alepha.start();
     project = await createTestProject(alepha, { title: "Acme" });
     ownerId = project.createdBy!;
-    hostId = (
-      await repos.hosts.create({
+    machineId = (
+      await repos.machines.create({
         projectId: project.id,
-        ownerUserId: ownerId,
-        type: "bay",
+        createdBy: ownerId,
         slug: "nfo1",
       })
     ).id;
@@ -79,7 +78,7 @@ describe("how long a prompt usually takes", () => {
     const started = iso(ago);
     return repos.jobs.create({
       projectId: project.id,
-      hostId,
+      machineId,
       kind: "agent",
       status: over.status,
       input: {

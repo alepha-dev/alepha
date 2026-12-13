@@ -14,14 +14,6 @@ export default {
     "M'avertir quand un moniteur tombe ou se rétablit",
   "uptime.subscription.allDescription":
     "Vous serez notifié dans l'application quand une panne est confirmée sur n'importe quel moniteur de ce projet, puis quand il se rétablit. Réglez-le dans Paramètres > Notifications.",
-  "hosts.subscription.label":
-    "M'avertir quand cet hôte demande une intervention",
-  "hosts.subscription.description":
-    "Vous serez notifié dans l'application quand cet hôte dépasse sa durée de vie, se déconnecte ou revient en ligne, ou que son jeton Cloudflare cesse de fonctionner. Réglez-le dans Paramètres > Notifications.",
-  "hosts.subscription.allLabel":
-    "M'avertir quand un hôte demande une intervention",
-  "hosts.subscription.allDescription":
-    "Vous serez notifié dans l'application quand un hôte de ce projet dépasse sa durée de vie, se déconnecte ou revient en ligne, ou que son jeton Cloudflare cesse de fonctionner. Réglez-le dans Paramètres > Notifications.",
   "project.settings.tab.notificationChannels": "Canaux",
 
   "project.settings.nav.notifications": "Notifications",
@@ -35,12 +27,11 @@ export default {
   "notifications.form.personal":
     "Vous en êtes averti vous-même : chaque membre s'abonne à ses propres mentions.",
   "notifications.form.target": "Notifier",
-  "notifications.form.filter.host": "Seulement pour cet hôte",
+  "notifications.form.filter.machine": "Seulement pour cette machine",
   "notifications.form.filter.app": "Seulement pour cette application",
   "notifications.form.filter.monitor": "Seulement pour ce moniteur",
   "notifications.form.filter.prompt": "Seulement pour ce prompt",
   "notifications.form.filter.none": "Aucun filtre",
-  "notifications.form.filter.anyHost": "Tous les hôtes",
   "notifications.form.filter.anyMachine": "Toutes les machines",
   "notifications.form.filter.anyApp": "Toutes les applications",
   "notifications.form.filter.anyMonitor": "Tous les moniteurs",
@@ -884,9 +875,9 @@ export default {
   "artifact.newCopy.title": "Nouvelle copie depuis $1",
   "artifact.newCopy.description":
     "Une nouvelle copie de $1. Le build fixe l'app : seul son environnement est à nommer ici.",
-  "artifact.newCopy.host": "Hôte",
+  "artifact.newCopy.host": "Déployée sur",
   "artifact.newCopy.noHost":
-    "Aucun hôte prêté à ce projet ne peut exécuter ce build.",
+    "Aucune machine ni aucun compte de ce projet ne peut exécuter ce build.",
   "artifact.newCopy.ephemeral": "Éphémère",
   "artifact.newCopy.ephemeralHint":
     "Sa base de données et son bucket partent avec elle à sa destruction. Ce choix est définitif.",
@@ -1577,7 +1568,7 @@ export default {
     "Supprimer ce domaine ? Il ne contient aucune quête, et cette action est irréversible.",
   "project.settings.areas.delete.blocked":
     "Ce domaine contient encore des quêtes. Fusionnez-le vers un autre domaine.",
-  "project.settings.nav.hosts": "Hôtes",
+  "project.settings.nav.hosts": "Machines",
   "project.reports.nav.team": "Équipe",
   "reports.team.kpi.wip": "En cours",
   "reports.team.kpi.wip.definition":
@@ -2778,9 +2769,9 @@ export default {
   "app.nextSteps.url.title": "Saisir une adresse",
   "app.nextSteps.url.description":
     "L\u2019adresse de cette copie, si elle ne va pas en remonter une elle-même.",
-  "app.nextSteps.host.title": "Choisir un hôte",
+  "app.nextSteps.host.title": "Choisir une cible de déploiement",
   "app.nextSteps.host.description":
-    "Où cette copie est déployée, parmi les hôtes prêtés à ce projet.",
+    "Où cette copie se déploie : une machine prêtée à ce projet, ou un compte.",
   "app.dashboard.address": "Adresse",
   "app.dashboard.address.unknown": "Aucune",
   "app.dashboard.address.pinned": "Fixée dans les Paramètres",
@@ -2928,20 +2919,20 @@ export default {
     "Redéploiement en file : le changement passe en ligne avec lui",
   "app.settings.protect.cloudflare":
     "Sur Cloudflare, la protection couvre ce que sert le worker : les fichiers du dossier public du build (bundles, images et pages prérendues) restent publics.",
-  "app.settings.host.title": "Hôte",
+  "app.settings.host.title": "Cible de déploiement",
   "app.settings.host.description":
     "Où cette copie est déployée. Le choisir est un fait à propos de la copie ; y déployer viendra plus tard.",
   "app.settings.host.label": "Déploie vers",
   "app.settings.host.rowDescription":
-    "Les hôtes et les machines prêtés à ce projet, et les comptes qui y déploient.",
+    "Les machines prêtées à ce projet et les comptes qui déploient ici.",
   "app.settings.host.none":
-    "Aucun hôte n\u2019est prêté à ce projet et aucun compte n\u2019y déploie pour l\u2019instant.",
-  "app.settings.host.manage": "Gérer les hôtes",
+    "Aucune machine n'est prêtée à ce projet et aucun compte ne déploie encore ici.",
+  "app.settings.host.manage": "Gérer les machines",
   "app.settings.host.clear": "Aucun",
   "app.settings.host.account": "$1 (compte)",
   "app.settings.host.machine": "$1 (machine)",
   "app.settings.host.member":
-    "Cette copie fait partie de l'environnement de stack $1 : elle s'y déploie, sur l'hôte qu'utilise cet environnement, et seul son propre service est redéployé. L'hôte se règle dans les paramètres de la stack.",
+    "Cette copie est membre de l'environnement de stack $1 : elle y est déployée, sur la machine de cet environnement, et seul son service est redéployé. La machine se règle dans les paramètres de la stack.",
   "app.settings.host.saved": "Cible de déploiement enregistrée",
   "app.settings.danger": "Zone dangereuse",
   "apps.delete.title": "Supprimer $1 applications ?",
@@ -3289,376 +3280,6 @@ export default {
   "sigils.toast.copied": "Jeton copié",
   "sigils.toast.deleted": "Sigil supprimé",
 
-  "hosts.table.host": "Hôte",
-  "hosts.table.origin": "Origine",
-  "hosts.table.type": "Type",
-  "hosts.table.state": "État",
-  "hosts.table.capabilities": "Capacités",
-  "hosts.table.lastSeen": "Vu",
-  "hosts.origin.home": "Ce projet",
-  "hosts.origin.all": "Toutes les origines",
-  "hosts.origin.lent": "Prêté",
-  "hosts.project.title": "Hôtes",
-  "hosts.project.empty":
-    "Aucun hôte pour l'instant. Tant qu'aucun n'est ajouté, ce projet n'a nulle part où déployer.",
-  "hosts.project.add": "Ajouter un hôte",
-  "hosts.project.notAllowed": "Votre rang ne permet pas d'ajouter un hôte.",
-  "hosts.project.lentBy": "prêté par $1",
-  "hosts.project.noHome": "aucun projet",
-  "bay.nav.overview": "Vue d'ensemble",
-  "bay.nav.apps": "Processus",
-  "bay.nav.frontDoor": "Porte d'entrée",
-  "bay.frontDoor.title": "Porte d'entrée",
-  "bay.frontDoor.none": "Aucune",
-  "bay.frontDoor.cloudflareHost": "Hôte Cloudflare",
-  "bay.frontDoor.enable": "Activer",
-  "bay.frontDoor.disable": "Désactiver",
-  "bay.frontDoor.disable.description":
-    "Les domaines adoptés par ce tunnel retrouvent leurs enregistrements DNS précédents, le tunnel est supprimé et la machine rouvre ses ports publics.",
-  "bay.frontDoor.sync": "Synchroniser",
-  "bay.frontDoor.synced": "Routage du tunnel et DNS réécrits",
-  "bay.frontDoor.rotate": "Renouveler le secret",
-  "bay.frontDoor.rotate.description":
-    "Le tunnel reçoit un nouveau secret. Ses anciens connecteurs sont coupés dès que la machine a le nouveau jeton.",
-  "bay.frontDoor.rotated": "Nouveau secret du tunnel envoyé à la machine",
-  "bay.frontDoor.replicas": "Répliques prêtes",
-  "bay.frontDoor.connections": "Connexions",
-  "bay.frontDoor.token": "Jeton",
-  "bay.frontDoor.token.acknowledged": "Reçu par la machine",
-  "bay.frontDoor.token.waiting": "Pas encore confirmé",
-  "bay.frontDoor.lastError": "Dernière erreur",
-  "bay.frontDoor.ports": "Ports publics",
-  "bay.frontDoor.ports.open": "Ouverts",
-  "bay.frontDoor.ports.closed": "Fermés",
-  "bay.frontDoor.ports.exposed":
-    "Toujours exposés : 80 et 443 répondent sur l'adresse de la machine.",
-  "bay.frontDoor.ports.close": "Fermer les ports publics",
-  "bay.frontDoor.ports.close.description":
-    "La machine ne répond plus sur 80 et 443 : seuls les domaines adoptés par son tunnel restent joignables, les routes TCP et TLS sont refusées et aucun nom de test n'est créé.",
-  "bay.frontDoor.ports.reopen": "Rouvrir",
-  "bay.frontDoor.domains": "Domaines",
-  "bay.frontDoor.domains.none": "Lore ne déploie aucun domaine sur cet hôte.",
-  "bay.frontDoor.domain.adopted": "Via le tunnel",
-  "bay.frontDoor.domain.unadopted": "Non adopté",
-  "bay.frontDoor.domain.waiting": "En attente du tunnel",
-  "bay.frontDoor.domain.before": "Avant : $1",
-  "bay.frontDoor.domain.unknown": "Inconnu de Lore",
-  "bay.frontDoor.domain.adopt": "Adopter",
-  "bay.frontDoor.domain.adoptedNow": "$1 est servi via le tunnel",
-  "bay.frontDoor.domain.release": "Libérer",
-  "bay.frontDoor.domain.release.title": "Libérer $1 ?",
-  "bay.frontDoor.domain.release.description":
-    "Ses enregistrements DNS précédents reviennent. Tant que les ports publics sont fermés, rien ne lui répond sur la machine.",
-  "bay.nav.commands": "Commandes",
-  "bay.nav.agent": "Agent",
-  "bay.nav.jobs": "Tâches",
-  "bay.nav.settings": "Paramètres",
-  "bay.nav.stats": "Statistiques",
-  "bay.stats.range": "Période",
-  "bay.stats.range.hour": "Dernière heure",
-  "bay.stats.range.today": "Aujourd'hui",
-  "bay.stats.range.week": "7 derniers jours",
-  "bay.stats.range.month": "30 derniers jours",
-  "bay.chart.title.hour": "Dernière heure, par heure",
-  "bay.chart.title.today": "Aujourd'hui, par heure",
-  "bay.chart.title.week": "7 derniers jours, par jour",
-  "bay.chart.title.month": "30 derniers jours, par jour",
-  "bay.chart.empty.range":
-    "Enregistrement en cours, mais rien n'a encore été mesuré sur cette période. Les points apparaissent à mesure que les mesures arrivent.",
-  "bay.chart.cpu": "Processeur %",
-  "bay.chart.memory": "Mémoire %",
-  "bay.chart.disk": "Disque %",
-  "bay.units.label": "Unités surveillées",
-  "bay.units.description":
-    "Unités systemd que cette machine signale, séparées par des virgules. Un nom seul est un .service.",
-  "bay.units.save": "Enregistrer",
-  "bay.units.title": "Unités surveillées",
-  "bay.units.since": "depuis $1",
-  "bay.alerts.label": "Alertes de ressources",
-  "bay.alerts.description":
-    "Alerter quand le disque ou la mémoire atteint ce pourcentage. Vide désactive.",
-  "bay.alerts.disk": "Disque %",
-  "bay.alerts.memory": "Mémoire %",
-  "bay.chart.off":
-    "Cette machine n'enregistre pas d'historique. Les jauges ci-dessus sont toujours conservées ; la série est un réglage à part, et elle démarre le jour où il est activé.",
-  "bay.chart.off.link": "L'activer dans les paramètres",
-  "bay.chart.estimated": "échantillonné, puis extrapolé",
-  "bay.chart.estimated.interval": "échantillonné 1 sur $1, puis extrapolé",
-  "bay.overview.monitorOnly": "Supervision seule",
-  "bay.overview.monitorOnly.description":
-    "Cet hôte exécute bay agent : il remonte son CPU, sa mémoire et son disque, et n'accepte aucune commande. Mettez-le à jour sur la machine.",
-  "bay.overview.title": "Vue d'ensemble",
-  "bay.overview.usedOf": "$1 sur $2",
-  "bay.overview.notReported": "non communiqué",
-  "bay.overview.reported": "communiqué $1",
-  "bay.overview.noReportYet": "connectée, rien de communiqué pour l'instant",
-  "bay.overview.neverConnected": "cette machine ne s'est jamais connectée",
-  "bay.overview.memory": "Mémoire",
-  "bay.overview.disk": "Disque",
-  "bay.overview.cpu": "Processeur",
-  "bay.overview.cores": "Cœurs",
-  "bay.overview.load": "Charge (1 min)",
-  "bay.overview.uptime": "Démarrée",
-  "bay.overview.server": "Serveur",
-  "bay.overview.provider": "Fournisseur",
-  "bay.overview.serverId": "Identifiant du serveur",
-  "bay.overview.serverType": "Type et zone",
-  "bay.overview.hourlyPrice": "Prix",
-  "bay.overview.hourlyPriceValue": "environ $1 € de l'heure",
-  "bay.overview.costSoFar": "Dépensé jusqu'ici",
-  "bay.overview.costSoFarValue": "environ $1 € (estimation)",
-  "bay.overview.serverNote":
-    "Acheté par lore host provision et facturé par $1 jusqu'à ce que vous lanciez lore host delete $2, qui le détruit avec son IP et son disque.",
-  "bay.overview.connection": "Connexion",
-  "bay.overview.state": "État",
-  "bay.overview.lastSeen": "Vue",
-  "bay.overview.connectedSince": "Connectée depuis",
-  "bay.overview.interval": "Communique toutes les",
-  "bay.overview.intervalValue": "$1 s",
-  "bay.overview.version": "Bay $1",
-  "bay.overview.versionUnknown": "Version de Bay non communiquée",
-  "bay.version.behind": "Bay $1 → $2",
-  "bay.version.upgrade": "Mettre Bay à jour",
-  "bay.version.blocked.offline": "L'hôte est hors ligne.",
-  "bay.version.confirm.title": "Mettre Bay à jour de $1 vers $2 ?",
-  "bay.version.confirm.description":
-    "Les connexions sont transmises à la nouvelle version, donc aucune requête n'est refusée. Les apps continuent de tourner, sauf si la nouvelle version change la façon dont Bay construit leurs conteneurs, auquel cas chacune redémarre une fois. Si la nouvelle version ne démarre pas, l'actuelle continue de servir.",
-  "bay.version.running": "Mise à jour ($1)…",
-  "bay.version.done": "Mis à jour vers $1.",
-  "bay.version.failed": "La mise à jour n'a pas eu lieu : $1",
-  "bay.version.byHand.tooOld":
-    "Ce Bay est trop ancien pour être mis à jour d'ici.",
-  "bay.version.byHand.noDropIn":
-    "Son unité systemd n'a pas le drop-in de passage de relais, donc ce Bay ne peut pas être mis à jour d'ici.",
-  "bay.version.byHand.noSystemd":
-    "Ce Bay ne tourne pas sous systemd, donc il ne peut pas être mis à jour d'ici.",
-  "bay.version.byHand.run":
-    "Lancez ceci sur la machine, une fois : la mise à jour suivante sera un bouton sur cette page.",
-  "bay.version.offlineSince": "Hors ligne depuis la mise à jour vers $1.",
-  "bay.version.offlineSince.recover":
-    "S'il ne revient pas, ceci remet la version précédente, à lancer sur la machine :",
-  "bay.version.copy": "Copier la commande",
-  "bay.version.copied": "Commande copiée.",
-  "bay.state.static": "statique",
-  "bay.state.running": "en marche",
-  "bay.state.stopped": "arrêtée",
-  "bay.state.crashed": "plantée",
-  "bay.state.restarting": "redémarrage",
-  "bay.state.down": "à l'arrêt",
-  "bay.state.missing": "non communiquée",
-  "bay.apps.empty": "Cette machine n'exécute rien",
-  "bay.apps.empty.description":
-    "Rien n'est déployé ici, et Lore n'y attend rien non plus.",
-  "bay.apps.noMatch": "Aucune instance ne correspond",
-  "bay.apps.noMatch.description": "Ajustez ou effacez les filtres.",
-  "bay.apps.col.actions": "Actions",
-  "bay.actions.restart": "Redémarrer",
-  "bay.actions.stop": "Arrêter",
-  "bay.actions.start": "Démarrer",
-  "bay.actions.backup": "Sauvegarder",
-  "bay.actions.refresh": "Actualiser",
-  "bay.actions.stop.title": "Arrêter $1/$2 ?",
-  "bay.actions.stop.description":
-    "Le service sur $1 s'arrête immédiatement, et le reste : l'arrêt survit à un redémarrage de la machine comme à une mise à jour de Bay. Le retour se fait par Démarrer, ou par un déploiement.",
-  "bay.actions.stop.description.noDomains":
-    "L'instance s'arrête immédiatement, et le reste : l'arrêt survit à un redémarrage de la machine comme à une mise à jour de Bay. Le retour se fait par Démarrer, ou par un déploiement.",
-  "bay.actions.queued":
-    "En file d'attente. La machine n'est pas connectée ; la commande s'exécutera à son retour, ou sera abandonnée après un jour.",
-  "bay.actions.running": "En cours ($1)…",
-  "bay.actions.done": "Terminé.",
-  "bay.actions.failed": "La machine a refusé : $1",
-  "bay.actions.noReason": "aucune raison donnée",
-  "bay.actions.offline":
-    "La machine est hors ligne. Les commandes l'attendent ; une actualisation ou un extrait de journal, non.",
-  "bay.actions.refresh.asked":
-    "Demandé. La réponse arrive par la connexion de la machine, dans quelques secondes.",
-  "bay.actions.refresh.cooldown":
-    "Déjà demandé plusieurs fois cette minute. Patientez un instant.",
-  "bay.apps.col.app": "Instance",
-  "bay.apps.col.state": "État",
-  "bay.apps.col.runtime": "Runtime",
-  "bay.apps.col.release": "Version",
-  "bay.apps.col.memory": "Mémoire",
-  "bay.apps.col.restarts": "Redémarrages",
-  "bay.apps.col.uptime": "Démarrée",
-  "bay.apps.col.lastRequest": "Dernière requête",
-  "bay.apps.col.backup": "Sauvegarde",
-  "bay.apps.col.problems": "Rapport de Bay",
-  "bay.apps.untracked": "absente de Lore",
-  "bay.apps.missing": "attendue ici, non démarrée",
-  "bay.apps.cronsOnly": "$1 tâche(s) planifiée(s), aucune requête",
-  "bay.apps.backupNever": "jamais",
-  "bay.apps.backupStale": "obsolète",
-  "bay.apps.problems.source": "Rapporté par Bay, dans ses propres termes",
-  "bay.instance.unknown":
-    "Ni la machine ni Lore ne connaissent cette instance. Elle a peut-être été supprimée depuis l'ouverture de cette page.",
-  "bay.instance.expected":
-    "Lore attend cette instance sur cette machine, et la machine ne l'a pas signalée. C'est à cela que ressemble un déploiement raté ou une unité supprimée.",
-  "bay.instance.openInProject": "Ouvrir dans $1",
-  "bay.instance.memory": "Mémoire",
-  "bay.instance.cpuSeconds": "Temps processeur",
-  "bay.instance.tasks": "Tâches",
-  "bay.instance.restarts": "Redémarrages",
-  "bay.instance.started": "Démarrée",
-  "bay.instance.release": "Version",
-  "bay.instance.runtime": "Runtime",
-  "bay.instance.port": "Port",
-  "bay.instance.domains": "Domaines",
-  "bay.instance.noDomains":
-    "Aucun domaine : cette instance n'est joignable par aucun nom.",
-  "bay.instance.traffic": "Trafic",
-  "bay.instance.lastRequest": "Dernière requête traitée $1.",
-  "bay.instance.neverAnswered": "N'a jamais traité de requête.",
-  "bay.instance.crons":
-    "$1 tâche(s) planifiée(s) déclarée(s) : le silence ici n'est pas de l'inactivité.",
-  "bay.instance.backups": "Sauvegardes",
-  "bay.instance.noDatabase":
-    "Cette application ne déclare aucune base de données provisionnée par Bay : il n'y a rien à sauvegarder.",
-  "bay.instance.lastBackup": "Dernière sauvegarde vérifiée $1.",
-  "bay.instance.neverBackedUp": "Jamais sauvegardée.",
-  "bay.instance.backupStale":
-    "Elle est en retard sur le calendrier en vigueur.",
-  "bay.instance.problems": "Rapport de Bay",
-  "bay.logs.title": "Journaux",
-  "bay.logs.fetch": "Récupérer les journaux",
-  "bay.logs.offline":
-    "La machine n'est pas connectée : ses journaux ne peuvent pas être lus. Un extrait livré des heures plus tard n'aurait aucune valeur.",
-  "bay.logs.timeout":
-    "La machine n'a pas répondu à temps. Rien n'est perdu ; réessayez.",
-  "bay.logs.unsupervised":
-    "Ce Bay ne supervise pas cette instance : il n'a aucun journal pour elle.",
-  "bay.logs.static":
-    "Un site statique n'a pas de processus, donc pas de journal.",
-  "bay.logs.truncated": "$1 ligne(s) plus ancienne(s) ont été écartées.",
-  "bay.logs.empty": "Supervisée, et elle n'a rien dit.",
-  "bay.commands.empty": "Rien n'a été demandé à cette machine",
-  "bay.commands.empty.description":
-    "Les redémarrages, arrêts, sauvegardes et déploiements apparaissent ici avec leur issue.",
-  "bay.commands.noMatch": "Aucune commande ne correspond",
-  "bay.commands.noMatch.description": "Ajustez ou effacez les filtres.",
-  "bay.commands.filter.kind": "Type",
-  "bay.commands.filter.status": "Statut",
-  "bay.commands.col.when": "Quand",
-  "bay.commands.col.kind": "Commande",
-  "bay.commands.col.status": "Statut",
-  "bay.commands.col.by": "Demandé par",
-  "bay.commands.col.reason": "Issue",
-  "bay.commands.byNobody": "-",
-  "bay.commands.result": "Ouvrir le résultat stocké",
-  "bay.settings.rotate.warning":
-    "La rotation révoque le secret actuel immédiatement. La machine est refusée à sa prochaine connexion et reste hors ligne jusqu'à ce que vous relanciez `bay connector set` dessus avec le nouveau.",
-  "bay.home": "Appartient à $1",
-  "bay.settings.home":
-    "Appartient à $1, dont les membres le gèrent, chacun selon son rang",
-  "bay.settings.addedBy": "Ajouté par $1",
-  "bay.settings.provisionedBy":
-    "Provisionné par $1, dont le compte cloud détient le serveur",
-  "bay.settings.readOnly":
-    "Vous pouvez consulter cet hôte : ce qui y tourne, les commandes envoyées, son CPU et sa mémoire.",
-  "bay.settings.readOnly.how":
-    "Le modifier demande host:update dans $1, le déplacer ou le supprimer host:delete. Le propriétaire du projet les accorde par un rang.",
-  "bay.rename.action": "Renommer",
-  "bay.rename.title": "Renommer $1",
-  "bay.rename.slug": "Slug",
-  "bay.rename.label": "Nom affiché",
-  "bay.rename.keeps":
-    "La machine, son secret, ses prêts et ses déploiements restent tels quels, et la machine apprend son nouveau slug d'elle-même. Les prompts épinglés à l'ancien slug le suivent ; un lien ou un script qui nomme l'ancien ne trouve plus l'hôte.",
-  "bay.rename.submit": "Renommer",
-  "bay.rename.toast": "$1 s'appelle désormais $2",
-  "bay.move.action": "Déplacer vers un autre projet",
-  "bay.move.title": "Déplacer $1 vers un autre projet",
-  "bay.move.project": "Projet",
-  "bay.move.none": "Aucun autre projet où vous pouvez créer un hôte.",
-  "bay.move.taken":
-    "Ce projet a déjà un hôte nommé $1 : renommez d'abord cet hôte, dans ses Paramètres.",
-  "bay.move.keeps":
-    "Son slug, sa machine, son secret et ses commandes restent tels quels.",
-  "bay.move.loans": "Toujours prêté à : $1",
-  "bay.move.submit": "Déplacer",
-  "bay.move.toast": "Déplacé vers $1",
-  "bay.move.serverElsewhere":
-    "Le serveur reste dans le compte cloud de la personne qui l'a provisionné, qui n'est pas membre du nouveau projet.",
-  "hosts.home.notLentHere": "Pas prêté à ce projet",
-  "hosts.home.lentTo": "prêté à $1 autre(s) projet(s)",
-  "hosts.home.lend": "Prêter à ce projet",
-  "hosts.blocker.delete":
-    "Ce projet est le propriétaire de $1. Déplacez ces hôtes vers un autre projet ou supprimez-les d'abord : d'autres projets peuvent y déployer.",
-  "bay.settings.loans.col.project": "Projet",
-  "bay.settings.loans.col.lentAt": "Prêté",
-  "hosts.online": "en ligne",
-  "hosts.connected": "connecté",
-  "hosts.invalid": "invalide",
-  "hosts.provisioned": "$1 $2",
-  "hosts.overdue": "expiré",
-  "hosts.offline": "hors ligne",
-  "hosts.neverSeen": "jamais connecté",
-  "hosts.lastSeen.notApplicable": "N/A",
-  "hosts.lastSeen.notApplicableHint": "Un compte Cloudflare ne se connecte pas",
-  "hosts.add.title": "Ajouter un hôte à $1",
-  "hosts.add.description": "Choisissez un de vos hôtes, ou créez-en un ici.",
-  "hosts.add.existing": "Un des miens",
-  "hosts.add.new": "En créer un nouveau",
-  "hosts.add.none": "Vous n'avez plus d'hôte à prêter. Créez-en un.",
-  "hosts.add.slug": "Nom",
-  "hosts.add.slug.hint":
-    "Votre propre nom pour cet hôte, utilisé dans les URL et les commandes. Minuscules, chiffres et tirets.",
-  "hosts.add.slugPlaceholder": "ovh-1",
-  "hosts.add.invalid": "Lettres minuscules, chiffres et tirets, comme ovh-1.",
-  "hosts.add.trust":
-    "Toute personne pouvant déployer dans $1 pourra exécuter du code sur la machine derrière $2, avec tout ce que cette machine contient. Rien n'est retiré du déploiement ici, et vous pouvez reprendre le prêt à tout moment.",
-  "hosts.type.label": "Quel type d'hôte",
-  "hosts.type.bay": "Bay",
-  "hosts.type.bay.description":
-    "Un VPS qui exécute le connecteur bay. Lore génère un secret, l'affiche une fois, et la machine s'y connecte avec.",
-  "hosts.type.cloudflare": "Cloudflare",
-  "hosts.type.cloudflare.description":
-    "Un compte où Lore déploie des Workers via l'API. Vous collez un jeton créé chez Cloudflare ; Lore le vérifie avant que l'hôte existe.",
-  "hosts.cloudflare.accountId": "Identifiant de compte Cloudflare",
-  "hosts.cloudflare.accountId.placeholder": "0123456789abcdef0123456789abcdef",
-  "hosts.cloudflare.accountId.hint":
-    "32 caractères, affichés à droite de la page d'aperçu de votre tableau de bord Cloudflare.",
-  "hosts.cloudflare.token": "Jeton d'API Cloudflare",
-  "hosts.cloudflare.token.placeholder": "cfut_… ou cfat_…",
-  "hosts.cloudflare.guide": "Quel jeton, et quelles permissions",
-  "hosts.cloudflare.mint": "En créer un avec les bonnes permissions",
-  "hosts.cloudflare.mint.scope":
-    "Le formulaire s'ouvre avec les six permissions déjà renseignées. Restreignez Account Resources à un seul compte avant de le créer.",
-  "hosts.cloudflare.accountLabel": "compte $1",
-  "hosts.credential.valid": "identifiant valide",
-  "hosts.credential.invalid": "identifiant invalide",
-  "hosts.credential.checked": "vérifié $1",
-  "hosts.credential.neverChecked": "jamais vérifié",
-  "hosts.credential.expires": "expire $1",
-  "hosts.credential.replace": "Remplacer le jeton",
-  "hosts.credential.replaced": "Jeton remplacé",
-  "hosts.credential.check": "Vérifier maintenant",
-  "hosts.credential.checkedNow": "Cloudflare a accepté ce jeton",
-  "hosts.add.trust.cloudflare":
-    "Toute personne pouvant déployer dans $1 pourra exécuter du code dans le compte Cloudflare derrière $2, avec le stockage et les secrets de ce compte. Rien n'est retiré du déploiement ici, et vous pouvez reprendre le prêt à tout moment.",
-  "account.hosts.tokenPrefix": "jeton $1…",
-  "hosts.add.submit": "Le prêter à ce projet",
-  "hosts.add.submitNew": "Créer et prêter",
-  "hosts.detach.action": "Retirer",
-  "hosts.detach.confirmTitle": "Retirer $1 de ce projet ?",
-  "hosts.detach.confirmDescription":
-    "Le projet ne pourra plus déployer par cet hôte. Rien de déjà déployé n'est touché : la machine continue de faire tourner ce qu'elle fait tourner.",
-  "hosts.detach.confirm": "Retirer",
-  "account.hosts.create.cancel": "Annuler",
-  "hosts.secret.description":
-    "C'est la seule fois où il est affiché. Conservez-le en lieu sûr avant de fermer cette fenêtre.",
-  "hosts.secret.copied": "Copié",
-  "hosts.secret.title":
-    "Le secret de votre hôte. Il n'est affiché qu'une fois : lancez `bay connector set <url-lore> <secret>` sur la machine.",
-  "hosts.secret.copy": "Copier le secret",
-  "hosts.secret.done": "Terminé",
-  "hosts.toast.attached": "Hôte prêté à ce projet",
-  "hosts.toast.created": "Hôte créé et prêté",
-  "hosts.toast.detached": "Hôte retiré",
-  "hosts.toast.copied": "Secret copié",
-
-  "account.hosts.secretPrefix": "secret $1…",
-  "account.hosts.gauge": "CPU $1 % · mémoire $2 %",
-  "account.hosts.gauge.none": "pas encore de statistiques",
   "jobs.title": "Tâches",
   "jobs.empty": "Aucune tâche n'a encore tourné ici",
   "jobs.empty.description":
@@ -3674,7 +3295,6 @@ export default {
   "jobs.unfreeze.done": "Tâches dégelées",
   "jobs.frozen": "Tâches gelées",
   "jobs.col.host": "Hôte",
-  "jobs.col.project": "Projet",
   "jobs.col.prompt": "Invite",
   "jobs.col.cause": "Cause",
   "jobs.col.duration": "Durée",
@@ -3702,7 +3322,6 @@ export default {
   "jobs.filter.allPrompts": "Toutes les invites",
   "jobs.filter.allStatuses": "Tous les statuts",
   "jobs.filter.allHosts": "Tous les hôtes",
-  "jobs.filter.allProjects": "Tous les projets",
   "jobs.cause.hand": "À la main",
   "jobs.cause.handBy": "À la main, par $1",
   "jobs.cause.event": "Événement $1",
@@ -3741,7 +3360,6 @@ export default {
   "jobs.notFound": "Cette tâche n'existe pas, ou vous ne pouvez pas la voir.",
   "jobs.runOf": "Exécution de",
   "jobs.field.started": "Démarrée",
-  "jobs.field.tokens": "Jetons entrée / sortie",
   "jobs.field.id": "Identifiant",
   "jobs.transcript.rawMore": "Afficher $1 caractères de plus",
   "jobs.transcript.rawLess": "Afficher moins",
@@ -3764,7 +3382,6 @@ export default {
     "La réponse a été coupée à 32 Ko : le journal a la suite.",
   "jobs.field.agent": "Agent",
   "jobs.field.agentAccount": "Compte d'agent",
-  "jobs.field.accountInline": "avec $1",
   "jobs.steps.aria": "$1 étapes sur $2 faites",
   "jobs.steps.quest": "Quête $1 sur $2",
   "jobs.steps.objective": "Objectif $1 sur $2",
@@ -3802,65 +3419,10 @@ export default {
   "jobs.source.none": "Aucune",
   "jobs.source.read": "Lecture seule",
   "jobs.source.write": "Écriture",
-  "hosts.agent.switch": "Hôte d'agent",
-  "hosts.agent.switch.description":
-    "Exécute des tâches Claude Code pour ses projets, avec un identifiant configuré à la main pour l'utilisateur de tâches de Bay. Lore ne le voit jamais, et vérifie l'hôte chaque jour avec une requête en un tour.",
-  "hosts.agent.switch.needsJobs":
-    "Autorisez d'abord les tâches sur cet hôte : un hôte d'agent exécute Claude Code comme une tâche.",
-  "hosts.agent.status.unknown": "Pas encore vérifié",
-  "hosts.agent.status.checking": "Vérification",
-  "hosts.agent.status.available": "Disponible",
-  "hosts.agent.status.unavailable": "Indisponible",
-  "hosts.tools.title": "Outils de l'utilisateur des tâches",
-  "hosts.tools.reported": "Signalé",
-  "hosts.tools.never":
-    "Rien de signalé : la machine ne s'est pas encore connectée.",
-  "hosts.tools.noUser":
-    "Aucun utilisateur des tâches : lancez $1 sur la machine.",
-  "hosts.tools.user": "Les tâches tournent sous $1.",
-  "hosts.tools.missing": "Non installé",
-  "hosts.tools.missingVisual":
-    "Non installé : facultatif, les jobs de build ne font alors aucune vérification visuelle",
-  "hosts.tools.installed": "Installé, $1",
-  "hosts.tools.signedIn": "connecté",
-  "hosts.tools.signedInAs": "connecté en tant que $1",
-  "hosts.tools.signedOut": "déconnecté : $1",
-  "hosts.tools.ghOptional":
-    "déconnecté : utile seulement aux projets non connectés à GitHub",
-  "hosts.tools.agentAccount":
-    "Se connecte avec le compte d'agent de chaque tâche",
-  "hosts.tools.agentAccountOverride":
-    "(les comptes projet prennent le dessus si sélectionnés)",
   "hosts.tools.quotaUsed": "$1 % utilisé",
   "hosts.tools.quotaResets": "réinitialisé dans $1",
   "hosts.tools.quotaResetSoon": "réinitialisé bientôt",
   "agents.hostOption": "$1 (hôte)",
-  "hosts.tools.signInUnknown": "connexion inconnue",
-  "hosts.tools.loreSignedIn":
-    "connecté : une tâche dépasserait les limites de sa clé ($1)",
-  "hosts.agent.tools.link": "Voir les outils de l'utilisateur des tâches",
-  "hosts.agent.tools.noAgent":
-    "Aucune CLI d'agent ne répond pour l'utilisateur des jobs : cet hôte ne peut pas exécuter de jobs d'agent.",
-  "hosts.agent.running": "$1 tâche(s) sur $2 en cours",
-  "hosts.agent.running.lanes":
-    "$1 tâche(s) en cours, sur $2 qui modifient le code et $3 autres à la fois",
-  "hosts.agent.limits.maxJobs": "Tâches qui modifient le code en même temps",
-  "hosts.agent.limits.maxReadJobs": "Autres tâches en même temps",
-  "hosts.agent.limits.maxChatJobs": "Sessions de chat en même temps",
-  "hosts.agent.limits.edit": "Modifier les limites",
-  "hosts.agent.limits.save": "Enregistrer",
-  "hosts.agent.limits.cancel": "Annuler",
-  "hosts.agent.limits.hint":
-    "De 1 à $1 chacune. Écrites dans la configuration des tâches de l'hôte, comme bay config jobs sur la machine.",
-  "hosts.agent.limits.pending": "En attente de l'hôte…",
-  "hosts.agent.limits.queued":
-    "L'hôte n'a pas encore répondu : ses limites changent dès qu'il le fait.",
-  "hosts.agent.limits.done": "Enregistré sur l'hôte.",
-  "hosts.agent.limits.reported":
-    "L'hôte les a enregistrées, sans les avoir encore signalées : elles s'affichent à son prochain rapport.",
-  "hosts.agent.limits.failed": "Non enregistré : $1",
-  "hosts.agent.limits.oldBay":
-    "le Bay de cet hôte est trop ancien pour recevoir ses limites depuis Lore. Mettez Bay à jour, ou lancez bay config jobs sur la machine.",
   "feedback.untrusted": "Non fiable",
   "feedback.untrusted.description":
     "Écrit par une personne extérieure à l'équipe du projet. Aucun agent ne le lit tant qu'un membre ne l'a pas lu et ne lui a pas fait confiance.",
@@ -3902,40 +3464,6 @@ export default {
   "quest.untrusted.confirm": "Confirmer son texte",
   "quest.untrusted.confirm.description":
     "Cette quête est née d'un retour écrit hors de l'équipe. Lisez son texte, puis confirmez-le : un agent ne la traite qu'après la confirmation d'un membre.",
-  "hosts.agent.pill": "agent",
-  "hosts.agent.pill.default": "agent, par défaut",
-  "account.hosts.switch.jobs": "Autoriser les tâches",
-  "account.hosts.switch.jobs.description":
-    "Les tâches ponctuelles que Lore lance sur cette machine, comme les tâches d'agent. Une tâche exécute ici le code d'un dépôt, sous l'utilisateur de tâches configuré dans Bay.",
-  "account.hosts.switch.deploys": "Autoriser les déploiements",
-  "account.hosts.switch.deploys.description":
-    "Désactivé signifie statistiques seules : aucun projet ne peut déployer via cet hôte, quel que soit le prêt.",
-  "account.hosts.switch.series":
-    "Conserver un historique du CPU et de la mémoire",
-  "account.hosts.switch.series.description":
-    "La jauge en direct ci-dessus est toujours conservée. Ceci écrit aussi chaque relevé dans la série que lisent les graphiques.",
-  "account.hosts.interval": "Intervalle des statistiques",
-  "account.hosts.interval.description":
-    "La fréquence à laquelle la machine rapporte sa jauge. Prise en compte à sa prochaine connexion.",
-  "account.hosts.interval.minutes": "$1 min",
-  "account.hosts.interval.hours": "$1 h",
-  "account.hosts.loans.none": "Prêté à aucun projet.",
-  "account.hosts.loans.label": "Prêté à",
-  "account.hosts.detach.confirmTitle": "Retirer $1 de $2 ?",
-  "account.hosts.rotate": "Changer le secret",
-  "account.hosts.rotate.confirmTitle": "Changer le secret de $1 ?",
-  "account.hosts.rotate.confirmDescription":
-    "Le secret actuel cesse de fonctionner dès que vous confirmez. La machine est refusée à sa prochaine connexion tant que vous n'avez pas lancé `bay connector set` avec le nouveau, affiché une seule fois.",
-  "account.hosts.rotate.confirm": "Changer",
-  "account.hosts.delete": "Supprimer",
-  "account.hosts.delete.confirmTitle": "Supprimer $1 ?",
-  "account.hosts.delete.confirmDescription":
-    "Rien n'est dédéployé : la machine continue d'exécuter ce qu'elle exécute, et Lore perd seulement la possibilité d'inspecter, redéployer ou revenir en arrière via cet hôte. Un secret bay est révoqué. Un identifiant cloudflare n'est pas révoqué chez Cloudflare ; faites-le là-bas. Chaque projet auquel il est prêté le perd.",
-  "account.hosts.delete.confirmProvisioned":
-    "Cet hôte tourne sur le serveur $1, acheté par lore host provision chez $2. Le supprimer ici ne détruit pas ce serveur : il continue de tourner, et d'être facturé. Pour le détruire avec son IP et son disque, lancez plutôt lore host delete $3 --yes.",
-  "account.hosts.delete.confirm": "Supprimer",
-  "account.hosts.toast.rotated": "Secret changé",
-  "account.hosts.toast.deleted": "Hôte supprimé",
 
   "feedback.list.loadingMore": "Chargement…",
   "feedback.list.openForm": "Ouvrir le formulaire de retour",
@@ -5571,7 +5099,7 @@ export default {
   "uptime.interval": "Intervalle (secondes)",
   "uptime.timeout": "Délai (secondes)",
   "uptime.confirmations": "Échecs avant alerte",
-  "uptime.graceHost": "Patienter quand l'hôte",
+  "uptime.graceHost": "Suspendre tant que la machine",
   "uptime.graceUnit": "redémarre l'unité",
   "uptime.graceSecs": "au plus (s)",
   "uptime.grace.description":
@@ -5618,11 +5146,11 @@ export default {
   "stacks.create.description":
     "Son nom est par défaut le slug du projet. Envoyez son fichier compose une fois créée.",
   "stacks.create.name": "Nom",
-  "stacks.create.host": "Hôte par défaut",
+  "stacks.create.host": "Machine par défaut",
   "stacks.create.submit": "Créer",
   "stacks.created": "Stack créée",
-  "stacks.col.host": "Hôte",
-  "stacks.filter.allHosts": "Tous les hôtes",
+  "stacks.col.host": "Machine",
+  "stacks.filter.allHosts": "Toutes les machines",
   "stacks.col.members": "Applications",
   "stacks.delete": "Supprimer la stack",
   "stacks.delete.confirm": "Supprimer la stack $1 ?",
@@ -5638,7 +5166,7 @@ export default {
   "stacks.environment.services": "$1 sur $2 services en marche",
   "stacks.environment.stopped": "Arrêtée",
   "stacks.host.default": "celui de la stack",
-  "stacks.host.unset": "aucun hôte",
+  "stacks.host.unset": "aucune machine",
   "stacks.revision.file": "Fichier compose ou archive",
   "stacks.revision.latest": "révision $1",
   "stacks.revision.none": "jamais déployée",
@@ -5730,30 +5258,24 @@ export default {
   "stacks.volumes.unknown": "pas encore communiqué",
   "stacks.volumes.sizes":
     "Les tailles se lisent sur la machine, avec bay stack volumes : les mesurer coûte trop cher pour chaque rapport.",
-  "stacks.settings.host": "Hôte",
+  "stacks.settings.host": "Machine",
   "stacks.settings.host.description":
     "Où se déploient les environnements de cette stack.",
   "stacks.settings.host.stack": "Par défaut pour $1",
   "stacks.settings.override": "Remplacement pour $1",
   "stacks.settings.override.description":
-    "Exécuter cet environnement sur un autre hôte, une machine moins chère pour staging par exemple.",
+    "Exécuter cet environnement sur une autre machine, moins chère pour la préproduction par exemple.",
   "stacks.settings.baseDomain": "Domaine de base",
   "stacks.settings.baseDomain.description":
-    "Ce par rapport à quoi se résolvent les étiquettes de route du fichier compose. Vide, celui de l'hôte de déploiement.",
+    "Ce contre quoi les labels de route du fichier compose sont résolus. Vide : la valeur par défaut de la machine.",
   "stacks.settings.save": "Enregistrer",
   "stacks.settings.saved": "Enregistré",
   "stacks.settings.danger": "Zone dangereuse",
   "stacks.settings.delete": "Supprimer l'environnement",
   "stacks.settings.delete.description":
-    "Oublie l'environnement, ses routes et ses variables dans Lore. Rien n'est touché sur l'hôte.",
+    "Oublie l'environnement, ses routes et ses variables dans Lore. Rien n'est modifié sur la machine.",
   "stacks.settings.delete.confirm": "Supprimer $1 ?",
   "stacks.settings.deleted": "Environnement supprimé",
-  "bay.stacks.title": "Stacks",
-  "bay.stacks.empty": "Cette machine n'exécute aucune stack.",
-  "bay.stacks.col.stack": "Stack",
-  "bay.stacks.col.revision": "Révision",
-  "bay.stacks.col.notBackedUp": "Non sauvegardé",
-  "bay.stacks.stopped": "arrêtée",
   "app.tab.backups": "Sauvegardes",
   "backup.title": "Sauvegardes",
   "backup.description":
@@ -5766,8 +5288,6 @@ export default {
     "La machine n'a pas encore rapporté de sauvegardes pour cette copie.",
   "backup.status.noHost":
     "Cette copie n'est déployée sur aucune machine, rien ne la sauvegarde.",
-  "backup.status.notBay":
-    "La machine de cette copie n'est pas une machine Bay ; les sauvegardes sont celles de Bay.",
   "backup.status.notLent": "La machine n'est plus prêtée à ce projet.",
   "backup.status.notDeployed": "Cette copie n'a pas encore été déployée.",
   "backup.status.notReported":
@@ -6206,6 +5726,8 @@ export default {
   "machines.table.version": "Bay",
   "machines.table.modules": "Modules",
   "machines.table.lastSeen": "Vue",
+  "machines.blocker.delete":
+    "Ce projet héberge les machines $1. Supprimez-les d’abord.",
   "machines.state.online": "En ligne",
   "machines.state.offline": "Hors ligne",
   "machines.state.waiting": "En attente d'inscription",
@@ -6409,9 +5931,6 @@ export default {
   "accounts.addDialog.copy": "Copier la commande",
   "accounts.addDialog.copied": "Commande copiée",
   "accounts.addDialog.submit": "Ajouter",
-  "accounts.addDialog.mint": "Créer un jeton pour ces capacités",
-  "accounts.addDialog.mintScope":
-    "Le formulaire s'ouvre avec les permissions de ces capacités déjà renseignées. Restreignez Account Resources à un seul compte avant de le créer.",
   "accounts.rotateDialog.title": "Renouveler $1",
   "accounts.rotateDialog.secret": "Nouveau secret",
   "accounts.rotateDialog.hint":
@@ -6426,21 +5945,6 @@ export default {
   "accounts.moveDialog.description":
     "Son secret, son id et ses prêts restent. Les membres du nouveau projet le gèrent, et ce projet cesse de l'utiliser.",
   "accounts.moveDialog.submit": "Déplacer",
-  "hosts.cloudflare.legacy":
-    "Cloudflare déploie désormais par un compte : ajoutez-en un dans Comptes. Les hôtes Cloudflare existants fonctionnent jusqu'à leur détachement.",
-  "hosts.cloudflare.legacy.link": "Ouvrir Comptes",
-  "hosts.default": "Par défaut",
-  "hosts.action.setDefault": "Définir par défaut",
-  "hosts.action.delete": "Supprimer l'hôte",
-  "hosts.toast.default": "$1 est l'hôte Agent par défaut du projet",
-  "hosts.defaultDeploy": "Par défaut pour les déploiements",
-  "hosts.action.setDefaultDeploy": "Définir par défaut pour les déploiements",
-  "hosts.action.clearDefaultDeploy":
-    "Retirer comme défaut pour les déploiements",
-  "hosts.toast.defaultDeploy":
-    "$1 est l'hôte par défaut des déploiements du projet",
-  "hosts.toast.defaultDeployCleared":
-    "Le projet n'a plus d'hôte par défaut pour les déploiements",
   "prompts.run.account": "Compte d'agent",
   "prompts.run.noAccount": "Ce projet n'a aucun compte d'agent.",
   "prompts.run.noAccount.link": "En ajouter un dans les paramètres",

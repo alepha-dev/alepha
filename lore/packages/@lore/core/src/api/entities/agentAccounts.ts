@@ -27,7 +27,8 @@ export {
  * hands its token to the borrower's jobs, on hosts the borrower trusts.
  *
  * ⚠️ Read by `AgentAccountBackfill` only since #Q4960: agent accounts are
- * rows of `accounts` now, and nothing writes here. #E207 drops it.
+ * rows of `accounts` now, and nothing writes here. See the backfill for when
+ * the table can be dropped.
  *
  * ⚠️ `secret` is sealed with `CredentialSealService` under
  * `AgentAccountBackfill.LEGACY_PURPOSE`, and is never returned: no schema, response, event

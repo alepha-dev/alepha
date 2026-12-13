@@ -7,9 +7,9 @@ import {
   type Account,
   accounts,
   appNameSchema,
-  type Host,
-  hosts,
   hostCommandResourceSchema,
+  type Machine,
+  machines,
   projects,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
@@ -67,7 +67,7 @@ export type { AppInstanceResource };
 export class AppController {
   protected instances = $repository(appInstances);
   protected sigils = $repository(sigils);
-  protected hosts = $repository(hosts);
+  protected machineRows = $repository(machines);
   protected stackEnvironments = $repository(stackEnvironments);
   protected stacks = $repository(stacks);
   protected secretRows = $repository(appSecrets);
@@ -255,25 +255,23 @@ export class AppController {
   });
 
   /**
-   * Rename either half, pin the address, or point it at a host.
+   * Rename either half, pin the address, or point it at a deploy target.
    *
    * Every key optional and an absent one meaning "leave it alone", the shape
    * `updateSigil` has and every settings row in this app relies on: the name
-   * fields, the URL field and the host select are separate surfaces, and
+   * fields, the URL field and the target select are separate surfaces, and
    * each PATCHes only what it owns.
    *
    * `url` follows the empty-string-clears rule, because it is an override
    * whose absence is meaningful; the two names have no such reading, since an
-   * instance without them has no URL segment. `hostId` is `uuid | null` and
-   * goes through {@link AppService.setHost}, which validates it against the
-   * lending join rather than against `hosts`.
+   * instance without them has no URL segment.
    *
-   * ⚠️ The rename and the host are two service calls in one handler and are
+   * ⚠️ The rename and the target are two service calls in one handler and are
    * not wrapped in a transaction. A caller that sends both and half-fails
-   * leaves a renamed instance pointing at the old host, which is a state a
-   * second PATCH fixes; the alternative is a transaction around a method that
-   * writes two tables, and the mirror write inside it is the thing that must
-   * not be split from its rename - which is why THAT pair lives in one method.
+   * leaves a renamed instance pointing at the old target, which a second PATCH
+   * fixes; the alternative is a transaction around a method that writes two
+   * tables, and the mirror write inside it is the thing that must not be split
+   * from its rename - which is why THAT pair lives in one method.
    */
   updateApp = $action({
     use: [
@@ -300,22 +298,14 @@ export class AppController {
          */
         url: z.string().max(2048).optional(),
         /**
-         * `null` clears the deploy target. Validated against
-         * `host_projects`: a project cannot point at a host it was never
-         * lent, and the refusal is a 404 so it cannot learn one exists.
-         */
-        hostId: z.uuid().nullable().optional(),
-        /**
          * `null` clears the deploy target. An account serving `deploy` in
-         * this project (#Q4959), exclusive with `hostId`: setting one clears
-         * the other. Moving a deployed copy from a Cloudflare host is refused
-         * unless the account writes into the same Cloudflare account.
+         * this project (#Q4959), exclusive with `machineId`: setting one clears
+         * the other. Moving a deployed Cloudflare copy is refused unless the account writes into the same Cloudflare account.
          */
         accountId: z.uuid().nullable().optional(),
         /**
-         * `null` clears the deploy target. A machine lent to this project
-         * (the TypeScript Bay), exclusive with `hostId` and `accountId`:
-         * setting one clears the others. A copy that runs as a Cloudflare
+         * `null` clears the deploy target. A machine lent to this project,
+         * exclusive with `accountId`: setting one clears the other. A copy that runs as a Cloudflare
          * Worker is refused.
          */
         machineId: z.uuid().nullable().optional(),
@@ -361,18 +351,13 @@ export class AppController {
         instance = await this.service.setUrl(instance, body.url);
         await this.monitorOwners.followAddress(instance);
       }
-      if (
-        [body.hostId, body.accountId, body.machineId].filter(Boolean).length > 1
-      ) {
+      if (body.accountId && body.machineId) {
         throw new BadRequestError(
-          "A copy deploys to one host, account or machine, not several.",
+          "A copy deploys to one account or machine, not both.",
         );
       }
       if (body.machineId !== undefined) {
         instance = await this.service.setMachine(instance, body.machineId);
-      }
-      if (body.hostId !== undefined) {
-        instance = await this.service.setHost(instance, body.hostId);
       }
       if (body.accountId !== undefined) {
         instance = await this.service.setAccount(instance, body.accountId);
@@ -646,10 +631,10 @@ export class AppController {
   });
 
   /**
-   * Remove what this copy's deploys created in the host.
+   * Remove what this copy's deploys created.
    *
    * ⚠️ **Its own verb, and never a side effect.** Deleting the copy, deleting
-   * the project and withdrawing the host all leave the cloud resources
+   * the project and withdrawing the target all leave the cloud resources
    * alone: destroying somebody's database is not something to infer from a
    * tidy-up. This is the one action that does it, and it says so.
    *
@@ -657,7 +642,7 @@ export class AppController {
    * reflex; typing the name is the only confirmation that requires reading
    * which copy is about to lose its database.
    *
-   * On a **Bay** host it queues a `remove` for the machine instead (#Q3153,
+   * On a machine it queues a `remove` instead (#Q3153,
    * folio #F1455): the copy stops being served and is unregistered, and its
    * database, uploads and `.env` stay on the machine. The answer names the
    * queued command, which `getAppRemoval` follows; `removed` stays empty until
@@ -674,7 +659,7 @@ export class AppController {
     method: "POST",
     path: "/projects/:projectId/apps/:app/:env/destroy",
     description:
-      "Delete the Worker, queue and cache this copy uses (its database and bucket are kept), or, on a Bay, queue the removal of the copy from the machine, its data kept.",
+      "Delete the Worker, queue and cache this copy uses (its database and bucket are kept), or, on a machine, queue the removal of the copy from the machine, its data kept.",
     schema: {
       params: z.object({
         projectId: z.integer(),
@@ -698,7 +683,7 @@ export class AppController {
           z.object({ resource: z.string(), message: z.string() }),
         ),
         /**
-         * On a Bay: the `remove` queued for the machine, and the host's
+         * On a machine: the `remove` queued for it, and the machine's
          * slug. Follow it with `getAppRemoval`.
          */
         removal: z
@@ -715,17 +700,13 @@ export class AppController {
         params.app,
         params.env,
       );
-      const host = instance.hostId
-        ? await this.hosts.findById(instance.hostId)
-        : undefined;
-      // A machine runs the TypeScript Bay (#Q5091): removed the same way.
-      const onBay = host?.type === "bay" || Boolean(instance.machineId);
+      const onBay = Boolean(instance.machineId);
 
       const expected = `${instance.app}/${instance.env}`;
       if (body.confirm.trim() !== expected) {
         throw new BadRequestError(
           onBay
-            ? `Type "${expected}" to confirm. This stops serving the copy on its Bay and unregisters it there; its database, uploads and .env are KEPT on the machine.`
+            ? `Type "${expected}" to confirm. This stops serving the copy on its machine and unregisters it there; its database, uploads and .env are KEPT on the machine.`
             : `Type "${expected}" to confirm. This deletes the Worker, the queue and the cache namespace; the database and the bucket are KEPT.`,
         );
       }
@@ -779,8 +760,8 @@ export class AppController {
   });
 
   /**
-   * One removal `destroyAppResources` queued for a copy on a Bay, so a
-   * terminal can follow it to `done` or `failed`. Scoped on the copy's host
+   * One removal `destroyAppResources` queued for a copy on a machine, so a
+   * terminal can follow it to `done` or `failed`. Scoped on the copy's machine
    * and machine name, like a backup command.
    */
   getAppRemoval = $action({
@@ -842,7 +823,7 @@ export class AppController {
         params.env,
       );
 
-      // ⚠️ Refused while the host still holds what this copy's deploys made.
+      // ⚠️ Refused while the target still holds what this copy's deploys made.
       // The record lives on this row, so deleting it does not orphan the
       // resources - it makes them UNREACHABLE, with nothing left anywhere that
       // knows their names. `forget` is for a copy whose resources somebody
@@ -852,12 +833,12 @@ export class AppController {
           `${instance.app}/${instance.env} still has a Worker, database or bucket that Lore created. Destroy those first, or pass \`forget\` to delete this copy and leave them - after which nothing will know their names.`,
         );
       }
-      // ⚠️ The same refusal for a copy still running on its Bay (#Q3153):
+      // ⚠️ The same refusal for a copy still running on its machine (#Q3153):
       // forgotten first, it keeps serving with nothing in Lore that can
       // remove it. `forget` stays the way out, for a machine that is gone.
       if (!body?.forget && (await this.bay.stillDeployed(instance))) {
         throw new BadRequestError(
-          `${instance.app}/${instance.env} still runs on its Bay. Remove it from the machine first (\`lore apps destroy\`), or pass \`forget\` to delete this copy and leave it running.`,
+          `${instance.app}/${instance.env} still runs on its machine. Remove it from the machine first (\`lore apps destroy\`), or pass \`forget\` to delete this copy and leave it running.`,
         );
       }
 
@@ -895,8 +876,8 @@ export class AppController {
     const sigilIds = [
       ...new Set(rows.flatMap((row) => (row.sigilId ? [row.sigilId] : []))),
     ];
-    const hostIds = [
-      ...new Set(rows.flatMap((row) => (row.hostId ? [row.hostId] : []))),
+    const machineIds = [
+      ...new Set(rows.flatMap((row) => (row.machineId ? [row.machineId] : []))),
     ];
     const accountIds = [
       ...new Set(rows.flatMap((row) => (row.accountId ? [row.accountId] : []))),
@@ -912,7 +893,7 @@ export class AppController {
 
     const [
       sigilRows,
-      hostRows,
+      machineList,
       accountRows,
       deployedBuilds,
       stackSummaries,
@@ -923,8 +904,11 @@ export class AppController {
       sigilIds.length
         ? this.sigils.findMany({ where: { id: { inArray: sigilIds } } })
         : Promise.resolve([]),
-      hostIds.length
-        ? this.hosts.findMany({ where: { id: { inArray: hostIds } } })
+      machineIds.length
+        ? this.machineRows.findMany({
+            where: { id: { inArray: machineIds } },
+            columns: ["id", "slug", "label"],
+          })
         : Promise.resolve([]),
       accountIds.length
         ? this.accountRows.findMany({
@@ -959,14 +943,14 @@ export class AppController {
     }
 
     const bySigil = new Map(sigilRows.map((row) => [row.id, row]));
-    const byHost = new Map(hostRows.map((row) => [row.id, row]));
+    const byMachine = new Map(machineList.map((row) => [row.id, row]));
     const byAccount = new Map(accountRows.map((row) => [row.id, row]));
 
     return rows.map((row) => {
       const resource = this.project(
         row,
         row.sigilId ? bySigil.get(row.sigilId) : undefined,
-        row.hostId ? byHost.get(row.hostId) : undefined,
+        row.machineId ? byMachine.get(row.machineId) : undefined,
         deployedBuilds.get(row.id),
         row.stackEnvironmentId
           ? stackSummaries.get(row.stackEnvironmentId)
@@ -1076,7 +1060,7 @@ export class AppController {
   protected project(
     instance: AppInstance,
     sigil?: Sigil,
-    host?: Host,
+    machine?: Pick<Machine, "id" | "slug" | "label">,
     build?: DeployedBuild,
     stack?: { id: string; name: string; environmentId: string; env: string },
     account?: Pick<Account, "id" | "name" | "provider">,
@@ -1091,7 +1075,6 @@ export class AppController {
       url: instance.url,
       ...(instance.domains?.length ? { domains: instance.domains } : {}),
       sigilId: instance.sigilId,
-      hostId: instance.hostId,
       accountId: instance.accountId,
       machineId: instance.machineId,
       stackEnvironmentId: instance.stackEnvironmentId,
@@ -1099,7 +1082,7 @@ export class AppController {
       // Exposed on purpose: whether a destroy may take this copy's database is
       // a property somebody should be able to READ before asking for one.
       ephemeral: instance.ephemeral,
-      // The name the host knows this copy by, which a renamed project no
+      // The name its target knows this copy by, which a renamed project no
       // longer spells: shown so `project1-…` under `project2` reads as expected.
       resourceName: instance.resourceName,
       personaMode: AppPersonaModeService.modeOf(instance),
@@ -1128,13 +1111,12 @@ export class AppController {
             },
           }
         : {}),
-      ...(host
+      ...(machine
         ? {
-            host: {
-              id: host.id,
-              slug: host.slug,
-              type: host.type,
-              label: host.label,
+            machine: {
+              id: machine.id,
+              slug: machine.slug,
+              label: machine.label,
             },
           }
         : {}),

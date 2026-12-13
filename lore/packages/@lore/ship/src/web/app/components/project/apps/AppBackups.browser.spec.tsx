@@ -111,7 +111,6 @@ describe("AppBackups", () => {
   it("keeps a message and no button where there is no machine to ask", async () => {
     const cases = {
       "no-host": "not deployed on a machine",
-      "not-bay": "not a Bay machine",
       "not-lent": "no longer lent",
       "not-deployed": "has not been deployed yet",
     };

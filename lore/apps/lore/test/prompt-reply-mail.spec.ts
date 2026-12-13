@@ -1,5 +1,5 @@
-import { HostCommandService } from "@lore/core/api";
 import { createTestMember } from "@lore/core/testing";
+import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { PromptRunService } from "@lore/prompts/api";
 import { MemoryEmailProvider } from "alepha/email";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -39,10 +39,11 @@ describe("a run's reply by email", () => {
     const row = await w.repos.jobs.getOne({
       where: { id: { eq: jobId as string } },
     });
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(row.hostId, { id: row.commandId!, status: "running" });
-    await commands.ack(row.hostId, {
+    await ackMachineCommand(w.alepha, row.machineId!, {
       id: row.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId!, {
       status,
       exitCode: status === "done" ? 0 : 1,
       ...extra,

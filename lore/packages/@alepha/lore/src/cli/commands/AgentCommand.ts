@@ -1,12 +1,9 @@
-import type {
-  HostJobController,
-  ProjectAgentAccountController,
-} from "@lore/core/api";
+import type { HostJobController } from "@lore/core/api";
 import type {
   AgentHostController,
   AgentRunController,
 } from "@lore/prompts/api";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $command, ConsoleInputProvider, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
@@ -18,32 +15,16 @@ import {
   type LoreRefusalContext,
   LoreRefusals,
 } from "../services/LoreRefusals.ts";
-import { LoreSecretInput } from "../services/LoreSecretInput.ts";
 import { PromptCommand } from "./PromptCommand.ts";
 
 /**
- * `lore agent hosts`: the project's Agent hosts (#Q4225), the twin of
- * `agent_hosts`. A prompt runs on one with `lore prompt run` (#Q4282), and
- * `lore job` reads and follows the job.
- *
- * `lore agent account ...` (#Q4638): the project's agent accounts, what its
- * jobs sign an agent CLI in with. `add` reads the token or key without ever
- * printing it, from stdin or the terminal, never from an argument; the other
- * commands name an account and are the `agent_account_*` MCP tools' twins.
- * There is no MCP twin of `add`: a secret passed to a tool lands in the
- * agent's transcript. Deprecated since #Q4961 in favour of `lore account`,
- * which acts on the same rows; #E207 removes it.
+ * `lore agent hosts`: the machines of the project that run agent jobs
+ * (#Q4225), the twin of `agent_hosts`. A prompt runs on one with
+ * `lore prompt run` (#Q4282), and `lore job` reads and follows the job.
+ * `lore agent default` names the agent a run takes when it names none. The
+ * accounts a job signs its agent in with are `lore account`'s.
  */
 export class AgentCommand {
-  /**
-   * How each kind of account reads in a line (#Q4648).
-   */
-  public static readonly KIND_LABEL: Record<string, string> = {
-    subscription: "subscription",
-    api_key: "API key",
-    github_token: "GitHub token, Copilot",
-  };
-
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refusals = $inject(LoreRefusals);
@@ -56,12 +37,8 @@ export class AgentCommand {
   protected readonly hostsApi = $client<AgentHostController>(
     this.client.scope(),
   );
-  protected readonly accountsApi = $client<ProjectAgentAccountController>(
-    this.client.scope(),
-  );
   protected readonly runsApi = $client<AgentRunController>(this.client.scope());
   protected readonly jobsApi = $client<HostJobController>(this.client.scope());
-  protected readonly secrets = $inject(LoreSecretInput);
   protected readonly input = $inject(ConsoleInputProvider);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly prompts = $inject(PromptCommand);
@@ -73,182 +50,28 @@ export class AgentCommand {
     })
     .optional();
 
-  /**
-   * Runs one account command against the project its flag names.
-   */
-  protected async inProject(
-    flag: string | undefined,
-    run: (projectId: number) => Promise<void>,
-  ): Promise<void> {
-    const context: LoreRefusalContext = {};
-    await this.refusals.guard(context, async () => {
-      const { projectId } = await this.projects.named(flag, context);
-      await run(projectId);
-    });
-  }
-
-  public readonly accountAdd = $command({
-    name: "add",
-    description:
-      "Add an agent account: --claude for a subscription token (claude setup-token), --api-key for an Anthropic API key, --copilot for a fine-grained GitHub token with the Copilot permission. The secret is read from stdin or typed at the terminal without echo, never from an argument, and never printed",
-    args: z.text({ title: "name", description: "The account's name" }),
-    flags: z.object({
-      project: this.projectFlag,
-      claude: z
-        .boolean()
-        .describe("A Claude subscription token from `claude setup-token`")
-        .optional(),
-      "api-key": z.boolean().describe("An Anthropic API key").optional(),
-      copilot: z
-        .boolean()
-        .describe(
-          "A fine-grained GitHub token with the Copilot permission, for GitHub Copilot CLI",
-        )
-        .optional(),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      const named = [flags.claude, flags["api-key"], flags.copilot].filter(
-        Boolean,
-      ).length;
-      if (named !== 1) {
-        throw new AlephaError(
-          "Name the kind of secret: --claude, --api-key or --copilot",
-        );
-      }
-      const kind = flags.claude
-        ? "subscription"
-        : flags.copilot
-          ? "github_token"
-          : "api_key";
-      await this.inProject(flags.project, async (projectId) => {
-        if (flags.claude) {
-          // `claude setup-token` is an interactive screen that prints the
-          // token at its end and cannot run from a shell with no terminal,
-          // so the member runs it and types (or pastes) the token here.
-          print(
-            "Run `claude setup-token` in a terminal, then paste the token it prints.",
-          );
-        }
-        if (flags.copilot) {
-          // A classic `ghp_` token does not sign Copilot CLI in.
-          print(
-            "Create a fine-grained GitHub token with the Copilot permission, then paste it.",
-          );
-        }
-        const secret = await this.secrets.read(
-          flags["api-key"] ? "API key (hidden): " : "Token (hidden): ",
-        );
-        const created = await this.accountsApi.createAgentAccount({
-          params: { projectId },
-          body: { name: args, kind, secret },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Added the agent account ${created.name} (${AgentCommand.KIND_LABEL[created.kind]}, ...${created.hint})${created.isDefault ? ", the project's default" : ""}`,
-        );
-      });
-    },
-  });
-
-  public readonly accountList = $command({
-    name: "list",
-    description:
-      "The agent accounts the project's jobs may sign in with: its own and the ones lent to it",
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ flags, print }) => {
-      await this.inProject(flags.project, async (projectId) => {
-        const { items, defaultAgent } =
-          await this.accountsApi.listAgentAccounts({
-            params: { projectId },
-          });
-        if (flags.output === "json") {
-          this.render.json(print, {
-            accounts: items,
-            ...(defaultAgent ? { defaultAgent } : {}),
-          });
-          return;
-        }
-        if (defaultAgent) {
-          // A host agent is the default (#Q4914): no account is.
-          print(
-            `Default: ${AgentCommand.hostAgentLabel(defaultAgent)}, on the Agent host's own sign-in`,
-          );
-        }
-        this.render.list(
-          print,
-          items.map((account) => ({
-            handle: account.name,
-            title: [
-              AgentCommand.KIND_LABEL[account.kind],
-              `...${account.hint}`,
-              ...(account.isDefault ? ["default"] : []),
-              ...(account.revokedAt ? ["revoked"] : []),
-            ].join(", "),
-            fields: [
-              account.isHome
-                ? `lent to: ${account.lentTo?.length ? account.lentTo.map((it) => it.slug ?? it.title).join(", ") : "none"}`
-                : `lent by ${account.home.slug ?? account.home.title}`,
-              ...(account.lastUsedAt
-                ? [`last used ${account.lastUsedAt}`]
-                : []),
-            ],
-          })),
-          undefined,
-          "This project has no agent account: lore agent account add <name> --claude",
-        );
-      });
-    },
-  });
-
-  public readonly accountDefault = $command({
+  public readonly defaultAgent = $command({
     name: "default",
     description:
-      "Make an agent account, own or lent, the project's default, or with --agent a host-signed-in agent, <Agent> (host), run on the Agent host's own sign-in",
-    args: z
-      .text({ title: "name", description: "The account's name" })
-      .optional(),
-    flags: z.object({
-      project: this.projectFlag,
-      agent: z
-        .text({ maxLength: 32 })
-        .describe(
-          "A host-signed-in agent as the default instead of an account: claude, copilot or antigravity",
-        )
-        .optional(),
-      ...LoreOutput.FLAGS,
+      "Make a host-signed-in agent the project's default: runs that name no account then sign in on the machine itself. An account as the default is `lore account default`",
+    args: z.text({
+      title: "agent",
+      description: "claude, copilot or antigravity",
     }),
+    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      if (Boolean(args) === Boolean(flags.agent)) {
-        throw new UsageError(
-          "Name an account, or pass --agent <id> for a host agent: exactly one",
-        );
-      }
-      await this.inProject(flags.project, async (projectId) => {
-        if (flags.agent) {
-          // A host agent as the default (#Q4914), in place of any account.
-          const set = await this.accountsApi.setDefaultHostAgent({
-            params: { projectId },
-            body: { agent: flags.agent },
-          });
-          this.render.written(
-            print,
-            flags.output,
-            set,
-            `${AgentCommand.hostAgentLabel(set.defaultAgent)} is the project's default: runs that name no account sign in on the Agent host`,
-          );
-          return;
-        }
-        const updated = await this.accountsApi.setDefaultAgentAccount({
-          params: { projectId, account: args! },
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const set = await this.hostsApi.setDefaultHostAgent({
+          params: { projectId },
+          body: { agent: args },
         });
         this.render.written(
           print,
           flags.output,
-          updated,
-          `${updated.name} is the project's default agent account`,
+          set,
+          `${AgentCommand.hostAgentLabel(set.defaultAgent)} is the project's default`,
         );
       });
     },
@@ -266,186 +89,6 @@ export class AgentCommand {
     return `${names[agent] ?? agent} (host)`;
   }
 
-  public readonly accountRename = $command({
-    name: "rename",
-    description: "Rename an agent account of this project",
-    args: z.tuple([
-      z.text({ title: "name", description: "The account's name" }),
-      z.text({ title: "new-name", description: "Its new name" }),
-    ]),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      const [name, next] = args;
-      await this.inProject(flags.project, async (projectId) => {
-        const updated = await this.accountsApi.renameAgentAccount({
-          params: { projectId, account: name },
-          body: { name: next },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Renamed ${name} to ${updated.name}`,
-        );
-      });
-    },
-  });
-
-  public readonly accountLend = $command({
-    name: "lend",
-    description:
-      "Lend an agent account of this project to another one: its jobs then run with the account's token",
-    args: z.tuple([
-      z.text({ title: "name", description: "The account's name" }),
-      z.text({
-        title: "project",
-        description: "The project it is lent to, by slug or id",
-      }),
-    ]),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      const [name, borrower] = args;
-      await this.inProject(flags.project, async (projectId) => {
-        const context: LoreRefusalContext = {};
-        const { projectId: borrowerId } = await this.projects.named(
-          borrower,
-          context,
-        );
-        const updated = await this.accountsApi.lendAgentAccount({
-          params: { projectId, account: name },
-          body: { projectId: borrowerId },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Lent ${updated.name} to ${borrower}`,
-        );
-      });
-    },
-  });
-
-  /**
-   * `lore agent account move` (#Q4672): give an account another home, as
-   * `lore host move` does a host. Its token, id and loans stay.
-   */
-  public readonly accountMove = $command({
-    name: "move",
-    description:
-      "Move an agent account of this project to another project; its token and its loans stay",
-    args: z.text({ title: "name", description: "The account's name" }),
-    flags: z.object({
-      project: this.projectFlag,
-      to: z.text({ description: "The project it moves to, by slug or id" }),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      await this.inProject(flags.project, async (projectId) => {
-        const context: LoreRefusalContext = {};
-        const { projectId: targetId } = await this.projects.named(
-          flags.to,
-          context,
-        );
-        const result = await this.accountsApi.moveAgentAccount({
-          params: { projectId, account: args },
-          body: { projectId: targetId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, result);
-          return;
-        }
-        const lentTo = result.account.lentTo ?? [];
-        print(`Moved ${result.account.name} to ${flags.to}.`);
-        print(
-          lentTo.length
-            ? `Still lent to: ${lentTo.map((loan) => loan.slug ?? loan.title).join(", ")}.`
-            : "It is lent to no project.",
-        );
-        if (result.wasDefault) {
-          print(
-            `It was the default account of ${result.from.slug ?? result.from.title}, which now runs its jobs with its next account.`,
-          );
-        }
-      });
-    },
-  });
-
-  public readonly accountUnlend = $command({
-    name: "unlend",
-    description:
-      "End a loan of an agent account, from its home project or from the borrower",
-    args: z.tuple([
-      z.text({ title: "name", description: "The account's name" }),
-      z.text({
-        title: "project",
-        description: "The borrowing project, by slug or id",
-      }),
-    ]),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      const [name, borrower] = args;
-      await this.inProject(flags.project, async (projectId) => {
-        const context: LoreRefusalContext = {};
-        const { projectId: borrowerId } = await this.projects.named(
-          borrower,
-          context,
-        );
-        const answer = await this.accountsApi.unlendAgentAccount({
-          params: { projectId, account: name, borrowerId },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          answer,
-          `${name} is no longer lent to ${borrower}`,
-        );
-      });
-    },
-  });
-
-  public readonly accountRevoke = $command({
-    name: "revoke",
-    description:
-      "Revoke an agent account: kept as a record, never usable again; jobs that would use it fail",
-    args: z.text({ title: "name", description: "The account's name" }),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      await this.inProject(flags.project, async (projectId) => {
-        const updated = await this.accountsApi.revokeAgentAccount({
-          params: { projectId, account: args },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Revoked ${updated.name}: revoke the token on Anthropic's side too`,
-        );
-      });
-    },
-  });
-
-  public readonly accountDelete = $command({
-    name: "delete",
-    description: "Delete an agent account and its loans",
-    args: z.text({ title: "name", description: "The account's name" }),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      await this.inProject(flags.project, async (projectId) => {
-        const answer = await this.accountsApi.deleteAgentAccount({
-          params: { projectId, account: args },
-        });
-        this.render.written(print, flags.output, answer, `Deleted ${args}`);
-      });
-    },
-  });
-
-  /**
-   * `lore agent run` (#Q4674): free text to the project's Agent host, with
-   * no saved prompt, the twin of `agent_run`. The words come as the
-   * argument, from `--file`, or from stdin with `-`. Its flags are
-   * `lore prompt run`'s, less a saved prompt's own (`--fix`, `--trust`, the
-   * args), plus `--ref` and `--timeout`, which a saved prompt carries.
-   */
   public readonly run = $command({
     name: "run",
     description:
@@ -515,7 +158,9 @@ export class AgentCommand {
     }),
     handler: async ({ args, flags, print, root }) => {
       const text = await this.textOf(args, flags.file, root);
-      await this.inProject(flags.project, async (projectId) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
         const started = await this.runsApi.runAgent({
           params: { projectId },
           body: {
@@ -540,7 +185,7 @@ export class AgentCommand {
           : `${this.client.hostname()}${started.url}`;
         const facts = {
           jobId: job.id,
-          host: job.hostSlug ?? job.hostId,
+          host: job.machineSlug ?? job.machineId ?? "",
           agent: job.input.agent,
           ...(job.input.model ? { model: job.input.model } : {}),
           workspace: job.input.workspace,
@@ -605,26 +250,6 @@ export class AgentCommand {
     print(`  workspace  ${facts.workspace ?? "?"}`);
     print(`  page       ${facts.url}`);
   }
-
-  public readonly account = $command({
-    name: "account",
-    description:
-      "Deprecated, use lore account: the project's agent accounts, what its jobs sign an agent CLI in with",
-    children: [
-      this.accountAdd,
-      this.accountList,
-      this.accountDefault,
-      this.accountRename,
-      this.accountLend,
-      this.accountMove,
-      this.accountUnlend,
-      this.accountRevoke,
-      this.accountDelete,
-    ],
-    handler: async ({ help }) => {
-      help();
-    },
-  });
 
   public readonly hosts = $command({
     name: "hosts",
@@ -701,8 +326,8 @@ export class AgentCommand {
   public readonly agent = $command({
     name: "agent",
     description:
-      "The project's Agent hosts and agent accounts; a prompt runs on one with lore prompt run",
-    children: [this.hosts, this.run, this.account],
+      "The project's agent machines; a prompt runs on one with lore prompt run. Accounts are lore account",
+    children: [this.hosts, this.run, this.defaultAgent],
     handler: async ({ help }) => {
       help();
     },

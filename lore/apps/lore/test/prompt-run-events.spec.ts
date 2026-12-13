@@ -1,8 +1,8 @@
 import {
-  HostCommandService,
   ProjectEventCatalogService,
   ProjectEventFilters,
 } from "@lore/core/api";
+import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { EpicController, QuestController } from "@lore/plan/api";
 import { createTestQuest } from "@lore/plan/testing";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
@@ -48,10 +48,11 @@ describe("prompt run events", () => {
     const row = await w.repos.jobs.getOne({
       where: { id: { eq: jobId as string } },
     });
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(row.hostId, { id: row.commandId!, status: "running" });
-    await commands.ack(row.hostId, {
+    await ackMachineCommand(w.alepha, row.machineId!, {
       id: row.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId!, {
       status,
       ...extra,
     });

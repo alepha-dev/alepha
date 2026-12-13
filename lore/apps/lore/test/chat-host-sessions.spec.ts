@@ -7,14 +7,17 @@ import {
 } from "@lore/chat/api";
 import {
   AgentAccountService,
-  HostCommandService,
   HostJobController,
   HostJobService,
   ProjectCapabilityController,
   ProjectSecurityService,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
-import { createTestHost } from "@lore/core/testing/hosts";
+import {
+  ackMachineCommand,
+  createTestMachine,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { ApiKeyController } from "alepha/api/keys";
 import type { UserAccountToken } from "alepha/security";
 import { HttpError } from "alepha/server";
@@ -48,11 +51,9 @@ describe("host-backed chat sessions (#Q4893)", () => {
       },
       { user: w.owner },
     );
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -120,9 +121,9 @@ describe("host-backed chat sessions (#Q4893)", () => {
     offsetStart = 0,
   ): Promise<number> => {
     const job = await w.repos.jobs.getById(jobId);
-    const host = await w.repos.hosts.getById(job.hostId);
+    const machine = await w.repos.machines.getById(job.machineId!);
     const chunk = `${lines.map((it) => JSON.stringify(it)).join("\n")}\n`;
-    await w.alepha.inject(HostJobService).appendLog(host, {
+    await w.alepha.inject(HostJobService).appendLog(machine, {
       type: "log",
       id: job.commandId!,
       stream: "stdout",
@@ -139,7 +140,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
     reason?: string,
   ) => {
     const job = await w.repos.jobs.getById(jobId);
-    await w.alepha.inject(HostCommandService).ack(job.hostId, {
+    await ackMachineCommand(w.alepha, w.machineId, {
       id: job.commandId!,
       status,
       ...(reason ? { reason } : {}),
@@ -243,7 +244,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
     await sendMessage(generalRoomId, w.owner, "@lore third question");
     const duringTurn3 = await w.repos.chatSessions.getById(s1.id);
     expect(duringTurn3.pendingCommandId).toBeTruthy();
-    await w.alepha.inject(HostCommandService).ack(w.hostId, {
+    await ackMachineCommand(w.alepha, w.machineId, {
       id: duringTurn3.pendingCommandId!,
       status: "failed",
       reason: "the job is finishing",
@@ -378,27 +379,22 @@ describe("host-backed chat sessions (#Q4893)", () => {
     expect(newJob.input.session).toEqual({ id: s2.sessionId });
 
     // Switch host -> sessionId resets again!
-    const host2 = await createTestHost(
-      w.alepha,
-      w.owner,
-      { slug: "agent-2" },
-      { projectId: w.projectId },
-    );
-    await w.repos.hosts.updateById(host2.id, {
-      jobsAllowed: true,
-      agentHost: true,
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
-        {
-          name: "claude",
-          kind: "agent",
-          found: true,
-          version: "2",
-          messages: true,
-        },
-      ],
+    const host2 = await createTestMachine(w.alepha, {
+      slug: "agent-2",
+      projectId: w.projectId,
+      createdBy: w.owner.id,
+      runners: {
+        lanes: { write: 1, read: 1, chat: 4 },
+        tools: [
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2",
+            messages: true,
+          },
+        ],
+      },
     });
     await pushStdout(s2.jobId!, [
       { type: "result", is_error: false, result: "done" },
@@ -417,12 +413,12 @@ describe("host-backed chat sessions (#Q4893)", () => {
     expect(s3.workspace).toBe(`chat-${s3.sessionId}`);
   });
 
-  it("gives concurrent members separate sessions and isolates private room chat jobs from unauthorized host:read viewers and external pokes", async ({
+  it("gives concurrent members separate sessions and isolates private room chat jobs from unauthorized machine:read viewers and external pokes", async ({
     expect,
   }) => {
     await addAccount("claude-main", "subscription");
 
-    // Add two members who hold `host:read` and `chat:read` / `chat:write`.
+    // Add two members who hold `machine:read` and `chat:read` / `chat:write`.
     const memberAUser = await w.entities.users.create({ roles: ["user"] });
     const memberBUser = await w.entities.users.create({ roles: ["user"] });
     const memberA = { id: memberAUser.id, roles: ["user"] };
@@ -472,10 +468,13 @@ describe("host-backed chat sessions (#Q4893)", () => {
     const jobController = w.alepha.inject(HostJobController);
     const jobService = w.alepha.inject(HostJobService);
     const secretJobRow = await w.repos.jobs.getById(secretJobId);
-    const hostRow = await w.repos.hosts.getById(w.hostId);
+    const runners = await jobService.runnersOf(w.machineId);
 
-    // Chat jobs are NEVER externally pokeable.
-    expect(jobService.pokeable(secretJobRow, hostRow)).toBe(false);
+    // Chat jobs are NEVER externally pokeable, though the agent reads messages.
+    expect(
+      runners?.tools?.some((tool) => tool.name === "claude" && tool.messages),
+    ).toBe(true);
+    expect(jobService.pokeable(secretJobRow, runners?.tools)).toBe(false);
     await expect(
       jobController.pokeJob.fetch(
         { params: { jobId: secretJobId }, body: { message: "inject" } },
@@ -500,7 +499,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
     );
     expect(ownerLog.data.stdout).toContain("Top secret answer.");
 
-    // Unauthorized `host:read` admin (memberA, not in `secret-board`) CANNOT see the job or its logs.
+    // Unauthorized `machine:read` admin (memberA, not in `secret-board`) CANNOT see the job or its logs.
     const outsiderList = await jobController.listProjectJobs.fetch(
       { params: { projectId: w.projectId }, query: {} },
       { user: memberA },
@@ -533,7 +532,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
 
     // On `listHostJobs` (machine console), the private chat job is redacted (`readable: false`).
     const hostJobsList = await jobController.listHostJobs.fetch(
-      { params: { hostId: w.hostId }, query: {} },
+      { params: { machineId: w.machineId }, query: {} },
       { user: memberA },
     );
     const machineRow = hostJobsList.data.items.find(

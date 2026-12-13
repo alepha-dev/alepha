@@ -1,0 +1,377 @@
+import {
+  HostJobService,
+  MachineCommandService,
+  MachineService,
+} from "@lore/core/api";
+import { MACHINE_WS_PATH, type MachineApi } from "@lore/core/machine";
+import {
+  hostJobLogs,
+  hostJobs,
+  machineCommands,
+  machines,
+} from "@lore/core/schemas";
+import { LoreShipApi } from "@lore/ship/api";
+import { createTestProject, DeployTestEntities } from "@lore/ship/testing";
+import { Alepha } from "alepha";
+import { AlephaApiUsers } from "alepha/api/users";
+import { AlephaEmail } from "alepha/email";
+import { $repository, AlephaOrm } from "alepha/orm";
+import { AlephaSecurity } from "alepha/security";
+import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import {
+  AlephaServerLinks,
+  AlephaServerLinksClient,
+  LinkProvider,
+} from "alepha/server/links";
+import { afterEach, describe, it } from "vitest";
+import WebSocket from "ws";
+
+/**
+ * An agent job over the machine link, end to end, as the TypeScript Bay
+ * drives it (#Q4968): the machine enrols and reports its runners over
+ * `/ws/machines`, is sent the `job-run`, pulls the job's spec, streams its
+ * `log` frames, is sent a `job-message` or a `job-cancel` naming that
+ * command, uploads `outcome.json` and acks.
+ */
+class Repos {
+  machines = $repository(machines);
+  jobs = $repository(hostJobs);
+  logs = $repository(hostJobLogs);
+  commands = $repository(machineCommands);
+}
+
+type Frame = Record<string, any>;
+
+const started: Alepha[] = [];
+const sockets: WebSocket[] = [];
+
+afterEach(async () => {
+  for (const ws of sockets.splice(0)) {
+    ws.close();
+  }
+  for (const alepha of started.splice(0)) {
+    await alepha.stop().catch(() => {});
+  }
+});
+
+/** Polls until `read` answers something truthy. */
+const until = async <T>(
+  what: string,
+  read: () => T | Promise<T>,
+): Promise<NonNullable<T>> => {
+  const deadline = Date.now() + 3_000;
+  for (;;) {
+    const value = await read();
+    if (value) return value as NonNullable<T>;
+    if (Date.now() > deadline) throw new Error(`never happened: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
+
+/** A Lore, and one machine enrolled, linked and running agent jobs. */
+const setup = async () => {
+  const lore = Alepha.create({
+    env: {
+      LOG_LEVEL: "error",
+      DATABASE_URL: ":memory:",
+      APP_SECRET: "a-strong-and-unique-app-secret-for-tests",
+    },
+  });
+  lore.with(AlephaOrm);
+  lore.with(AlephaServer);
+  lore.with(AlephaServerLinks);
+  lore.with(AlephaSecurity);
+  lore.with(AlephaEmail);
+  lore.with(AlephaApiUsers);
+  lore.with(LoreShipApi);
+  lore.inject(DeployTestEntities);
+  const repos = lore.inject(Repos);
+  await lore.start();
+  started.push(lore);
+
+  const bay = Alepha.create({ env: { LOG_LEVEL: "error" } }).with(
+    AlephaServerLinksClient,
+  );
+  await bay.start();
+  started.push(bay);
+
+  const hostname = lore.inject(NodeHttpServerProvider).hostname;
+  const project = await createTestProject(lore);
+  const created = await lore.inject(MachineService).create({
+    projectId: project.id,
+    slug: "box",
+  });
+  const client = (token: string) =>
+    bay.inject(LinkProvider).client<MachineApi>({
+      hostname,
+      authorization: `Bearer ${token}`,
+    });
+  const { machineId, token } = await client(
+    created.enrolmentToken,
+  ).machineEnrol({
+    body: { version: "0.37.0", platform: "linux", arch: "x64" },
+  });
+
+  const frames: Frame[] = [];
+  const ws = new WebSocket(
+    hostname.replace("http://", "ws://") + MACHINE_WS_PATH,
+    { headers: { authorization: `Bearer ${token}` } },
+  );
+  sockets.push(ws);
+  ws.on("message", (data: Buffer) => {
+    frames.push(JSON.parse(data.toString("utf8")));
+  });
+  await new Promise((resolve, reject) => {
+    ws.on("open", resolve);
+    ws.on("error", reject);
+  });
+  const send = (frame: Frame) => ws.send(JSON.stringify(frame));
+  const received = (what: string, match: (frame: Frame) => boolean) =>
+    until(what, () => frames.find(match));
+
+  send({
+    type: "hello",
+    version: "0.37.0",
+    platform: "linux",
+    arch: "x64",
+    modules: ["runners"],
+    configRevision: 0,
+  });
+  await received("welcome", (f) => f.type === "welcome");
+  send({
+    type: "inventory",
+    at: new Date().toISOString(),
+    data: {
+      runners: {
+        user: "bay-jobs",
+        asSelf: false,
+        running: [],
+        lanes: { write: 1, read: 1, chat: 1 },
+        tools: [
+          {
+            kind: "agent",
+            name: "claude",
+            found: true,
+            signedIn: true,
+            messages: true,
+          },
+        ],
+      },
+    },
+  });
+  const jobs = lore.inject(HostJobService);
+  await until("the runners report", () => jobs.runnersOf(machineId));
+
+  const start = () =>
+    jobs.start({
+      projectId: project.id,
+      machineId,
+      kind: "agent",
+      input: {
+        workspace: "triage",
+        prompt: "Triage the inbox.",
+        timeoutSeconds: 900,
+        hostLogin: true,
+      },
+    });
+  const jobRow = (id: string) =>
+    repos.jobs.getOne({ where: { id: { eq: id } } });
+  const commandRow = (id: string) =>
+    repos.commands.getOne({ where: { id: { eq: id } } });
+
+  return {
+    lore,
+    repos,
+    jobs,
+    project,
+    machineId,
+    api: client(token),
+    send,
+    received,
+    start,
+    jobRow,
+    commandRow,
+  };
+};
+
+type Ctx = Awaited<ReturnType<typeof setup>>;
+
+/** The `job-run` of a job, as the machine received it. */
+const jobRunOf = (ctx: Ctx, jobId: string) =>
+  ctx.received(
+    "the job-run frame",
+    (f) =>
+      f.type === "command" && f.kind === "job-run" && f.payload.jobId === jobId,
+  );
+
+const outcomeFile = (outcome: Frame) =>
+  new File([JSON.stringify(outcome)], "outcome.json", {
+    type: "application/json",
+  });
+
+describe("an agent job over the machine link", () => {
+  it("is sent as a job-run, keeps the socket's log frames, and takes its row from outcome.json once acked", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = await ctx.start();
+    const run = await jobRunOf(ctx, job.id);
+    expect(run.id).toBe((await ctx.jobRow(job.id)).commandId);
+    ctx.send({ type: "ack", id: run.id, status: "running" });
+    await until("the start", async () => (await ctx.jobRow(job.id)).startedAt);
+
+    ctx.send({
+      type: "log",
+      id: run.id,
+      stream: "stdout",
+      offset: 0,
+      data: "one\n",
+    });
+    ctx.send({
+      type: "log",
+      id: run.id,
+      stream: "stderr",
+      offset: 0,
+      data: "warn\n",
+    });
+    const rows = await until("both log rows", async () => {
+      const found = await ctx.repos.logs.findMany({
+        where: { jobId: { eq: job.id } },
+        orderBy: [{ column: "stream", direction: "asc" }],
+      });
+      return found.length === 2 ? found : undefined;
+    });
+    expect(rows.map((row) => [row.stream, row.offset, row.data])).toEqual([
+      ["stderr", 0, "warn\n"],
+      ["stdout", 0, "one\n"],
+    ]);
+
+    await ctx.jobs.poke(job.id, "Read the state yourself.");
+    const message = await ctx.received(
+      "the job-message frame",
+      (f) => f.type === "command" && f.kind === "job-message",
+    );
+    expect(message.payload).toMatchObject({
+      jobCommandId: run.id,
+      message: "Read the state yourself.",
+    });
+    ctx.send({ type: "ack", id: message.id, status: "done" });
+
+    await ctx.api.machineResult({
+      params: { id: run.id },
+      body: {
+        file: outcomeFile({
+          status: "done",
+          exitCode: 0,
+          result: "Triaged three reports.",
+          totals: {
+            turns: 3,
+            inputTokens: 1_000,
+            outputTokens: 200,
+            costUsd: 0.05,
+          },
+        }),
+      },
+    });
+    // The upload alone closes nothing.
+    expect((await ctx.jobRow(job.id)).status).toBe("running");
+
+    ctx.send({ type: "ack", id: run.id, status: "done" });
+    const ended = await until("the end", async () => {
+      const row = await ctx.jobRow(job.id);
+      return row.status === "succeeded" && row.logFileId ? row : undefined;
+    });
+    expect(ended).toMatchObject({
+      exitCode: 0,
+      result: "Triaged three reports.",
+      turns: 3,
+      inputTokens: 1_000,
+      outputTokens: 200,
+      costUsd: 0.05,
+    });
+    expect((await ctx.commandRow(run.id)).status).toBe("done");
+    expect((await ctx.jobs.readLog(job.id)).stdout).toBe("one\n");
+  });
+
+  it("serves the job's spec to the machine that was sent its job-run", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = await ctx.start();
+    const run = await jobRunOf(ctx, job.id);
+    ctx.send({ type: "ack", id: run.id, status: "running" });
+
+    const spec = await ctx.api.machineJob({ params: { id: run.id } });
+    expect(spec).toMatchObject({
+      kind: "agent",
+      agent: "claude",
+      workspace: "triage",
+      prompt: "Triage the inbox.",
+      lane: "read",
+    });
+  });
+
+  it("is sent a job-cancel naming its job-run, and ends cancelled once the machine says so", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = await ctx.start();
+    const run = await jobRunOf(ctx, job.id);
+    ctx.send({ type: "ack", id: run.id, status: "running" });
+    await until("the start", async () => (await ctx.jobRow(job.id)).startedAt);
+
+    await ctx.jobs.cancel(job.id);
+    const cancel = await ctx.received(
+      "the job-cancel frame",
+      (f) => f.type === "command" && f.kind === "job-cancel",
+    );
+    expect(cancel.payload).toMatchObject({ jobCommandId: run.id });
+    ctx.send({ type: "ack", id: cancel.id, status: "done" });
+    await ctx.api.machineResult({
+      params: { id: run.id },
+      body: { file: outcomeFile({ status: "cancelled" }) },
+    });
+    ctx.send({ type: "ack", id: run.id, status: "failed", step: "cancelled" });
+
+    await until(
+      "the cancel",
+      async () => (await ctx.jobRow(job.id)).status === "cancelled",
+    );
+    expect(
+      await ctx.repos.commands.findMany({
+        where: {
+          machineId: { eq: ctx.machineId },
+          status: { inArray: ["pending", "sent", "running"] },
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it("is sent a job-workspace-remove naming the project and the workspace", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = await ctx.start();
+    await jobRunOf(ctx, job.id);
+
+    await ctx.jobs.removeWorkspaces(ctx.project.id, "triage");
+    const remove = await ctx.received(
+      "the job-workspace-remove frame",
+      (f) => f.type === "command" && f.kind === "job-workspace-remove",
+    );
+    expect(remove.payload).toMatchObject({
+      project: await ctx.jobs.projectDirName(ctx.project.id),
+      workspace: "triage",
+    });
+    // Sent while the socket is up, so the command is no longer waiting.
+    await until(
+      "the command marked sent",
+      async () =>
+        (
+          await ctx.lore
+            .inject(MachineCommandService)
+            .openFor(ctx.machineId, remove.id)
+        )?.status === "sent",
+    );
+  });
+});

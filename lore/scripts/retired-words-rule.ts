@@ -7,12 +7,9 @@
  *
  * - history: committed migrations, and the specs that seed a
  *   database in its pre-#E147 shape to prove a migration;
- * - Bay's wire v1, which every running Bay and every Lore speak, so a new
- *   spelling would need a binary swap on every host: the paths `/ws/estates`,
- *   `/estates/enrol` and `/estates/commands/...`, the `estate` and `estateId`
- *   keys, the `est_` secret prefix, the installer's `LORE_ESTATE_SECRET`, and
- *   the frozen fixtures (`testdata/wire-v1`, Lore's copy under
- *   `test/fixtures/bay`);
+ * - the names Bay and Lore still spell the old way: the paths under
+ *   `/estates`, the `est_` secret prefix, the installer's
+ *   `LORE_ESTATE_SECRET`, and the frozen fixtures under `test/fixtures/bay`;
  * - stored names a migration cannot move: the credential seal label
  *   `lore:estates:v1`, the `estate-command-results` bucket, and the
  *   `blights` key of an app's `SIGIL_CONFIG`, read by the `@alepha/lore` each
@@ -36,7 +33,6 @@ export class RetiredWordsRule {
    */
   public static readonly FILES: RegExp[] = [
     /(^|\/)migrations\//,
-    /(^|\/)testdata\/wire-v1\//,
     /^lore\/packages\/@lore\/ship\/test\/fixtures\/bay\//,
     /^lore\/apps\/lore\/test\/[a-z-]+-become-[a-z-]+-migration\.spec\.ts$/,
     /^lore\/scripts\/retired-words-rule(\.spec)?\.ts$/,
@@ -50,17 +46,10 @@ export class RetiredWordsRule {
     "/ws/estates",
     "/estates/enrol",
     "/estates/commands",
-    'json:"estate',
-    "estateId",
     "LORE_ESTATE_SECRET",
     "lore:estates:v1",
     "estate-command-results",
     "est_",
-    // The Bay frames' wire v1 key, where Lore builds, parses or fakes one.
-    'welcome["estate"]',
-    '"estate":',
-    "estate: z.object({ id",
-    "estate: { id",
     // An app's SIGIL_CONFIG key, read by the @alepha/lore it pinned.
     "SIGIL_CONFIG",
     "?.blights",
@@ -69,7 +58,6 @@ export class RetiredWordsRule {
     // The sigil settings form, whose fields are the SIGIL_CONFIG keys.
     "blights: {",
     "wire v1",
-    "Wire v1",
     "#E147",
   ];
 

@@ -1,10 +1,9 @@
 import { ProjectSecurityService } from "@lore/core/api";
-import { hostJobs } from "@lore/core/schemas";
+import { hostJobs, machines } from "@lore/core/schemas";
 import {
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";
-import { createTestHost } from "@lore/core/testing/hosts";
 import { LorePromptsApi } from "@lore/prompts/api";
 import {
   LoreShipApi,
@@ -24,12 +23,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 class Repos {
   jobs = $repository(hostJobs);
+  machines = $repository(machines);
   sigils = $repository(sigils);
 }
 
 /**
  * The instance's own app reports to project Home, and an agent job of
- * project Borrower failed on a host of Home's (#Q4748):
+ * project Borrower failed on a machine of Home's (#Q4748):
  *
  * - `lin` owns both projects;
  * - `ada` reads Home's errors and is no member of Borrower.
@@ -56,8 +56,12 @@ const setup = async () => {
   const lin = await person("lin");
   const ada = await person("ada");
 
-  const host = await createTestHost(alepha, lin, { slug: "box-1" });
-  const homeId = host.projectId;
+  const homeId = (await createTestProject(alepha, { createdBy: lin.id })).id;
+  const machine = await repos.machines.create({
+    projectId: homeId,
+    createdBy: lin.id,
+    slug: "box-1",
+  });
   const borrower = await createTestProject(alepha, { createdBy: lin.id });
 
   const organizationId = await alepha
@@ -68,7 +72,7 @@ const setup = async () => {
     {
       key: "triage",
       name: "Triage",
-      permissions: ["project:read", "error:read", "host:read"],
+      permissions: ["project:read", "error:read", "machine:read"],
     },
     lin,
   );
@@ -87,7 +91,7 @@ const setup = async () => {
   const failedJob = (status: "failed" | "timed_out", endedAt: string) =>
     repos.jobs.create({
       projectId: borrower.id,
-      hostId: host.id,
+      machineId: machine.id,
       kind: "agent",
       status,
       input: { prompt: "Work the quest.", timeoutSeconds: 600 },

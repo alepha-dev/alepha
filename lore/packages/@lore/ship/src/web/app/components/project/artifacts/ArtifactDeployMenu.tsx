@@ -81,7 +81,7 @@ const ArtifactDeployMenu = (props: ArtifactDeployMenuProps) => {
 
   // A copy deploying through an account runs on Cloudflare (#Q4959).
   const targets = detail.copies.filter((copy) => {
-    const type = copy.host?.type ?? (copy.account ? "cloudflare" : undefined);
+    const type = copy.machine ? "bay" : copy.account ? "cloudflare" : undefined;
     return (
       !!type &&
       acceptedRuntimes(type).some((runtime) =>

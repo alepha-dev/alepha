@@ -1,5 +1,5 @@
 import type { HostJobSummary } from "@lore/core/api";
-import { comments, hostJobs, hosts, jobKeys } from "@lore/core/schemas";
+import { comments, hostJobs, jobKeys, machines } from "@lore/core/schemas";
 import { createTestMember, createTestProject } from "@lore/core/testing";
 import { QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
@@ -19,7 +19,7 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 class Repos {
   keys = $repository(jobKeys);
-  hosts = $repository(hosts);
+  machines = $repository(machines);
   jobs = $repository(hostJobs);
   quests = $repository(quests);
   comments = $repository(comments);
@@ -177,16 +177,15 @@ describe("a quest and the agent job working it", () => {
   it("copies the job's agent CLI with the stamp, shows it beside agentJobId, and clears both together (#Q4353)", async ({
     expect,
   }) => {
-    const host = await repos.hosts.create({
+    const machine = await repos.machines.create({
       projectId: project.id,
-      ownerUserId: ownerId,
-      type: "bay",
+      createdBy: ownerId,
       slug: "nfo1",
     });
     await repos.jobs.create({
       id: jobId,
       projectId: project.id,
-      hostId: host.id,
+      machineId: machine.id,
       kind: "agent",
       status: "running",
       input: { agent: "claude", timeoutSeconds: 600 },

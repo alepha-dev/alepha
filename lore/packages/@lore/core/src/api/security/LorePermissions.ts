@@ -104,13 +104,9 @@ export class LorePermissions {
     "error:read",
     "quality:read",
     "quality:push",
-    "host:read",
     // Which machines (#E205) the project holds or may use, and whether
-    // they are up: every member's, like `host:read`.
+    // they are up: every member's.
     "machine:read",
-    // Which agent accounts the project's jobs may sign in with (#Q4635):
-    // their names and kinds, never a secret.
-    "agent_account:read",
     // Which accounts the project holds (#E206): their names, providers and
     // capabilities, never a secret.
     "account:read",
@@ -155,31 +151,20 @@ export class LorePermissions {
     "artifact:delete",
     "sigil:manage",
     "error:triage",
-    "host:lend",
-    // A host belongs to its home project since #E126: who manages it is a
-    // rank question, and only the owner holds these until a rank says more.
-    "host:create",
-    "host:update",
-    "host:delete",
     // Machines (#E205), the TypeScript Bay's: enrolling, configuring,
-    // upgrading, lending and deleting them. A rank question, like hosts.
+    // upgrading, lending and deleting them. A rank question.
     "machine:create",
     "machine:update",
     "machine:delete",
     "machine:lend",
-    // Agent accounts (#Q4635): adding, renaming, lending, revoking and
-    // deleting what the project's jobs spend. Its own pair, not `host:*`:
-    // who may spend a subscription or lend its token is not who manages
-    // machines. The migration gives it to the ranks holding `host:update`.
-    "agent_account:manage",
     // Accounts (#E206): adding, changing, rotating, revoking, moving and
     // deleting the project's external credentials, and lending them, which
     // hands one to another project. The migration maps them from the
-    // agent_account and host permissions a rank holds.
+    // permissions a rank held before them.
     "account:manage",
     "account:lend",
     // Prompts (#E174): the project's prompts, their triggers and pins, which
-    // run on its Agent hosts, unattended, on whose subscription. Reading and
+    // run on its machines, unattended, on whose subscription. Reading and
     // copying one is every member's.
     "prompt:manage",
     "feedback:triage",
@@ -198,9 +183,7 @@ export class LorePermissions {
   /**
    * Application-scope permissions that no project rank ever narrows.
    *
-   * There is no project to hold a rank in when a project is created. (An
-   * host's three acts left this list with #E126: a host belongs to its
-   * home project, so they are {@link OWNER_TODAY}'s.)
+   * There is no project to hold a rank in when a project is created.
    */
   public static readonly OUT_OF_SCOPE = LoreRankBounds.OUT_OF_SCOPE;
 
@@ -437,7 +420,7 @@ export class LorePermissions {
 
   /**
    * Creating, renaming and deleting a deployed copy, and editing its address
-   * and its host.
+   * and its deploy target.
    */
   appManage = $permission({
     group: "app",
@@ -572,44 +555,6 @@ export class LorePermissions {
     label: "permission.quality.push",
   });
 
-  hostRead = $permission({
-    group: "host",
-    name: "read",
-    label: "permission.host.read",
-    groupLabel: "permission.group.host",
-    groupOrder: 35,
-  });
-
-  hostUpdate = $permission({
-    group: "host",
-    name: "update",
-    label: "permission.host.update",
-  });
-
-  /**
-   * Lending a host to a project, and taking it back. Asked in the home
-   * project and in the borrowing one, since a loan exposes the first to the
-   * second. `host:create`, `host:update` and `host:delete` are ranks of
-   * the host's home project (#E126).
-   */
-  hostLend = $permission({
-    group: "host",
-    name: "lend",
-    label: "permission.host.lend",
-  });
-
-  hostCreate = $permission({
-    group: "host",
-    name: "create",
-    label: "permission.host.create",
-  });
-
-  hostDelete = $permission({
-    group: "host",
-    name: "delete",
-    label: "permission.host.delete",
-  });
-
   /**
    * The project's machines (#E205): which ones it holds or may use, their
    * version, modules and state. No machine secret is ever readable.
@@ -647,34 +592,12 @@ export class LorePermissions {
 
   /**
    * Lending a machine to another project, and taking it back: asked in
-   * both, like `host:lend`.
+   * both.
    */
   machineLend = $permission({
     group: "machine",
     name: "lend",
     label: "permission.machine.lend",
-  });
-
-  /**
-   * The project's agent accounts (#Q4635): reading their names, kinds and
-   * hints. No secret is ever readable, with any permission.
-   */
-  agentAccountRead = $permission({
-    group: "agent_account",
-    name: "read",
-    label: "permission.agent_account.read",
-    groupLabel: "permission.group.agent_account",
-    groupOrder: 36,
-  });
-
-  /**
-   * Adding, renaming, lending, revoking and deleting them. Lending asks it
-   * in the borrowing project too.
-   */
-  agentAccountManage = $permission({
-    group: "agent_account",
-    name: "manage",
-    label: "permission.agent_account.manage",
   });
 
   /**

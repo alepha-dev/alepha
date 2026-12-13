@@ -8,10 +8,14 @@ import {
 } from "@lore/chat/api";
 import {
   AgentAccountService,
-  HostCommandService,
   ProjectCapabilityController,
 } from "@lore/core/api";
 import { createTestMember, createTestProject } from "@lore/core/testing";
+import {
+  ackMachineCommand,
+  endTestJob,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -33,7 +37,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     w = await automationWorld({
       APP_SECRET: "test-secret-for-prompt-reply-chat-0123456789",
     });
-    // Enable chat capability on the test project and mark the host chat-ready.
+    // Enable chat capability on the test project and mark the machine chat-ready.
     await w.alepha.inject(ProjectCapabilityController).setCapability.run(
       {
         params: { projectId: w.projectId, key: "chat" },
@@ -41,10 +45,9 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       },
       { user: w.owner },
     );
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -77,10 +80,11 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     const row = await w.repos.jobs.getOne({
       where: { id: { eq: jobId as string } },
     });
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(row.hostId, { id: row.commandId!, status: "running" });
-    await commands.ack(row.hostId, {
+    await ackMachineCommand(w.alepha, row.machineId!, {
       id: row.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId!, {
       status,
       exitCode: status === "done" ? 0 : 1,
       ...extra,
@@ -213,7 +217,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect(seeded).toMatchObject({
       sessionId: promptJob.input.session!.id,
       started: true,
-      hostId: promptJob.hostId,
+      hostId: promptJob.machineId,
       agentCli: promptJob.input.agent,
       workspace: promptJob.input.workspace,
     });

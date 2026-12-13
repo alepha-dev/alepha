@@ -1,9 +1,10 @@
 # The Cloudflare token
 
-To deploy to a Cloudflare account, or to open a Bay host's front door through
-it, Lore needs an API token that you create at Cloudflare and paste into the
-form that adds a Cloudflare [account](/lore/docs/project-accounts), beside the
-account id. This page says which token to create.
+To deploy to a Cloudflare account, or to run a machine's Cloudflare tunnel
+[ingress](/lore/docs/project-hosts#ingress) with it, Lore needs an API token
+that you create at Cloudflare and paste into the form that adds a Cloudflare
+[account](/lore/docs/project-accounts), beside the account id. This page says
+which token to create.
 
 ## What to create
 
@@ -19,23 +20,16 @@ six rows, `ingress` the first row and the last two, and both need all eight.
 | **Workers KV Storage** | Edit   | Key-value namespaces.                                      |
 | **Workers R2 Storage** | Edit   | Object storage, for uploads and artifacts.                 |
 | **Queues**             | Edit   | Background jobs.                                           |
-| **Cloudflare Tunnel**  | Edit   | The tunnel a Bay host's front door runs.                   |
-| **Notifications**      | Edit   | The alert that says a front door's tunnel is down.         |
+| **Cloudflare Tunnel**  | Edit   | The tunnel of a machine's ingress.                         |
+| **Notifications**      | Edit   | Checked with the rest of `ingress`.                        |
 
 Lore refuses a token missing one its capabilities need, and does not ask for
 the others: an `ingress`-only token needs no Workers permission. All eight are
 **Account** permissions.
 
-`ingress` needs one **Zone** permission too, for a Bay host's front door:
-
-| Permission | Access | What it is for                                                             |
-| ---------- | ------ | -------------------------------------------------------------------------- |
-| **DNS**    | Edit   | The records that send a domain to the front door's tunnel, and back again. |
-
-Under **Zone Resources**, include the zones whose domains a front door serves.
-Lore cannot check a zone permission when you save, since it does not know the
-zones yet: it checks it for each zone when a front door takes a domain over,
-and the host page names a zone the token cannot edit.
+The link below also asks for one **Zone** permission, **DNS**, Edit. You may
+leave it out: Lore writes no DNS record for a machine's tunnel, and you point
+each domain at it yourself.
 
 A copy that runs on **Postgres** (its `DATABASE_URL` names a Postgres server)
 also needs **Hyperdrive**, Edit. Lore does not check it when you save, since

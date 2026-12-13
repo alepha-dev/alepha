@@ -6,7 +6,7 @@ import { promptJobCauseSchema } from "./promptJobCauseSchema.ts";
 
 /**
  * A job as its **machine**'s console lists it (#Q4524): every job of a host,
- * whatever its project, read under `host:read` in the host's home project.
+ * whatever its project, read under `machine:read` in the host's home project.
  *
  * A job belongs to its project, and a member of the home is not always a
  * member of a project the host is lent to. So a row has two halves:
@@ -15,7 +15,7 @@ import { promptJobCauseSchema } from "./promptJobCauseSchema.ts";
  *   when it waited, ran and ended, what it spent, and its project by name
  *   (the console already lists the projects a host is lent to);
  * - what the project wrote, answered only while `readable`, which is the
- *   reader holding `host:read` in the job's own project: the prompt's name,
+ *   reader holding `machine:read` in the job's own project: the prompt's name,
  *   its args, its subject, who or what started it, and why it ended.
  *
  * The rendered prompt, the reply and the log are in neither: they are the
@@ -41,7 +41,7 @@ export const hostMachineJobSchema = z.object({
     slug: z.string().optional(),
   }),
   /**
-   * Whether the reader may open the job's page: `host:read` in the job's
+   * Whether the reader may open the job's page: `machine:read` in the job's
    * project. Every field below is absent without it.
    */
   readable: z.boolean(),

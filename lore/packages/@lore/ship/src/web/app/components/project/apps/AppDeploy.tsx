@@ -47,7 +47,11 @@ const AppDeploy = () => {
 
   // A stack member deploys through its stack environment, which holds the
   // host (#Q2695).
-  if (!instance.hostId && !instance.accountId && !instance.stackEnvironmentId) {
+  if (
+    !instance.machineId &&
+    !instance.accountId &&
+    !instance.stackEnvironmentId
+  ) {
     return (
       <div className="flex flex-col gap-4 p-4">
         <Card data-testid="app-deploy-no-host">
@@ -101,7 +105,7 @@ const AppDeploy = () => {
           // too, so the button and the gate cannot disagree about what this
           // copy can run.
           runnable={acceptedRuntimes(
-            instance.host?.type ?? (instance.stack ? "bay" : "cloudflare"),
+            instance.machine || instance.stack ? "bay" : "cloudflare",
           )}
         />
       ) : null}

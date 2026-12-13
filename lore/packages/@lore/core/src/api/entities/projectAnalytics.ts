@@ -1,14 +1,11 @@
 import { z } from "alepha";
 import { $analytics } from "alepha/api/analytics";
-import { db } from "alepha/orm";
-
-import { hosts } from "./hosts.ts";
 
 /**
  * Core's portable analytics datasets (#E75: `LoreAnalytics` split per module,
  * dataset names unchanged): the project activity rates, keyed by project,
  * and the MCP tool calls, keyed by tool. Deploy's datasets (views, vitals,
- * errors) are in `DeployAnalytics`. The host stats are core's since #E166.
+ * errors) are in `DeployAnalytics`.
  */
 export class ProjectAnalytics {
   /**
@@ -81,7 +78,7 @@ export class ProjectAnalytics {
    *
    * `project` is a plain `z.text()` rather than a `db.ref` into `projects`,
    * which is where this dataset deliberately differs from the four above.
-   * Those key on a `sigils` / `hosts` row whose deletion is a real operator
+   * Those key on a `sigils` row whose deletion is a real operator
    * action the UI warns about; a Lore project is soft-deleted (`deletedAt`)
    * and its `audits` rows carry the same untyped `scopeId` with no foreign
    * key. A cascade here would erase a project's rates on a hard delete while
@@ -225,73 +222,6 @@ export class ProjectAnalytics {
     slots: {
       dimensions: ["tool", "outcome", "actor", "project"],
       measures: ["count"],
-    },
-    retention: { hot: "30d", rollup: "day", cold: "400d" },
-  });
-
-  /**
-   * A host's CPU and memory over time (#1627): the series behind the
-   * gauge on the `hosts` row.
-   *
-   * The two are different questions and live in different places on
-   * purpose. "CPU is 34% right now" is the gauge, upserted onto the host
-   * row by `HostStatsService` on every push, exact and never growing.
-   * "CPU over 30 days" is this dataset, written on the same push only while
-   * the host's `collectSeries` switch is on. Nothing appends a row per
-   * push to D1: on Workers this is a `writeDataPoint` into Analytics Engine.
-   *
-   * ⚠️ The gauge must never be read back from here. Every measure comes back
-   * as a sample-corrected SUM, and a point value is not a sum. That is also
-   * why the measures are sums and a sample count rather than percentages:
-   * `sum` is the one aggregate that survives a rollup and a sampled backend,
-   * so the mean of a day is `cpu / samples` on the way out
-   * (`HostStatsService.series`), never a stored average of averages.
-   *
-   * Core's since #E166 (it was `DeployAnalytics.stats`), same name, slots
-   * and retention: a monitored host reports with Ship off.
-   *
-   * `hostId` is the index dimension and a real `db.ref` into `hosts`
-   * with `onDelete: "cascade"`, the same shape `sigilId` has above and for
-   * the same reason: on the relational backend deleting a host erases
-   * its series instead of orphaning it. Memory and Analytics Engine ignore
-   * the reference, since both only read `Object.keys(dimensions.shape)`.
-   *
-   * Pinned from the first commit, like `errors`. A new dimension goes on the
-   * END of the list, whatever it is called, and moves nothing.
-   */
-  public readonly hostStats = $analytics({
-    name: "host_stats",
-    index: "hostId",
-    dimensions: z.object({
-      hostId: db.ref(z.uuid(), () => hosts.cols.id, {
-        onDelete: "cascade",
-      }),
-    }),
-    measures: z.object({
-      cpu: z.number(),
-      memory: z.number(),
-      samples: z.number(),
-      // #Q4420: disk and load, each with its own count, since a Bay older
-      // than the frame field sends neither and its samples must not drag the
-      // disk mean towards zero.
-      // A default, so the columns can be added to the relational tables'
-      // existing rows (SQLite refuses a NOT NULL column without one).
-      disk: z.number().default(0),
-      diskSamples: z.number().default(0),
-      load: z.number().default(0),
-      loadSamples: z.number().default(0),
-    }),
-    slots: {
-      dimensions: ["hostId"],
-      measures: [
-        "cpu",
-        "memory",
-        "samples",
-        "disk",
-        "diskSamples",
-        "load",
-        "loadSamples",
-      ],
     },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
   });

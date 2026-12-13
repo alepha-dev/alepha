@@ -86,9 +86,11 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 - **Project merge**: `CoreProjectMerge` moves the rows by `projectId`; Plan's `WorkProjectMerge` rewrites the `[[#Q12]]` references of every body, whatever the subject.
 - **What every thread shares is core's too**: `MentionNotifier` (`@name` to a `mention` event for the member named, with its rules in its class comment), `components/shared/element/commentReferences.ts` (`#Q12` and `@member` in a body, and the stretches neither is expanded in, read by the web and by the notifier), and the `DiscussionComment` card and `DiscussionComposer` every feed draws. ⚠️ A `MentionSubject`'s `title` is never text the subject did not write itself: an error's is its kind ("Browser error"), since its `name` and `message` come from an application's runtime and would ride into an inbox and an e-mail.
 
-## Hosts (#E166, folio #F1537)
+## Machines (#E205)
 
-A host is core's: identity, enrolment and token, the socket, lending and the home project, events, the command and job queues, inventory, upgrades, stats and the offline alerts (the **monitor** role), Agent hosts (the **agent** role), the Hosts and Jobs pages and the console (`HostRouter`, `HostShell`). No capability gates any of it. A module adds a role through the registries: `HostUsageRegistry` (what deploys to a host, the copies its inventory expects), `HostTypeRegistry` (a type's credential behaviour), `HostCommandHandlerRegistry` (command kinds core does not answer), and on the web `HostRoleRegistry` (pills), `HostConsoleRegistry` (console tabs, Overview sections) and `HostTypeUiRegistry` (create fields, drawer section). Ship fills them for the **deploy** role; Build will add **ci**. `createTestHost` is `@lore/core/testing/hosts`, its own subpath, because browser specs load `./testing`.
+A machine is a computer running Bay that a project holds (its home, `machines.projectId`) or borrows (`machine_projects`). It is core's: enrolment and token, the socket (`/ws/machines`), commands, inventory, stats, events, the offline alerts, Agent hosts, and the console and settings pages (`HostRouter`, `MachineShell`). No capability gates any of it. Its API is `ProjectMachineController` (members) and `MachineController` (the machine). Agent jobs are `host_jobs` rows naming a machine, sent as `job-run` commands; the machine posts `log` frames and uploads `outcome.json`, and the ack closes the row.
+
+A package that names a machine tells `MachineUsageRegistry`: what refers to it (a machine is neither deleted nor taken back from a borrower while referenced), and the pins to release or rename. Ship registers its copies and stacks, prompts its pins.
 
 ## Quality (#Q3070, core's since #Q4217)
 
@@ -157,7 +159,7 @@ Since #E175 the engine (the `prompts` entity, `PromptService`, `PromptRunService
 | render, run | `PromptService.render` (Copy), `PromptRunService.run` (an agent job recording prompt, args, cause and the agent's final reply)                                        |
 | triggers    | `PromptTriggers`: events that fill an arg, a schedule, `check`, ceilings, pause                                                                                       |
 | pins        | `prompts.pins`, page keys registered with `PromptRegistry.registerPage`; the web's `PinnedPromptsButton` and `usePinnedPrompts().rowGroup` show what is pinned        |
-| the page    | Settings > Prompts: the Prompts tab (`ProjectSettingsPromptsPage`) and the Jobs tab (`ProjectSettingsPromptJobsPage`, with `host:read`)                               |
+| the page    | Settings > Prompts: the Prompts tab (`ProjectSettingsPromptsPage`) and the Jobs tab (`ProjectSettingsPromptJobsPage`, with `machine:read`)                            |
 
 Rules a change keeps:
 
@@ -176,9 +178,9 @@ Plan, Ship and Requirements contribute prompts and a feature package never impor
 - **The jobs**: `host_jobs` (an agent job is a row of kind `agent`), `host_job_logs`, `job_keys`, `HostJobs`, `HostJobService`, `HostJobController`, `JobKeyService`, `job_list`/`job_get`/`job_cancel`.
 - **`AgentJobs`**, the port a job starts through: the runner (`AgentJobService`) registers on it with `register`. Unfilled, `available` is false, `choices` answers `[]` and `start`/`resolve` throw `AgentJobsUnavailableError` (a 400). The same holds for a project with the `prompts` capability off (#Q4314), read through `AgentJobs.isOn(projectId)`: only the asking project's switch decides, never the host's. `AgentJobs.PREAMBLE_MARKER` is where a prompt wants the run's preamble.
 - **`AgentJobSteps`**, the port a job's steps are read through (#Q4433, epic #E181): Plan's `QuestJobSteps` registers on it and reads them from the quests whose `workedByJobId` names the job (set only by a job's key, never cleared), in one query for a list of jobs. Unfilled, every job reads as one with no steps. `HostJobService.end` keeps the count a job ended with on `host_jobs.steps`, read in place of the live one from then on.
-- **`HostJobs.setAgentHost`**: `HostController` turns a host's Agent role on or off through it; the Agent host service registers the role with `registerAgentHostRole`. Unfilled, turning it on is refused.
+- **Agent hosts**: `AgentHostService` registers them on `HostJobs` with `registerAgentHosts`, from a machine's reported agent CLIs.
 - **The merge**: prompts move in a step of their own, `PromptMerge`.
-- **Web**: `PinnedPromptsButton` and `usePinnedPrompts` draw what is registered on `PinnedPromptsSlot`, nothing while it is unfilled or the project has `prompts` off; `PinnedPromptItem` stays core. The spotlight shows the groups registered on `SpotlightSourceRegistry`; a source naming a `capability` reads nothing and shows nothing while the project has it off. A host's Settings tab shows the panels registered with `HostConsoleRegistry.registerSettingsPanel`, whatever the capabilities: a host's Agent role is Core. `@lore/prompts`' `PromptsShell` fills the three.
+- **Web**: `PinnedPromptsButton` and `usePinnedPrompts` draw what is registered on `PinnedPromptsSlot`, nothing while it is unfilled or the project has `prompts` off; `PinnedPromptItem` stays core. The spotlight shows the groups registered on `SpotlightSourceRegistry`; a source naming a `capability` reads nothing and shows nothing while the project has it off. `@lore/prompts`' `PromptsShell` fills the first two.
 
 ## Routes
 
@@ -322,12 +324,9 @@ was removed, and its column was dropped with #E74.
   ownership can be transferred: `organization_members.rank === "owner"` is
   the one answer, and the creator column is history. The old `members` table
   was dropped with #E74.
-- **Hosts belong to a project** (#E126): `hosts.projectId` is the home,
-  and every host action is `$ownsProject` on the host row, so
-  `host:create`, `host:update` and `host:delete` are ordinary project
-  permissions in `OWNER_TODAY` (they were application-scope in
-  `LoreRankBounds.OUT_OF_SCOPE` while a host was a user's). The Admin
-  preset carries them, Member holds `host:read` only, Viewer none.
+- **Machines belong to a project**: `machines.projectId` is the home, and
+  `machine:read`, `machine:create`, `machine:update`, `machine:delete` and
+  `machine:lend` are ordinary project permissions.
 - **One act is owner-only, hard-coded**, never grantable to a rank:
   `project:delete` (#Q3736). `capability:manage` was the second until then;
   the built-in Admin holds it now, with everything else. One permission is
@@ -405,8 +404,7 @@ a `use:` entry cannot serve it. Grep for that marker before adding a seventh:
 - `FeedbackController`'s `ensureOwner` / `ensureMember` - called from handlers, on a project resolved from a feedback row.
 - `ProjectTools`'s project resolver - MCP, and it turns the gate's 403 into a 404 on purpose.
 - `ProjectController.getProjectBySlug` - `$owns` keys on a primary key, and a slug is not one.
-- `HostCommandController`'s deploy branch - membership on the artifact's project, conditional, while the action's own gate is the host's home project.
-- `ProjectHostController.attachHost` / `detachHost` and `HostController.moveHost` - the second project of a loan or a move (`host:lend` in the host's home, `host:create` in the target, either side for a detach), a project the path does not name (#E126).
+- `ProjectMachineController.lendMachine` / `unlendMachine` - the second project of a loan (`machine:lend` in both), a project the path does not name.
 
 `DashboardScopeService` names `assertMember` and calls neither: a card scoped
 to several projects has no single project to gate on, so it proves each id

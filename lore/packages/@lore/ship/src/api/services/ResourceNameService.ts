@@ -1,4 +1,4 @@
-import { accounts, projects, type Host, hosts } from "@lore/core/schemas";
+import { accounts, projects } from "@lore/core/schemas";
 import { $hook } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
@@ -7,24 +7,13 @@ import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 import type { DeployTarget } from "./DeployGate.ts";
 
 /**
- * What naming reads of a deploy target: a host or an account (#Q4959).
- */
-type NameTarget = {
-  kind: "host" | "account" | "machine";
-  id: string;
-  type: Host["type"];
-  cloudflareAccountId?: string;
-};
-
-/**
  * The name a deployed copy carries in its host, decided on its first deploy
  * and read back on every one after (`appInstances.resourceName`).
  *
- * One owner for both deploy paths: a Cloudflare deploy (`DeployService`) names
- * its Worker, D1, R2, KV and queue with it, and a Bay deploy
- * (`HostCommandController`) sends the project segment Bay composes its
- * instance key, directory and default subdomain from. Both need the same three
- * rules, so they live here once.
+ * One owner for both deploy paths (`DeployService`): a Cloudflare deploy
+ * names its Worker, D1, R2, KV and queue with it, and a machine deploy sends
+ * the project segment Bay composes its instance key, directory and default
+ * subdomain from. Both need the same three rules, so they live here once.
  *
  * ## ⚠️ Why the project is in the name at all
  *
@@ -40,7 +29,6 @@ type NameTarget = {
  */
 export class ResourceNameService {
   protected readonly instances = $repository(appInstances);
-  protected readonly hosts = $repository(hosts);
   protected readonly accounts = $repository(accounts);
   protected readonly projects = $repository(projects);
 
@@ -54,9 +42,8 @@ export class ResourceNameService {
    */
   public async resolve(
     instance: AppInstance,
-    where: Host | DeployTarget,
+    target: DeployTarget,
   ): Promise<string> {
-    const target = this.targetOf(where);
     const name = instance.resourceName ?? (await this.derive(instance, target));
     await this.assertFree(instance, target, name);
     // An account target is vouched for with the name (#Q4959): the
@@ -74,68 +61,15 @@ export class ResourceNameService {
   }
 
   /**
-   * A host or a deploy target, as the one shape naming reads.
-   */
-  protected targetOf(where: Host | DeployTarget): NameTarget {
-    if ("kind" in where) {
-      return {
-        kind: where.kind,
-        id: where.id,
-        type: where.type,
-        cloudflareAccountId: where.cloudflareAccountId,
-      };
-    }
-    return {
-      kind: "host",
-      id: where.id,
-      type: where.type,
-      cloudflareAccountId: where.accountId ?? undefined,
-    };
-  }
-
-  /**
-   * A Bay deploy that came back `done` vouches for its copy: it now runs as
-   * its name on that host (`resourceHostId`), which is what lets its
+   * A machine's `deploy` that came back `done` vouches for its copy
+   * (#Q5091): it now runs as its name on that machine (`resourceHostId`,
+   * a soft reference holding the machine's id), which is what lets its
    * Backups tab drive the instance.
    *
    * ⚠️ **On success, never when queued.** A deploy refused, failed or timed
    * out never replaced what ran under that name, which may be another
    * project's instance (a copy moved away and still running there): vouching
    * at queue time handed its backups and restores to whoever clicked deploy.
-   */
-  protected readonly onCommandProgressed = $hook({
-    on: "host:command:progressed",
-    handler: async ({ command }) => {
-      if (command.kind !== "deploy" || command.status !== "done") {
-        return;
-      }
-      const { app, environment, project } = command.payload;
-      if (!app || !environment) {
-        return;
-      }
-      const name = project
-        ? `${project}-${app}-${environment}`
-        : `${app}-${environment}`;
-      const copy = await this.instances.findOne({
-        where: {
-          hostId: { eq: command.hostId },
-          resourceName: { eq: name },
-        },
-      });
-      if (copy && copy.resourceHostId !== command.hostId) {
-        await this.instances.updateById(copy.id, {
-          resourceHostId: command.hostId,
-        });
-      }
-    },
-  });
-
-  /**
-   * The machine twin of {@link onCommandProgressed} (#Q5091): a machine's
-   * `deploy` that came back `done` vouches for its copy on that machine.
-   * `resourceHostId` holds the machine's id, a soft reference like the
-   * `hostId` a stack deploy writes for a machine: ids never collide, and
-   * every reader compares it with the id of the target it holds.
    */
   protected readonly onMachineCommandProgressed = $hook({
     on: "machine:command:progressed",
@@ -210,7 +144,7 @@ export class ResourceNameService {
    */
   protected async derive(
     instance: AppInstance,
-    host: NameTarget,
+    host: DeployTarget,
   ): Promise<string> {
     const project = await this.projects.findById(instance.projectId);
     if (host.type === "bay") {
@@ -237,29 +171,19 @@ export class ResourceNameService {
    * same way.
    *
    * The place is the Cloudflare ACCOUNT for a Cloudflare target, because two
-   * hosts, two Lore accounts, or a host and an account may hold one
-   * (#Q4959), and the host itself for a Bay machine. The other copy is not
+   * Lore accounts may hold one (#Q4959), and the machine itself otherwise. The
+   * other copy is not
    * named: it may belong to a project the caller cannot see.
    */
   protected async assertFree(
     instance: AppInstance,
-    host: NameTarget,
+    host: DeployTarget,
     name: string,
   ): Promise<void> {
     const cloudflareAccountId = host.cloudflareAccountId;
-    const hostScope = cloudflareAccountId
-      ? (
-          await this.hosts.findMany({
-            where: { accountId: { eq: cloudflareAccountId } },
-            columns: ["id"],
-          })
-        ).map((it) => it.id)
-      : host.kind === "host"
-        ? [host.id]
-        : [];
-    // A machine is its own place (#Q5091), as a Bay host is: the copies
-    // pointed at it, and those last deployed there (`resourceHostId` holds
-    // the machine's id for a machine, see `onMachineCommandProgressed`).
+    // A machine is its own place (#Q5091): the copies pointed at it, and
+    // those last deployed there (`resourceHostId` holds the machine's id,
+    // see `onMachineCommandProgressed`).
     const machineScope = host.kind === "machine" ? [host.id] : [];
     // `config` is JSON, so the Cloudflare account id is matched here rather
     // than in the query; Cloudflare accounts are few.
@@ -278,12 +202,6 @@ export class ResourceNameService {
     // there: that name is not free either. `inArray` refuses an empty list,
     // so each scope joins only when it holds something.
     const or = [
-      ...(hostScope.length > 0
-        ? [
-            { hostId: { inArray: hostScope } },
-            { resourceHostId: { inArray: hostScope } },
-          ]
-        : []),
       ...(machineScope.length > 0
         ? [
             { machineId: { inArray: machineScope } },
@@ -312,8 +230,8 @@ export class ResourceNameService {
     }
     throw new BadRequestError(
       cloudflareAccountId
-        ? `Another copy in this Cloudflare account is already named \`${name}\`, and deploying would share its Worker, database and bucket. Point ${instance.app}/${instance.env} at another host or account, or rename this project before its first deploy.`
-        : `Another copy on this Bay machine is already named \`${name}\`, and deploying would replace its instance. Point ${instance.app}/${instance.env} at another host, or rename this project before its first deploy.`,
+        ? `Another copy in this Cloudflare account is already named \`${name}\`, and deploying would share its Worker, database and bucket. Point ${instance.app}/${instance.env} at another account, or rename this project before its first deploy.`
+        : `Another copy on this machine is already named \`${name}\`, and deploying would replace its instance. Point ${instance.app}/${instance.env} at another machine, or rename this project before its first deploy.`,
     );
   }
 

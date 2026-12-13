@@ -29,7 +29,7 @@ export class MachineHomeGuards {
         }
         const slugs = rows.slice(0, 5).map((row) => row.slug);
         throw new ConflictError(
-          `This project is the home of ${rows.length === 1 ? "the machine" : "the machines"} ${slugs.join(", ")}${rows.length > 5 ? " and more" : ""}. Move or delete them first.`,
+          `This project is the home of ${rows.length === 1 ? "the machine" : "the machines"} ${slugs.join(", ")}${rows.length > 5 ? " and more" : ""}. Delete them first.`,
         );
       },
     });

@@ -1,4 +1,5 @@
 import { createTestMember } from "@lore/core/testing";
+import { setTestRunners } from "@lore/core/testing/machines";
 import { AgentRunController } from "@lore/prompts/api";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -10,7 +11,7 @@ import {
 
 /**
  * Free text on the Agent host (#Q4674): the same agent job a prompt's run
- * starts, with the words as given, gated on prompt:manage and host:update,
+ * starts, with the words as given, gated on prompt:manage and machine:update,
  * read-only at a ref, and continued like a prompt's run.
  */
 describe("agent runs", () => {
@@ -94,7 +95,6 @@ describe("agent runs", () => {
   it("reads the repository at the ref it names, never writing", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
@@ -107,7 +107,7 @@ describe("agent runs", () => {
     expect(atRef.input.lane).toBe("read");
   });
 
-  it("asks prompt:manage and host:update, and refuses a member who has them not", async ({
+  it("asks prompt:manage and machine:update, and refuses a member who has them not", async ({
     expect,
   }) => {
     const p = await w.entities.projects.getOne({
@@ -135,7 +135,7 @@ describe("agent runs", () => {
         .jobId,
     );
     expect(next.id).not.toBe(first.id);
-    expect(next.hostId).toBe(first.hostId);
+    expect(next.machineId).toBe(first.machineId);
     expect(next.input.workspace).toBe(first.input.workspace);
     expect(next.input.session).toEqual({
       id: first.input.session?.id,
@@ -156,10 +156,9 @@ describe("agent runs", () => {
   it("runs and continues explicit host-login agents and refuses agent + agentAccount together (#Q4879)", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsAgentAccounts: true,
-      jobsUser: "bay-agent",
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      user: "bay-agent",
+      tools: [
         {
           name: "antigravity",
           kind: "agent",

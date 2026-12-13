@@ -23,7 +23,7 @@ import { ProjectTools } from "./ProjectTools.ts";
  * `lore job get`, `lore job cancel` and `lore job poke` (#Q4456), and of
  * `lore job freeze` and `unfreeze` (#Q4917), and of `lore job land`
  * (#Q5087). Each goes through the job page's own action, gated on
- * `host:read` in the job's project, the freeze on `prompt:manage`.
+ * `machine:read` in the job's project, the freeze on `prompt:manage`.
  */
 export class JobTools {
   protected readonly jobs = $inject(HostJobController);

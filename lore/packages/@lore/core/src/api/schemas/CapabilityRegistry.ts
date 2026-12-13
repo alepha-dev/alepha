@@ -576,8 +576,6 @@ export class CapabilityRegistry {
       searchKinds: [],
       // `monitor` is an uptime transition (#Q3596), shown with the
       // `uptime` option like the Uptime page itself.
-      // `host` is Core since #E166: a host runs agent jobs and reports its
-      // stats with Ship off.
       activityKinds: ["app", "sigil", "monitor"],
       activityKindOptions: { monitor: "uptime" },
       dashboardCards: [
@@ -592,7 +590,7 @@ export class CapabilityRegistry {
         "recentDeployments",
         // How old each copy's last Bay snapshot is (#Q4523).
         "backupFreshness",
-        // The monitors (#Q3781); the hosts card is Core since #E166.
+        // The monitors (#Q3781).
         "uptime",
         // Latency, certificates and incidents (#Q4426).
         "uptimeLatency",
@@ -603,12 +601,11 @@ export class CapabilityRegistry {
         "app",
         // Epic #1's. Beside `app` rather than folded into it, because letting
         // somebody rename a copy is not the same act as letting them push code
-        // into the host's cloud account.
+        // into a cloud account.
         "deploy",
         "artifact",
         "error",
         "sigil",
-        // `host` is Core since #E166 (#Q4115): hosts work with Ship off.
       ],
     },
     {
@@ -636,7 +633,7 @@ export class CapabilityRegistry {
       // triage, Requirements' verify runs). Off by default and never
       // preselected; a project that already used Prompts was given it by a
       // migration. The engine is `@lore/prompts`'; the `job_*` tools stay
-      // Core, since a job is a host job and its history outlives the switch.
+      // Core, since a job is a machine job and its history outlives the switch.
       key: "prompts",
       name: "Prompts",
       labelKey: "project.capability.prompts.label",
@@ -654,17 +651,8 @@ export class CapabilityRegistry {
         "prompt_render",
         "prompt_run",
         "agent_hosts",
-        // Free text on the Agent host (#Q4674).
+        // Free text on the agent's machine (#Q4674).
         "agent_run",
-        // Agent accounts (#Q4638), by name only: no tool takes a secret.
-        "agent_account_list",
-        "agent_account_set_default",
-        "agent_account_rename",
-        "agent_account_lend",
-        "agent_account_move",
-        "agent_account_unlend",
-        "agent_account_revoke",
-        "agent_account_delete",
       ],
       searchKinds: [],
       activityKinds: [],
@@ -930,7 +918,7 @@ export class CapabilityRegistry {
    * whether a permission is offerable.
    *
    * `project`, `member`, `rank`, `capability`, `invitation`, `stats` and
-   * `host` (since #E166) answer
+   * `machine` answer
    * `undefined` on purpose: they describe the container rather than a surface
    * inside it, and a project with no capabilities at all still has members,
    * still gets renamed and still has ranks to edit.

@@ -30,7 +30,7 @@ const appInstanceSchema = appInstanceResourceSchema.pick({
   env: true,
   url: true,
   sigil: true,
-  host: true,
+  machine: true,
   personaMode: true,
   siteGate: true,
 });
@@ -131,26 +131,19 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .describe(
       "Pin the address. The empty string CLEARS it and hands the answer back to the host the app reports from; omit the key to leave it alone.",
     ),
-  hostId: z
-    .uuid()
-    .nullable()
-    .optional()
-    .describe(
-      "Where this copy deploys to. Must be a host LENT to this project (see the project's hosts); anything else is a 404, because a project cannot learn about hosts it was never given. `null` clears it, omit to leave it alone.",
-    ),
   accountId: z
     .uuid()
     .nullable()
     .optional()
     .describe(
-      "Deploy this copy through an account instead of a host: a Cloudflare account serving `deploy` in this project. Exclusive with `hostId`, setting one clears the other. A deployed copy on a Cloudflare host moves only to an account for the same Cloudflare account. `null` clears it, omit to leave it alone.",
+      "Deploy this copy through an account: a Cloudflare account serving `deploy` in this project. Exclusive with `machineId`, setting one clears the other. A deployed Cloudflare copy moves only to an account for the same Cloudflare account. `null` clears it, omit to leave it alone.",
     ),
   machineId: z
     .uuid()
     .nullable()
     .optional()
     .describe(
-      "Deploy this copy to a machine (the TypeScript Bay) instead of a host or an account: one lent to this project (see `machine_list`). Exclusive with `hostId` and `accountId`, setting one clears the others; a copy that runs as a Cloudflare Worker is refused. `null` clears it, omit to leave it alone.",
+      "Deploy this copy to a machine: one lent to this project (see `machine_list`). Exclusive with `accountId`, setting one clears the other; a copy that runs as a Cloudflare Worker is refused. `null` clears it, omit to leave it alone.",
     ),
   personaMode: z
     .enum(["off", "agents", "public"])

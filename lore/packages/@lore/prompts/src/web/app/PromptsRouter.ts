@@ -3,11 +3,9 @@ import {
   $pageProjectSettings,
   currentProjectAtom,
   hasCapability,
-  HostRouter,
   ProjectPageSkeleton,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
-import { $page } from "alepha/react/router";
 import { NotFoundError } from "alepha/server";
 
 /**
@@ -18,8 +16,6 @@ import { NotFoundError } from "alepha/server";
  */
 export class PromptsRouter {
   alepha = $inject(Alepha);
-  hosts = $inject(HostRouter);
-
   /**
    * Settings > Prompts, its Prompts tab (#Q4280): the built-ins and the
    * project's custom prompts, open to every member.
@@ -36,7 +32,7 @@ export class PromptsRouter {
 
   /**
    * Settings > Prompts > Jobs (#Q4281): the project's jobs, filtered by
-   * prompt, status and host. Listed with `host:read`, the read it needs.
+   * prompt, status and host. Listed with `machine:read`, the read it needs.
    */
   projectSettingsPromptJobs = $pageProjectSettings({
     name: "projectSettingsPromptJobs",
@@ -52,7 +48,7 @@ export class PromptsRouter {
   /**
    * One host job with its live log (#Q3984). The list is the Jobs tab of
    * Settings > Prompts (#Q4281): a job belongs to the project, not to a
-   * host, and the reads are gated server-side on `host:read`. The path is
+   * host, and the reads are gated server-side on `machine:read`. The path is
    * kept from core's (#E175): Plan's feedback links to it by URL.
    */
   projectJob = $pageProject({
@@ -90,26 +86,6 @@ export class PromptsRouter {
       this.gate();
       return { name: params.name };
     },
-  });
-
-  /**
-   * A host's Jobs tab (#Q4524): every job of the machine, whatever its
-   * project, a tab of core's host console.
-   *
-   * ⚠️ No capability gate, unlike every other page here: the console is a
-   * page of the host's HOME project, which may have Prompts off while it
-   * lends the machine to a project that has it on. The read is gated
-   * server-side, on `host:read` in the home project.
-   */
-  bayJobs = $page({
-    parent: this.hosts.bay,
-    name: "bayJobs",
-    nav: { hidden: true, label: "Jobs" },
-    path: "/jobs",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Jobs`,
-    }),
-    lazy: () => import("./components/bay/BayJobs.tsx"),
   });
 
   /**

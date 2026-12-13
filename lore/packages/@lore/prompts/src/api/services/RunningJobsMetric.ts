@@ -7,7 +7,7 @@ import {
   type DashboardCardValue,
   DashboardMetricCatalog,
   hostJobs,
-  hosts,
+  machines,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -40,7 +40,7 @@ export class RunningJobsMetric implements DashboardMetricResolver {
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly titles = $inject(AgentJobProjectEvents);
   protected readonly jobs = $repository(hostJobs);
-  protected readonly hosts = $repository(hosts);
+  protected readonly machines = $repository(machines);
 
   async resolveAll(
     cards: DashboardResolvable[],
@@ -66,9 +66,13 @@ export class RunningJobsMetric implements DashboardMetricResolver {
         out.set(entry.card.id, { empty: "noJobs", detail: {} });
         continue;
       }
-      const hostIds = [...new Set(rows.map((row) => row.hostId))];
+      const hostIds = [
+        ...new Set(
+          rows.flatMap((row) => (row.machineId ? [row.machineId] : [])),
+        ),
+      ];
       const hostList = hostIds.length
-        ? await this.hosts.findMany({
+        ? await this.machines.findMany({
             where: { id: { inArray: hostIds } },
             columns: ["id", "slug"],
           })
@@ -80,7 +84,7 @@ export class RunningJobsMetric implements DashboardMetricResolver {
       ];
       const listed = await Promise.all(
         ordered.map(async (row) => ({
-          id: hostList.find((host) => host.id === row.hostId)?.slug,
+          id: hostList.find((host) => host.id === row.machineId)?.slug,
           title: await this.titles.titleOf({
             projectId: row.projectId,
             prompt: row.prompt ?? undefined,

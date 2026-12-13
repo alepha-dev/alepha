@@ -1,7 +1,12 @@
-import { HostCommandTransport, HostService } from "@lore/core/api";
-import { projects, hostJobs, type Host, hosts } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
-import { AgentHostService, LorePromptsApi } from "@lore/prompts/api";
+import { AgentHostController } from "@lore/core/api";
+import {
+  hostJobs,
+  machineCommands,
+  machineInventories,
+  projects,
+} from "@lore/core/schemas";
+import { createTestMachine, setTestRunners } from "@lore/core/testing/machines";
+import { LorePromptsApi } from "@lore/prompts/api";
 import { LoreShipApi } from "@lore/ship/api";
 import { DeployTestEntities } from "@lore/ship/testing";
 import { Alepha } from "alepha";
@@ -11,17 +16,14 @@ import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
-import { beforeEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, it } from "vitest";
 
-class ConnectedTransport extends HostCommandTransport {
-  override async push(_host: Host, _frame: unknown): Promise<boolean> {
-    return true;
-  }
-}
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 
 class Repos {
-  hosts = $repository(hosts);
   jobs = $repository(hostJobs);
+  commands = $repository(machineCommands);
+  inventories = $repository(machineInventories);
   projects = $repository(projects);
 }
 
@@ -29,7 +31,6 @@ const setup = async () => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -39,73 +40,97 @@ const setup = async () => {
   alepha.with(LorePromptsApi);
   const entities = alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const minted = await createTestHost(alepha, owner, { slug: "agent-1" });
+  // A machine whose inventory has no runners part yet: it runs no job.
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
+    runners: false,
+  });
   return {
     alepha,
     repos,
-    agents: alepha.inject(AgentHostService),
-    hostService: alepha.inject(HostService),
-    hostId: minted.id,
-    projectId: minted.projectId,
+    controller: alepha.inject(AgentHostController),
+    machineId: machine.id,
+    projectId: machine.projectId,
+    owner,
   };
 };
 
 type World = Awaited<ReturnType<typeof setup>>;
 
-const host = (w: World) =>
-  w.repos.hosts.getOne({ where: { id: { eq: w.hostId } } });
+const agentMachines = async (w: World) =>
+  (
+    await w.controller.listProjectAgentHosts.run(
+      { params: { projectId: w.projectId } },
+      { user: w.owner },
+    )
+  ).items;
 
-describe("Agent hosts", () => {
+const statusOf = async (w: World) => {
+  const [machine] = await agentMachines(w);
+  return { status: machine?.status, error: machine?.error };
+};
+
+describe("Agent machines", () => {
   let w: World;
   beforeEach(async () => {
     w = await setup();
   });
+  afterEach(async () => {
+    await w.alepha.stop();
+  });
 
-  it("needs jobs allowed before a host becomes an Agent host", async ({
+  it("needs runners in its inventory before a machine is an Agent machine", async ({
     expect,
   }) => {
-    await expect(w.agents.setAgentHost(await host(w), true)).rejects.toThrow(
-      "allow jobs on it first",
-    );
+    expect(await agentMachines(w)).toEqual([]);
+
+    // A runners part that reports an error runs nothing either.
+    await setTestRunners(w.alepha, w.machineId, {
+      error: "bay-jobs: no such user",
+    });
+    expect(await agentMachines(w)).toEqual([]);
   });
 
   it("derives its status from the agent CLIs its inventory reports, with no check job (#Q4636)", async ({
     expect,
   }) => {
-    const status = async () => {
-      const resource = w.hostService.toResource(await host(w));
-      return { status: resource.agentStatus, error: resource.agentError };
-    };
-    // Not an Agent host: no agent status at all.
-    expect(await status()).toEqual({ status: undefined, error: undefined });
-
-    await w.repos.hosts.updateById(w.hostId, { jobsAllowed: true });
-    await w.agents.setAgentHost(await host(w), true);
-    // No inventory yet: checking, and nothing queued on the host.
-    expect(await status()).toEqual({ status: "checking", error: undefined });
+    // Runners, but no tools yet: checking, and nothing queued on the machine.
+    await setTestRunners(w.alepha, w.machineId, { tools: undefined });
+    expect(await statusOf(w)).toEqual({
+      status: "checking",
+      error: undefined,
+    });
     expect(
-      await w.repos.jobs.findMany({ where: { hostId: { eq: w.hostId } } }),
+      await w.repos.jobs.findMany({
+        where: { machineId: { eq: w.machineId } },
+      }),
+    ).toEqual([]);
+    expect(
+      await w.repos.commands.findMany({
+        where: { machineId: { eq: w.machineId } },
+      }),
     ).toEqual([]);
 
     // An agent CLI found, answering its version command: available.
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsTools: [
-        { name: "claude", kind: "agent", found: true, version: "2.1.0" },
-      ],
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [{ name: "claude", kind: "agent", found: true, version: "2.1.0" }],
     });
-    expect(await status()).toEqual({ status: "available", error: undefined });
+    expect(await statusOf(w)).toEqual({
+      status: "available",
+      error: undefined,
+    });
   });
 
   it("reads unavailable with the agent CLI's error, or why none answers", async ({
     expect,
   }) => {
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsAllowed: true,
-      agentHost: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -115,29 +140,32 @@ describe("Agent hosts", () => {
         { name: "git", kind: "vcs", found: true, version: "2.47.0" },
       ],
     });
-    let resource = w.hostService.toResource(await host(w));
-    expect(resource.agentStatus).toBe("unavailable");
-    expect(resource.agentError).toBe("claude: command crashed");
-
-    // No agent CLI on the host at all: unavailable, saying what to install.
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsTools: [{ name: "git", kind: "vcs", found: true }],
+    expect(await statusOf(w)).toEqual({
+      status: "unavailable",
+      error: "claude: command crashed",
     });
-    resource = w.hostService.toResource(await host(w));
-    expect(resource.agentStatus).toBe("unavailable");
-    expect(resource.agentError).toMatch(/install Claude Code/);
+
+    // No agent CLI on the machine at all: unavailable, saying what to install.
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [{ name: "git", kind: "vcs", found: true }],
+    });
+    const status = await statusOf(w);
+    expect(status.status).toBe("unavailable");
+    expect(status.error).toMatch(/install Claude Code/);
   });
 
-  it("lists the project's Agent hosts, and none once the host stops being one (#Q4223)", async ({
+  it("lists the project's Agent machines, and none once one stops running jobs (#Q4223)", async ({
     expect,
   }) => {
-    expect(await w.agents.list(w.projectId)).toEqual([]);
-    await w.repos.hosts.updateById(w.hostId, { jobsAllowed: true });
-    await w.agents.setAgentHost(await host(w), true);
-    expect((await w.agents.list(w.projectId)).map((it) => it.id)).toEqual([
-      w.hostId,
-    ]);
-    await w.agents.setAgentHost(await host(w), false);
-    expect(await w.agents.list(w.projectId)).toEqual([]);
+    expect(await agentMachines(w)).toEqual([]);
+    await setTestRunners(w.alepha, w.machineId, {});
+    expect((await agentMachines(w)).map((it) => it.id)).toEqual([w.machineId]);
+
+    // Its next inventory has no runners part: `runners:enabled` was turned off.
+    await w.repos.inventories.updateMany(
+      { machineId: { eq: w.machineId } },
+      { data: {} },
+    );
+    expect(await agentMachines(w)).toEqual([]);
   });
 });

@@ -1,12 +1,13 @@
 import type { Page, Route } from "@playwright/test";
-import WebSocket from "ws";
 
 import { expect, test } from "./_fixtures.ts";
 import {
   apiPath,
   apiPost,
-  createHostInProject,
+  createMachineInProject,
   createProjectViaWizard,
+  type PlayedMachine,
+  playMachine,
   registerAndVerify,
   setCapability,
 } from "./_helpers.ts";
@@ -18,7 +19,7 @@ import {
  * page under the conversation, and closing keeps a turn running, shown on the
  * header's button (#Q4563).
  *
- * The e2e server runs without a connected Bay host, so the browser is told a
+ * The e2e server runs without a connected machine, so the browser is told a
  * host engine is available and the turn is scripted at the network:
  * `getAssistantStatus`, `listAssistantConversations`, and `sendAssistantMessage`.
  * Everything in the browser runs for real: the shell registry entries, the
@@ -354,52 +355,38 @@ const apiCall = async <T>(
 };
 
 /**
- * Scripted Bay host for a host-backed chat agent turn (#E202, #Q4903):
+ * Scripted machine for a host-backed chat agent turn (#E202, #Q4903):
  * announces Claude Code with a chat lane, pulls the real `job-run` spec and
  * its minted chat job key, streams a Claude `tool_use` + `tool_result` +
  * `text_delta`, triggers a real server-held MCP confirmation card via
  * `quest_delete`, waits for `job-message` after the member clicks Approve,
  * executes the approved `quest_delete`, and streams the final reply.
  */
-const playChatHost = (
+const playChatMachine = (
   baseURL: string,
-  secret: string,
+  token: string,
   target: { projectId: number; questShortId: number },
-): WebSocket => {
-  const socket = new WebSocket(`${baseURL.replace(/^http/, "ws")}/ws/estates`, {
-    headers: { authorization: `Bearer ${secret}` },
-  });
+): Promise<PlayedMachine> => {
   let jobCommandId = "";
   let stdoutOffset = 0;
   let mcpUrl = "";
   let jobKey = "";
 
-  const sendStdout = (commandId: string, events: unknown[]) => {
+  const sendStdout = (
+    machine: PlayedMachine,
+    commandId: string,
+    events: unknown[],
+  ) => {
     const data = `${events.map((event) => JSON.stringify(event)).join("\n")}\n`;
     const offset = stdoutOffset;
     stdoutOffset += Buffer.byteLength(data, "utf8");
-    socket.send(
-      JSON.stringify({
-        type: "log",
-        id: commandId,
-        stream: "stdout",
-        offset,
-        data,
-      }),
-    );
-  };
-
-  const pullSpec = async (commandId: string) => {
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const res = await fetch(`${baseURL}/estates/commands/${commandId}/job`, {
-        headers: { authorization: `Bearer ${secret}` },
-      });
-      if (res.ok) {
-        return (await res.json()) as { key?: string; mcpUrl?: string };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error(`pullJob ${commandId} did not succeed`);
+    machine.send({
+      type: "log",
+      id: commandId,
+      stream: "stdout",
+      offset,
+      data,
+    });
   };
 
   const callMcp = async (name: string, args: Record<string, unknown>) => {
@@ -424,145 +411,96 @@ const playChatHost = (
     return text;
   };
 
-  socket.on("open", () => socket.send(JSON.stringify({ type: "hello" })));
-  socket.on("message", (raw) => {
-    const text = Buffer.isBuffer(raw)
-      ? raw.toString("utf8")
-      : Array.isArray(raw)
-        ? Buffer.concat(raw).toString("utf8")
-        : Buffer.from(raw).toString("utf8");
-    const frame = JSON.parse(text) as {
-      type?: string;
-      id?: string;
-      kind?: string;
-      jobCommandId?: string;
-      message?: string;
-    };
+  const runJob = async (machine: PlayedMachine, commandId: string) => {
+    const spec = await machine.jobSpec(commandId);
+    jobKey = spec.key;
+    mcpUrl = spec.mcpUrl;
 
-    if (frame.type === "welcome") {
-      socket.send(
-        JSON.stringify({
-          type: "inventory",
-          at: new Date().toISOString(),
-          host: {},
-          apps: [],
-          jobs: {
-            user: "lore-jobs",
-            maxJobs: 2,
-            maxChatJobs: 2,
-            messages: true,
-            agentAccounts: true,
-            lanes: true,
-            tools: [
-              {
-                name: "claude",
-                kind: "agent",
-                found: true,
-                version: "2.1.0",
-                messages: true,
-              },
-            ],
+    // Stream a tool call + result + partial text delta.
+    const firstText = `Found #Q${target.questShortId}. Please confirm deleting it.`;
+    sendStdout(machine, commandId, [
+      {
+        type: "stream_event",
+        event: {
+          type: "content_block_start",
+          content_block: {
+            type: "tool_use",
+            id: "toolu_list_1",
+            name: "mcp__lore__quest_list",
           },
-        }),
-      );
-      return;
-    }
-
-    if (frame.type !== "command" || !frame.id) return;
-
-    if (frame.kind === "job-run") {
-      const commandId = frame.id;
-      jobCommandId = commandId;
-      stdoutOffset = 0;
-      socket.send(
-        JSON.stringify({ type: "ack", id: commandId, status: "running" }),
-      );
-      void (async () => {
-        const spec = await pullSpec(commandId);
-        jobKey = spec.key ?? "";
-        mcpUrl = spec.mcpUrl ?? `${baseURL}/mcp`;
-
-        // Stream a tool call + result + partial text delta.
-        const firstText = `Found #Q${target.questShortId}. Please confirm deleting it.`;
-        sendStdout(commandId, [
-          {
-            type: "stream_event",
-            event: {
-              type: "content_block_start",
-              content_block: {
-                type: "tool_use",
-                id: "toolu_list_1",
-                name: "mcp__lore__quest_list",
-              },
+        },
+      },
+      {
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_list_1",
+              name: "mcp__lore__quest_list",
+              input: { project: target.projectId },
             },
-          },
-          {
-            type: "assistant",
-            message: {
-              content: [
-                {
-                  type: "tool_use",
-                  id: "toolu_list_1",
-                  name: "mcp__lore__quest_list",
-                  input: { project: target.projectId },
-                },
-              ],
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "toolu_list_1",
+              content: JSON.stringify({
+                items: [{ shortId: target.questShortId }],
+              }),
             },
-          },
-          {
-            type: "user",
-            message: {
-              content: [
-                {
-                  type: "tool_result",
-                  tool_use_id: "toolu_list_1",
-                  content: JSON.stringify({
-                    items: [{ shortId: target.questShortId }],
-                  }),
-                },
-              ],
-            },
-          },
-          {
-            type: "stream_event",
-            event: {
-              type: "content_block_delta",
-              delta: { type: "text_delta", text: firstText },
-            },
-          },
-        ]);
+          ],
+        },
+      },
+      {
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          delta: { type: "text_delta", text: firstText },
+        },
+      },
+    ]);
 
-        // Call destructive `quest_delete` over real MCP so Lore holds the card.
-        await callMcp("quest_delete", {
-          project: target.projectId,
-          shortId: target.questShortId,
-        });
+    // Call destructive `quest_delete` over real MCP so Lore holds the card.
+    await callMcp("quest_delete", {
+      project: target.projectId,
+      shortId: target.questShortId,
+    });
 
-        // Finish turn 1 while keeping the chat session job open for `job-message`.
-        sendStdout(commandId, [
-          {
-            type: "result",
-            subtype: "success",
-            is_error: false,
-            result: firstText,
-          },
-        ]);
-      })();
-      return;
-    }
+    // Finish turn 1 while keeping the chat session job open for `job-message`.
+    sendStdout(machine, commandId, [
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: firstText,
+      },
+    ]);
+  };
 
-    if (frame.kind === "job-message") {
-      const msgCmdId = frame.id;
-      socket.send(
-        JSON.stringify({ type: "ack", id: msgCmdId, status: "done" }),
-      );
-      void (async () => {
+  return playMachine(baseURL, token, {
+    onCommand: async (command, machine) => {
+      if (command.kind === "job-run") {
+        jobCommandId = command.id;
+        stdoutOffset = 0;
+        machine.send({ type: "ack", id: command.id, status: "running" });
+        await runJob(machine, command.id);
+        return;
+      }
+
+      if (command.kind === "job-message") {
+        machine.send({ type: "ack", id: command.id, status: "done" });
         await callMcp("quest_delete", {
           project: target.projectId,
           shortId: target.questShortId,
         });
         const doneText = "Done: quest removed.";
-        sendStdout(jobCommandId, [
+        sendStdout(machine, jobCommandId, [
           {
             type: "stream_event",
             event: {
@@ -577,10 +515,9 @@ const playChatHost = (
             result: doneText,
           },
         ]);
-      })();
-    }
+      }
+    },
   });
-  return socket;
 };
 
 test.describe("host-backed chat agent", () => {
@@ -606,12 +543,13 @@ test.describe("host-backed chat agent", () => {
       attachments: [],
     });
 
-    const { id: hostId, secret } = await createHostInProject(
+    const { token } = await createMachineInProject(
       page,
-      project.slug,
+      baseURL!,
+      project.id,
       "agent-chat",
     );
-    const host = playChatHost(baseURL!, secret, {
+    const host = await playChatMachine(baseURL!, token, {
       projectId: project.id,
       questShortId: quest.shortId,
     });
@@ -619,31 +557,18 @@ test.describe("host-backed chat agent", () => {
     try {
       await apiCall(
         page,
-        "updateHost",
-        "PATCH",
-        { hostId },
-        { jobsAllowed: true },
-      );
-      await apiCall(
-        page,
-        "updateHost",
-        "PATCH",
-        { hostId },
-        { agentHost: true },
-      );
-      await apiCall(
-        page,
-        "createAgentAccount",
+        "createAccount",
         "POST",
         { projectId: project.id },
         {
           name: "team",
-          kind: "subscription",
+          provider: "claude",
+          config: { kind: "subscription" },
           secret: "sk-ant-oat01-e2e-chat-0000",
         },
       );
 
-      // Wait until the scripted Bay inventory has registered its chat lane.
+      // Wait until the scripted inventory has registered its chat lane.
       await expect
         .poll(
           async () =>
@@ -658,7 +583,7 @@ test.describe("host-backed chat agent", () => {
         )
         .toBe(2);
 
-      // Create `@ops` through Settings > Hosts > Bots.
+      // Create `@ops` through Settings > Machines > Bots.
       await page.goto(`/${project.slug}/settings/hosts/bots`);
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("chat-agents-ai-off")).toHaveCount(0);
@@ -718,7 +643,7 @@ test.describe("host-backed chat agent", () => {
         )
         .toBe(false);
     } finally {
-      host.close();
+      await host.close();
     }
   });
 });

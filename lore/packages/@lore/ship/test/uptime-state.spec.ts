@@ -1,6 +1,5 @@
-import { hostInventories } from "@lore/core/schemas";
+import { machineEvents, machines } from "@lore/core/schemas";
 import { createTestProject } from "@lore/core/testing";
-import { createTestHost } from "@lore/core/testing/hosts";
 import { Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -27,7 +26,8 @@ class Repositories extends DeployTestEntities {
   monitors = $repository(monitors);
   incidents = $repository(monitorIncidents);
   beats = $repository(monitorHeartbeats);
-  inventories = $repository(hostInventories);
+  machines = $repository(machines);
+  machineEvents = $repository(machineEvents);
 }
 
 class MemoryProber extends UptimeProber {
@@ -384,27 +384,23 @@ describe("The uptime tick and state machine", () => {
     expect,
   }) => {
     const ctx = await setup();
-    const user = await ctx.repos.users.create({ email: "ops@example.com" });
-    const host = await createTestHost(
-      ctx.alepha,
-      { id: user.id, roles: ["user"] },
-      { slug: "api-box" },
-    );
+    const since = ctx.clock.nowISOString();
+    const machine = await ctx.repos.machines.create({
+      projectId: ctx.project.id,
+      slug: "api-box",
+      config: { metrics: { units: ["api.service"] } },
+    });
     const monitor = await ctx.repos.monitors.updateById(
-      (await ctx.seed("API", 2, host.projectId)).id,
-      { graceHost: "api-box", graceUnit: "api", graceSecs: 900 },
+      (await ctx.seed("API", 2)).id,
+      { graceHost: machine.slug, graceUnit: "api", graceSecs: 900 },
     );
     const state = ctx.alepha.inject(UptimeStateService);
-    const since = ctx.clock.nowISOString();
-    await ctx.repos.inventories.create({
-      hostId: host.id,
+    await ctx.repos.machineEvents.create({
+      machineId: machine.id,
+      eventId: "unit-1",
+      kind: "unit.changed",
       at: since,
-      reportedAt: since,
-      machine: {
-        units: [{ name: "api.service", activeState: "activating", since }],
-      },
-      apps: [],
-      appCount: 0,
+      data: { unit: "api.service", from: "active", to: "activating" },
     });
 
     // Restarting: three failures in a row are held, no outage opens.

@@ -26,7 +26,7 @@ export const loreEnvironmentOptionsSchema = z.object({
   host: z
     .undefined({
       error:
-        "lore() takes no host: set it in Lore, on the copy's Settings tab or with `lore apps instance create --host <slug>`, and remove `host` from alepha.config.ts.",
+        "lore() takes no host: set it in Lore, on the copy's Settings tab or with `lore apps instance create --machine <slug>`, and remove `host` from alepha.config.ts.",
     })
     .optional(),
   /**

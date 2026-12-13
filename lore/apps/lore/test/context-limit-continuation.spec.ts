@@ -1,7 +1,9 @@
+import { ProjectCapabilityController } from "@lore/core/api";
 import {
-  HostCommandService,
-  ProjectCapabilityController,
-} from "@lore/core/api";
+  ackMachineCommand,
+  endTestJob,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { EpicController } from "@lore/plan/api";
 import { createTestQuest } from "@lore/plan/testing";
 import {
@@ -25,14 +27,11 @@ describe("context-limit auto-continuation", () => {
   let w: AutomationWorld;
   let prompts: PromptController;
   let continuation: ContextLimitContinuation;
-  let commands: HostCommandService;
 
   beforeEach(async () => {
     w = await automationWorld();
     prompts = w.alepha.inject(PromptController);
     continuation = w.alepha.inject(ContextLimitContinuation);
-    commands = w.alepha.inject(HostCommandService);
-    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
@@ -68,9 +67,11 @@ describe("context-limit auto-continuation", () => {
     if (!row.commandId) {
       throw new AlephaError(`Job ${jobId} was never dispatched`);
     }
-    await commands.ack(row.hostId, { id: row.commandId, status: "running" });
-    await commands.ack(row.hostId, {
+    await ackMachineCommand(w.alepha, row.machineId!, {
       id: row.commandId,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId, {
       status,
       reason,
     });
@@ -138,7 +139,7 @@ describe("context-limit auto-continuation", () => {
 
     const next = await jobOf(outcome.jobId);
     expect(next.id).not.toBe(first.id);
-    expect(next.hostId).toBe(first.hostId);
+    expect(next.machineId).toBe(first.machineId);
     expect(next.input.agent).toBe(first.input.agent);
     expect(next.input.model).toBe("claude-sonnet-4-6");
     expect(next.input.workspace).toBe(first.input.workspace);
@@ -390,13 +391,13 @@ describe("context-limit auto-continuation", () => {
     });
 
     // Offline host blocks continuation.
-    await w.repos.hosts.updateById(w.hostId, {
+    await w.repos.machines.updateById(w.hostId, {
       offlineSince: "2026-12-11T10:00:00.000Z",
     });
     expect((await continuation.continueJob(first.id)).skipped).toContain(
       "offline",
     );
-    await w.repos.hosts.updateById(w.hostId, {
+    await w.repos.machines.updateById(w.hostId, {
       offlineSince: null as never,
     });
 
@@ -476,7 +477,7 @@ describe("context-limit auto-continuation", () => {
       pending: true,
       pendingAt: "2026-01-01T00:00:00.000Z",
     });
-    await w.repos.hosts.updateById(w.hostId, {
+    await w.repos.machines.updateById(w.hostId, {
       offlineSince: "2026-12-11T10:00:00.000Z",
     });
 
@@ -495,9 +496,11 @@ describe("context-limit auto-continuation", () => {
 
     // Bring host back online with a second agent and verify continuing on a
     // different agent does NOT inherit the claude model ID.
-    await w.repos.hosts.updateById(w.hostId, {
+    await w.repos.machines.updateById(w.hostId, {
       offlineSince: null as never,
-      jobsTools: [
+    });
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [
         { name: "claude", kind: "agent", found: true, version: "2" },
         { name: "copilot", kind: "agent", found: true, version: "1" },
       ],

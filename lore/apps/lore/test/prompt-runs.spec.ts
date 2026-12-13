@@ -1,11 +1,15 @@
 import {
+  AccountController,
   AgentJobs,
-  HostCommandService,
-  ProjectAgentAccountController,
-  ProjectHostController,
+  ProjectMachineController,
 } from "@lore/core/api";
 import { createTestMember } from "@lore/core/testing";
-import { createTestHost } from "@lore/core/testing/hosts";
+import {
+  ackMachineCommand,
+  createTestMachine,
+  endTestJob,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptController, PromptTriggers } from "@lore/prompts/api";
 import type { UserAccountToken } from "alepha/security";
@@ -17,7 +21,7 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * Run a prompt on an Agent host (#E174, #Q4275): one path by name, a value
+ * Run a prompt on an Agent machine (#E174, #Q4275): one path by name, a value
  * per arg, the prompt's own source, one run per prompt and arg value, and a
  * job recording the prompt, its args, its cause and the agent's reply.
  */
@@ -123,7 +127,7 @@ describe("prompt runs", () => {
     const user = await w.entities.users.create({});
     await createTestMember(w.alepha, p, user.id, { rank: "member" });
     const member: UserAccountToken = { id: user.id, roles: ["user"] };
-    // A custom prompt runs under host:update, which a Member lacks.
+    // A custom prompt runs under machine:update, which a Member lacks.
     await prompts.createPrompt.run(
       {
         params: { projectId: w.projectId },
@@ -132,12 +136,11 @@ describe("prompt runs", () => {
       { user: w.owner },
     );
     await expect(run("nightly", {}, member)).rejects.toThrow(
-      "A run of nightly needs the host:update permission",
+      "A run of nightly needs the machine:update permission",
     );
   });
 
   it("runs with the prompt's own source, never a run's", async ({ expect }) => {
-    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
@@ -157,7 +160,7 @@ describe("prompt runs", () => {
     expect(none.input.source).toEqual({ mode: "none" });
   });
 
-  it("runs a custom prompt under host:update, its args rendered, for 4 hours", async ({
+  it("runs a custom prompt under machine:update, its args rendered, for 4 hours", async ({
     expect,
   }) => {
     const epic = await createTestEpic(w.alepha, await project(), {
@@ -284,14 +287,15 @@ describe("prompt runs", () => {
       APP_SECRET: "a-strong-unique-secret-for-the-prompt-runs-spec",
     });
     prompts = w.alepha.inject(PromptController);
-    const accounts = w.alepha.inject(ProjectAgentAccountController);
+    const accounts = w.alepha.inject(AccountController);
     const add = (name: string) =>
-      accounts.createAgentAccount(
+      accounts.createAccount(
         {
           params: { projectId: w.projectId },
           body: {
             name,
-            kind: "subscription",
+            provider: "claude",
+            config: { kind: "subscription" },
             secret: `sk-ant-oat01-${name.replace(" ", "")}-0123456789abcdef`,
           },
         },
@@ -370,7 +374,6 @@ describe("prompt runs", () => {
     });
     expect(triaged.input.prompt).toContain("Triage the whole feedback inbox");
     // A pull request's review reads its head: the repository is needed.
-    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
@@ -394,10 +397,11 @@ describe("prompt runs", () => {
   }) => {
     const out = await run("weekly-status");
     const row = await job(out.jobId);
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(row.hostId, { id: row.commandId!, status: "running" });
-    await commands.ack(row.hostId, {
+    await ackMachineCommand(w.alepha, row.machineId!, {
       id: row.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId!, {
       status: "done",
       exitCode: 0,
       result: "## The week\n\nShipped two quests.",
@@ -419,12 +423,12 @@ describe("prompt runs", () => {
       APP_SECRET: "a-strong-unique-secret-for-host-login-prompt-runs",
     });
     prompts = w.alepha.inject(PromptController);
-    const accounts = w.alepha.inject(ProjectAgentAccountController);
-    // Host has both antigravity (signed in, live models) and claude (signed in).
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsAgentAccounts: true,
-      jobsUser: "bay-agent",
-      jobsTools: [
+    const accounts = w.alepha.inject(AccountController);
+    // The machine has both antigravity (signed in, live models) and claude
+    // (signed in).
+    await setTestRunners(w.alepha, w.machineId, {
+      user: "bay-agent",
+      tools: [
         {
           name: "antigravity",
           kind: "agent",
@@ -475,45 +479,43 @@ describe("prompt runs", () => {
     expect(directJob.input.agentAccount).toBeUndefined();
     await w.repos.jobs.updateById(directJob.id, { status: "succeeded" });
 
-    const createdAccount = await accounts.createAgentAccount.run(
+    const createdAccount = await accounts.createAccount.run(
       {
         params: { projectId: w.projectId },
         body: {
           name: "team-claude",
-          kind: "subscription",
+          provider: "claude",
+          config: { kind: "subscription" },
           secret: "sk-ant-oat01-0123456789abcdef0123456789abcdef",
         },
       },
       { user: w.owner },
     );
-    await accounts.setDefaultAgentAccount.run(
+    await accounts.setDefaultAccount.run(
       {
         params: { projectId: w.projectId, account: createdAccount.name },
+        body: { capability: "agent" },
       },
       { user: w.owner },
     );
-    // Add a second host without antigravity to test effective assertWhere on host change.
-    const linuxHost = await w.repos.hosts.create({
-      ownerUserId: w.owner.id,
+    // Add a second machine without antigravity to test effective assertWhere on
+    // host change.
+    const linuxHost = await createTestMachine(w.alepha, {
       projectId: w.projectId,
       slug: "linux-only",
-      label: "Linux",
-      type: "bay",
-      secretHash: "x",
-      secretPrefix: "est_x",
-      jobsAllowed: true,
-      agentHost: true,
-      jobsAgentAccounts: true,
-      jobsUser: "bay",
-      jobsTools: [
-        {
-          name: "claude",
-          kind: "agent",
-          found: true,
-          version: "2.1.7",
-          signedIn: false,
-        },
-      ],
+      createdBy: w.owner.id,
+      runners: {
+        user: "bay",
+        tools: [
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            version: "2.1.7",
+            signedIn: false,
+          },
+        ],
+      },
     });
 
     // Passing both agent and agentAccount is refused on update and run.
@@ -658,31 +660,31 @@ describe("prompt runs", () => {
       await w.repos.jobs.updateById(triggeredJob.id, { status: "succeeded" });
     }
 
-    // Antigravity works on a lent host (Decision 6: host-signed-in agents travel with the host).
-    const lentHost = await createTestHost(w.alepha, w.owner, {
+    // Antigravity works on a lent machine (Decision 6: host-signed-in agents
+    // travel with the machine).
+    const lentHost = await createTestMachine(w.alepha, {
       slug: "lent-mac",
+      createdBy: w.owner.id,
+      runners: {
+        user: "bay-agent",
+        tools: [
+          {
+            name: "antigravity",
+            kind: "agent",
+            found: true,
+            version: "1.5.27",
+            signedIn: true,
+          },
+        ],
+      },
     });
-    await w.repos.hosts.updateById(lentHost.id, {
-      jobsAllowed: true,
-      agentHost: true,
-      jobsAgentAccounts: true,
-      jobsUser: "bay-agent",
-      jobsTools: [
-        {
-          name: "antigravity",
-          kind: "agent",
-          found: true,
-          version: "1.5.27",
-          signedIn: true,
-        },
-      ],
-    });
-    await w.alepha
-      .inject(ProjectHostController)
-      .attachHost(
-        { params: { projectId: w.projectId }, body: { hostId: lentHost.id } },
-        { user: w.owner },
-      );
+    await w.alepha.inject(ProjectMachineController).lendMachine.run(
+      {
+        params: { projectId: lentHost.projectId, machine: lentHost.id },
+        body: { projectId: w.projectId },
+      },
+      { user: w.owner },
+    );
     const lentRun = await job(
       (
         await run("weekly-status", {
@@ -691,7 +693,7 @@ describe("prompt runs", () => {
         })
       ).jobId,
     );
-    expect(lentRun.hostId).toBe(lentHost.id);
+    expect(lentRun.machineId).toBe(lentHost.id);
     expect(lentRun.input.agent).toBe("antigravity");
     expect(lentRun.input.hostLogin).toBe(true);
     expect(lentRun.input.agentAccount).toBeUndefined();
@@ -699,7 +701,7 @@ describe("prompt runs", () => {
 
     // Revoking the project's account refuses named runs AND never silently
     // falls back to `<Agent> (host)` on unnamed runs (Decision 12).
-    await accounts.revokeAgentAccount.run(
+    await accounts.revokeAccount.run(
       { params: { projectId: w.projectId, account: createdAccount.name } },
       { user: w.owner },
     );
@@ -722,7 +724,7 @@ describe("prompt runs", () => {
 
     // Deleting the default account also leaves defaultAgentAccountId set, so
     // an unnamed run still fails on dispatch instead of silently falling back.
-    await accounts.deleteAgentAccount.run(
+    await accounts.deleteAccount.run(
       { params: { projectId: w.projectId, account: createdAccount.name } },
       { user: w.owner },
     );

@@ -1,4 +1,4 @@
-import { HostCommandService } from "@lore/core/api";
+import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { createTestQuest } from "@lore/plan/testing";
 import { PromptRunService } from "@lore/prompts/api";
 import { DateTimeProvider } from "alepha/datetime";
@@ -28,9 +28,10 @@ describe("an agent job that ends unfinished", () => {
       .inject(PromptRunService)
       .run(w.projectId, w.owner, "work-loose-quests", {});
     const row = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
-    await w.alepha
-      .inject(HostCommandService)
-      .ack(row.hostId, { id: row.commandId!, status: "running" });
+    await ackMachineCommand(w.alepha, row.machineId!, {
+      id: row.commandId!,
+      status: "running",
+    });
     return w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
   };
   const end = async (
@@ -38,8 +39,7 @@ describe("an agent job that ends unfinished", () => {
     status: "done" | "timed_out" | "failed" | "cancelled",
   ) => {
     const row = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
-    await w.alepha.inject(HostCommandService).ack(row.hostId, {
-      id: row.commandId!,
+    await endTestJob(w.alepha, row.machineId!, row.commandId!, {
       status,
       ...(status === "done" ? { exitCode: 0 } : {}),
       ...(status === "timed_out"

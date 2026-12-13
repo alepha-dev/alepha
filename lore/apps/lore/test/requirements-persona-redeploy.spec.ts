@@ -1,5 +1,10 @@
 import { ProjectCapabilityController } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
+import {
+  accountProjects,
+  accounts,
+  machineProjects,
+  machines,
+} from "@lore/core/schemas";
 import { PersonaController } from "@lore/plan-requirements/api";
 import {
   AppController,
@@ -21,8 +26,10 @@ class Rows {
   public readonly copies = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly deployments = $repository(deployments);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
+  public readonly machines = $repository(machines);
+  public readonly loans = $repository(machineProjects);
+  public readonly accounts = $repository(accounts);
+  public readonly accountLoans = $repository(accountProjects);
 }
 
 /**
@@ -60,7 +67,8 @@ describe("redeploy on edit", () => {
   const rows = () => ctx.alepha.inject(Rows);
 
   /**
-   * `shop/staging` on a lent Bay host, deployed once with a stored build.
+   * `shop/staging` on a lent Bay machine (or a Cloudflare account), deployed
+   * once with a stored build.
    */
   const deployedCopy = async (
     mode: "agents" | "public" | "off" = "public",
@@ -75,19 +83,34 @@ describe("redeploy on edit", () => {
         ctx.as(ctx.owner),
       )
     ).data;
-    const host = await rows().hosts.create({
-      ownerUserId: ctx.owner,
-      projectId: ctx.projectId,
-      slug: `${on}-${crypto.randomUUID().slice(0, 6)}`,
-      type: on,
-      deployAllowed: true,
-      credentialStatus: "valid",
-      ...(on === "cloudflare"
-        ? { accountId: "acct", credential: "sealed" }
-        : {}),
-    } as never);
-    await rows().grants.create({ hostId: host.id, projectId: ctx.projectId });
-    await rows().copies.updateById(copy.id, { hostId: host.id });
+    const slug = `${on}-${crypto.randomUUID().slice(0, 6)}`;
+    if (on === "bay") {
+      const machine = await rows().machines.create({
+        projectId: ctx.projectId,
+        slug,
+        config: { apps: { enabled: true } },
+      });
+      await rows().loans.create({
+        machineId: machine.id,
+        projectId: ctx.projectId,
+      });
+      await rows().copies.updateById(copy.id, { machineId: machine.id });
+    } else {
+      // The row, directly: nothing here opens the sealed token.
+      const account = await rows().accounts.create({
+        projectId: ctx.projectId,
+        name: slug,
+        provider: "cloudflare",
+        capabilities: ["deploy"],
+        config: { accountId: "0123456789abcdef0123456789abcdef" },
+        secret: "sealed",
+      });
+      await rows().accountLoans.create({
+        accountId: account.id,
+        projectId: ctx.projectId,
+      });
+      await rows().copies.updateById(copy.id, { accountId: account.id });
+    }
     const artifact = await rows().artifacts.create({
       projectId: ctx.projectId,
       app: "shop",

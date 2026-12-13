@@ -1,9 +1,7 @@
-import { type Host, hosts } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
-import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { $repository, AlephaOrm } from "alepha/orm";
+import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -11,26 +9,17 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import {
   LoreShipApi,
   CloudflareProbeService,
-  CredentialSealService,
   HostCloudflareService,
 } from "../src/api/index.ts";
 import {
-  createTestProject,
   DeployTestEntities,
   MemoryCloudflareProbeService,
 } from "../src/testing/index.ts";
-
-class HostRepositories {
-  hosts = $repository(hosts);
-}
 
 interface TestContext {
   alepha: Alepha;
   service: HostCloudflareService;
   probes: MemoryCloudflareProbeService;
-  seal: CredentialSealService;
-  dateTime: DateTimeProvider;
-  repos: HostRepositories;
 }
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
@@ -58,7 +47,6 @@ const setup = async (): Promise<TestContext> => {
   alepha.with(AlephaApiUsers);
   alepha.with(LoreShipApi);
 
-  const repos = alepha.inject(HostRepositories);
   alepha.inject(DeployTestEntities);
   await alepha.start();
 
@@ -66,9 +54,6 @@ const setup = async (): Promise<TestContext> => {
     alepha,
     service: alepha.inject(HostCloudflareService),
     probes: alepha.inject(MemoryCloudflareProbeService),
-    seal: alepha.inject(CredentialSealService),
-    dateTime: alepha.inject(DateTimeProvider),
-    repos,
   };
 };
 
@@ -236,108 +221,5 @@ describe("HostCloudflareService, the probe table", () => {
         message: HostCloudflareService.UNREACHABLE,
       });
     }
-  });
-});
-
-describe("HostCloudflareService, recheck and status", () => {
-  let ctx: TestContext;
-
-  beforeEach(async () => {
-    ctx = await setup();
-  });
-
-  afterEach(async () => {
-    await ctx.alepha.stop();
-  });
-
-  /**
-   * A cloudflare row as `createCloudflare` writes one: sealed credential,
-   * account id, and a stamp saying it passed once. Sealed by the same
-   * service the real path uses, so `recheck` opens it rather than reading a
-   * fixture's plaintext.
-   */
-  const seed = async (slug: string, checkedAt: string): Promise<Host> =>
-    ctx.repos.hosts.create({
-      ownerUserId: (
-        await ctx.alepha.inject(DeployTestEntities).users.create({})
-      ).id,
-      projectId: (await createTestProject(ctx.alepha)).id,
-      type: "cloudflare",
-      slug,
-      accountId: ACCOUNT,
-      credential: await ctx.seal.seal(
-        USER_TOKEN,
-        CredentialSealService.HOST_PURPOSE,
-      ),
-      credentialKeyVersion: CredentialSealService.KEY_VERSION,
-      credentialCheckedAt: checkedAt,
-    });
-
-  it("records a failure on the row and clears it on the next pass", async ({
-    expect,
-  }) => {
-    const host = await seed("cf-1", ctx.dateTime.now().toISOString());
-
-    ctx.probes.refuse("/r2/buckets");
-    const failed = await ctx.service.recheck(host);
-    expect(failed.outcome).toBe("failed");
-
-    const invalid = (await ctx.repos.hosts.findOne({
-      where: { id: { eq: host.id } },
-    })) as Host;
-    expect(invalid.credentialError).toContain("Workers R2 Storage: Edit");
-    expect(ctx.service.credentialStatus(invalid)).toBe("invalid");
-
-    ctx.probes.reset();
-    await ctx.service.recheck(invalid);
-
-    const valid = (await ctx.repos.hosts.findOne({
-      where: { id: { eq: host.id } },
-    })) as Host;
-    // Cleared, not left behind: a row that passes tonight must not still
-    // read "invalid" from a sentence written last night.
-    expect(valid.credentialError).toBeFalsy();
-    expect(ctx.service.credentialStatus(valid)).toBe("valid");
-  });
-
-  it("leaves the row untouched when Cloudflare could not be reached", async ({
-    expect,
-  }) => {
-    const host = await seed("cf-2", "2026-09-01T00:00:00.000Z");
-
-    ctx.probes.unreachable("/queues", 503);
-    const check = await ctx.service.recheck(host);
-
-    expect(check.outcome).toBe("inconclusive");
-    const row = (await ctx.repos.hosts.findOne({
-      where: { id: { eq: host.id } },
-    })) as Host;
-    // Not even the stamp: "Lore asked and could not hear" is not "Lore
-    // checked this at midnight".
-    expect(row.credentialCheckedAt).toBe("2026-09-01T00:00:00.000Z");
-    expect(row.credentialError).toBeFalsy();
-  });
-
-  it("reads an expiry in the past as invalid, at read time", async ({
-    expect,
-  }) => {
-    // The sweep runs at midnight; a token that expires at noon has to read
-    // invalid at noon, which only a read-time derivation can do.
-    expect(
-      ctx.service.credentialStatus({
-        type: "cloudflare",
-        credentialExpiresAt: "2020-01-01T00:00:00Z",
-      } as Host),
-    ).toBe("invalid");
-    expect(
-      ctx.service.credentialStatus({
-        type: "cloudflare",
-        credentialExpiresAt: "2099-01-01T00:00:00Z",
-      } as Host),
-    ).toBe("valid");
-    // A bay host has no credential to check, so it has no status either.
-    expect(
-      ctx.service.credentialStatus({ type: "bay" } as Host),
-    ).toBeUndefined();
   });
 });

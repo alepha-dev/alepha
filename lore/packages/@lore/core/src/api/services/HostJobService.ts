@@ -17,22 +17,26 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import { hostCommands } from "../entities/hostCommands.ts";
+import {
+  type MachineJobOutcome,
+  machineJobOutcomeSchema,
+} from "../../machine/schemas/machineFrameSchemas.ts";
 import { hostJobLogs } from "../entities/hostJobLogs.ts";
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
-import { hostProjects } from "../entities/hostProjects.ts";
-import { type Host, hosts } from "../entities/hosts.ts";
+import { machineCommands } from "../entities/machineCommands.ts";
+import { machineInventories } from "../entities/machineInventories.ts";
+import { machineProjects } from "../entities/machineProjects.ts";
+import { type Machine, machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
 import { AgentJobPace } from "../schemas/AgentJobPace.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import {
-  AGENT_ACCOUNT_AGENTS,
-  AGENT_SPECS,
   agentSpecOf,
   DEFAULT_AGENT,
   modelBelongsTo,
 } from "../schemas/agentRegistry.ts";
 import { AgentTranscript } from "../schemas/AgentTranscript.ts";
+import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import type { HostJobKind } from "../schemas/hostJobValues.ts";
@@ -55,13 +59,13 @@ import { type AgentJobStepsJob, AgentJobSteps } from "./AgentJobSteps.ts";
 import { BestEffort } from "./BestEffort.ts";
 import { BoundParameters } from "./BoundParameters.ts";
 import { CoreBuckets } from "./CoreBuckets.ts";
-import { HostCommandService } from "./HostCommandService.ts";
 import {
   HostJobs,
   type HostJobRequest,
   type HostJobSummary,
 } from "./HostJobs.ts";
 import { LoreDatabase } from "./LoreDatabase.ts";
+import { MachineCommandService } from "./MachineCommandService.ts";
 import { MemberFeed } from "./MemberFeed.ts";
 import { ProjectAudience } from "./ProjectAudience.ts";
 
@@ -72,6 +76,20 @@ import { ProjectAudience } from "./ProjectAudience.ts";
 export interface HostLogJob {
   jobId: string;
   lastEventAt?: string;
+}
+
+/**
+ * The runners part of a machine's inventory (`bay/src/runners/Runners.ts`):
+ * who its jobs run as, each lane's width, and the tools its jobs user has.
+ * `error` when the machine could not tell who runs its jobs.
+ */
+export interface MachineRunners {
+  user?: string;
+  asSelf?: boolean;
+  running?: string[];
+  lanes?: { write?: number; read?: number; chat?: number };
+  tools?: HostJobTool[];
+  error?: string;
 }
 
 /**
@@ -119,11 +137,12 @@ export class HostJobService {
   protected readonly log = $logger();
   protected readonly jobs = $repository(hostJobs);
   protected readonly logs = $repository(hostJobLogs);
-  protected readonly hosts = $repository(hosts);
-  protected readonly commandRows = $repository(hostCommands);
-  protected readonly loans = $repository(hostProjects);
+  protected readonly machines = $repository(machines);
+  protected readonly commandRows = $repository(machineCommands);
+  protected readonly loans = $repository(machineProjects);
+  protected readonly inventories = $repository(machineInventories);
   protected readonly projects = $repository(projects);
-  protected readonly commands = $inject(HostCommandService);
+  protected readonly commands = $inject(MachineCommandService);
   protected readonly bound = $inject(BoundParameters);
   protected readonly files = $inject(FileService);
   protected readonly port = $inject(HostJobs);
@@ -184,54 +203,59 @@ export class HostJobService {
   /**
    * Refuses a host that cannot run a job for this project.
    */
-  public async assertRuns(host: Host, projectId: number): Promise<void> {
-    if (host.type !== "bay") {
+  public async assertRuns(machine: Machine, projectId: number): Promise<void> {
+    const runners = await this.runnersOf(machine.id);
+    if (!runners || runners.error) {
       throw new ForbiddenError(
-        `Host "${host.slug}" is a Cloudflare account, which runs no job`,
+        runners?.error
+          ? `Machine "${machine.slug}" runs no job: ${runners.error}`
+          : `Machine "${machine.slug}" runs no job: run \`bay set runners:enabled true\` on it first`,
       );
     }
-    if (!host.jobsAllowed) {
-      throw new ForbiddenError(
-        `Host "${host.slug}" does not run jobs; its home project has to allow them first`,
-      );
-    }
-    if (host.projectId !== projectId) {
+    if (machine.projectId !== projectId) {
       const loan = await this.loans.findOne({
-        where: { hostId: { eq: host.id }, projectId: { eq: projectId } },
+        where: { machineId: { eq: machine.id }, projectId: { eq: projectId } },
       });
       if (!loan) {
         throw new ForbiddenError(
-          `Host "${host.slug}" is neither this project's nor lent to it`,
+          `Machine "${machine.slug}" is neither this project's nor lent to it`,
         );
       }
     }
   }
 
   /**
-   * Queues a job and dispatches it when its host is free.
+   * The runners part of a machine's last inventory (#Q4968): who its jobs
+   * run as, its lanes and the tools its jobs user has. Undefined while the
+   * machine runs no job (`runners:enabled` off) or never reported.
+   */
+  public async runnersOf(
+    machineId: string,
+  ): Promise<MachineRunners | undefined> {
+    const row = await this.inventories.findOne({
+      where: { machineId: { eq: machineId } },
+    });
+    const part = row?.data?.runners;
+    if (!part || typeof part !== "object") return undefined;
+    return part as MachineRunners;
+  }
+
+  /**
+   * Queues a job and dispatches it when its machine is free.
    */
   public async start(request: HostJobRequest): Promise<HostJobSummary> {
-    const host = await this.hosts.findOne({
-      where: { id: { eq: request.hostId } },
+    const machine = await this.machines.findOne({
+      where: { id: { eq: request.machineId } },
     });
-    if (!host) {
-      throw new NotFoundError("No such host");
+    if (!machine) {
+      throw new NotFoundError("No such machine");
     }
-    await this.assertRuns(host, request.projectId);
+    await this.assertRuns(machine, request.projectId);
     await this.assertNotFrozen(request);
-    if (
-      request.kind === "agent" &&
-      request.input.lane === "chat" &&
-      host.jobsMaxChatJobs == null
-    ) {
-      throw new BadRequestError(
-        `Host "${host.slug}" does not support chat sessions yet: upgrade Bay on ${host.slug}`,
-      );
-    }
     const created = await this.jobs.create({
       ...(request.id ? { id: request.id } : {}),
       projectId: request.projectId,
-      hostId: host.id,
+      machineId: machine.id,
       kind: request.kind,
       input: request.input,
       startedBy: request.startedBy,
@@ -247,7 +271,7 @@ export class HostJobService {
     // The one status write outside {@link transition}: the row is born
     // `queued`, and told as such.
     this.announce(created, created.status);
-    await this.pump(host.id);
+    await this.pump(machine.id);
     return this.summary(await this.getRow(created.id));
   }
 
@@ -264,52 +288,39 @@ export class HostJobService {
   }
 
   /**
-   * Dispatches the host's oldest queued jobs, up to its free slots, lane
-   * by lane (#Q4525, #Q4892): its `--max-jobs` (#Q4249) less the write jobs
-   * that run, its `--max-read-jobs` less the read jobs, and its
-   * `--max-chat-jobs` less the chat jobs. A host that reports no
-   * `--max-read-jobs` has one lane, of `--max-jobs`: its Bay acks any job
-   * past that busy. A job the host acked busy waits for a job of that host
-   * to end ({@link end} clears it), and a job whose workspace a running
-   * write job holds waits for that job.
+   * Dispatches the machine's oldest queued jobs, up to its free slots, lane
+   * by lane (#Q4525, #Q4892): each lane's width is the machine's
+   * `runners:concurrency` for it, as its inventory reports, less the jobs of
+   * that lane running. A job the machine acked busy waits for a job of that
+   * machine to end ({@link end} clears it), and a job whose workspace a
+   * running write job holds waits for that job.
    */
-  public async pump(hostId: string): Promise<void> {
-    const host = await this.hosts.findOne({ where: { id: { eq: hostId } } });
-    if (!host) {
+  public async pump(machineId: string): Promise<void> {
+    const machine = await this.machines.findOne({
+      where: { id: { eq: machineId } },
+    });
+    if (!machine) {
       return;
     }
+    const runners = await this.runnersOf(machineId);
     const running = await this.jobs.findMany({
-      where: { hostId: { eq: hostId }, status: { eq: "running" } },
+      where: { machineId: { eq: machineId }, status: { eq: "running" } },
     });
-    const maxJobs = Math.max(1, host.jobsMaxJobs ?? 1);
-    const lanes = host.jobsMaxReadJobs != null;
-    const hasChatLane = host.jobsMaxChatJobs != null;
-    const runningWrites = running.filter(
-      (job) => this.lane(job) === "write",
-    ).length;
-    const runningChats = running.filter(
-      (job) => this.lane(job) === "chat",
-    ).length;
-    const runningReads = running.length - runningWrites - runningChats;
-    // One lane when no maxReadJobs: write and read share maxJobs; chat has
-    // its own independent width when supported.
+    const width = (lane: "write" | "read" | "chat") =>
+      Math.max(1, runners?.lanes?.[lane] ?? 1);
+    const runningIn = (lane: "write" | "read" | "chat") =>
+      running.filter((job) => this.lane(job) === lane).length;
     const free = {
-      write: maxJobs - (lanes ? runningWrites : running.length - runningChats),
-      read: lanes ? Math.max(1, host.jobsMaxReadJobs ?? 1) - runningReads : 0,
-      chat: hasChatLane
-        ? Math.max(1, host.jobsMaxChatJobs ?? 1) - runningChats
-        : 0,
+      write: width("write") - runningIn("write"),
+      read: width("read") - runningIn("read"),
+      chat: width("chat") - runningIn("chat"),
     };
-    const laneOf = (job: HostJob): "write" | "read" | "chat" => {
-      const l = this.lane(job);
-      if (l === "chat") return "chat";
-      return lanes ? l : "write";
-    };
+    const laneOf = (job: HostJob): "write" | "read" | "chat" => this.lane(job);
     if (free.write <= 0 && free.read <= 0 && free.chat <= 0) {
       return;
     }
     const queued = await this.jobs.findMany({
-      where: { hostId: { eq: hostId }, status: { eq: "queued" } },
+      where: { machineId: { eq: machineId }, status: { eq: "queued" } },
       orderBy: [{ column: "queuedAt", direction: "asc" }],
       limit: 50,
     });
@@ -334,7 +345,7 @@ export class HostJobService {
       if (!(await this.transition(next, { status: "running" }, ["queued"]))) {
         continue;
       }
-      const refusal = await this.refusalOf(host, next).catch((error) =>
+      const refusal = await this.refusalOf(runners, next).catch((error) =>
         error instanceof Error
           ? `Lore could not check the job before it started: ${error.message}`
           : "Lore could not check the job before it started",
@@ -347,7 +358,7 @@ export class HostJobService {
       if (this.lane(next) === "write") held.add(workspace);
       try {
         const command = await this.commands.enqueue(
-          host,
+          machine,
           {
             kind: "job-run",
             payload: { app: "", environment: "", jobId: next.id },
@@ -372,7 +383,7 @@ export class HostJobService {
           reason:
             error instanceof Error
               ? error.message.slice(0, 2000)
-              : "The host refused the job",
+              : "The machine refused the job",
         });
       }
     }
@@ -427,7 +438,6 @@ export class HostJobService {
       ? await this.port.mintKey(this.summary(job), input.key)
       : undefined;
     const source = await this.sourceSpec(job);
-    const flags = await this.hostFlags(job);
     // The job's GitHub token (#Q4365), minted now like the key, never
     // stored: only for a job with code, of a connected project, on a host
     // whose Bay runs job tokens (an older one refuses the field).
@@ -454,15 +464,11 @@ export class HostJobService {
       timeoutSeconds: input.timeoutSeconds,
       // Only to a Bay that guards a silent job (#Q4718): an older one
       // refuses the field. Absent, Bay's own default window.
-      ...(input.idleSeconds && flags.idleGuard
-        ? { idleSeconds: input.idleSeconds }
-        : {}),
+      ...(input.idleSeconds ? { idleSeconds: input.idleSeconds } : {}),
       ...(github ? { github } : {}),
       // Only to a Bay that claims by it (#Q4586); chat jobs always carry
       // `lane: "chat"` (#Q4892).
-      ...(flags.lanes || this.lane(job) === "chat"
-        ? { lane: this.lane(job) }
-        : {}),
+      lane: this.lane(job),
     };
   }
 
@@ -476,12 +482,6 @@ export class HostJobService {
   ): Promise<{ env: string; value: string } | undefined> {
     const ref = job.input.agentAccount;
     if (!ref) return undefined;
-    const [host] = await this.hosts.findMany({
-      where: { id: { eq: job.hostId } },
-      columns: ["id", "jobsAgentAccounts"],
-      limit: 1,
-    });
-    if (host?.jobsAgentAccounts !== true) return undefined;
     const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     const spec = agentSpecOf(agent);
     if (spec?.hostOnly) {
@@ -514,20 +514,11 @@ export class HostJobService {
    *   reported by that host's inventory).
    */
   protected async refusalOf(
-    host: Pick<
-      Host,
-      | "slug"
-      | "jobsAgentAccounts"
-      | "jobsMaxChatJobs"
-      | "jobsTools"
-      | "jobsUser"
-    >,
+    runners: MachineRunners | undefined,
     job: HostJob,
   ): Promise<string | undefined> {
     if (job.kind !== "agent") return undefined;
-    if (this.lane(job) === "chat" && host.jobsMaxChatJobs == null) {
-      return `Host "${host.slug}" does not support chat sessions yet: upgrade Bay on ${host.slug}`;
-    }
+    const tools = runners?.tools;
     const ref = job.input.agentAccount;
     const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     const spec = agentSpecOf(agent);
@@ -550,24 +541,24 @@ export class HostJobService {
       if (!spec) {
         return `Unknown agent "${agent}"`;
       }
-      if (host.jobsTools) {
-        const tool = host.jobsTools.find(
+      if (tools) {
+        const tool = tools.find(
           (it) => it.kind === "agent" && it.name === agent,
         );
         if (!tool || !tool.found || tool.error) {
           return tool?.error
-            ? `${spec.name} is not available on this host: ${tool.error}`
-            : `${spec.name} is not installed on this host`;
+            ? `${spec.name} is not available on this machine: ${tool.error}`
+            : `${spec.name} is not installed on this machine`;
         }
         if (tool.signedIn === false) {
           const cmd = spec.signInCommand ?? agent;
-          return `${spec.name} is signed out on this host: run ${cmd}`;
+          return `${spec.name} is signed out on this machine: run ${cmd}`;
         }
       }
-    } else if (host.jobsAgentAccounts === true) {
+    } else {
       return HostJobService.NO_AGENT_ACCOUNT;
     }
-    const hostModels = host.jobsTools?.find(
+    const hostModels = tools?.find(
       (it) => it.kind === "agent" && it.name === agent,
     )?.models;
     if (
@@ -594,34 +585,8 @@ export class HostJobService {
   /**
    * What a job with no agent account says on a host that needs one.
    */
-  public static readonly NO_AGENT_ACCOUNT = (() => {
-    const [first, ...rest] = AGENT_ACCOUNT_AGENTS.map(
-      (id) => AGENT_SPECS[id].cliFlag,
-    );
-    const others = rest.length
-      ? ` (or ${rest.map((flag) => `\`${flag}\``).join(", ")})`
-      : "";
-    return `No agent account selected: add one in Settings > Accounts, or run \`lore agent account add <name> ${first}\`${others}`;
-  })();
-
-  /**
-   * What the job's host reads in a spec beyond the first one: whether it
-   * claims a job in the lane its spec names (#Q4586), and whether it takes
-   * an idle window (#Q4718).
-   */
-  protected async hostFlags(
-    job: HostJob,
-  ): Promise<{ lanes: boolean; idleGuard: boolean }> {
-    const [host] = await this.hosts.findMany({
-      where: { id: { eq: job.hostId } },
-      columns: ["id", "jobsLanes", "jobsIdleGuard"],
-      limit: 1,
-    });
-    return {
-      lanes: host?.jobsLanes === true,
-      idleGuard: host?.jobsIdleGuard === true,
-    };
-  }
+  public static readonly NO_AGENT_ACCOUNT =
+    "No agent account selected: add one in Settings > Accounts, or run `lore account create <name> --provider claude` (or `--provider copilot`)";
 
   /**
    * The GitHub credential of a job's spec, and the record of which one the
@@ -631,14 +596,7 @@ export class HostJobService {
   protected async githubFor(
     job: HostJob,
   ): Promise<AgentJobGitHubCredential | undefined> {
-    const [host] = await this.hosts.findMany({
-      where: { id: { eq: job.hostId } },
-      columns: ["id", "jobsGitHubTokens"],
-      limit: 1,
-    });
-    const github = host?.jobsGitHubTokens
-      ? await this.github.credentialFor(job)
-      : undefined;
+    const github = await this.github.credentialFor(job);
     const credential = github ? "app" : "host";
     if (job.input.credential !== credential) {
       await this.bestEffort.run("job credential", () =>
@@ -751,23 +709,22 @@ export class HostJobService {
     const ran = await this.jobs.findMany({
       where: { projectId: { eq: projectId }, kind: { eq: "agent" } },
     });
-    const hostIds = [
+    const machineIds = [
       ...new Set(
         ran
           .filter((job) => !workspace || job.input.workspace === workspace)
-          .map((job) => job.hostId)
+          .map((job) => job.machineId)
           .filter(Boolean),
       ),
     ] as string[];
-    if (!hostIds.length) return 0;
+    if (!machineIds.length) return 0;
     const project = await this.projectDirName(projectId);
     let asked = 0;
-    for (const host of await this.hosts.findMany({
-      where: { id: { inArray: hostIds } },
+    for (const machine of await this.machines.findMany({
+      where: { id: { inArray: machineIds } },
     })) {
-      if (host.type !== "bay") continue;
       try {
-        await this.commands.enqueue(host, {
+        await this.commands.enqueue(machine, {
           kind: "job-workspace-remove",
           payload: {
             app: "",
@@ -778,13 +735,26 @@ export class HostJobService {
         });
         asked++;
       } catch (error) {
-        this.log.warn("could not ask a host to remove job workspaces", {
-          host: host.slug,
+        this.log.warn("could not ask a machine to remove job workspaces", {
+          machine: machine.slug,
           error,
         });
       }
     }
     return asked;
+  }
+
+  /**
+   * The machine a job runs on.
+   */
+  protected async machineOf(job: Pick<HostJob, "machineId">): Promise<Machine> {
+    const machine = job.machineId
+      ? await this.machines.findOne({ where: { id: { eq: job.machineId } } })
+      : undefined;
+    if (!machine) {
+      throw new NotFoundError("No such machine");
+    }
+    return machine;
   }
 
   /**
@@ -802,14 +772,9 @@ export class HostJobService {
         reason: "Cancelled before it started",
       });
     }
-    const host = await this.hosts.findOne({
-      where: { id: { eq: job.hostId } },
-    });
-    if (!host) {
-      throw new NotFoundError("No such host");
-    }
+    const machine = await this.machineOf(job);
     await this.commands.enqueue(
-      host,
+      machine,
       {
         kind: "job-cancel",
         payload: { app: "", environment: "", jobCommandId: job.commandId },
@@ -879,7 +844,7 @@ export class HostJobService {
    * externally pokeable (#Q4893): only the chat session owner's turns write
    * to their stdin.
    */
-  public pokeable(job: HostJob, host?: Pick<Host, "jobsTools">): boolean {
+  public pokeable(job: HostJob, tools?: HostJobTool[]): boolean {
     if (job.kind !== "agent" || job.status !== "running" || !job.commandId) {
       return false;
     }
@@ -887,7 +852,7 @@ export class HostJobService {
     if (job.input.output === "json") return false;
     const agent = job.input.agent ?? HostJobService.DEFAULT_AGENT;
     return (
-      host?.jobsTools?.some(
+      tools?.some(
         (tool) => tool.kind === "agent" && tool.name === agent && tool.messages,
       ) ?? false
     );
@@ -912,14 +877,9 @@ export class HostJobService {
     ) {
       throw new BadRequestError("Chat session job is no longer running");
     }
-    const host = await this.hosts.findOne({
-      where: { id: { eq: job.hostId } },
-    });
-    if (!host) {
-      throw new NotFoundError("No such host");
-    }
+    const machine = await this.machineOf(job);
     const command = await this.commands.enqueue(
-      host,
+      machine,
       {
         kind: "job-message",
         payload: {
@@ -945,22 +905,17 @@ export class HostJobService {
     by?: string,
   ): Promise<HostJob> {
     const job = await this.getRow(jobId);
-    const host = await this.hosts.findOne({
-      where: { id: { eq: job.hostId } },
-    });
-    if (!host) {
-      throw new NotFoundError("No such host");
-    }
+    const machine = await this.machineOf(job);
     if (job.status !== "running" || !job.commandId) {
       throw new BadRequestError("Only a running job can be poked");
     }
-    if (!this.pokeable(job, host)) {
+    if (!this.pokeable(job, (await this.runnersOf(machine.id))?.tools)) {
       throw new BadRequestError(
-        `This job's agent takes no message while it runs on host "${host.slug}": Poke needs an agent whose Bay reads messages (on an up to date Bay)`,
+        `This job's agent takes no message while it runs on machine "${machine.slug}": Poke needs an agent that reads messages while it runs`,
       );
     }
     await this.commands.enqueue(
-      host,
+      machine,
       {
         kind: "job-message",
         payload: {
@@ -989,9 +944,10 @@ export class HostJobService {
     }>
   > {
     if (!job.commandId || !job.startedAt) return [];
+    if (!job.machineId) return [];
     const rows = await this.commandRows.findMany({
       where: {
-        hostId: { eq: job.hostId },
+        machineId: { eq: job.machineId },
         kind: { eq: "job-message" },
         createdAt: { gte: job.startedAt },
       },
@@ -1029,14 +985,14 @@ export class HostJobService {
    * and deleted, so a cached "running" would let a late frame recreate them.
    */
   public async appendLog(
-    host: Host,
+    machine: Pick<Machine, "id">,
     frame: HostLogFrame,
     known?: Map<string, HostLogJob>,
   ): Promise<void> {
     let job = known?.get(frame.id);
     if (!job) {
       const row = await this.jobs.findOne({
-        where: { commandId: { eq: frame.id }, hostId: { eq: host.id } },
+        where: { commandId: { eq: frame.id }, machineId: { eq: machine.id } },
       });
       if (!row || HOST_JOB_TERMINAL.includes(row.status)) {
         return;
@@ -1392,9 +1348,9 @@ export class HostJobService {
    * A machine's jobs, newest first, whatever their project (#Q4524): what
    * its console lists.
    */
-  public async listOn(hostId: string, limit = 100): Promise<HostJob[]> {
+  public async listOn(machineId: string, limit = 100): Promise<HostJob[]> {
     return this.jobs.findMany({
-      where: { hostId: { eq: hostId } },
+      where: { machineId: { eq: machineId } },
       orderBy: [{ column: "queuedAt", direction: "desc" }],
       limit,
     });
@@ -1441,10 +1397,10 @@ export class HostJobService {
     );
     const queued = await this.jobs.findMany({
       where: { status: { eq: "queued" } },
-      columns: ["hostId"],
+      columns: ["machineId"],
     });
-    for (const hostId of new Set(queued.map((row) => row.hostId))) {
-      await this.pump(hostId);
+    for (const machineId of new Set(queued.map((row) => row.machineId))) {
+      if (machineId) await this.pump(machineId);
     }
     await this.bestEffort.run("poke the jobs past their last step", () =>
       this.pokeOverruns(),
@@ -1461,16 +1417,16 @@ export class HostJobService {
     job: HostJob,
     lastStepAt: string,
   ): Promise<boolean> {
-    const host = await this.hosts.findOne({
-      where: { id: { eq: job.hostId } },
-    });
-    if (!host || !this.pokeable(job, host)) return false;
+    if (!job.machineId) return false;
+    if (!this.pokeable(job, (await this.runnersOf(job.machineId))?.tools)) {
+      return false;
+    }
     const from = new Date(
       Date.parse(lastStepAt) + AgentJobPace.OVERRUN_MINUTES * 60_000,
     ).toISOString();
     const rows = await this.commandRows.findMany({
       where: {
-        hostId: { eq: job.hostId },
+        machineId: { eq: job.machineId },
         kind: { eq: "job-message" },
         createdAt: { gte: from },
       },
@@ -1531,23 +1487,14 @@ export class HostJobService {
    * The job follows its command: the machine's pickup, then its end.
    */
   protected readonly onCommandProgressed = $hook({
-    on: "host:command:progressed",
-    handler: async ({
-      command,
-      jobOutcome,
-      exitCode,
-      commit,
-      warning,
-      result,
-      resultTruncated,
-      totals,
-    }) => {
+    on: "machine:command:progressed",
+    handler: async ({ command }) => {
       if (command.kind !== "job-run") return;
       const job = await this.jobOf(command);
       if (!job || HOST_JOB_TERMINAL.includes(job.status)) return;
       if (command.status === "failed" && command.step === "busy") {
         // Not started yet, not failed (#Q4249): back to the queue, until a
-        // job of this host ends. Never a retry loop.
+        // job of this machine ends. Never a retry loop.
         await this.transition(job, {
           status: "queued",
           commandId: null,
@@ -1564,6 +1511,10 @@ export class HostJobService {
         return;
       }
       if (command.status !== "done" && command.status !== "failed") return;
+      // The outcome Bay uploaded before its terminal ack (#Q4968): what the
+      // ack's step and reason cannot carry, the reply and the totals.
+      const outcome = await this.outcomeOf(command.resultFileId);
+      const jobOutcome = outcome?.status ?? command.step;
       const status =
         jobOutcome === "timed_out" || jobOutcome === "cancelled"
           ? jobOutcome
@@ -1572,16 +1523,39 @@ export class HostJobService {
             : "failed";
       await this.end(job.id, {
         status,
-        reason: command.reason,
-        exitCode,
-        commit,
-        warning,
-        result,
-        resultTruncated,
-        totals,
+        reason: command.reason ?? outcome?.reason,
+        exitCode: outcome?.exitCode,
+        commit: outcome?.commit,
+        warning: outcome?.warning,
+        result: outcome?.result,
+        resultTruncated: outcome?.resultTruncated,
+        totals: outcome?.totals,
       });
     },
   });
+
+  /**
+   * The `outcome.json` a job-run command's answer holds (#Q4968), or nothing
+   * when the machine uploaded none or it does not read as one: the job then
+   * ends on its ack alone.
+   */
+  protected async outcomeOf(
+    fileId?: string | null,
+  ): Promise<MachineJobOutcome | undefined> {
+    if (!fileId) return undefined;
+    try {
+      const file = await this.files.streamFile(fileId, {
+        bucket: CoreBuckets.RESULT_BUCKET,
+      });
+      const parsed = machineJobOutcomeSchema.safeParse(
+        JSON.parse(await file.text()),
+      );
+      return parsed.success ? parsed.data : undefined;
+    } catch (error) {
+      this.log.warn("A job's outcome could not be read", { fileId, error });
+      return undefined;
+    }
+  }
 
   /**
    * The job a `job-run` command carries (#Q4432). By `commandId` first;
@@ -1619,7 +1593,7 @@ export class HostJobService {
       HostJob,
       | "id"
       | "projectId"
-      | "hostId"
+      | "machineId"
       | "status"
       | "kind"
       | "input"
@@ -1643,7 +1617,7 @@ export class HostJobService {
 
   /**
    * The `job.changed` frame (#Q4760), on the member feed of everyone who
-   * lists the job: the members holding `host:read` in its project, and those
+   * lists the job: the members holding `machine:read` in its project, and those
    * holding it in its host's home project, whose console lists every job of
    * the machine. Ids and the status only, nothing a `readable: false` row
    * hides. Sent after the response, best effort: the pages also resync on
@@ -1654,7 +1628,7 @@ export class HostJobService {
       HostJob,
       | "id"
       | "projectId"
-      | "hostId"
+      | "machineId"
       | "kind"
       | "input"
       | "startedBy"
@@ -1665,16 +1639,18 @@ export class HostJobService {
   ): void {
     this.background.defer(async () => {
       try {
-        const host = await this.hosts.findOne({
-          where: { id: { eq: job.hostId } },
-        });
+        const machine = job.machineId
+          ? await this.machines.findOne({
+              where: { id: { eq: job.machineId } },
+            })
+          : undefined;
         const recipients = new Set(
-          await this.audience.holders(job.projectId, "host:read"),
+          await this.audience.holders(job.projectId, "machine:read"),
         );
-        if (host && host.projectId !== job.projectId) {
+        if (machine && machine.projectId !== job.projectId) {
           for (const id of await this.audience.holders(
-            host.projectId,
-            "host:read",
+            machine.projectId,
+            "machine:read",
           )) {
             recipients.add(id);
           }
@@ -1691,7 +1667,7 @@ export class HostJobService {
           kind: HOST_JOB_CHANGED,
           data: {
             projectId: job.projectId,
-            hostId: job.hostId,
+            machineId: job.machineId,
             jobId: job.id,
             status,
           },
@@ -1765,16 +1741,17 @@ export class HostJobService {
     await this.alepha.events.emit("host:job:ended", {
       job: this.summary(ended),
     });
-    // A job of this host ended: what it acked busy may start now (#Q4249).
+    if (!job.machineId) return ended;
+    // A job of this machine ended: what it acked busy may start now (#Q4249).
     await this.jobs.updateMany(
       {
-        hostId: { eq: job.hostId },
+        machineId: { eq: job.machineId },
         status: { eq: "queued" },
         busyAt: { isNotNull: true },
       },
       { busyAt: null },
     );
-    await this.pump(job.hostId);
+    await this.pump(job.machineId);
     return ended;
   }
 
@@ -2068,7 +2045,7 @@ export class HostJobService {
     return {
       id: job.id,
       projectId: job.projectId,
-      hostId: job.hostId,
+      machineId: job.machineId,
       kind: job.kind,
       status: job.status,
       startedBy: job.startedBy,

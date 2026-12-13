@@ -3,9 +3,9 @@ import {
   type DashboardCardValue,
   DashboardMetricCatalog,
   hostJobs,
-  hosts,
   type Project,
 } from "@lore/core/schemas";
+import { createTestMachine } from "@lore/core/testing/machines";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -16,6 +16,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import {
   createTestProject,
@@ -23,7 +24,6 @@ import {
 } from "./fixtures/entities.ts";
 
 class JobRepositories {
-  hosts = $repository(hosts);
   jobs = $repository(hostJobs);
 }
 
@@ -31,7 +31,7 @@ const token = (id: string): UserAccountToken => ({ id, roles: ["user"] });
 
 /**
  * The Running jobs card (#Q4342): the agent jobs queued or running, what
- * each row says, and what gates the card (Prompts, `host:read`).
+ * each row says, and what gates the card (Prompts, `machine:read`).
  */
 describe("dashboard running jobs card", () => {
   let alepha: Alepha;
@@ -48,6 +48,7 @@ describe("dashboard running jobs card", () => {
     bootLore(alepha);
     alepha.inject(TestEntityRepositories);
     repos = alepha.inject(JobRepositories);
+    await registerTestMachines(alepha);
     await alepha.start();
     dateTime = alepha.inject(DateTimeProvider);
   });
@@ -79,7 +80,7 @@ describe("dashboard running jobs card", () => {
       capabilities: [{ key: "plan" }, { key: "prompts" }],
     });
 
-  it("is offered in the Add card panel, gated on Prompts and host:read", ({
+  it("is offered in the Add card panel, gated on Prompts and machine:read", ({
     expect,
   }) => {
     expect(
@@ -87,7 +88,7 @@ describe("dashboard running jobs card", () => {
     ).toMatchObject({
       boards: ["project"],
       presentation: "list",
-      requires: "host:read",
+      requires: "machine:read",
       needs: { capability: "prompts" },
     });
   });
@@ -96,16 +97,15 @@ describe("dashboard running jobs card", () => {
     expect,
   }) => {
     const project = await withPrompts();
-    const host = await repos.hosts.create({
+    const machine = await createTestMachine(alepha, {
       projectId: project.id,
-      ownerUserId: project.createdBy!,
-      type: "bay",
-      slug: "nfo1",
+      createdBy: project.createdBy!,
+      slug: "acme-1",
     });
     const job = (status: "queued" | "running" | "succeeded", prompt: string) =>
       repos.jobs.create({
         projectId: project.id,
-        hostId: host.id,
+        machineId: machine.id,
         kind: "agent",
         status,
         input: { timeoutSeconds: 600 },
@@ -123,8 +123,8 @@ describe("dashboard running jobs card", () => {
     expect(
       (value.rows ?? []).map((row) => [row.id, row.title, row.badge]),
     ).toEqual([
-      ["nfo1", "Work on loose quests", "running"],
-      ["nfo1", "Triage feedback and errors", "queued"],
+      ["acme-1", "Work on loose quests", "running"],
+      ["acme-1", "Triage feedback and errors", "queued"],
     ]);
     expect(value.rows?.[0]?.at).toBe(running.startedAt);
     expect(value.rows?.[1]?.at).toBe(waiting.queuedAt);

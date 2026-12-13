@@ -145,16 +145,13 @@ const AppDashboardIdentity = (props: AppDashboardIdentityProps) => {
         {/* The whole visible effect of a host in v3: Deploy and Environment
             are epic #1's. Present only when one is attached, because a row
             reading "none" would be a control that changes nothing. */}
-        {instance.host && capabilityOption(project, "ship", "deploy") && (
+        {instance.machine && capabilityOption(project, "ship", "deploy") && (
           <>
             <span className="text-muted-foreground">
               {tr("app.dashboard.deploysTo")}
             </span>
             <span className="flex flex-wrap items-center gap-2">
-              <span>{instance.host.label ?? instance.host.slug}</span>
-              <span className="bg-muted text-muted-foreground rounded px-1 text-[10px] tracking-wide uppercase">
-                {instance.host.type}
-              </span>
+              <span>{instance.machine.label ?? instance.machine.slug}</span>
             </span>
           </>
         )}

@@ -145,10 +145,10 @@ The **Add card** panel lists them in these groups.
 | **Activity**      | The project's last recorded writes                                                                     |
 | **Momentum**      | Recorded writes per day, as bars                                                                       |
 | **Note**          | Markdown you write, for everyone who reads the dashboard                                               |
-| **Hosts**         | The project's hosts, its own and lent ones: online or offline, and last heard                          |
-| **Host usage**    | One host's CPU, memory, disk or load now, and its daily means                                          |
-| **Watched units** | The systemd units a host watches, and their state now                                                  |
-| **Running jobs**  | The agent jobs queued or running now, their host and since when. Needs Prompts                         |
+| **Hosts**         | The project's machines, its own and lent ones: online or offline, and last heard                       |
+| **Host usage**    | One machine's CPU, memory, disk or load now, and its daily means                                       |
+| **Watched units** | The systemd units a machine watches, and their state now                                               |
+| **Running jobs**  | The agent jobs queued or running now, their machine and since when. Needs Prompts                      |
 
 **Quests**
 
@@ -221,7 +221,7 @@ The **Add card** panel lists them in these groups.
 | **Deployments**                                | The last deploys of each app instance, newest first: the version, failed or rolled back in colour, who and when                                             |
 | **Uptime**                                     | Each monitor, up or down, with its availability over the last 24 hours as a bar                                                                             |
 | **Response time**                              | One HTTP monitor's last check, and its mean response time per day                                                                                           |
-| **Certificates**                               | The TLS certificates the monitors read and your Bay hosts serve, and the days each has left                                                                 |
+| **Certificates**                               | The TLS certificates the monitors read and your machines serve, and the days each has left                                                                  |
 | **Incidents**                                  | Outages and watched unit changes, so restarts and deploys show beside them                                                                                  |
 | **Backups**                                    | Each app instance a Bay backs up: the size and age of its last backup, amber when stale or never backed up, red when the last one failed or a restore waits |
 

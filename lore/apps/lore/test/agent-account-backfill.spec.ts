@@ -7,9 +7,8 @@ import {
   AgentAccountBackfill,
   AgentAccountService,
   CredentialSealService,
-  HostCommandTransport,
   HostJobService,
-  ProjectAgentAccountController,
+  MachineCommandTransport,
 } from "@lore/core/api";
 import {
   accountProjects,
@@ -17,11 +16,14 @@ import {
   agentAccountProjects,
   agentAccounts,
   hostJobs,
-  hosts,
   projects,
 } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
-import { AgentHostService, AgentJobService } from "@lore/prompts/api";
+import { createTestProject } from "@lore/core/testing";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
+import { AgentJobService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -31,24 +33,17 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 /**
  * The agent accounts' move into `accounts` (#Q4960, epic #E206): the
  * backfill copies `agent_accounts` verbatim (id, name, loans, the default),
- * re-sealed, once; every reader resolves the copy; and the legacy write
- * paths write `accounts` only.
+ * re-sealed, once; and every reader resolves the copy.
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
   jobs = $repository(hostJobs);
-  hosts = $repository(hosts);
   projects = $repository(projects);
   legacy = $repository(agentAccounts);
   legacyLoans = $repository(agentAccountProjects);
@@ -69,7 +64,10 @@ const setup = async () => {
       APP_SECRET: "a-strong-unique-secret-for-the-backfill-spec",
     },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -78,19 +76,22 @@ const setup = async () => {
   bootLore(alepha);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  const borrower = await createTestHost(alepha, owner, { slug: "other" });
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: owner.id,
+  });
+  const borrower = await createTestProject(alepha, { createdBy: owner.id });
   return {
     alepha,
     dataDir,
     repos,
     owner,
-    host,
-    projectId: host.projectId,
-    borrowerId: borrower.projectId,
+    projectId: machine.projectId,
+    borrowerId: borrower.id,
     seal: alepha.inject(CredentialSealService),
     backfill: alepha.inject(AgentAccountBackfill),
     service: alepha.inject(AgentAccountService),
@@ -288,17 +289,6 @@ describe("agent accounts in accounts (#Q4960)", () => {
       agentAccountId: older.id,
     });
     // Nothing runs the backfill by hand: the first read does.
-    await w.repos.hosts.updateById(w.host.id, {
-      jobsAllowed: true,
-      jobsAgentAccounts: true,
-    });
-    await w.alepha
-      .inject(AgentHostService)
-      .setAgentHost(
-        await w.repos.hosts.getOne({ where: { id: { eq: w.host.id } } }),
-        true,
-      );
-
     const job = await w.alepha.inject(AgentJobService).start({
       projectId: w.projectId,
       prompt: "Triage feedback 4.",
@@ -326,32 +316,5 @@ describe("agent accounts in accounts (#Q4960)", () => {
       agentAccountId: older.id,
       agentAccountName: "Team Max",
     });
-  });
-
-  it("writes an account created through the legacy endpoint to accounts only", async ({
-    expect,
-  }) => {
-    const created = await w.alepha
-      .inject(ProjectAgentAccountController)
-      .createAgentAccount(
-        {
-          params: { projectId: w.projectId },
-          body: { name: "Fresh", kind: "github_token", secret: TOKEN },
-        },
-        { user: w.owner },
-      );
-
-    expect(created).toMatchObject({
-      name: "Fresh",
-      agent: "copilot",
-      kind: "github_token",
-      isHome: true,
-    });
-    expect(await w.repos.accounts.getById(created.id)).toMatchObject({
-      provider: "copilot",
-      config: { kind: "github_token" },
-    });
-    expect(await w.repos.legacy.count({})).toBe(0);
-    expect(await w.repos.legacyLoans.count({})).toBe(0);
   });
 });

@@ -97,6 +97,6 @@ export const LEGACY_CONTRIBUTOR: string[] = [
   "error:read",
   "quality:read",
   "quality:push",
-  "host:read",
+  "machine:read",
   "feedback:read",
 ];

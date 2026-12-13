@@ -3,10 +3,6 @@ import {
   type DashboardCardValue,
   DashboardMetricCatalog,
   type Project,
-  hostEvents,
-  hostInventories,
-  hostProjects,
-  hosts,
   machineEvents,
   machineInventories,
   machineProjects,
@@ -34,11 +30,7 @@ import {
 } from "./fixtures/entities.ts";
 
 class ShipRepositories {
-  hosts = $repository(hosts);
-  loans = $repository(hostProjects);
-  inventories = $repository(hostInventories);
   incidents = $repository(monitorIncidents);
-  hostEvents = $repository(hostEvents);
   monitors = $repository(monitors);
   machines = $repository(machines);
   machineLoans = $repository(machineProjects);
@@ -51,7 +43,7 @@ const token = (id: string): UserAccountToken => ({ id, roles: ["user"] });
 
 /**
  * The Hosts and Uptime cards of the Add card panel (#Q3781): what each
- * lists, and what gates it (Ship, its `uptime` option, `host:read`).
+ * lists, and what gates it (Ship, its `uptime` option, `machine:read`).
  */
 describe("dashboard hosts and uptime cards", () => {
   let alepha: Alepha;
@@ -100,6 +92,17 @@ describe("dashboard hosts and uptime cards", () => {
       )
     )[0]!;
 
+  const machine = async (
+    project: Project,
+    over: Record<string, unknown> = {},
+  ) =>
+    await repos.machines.create({
+      projectId: project.id,
+      createdBy: project.createdBy!,
+      slug: `box-${crypto.randomUUID().slice(0, 6)}`,
+      ...over,
+    });
+
   it("both are offered in the Add card panel: hosts in core's group, uptime in apps", ({
     expect,
   }) => {
@@ -108,7 +111,7 @@ describe("dashboard hosts and uptime cards", () => {
     expect(catalog.get("hosts")).toMatchObject({
       group: "core",
       boards: ["project"],
-      requires: "host:read",
+      requires: "machine:read",
     });
     expect(catalog.get("hosts")?.needs).toBeUndefined();
     expect(catalog.get("uptime")).toMatchObject({
@@ -119,137 +122,105 @@ describe("dashboard hosts and uptime cards", () => {
   });
 
   describe("hosts", () => {
-    it("lists the project's own and lent hosts with their state, linking its own Bay console", async ({
+    it("lists the project's own and lent machines with their state, linking its own machine's console", async ({
       expect,
     }) => {
       const project = await createTestProject(alepha);
       const home = await createTestProject(alepha);
       const now = dateTime.nowISOString();
-      await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
+      const own = await machine(project, {
         slug: "alpha",
         connectedAt: now,
         lastSeenAt: now,
       });
-      await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
-        slug: "beta",
-      });
-      const lent = await repos.hosts.create({
-        projectId: home.id,
-        ownerUserId: home.createdBy!,
-        type: "bay",
+      const offline = await machine(project, { slug: "beta" });
+      const lent = await machine(home, {
         slug: "gamma",
         connectedAt: now,
         lastSeenAt: now,
       });
-      await repos.loans.create({ hostId: lent.id, projectId: project.id });
-
-      const value = await resolve(project, "hosts");
-
-      expect(value.ok).toBe(true);
-      expect(value.value).toBe(2);
-      expect(
-        (value.rows ?? []).map((row) => [row.id, row.badge, row.state]),
-      ).toEqual([
-        ["alpha", "online", "ok"],
-        ["beta", "offline", "bad"],
-        ["gamma", "online", "ok"],
-      ]);
-      expect(value.rows?.[0]?.link).toEqual({
-        route: "bay",
-        params: { projectSlug: project.slug, hostSlug: "alpha" },
-      });
-      // A lent host's console is its home project's.
-      expect(value.rows?.[2]?.link).toBeUndefined();
-      expect(value.link?.route).toBe("projectSettingsHosts");
-    });
-
-    it("reads a cloudflare host from its credential status: valid as connected (ok) and invalid as invalid (bad), never offline (#Q4920)", async ({
-      expect,
-    }) => {
-      const project = await createTestProject(alepha);
-      const now = dateTime.nowISOString();
-      await repos.hosts.create({
+      await repos.machineLoans.create({
+        machineId: lent.id,
         projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "cloudflare",
-        slug: "cf-valid",
-        label: "Cloudflare prod",
-        credentialCheckedAt: now,
-      });
-      await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "cloudflare",
-        slug: "cf-invalid",
-        credentialCheckedAt: now,
-        credentialError: "Invalid API Token",
-      });
-      await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
-        slug: "vps-1",
-        connectedAt: now,
-        lastSeenAt: now,
       });
 
       const value = await resolve(project, "hosts");
 
       expect(value.ok).toBe(true);
-      // Counts both the valid Cloudflare host and the online Bay host.
       expect(value.value).toBe(2);
-      expect(
-        (value.rows ?? []).map((row) => [row.id, row.badge, row.state, row.at]),
-      ).toEqual([
-        ["cf-invalid", "invalid", "bad", now],
-        ["cf-valid", "connected", "ok", now],
-        ["vps-1", "online", "ok", now],
+      expect(value.rows).toEqual([
+        {
+          id: `machine:${own.id}`,
+          title: "alpha",
+          badge: "online",
+          state: "ok",
+          at: now,
+          link: {
+            route: "machine",
+            params: { projectSlug: project.slug, machineSlug: "alpha" },
+          },
+        },
+        {
+          id: `machine:${offline.id}`,
+          title: "beta",
+          badge: "offline",
+          state: "bad",
+          link: {
+            route: "machine",
+            params: { projectSlug: project.slug, machineSlug: "beta" },
+          },
+        },
+        // A lent machine's console is its home project's.
+        {
+          id: `machine:${lent.id}`,
+          title: "gamma",
+          badge: "online",
+          state: "ok",
+          at: now,
+        },
       ]);
-      // Neither Cloudflare host links to a Bay console.
-      expect(value.rows?.[0]?.link).toBeUndefined();
-      expect(value.rows?.[1]?.link).toBeUndefined();
+      expect(value.link?.route).toBe("projectSettingsMachines");
     });
 
-    it("lists a host homed and lent here once, as a home host (#Q3821)", async ({
+    it("lists a machine homed and lent here once, as a home machine (#Q3821)", async ({
       expect,
     }) => {
       const project = await createTestProject(alepha);
       const now = dateTime.nowISOString();
-      const host = await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
+      const own = await machine(project, {
         slug: "home-server",
         connectedAt: now,
         lastSeenAt: now,
       });
-      // Its home project is also granted it, which makes it a deploy target.
-      await repos.loans.create({ hostId: host.id, projectId: project.id });
+      // Its home project is also lent it.
+      await repos.machineLoans.create({
+        machineId: own.id,
+        projectId: project.id,
+      });
 
       const value = await resolve(project, "hosts");
 
-      expect((value.rows ?? []).map((row) => row.id)).toEqual(["home-server"]);
+      expect((value.rows ?? []).map((row) => row.title)).toEqual([
+        "home-server",
+      ]);
       expect(value.value).toBe(1);
       expect(value.detail).toEqual({ hosts: 1 });
       expect(value.rows?.[0]?.link).toEqual({
-        route: "bay",
-        params: { projectSlug: project.slug, hostSlug: "home-server" },
+        route: "machine",
+        params: { projectSlug: project.slug, machineSlug: "home-server" },
       });
     });
 
-    it("answers noData with no host", async ({ expect }) => {
+    it("answers noData with no machine", async ({ expect }) => {
       const project = await createTestProject(alepha);
       expect((await resolve(project, "hosts")).empty).toBe("noData");
     });
 
-    it("answers noAccess to a member without host:read", async ({ expect }) => {
+    it("answers noAccess to a member without machine:read", async ({
+      expect,
+    }) => {
       const project = await createTestProject(alepha);
+      await machine(project, { slug: "alpha" });
       const reader = token(crypto.randomUUID());
       await entities.users.create({ id: reader.id });
       await alepha.context.run(() =>
@@ -334,54 +305,49 @@ describe("dashboard hosts and uptime cards", () => {
     });
   });
   describe("host usage and watched units (#Q4425)", () => {
-    const seed = async () => {
-      const project = await createTestProject(alepha);
-      const now = dateTime.nowISOString();
-      const host = await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
-        slug: "api-box",
-        connectedAt: now,
-        lastSeenAt: now,
-        cpuPercent: 12.5,
-        memoryPercent: 48,
-        watchUnits: ["api.service", "caddy.service"],
-      });
-      await repos.inventories.create({
-        hostId: host.id,
-        at: now,
-        reportedAt: now,
-        machine: {
-          diskTotalBytes: 200,
-          diskUsedBytes: 112,
-          load1: 0.4,
-          units: [
-            { name: "api.service", activeState: "activating", since: now },
-            { name: "caddy.service", activeState: "active" },
-          ],
-        },
-        apps: [],
-        appCount: 0,
-      });
-      return project;
-    };
-
-    it("hostStats reads the gauge for CPU and the inventory for disk, as a percent", async ({
+    it("hostStats reads a machine's last gauges and their daily means, as a percent but for the load", async ({
       expect,
     }) => {
-      const project = await seed();
-      const cpu = await resolve(project, "hostStats");
-      expect(cpu).toMatchObject({ ok: true, value: 12.5, unit: "percent" });
-      expect(cpu.detail).toMatchObject({
-        host: "api-box",
-        measure: "cpu",
-        subtitle: "cpu",
+      const project = await createTestProject(alepha);
+      const box = await machine(project, { slug: "alpha" });
+      const now = dateTime.nowMillis();
+      const at = (hoursAgo: number) =>
+        new Date(now - hoursAgo * 3600_000).toISOString();
+      await repos.machineStats.create({
+        machineId: box.id,
+        at: at(2),
+        gauges: { "cpu.percent": 20, "disk.percent": 40, "load.1": 0.2 },
       });
+      await repos.machineStats.create({
+        machineId: box.id,
+        at: at(1),
+        gauges: { "cpu.percent": 40, "disk.percent": 42.5, "load.1": 0.4 },
+      });
+
+      const cpu = await resolve(project, "hostStats", undefined, {
+        host: "alpha",
+      });
+      expect(cpu).toMatchObject({
+        ok: true,
+        value: 40,
+        unit: "percent",
+        detail: {
+          host: "alpha",
+          measure: "cpu",
+          subtitle: "cpu",
+          collecting: true,
+        },
+        link: {
+          route: "machine",
+          params: { projectSlug: project.slug, machineSlug: "alpha" },
+        },
+      });
+      expect(cpu.series?.at(-1)?.value).toBeGreaterThan(0);
       const disk = await resolve(project, "hostStats", undefined, {
+        host: "alpha",
         measure: "disk",
       });
-      expect(disk.value).toBe(56);
+      expect(disk.value).toBe(42.5);
       const load = await resolve(project, "hostStats", undefined, {
         measure: "load",
       });
@@ -389,21 +355,41 @@ describe("dashboard hosts and uptime cards", () => {
       expect(load.unit).toBeUndefined();
     });
 
-    it("hostUnits lists every watched unit with its state", async ({
+    it("hostUnits lists the units a machine watches, in their last reported state", async ({
       expect,
     }) => {
-      const project = await seed();
+      const project = await createTestProject(alepha);
+      const box = await machine(project, {
+        config: {
+          metrics: {
+            units: ["api.service", "docker.service", "caddy.service"],
+          },
+        },
+      });
+      for (const [eventId, unit, from, to] of [
+        ["e1", "api.service", "active", "activating"],
+        ["e2", "docker.service", "activating", "active"],
+      ] as const)
+        await repos.machineEvents.create({
+          machineId: box.id,
+          eventId,
+          kind: "unit.changed",
+          at: dateTime.nowISOString(),
+          data: { unit, from, to },
+        });
+
       const value = await resolve(project, "hostUnits");
+
       expect(value.ok).toBe(true);
       expect(value.value).toBe(1);
-      expect(
-        (value.rows ?? []).map((row) => [row.title, row.meta, row.state]),
-      ).toEqual([
+      expect(value.rows?.map((row) => [row.id, row.meta, row.state])).toEqual([
         ["api.service", "activating", "warn"],
-        ["caddy.service", "active", "ok"],
+        ["docker.service", "active", "ok"],
+        ["caddy.service", "unknown", "warn"],
       ]);
     });
   });
+
   describe("certificates and incidents (#Q4426)", () => {
     const uptimeProject = () =>
       createTestProject(alepha, {
@@ -444,7 +430,7 @@ describe("dashboard hosts and uptime cards", () => {
       ]);
     });
 
-    it("certExpiry also lists the certificates a Bay reports from its store (#Q4441)", async ({
+    it("certExpiry also lists the certificates Caddy holds on the project's machines (#Q4441)", async ({
       expect,
     }) => {
       const project = await uptimeProject();
@@ -462,31 +448,24 @@ describe("dashboard hosts and uptime cards", () => {
         nextCheckAt: now,
         certExpiresAt: inDays(30),
       });
-      const host = await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
-        slug: "edge",
-        connectedAt: now,
-        lastSeenAt: now,
-      });
-      await repos.inventories.create({
-        hostId: host.id,
+      const box = await machine(project, { slug: "edge" });
+      await repos.machineInventories.create({
+        machineId: box.id,
         at: now,
-        reportedAt: now,
-        machine: {
-          certificates: [
-            {
-              domain: "shop.example.test",
-              notAfter: inDays(70),
-              issuer: "R11",
-            },
-            { domain: "old.example.test", notAfter: inDays(-2) },
-            { domain: "soon.example.test", notAfter: inDays(10) },
-          ],
+        data: {
+          ingress: {
+            mode: "caddy",
+            certs: [
+              {
+                domain: "shop.example.test",
+                notAfter: inDays(70),
+                issuer: "R11",
+              },
+              { domain: "old.example.test", notAfter: inDays(-2) },
+              { domain: "soon.example.test", notAfter: inDays(10) },
+            ],
+          },
         },
-        apps: [],
-        appCount: 0,
       });
 
       const value = await resolve(project, "certExpiry");
@@ -500,10 +479,10 @@ describe("dashboard hosts and uptime cards", () => {
         ["Api cert", 30, "ok"],
         ["shop.example.test", 70, "ok"],
       ]);
-      // A Bay's row opens its host page.
+      // A machine's row opens its console.
       expect(value.rows?.[0]?.link).toEqual({
-        route: "bay",
-        params: { projectSlug: project.slug, hostSlug: "edge" },
+        route: "machine",
+        params: { projectSlug: project.slug, machineSlug: "edge" },
       });
       expect(value.detail).toMatchObject({ certificates: 4 });
     });
@@ -573,14 +552,9 @@ describe("dashboard hosts and uptime cards", () => {
         endedAt: ago(106),
         cause: "timeout",
       });
-      const host = await repos.hosts.create({
-        projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
-        slug: "api-box",
-      });
-      await repos.hostEvents.create({
-        hostId: host.id,
+      const box = await machine(project, { slug: "api-box" });
+      await repos.machineEvents.create({
+        machineId: box.id,
         eventId: "evt-1",
         kind: "unit.changed",
         at: ago(30),
@@ -599,157 +573,6 @@ describe("dashboard hosts and uptime cards", () => {
       expect((value.rows ?? []).every((row) => row.id === undefined)).toBe(
         true,
       );
-    });
-  });
-
-  describe("machines (#Q5091)", () => {
-    const machine = async (
-      project: Project,
-      over: Record<string, unknown> = {},
-    ) =>
-      await repos.machines.create({
-        projectId: project.id,
-        createdBy: project.createdBy!,
-        slug: `box-${crypto.randomUUID().slice(0, 6)}`,
-        ...over,
-      });
-
-    it("hosts lists the project's own and lent machines, linking its own machine's console", async ({
-      expect,
-    }) => {
-      const project = await createTestProject(alepha);
-      const home = await createTestProject(alepha);
-      const now = dateTime.nowISOString();
-      const own = await machine(project, {
-        slug: "alpha",
-        connectedAt: now,
-        lastSeenAt: now,
-      });
-      const lent = await machine(home, { slug: "beta" });
-      await repos.machineLoans.create({
-        machineId: lent.id,
-        projectId: project.id,
-      });
-      const value = await resolve(project, "hosts");
-      expect(value.value).toBe(1);
-      expect(value.rows).toEqual([
-        {
-          id: `machine:${own.id}`,
-          title: "alpha",
-          badge: "online",
-          state: "ok",
-          at: now,
-          link: {
-            route: "machine",
-            params: { projectSlug: project.slug, machineSlug: own.slug },
-          },
-        },
-        {
-          id: `machine:${lent.id}`,
-          title: "beta",
-          badge: "offline",
-          state: "bad",
-        },
-      ]);
-    });
-
-    it("hostStats reads a machine's last gauges and their daily means", async ({
-      expect,
-    }) => {
-      const project = await createTestProject(alepha);
-      const box = await machine(project, { slug: "alpha" });
-      const now = dateTime.nowMillis();
-      const at = (hoursAgo: number) =>
-        new Date(now - hoursAgo * 3600_000).toISOString();
-      await repos.machineStats.create({
-        machineId: box.id,
-        at: at(2),
-        gauges: { "cpu.percent": 20, "disk.percent": 40 },
-      });
-      await repos.machineStats.create({
-        machineId: box.id,
-        at: at(1),
-        gauges: { "cpu.percent": 40, "disk.percent": 42.5 },
-      });
-      const cpu = await resolve(project, "hostStats", undefined, {
-        host: "alpha",
-      });
-      expect(cpu).toMatchObject({
-        value: 40,
-        unit: "percent",
-        detail: { host: "alpha", measure: "cpu", collecting: true },
-        link: {
-          route: "machine",
-          params: { projectSlug: project.slug, machineSlug: "alpha" },
-        },
-      });
-      expect(cpu.series?.at(-1)?.value).toBeGreaterThan(0);
-      const disk = await resolve(project, "hostStats", undefined, {
-        host: "alpha",
-        measure: "disk",
-      });
-      expect(disk.value).toBe(42.5);
-    });
-
-    it("hostUnits lists the units a machine watches, in their last reported state", async ({
-      expect,
-    }) => {
-      const project = await createTestProject(alepha);
-      const box = await machine(project, {
-        config: { metrics: { units: ["docker.service", "caddy.service"] } },
-      });
-      await repos.machineEvents.create({
-        machineId: box.id,
-        eventId: "e1",
-        kind: "unit.changed",
-        at: dateTime.nowISOString(),
-        data: { unit: "docker.service", from: "activating", to: "active" },
-      });
-      const value = await resolve(project, "hostUnits");
-      expect(value.value).toBe(1);
-      expect(value.rows?.map((row) => [row.id, row.meta, row.state])).toEqual([
-        ["docker.service", "active", "ok"],
-        ["caddy.service", "unknown", "warn"],
-      ]);
-    });
-
-    it("certExpiry lists the certificates Caddy holds on the project's machines", async ({
-      expect,
-    }) => {
-      const project = await createTestProject(alepha, {
-        capabilities: [
-          { key: "plan" },
-          { key: "ship", options: { track: true, uptime: true } },
-        ],
-      });
-      const box = await machine(project, { slug: "alpha" });
-      const in10 = new Date(
-        dateTime.nowMillis() + 10.5 * 24 * 3600_000,
-      ).toISOString();
-      await repos.machineInventories.create({
-        machineId: box.id,
-        at: dateTime.nowISOString(),
-        data: {
-          ingress: {
-            mode: "caddy",
-            certs: [{ domain: "shop.example.test", notAfter: in10 }],
-          },
-        },
-      });
-      const value = await resolve(project, "certExpiry");
-      expect(value.rows).toEqual([
-        {
-          id: "alpha:shop.example.test",
-          title: "shop.example.test",
-          value: 10,
-          meta: "10 d",
-          state: "warn",
-          link: {
-            route: "machine",
-            params: { projectSlug: project.slug, machineSlug: "alpha" },
-          },
-        },
-      ]);
     });
   });
 });

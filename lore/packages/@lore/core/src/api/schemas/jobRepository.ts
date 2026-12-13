@@ -23,8 +23,8 @@ export const jobRepositoryOf = (
 
 /**
  * Whether a job's repository is GitHub's: where the integration's token, `gh`
- * and `pull/<n>/head` refs work. Anything else needs a Bay that announces
- * `gitRemotes`.
+ * and `pull/<n>/head` refs work. Anything else is cloned with the machine's own
+ * git credentials.
  */
 export const isGitHubRepository = (repository: string): boolean =>
   repository.startsWith("https://github.com/");

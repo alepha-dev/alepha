@@ -1,7 +1,6 @@
 import { useClient, useQuery } from "alepha/react";
 
 import type { AgentHostController } from "../../../api/controllers/AgentHostController.ts";
-import type { ProjectAgentAccountController } from "../../../api/controllers/ProjectAgentAccountController.ts";
 
 /**
  * What a run takes when it names nothing (#Q4636, #Q4637): the project's
@@ -9,7 +8,7 @@ import type { ProjectAgentAccountController } from "../../../api/controllers/Pro
  * pick, revoked ones left out.
  *
  * `accounts` is `undefined` while the list is read, and when the reader may
- * not read it (`agent_account:read`): the run dialog then offers no account
+ * not read it (`account:read`): the run dialog then offers no account
  * and says nothing about one, and the server takes the default. A failed
  * read is quiet for that reason.
  */
@@ -17,7 +16,7 @@ export const useAgentRunDefaults = (
   projectId: number | undefined,
   enabled: boolean,
 ) => {
-  const accountsApi = useClient<ProjectAgentAccountController>();
+  const accountsApi = useClient<AgentHostController>();
   const hostsApi = useClient<AgentHostController>();
   const on = enabled && projectId !== undefined;
 

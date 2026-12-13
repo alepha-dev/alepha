@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostCommandService } from "@lore/core/api";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { MachineCommandService } from "@lore/core/api";
+import { machineAppDeployPayloadSchema } from "@lore/core/machine";
 import type { Alepha } from "alepha";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -22,12 +22,13 @@ import {
   createEnvironment,
   createInstance,
   createStack,
+  enrolledMachine,
   stackWorld,
 } from "./support/stackWorld.ts";
 
 /**
  * An app instance that is a member of a stack environment deploys through
- * it (#Q2695): the host is the environment's, only its own service is
+ * it (#Q2695): the machine is the environment's, only its own service is
  * redeployed (Bay's `deploy` naming the stack and the service), and the
  * Deploy tab's row follows the machine's acks.
  */
@@ -64,18 +65,10 @@ describe("an app deploy inside a stack", () => {
 
   const arrange = async (options: { applied?: boolean } = {}) => {
     const w = await stackWorld(alepha);
-    const minted = await createTestHost(
-      alepha,
-      w.user,
-      { slug: `bay-${crypto.randomUUID().slice(0, 6)}` },
-      {
-        projectId: w.project.id,
-      },
-    );
-    await w.rows.hosts.updateById(minted.id, { deployAllowed: true });
+    const { machine, secret } = await enrolledMachine(alepha, w);
     const stack = await createStack(alepha, w, {
       name: "crm",
-      hostId: minted.id,
+      machineId: machine.id,
     });
     const env = await createEnvironment(alepha, w, stack.id, {
       env: "staging",
@@ -122,8 +115,8 @@ describe("an app deploy inside a stack", () => {
     );
     return {
       w,
-      hostId: minted.id,
-      secret: minted.secret as string,
+      machineId: machine.id,
+      secret,
       stack,
       env,
       instance,
@@ -137,30 +130,39 @@ describe("an app deploy inside a stack", () => {
       tag: "1.0.0",
     });
 
-  it("queues a Bay deploy naming the stack and the app service, with no host on the copy", async ({
+  it("queues a Bay deploy naming the stack and the app service, with no machine on the copy", async ({
     expect,
   }) => {
     const a = await arrange();
     expect(
-      (await a.w.rows.instances.findById(a.instance.id))?.hostId,
+      (await a.w.rows.instances.findById(a.instance.id))?.machineId,
     ).toBeUndefined();
     const row = await deploy(a);
     const command = await a.w.rows.commands.getOne({
       where: { id: { eq: row.commandId ?? "" } },
     });
-    const frame = alepha.inject(HostCommandService).frameOf(command);
-    expect(frame).toMatchObject({
-      kind: "deploy",
+    const frame = alepha.inject(MachineCommandService).frameOf(command);
+    expect(frame.kind).toBe("deploy");
+    expect(frame.payload).toMatchObject({
       app: "crm-api",
       environment: "staging",
       stack: "crm",
       service: "api",
+      instanceId: a.instance.id,
     });
-    expect(Object.keys(frame).sort()).toEqual(
-      Object.keys(wire("command-member-deploy.json")).sort(),
+    const {
+      type: _type,
+      id: _id,
+      kind: _kind,
+      ...fields
+    } = wire("command-member-deploy.json");
+    expect(Object.keys(frame.payload).sort()).toEqual(
+      [...Object.keys(fields), "instanceId"].sort(),
     );
-    expect(frame).not.toHaveProperty("instanceId");
-    expect(command.hostId).toBe(a.hostId);
+    expect(machineAppDeployPayloadSchema.parse(frame.payload).service).toBe(
+      "api",
+    );
+    expect(command.machineId).toBe(a.machineId);
   });
 
   it("snapshots the artifact's commit and dirty flag on the member's run (#E154)", async ({
@@ -206,8 +208,8 @@ describe("an app deploy inside a stack", () => {
     const a = await arrange();
     const row = await deploy(a);
     expect(await alepha.inject(DeployService).run(row)).toBe("done");
-    const queue = alepha.inject(HostCommandService);
-    await queue.ack(a.hostId, {
+    const queue = alepha.inject(MachineCommandService);
+    await queue.ack(a.machineId, {
       type: "ack",
       id: row.commandId,
       status: "running",
@@ -218,7 +220,7 @@ describe("an app deploy inside a stack", () => {
         await alepha.inject(DeployService).list(a.w.project.id, a.instance.id)
       )[0].status,
     ).toBe("running");
-    await queue.ack(a.hostId, {
+    await queue.ack(a.machineId, {
       type: "ack",
       id: row.commandId,
       status: "done",
@@ -240,7 +242,7 @@ describe("an app deploy inside a stack", () => {
     });
     const base = alepha.inject(NodeHttpServerProvider).hostname;
     const res = await fetch(
-      `${base}/estates/commands/${row.commandId}/secrets`,
+      `${base}/api/machines/commands/${row.commandId}/secrets`,
       {
         headers: { authorization: `Bearer ${a.secret}` },
       },

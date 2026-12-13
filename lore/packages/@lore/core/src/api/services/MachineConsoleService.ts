@@ -62,9 +62,10 @@ export class MachineConsoleService {
 
   constructor() {
     // A job still queued or running on the machine holds it.
-    this.usage.registerReferences(async (machineId) => {
+    this.usage.registerReferences(async (machineId, projectId) => {
       const open = await this.jobs.count({
         machineId: { eq: machineId },
+        ...(projectId === undefined ? {} : { projectId: { eq: projectId } }),
         status: { inArray: ["queued", "running"] },
       });
       return open ? [`${open} job${open === 1 ? "" : "s"} in progress`] : [];
@@ -257,7 +258,16 @@ export class MachineConsoleService {
     }
     if (input.label !== undefined) patch.label = input.label?.trim() || null;
     if (!Object.keys(patch).length) return machine;
-    return this.machines.updateById(machine.id, patch as never);
+    const updated = await this.machines.updateById(machine.id, patch as never);
+    if (patch.slug) {
+      // What names the machine by slug (a prompt's pin, a monitor's grace
+      // window) follows the rename in every project that reaches it.
+      for (const projectId of await this.projectsOf(machine)) {
+        if (await this.reachesSlug(projectId, machine)) continue;
+        await this.usage.renamePins(machine.slug, patch.slug, projectId);
+      }
+    }
+    return updated;
   }
 
   /**
@@ -271,7 +281,9 @@ export class MachineConsoleService {
         `Machine "${machine.slug}" is still in use: ${users.join(", ")}. Move or remove those first`,
       );
     }
+    const projectIds = await this.projectsOf(machine);
     await this.machines.deleteById(machine.id);
+    await this.releasePins(machine, projectIds);
   }
 
   /**
@@ -474,17 +486,71 @@ export class MachineConsoleService {
     });
   }
 
-  /** Takes a loan back; the home's own row stays. */
+  /**
+   * Takes a loan back; the home's own row stays. Refused while the borrower's
+   * apps, stacks or jobs still name the machine.
+   */
   async unlend(machine: Machine, projectId: number): Promise<void> {
     if (projectId === machine.projectId) {
       throw new BadRequestError(
         `Project ${projectId} is the home of machine "${machine.slug}": its loan is not taken back`,
       );
     }
+    const users = await this.usage.references(machine.id, projectId);
+    if (users.length) {
+      throw new ConflictError(
+        `Machine "${machine.slug}" is still in use by that project: ${users.join(", ")}. Move or remove those first`,
+      );
+    }
     await this.loans.deleteMany({
       machineId: { eq: machine.id },
       projectId: { eq: projectId },
     });
+    await this.releasePins(machine, [projectId]);
+  }
+
+  /** The projects that can name this machine: its home and its borrowers. */
+  protected async projectsOf(machine: Machine): Promise<number[]> {
+    const loans = await this.loans.findMany({
+      where: { machineId: { eq: machine.id } },
+    });
+    return [
+      ...new Set([machine.projectId, ...loans.map((it) => it.projectId)]),
+    ];
+  }
+
+  /**
+   * Whether the project reaches another machine under this one's slug: a pin
+   * by the slug then still means that one.
+   */
+  protected async reachesSlug(
+    projectId: number,
+    machine: Machine,
+  ): Promise<boolean> {
+    const loans = await this.loans.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    const others = loans
+      .map((it) => it.machineId)
+      .filter((id) => id !== machine.id);
+    if (!others.length) return false;
+    const same = await this.machines.count({
+      id: { inArray: others },
+      slug: { eq: machine.slug },
+    });
+    return same > 0;
+  }
+
+  protected async releasePins(
+    machine: Machine,
+    projectIds: number[],
+  ): Promise<void> {
+    for (const projectId of projectIds) {
+      const values = (await this.reachesSlug(projectId, machine))
+        ? [machine.id]
+        : [machine.id, machine.slug];
+      await this.usage.releasePins(values, projectId);
+    }
   }
 
   normalizeSlug(input: string): string {

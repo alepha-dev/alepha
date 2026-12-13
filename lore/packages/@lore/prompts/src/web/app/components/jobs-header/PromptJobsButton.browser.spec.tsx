@@ -36,8 +36,8 @@ const job = (id: number, over: Partial<HostJobResource>): HostJobResource =>
   ({
     id: `00000000-0000-4000-8000-00000000000${id}`,
     projectId: 1,
-    hostId: "00000000-0000-4000-8000-0000000000aa",
-    hostSlug: "desktop",
+    machineId: "00000000-0000-4000-8000-0000000000aa",
+    machineSlug: "desktop",
     kind: "agent",
     status: "queued",
     input: { agent: "claude" },
@@ -168,7 +168,7 @@ describe("PromptJobsButton", () => {
       ...projectFixture(),
       slug: "acme",
       capabilities,
-      permissions: ["host:read"],
+      permissions: ["machine:read"],
     } as never);
     render(
       <AlephaContext.Provider value={alepha}>

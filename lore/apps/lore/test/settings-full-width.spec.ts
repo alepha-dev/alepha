@@ -31,10 +31,10 @@ describe("settings tabs fullWidth", () => {
     await alepha.stop();
   });
 
-  it("should run Hosts and Ranks full width", ({ expect }) => {
-    expect(shell.findSettingsTab("projectSettingsHosts")?.tab.fullWidth).toBe(
-      true,
-    );
+  it("should run Machines and Ranks full width", ({ expect }) => {
+    expect(
+      shell.findSettingsTab("projectSettingsMachines")?.tab.fullWidth,
+    ).toBe(true);
     expect(shell.findSettingsTab("projectSettingsRanks")?.tab.fullWidth).toBe(
       true,
     );
@@ -56,17 +56,17 @@ describe("settings tabs fullWidth", () => {
     }
   });
 
-  it("should expose a dedicated Hosts section with Hosts, Accounts and Bots tabs", ({
+  it("should expose a dedicated Machines section with Machines, Accounts and Bots tabs", ({
     expect,
   }) => {
-    // #Q4935: Hosts, Accounts and Bots (chat agents) sit together under Settings > Hosts.
+    // #Q4935: Machines, Accounts and Bots (chat agents) sit together under
+    // Settings > Machines.
     const hostsSection = shell
       .settingsSections()
       .find((section) => section.key === "hosts");
     expect(hostsSection).toBeDefined();
     expect(hostsSection?.labelKey).toBe("project.settings.nav.hosts");
     expect(hostsSection?.tabs.map((tab) => tab.route)).toEqual([
-      "projectSettingsHosts",
       "projectSettingsMachines",
       "projectSettingsAccounts",
       "projectSettingsChatAgents",
@@ -87,7 +87,7 @@ describe("settings tabs fullWidth", () => {
       .settingsSections()
       .find((section) => section.key === "general");
     expect(general?.tabs.map((tab) => tab.route)).not.toContain(
-      "projectSettingsHosts",
+      "projectSettingsMachines",
     );
     expect(general?.tabs.map((tab) => tab.route)).not.toContain(
       "projectSettingsAccounts",

@@ -1,15 +1,18 @@
 import {
-  HostCommandTransport,
   HostJobController,
-  ProjectHostController,
+  MachineCommandTransport,
+  ProjectMachineController,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { type Host, hostJobs, projects } from "@lore/core/schemas";
+import { hostJobs, projects } from "@lore/core/schemas";
 import {
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";
-import { createTestHost } from "@lore/core/testing/hosts";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
 import { LorePromptsApi } from "@lore/prompts/api";
 import { LoreShipApi } from "@lore/ship/api";
 import { DeployTestEntities } from "@lore/ship/testing";
@@ -23,11 +26,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, ForbiddenError, NotFoundError } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-class ConnectedTransport extends HostCommandTransport {
-  override async push(_host: Host, _frame: unknown): Promise<boolean> {
-    return true;
-  }
-}
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 
 class Repos {
   jobs = $repository(hostJobs);
@@ -37,12 +36,12 @@ class Repos {
 const SECRET = "Rewrite the billing module of the borrower";
 
 /**
- * A host of project Home, lent to project Borrower:
+ * A machine of project Home, lent to project Borrower:
  *
  * - `lin` owns both, and lends it;
- * - `ada` operates the machine in Home (`host:read`, `host:update`) and is
+ * - `ada` operates the machine in Home (`machine:read`, `machine:update`) and is
  *   no member of Borrower;
- * - `bob` reads the hosts of Home (`host:read`) and nothing more;
+ * - `bob` reads the machines of Home (`machine:read`) and nothing more;
  * - `grace` is a member of Borrower alone.
  *
  * Two jobs ran on it: Home's own agent job, then Borrower's.
@@ -51,7 +50,10 @@ const setup = async () => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -61,6 +63,7 @@ const setup = async () => {
   alepha.with(LorePromptsApi);
   const entities = alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
 
   const person = async (username: string): Promise<UserAccountToken> => {
@@ -72,15 +75,19 @@ const setup = async () => {
   const bob = await person("bob");
   const grace = await person("grace");
 
-  const host = await createTestHost(alepha, lin, { slug: "box-1" });
-  const homeId = host.projectId;
+  const machine = await createTestMachine(alepha, {
+    slug: "box-1",
+    createdBy: lin.id,
+  });
+  const homeId = machine.projectId;
   const borrower = await createTestProject(alepha, { createdBy: lin.id });
-  await alepha
-    .inject(ProjectHostController)
-    .attachHost(
-      { params: { projectId: borrower.id }, body: { hostId: host.id } },
-      { user: lin },
-    );
+  await alepha.inject(ProjectMachineController).lendMachine.run(
+    {
+      params: { projectId: homeId, machine: machine.slug },
+      body: { projectId: borrower.id },
+    },
+    { user: lin },
+  );
 
   const organizationId = await alepha
     .inject(ProjectSecurityService)
@@ -91,7 +98,7 @@ const setup = async () => {
     {
       key: "operator",
       name: "Operator",
-      permissions: ["project:read", "host:read", "host:update"],
+      permissions: ["project:read", "machine:read", "machine:update"],
     },
     lin,
   );
@@ -100,7 +107,7 @@ const setup = async () => {
     {
       key: "reader",
       name: "Reader",
-      permissions: ["project:read", "host:read"],
+      permissions: ["project:read", "machine:read"],
     },
     lin,
   );
@@ -114,7 +121,7 @@ const setup = async () => {
 
   const ours = await repos.jobs.create({
     projectId: homeId,
-    hostId: host.id,
+    machineId: machine.id,
     kind: "agent",
     status: "succeeded",
     input: { prompt: "Triage the inbox.", timeoutSeconds: 120 },
@@ -126,7 +133,7 @@ const setup = async () => {
   });
   const theirs = await repos.jobs.create({
     projectId: borrower.id,
-    hostId: host.id,
+    machineId: machine.id,
     kind: "agent",
     status: "queued",
     input: { prompt: SECRET, timeoutSeconds: 600, workspace: "q12" },
@@ -159,7 +166,7 @@ const setup = async () => {
     ada,
     bob,
     grace,
-    hostId: host.id,
+    machineId: machine.id,
     homeId,
     borrower,
     ours,
@@ -169,7 +176,7 @@ const setup = async () => {
 
 type World = Awaited<ReturnType<typeof setup>>;
 
-describe("A host's jobs, read from its console (#Q4524)", () => {
+describe("A machine's jobs, read from its console (#Q4524)", () => {
   let w: World;
 
   beforeEach(async () => {
@@ -184,7 +191,7 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
     expect,
   }) => {
     const { items } = await w.controller.listHostJobs(
-      { params: { hostId: w.hostId }, query: {} },
+      { params: { machineId: w.machineId }, query: {} },
       { user: w.ada },
     );
     expect(items.map((it) => it.id)).toEqual([w.theirs.id, w.ours.id]);
@@ -195,7 +202,7 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
     expect,
   }) => {
     const { items } = await w.controller.listHostJobs(
-      { params: { hostId: w.hostId }, query: {} },
+      { params: { machineId: w.machineId }, query: {} },
       { user: w.ada },
     );
     const row = items.find((it) => it.id === w.theirs.id);
@@ -225,7 +232,7 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
     expect,
   }) => {
     const { items } = await w.controller.listHostJobs(
-      { params: { hostId: w.hostId }, query: {} },
+      { params: { machineId: w.machineId }, query: {} },
       { user: w.lin },
     );
     const row = items.find((it) => it.id === w.theirs.id);
@@ -247,7 +254,7 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
     expect,
   }) => {
     const { items } = await w.controller.listHostJobs(
-      { params: { hostId: w.hostId }, query: {} },
+      { params: { machineId: w.machineId }, query: {} },
       { user: w.bob },
     );
     expect(items.find((it) => it.id === w.ours.id)).toMatchObject({
@@ -262,17 +269,17 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
   }) => {
     await expect(
       w.controller.listHostJobs(
-        { params: { hostId: w.hostId }, query: {} },
+        { params: { machineId: w.machineId }, query: {} },
         { user: w.grace },
       ),
     ).rejects.toThrow(ForbiddenError);
   });
 
-  it("lets host:update in the home project cancel another project's job, and answers it redacted", async ({
+  it("lets machine:update in the home project cancel another project's job, and answers it redacted", async ({
     expect,
   }) => {
     const row = await w.controller.cancelHostJob(
-      { params: { hostId: w.hostId, jobId: w.theirs.id } },
+      { params: { machineId: w.machineId, jobId: w.theirs.id } },
       { user: w.ada },
     );
     expect(row.status).toBe("cancelled");
@@ -285,25 +292,28 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
     expect(stored.status).toBe("cancelled");
   });
 
-  it("refuses the cancel to a home member who only reads hosts", async ({
+  it("refuses the cancel to a home member who only reads machines", async ({
     expect,
   }) => {
     await expect(
       w.controller.cancelHostJob(
-        { params: { hostId: w.hostId, jobId: w.theirs.id } },
+        { params: { machineId: w.machineId, jobId: w.theirs.id } },
         { user: w.bob },
       ),
     ).rejects.toThrow(ForbiddenError);
   });
 
-  it("answers 404 to the cancel of a job that ran on another host", async ({
+  it("answers 404 to the cancel of a job that ran on another machine", async ({
     expect,
   }) => {
-    const other = await createTestHost(w.alepha, w.lin, { slug: "box-2" });
+    const other = await createTestMachine(w.alepha, {
+      slug: "box-2",
+      createdBy: w.lin.id,
+    });
     await createTestMemberByProjectId(w.alepha, other.projectId, w.ada.id);
     const elsewhere = await w.repos.jobs.create({
       projectId: w.borrower.id,
-      hostId: other.id,
+      machineId: other.id,
       kind: "agent",
       status: "queued",
       input: { timeoutSeconds: 600 },
@@ -311,7 +321,7 @@ describe("A host's jobs, read from its console (#Q4524)", () => {
     });
     await expect(
       w.controller.cancelHostJob(
-        { params: { hostId: w.hostId, jobId: elsewhere.id } },
+        { params: { machineId: w.machineId, jobId: elsewhere.id } },
         { user: w.ada },
       ),
     ).rejects.toThrow(NotFoundError);

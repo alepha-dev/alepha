@@ -6,13 +6,13 @@ import {
 import {
   AgentAccountService,
   AgentJobs,
-  HostCommandService,
   HostJobService,
   JobKeyService,
   ProjectCapabilityController,
   ProjectController,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
+import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import { QuestController } from "@lore/plan/api";
 import { PromptController } from "@lore/prompts/api";
 import type { UserAccountToken } from "alepha/security";
@@ -49,11 +49,9 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
         { user: w.owner },
       );
     }
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -99,19 +97,21 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       where: { projectId: { eq: w.projectId }, userId: { eq: user.id } },
     });
     const jobs = w.alepha.inject(HostJobService);
-    const commands = w.alepha.inject(HostCommandService);
     await jobs.pump(w.hostId);
     const job = await w.repos.jobs.getById(session!.jobId!);
-    await commands.ack(w.hostId, { id: job.commandId!, status: "running" });
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: job.commandId!,
+      status: "running",
+    });
     const token = await w.keyOf(job.id);
     return { session: session!, job, token };
   };
 
   const emitClaudeTurnEnd = async (jobId: string, text: string, offset = 0) => {
-    const host = await w.repos.hosts.getById(w.hostId);
+    const machine = await w.repos.machines.getById(w.machineId);
     const job = await w.repos.jobs.getById(jobId);
     const line = `${JSON.stringify({ type: "result", subtype: "success", result: text })}\n`;
-    await w.alepha.inject(HostJobService).appendLog(host, {
+    await w.alepha.inject(HostJobService).appendLog(machine, {
       type: "log",
       id: job.commandId!,
       stream: "stdout",
@@ -311,9 +311,10 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     // Mint key for job2 and call quest_delete -> matches grant on (sessionId, userId, tool, argumentsHash)!
     await w.alepha.inject(HostJobService).pump(w.hostId);
     const job2Dispatched = await w.repos.jobs.getById(job2.id);
-    await w.alepha
-      .inject(HostCommandService)
-      .ack(w.hostId, { id: job2Dispatched.commandId!, status: "running" });
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: job2Dispatched.commandId!,
+      status: "running",
+    });
     const token2 = await w.keyOf(job2.id);
 
     const ran = await w.mcp(token2, "quest_delete", {

@@ -9,7 +9,7 @@ import {
   ProjectController,
 } from "@lore/core/api";
 import { agentSupportsChat } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { createTestMachine, setTestRunners } from "@lore/core/testing/machines";
 import { ApiKeyController } from "alepha/api/keys";
 import { DatabaseProvider } from "alepha/orm";
 import { ValidationError } from "alepha/server";
@@ -40,12 +40,10 @@ describe("chat agent engine (#Q4891)", () => {
       },
       { user: w.owner },
     );
-    // Upgrade the default host in the world to advertise chat lane + messaging.
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsMaxChatJobs: 4,
-      jobsSources: true,
-      jobsAgentAccounts: true,
-      jobsTools: [
+    // The world's machine reports a chat lane and agents that read messages.
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -144,7 +142,7 @@ describe("chat agent engine (#Q4891)", () => {
     ).rejects.toThrow();
   });
 
-  it("refuses foreign or outdated hosts, revoked/unsupported accounts, mismatched models and read without repository", async ({
+  it("refuses foreign hosts and machines that run no job, revoked/unsupported accounts, mismatched models and read without repository", async ({
     expect,
   }) => {
     const claude = await addAccount("claude-main", "subscription");
@@ -154,18 +152,12 @@ describe("chat agent engine (#Q4891)", () => {
       .inject(AgentAccountService)
       .revoke(w.projectId, revoked.id, w.owner);
 
-    // Outdated Bay host (jobsMaxChatJobs null).
-    const oldHost = await createTestHost(
-      w.alepha,
-      w.owner,
-      { slug: "old-bay" },
-      { projectId: w.projectId },
-    );
-    await w.repos.hosts.updateById(oldHost.id, {
-      jobsAllowed: true,
-      agentHost: true,
-      jobsMaxChatJobs: null as never,
-      jobsTools: [{ name: "claude", kind: "agent", found: true, version: "1" }],
+    // A machine of the project that runs no job is no Agent host.
+    await createTestMachine(w.alepha, {
+      slug: "no-runners",
+      projectId: w.projectId,
+      createdBy: w.owner.id,
+      runners: false,
     });
 
     // Foreign host in another project.
@@ -174,16 +166,11 @@ describe("chat agent engine (#Q4891)", () => {
         .inject(ProjectController)
         .createProject.fetch({ body: { title: "Other" } }, { user: w.owner })
     ).data;
-    const foreignHost = await createTestHost(
-      w.alepha,
-      w.owner,
-      { slug: "foreign-host" },
-      { projectId: other.id },
-    );
-    await w.repos.hosts.updateById(foreignHost.id, {
-      jobsAllowed: true,
-      agentHost: true,
-      jobsMaxChatJobs: 4,
+    await createTestMachine(w.alepha, {
+      slug: "foreign-host",
+      projectId: other.id,
+      createdBy: w.owner.id,
+      runners: { lanes: { write: 1, read: 1, chat: 4 } },
     });
 
     const expectIssue = async (
@@ -211,7 +198,11 @@ describe("chat agent engine (#Q4891)", () => {
       "/host",
       /No Agent host "foreign-host"/i,
     );
-    await expectIssue({ host: "old-bay" }, "/host", /upgrade Bay on old-bay/i);
+    await expectIssue(
+      { host: "no-runners" },
+      "/host",
+      /No Agent host "no-runners"/i,
+    );
     await expectIssue(
       { agentAccount: "old-claude" },
       "/agentAccount",
@@ -241,8 +232,9 @@ describe("chat agent engine (#Q4891)", () => {
     );
 
     // Host reporting `messages: false` for copilot refuses copilot account.
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsTools: [
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
         {
           name: "claude",
           kind: "agent",
@@ -356,22 +348,12 @@ describe("chat agent engine (#Q4891)", () => {
     expect(legacyBadModel).toMatchObject({ ok: false, code: "invalid_model" });
 
     // Offline host refusal.
-    await w.repos.hosts.updateById(w.hostId, {
+    await w.repos.machines.updateById(w.machineId, {
       offlineSince: "2026-12-10T00:00:00.000Z",
     });
     expect(await engine().of(w.projectId)).toMatchObject({
       ok: false,
       code: "host_offline",
-    });
-
-    // Outdated Bay refusal.
-    await w.repos.hosts.updateById(w.hostId, {
-      offlineSince: null as never,
-      jobsMaxChatJobs: null as never,
-    });
-    expect(await engine().of(w.projectId)).toMatchObject({
-      ok: false,
-      code: "bay_needs_upgrade",
     });
   });
 

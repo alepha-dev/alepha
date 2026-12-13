@@ -74,23 +74,24 @@ Every command that works inside a project looks for it in this order:
 ## Conventions
 
 - **Names follow the [MCP tools](/lore/docs/reference-mcp-tools).** The agent
-  tool `quest_create` is `lore quest create`, and every tool has its command.
-  Three subjects are plural here: `lore apps`, `lore artifacts` and
-  `lore releases`. The CLI also does what no tool does: uploading a file,
-  building and pushing an app, and managing secrets, hosts and registries.
+  tool `quest_create` is `lore quest create`, and every tool but
+  `host_jobs` has its command. Three subjects are plural here: `lore apps`,
+  `lore artifacts` and `lore releases`. The CLI also does what no tool does:
+  uploading a file, building and pushing an app, adding an account, buying a
+  server, and managing secrets and registries.
 - **Flags left out of the tables.** Every command that works inside a project
   takes `--project` (`-p`), and most take `--output`. The tables below list
   the others.
 - **Output** is human-readable by default. `--output json` prints JSON for
   scripts on the commands whose `--help` lists it: the planning commands, the
-  hosts and most reads, but not `lore deploy` or `lore secrets`, for
+  machines and most reads, but not `lore deploy` or `lore secrets`, for
   instance. Logs go to standard error, so piping the output stays clean; a
   command that only logs, like `lore secrets list`, leaves standard output
   empty.
 - **A delete needs `--yes`**, and refuses without it rather than prompting: a
-  script has nothing to answer with. Five commands do ask in a terminal, and
-  `--yes` answers for a script: `lore host rotate`, `move` and `delete`, and
-  `lore stack destroy` and `delete`. `lore project delete` and
+  script has nothing to answer with. Two commands do ask in a terminal, and
+  `--yes` answers for a script: `lore stack destroy` and `delete`.
+  `lore project delete` and
   `lore apps destroy` want a name typed again in `--confirm` instead.
 - **Long text** (descriptions, folio content, comments, a rule's JSON) can be
   read from a file with `@file`, or from standard input with `@-`, on the flags
@@ -149,7 +150,7 @@ see [Capabilities](/lore/docs/project-capabilities).
 
 `lore project delete` prints what goes with the project first (its quests,
 folios and deployed copies), whether `--confirm` matches or not. There is no
-`--yes`: the slug is typed twice. Nothing running on a host is stopped.
+`--yes`: the slug is typed twice. Nothing running on a machine is stopped.
 
 ## Dashboards
 
@@ -522,7 +523,7 @@ Compose file.
 | `lore deploy`          | Deploy this app onto one of its environments. Without `--tag` it builds, pushes and deploys; with one it deploys that stored build. | `--tag`, `--env`, `--app`, `--sigil` / `--no-sigil`, `--domain`      |
 | `lore apps deploy`     | The same command as `lore deploy`.                                                                                                  | The same                                                             |
 | `lore apps redeploy`   | Deploy a stored build onto every copy of the app whose environment ends with `--suffix`. It never builds.                           | `--suffix` (required), `--tag` (default `latest`), `--app`           |
-| `lore apps destroy`    | Take a copy down: its Worker, queue and cache are deleted, or it is removed from its Bay. The data is kept.                         | `--env`, `--confirm <app>/<env>` (both required), `--purge`, `--app` |
+| `lore apps destroy`    | Take a copy down: its Worker, queue and cache are deleted, or it is removed from its machine. The data is kept.                     | `--env`, `--confirm <app>/<env>` (both required), `--purge`, `--app` |
 | `lore deploy status`   | Where a run got to, and the tail of its log.                                                                                        | `--deployment <id>`, or `--app` with `--env` for a copy's newest run |
 | `lore deploy rollback` | Point a copy back at a run that succeeded. The code goes back, never the database.                                                  | `--deployment <id>` (required), `--acknowledge-migrations`           |
 
@@ -535,9 +536,8 @@ Compose file.
   environment. A build that declares `SIGIL_KEY` gets one without the flag.
 - `lore apps destroy` keeps the copy's data, with one exception: a copy
   created as ephemeral on Cloudflare loses its database and its bucket too.
-- `--purge` is for a copy on a Bay whose data should go as well. Lore never
-  asks a machine to delete data: the flag sends nothing, and prints the
-  `bay remove --purge` command to run on the machine.
+- `--purge` is for a copy on a machine. Lore never asks a machine to delete
+  data: the flag removes nothing, and the data stays on the server.
 - `--acknowledge-migrations` is required when that build will not fit the
   current schema (the refusal names each change), or, when its schema is
   unknown, when migrations landed since that run.
@@ -550,17 +550,17 @@ An instance is one deployed copy of an app, named by `--app` and `--env`. Both
 are required on every command here but `list`: neither is ever guessed. See
 [Apps and instances](/lore/docs/ship-instances).
 
-| Command                     | What it does                                                                                         | Flags                                                                                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore apps instance list`   | Every copy this project tracks.                                                                      |                                                                                                                                             |
-| `lore apps instance get`    | One copy, with what it has unlocked.                                                                 | `--app`, `--env`                                                                                                                            |
-| `lore apps instance create` | Track a copy. Nothing is minted: `lore sigil create` adds its key.                                   | `--app`, `--env`, `--url`, `--ephemeral`, `--host <slug>`                                                                                   |
-| `lore apps instance update` | Rename either half, pin the address, or point the copy at a host, a machine or a Cloudflare account. | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--host <slug>` or `--host-id`, `--machine <slug>`, or `--account <name>` (`0` clears) |
-| `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone.                          | `--app`, `--env`, `--yes` (required)                                                                                                        |
+| Command                     | What it does                                                                                 | Flags                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `lore apps instance list`   | Every copy this project tracks.                                                              |                                                                                                                  |
+| `lore apps instance get`    | One copy, with what it has unlocked.                                                         | `--app`, `--env`                                                                                                 |
+| `lore apps instance create` | Track a copy. Nothing is minted: `lore sigil create` adds its key.                           | `--app`, `--env`, `--url`, `--ephemeral`, `--machine <slug>`                                                     |
+| `lore apps instance update` | Rename either half, pin the address, or point the copy at a machine or a Cloudflare account. | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--machine <slug>` or `--account <name or id>` (`0` clears) |
+| `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone.                  | `--app`, `--env`, `--yes` (required)                                                                             |
 
 `lore apps instance delete` undeploys nothing, and is refused while the copy
-still runs: take it down with `lore apps destroy` first. `--host` names an
-host lent to the project; pass it or `--host-id`, not both. An empty
+still runs: take it down with `lore apps destroy` first. `--machine` names a
+machine lent to the project; pass it or `--account`, not both. An empty
 `--url` clears the pinned address.
 
 ## Sigils
@@ -673,92 +673,60 @@ flag.
 `--capabilities` takes a comma-separated list, such as `deploy,ingress`. Every
 command takes `--project`. See [Accounts](/lore/docs/project-accounts).
 
-## Hosts
+## Machines
 
-A host is a machine a project deploys onto.
+A [machine](/lore/docs/project-hosts) is a server running Bay. A `<machine>`
+is its slug in the project, or its id.
 
-| Command                           | What it does                                                                                                                | Flags                                                                                                                                                  |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lore host provision`             | Buy a server from a cloud provider, install Bay on it, enrol it as a host and wait until it is online.                      | `--provider`, `--project` (required), `--name`, `--type`, `--zone`, `--no-allow-deploys`, `--timeout`                                                  |
-| `lore host add <slug>`            | Create a Bay host in the project, lend it there, and print the command to run on the machine.                               | `--label`, `--allow-deploys`, `--ttl`, `--stats-history`, `--stats-interval`                                                                           |
-| `lore host list`                  | The hosts the project can deploy onto: home or borrowed, connected or not, with current CPU and memory.                     |                                                                                                                                                        |
-| `lore host get <slug>`            | One host: home project, online or not, last seen, deploys, the projects it is lent to, what the machine runs.               | `--home`                                                                                                                                               |
-| `lore host wait <slug>`           | Block until a host is online. Exits `1` on timeout, with the last state seen.                                               | `--timeout` (seconds, default 120), `--home`                                                                                                           |
-| `lore host stats <slug>`          | A host's CPU and memory: the current reading, then one mean per day.                                                        | `--since` (an ISO date, default 30 days ago), `--home`                                                                                                 |
-| `lore host jobs <slug>`           | Every job that ran on a host, newest first, whatever its project. `--cancel` stops one instead.                             | `--status`, `--limit` (default 50), `--cancel <job-id>` (needs `host:update` in the host's home project), `--home`                                     |
-| `lore host lend <slug>`           | Lend a host to `--project`, so its apps can deploy there. Needs `host:lend` in both projects.                               | `--home`                                                                                                                                               |
-| `lore host unlend <slug>`         | Withdraw a host's loan to `--project`. Refused while a copy there still deploys to it, naming the copies.                   | `--home`                                                                                                                                               |
-| `lore host default-deploy <slug>` | Make a host lent to `--project` its default for deploys: where a copy created with no host named goes. `--clear` unsets it. | `--clear`, `--home`                                                                                                                                    |
-| `lore host update <slug>`         | Change a host's slug, whether it accepts deploys, its label, its expiry or its stats.                                       | `--slug`, `--allow-deploys` / `--no-allow-deploys`, `--label` (empty clears it), `--ttl`, `--stats-history` / `--no-stats-history`, `--stats-interval` |
-| `lore host upgrade <slug>`        | Upgrade the Bay a host runs, and wait until the new version serves. Never to an older version.                              | `--version` (x.y.z, default the release Lore runs), `--no-wait`, `--timeout` (seconds, default 360)                                                    |
-| `lore host rotate <slug>`         | Mint a new secret for a Bay host and print the connector command once.                                                      | `--yes`                                                                                                                                                |
-| `lore host move <slug>`           | Move a host to another project. Its slug, its machine and its loans stay.                                                   | `--to` (required), `--yes`                                                                                                                             |
-| `lore host assign <id>`           | For an instance admin: give a host a home project, by its id. Its loans do not change.                                      | `--to` (required)                                                                                                                                      |
-| `lore host delete <slug>`         | Delete a host the project is the home of, never one it only borrows.                                                        | `--yes`, `--keep-server`                                                                                                                               |
+| Command                                      | What it does                                                                                     | Flags                                                                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore machine list`                          | The machines the project holds or borrows: state, Bay version, modules and ingress.              |                                                                                                                                              |
+| `lore machine get <machine>`                 | One machine: what it reported and its last commands.                                             |                                                                                                                                              |
+| `lore machine create <name>`                 | Add a machine to the project, and print the install command once. Its token is valid 30 minutes. | `--label`                                                                                                                                    |
+| `lore machine enrol <machine>`               | A new one-time token; the one the machine holds stops working.                                   |                                                                                                                                              |
+| `lore machine update <machine>`              | Rename a machine, or change its label.                                                           | `--name`, `--label` (empty clears it)                                                                                                        |
+| `lore machine delete <machine>`              | Delete a machine. Refused while an app, a stack or a job names it. Nothing on the server stops.  | `--yes` (required)                                                                                                                           |
+| `lore machine upgrade <machine>`             | Upgrade its Bay, to the version your Lore installs.                                              | `--version` (x.y.z)                                                                                                                          |
+| `lore machine upgrade-all`                   | Upgrade every machine of the project that runs an older Bay.                                     |                                                                                                                                              |
+| `lore machine commands <machine>`            | What the machine was sent, newest first.                                                         | `--limit` (1 to 200)                                                                                                                         |
+| `lore machine lend <machine>`                | Lend it to another project. Needs `machine:lend` in both.                                        | `--to` (required)                                                                                                                            |
+| `lore machine unlend <machine>`              | Take a loan back.                                                                                | `--from` (required)                                                                                                                          |
+| `lore machine config set <machine> <config>` | Replace its configuration: JSON, `@file` or `-`. Secrets left out are kept.                      |                                                                                                                                              |
+| `lore machine ingress get <machine>`         | How it takes public traffic.                                                                     |                                                                                                                                              |
+| `lore machine ingress set <machine>`         | Set it: a Cloudflare tunnel, Caddy or nothing public.                                            | `--mode cloudflare\|caddy\|none` (required), `--account <id>`, `--tunnel-token`, `--replicas`, `--acme-email`, `--http-port`, `--https-port` |
+| `lore machine provision`                     | Buy a server, install Bay on it, add it as a machine and wait until it is online.                | `--provider` (`scaleway`), `--name`, `--type`, `--zone`, `--timeout` (seconds, default 300)                                                  |
 
-**Provisioning.** `--provider scaleway` buys the server through the provider's
-own CLI: it needs `scw` installed and `scw login` done. Without `--provider`
-the command lists the providers and what each needs. `--project` is the project
-the host belongs to, created with the **Ship** capability
-when it does not exist; a project that has it off is refused before anything is
-bought. `--name` defaults to three random words, `--type` and `--zone` to the
-provider's, and `--timeout` to 300 seconds. A provisioned host accepts
-deploys unless `--no-allow-deploys`.
+`--provider scaleway` buys the server through the provider's own CLI: it needs
+`scw` installed and `scw login` done. Without `--provider` the command lists the
+providers and what each needs. A new machine has apps and runners off.
+`--tunnel-token -` reads the token from stdin.
 
-**Adding a machine by hand.** `lore host add` leaves deploys off unless
-`--allow-deploys`: a new machine reports stats only until someone who manages
-it says otherwise. With `--output json` it prints `id`, `slug`,
-`deployAllowed`, `lore`, `secret` and `command`, so a script can read
-`.secret`. `lore host rotate` prints the same shape, and the old secret stops
-working at once.
-
-**Expiry.** `--ttl` takes a duration such as `30m`, `2h` or `3d`. Past it the
-host shows as overdue and you are told once; Lore stops nothing. On
-`lore host update`, `--ttl` counts from now and `--ttl none` clears it.
-
-**Stats.** `--stats-history` keeps a history of CPU and memory, as the switch
-on the host's **Settings** tab does, and `--no-stats-history` stops it.
-`--stats-interval` sets how often the machine reports them, in the `--ttl`
-grammar, from `5m` to `1d`. Both work on `lore host add`, so one command sets
-up a monitored host.
-
-**Deleting.** `lore host delete` is refused while an app, a stack or a stack
-environment deploys to the host. A provisioned host's server is terminated
-with its IP and its disk; `--keep-server` leaves it running, and billing. For
-a machine added by hand, Lore forgets it and nothing on it stops.
-
-**Which host a slug means.** A slug is unique inside a home project. A
-managing verb (`update`, `rotate`, `move`, `delete`) resolves it among the
-hosts the project is the home of; a reading verb (`get`, `wait`, `stats`) and
-`lend` among the hosts you can read, and `--home <project>` picks one when
-two share the slug.
-
-See [Hosts](/lore/docs/project-hosts).
+See [Machines](/lore/docs/project-hosts).
 
 ## Prompts
 
 A prompt is what Lore hands a coding agent: copied, or run on one of the
 project's Agent hosts. See [Prompts](/lore/docs/agents-prompts). Every `lore
 prompt` command and `lore agent run` need the Prompts capability on in the
-project; `lore agent hosts` reads the project's Agent hosts with `host:read`
+project; `lore agent hosts` reads the project's Agent hosts with `machine:read`
 alone (including projects using Chat without Prompts).
 
-| Command                        | What it does                                                                                                                                                          | Flags                                                                                                                                                                                                                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore prompt list`             | The project's prompts: built-in then its own, with args, source, trigger, pins and last run.                                                                          |                                                                                                                                                                                                                                                                                 |
-| `lore prompt get <name>`       | One prompt, its words included.                                                                                                                                       |                                                                                                                                                                                                                                                                                 |
-| `lore prompt create <name>`    | A custom prompt.                                                                                                                                                      | `--text` (required, `@file` or `@-`), `--title`, `--description`, `--arg name:type[:status\|status]` (or `name:choice:a\|b`), `--source`, `--ref`, `--timeout-seconds`, `--idle-seconds`, `--concurrency queue\|unique`, `--settle-seconds`, `--chat-skill` / `--no-chat-skill` |
-| `lore prompt update <name>`    | Change the flags given: a custom prompt's words and args, any prompt's source and where it runs.                                                                      | the same, `--host`, `--agent-account`, `--agent`, `--model`, `--enabled`, `--on`, `--check`, `--set`, `--max-per-hour`, `--max-per-day`, `--pin`, `--chat-agent`                                                                                                                |
-| `lore prompt duplicate <name>` | Copy any prompt into a custom one.                                                                                                                                    | `--new-name` (required), `--title`                                                                                                                                                                                                                                              |
-| `lore prompt delete <name>`    | Delete a custom prompt; its jobs stay.                                                                                                                                |                                                                                                                                                                                                                                                                                 |
-| `lore prompt render <name>`    | Print its words with its args filled.                                                                                                                                 | `--epic`, `--quest`, `--feedback`, `--pr`, `--member`, `--error`, `--room`, `--set arg=reference`                                                                                                                                                                               |
-| `lore prompt run <name>`       | Run it on an Agent host; prints the job and its page, or the job it is queued behind.                                                                                 | the same, `--host`, `--agent-account`, `--agent`, `--model`, `--fix`, `--trust`, `--continue <job>`, `--wait`                                                                                                                                                                   |
-| `lore agent run [<text> \| -]` | Run free text on the project's Agent host, with no saved prompt; prints the job, its host, agent, model, workspace and page. Needs `prompt:manage` and `host:update`. | `--file`, `--host`, `--agent-account`, `--agent`, `--model`, `--ref`, `--timeout <seconds>`, `--idle <seconds>`, `--continue <job>`, `--wait`                                                                                                                                   |
-| `lore prompt trigger <name>`   | When it runs on its own.                                                                                                                                              | `--on`, `--check`, `--set`, `--max-per-hour`, `--max-per-day`, `--settle-seconds`                                                                                                                                                                                               |
-| `lore prompt pin <name>`       | Pin it to pages.                                                                                                                                                      | `--on` (required: quests, quest, epics, epic, feedback, feedback-item, errors, error, and with Requirements use-cases, use-case, persona, requirement)                                                                                                                          |
-| `lore prompt unpin <name>`     | Unpin it from pages, or from every page.                                                                                                                              | `--on`                                                                                                                                                                                                                                                                          |
-| `lore prompt enable <name>`    | Turn its trigger on.                                                                                                                                                  |                                                                                                                                                                                                                                                                                 |
-| `lore prompt disable <name>`   | Turn its trigger off; a run by hand still works.                                                                                                                      |                                                                                                                                                                                                                                                                                 |
+| Command                        | What it does                                                                                                                                                                             | Flags                                                                                                                                                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore prompt list`             | The project's prompts: built-in then its own, with args, source, trigger, pins and last run.                                                                                             |                                                                                                                                                                                                                                                                                 |
+| `lore prompt get <name>`       | One prompt, its words included.                                                                                                                                                          |                                                                                                                                                                                                                                                                                 |
+| `lore prompt create <name>`    | A custom prompt.                                                                                                                                                                         | `--text` (required, `@file` or `@-`), `--title`, `--description`, `--arg name:type[:status\|status]` (or `name:choice:a\|b`), `--source`, `--ref`, `--timeout-seconds`, `--idle-seconds`, `--concurrency queue\|unique`, `--settle-seconds`, `--chat-skill` / `--no-chat-skill` |
+| `lore prompt update <name>`    | Change the flags given: a custom prompt's words and args, any prompt's source and where it runs.                                                                                         | the same, `--host`, `--agent-account`, `--agent`, `--model`, `--enabled`, `--on`, `--check`, `--set`, `--max-per-hour`, `--max-per-day`, `--pin`, `--chat-agent`                                                                                                                |
+| `lore prompt duplicate <name>` | Copy any prompt into a custom one.                                                                                                                                                       | `--new-name` (required), `--title`                                                                                                                                                                                                                                              |
+| `lore prompt delete <name>`    | Delete a custom prompt; its jobs stay.                                                                                                                                                   |                                                                                                                                                                                                                                                                                 |
+| `lore prompt render <name>`    | Print its words with its args filled.                                                                                                                                                    | `--epic`, `--quest`, `--feedback`, `--pr`, `--member`, `--error`, `--room`, `--set arg=reference`                                                                                                                                                                               |
+| `lore prompt run <name>`       | Run it on an Agent host; prints the job and its page, or the job it is queued behind.                                                                                                    | the same, `--host`, `--agent-account`, `--agent`, `--model`, `--fix`, `--trust`, `--continue <job>`, `--wait`                                                                                                                                                                   |
+| `lore agent run [<text> \| -]` | Run free text on the project's Agent host, with no saved prompt; prints the job, its host, agent, model, workspace and page. Needs `prompt:manage`, `machine:update` and `machine:read`. | `--file`, `--host`, `--agent-account`, `--agent`, `--model`, `--ref`, `--timeout <seconds>`, `--idle <seconds>`, `--continue <job>`, `--wait`                                                                                                                                   |
+| `lore prompt trigger <name>`   | When it runs on its own.                                                                                                                                                                 | `--on`, `--check`, `--set`, `--max-per-hour`, `--max-per-day`, `--settle-seconds`                                                                                                                                                                                               |
+| `lore prompt pin <name>`       | Pin it to pages.                                                                                                                                                                         | `--on` (required: quests, quest, epics, epic, feedback, feedback-item, errors, error, and with Requirements use-cases, use-case, persona, requirement)                                                                                                                          |
+| `lore prompt unpin <name>`     | Unpin it from pages, or from every page.                                                                                                                                                 | `--on`                                                                                                                                                                                                                                                                          |
+| `lore prompt enable <name>`    | Turn its trigger on.                                                                                                                                                                     |                                                                                                                                                                                                                                                                                 |
+| `lore prompt disable <name>`   | Turn its trigger off; a run by hand still works.                                                                                                                                         |                                                                                                                                                                                                                                                                                 |
 
 `--on` is `manual`, `event:<key>[,<key>]` (the keys of `lore event catalog`),
 `hourly`, `6h`, `daily@<hour>` or `weekly@<day>@<hour>`, hours in UTC, or an
@@ -772,28 +740,18 @@ An agent job is a prompt run on one of the project's Agent hosts. The `lore
 job` commands work whatever the capabilities: a job's history outlives the
 switch.
 
-The `lore agent account` commands are kept for scripts and will be removed:
-they act on the accounts serving `agent` only, which
-[`lore account`](#accounts) covers too.
-
-| Command                                                               | What it does                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore agent hosts`                                                    | The project's Agent hosts: whether each is available, its agent CLIs, the tools its jobs user has (including host sign-in state and compact quota), and which is the default.                                                                  |
-| `lore agent account add <name>`                                       | Add an agent account: `--claude` for a subscription token from `claude setup-token`, `--api-key` for an Anthropic API key. The secret is read from the terminal without echo, or from stdin when piped; never from an argument, never printed. |
-| `lore agent account list`                                             | The project's agent accounts, its own and those lent to it, with their last 4 characters.                                                                                                                                                      |
-| `lore agent account default <name>`, `--agent <id>`                   | Make an account, own or lent, the project's default, or with `--agent` a host-signed-in agent, `<Agent> (host)`.                                                                                                                               |
-| `lore agent account rename <name> <new-name>`                         | Rename one.                                                                                                                                                                                                                                    |
-| `lore agent account lend <name> <project>`, `unlend <name> <project>` | Lend an account to another project, which hands its secret to that project's jobs; end a loan.                                                                                                                                                 |
-| `lore agent account move <name> --to <project>`                       | Give an account another home project, as `lore host move` does a host: its token and loans stay.                                                                                                                                               |
-| `lore agent account revoke <name>`, `delete <name>`                   | Revoke an account (kept as a record, jobs using it fail); delete it.                                                                                                                                                                           |
-| `lore job list`                                                       | The project's jobs, newest first.                                                                                                                                                                                                              |
-| `lore job get <id>`                                                   | One job: its prompt, args and cause, what it ran (agent, model, workspace, source, ref, branch, commit), how it ended and its reply.                                                                                                           |
-| `lore job logs <id>`                                                  | A job's output.                                                                                                                                                                                                                                |
-| `lore job cancel <id>`                                                | Stop a job.                                                                                                                                                                                                                                    |
-| `lore job poke <id>`                                                  | Send a running agent job (Claude Code, Copilot, or Antigravity) a message, the second argument; without one, Wake up.                                                                                                                          |
-| `lore job land <number>`                                              | Land the PR: a follow-up job on the branch of a pull request an agent job left open fixes its checks, rebases, and lets the merge policy merge it. `--note` adds what it reads first.                                                          |
-| `lore job freeze`                                                     | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                                                                                        |
-| `lore job unfreeze`                                                   | Let triggers and follow-ups start jobs again.                                                                                                                                                                                                  |
+| Command                      | What it does                                                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore agent hosts`           | The project's Agent hosts: whether each is available, its agent CLIs, the tools its jobs user has (including host sign-in state and compact quota), and which is the default.         |
+| `lore agent default <agent>` | Make a signed-in host agent (`claude`, `copilot` or `antigravity`) the project's default. An account as the default is `lore account default`.                                        |
+| `lore job list`              | The project's jobs, newest first.                                                                                                                                                     |
+| `lore job get <id>`          | One job: its prompt, args and cause, what it ran (agent, model, workspace, source, ref, branch, commit), how it ended and its reply.                                                  |
+| `lore job logs <id>`         | A job's output.                                                                                                                                                                       |
+| `lore job cancel <id>`       | Stop a job.                                                                                                                                                                           |
+| `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, or Antigravity) a message, the second argument; without one, Wake up.                                                                 |
+| `lore job land <number>`     | Land the PR: a follow-up job on the branch of a pull request an agent job left open fixes its checks, rebases, and lets the merge policy merge it. `--note` adds what it reads first. |
+| `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                               |
+| `lore job unfreeze`          | Let triggers and follow-ups start jobs again.                                                                                                                                         |
 
 See [Agent jobs](/lore/docs/agents-jobs).
 
@@ -838,7 +796,7 @@ See [GitHub](/lore/docs/project-github).
 ## Container registries
 
 A project stores one credential per registry host. Private images are pulled
-with it: by `lore artifacts push-image` to verify them, and by the host at
+with it: by `lore artifacts push-image` to verify them, and by the machine at
 deploy.
 
 | Command                       | What it does                                   | Flags                                                                        |
@@ -854,33 +812,33 @@ The token is never typed inline: it comes from standard input
 ## Stacks
 
 A stack is a group of apps and services deployed together from one
-`compose.yml` onto a Bay host. `--name` picks the stack and defaults to the
+`compose.yml` onto a machine. `--name` picks the stack and defaults to the
 project slug. `--env` (`-e`) picks the environment.
 
-| Command                              | What it does                                                                                           | Flags                                                                                           |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `lore stack create`                  | Create a stack with its default host, and upload its first revision.                                   | `--file` (`-f`), `--host`                                                                       |
-| `lore stack deploy`                  | Deploy to an environment, `production` by default, uploading the compose file as a new revision first. | `--env`, `--file`, `--revision`, `--host`, `--app` with `--tag`, `--test-hostname`, `--dry-run` |
-| `lore stack rollback`                | Deploy an earlier revision again. Volumes and their data are untouched.                                | `--env`, `--to <revision>` (both required)                                                      |
-| `lore stack destroy`                 | Remove an environment from its Bay, its volumes kept, then forget it in Lore.                          | `--env` (required), `--purge`, `--yes`                                                          |
-| `lore stack delete [name]`           | Delete a stack with no environment left, with its routes and revisions.                                | `--yes`                                                                                         |
-| `lore stack list`                    | The project's stacks and their environments.                                                           |                                                                                                 |
-| `lore stack get`                     | One stack: each environment's routes, members, services and newest deploys. Never a variable's value.  | `--env` (only this environment)                                                                 |
-| `lore stack revisions`               | A stack's revisions, newest first.                                                                     |                                                                                                 |
-| `lore stack secrets set [KEY=VALUE]` | Set a variable of an environment: `KEY=VALUE`, or `KEY` to read `$KEY`.                                | `--env` (required), `--file` (a dotenv file), `--generate`, `--length`                          |
-| `lore stack secrets list`            | An environment's variables: names and masks, never a value.                                            | `--env` (required)                                                                              |
-| `lore stack secrets unset <KEY>`     | Remove one variable.                                                                                   | `--env` (required)                                                                              |
-| `lore stack route add <service>`     | Serve a full domain from one service of an environment.                                                | `--env`, `--domain` (`-d`) (both required)                                                      |
-| `lore stack route list`              | An environment's routes.                                                                               | `--env` (default `production`)                                                                  |
-| `lore stack route remove <domain>`   | Stop serving a domain.                                                                                 | `--env` (required)                                                                              |
-| `lore stack ps`                      | The services: state, memory, restarts and the image digest each runs.                                  | `--env` (default `production`)                                                                  |
-| `lore stack logs <service>`          | The tail of one service's logs, asked of the machine.                                                  | `--env` (default `production`), `--lines` (default 200, max 2000), `--grep`, `--since-seconds`  |
-| `lore stack restart <service>`       | Restart one service.                                                                                   | `--env` (default `production`)                                                                  |
+| Command                              | What it does                                                                                           | Flags                                                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `lore stack create`                  | Create a stack with its default machine, and upload its first revision.                                | `--file` (`-f`), `--machine`                                                                       |
+| `lore stack deploy`                  | Deploy to an environment, `production` by default, uploading the compose file as a new revision first. | `--env`, `--file`, `--revision`, `--machine`, `--app` with `--tag`, `--test-hostname`, `--dry-run` |
+| `lore stack rollback`                | Deploy an earlier revision again. Volumes and their data are untouched.                                | `--env`, `--to <revision>` (both required)                                                         |
+| `lore stack destroy`                 | Remove an environment from its machine, its volumes kept, then forget it in Lore.                      | `--env` (required), `--purge`, `--yes`                                                             |
+| `lore stack delete [name]`           | Delete a stack with no environment left, with its routes and revisions.                                | `--yes`                                                                                            |
+| `lore stack list`                    | The project's stacks and their environments.                                                           |                                                                                                    |
+| `lore stack get`                     | One stack: each environment's routes, members, services and newest deploys. Never a variable's value.  | `--env` (only this environment)                                                                    |
+| `lore stack revisions`               | A stack's revisions, newest first.                                                                     |                                                                                                    |
+| `lore stack secrets set [KEY=VALUE]` | Set a variable of an environment: `KEY=VALUE`, or `KEY` to read `$KEY`.                                | `--env` (required), `--file` (a dotenv file), `--generate`, `--length`                             |
+| `lore stack secrets list`            | An environment's variables: names and masks, never a value.                                            | `--env` (required)                                                                                 |
+| `lore stack secrets unset <KEY>`     | Remove one variable.                                                                                   | `--env` (required)                                                                                 |
+| `lore stack route add <service>`     | Serve a full domain from one service of an environment.                                                | `--env`, `--domain` (`-d`) (both required)                                                         |
+| `lore stack route list`              | An environment's routes.                                                                               | `--env` (default `production`)                                                                     |
+| `lore stack route remove <domain>`   | Stop serving a domain.                                                                                 | `--env` (required)                                                                                 |
+| `lore stack ps`                      | The services: state, memory, restarts and the image digest each runs.                                  | `--env` (default `production`)                                                                     |
+| `lore stack logs <service>`          | The tail of one service's logs, asked of the machine.                                                  | `--env` (default `production`), `--lines` (default 200, max 2000), `--grep`, `--since-seconds`     |
+| `lore stack restart <service>`       | Restart one service.                                                                                   | `--env` (default `production`)                                                                     |
 
 On `lore stack deploy`:
 
-- An environment is created on its first deploy. `--host` then picks its
-  host instead of the stack's default.
+- An environment is created on its first deploy. `--machine` then picks its
+  machine instead of the stack's default.
 - `--revision` deploys that revision instead of the newest. Without it or
   `--file`, the compose file in the current directory is uploaded.
 - `--app` deploys one member app alone, blue/green, from a stored build.
@@ -894,8 +852,8 @@ key you name; `--length` sets its size in hex characters, 16 to 256, 64 by
 default.
 
 `lore stack destroy --purge` is for an environment whose volumes should go as
-well. Lore never asks a machine to delete data: it forgets the environment and
-prints the `bay stack destroy --purge` command to run on the machine.
+well. Lore never asks a machine to delete data: it forgets the environment, and
+you delete the volumes there with `bay stacks destroy <stack>/<env> --purge`.
 `lore stack delete` is refused while an environment remains, and changes
 nothing on a machine.
 

@@ -1,4 +1,3 @@
-import { createTestHost } from "@lore/core/testing/hosts";
 import type { Alepha } from "alepha";
 import { AlephaMcp } from "alepha/mcp";
 import { currentUserAtom } from "alepha/security";
@@ -10,6 +9,7 @@ import {
   bootStackSpec,
   createEnvironment,
   createStack,
+  lentMachine,
   newUser,
   stackWorld,
   type StackWorld,
@@ -58,18 +58,10 @@ describe("stack MCP tools", () => {
 
   const arrange = async () => {
     const w = await stackWorld(alepha);
-    const minted = await createTestHost(
-      alepha,
-      w.user,
-      { slug: `bay-${crypto.randomUUID().slice(0, 6)}` },
-      {
-        projectId: w.project.id,
-      },
-    );
-    await w.rows.hosts.updateById(minted.id, { deployAllowed: true });
+    const machine = await lentMachine(w);
     const stack = await createStack(alepha, w, {
       name: "umami",
-      hostId: minted.id,
+      machineId: machine.id,
     });
     const env = await createEnvironment(alepha, w, stack.id, {
       env: "production",
@@ -180,18 +172,15 @@ describe("stack MCP tools", () => {
       env: "production",
       service: "db",
       lines: 600,
-      grep: "error|warn",
-      sinceSeconds: 900,
     });
     expect(asked.status).toBe("pending");
     const command = await w.rows.commands.getOne({
       where: { id: { eq: asked.request } },
     });
-    // The filters reach the machine, which applies them to the tail (#Q4697).
     expect(command.payload).toMatchObject({
       app: "umami.db",
       environment: "production",
-      logs: { lines: 600, grep: "error|warn", sinceSeconds: 900 },
+      logs: { lines: 600 },
     });
     const read = await call(w.user, "stack_logs", {
       ...project(w),
@@ -208,5 +197,26 @@ describe("stack MCP tools", () => {
         service: "../etc",
       }),
     ).rejects.toThrow("not a service name");
+  });
+
+  it("sends a logs request's filters to the machine, which applies them to the tail (#Q4697)", async ({
+    expect,
+  }) => {
+    const { w } = await arrange();
+    const asked = await call(w.user, "stack_logs", {
+      ...project(w),
+      stack: "umami",
+      env: "production",
+      service: "db",
+      lines: 600,
+      grep: "error|warn",
+      sinceSeconds: 900,
+    });
+    const command = await w.rows.commands.getOne({
+      where: { id: { eq: asked.request } },
+    });
+    expect(command.payload).toMatchObject({
+      logs: { lines: 600, grep: "error|warn", sinceSeconds: 900 },
+    });
   });
 });

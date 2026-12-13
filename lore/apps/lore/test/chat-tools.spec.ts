@@ -2,7 +2,6 @@ import { ChatAgentRunner, ChatRoomController } from "@lore/chat/api";
 import { ChatTools } from "@lore/chat/mcp";
 import {
   AgentAccountService,
-  HostCommandService,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
@@ -10,6 +9,7 @@ import {
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";
+import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import { currentUserAtom } from "alepha/security";
 import { describe, it } from "vitest";
 
@@ -230,11 +230,9 @@ describe("chat tools", () => {
         },
         { user: w.owner },
       );
-      await w.repos.hosts.updateById(w.hostId, {
-        jobsMaxChatJobs: 4,
-        jobsSources: true,
-        jobsAgentAccounts: true,
-        jobsTools: [
+      await setTestRunners(w.alepha, w.machineId, {
+        lanes: { write: 1, read: 1, chat: 4 },
+        tools: [
           {
             name: "claude",
             kind: "agent",
@@ -291,11 +289,12 @@ describe("chat tools", () => {
       await w.alepha.inject(HostJobService).pump(w.hostId);
       const dispatched = await w.repos.jobs.getById(jobs[0]!.id);
       if (dispatched.commandId) {
-        await w.alepha
-          .inject(HostCommandService)
-          .ack(w.hostId, { id: dispatched.commandId, status: "running" });
-        const host = await w.repos.hosts.getById(w.hostId);
-        await w.alepha.inject(HostJobService).appendLog(host, {
+        await ackMachineCommand(w.alepha, w.machineId, {
+          id: dispatched.commandId,
+          status: "running",
+        });
+        const machine = await w.repos.machines.getById(w.machineId);
+        await w.alepha.inject(HostJobService).appendLog(machine, {
           type: "log",
           id: dispatched.commandId,
           stream: "stdout",

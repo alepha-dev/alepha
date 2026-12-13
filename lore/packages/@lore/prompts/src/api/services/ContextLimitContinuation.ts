@@ -298,7 +298,7 @@ export class ContextLimitContinuation {
         : undefined;
     try {
       const { host } = await this.agents.resolve(previous.projectId, {
-        ...(previous.hostId ? { host: previous.hostId } : {}),
+        ...(previous.machineId ? { host: previous.machineId } : {}),
         ...(previous.input.agentAccount?.name
           ? { agentAccount: previous.input.agentAccount.name }
           : {}),

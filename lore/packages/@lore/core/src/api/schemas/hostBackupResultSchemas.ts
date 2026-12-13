@@ -1,9 +1,8 @@
 import { type Infer, z } from "alepha";
 
 /**
- * What a machine uploads for the backup commands, one schema per kind, each
- * mirroring Bay's `cmd/bay/backupactions.go` and pinned by the fixtures in
- * `test/fixtures/bay/results/` that Bay's `cmd/bay/testdata/results` holds.
+ * What a machine uploads for the backup commands, one schema per kind, pinned
+ * by the fixtures in `test/fixtures/bay/backup-results/` of `@lore/ship`.
  *
  * Bounded like `hostCommandResultSchema`: the payload comes from the
  * machine, and the route's byte cap is the second line, not the first.

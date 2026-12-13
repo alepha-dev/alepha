@@ -1,7 +1,5 @@
 import { $ownsProject } from "@lore/core/api";
-import { hosts } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
-import { $repository } from "alepha/orm";
 import {
   $action,
   BadRequestError,
@@ -14,6 +12,7 @@ import { stackEnvironmentResourceSchema } from "../schemas/stackEnvironmentResou
 import { stackResourceSchema } from "../schemas/stackResourceSchema.ts";
 import { stackRevisionResourceSchema } from "../schemas/stackRevisionResourceSchema.ts";
 import { uploadStackRevisionBodySchema } from "../schemas/uploadStackRevisionBodySchema.ts";
+import { StackMachines } from "../services/StackMachines.ts";
 import { StackService } from "../services/StackService.ts";
 import { TestHostnameResolver } from "../services/TestHostnameResolver.ts";
 
@@ -28,7 +27,7 @@ import { TestHostnameResolver } from "../services/TestHostnameResolver.ts";
 export class StackController {
   protected readonly stacks = $inject(StackService);
   protected readonly testHostnames = $inject(TestHostnameResolver);
-  protected readonly hostRows = $repository(hosts);
+  protected readonly onMachines = $inject(StackMachines);
 
   protected writeGate = () =>
     $ownsProject({
@@ -81,11 +80,7 @@ export class StackController {
       body: z.object({
         name: z.string().min(1).max(64).optional(),
         /**
-         * The default host, which must be lent to this project.
-         */
-        hostId: z.uuid().optional(),
-        /**
-         * Or the default machine (a TypeScript Bay), lent to this project.
+         * The default machine, lent to this project.
          */
         machineId: z.uuid().optional(),
       }),
@@ -95,7 +90,6 @@ export class StackController {
       const stack = await this.stacks.create({
         projectId: params.projectId,
         name: body.name,
-        hostId: body.hostId,
         machineId: body.machineId,
         createdBy: user?.id,
       });
@@ -107,24 +101,16 @@ export class StackController {
     use: [this.writeGate()],
     method: "PATCH",
     path: "/projects/:projectId/stacks/:stackId",
-    description:
-      "Set or clear the stack's default host, or its default machine: one replaces the other.",
+    description: "Set or clear the stack's default machine.",
     schema: {
       params: z.object({ projectId: z.integer(), stackId: z.uuid() }),
       body: z.object({
-        hostId: z.uuid().nullable().optional(),
         machineId: z.uuid().nullable().optional(),
       }),
       response: stackResourceSchema,
     },
     handler: async ({ params, body }) => {
-      if (body.hostId && body.machineId) {
-        throw new BadRequestError("Give a host or a machine, not both");
-      }
       let updated = await this.stacks.get(params.projectId, params.stackId);
-      if (body.hostId !== undefined) {
-        updated = await this.stacks.setHost(updated, body.hostId);
-      }
       if (body.machineId !== undefined) {
         updated = await this.stacks.setMachine(updated, body.machineId);
       }
@@ -153,12 +139,12 @@ export class StackController {
     use: [this.writeGate()],
     method: "POST",
     path: "/projects/:projectId/stacks/:stackId/environments",
-    description: "Add an environment to a stack, optionally on its own host.",
+    description:
+      "Add an environment to a stack, optionally on its own machine.",
     schema: {
       params: z.object({ projectId: z.integer(), stackId: z.uuid() }),
       body: z.object({
         env: z.string().min(1).max(64),
-        hostId: z.uuid().optional(),
         machineId: z.uuid().optional(),
         baseDomain: z.string().max(253).optional(),
       }),
@@ -176,7 +162,7 @@ export class StackController {
     method: "PATCH",
     path: "/projects/:projectId/stacks/:stackId/environments/:environmentId",
     description:
-      "Set or clear an environment's host override and base domain. Only the keys sent change.",
+      "Set or clear an environment's machine override and base domain. Only the keys sent change.",
     schema: {
       params: z.object({
         projectId: z.integer(),
@@ -184,7 +170,6 @@ export class StackController {
         environmentId: z.uuid(),
       }),
       body: z.object({
-        hostId: z.uuid().nullable().optional(),
         machineId: z.uuid().nullable().optional(),
         baseDomain: z.string().max(253).nullable().optional(),
       }),
@@ -282,18 +267,20 @@ export class StackController {
         stack,
         params.environmentId,
       );
-      const hostId = this.stacks.hostOf(stack, environment);
-      const host = hostId ? await this.hostRows.findById(hostId) : undefined;
-      const domain = host
-        ? this.testHostnames.hostnameFor(host, stack.name, environment.env)
+      const machineId = this.onMachines.machineIdOf(stack, environment);
+      const machine = machineId
+        ? await this.onMachines.lent(stack.projectId, machineId)
+        : undefined;
+      const domain = machine
+        ? this.testHostnames.hostnameFor(machine, stack.name, environment.env)
         : undefined;
       if (!domain) {
         throw new BadRequestError(
-          host && !this.testHostnames.serves(host)
-            ? `Host '${host.slug}' serves HTTP through its Cloudflare front door only, with its public ports closed: a test hostname pointing at its address would reach nothing. Route a domain of yours instead.`
-            : host
-              ? `Host '${host.slug}' has no known IPv4 address yet: it is learned when the machine connects. Run lore host wait ${host.slug}, then try again.`
-              : `${stack.name}/${environment.env} has no host to derive a test hostname from.`,
+          !machine
+            ? `${stack.name}/${environment.env} has no machine to derive a test hostname from.`
+            : this.onMachines.ingressOf(machine) === "cloudflare"
+              ? `Machine '${machine.slug}' serves through its Cloudflare tunnel only, so it has no test hostname. Route a real domain to the service instead.`
+              : `Machine '${machine.slug}' has no known IPv4 address yet: it is learned when the machine connects. Try again once it has.`,
         );
       }
       const routed = await this.stacks.routesOf([environment.id]);

@@ -7,11 +7,14 @@ import {
   AccountQuotaService,
   AccountService,
   AgentAccountService,
-  HostCommandTransport,
+  MachineCommandTransport,
 } from "@lore/core/api";
-import { accounts, hostJobs, hosts } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
-import { AgentHostService, AgentJobService } from "@lore/prompts/api";
+import { accounts, hostJobs } from "@lore/core/schemas";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
+import { AgentJobService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -22,6 +25,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
@@ -69,14 +73,7 @@ const RESETS_AT = new Date(1797116400 * 1000).toISOString();
 
 const TOKEN = "sk-ant-oat01-QUOTA-SPEC-0123456789abcdef";
 
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
-  hosts = $repository(hosts);
   jobs = $repository(hostJobs);
   accounts = $repository(accounts);
 }
@@ -90,7 +87,10 @@ const setup = async () => {
       APP_SECRET: "a-strong-unique-secret-for-the-account-quota-spec",
     },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -99,22 +99,16 @@ const setup = async () => {
   bootLore(alepha);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
-    jobsAgentAccounts: true,
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: owner.id,
   });
-  await alepha
-    .inject(AgentHostService)
-    .setAgentHost(
-      await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-      true,
-    );
   const account = await alepha.inject(AgentAccountService).create(
-    host.projectId,
+    machine.projectId,
     {
       name: "team-max",
       agent: "claude",
@@ -123,7 +117,7 @@ const setup = async () => {
     },
     owner,
   );
-  return { alepha, dataDir, repos, owner, host, account };
+  return { alepha, dataDir, repos, owner, machine, account };
 };
 
 type World = Awaited<ReturnType<typeof setup>>;
@@ -145,7 +139,7 @@ describe("account quota from job logs", () => {
    */
   const jobOf = async () =>
     w.alepha.inject(AgentJobService).start({
-      projectId: w.host.projectId,
+      projectId: w.machine.projectId,
       prompt: "Triage feedback 4.",
       workspace: "triage",
       startedBy: w.owner.id,
@@ -166,7 +160,7 @@ describe("account quota from job logs", () => {
     const { items } = await w.alepha
       .inject(AccountController)
       .listAccounts(
-        { params: { projectId: w.host.projectId }, query: {} },
+        { params: { projectId: w.machine.projectId }, query: {} },
         { user: w.owner },
       );
     return items.find((it) => it.name === "team-max");
@@ -299,7 +293,7 @@ describe("account quota from job logs", () => {
     expect(await refusal()).toBeDefined();
     await w.alepha
       .inject(AccountService)
-      .rotate(w.host.projectId, "team-max", `${TOKEN}-new`, w.owner);
+      .rotate(w.machine.projectId, "team-max", `${TOKEN}-new`, w.owner);
     expect(await refusal()).toBeUndefined();
     expect((await listed())?.quota).toBeUndefined();
   });

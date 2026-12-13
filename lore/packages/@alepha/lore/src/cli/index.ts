@@ -24,7 +24,6 @@ import { ExportCommand } from "./commands/ExportCommand.ts";
 import { FeedbackCommand } from "./commands/FeedbackCommand.ts";
 import { FolioCommand } from "./commands/FolioCommand.ts";
 import { GitHubCommand } from "./commands/GitHubCommand.ts";
-import { HostCommand } from "./commands/HostCommand.ts";
 import { InboxCommand } from "./commands/InboxCommand.ts";
 import { JobCommand } from "./commands/JobCommand.ts";
 import { LoginCommand } from "./commands/LoginCommand.ts";
@@ -168,7 +167,6 @@ export const AlephaLoreCli = $module({
     SigilCommand,
     MachineCommand,
     MonitorCommand,
-    HostCommand,
     // A project's host jobs (#Q3984).
     JobCommand,
     // A project's accounts: Cloudflare, Claude, Copilot (#Q4961).

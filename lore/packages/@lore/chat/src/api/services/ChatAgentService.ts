@@ -199,7 +199,10 @@ export class ChatAgentService {
       : undefined;
     const effectiveHost =
       host ??
-      (await this.hostJobs.defaultAgentHost(projectId, project?.defaultHostId));
+      (await this.hostJobs.defaultAgentHost(
+        projectId,
+        project?.defaultMachineId,
+      ));
     const account = body.agentAccount?.trim()
       ? await this.assertAccount(
           projectId,
@@ -278,7 +281,10 @@ export class ChatAgentService {
     }
     const effectiveHost =
       nextHost ??
-      (await this.hostJobs.defaultAgentHost(projectId, project?.defaultHostId));
+      (await this.hostJobs.defaultAgentHost(
+        projectId,
+        project?.defaultMachineId,
+      ));
 
     let nextAccount: AgentAccount | undefined;
     if (body.agentAccount !== undefined) {

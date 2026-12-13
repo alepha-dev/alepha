@@ -272,25 +272,24 @@ describe("AppDashboard", () => {
   });
 
   /**
-   * The whole visible effect of a host in v3. Present only when one is
+   * The whole visible effect of a machine in v3. Present only when one is
    * attached: a row reading "none" would be a control that changes nothing.
    */
-  it("names the host it deploys to, when it has one", async ({ expect }) => {
-    const withHost = await show(
+  it("names the machine it deploys to, when it has one", async ({ expect }) => {
+    const withMachine = await show(
       instanceOf(
         {},
         {
-          hostId: "00000000-0000-4000-8000-0000000000e1",
-          host: {
+          machineId: "00000000-0000-4000-8000-0000000000e1",
+          machine: {
             id: "00000000-0000-4000-8000-0000000000e1",
             slug: "ovh-1",
-            type: "bay",
           },
         },
       ),
     );
-    expect(withHost.getByText("Deploys to")).toBeTruthy();
-    expect(withHost.getByText("ovh-1")).toBeTruthy();
+    expect(withMachine.getByText("Deploys to")).toBeTruthy();
+    expect(withMachine.getByText("ovh-1")).toBeTruthy();
 
     const without = await show(instanceOf());
     expect(without.queryByText("Deploys to")).toBeNull();
@@ -298,7 +297,7 @@ describe("AppDashboard", () => {
 
   /**
    * The dashboard follows the same Ship options as Settings (#Q3632): no
-   * sigil step without Track, no host step and no "Deploys to" without
+   * sigil step without Track, no target step and no "Deploys to" without
    * Deploy.
    */
   it("offers only the next steps and lines its Ship options allow", async ({
@@ -322,29 +321,32 @@ describe("AppDashboard", () => {
 
     const all = await show(bare);
     expect(all.getByText("Create a sigil")).toBeTruthy();
-    expect(all.getByText("Choose a host")).toBeTruthy();
+    expect(all.getByText("Choose a deploy target")).toBeTruthy();
 
     const trackOff = await show(bare, {}, shipWith({ track: false }));
     expect(trackOff.queryByText("Create a sigil")).toBeNull();
-    expect(trackOff.getByText("Choose a host")).toBeTruthy();
+    expect(trackOff.getByText("Choose a deploy target")).toBeTruthy();
 
     const deployOff = await show(bare, {}, shipWith({ deploy: false }));
     expect(deployOff.getByText("Create a sigil")).toBeTruthy();
-    expect(deployOff.queryByText("Choose a host")).toBeNull();
+    expect(deployOff.queryByText("Choose a deploy target")).toBeNull();
 
-    const withHost = instanceOf(
+    const withMachine = instanceOf(
       {},
       {
-        hostId: "00000000-0000-4000-8000-0000000000e1",
-        host: {
+        machineId: "00000000-0000-4000-8000-0000000000e1",
+        machine: {
           id: "00000000-0000-4000-8000-0000000000e1",
           slug: "ovh-1",
-          type: "bay",
         },
       },
     );
-    const hostDeployOff = await show(withHost, {}, shipWith({ deploy: false }));
-    expect(hostDeployOff.queryByText("Deploys to")).toBeNull();
+    const machineDeployOff = await show(
+      withMachine,
+      {},
+      shipWith({ deploy: false }),
+    );
+    expect(machineDeployOff.queryByText("Deploys to")).toBeNull();
   });
 
   it("names the absent address as a real state, not a pending one", async ({

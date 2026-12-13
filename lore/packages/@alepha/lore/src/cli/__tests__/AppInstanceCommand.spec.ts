@@ -16,12 +16,11 @@ import { AppInstanceCommand } from "../commands/AppInstanceCommand.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
- * `lore apps instance create | update --host <slug>` (#Q3140): the host
+ * `lore apps instance create | update --machine <slug>` (#Q3140): the machine
  * is named by slug among those lent to the project, in the same command that
- * creates the copy, and `--host-id` stays beside it for a script holding an
- * id.
+ * creates the copy, and its id works too, for a script holding one.
  */
-describe("lore apps instance --host", () => {
+describe("lore apps instance --machine", () => {
   const create = () => {
     const alepha = Alepha.create({
       env: {
@@ -45,8 +44,8 @@ describe("lore apps instance --host", () => {
       },
     );
     Object.assign(command as unknown as Record<string, unknown>, {
-      hostApi: {
-        listProjectHosts: async () => ({
+      machineApi: {
+        listMachines: async () => ({
           items: [
             { id: "e2", slug: "cheap" },
             { id: "e1", slug: "vps-ovh" },
@@ -73,11 +72,11 @@ describe("lore apps instance --host", () => {
     return { run, printed, calls };
   };
 
-  it("creates the copy and points it at the host the slug names", async ({
+  it("creates the copy and points it at the machine the slug names", async ({
     expect,
   }) => {
     const { run, printed, calls } = create();
-    await run("create", "--app myapp --env production --host vps-ovh");
+    await run("create", "--app myapp --env production --machine vps-ovh");
     expect(calls).toEqual([
       {
         name: "create",
@@ -90,7 +89,7 @@ describe("lore apps instance --host", () => {
         name: "update",
         request: {
           params: { projectId: 7, app: "myapp", env: "production" },
-          body: { hostId: "e1" },
+          body: { machineId: "e1" },
         },
       },
     ]);
@@ -102,31 +101,34 @@ describe("lore apps instance --host", () => {
   }) => {
     const { run, calls } = create();
     await expect(
-      run("create", "--app myapp --env production --host nope"),
-    ).rejects.toThrow("Lent here: cheap, vps-ovh");
+      run("create", "--app myapp --env production --machine nope"),
+    ).rejects.toThrow("It has: cheap, vps-ovh");
     expect(calls).toEqual([]);
   });
 
-  it("updates the host by slug, and still by id", async ({ expect }) => {
+  it("updates the machine by slug, and still by id", async ({ expect }) => {
     const { run, calls } = create();
-    await run("update", "--app myapp --env production --host cheap");
-    await run("update", "--app myapp --env production --host-id e9");
+    await run("update", "--app myapp --env production --machine cheap");
+    await run("update", "--app myapp --env production --machine e1");
     expect(calls.map((call) => call.request)).toEqual([
       {
         params: { projectId: 7, app: "myapp", env: "production" },
-        body: { hostId: "e2" },
+        body: { machineId: "e2" },
       },
       {
         params: { projectId: 7, app: "myapp", env: "production" },
-        body: { hostId: "e9" },
+        body: { machineId: "e1" },
       },
     ]);
   });
 
-  it("refuses --host and --host-id together", async ({ expect }) => {
+  it("refuses --machine and --account together", async ({ expect }) => {
     const { run, calls } = create();
     await expect(
-      run("update", "--app myapp --env production --host cheap --host-id e9"),
+      run(
+        "update",
+        "--app myapp --env production --machine cheap --account a9",
+      ),
     ).rejects.toThrow("not both");
     expect(calls).toEqual([]);
   });

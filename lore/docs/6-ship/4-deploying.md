@@ -21,23 +21,23 @@ be deployed to without a rebuild: a preview per branch, or a copy per customer.
 
 ## The pieces
 
-| Thing            | What it is                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| **Host**         | A Bay machine. It belongs to a project and is lent to the ones that deploy onto it.          |
-| **Account**      | A Cloudflare account Lore holds a token for, serving `deploy`. Lent like a host.             |
-| **Machine**      | A server running the new Bay, enrolled in **Settings ▸ Hosts ▸ Machines**. Lent like a host. |
-| **App instance** | One deployed copy, named by a pair: an app and an environment. `my-app` in `production`.     |
-| **Artifact**     | A build somebody pushed, named by a tag. It never changes, except under the tag `latest`.    |
-| **Deployment**   | One run of "put this build on that copy", with its log.                                      |
+| Thing            | What it is                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| **Machine**      | A server running Bay. It belongs to a project and is lent to the ones that deploy onto it. |
+| **Account**      | A Cloudflare account Lore holds a token for, serving `deploy`. Lent like a machine.        |
+| **App instance** | One deployed copy, named by a pair: an app and an environment. `my-app` in `production`.   |
+| **Artifact**     | A build somebody pushed, named by a tag. It never changes, except under the tag `latest`.  |
+| **Deployment**   | One run of "put this build on that copy", with its log.                                    |
 
 See [Apps and instances](/lore/docs/ship-instances),
-[Hosts](/lore/docs/project-hosts) and [Artifacts](/lore/docs/ship-artifacts).
+[Machines](/lore/docs/project-hosts) and [Artifacts](/lore/docs/ship-artifacts).
 
 A new app can start on this path. `npm create alepha my-app -- --infra lore`
 (or `alepha init --infra lore`) sets the project in `alepha.config.ts`, adds
 `@alepha/lore`, wires telemetry, and links the directory to the project when
-you are signed in. After that, adding a host and running `alepha deploy`
-(production by default, `-e` for another environment) is the whole loop.
+you are signed in. After that, adding a machine that runs apps and running
+`alepha deploy` (production by default, `-e` for another environment) is the
+whole loop.
 
 ## 1. Turn deploys on
 
@@ -49,30 +49,27 @@ Creating a copy needs the `app:manage` permission. Deploying, rolling back and
 changing what a copy runs with need `deploy:manage`. The owner holds both, and
 a [rank](/lore/docs/project-members) can be given them.
 
-## 2. Add or borrow a host or an account
+## 2. Add or borrow a machine or an account
 
-Open **Settings ▸ Hosts** and choose **Add a host**. The host
-belongs to this project and is lent to it. A host another project lends to
-yours appears on the same page.
+Open **Settings ▸ Machines** and choose **Add a machine**
+([Machines](/lore/docs/project-hosts#add-a-machine)). The machine belongs to
+this project and is lent to it, and a machine another project lends to yours
+appears on the same page. Its home project needs no Ship: it may only lend it
+to the projects that deploy.
 
-Deploying is one role of a host, the one Ship adds: a host exists without
-Ship, reports its stats and runs agent jobs, and the project that is its home
-may have Ship off and only lend it to the projects that deploy. A host takes
-deploys once its **Allow deploys** switch is on.
+Then turn its apps on, on the machine's **Settings** tab, and set how it is
+reached on its **Ingress** tab (see
+[Configure it](/lore/docs/project-hosts#configure-it)):
 
-To deploy as Cloudflare Workers, add a Cloudflare **account** instead, in
-**Settings ▸ Hosts ▸ Accounts**, serving `deploy`: an account id and an API token,
-checked with Cloudflare before anything is saved. See
+```json
+{ "apps": { "enabled": true, "baseDomain": "apps.example.com" } }
+```
+
+To deploy as Cloudflare Workers, add a Cloudflare **account** instead, on the
+**Accounts** tab of the same page, serving `deploy`: an account id and an API
+token, checked with Cloudflare before anything is saved. See
 [Accounts](/lore/docs/project-accounts), and
 [The Cloudflare token](/lore/docs/ship-cloudflare-token) for the permissions.
-Everything else about hosts, lending included, is in
-[Hosts](/lore/docs/project-hosts).
-
-A **machine** runs the new Bay. Enrol one in **Settings ▸ Hosts ▸ Machines**,
-then turn its apps on (`apps:enabled` in its configuration) from its page's
-**Settings** tab. A copy deploys to it, is backed up and is removed there the
-way it is on a Bay host. The machine's page shows what it runs, its ingress,
-its metrics and what was asked of it.
 
 ## 3. Create the copy
 
@@ -80,24 +77,24 @@ its metrics and what was asked of it.
 2. Type the app and the environment. Both are free names: `production`,
    `staging`, `eu-staging` and `pr-1841` are all fine, so you slice a fleet as
    finely as you want.
-3. Open the copy's **Settings** tab and pick its host, machine or account
-   under **Deploys to**. Only the hosts and machines lent to the project, and
-   the Cloudflare accounts serving `deploy` in it, are offered. From a
-   terminal, `lore apps instance update` takes `--host`, `--machine` or
-   `--account`.
+3. Open the copy's **Settings** tab and pick its machine or account under
+   **Deploys to**. Only the machines lent to the project, and the Cloudflare
+   accounts serving `deploy` in it, are offered. From a terminal,
+   `lore apps instance update` takes `--machine` or `--account`.
 
-Creating the copy creates nothing in your cloud account. Choosing its host
-is what makes its **Deploy** and **Environment** tabs appear.
+Creating the copy creates nothing in your cloud account. Choosing its machine
+or account is what makes its **Deploy** and **Environment** tabs appear.
 
-The host is always chosen in Lore, never in `alepha.config.ts`. A first
-`alepha deploy` that creates the copy itself uses the one host lent to the
-project, and refuses when several are lent, naming them.
+It is always chosen in Lore, never in `alepha.config.ts`. A first
+`alepha deploy` that creates the copy itself takes the one machine lent to the
+project, or, with none, its deploy account. It refuses when several machines
+are lent, naming them.
 
-### The name it gets in your host
+### The name it gets on its target
 
 A copy's first deploy names everything it creates `<project>-<app>-<env>`,
 such as `acme-shop-production`: on Cloudflare the Worker, the D1 database, the
-bucket, the cache namespace and the queue, and on a Bay machine the instance,
+bucket, the cache namespace and the queue, and on a machine the instance,
 its directory and its default subdomain. The copy's **Overview** tab shows the
 name under **Resources**.
 
@@ -109,17 +106,17 @@ under a project now called `shop`, and only copies deployed for the first time
 after the rename take the new one. A destroy keeps the name too, so a copy
 deployed again comes back to its own database.
 
-On a **Bay** machine, the machine builds the instance name from the app and
-the environment it is sent. A deploy is refused when the copy does not exist
-in Lore or points at another host. A copy whose app or environment was
-renamed after its first Bay deploy is refused too, instead of being started
-again as a new, empty instance: rename it back.
+On a machine, Bay builds the instance name from the app and the environment it
+is sent. A copy whose app or environment was renamed after its first deploy
+there is refused, instead of being started again as a new, empty instance:
+rename it back.
 
-### The domains a Bay copy answers on
+### The domains a copy on a machine answers on
 
-On its first deploy a Bay copy answers on a subdomain of the machine's base
-domain. To serve it on your own domains instead, set them from Lore, with no
-SSH to the machine:
+On its first deploy a copy on a machine with no domain of its own answers on a
+subdomain of `apps.baseDomain`, from the machine's configuration; with none
+set, that deploy needs `--domain`. To serve it on your own domains, set them
+from Lore, with no SSH to the machine:
 
 ```bash
 lore deploy --env production --domain app.example.com --domain www.example.com
@@ -129,8 +126,7 @@ Each `--domain` is a bare host (no scheme, port or path); the first one is
 canonical, and it becomes the copy's address in the Apps table and in what the
 deploy prints. Lore stores the list on the copy and sends it with this deploy
 and every one after it, and the machine replaces the domains it serves with
-it, requesting a certificate for each new one. A later `lore deploy` without
-`--domain` keeps the list.
+it. A later `lore deploy` without `--domain` keeps the list.
 
 The copy's **Settings** tab has the same list under **Domains**, for a member
 who can manage apps. Saving there changes nothing until the copy's next
@@ -138,8 +134,9 @@ deploy: redeploy its current build to apply it at once. Clearing the field
 hands the domains back to the machine, which keeps whatever it already
 serves.
 
-Point each domain's DNS at the machine before deploying: it cannot get a
-certificate for a host that does not resolve to it.
+With a Caddy ingress, point each domain's DNS at the machine before
+deploying: it cannot get a certificate for a host that does not resolve to it.
+With a Cloudflare tunnel, see [Ingress](/lore/docs/project-hosts#ingress).
 
 ### Telemetry wires itself
 
@@ -182,8 +179,8 @@ Three families of name are refused, and the refusal says so:
   on Cloudflare, and only for a Postgres URL: see
   [D1 or Postgres](#d1-or-postgres).
 - Settings the platform sets itself, like `LOG_LEVEL`.
-- On a copy that runs on a **Bay** (one deploying to a Bay host, or a
-  stack's app service), the names Bay writes into every instance:
+- On a copy that runs on a machine (or a stack's app service), the names Bay
+  writes into every instance:
   `APP_SECRET`, `APP_NAME`, `NODE_ENV`, `DATABASE_URL`, `DATA_DIR`,
   `STORAGE_PATH`, `SERVER_HOST`, `SERVER_PORT` and the `S3_*` names.
 - The names Lore writes itself from the copy's **Settings** tab:
@@ -215,26 +212,24 @@ always wins.
   stored under its old prefix are not moved. Set `APP_NAME` (or
   `S3_KEY_PREFIX`) yourself before that deploy to keep the old names.
 
-### `APP_SECRET` on a Bay
+### `APP_SECRET` on a machine
 
-On a Bay copy, the machine owns the key. Bay creates it and sends it to Lore,
+On a machine, the machine owns the key. Bay creates it and sends it to Lore,
 so the `APP_SECRET` row always holds the key the copy runs on, and the tab
-says it was **set by the machine**. A Bay host rebuilt from scratch, or a copy
-moved onto a Bay host, takes that key back on its first deploy, so nobody is
-signed out. If the row held another key, the machine's replaces it and the
+says it was **set by the machine**. A machine rebuilt from scratch, or a copy
+moved onto another machine, takes that key back on its first deploy, so nobody
+is signed out. If the row held another key, the machine's replaces it and the
 deploy's log says so. The same holds for a stack's app service.
 
-A copy moved onto a Bay host keeps the variables it already had. Those among
-them that Bay writes itself stay listed and are not sent to the machine, so
-moving the copy back finds them where they were.
+A copy moved onto a machine keeps the variables it already had. Those among
+them that Bay writes itself stay listed and are not sent to the machine.
 
-⚠️ **A copy keeps its key when it moves between hosts**, in either
-direction. The host it left, and that machine's backups on a Bay, still hold
-the key it runs on: whoever controls them can sign sessions for it. After
-moving a copy off a machine you do not control, change its key: with
-`bay secret replace` on its new Bay, or by setting `APP_SECRET` on this tab
-for a copy now on Cloudflare. Either one signs every session out and loses
-what was sealed with the old key, such as MFA enrolments.
+⚠️ **A copy keeps its key when it moves between machines.** The machine it
+left, and that machine's backups, still hold the key it runs on: whoever
+controls them can sign sessions for it. After moving a copy off a machine you
+do not control, change its key with `bay apps secret replace <app>/<env>` on
+its new machine. That signs every session out and loses what was sealed with
+the old key, such as MFA enrolments.
 
 ### D1 or Postgres
 
@@ -265,7 +260,7 @@ Postgres server and database, never the password.
   naming the host, port and database another copy already uses: both would
   apply their migrations to one set of tables.
 - **The server needs a publicly trusted certificate** on a DNS name, and the
-  host's token needs **Hyperdrive: Edit** (see
+  account's token needs **Hyperdrive: Edit** (see
   [The Cloudflare token](/lore/docs/ship-cloudflare-token)).
 - **Backups are yours.** D1 has Time Travel; a Postgres server is backed up
   by whoever runs it.
@@ -327,15 +322,14 @@ Lore which copies of this app exist. With one, it takes it. With several, it
 refuses and names them: `docs has production, preview. Pass --env <name>.`
 An explicit `--env` or `LORE_ENV` always wins.
 
-When a tag holds several builds the host can run, such as `node` and `bun`
-for a Bay machine, `--runtime` picks one:
-`lore deploy --tag 1.2.3 --runtime bun`. Without it, a Bay machine takes
-`node`.
+When a tag holds several builds the target can run, such as `node` and `bun`
+for a machine, `--runtime` picks one:
+`lore deploy --tag 1.2.3 --runtime bun`. Without it, a machine takes `node`.
 
 `lore apps deploy` is the same command.
 
 No way of deploying names a cloud account. You name a project, an app and an
-environment, and Lore finds the host from the copy itself.
+environment, and Lore finds the machine or account from the copy itself.
 
 ## 7. Watch it
 
@@ -350,7 +344,7 @@ Every successful run on the **Deploy** tab offers **Roll back**.
 
 Cloudflare keeps every Worker version it has been sent, so the usual rollback
 points the copy at an older version: seconds, no upload, and it works even if
-you only ever push `latest`. When that version is gone, or the copy's host
+you only ever push `latest`. When that version is gone, or the copy's target
 has changed, Lore redeploys the stored build instead. The confirmation says
 which of the two it will do.
 
@@ -408,7 +402,7 @@ its production not, and it is independent of
   script sends it in a header, `x-site-gate: <username>:<password>`, beside
   its own `Authorization`.
 - The health probes (`/health`, `/healthz`, `/readyz`, `/livez`) stay open,
-  so a host's checks keep working; the rest of the copy, `/version`
+  so health checks keep working; the rest of the copy, `/version`
   included, is behind the password.
 - Lore's own tools need no password: **Open as**, agents running a use case
   and end-to-end tests sign in as a persona through a sign-in link, and the
@@ -470,23 +464,22 @@ a copy whose database matters.
 ⚠️ It permits, it does not schedule. Nothing sweeps ephemeral copies and none
 of them expires. The flag only says what a destroy you ask for may take.
 
-### On a Bay
+### On a machine
 
 The same command asks the machine to remove the copy. Bay stops serving it and
 unregisters it, and **its database, uploads and `.env` stay on the machine**,
-so a deploy of the same copy brings it back. The host must accept deploys,
-and the command waits for the machine to say it is done. Lore keeps the copy
-until you delete it with `lore apps instance delete`, which it refuses while
-the machine still runs the copy.
+so a deploy of the same copy brings it back. The command waits for the machine
+to say it is done; an offline machine runs it when it connects. Lore keeps the
+copy until you delete it with `lore apps instance delete`, which it refuses
+while the machine still runs the copy.
 
-⚠️ **Lore never asks a machine to delete data.** `--purge` sends nothing: it
-prints the `bay remove --purge` command to run on the machine, which removes
-the copy and its data together.
+⚠️ **Lore never asks a machine to delete data**, and Bay has no command that
+does. `--purge` removes nothing.
 
 ### What a destroy will not touch
 
 ⚠️ **Lore deletes only what it recorded creating.** The names are derived from
-the project, the app and the environment, and your host may hold resources
+the project, the app and the environment, and your account may hold resources
 Lore never made, one of which could bear the same name. A copy with nothing
 recorded is refused.
 
@@ -503,34 +496,36 @@ by hand.
 Every refusal names what is missing, because the person running the command is
 often not the person who can fix it.
 
-| It says                                                      | What to do                                                                                                                                                                                                                                                 |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `… has no host`                                              | Choose one on the copy's Settings tab.                                                                                                                                                                                                                     |
-| `Several hosts are lent to this project …`                   | Make one the project's default for deploys with `lore host default-deploy <slug>` (or **Set as default for deploys** on the Hosts page), create the copy with `lore apps instance create --host <slug>`, or choose its host on the Apps page, then deploy. |
-| `lore() takes no host …`                                     | Remove `host` from `alepha.config.ts`; the copy's host is set in Lore.                                                                                                                                                                                     |
-| `… is no longer lent to this project`                        | Ask its home project to lend it again.                                                                                                                                                                                                                     |
-| `… does not accept deploys`                                  | Somebody with `host:update` in its home project turns that on from its console.                                                                                                                                                                            |
-| `… does not have a usable Cloudflare credential`             | Somebody with `host:update` in its home project checks the token from its console.                                                                                                                                                                         |
-| `… has no artifact tagged '…'`                               | Push one, or deploy a tag that exists.                                                                                                                                                                                                                     |
-| `… has no \`workerd\` build`                                 | Build for that runtime: the message names the exact command.                                                                                                                                                                                               |
-| `Another copy in this Cloudflare account is already named …` | Another copy already uses that name: point this copy at another host, or rename the project before its first deploy.                                                                                                                                       |
-| `Another copy on this Bay machine is already named …`        | The same, on one Bay machine.                                                                                                                                                                                                                              |
-| `… has no copy named …`                                      | Create the copy on the Apps page and choose this host on its Settings tab.                                                                                                                                                                                 |
-| `… was first deployed to this machine as …`                  | Rename the copy's app or environment back to the names it was deployed under.                                                                                                                                                                              |
+| It says                                                            | What to do                                                                                                                                       |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `… has no machine or account`                                      | Choose one on the copy's Settings tab.                                                                                                           |
+| `Several machines are lent to this project …`                      | Choose the copy's machine on the Apps page, or create it with `lore apps instance create --app <app> --env <env> --machine <slug>`, then deploy. |
+| `No machine is lent to this project and no account deploys here …` | Add a machine, or a Cloudflare account serving `deploy`.                                                                                         |
+| `… is not a deployed copy of this project`                         | Create the copy on the Apps page and choose its machine or account.                                                                              |
+| `lore() takes no host …`                                           | Remove `host` from `alepha.config.ts`; the machine or account is set in Lore.                                                                    |
+| `… is no longer lent to this project`                              | Ask its home project to lend it again.                                                                                                           |
+| `… does not run apps`                                              | Turn apps on in the machine's configuration, in Lore.                                                                                            |
+| `no domain given and no apps:baseDomain configured`                | Set `apps.baseDomain` in the machine's configuration, or pass `--domain`.                                                                        |
+| `… does not have a usable Cloudflare token`                        | Somebody with `account:manage` verifies or rotates it, on the Accounts tab.                                                                      |
+| `… has no artifact tagged '…'`                                     | Push one, or deploy a tag that exists.                                                                                                           |
+| `… has no \`workerd\` build`                                       | Build for that runtime: the message names the exact command.                                                                                     |
+| `Another copy in this Cloudflare account is already named …`       | Point this copy at another account, or rename the project before its first deploy.                                                               |
+| `Another copy on this machine is already named …`                  | The same, on one machine.                                                                                                                        |
+| `… was first deployed to this machine as …`                        | Rename the copy's app or environment back to the names it was deployed under.                                                                    |
 
 About the missing build: an artifact is identified by its app, its tag **and
-its runtime**, so `1.2.3` built for Cloudflare and `1.2.3` built for a Bay
-machine are two stored builds, not a collision. A deploy looks up the one the
-host can run. A Bay machine runs both `node` and `bun` builds, and takes
-`node` when a tag holds both: pick the other with `--runtime bun`, or from
-the build's variants in the deploy dialog.
+its runtime**, so `1.2.3` built for Cloudflare and `1.2.3` built for a machine
+are two stored builds, not a collision. A deploy looks up the one the target
+can run. A machine runs both `node` and `bun` builds, and takes `node` when a
+tag holds both: pick the other with `--runtime bun`, or from the build's
+variants in the deploy dialog.
 
 ## From the command line
 
 Beyond the commands above:
 
 ```bash
-lore apps instance create --app my-app --env production --host my-vps
+lore apps instance create --app my-app --env production --machine my-vps
 lore secrets set --file .env.production --env production
 lore deploy status --app my-app --env production
 lore deploy rollback --deployment <id>
@@ -545,7 +540,7 @@ The full list is in [The lore CLI](/lore/docs/reference-cli).
 An agent deploys a stored build with `deploy_start`, follows it with
 `deploy_status` and goes back with `deploy_rollback`. It never builds.
 `deploy_start` takes `runtime` to pick a variant, `bun` beside `node` on a
-Bay machine.
+machine.
 `app_instance_create` creates a copy, and is the one tool that can mark it
 ephemeral. `app_instance_update` protects a copy (`siteGate`) and sets its
 persona sign-in (`personaMode`); `app_instance_get` with `revealSiteGate`
@@ -554,7 +549,7 @@ answers the password, for a script. See
 
 ## Next
 
-- [Hosts](/lore/docs/project-hosts)
+- [Machines](/lore/docs/project-hosts)
 - [Artifacts](/lore/docs/ship-artifacts)
 - [Telemetry](/lore/docs/ship-telemetry)
 - [Stacks](/lore/docs/ship-stacks)

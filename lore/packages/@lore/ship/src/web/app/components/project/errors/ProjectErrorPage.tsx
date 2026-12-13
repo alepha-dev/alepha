@@ -159,9 +159,9 @@ const ProjectErrorPage = (props: ProjectErrorPageProps) => {
                 : undefined
             }
             // The job's page is Prompts' (`projectJob`), read with
-            // `host:read`: without it the run is named and not linked.
+            // `machine:read`: without it the run is named and not linked.
             jobHref={
-              can("host:read")
+              can("machine:read")
                 ? (jobId) =>
                     router.path("projectJob", {
                       params: { projectSlug, jobId },

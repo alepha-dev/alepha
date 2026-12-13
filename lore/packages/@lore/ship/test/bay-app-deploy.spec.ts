@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostCommandService } from "@lore/core/api";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { MachineCommandService } from "@lore/core/api";
+import {
+  machineAppDeployPayloadSchema,
+  machineCommandFrameSchema,
+} from "@lore/core/machine";
+import { ackMachineCommand } from "@lore/core/testing/machines";
 import type { Alepha } from "alepha";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -18,13 +22,14 @@ import { packedArtifact } from "../src/testing/index.ts";
 import {
   bootStackSpec,
   createInstance,
+  enrolledMachine,
   stackWorld,
 } from "./support/stackWorld.ts";
 
 /**
- * A copy outside any stack, pointed at a Bay host, deploys through the
- * machine's command queue (#Q2706). Before, the row went to the Worker's
- * Cloudflare run and failed with "names no Cloudflare account".
+ * A copy outside any stack, pointed at a machine, deploys through the
+ * machine's command queue (#Q2706, #Q5091). Before, the row went to the
+ * Worker's Cloudflare run and failed with "names no Cloudflare account".
  */
 const wire = (name: string) =>
   JSON.parse(
@@ -34,7 +39,7 @@ const wire = (name: string) =>
     ),
   );
 
-describe("an app deploy to a Bay host", () => {
+describe("an app deploy to a machine", () => {
   let alepha: Alepha;
 
   beforeEach(async () => {
@@ -49,17 +54,7 @@ describe("an app deploy to a Bay host", () => {
     runtimes: Array<{ runtime: string }> = [{ runtime: "node" }],
   ) => {
     const w = await stackWorld(alepha);
-    const minted = await createTestHost(
-      alepha,
-      w.user,
-      { slug: `bay-${crypto.randomUUID().slice(0, 6)}` },
-      {
-        projectId: w.project.id,
-      },
-    );
-    await w.rows.hosts.updateById(minted.id, {
-      deployAllowed: true,
-    });
+    const { machine, secret } = await enrolledMachine(alepha, w);
     const instance = await createInstance(
       alepha,
       w,
@@ -73,7 +68,7 @@ describe("an app deploy to a Bay host", () => {
           app: "minpricing",
           env: "production",
         },
-        body: { hostId: minted.id },
+        body: { machineId: machine.id },
       },
       { user: w.user },
     );
@@ -94,12 +89,7 @@ describe("an app deploy to a Bay host", () => {
       },
       { user: w.user },
     );
-    return {
-      w,
-      hostId: minted.id,
-      secret: minted.secret as string,
-      instance,
-    };
+    return { w, machineId: machine.id, secret, instance };
   };
 
   const deploy = (a: Awaited<ReturnType<typeof arrange>>) =>
@@ -107,6 +97,35 @@ describe("an app deploy to a Bay host", () => {
       projectId: a.w.project.id,
       instanceId: a.instance.id,
       tag: "latest",
+    });
+
+  const frameOf = async (
+    a: Awaited<ReturnType<typeof arrange>>,
+    row: { commandId?: string | null },
+  ) =>
+    alepha.inject(MachineCommandService).frameOf(
+      await a.w.rows.commands.getOne({
+        where: { id: { eq: row.commandId ?? "" } },
+      }),
+    );
+
+  /** What Bay reports of a finished deploy: its `outcome.json`, then the ack. */
+  const ack = (
+    a: Awaited<ReturnType<typeof arrange>>,
+    row: { commandId?: string | null },
+    frame: {
+      status: "running" | "done" | "failed";
+      step?: string;
+      outcome?: Record<string, unknown>;
+    },
+  ) =>
+    ackMachineCommand(alepha, a.machineId, {
+      id: row.commandId ?? "",
+      status: frame.status,
+      ...(frame.step ? { step: frame.step } : {}),
+      ...(frame.outcome
+        ? { outcome: { status: frame.status, ...frame.outcome } as never }
+        : {}),
     });
 
   it("queues a deploy command for the machine, shaped like Bay's wire fixture", async ({
@@ -118,26 +137,32 @@ describe("an app deploy to a Bay host", () => {
     const command = await a.w.rows.commands.getOne({
       where: { id: { eq: row.commandId ?? "" } },
     });
-    expect(command.hostId).toBe(a.hostId);
-    const frame = alepha.inject(HostCommandService).frameOf(command);
+    expect(command.machineId).toBe(a.machineId);
+    const frame = alepha.inject(MachineCommandService).frameOf(command);
+    machineCommandFrameSchema.parse(frame);
+    machineAppDeployPayloadSchema.parse(frame.payload);
     expect(frame).toMatchObject({
       kind: "deploy",
-      app: "minpricing",
-      environment: "production",
-      artifact: { id: row.artifactId, sha256: row.sha256 },
+      payload: {
+        app: "minpricing",
+        environment: "production",
+        artifact: { id: row.artifactId, sha256: row.sha256 },
+      },
     });
     // ⚠️ The segment the copy is named with has to reach the machine: without
     // it Bay runs `<app>/<env>` and Lore asks for `<project>-<app>` (#Q3285).
     expect(a.w.project.slug).toBeTruthy();
     expect(command.payload.project).toBe(a.w.project.slug);
-    expect(frame.project).toBe(a.w.project.slug);
-    // The project segment is optional on the wire; every other key is Bay's.
+    expect(frame.payload.project).toBe(a.w.project.slug);
+    // The project segment is optional on the wire; every other key is Bay's,
+    // the frame's own `type`, `id` and `kind` set apart from the payload.
+    const { type, id, kind, ...fields } = wire("command-deploy.json");
     expect(
-      Object.keys(frame)
+      Object.keys(frame.payload)
         .filter((k) => k !== "project")
         .sort(),
-    ).toEqual(Object.keys(wire("command-deploy.json")).sort());
-    expect(frame).not.toHaveProperty("stack");
+    ).toEqual(Object.keys(fields).sort());
+    expect(frame.payload).not.toHaveProperty("stack");
   });
 
   it("names the bun slice of a universal archive only when the deploy asked for it", async ({
@@ -150,13 +175,6 @@ describe("an app deploy to a Bay host", () => {
       { runtime: "workerd" },
       { runtime: "bun" },
     ]);
-    const queue = alepha.inject(HostCommandService);
-    const frameOf = async (row: { commandId?: string | null }) =>
-      queue.frameOf(
-        await a.w.rows.commands.getOne({
-          where: { id: { eq: row.commandId ?? "" } },
-        }),
-      );
 
     const bun = await alepha.inject(DeployService).queue({
       projectId: a.w.project.id,
@@ -164,11 +182,11 @@ describe("an app deploy to a Bay host", () => {
       tag: "latest",
       runtime: "bun",
     });
-    expect((await frameOf(bun)).runtime).toBe("bun");
+    expect((await frameOf(a, bun)).payload.runtime).toBe("bun");
 
     const plain = await deploy(a);
     expect(plain.artifactId).toBe(bun.artifactId);
-    expect(await frameOf(plain)).not.toHaveProperty("runtime");
+    expect((await frameOf(a, plain)).payload).not.toHaveProperty("runtime");
   });
 
   it("follows the machine's acks to succeeded, and the run job leaves the row alone", async ({
@@ -177,21 +195,11 @@ describe("an app deploy to a Bay host", () => {
     const a = await arrange();
     const row = await deploy(a);
     expect(await alepha.inject(DeployService).run(row)).toBe("done");
-    const queue = alepha.inject(HostCommandService);
-    await queue.ack(a.hostId, {
-      type: "ack",
-      id: row.commandId,
-      status: "running",
-      step: "deploying",
-    } as never);
+    await ack(a, row, { status: "running", step: "deploying" });
     const list = () =>
       alepha.inject(DeployService).list(a.w.project.id, a.instance.id);
     expect((await list())[0].status).toBe("running");
-    await queue.ack(a.hostId, {
-      type: "ack",
-      id: row.commandId,
-      status: "done",
-    } as never);
+    await ack(a, row, { status: "done" });
     const [after] = await list();
     expect(after).toMatchObject({ status: "succeeded" });
     expect(after.error).toBeUndefined();
@@ -203,12 +211,10 @@ describe("an app deploy to a Bay host", () => {
     const a = await arrange();
     const row = await deploy(a);
     await alepha.inject(DeployService).run(row);
-    await alepha.inject(HostCommandService).ack(a.hostId, {
-      type: "ack",
-      id: row.commandId,
+    await ack(a, row, {
       status: "done",
-      url: "https://minpricing-production.bay.example.com/",
-    } as never);
+      outcome: { url: "https://minpricing-production.bay.example.com/" },
+    });
 
     const [after] = await alepha
       .inject(DeployService)
@@ -226,14 +232,14 @@ describe("an app deploy to a Bay host", () => {
     const a = await arrange();
     const row = await deploy(a);
     await alepha.inject(DeployService).run(row);
-    await alepha.inject(HostCommandService).ack(a.hostId, {
-      type: "ack",
-      id: row.commandId,
+    await ack(a, row, {
       status: "done",
-      appSecretSource: "minted",
-      warning:
-        "demo/production runs on a NEW APP_SECRET over data restored from a backup that carried none",
-    } as never);
+      outcome: {
+        appSecretSource: "minted",
+        warning:
+          "demo/production runs on a NEW APP_SECRET over data restored from a backup that carried none",
+      },
+    });
 
     const [after] = await alepha
       .inject(DeployService)
@@ -254,12 +260,10 @@ describe("an app deploy to a Bay host", () => {
     });
     const row = await deploy(a);
     await alepha.inject(DeployService).run(row);
-    await alepha.inject(HostCommandService).ack(a.hostId, {
-      type: "ack",
-      id: row.commandId,
+    await ack(a, row, {
       status: "done",
-      url: "javascript:alert(1)",
-    } as never);
+      outcome: { url: "javascript:alert(1)" },
+    });
 
     const [after] = await alepha
       .inject(DeployService)
@@ -302,20 +306,15 @@ describe("an app deploy to a Bay host", () => {
       url: "https://minpricing.bay.example.com",
     });
     const row = await deploy(a);
-    const command = await a.w.rows.commands.getOne({
-      where: { id: { eq: row.commandId ?? "" } },
-    });
-    expect(alepha.inject(HostCommandService).frameOf(command).domains).toEqual([
+    expect((await frameOf(a, row)).payload.domains).toEqual([
       "app.example.com",
       "www.example.com",
     ]);
     await alepha.inject(DeployService).run(row);
-    await alepha.inject(HostCommandService).ack(a.hostId, {
-      type: "ack",
-      id: row.commandId,
+    await ack(a, row, {
       status: "done",
-      url: "https://app.example.com/",
-    } as never);
+      outcome: { url: "https://app.example.com/" },
+    });
     const copy = await a.w.rows.instances.findById(a.instance.id);
     expect(copy?.url).toBe("https://app.example.com");
 
@@ -323,12 +322,7 @@ describe("an app deploy to a Bay host", () => {
     const cleared = await update([]);
     expect(cleared.data.domains).toBeUndefined();
     const next = await deploy(a);
-    const nextCommand = await a.w.rows.commands.getOne({
-      where: { id: { eq: next.commandId ?? "" } },
-    });
-    expect(
-      alepha.inject(HostCommandService).frameOf(nextCommand),
-    ).not.toHaveProperty("domains");
+    expect((await frameOf(a, next)).payload).not.toHaveProperty("domains");
   });
 
   it("hands the machine that copy's own variables", async ({ expect }) => {
@@ -339,7 +333,7 @@ describe("an app deploy to a Bay host", () => {
     });
     const base = alepha.inject(NodeHttpServerProvider).hostname;
     const res = await fetch(
-      `${base}/estates/commands/${row.commandId}/secrets`,
+      `${base}/api/machines/commands/${row.commandId}/secrets`,
       {
         headers: { authorization: `Bearer ${a.secret}` },
       },

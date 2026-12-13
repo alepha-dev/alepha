@@ -1,18 +1,15 @@
 import {
   DashboardMetricRegistry,
-  HostInventoryService,
   ProjectDashboardController,
 } from "@lore/core/api";
 import {
   type DashboardCardValue,
-  type HostInventoryApp,
-  hostProjects,
-  hosts,
   type Project,
   projectCapabilities,
   qualityRuns,
 } from "@lore/core/schemas";
 import { ReadCounter } from "@lore/core/testing";
+import { createTestMachine } from "@lore/core/testing/machines";
 import { DeployAnalytics } from "@lore/ship/api";
 import { appInstances, deployments, sigils } from "@lore/ship/schemas";
 import { $inject, Alepha } from "alepha";
@@ -25,6 +22,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import {
   createTestMember,
@@ -73,8 +71,6 @@ class AppsRepositories {
   };
   capabilities = $repository(projectCapabilities);
   users = $repository(users);
-  hosts = $repository(hosts);
-  grants = $repository(hostProjects);
 }
 
 /**
@@ -103,6 +99,7 @@ describe("dashboard apps tiles", () => {
     alepha.with(ReadCounter);
     alepha.inject(TestEntityRepositories);
     repos = alepha.inject(AppsRepositories);
+    await registerTestMachines(alepha);
     await alepha.start();
     dateTime = alepha.inject(DateTimeProvider);
     project = await createTestProject(alepha);
@@ -546,114 +543,32 @@ describe("dashboard apps tiles", () => {
   });
 
   describe("backupFreshness", () => {
-    /**
-     * A copy deployed to a Bay of the project, and the inventory that
-     * machine last pushed for it.
-     */
-    const onBay = async (
-      copies: Array<{
-        app: string;
-        env: string;
-        reported: Partial<HostInventoryApp>;
-      }>,
-    ) => {
-      const host = await repos.hosts.create({
+    /** A machine of the project, and copies last deployed on it. */
+    const onMachine = async (copies: Array<{ app: string; env: string }>) => {
+      const machine = await createTestMachine(alepha, {
+        slug: `box-${seq + 1}`,
         projectId: project.id,
-        ownerUserId: project.createdBy!,
-        type: "bay",
-        slug: `bay-${seq + 1}`,
+        createdBy: project.createdBy!,
       });
-      await repos.grants.create({ hostId: host.id, projectId: project.id });
       const made = [];
       for (const it of copies) {
-        const made1 = await copy(it.app, it.env, ["errors"], 1);
-        await repos.instances.updateById(made1.instance.id, {
-          hostId: host.id,
-          resourceHostId: host.id,
+        const one = await copy(it.app, it.env, ["errors"], 1);
+        await repos.instances.updateById(one.instance.id, {
+          machineId: machine.id,
+          resourceHostId: machine.id,
           resourceName: `${it.app}-${it.env}`,
         });
-        made.push(made1);
+        made.push(one);
       }
-      await alepha.inject(HostInventoryService).record(host, {
-        type: "inventory",
-        at: dateTime.nowISOString(),
-        host: { cores: 2, memTotalBytes: 1024 ** 3 },
-        apps: copies.map((it) => ({
-          app: it.app,
-          env: it.env,
-          running: true,
-          backups: true,
-          problems: [],
-          ...it.reported,
-        })),
-      });
-      return made;
+      return { machine, made };
     };
 
-    const ago = (hours: number) =>
-      dateTime.now().subtract(hours, "hour").toISOString();
-
-    it("lists each backed up copy, worst first, with its size, age and Bay's state (#Q4523)", async ({
+    it("lists each copy on a machine untoned, never as fresh, linking to its Backups tab (#Q5091)", async ({
       expect,
     }) => {
-      await onBay([
-        {
-          app: "web",
-          env: "production",
-          reported: {
-            backup: {
-              state: "ok",
-              last: { at: ago(2), key: "k1", storedBytes: 48 * 1024 * 1024 },
-            },
-          },
-        },
-        {
-          app: "web",
-          env: "staging",
-          reported: {
-            backup: {
-              state: "stale",
-              last: {
-                at: "2026-01-02T03:04:05.000Z",
-                key: "k2",
-                storedBytes: 1536,
-              },
-            },
-          },
-        },
-        {
-          app: "api",
-          env: "production",
-          reported: {
-            backup: {
-              state: "failing",
-              last: { at: ago(30), key: "k3", storedBytes: 2_000_000 },
-              failure: {
-                at: ago(1),
-                message: "bucket unreachable",
-                consecutive: 2,
-              },
-            },
-          },
-        },
-        // An older Bay: the flat fields only.
-        {
-          app: "docs",
-          env: "production",
-          reported: { lastBackupAt: ago(5) },
-        },
-        // A state a later Bay adds: untoned, never fresh.
-        {
-          app: "jobs",
-          env: "production",
-          reported: { backup: { state: "paused" } },
-        },
-        // Backups off: no row.
-        {
-          app: "cron",
-          env: "production",
-          reported: { backups: false, backup: { state: "off" } },
-        },
+      await onMachine([
+        { app: "web", env: "production" },
+        { app: "api", env: "production" },
       ]);
 
       const value = await resolve("backupFreshness");
@@ -664,73 +579,59 @@ describe("dashboard apps tiles", () => {
           title: row.title,
           badge: row.badge,
           state: row.state,
+          at: row.at,
         })),
       ).toEqual([
         {
           id: "api/production",
-          title: "1.9 MB",
-          badge: "backupFailing",
-          state: "bad",
-        },
-        {
-          id: "web/staging",
-          title: "1.5 KB",
-          badge: "backupStale",
-          state: "warn",
-        },
-        { id: "docs/production", title: "", badge: undefined, state: "ok" },
-        {
-          id: "web/production",
-          title: "48 MB",
-          badge: undefined,
-          state: "ok",
-        },
-        {
-          id: "jobs/production",
           title: "",
           badge: undefined,
           state: "neutral",
+          at: undefined,
+        },
+        {
+          id: "web/production",
+          title: "",
+          badge: undefined,
+          state: "neutral",
+          at: undefined,
         },
       ]);
-      expect(value.rows?.[1]?.at).toBe("2026-01-02T03:04:05.000Z");
       expect(value.rows?.[0]?.link).toEqual({
         route: "appBackups",
         params: { projectSlug: project.slug, app: "api", env: "production" },
       });
-      expect(value.value).toBe(2);
+      expect(value.value).toBe(0);
     });
 
     it("follows only the copies of a scope of apps", async ({ expect }) => {
-      const [prod] = await onBay([
-        {
-          app: "web",
-          env: "production",
-          reported: { lastBackupAt: ago(1) },
-        },
-        { app: "web", env: "staging", reported: { lastBackupAt: ago(1) } },
+      const { made } = await onMachine([
+        { app: "web", env: "production" },
+        { app: "web", env: "staging" },
       ]);
 
       const value = await resolve("backupFreshness", {
         kind: "apps",
-        sigilIds: [prod!.sigil.id],
+        sigilIds: [made[0]!.sigil.id],
       });
 
       expect(value.rows?.map((row) => row.id)).toEqual(["web/production"]);
     });
 
-    it("is empty while no copy in scope is backed up", async ({ expect }) => {
+    it("is empty while no copy in scope runs on a machine", async ({
+      expect,
+    }) => {
       expect((await resolve("backupFreshness")).empty).toBe("noBackup");
       // Deployed nowhere.
       await copy("api", "production", ["errors"], 1);
       expect((await resolve("backupFreshness")).empty).toBe("noBackup");
-      // On a Bay that does not back it up.
-      await onBay([
-        {
-          app: "web",
-          env: "production",
-          reported: { backups: false },
-        },
-      ]);
+      // Pointed at a machine, never deployed on it.
+      const { machine, made } = await onMachine([]);
+      expect(made).toEqual([]);
+      const pointed = await copy("web", "production", ["errors"], 1);
+      await repos.instances.updateById(pointed.instance.id, {
+        machineId: machine.id,
+      });
       expect((await resolve("backupFreshness")).empty).toBe("noBackup");
     });
   });

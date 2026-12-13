@@ -1,12 +1,13 @@
 import type { Page } from "@playwright/test";
-import WebSocket from "ws";
 
 import { expect, test } from "./_fixtures.ts";
 import {
   apiPath,
   apiPost,
-  createHostInProject,
+  createMachineInProject,
   createProjectViaWizard,
+  type PlayedMachine,
+  playMachine,
   registerAndVerify,
   releasePointerEvents,
 } from "./_helpers.ts";
@@ -15,7 +16,7 @@ import {
  * Settings > Prompts (#E174, #Q4280), in place of the automations page: the
  * built-ins listed, a copy that fills its quest arg, a duplicate saved as a
  * custom prompt, a built-in's source changed, a weekly trigger set, and a run
- * on an Agent host that lands on its job's page.
+ * on a machine that lands on its job's page.
  *
  * ⚠️ Every `$action` the SPA calls goes through `POST /api/_batch`, so the
  * assertions are on rendered state or on a read over the page's session,
@@ -48,58 +49,28 @@ const apiCall = async <T>(
 };
 
 /**
- * A machine that says yes to everything: hello, an inventory whose jobs user
- * has Claude Code (an Agent host is available once its inventory reports an
- * agent CLI found, #Q4636), then a `done` ack with exit 0 for every command
- * Lore pushes, so a run's job is picked up. `ws`, since the handshake
- * carries the secret in a header the WHATWG API cannot set.
+ * A machine that says yes to everything: available once its inventory
+ * reports Claude Code found (#Q4636), then for every job Lore pushes a
+ * `running` ack, the outcome with the agent's final reply (#Q4288) and a
+ * `done` ack.
  */
-const playMachine = (baseURL: string, secret: string): WebSocket => {
-  const socket = new WebSocket(`${baseURL.replace(/^http/, "ws")}/ws/estates`, {
-    headers: { authorization: `Bearer ${secret}` },
+const playYesMachine = (
+  baseURL: string,
+  token: string,
+): Promise<PlayedMachine> =>
+  playMachine(baseURL, token, {
+    onCommand: async (command, machine) => {
+      machine.send({ type: "ack", id: command.id, status: "running" });
+      if (command.kind === "job-run") {
+        await machine.outcome(command.id, {
+          status: "done",
+          exitCode: 0,
+          result: "All clear: **no** advisory.",
+        });
+      }
+      machine.send({ type: "ack", id: command.id, status: "done" });
+    },
   });
-  socket.on("open", () => socket.send(JSON.stringify({ type: "hello" })));
-  socket.on("message", (raw) => {
-    const text = Buffer.isBuffer(raw)
-      ? raw.toString("utf8")
-      : Array.isArray(raw)
-        ? Buffer.concat(raw).toString("utf8")
-        : Buffer.from(raw).toString("utf8");
-    const frame = JSON.parse(text) as { type?: string; id?: string };
-    if (frame.type === "welcome") {
-      socket.send(
-        JSON.stringify({
-          type: "inventory",
-          at: new Date().toISOString(),
-          host: {},
-          apps: [],
-          jobs: {
-            user: "lore-jobs",
-            tools: [
-              { name: "claude", kind: "agent", found: true, version: "2.1.0" },
-            ],
-          },
-        }),
-      );
-      return;
-    }
-    if (frame.type !== "command" || !frame.id) return;
-    socket.send(
-      JSON.stringify({ type: "ack", id: frame.id, status: "running" }),
-    );
-    socket.send(
-      JSON.stringify({
-        type: "ack",
-        id: frame.id,
-        status: "done",
-        exitCode: 0,
-        // An agent's final reply, as Bay returns it (#Q4288).
-        result: "All clear: **no** advisory.",
-      }),
-    );
-  });
-  return socket;
-};
 
 interface PromptRow {
   name: string;
@@ -110,13 +81,13 @@ interface PromptRow {
 }
 
 test.describe("Settings > Prompts", () => {
-  test("copies with an arg, duplicates, edits a source, sets a weekly trigger and runs on a host", async ({
+  test("copies with an arg, duplicates, edits a source, sets a weekly trigger and runs on a machine", async ({
     page,
     context,
     baseURL,
   }) => {
     test.setTimeout(180_000);
-    let machine: WebSocket | undefined;
+    let machine: PlayedMachine | undefined;
     const t = Date.now();
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await registerAndVerify(page, `prompts-${t}@example.com`, "GoodPassw0rd");
@@ -248,30 +219,13 @@ test.describe("Settings > Prompts", () => {
     });
 
     await test.step("Run on an Agent host stays on the page, and the header's jobs list leads to its job (#Q4514, #Q4515)", async () => {
-      const { id: hostId, secret } = await createHostInProject(
+      const { token } = await createMachineInProject(
         page,
-        project.slug,
+        baseURL!,
+        project.id,
         "agent-prompts",
       );
-      machine = playMachine(baseURL!, secret);
-      await apiCall(
-        page,
-        "updateHost",
-        "PATCH",
-        { hostId },
-        {
-          jobsAllowed: true,
-        },
-      );
-      await apiCall(
-        page,
-        "updateHost",
-        "PATCH",
-        { hostId },
-        {
-          agentHost: true,
-        },
-      );
+      machine = await playYesMachine(baseURL!, token);
       // Available once its inventory reports an agent CLI found (#Q4636):
       // `listPromptHosts` names it.
       await expect
@@ -293,12 +247,13 @@ test.describe("Settings > Prompts", () => {
       // its default, and the dialog opens on it.
       await apiCall(
         page,
-        "createAgentAccount",
+        "createAccount",
         "POST",
         { projectId: project.id },
         {
           name: "team",
-          kind: "subscription",
+          provider: "claude",
+          config: { kind: "subscription" },
           secret: "sk-ant-oat01-e2e-prompts-0000",
         },
       );
@@ -367,7 +322,7 @@ test.describe("Settings > Prompts", () => {
         "Security check",
         { timeout: 15_000 },
       );
-      machine?.close();
+      await machine?.close();
     });
 
     await test.step("navigating across project pages uses the cached light list and calls listPrompts at most once (#Q4964)", async () => {

@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 
-import type { ProjectMachineController } from "@lore/core/api";
+import type {
+  HostJobController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import type { MachineResource } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
 import { LoreClientService } from "../services/LoreClientService.ts";
+import { LoreJobStatus } from "../services/LoreJobStatus.ts";
 import { LoreMachineProvisioner } from "../services/LoreMachineProvisioner.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -18,12 +22,12 @@ import { HostProviders } from "../services/providers/HostProviders.ts";
 
 /**
  * `lore machine`: the computers running the TypeScript Bay that a project
- * holds or borrows (#Q4951, epic #E205), beside `lore host`, which stays for
- * the Go Bay until #E207 removes it.
+ * holds or borrows (#Q4951, epic #E205).
  *
  * ```bash
  * lore machine create ovh-2 -p acme     # prints the install command, once
  * lore machine list -p acme
+ * lore machine jobs ovh-2 -p acme --status running
  * lore machine upgrade ovh-2 -p acme
  * lore machine ingress set ovh-2 --mode caddy --acme-email ops@acme.app
  * ```
@@ -41,10 +45,13 @@ export class MachineCommand {
   protected readonly render = $inject(LoreOutput);
   protected readonly providers = $inject(HostProviders);
   protected readonly provisioner = $inject(LoreMachineProvisioner);
+  protected readonly jobStatus = $inject(LoreJobStatus);
 
   protected readonly api = $client<ProjectMachineController>(
     this.client.scope(),
   );
+
+  protected readonly jobsApi = $client<HostJobController>(this.client.scope());
 
   protected static readonly PROJECT_FLAG = {
     project: z
@@ -366,6 +373,97 @@ export class MachineCommand {
     },
   });
 
+  /**
+   * Every job of a machine, whatever its project (#Q4524), the twin of
+   * `host_jobs`: `machine:read` in the machine's home project. A job of a
+   * project the caller cannot read comes with its project, status and times
+   * alone. `--cancel` stops one of them, under `machine:update` there.
+   */
+  public readonly jobs = $command({
+    name: "jobs",
+    description:
+      "Every job that ran on a machine, newest first, whatever its project; --cancel stops one",
+    args: MachineCommand.MACHINE_ARG,
+    flags: z.object({
+      ...MachineCommand.PROJECT_FLAG,
+      status: z
+        .enum([
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "timed_out",
+        ])
+        .describe("Only the jobs in this status.")
+        .optional(),
+      limit: z
+        .integer()
+        .min(1)
+        .max(500)
+        .describe("How many jobs, newest first. Defaults to 50.")
+        .optional(),
+      cancel: z
+        .text({
+          title: "job",
+          description:
+            "Stop this job of the machine, by id, instead of listing: any project's, with machine:update in the machine's home project",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const machine = await this.api.getMachine({
+          params: { projectId, machine: args },
+        });
+        if (flags.cancel) {
+          const job = await this.jobsApi.cancelHostJob({
+            params: { machineId: machine.id, jobId: flags.cancel },
+          });
+          this.render.written(
+            print,
+            flags.output,
+            job,
+            job.status === "cancelled"
+              ? `Cancelled job ${job.id} on ${machine.slug}`
+              : `Stopping job ${job.id} on ${machine.slug}`,
+          );
+          return;
+        }
+        const limit = flags.limit ?? 50;
+        const { items } = await this.jobsApi.listHostJobs({
+          params: { machineId: machine.id },
+          query: { limit: flags.status ? 500 : limit },
+        });
+        const jobs = (
+          flags.status
+            ? items.filter((item) => item.status === flags.status)
+            : items
+        ).slice(0, limit);
+        if (flags.output === "json") {
+          this.render.json(print, { machine: machine.slug, jobs });
+          return;
+        }
+        this.render.list(
+          print,
+          jobs.map((job) => ({
+            handle: job.id,
+            title: `${job.prompt ?? job.kind} ${job.status}`,
+            fields: [
+              `in ${job.project.slug ?? job.project.title}`,
+              job.queuedAt,
+            ],
+          })),
+          undefined,
+          this.jobStatus.empty(flags.status, "on this machine"),
+        );
+      });
+    },
+  });
+
   public readonly lend = $command({
     name: "lend",
     description:
@@ -667,6 +765,7 @@ export class MachineCommand {
       this.upgrade,
       this.upgradeAll,
       this.commands,
+      this.jobs,
       this.lend,
       this.unlend,
       this.config,

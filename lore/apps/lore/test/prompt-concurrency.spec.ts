@@ -1,4 +1,4 @@
-import { HostCommandService } from "@lore/core/api";
+import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { PromptController } from "@lore/prompts/api";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -46,10 +46,11 @@ describe("prompt concurrency", () => {
     });
   const endJob = async (jobId: string) => {
     const job = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(job.hostId, { id: job.commandId!, status: "running" });
-    await commands.ack(job.hostId, {
+    await ackMachineCommand(w.alepha, job.machineId!, {
       id: job.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, job.machineId!, job.commandId!, {
       status: "done",
       exitCode: 0,
     });

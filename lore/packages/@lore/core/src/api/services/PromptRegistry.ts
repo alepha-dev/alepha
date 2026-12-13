@@ -169,7 +169,7 @@ export interface BuiltinPrompt {
    */
   source: PromptSource;
   /**
-   * What a run needs beyond `host:read`, held by its starter.
+   * What a run needs beyond `machine:read`, held by its starter.
    */
   permission: string;
   /**

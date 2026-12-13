@@ -1,0 +1,226 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "60b5b42f-1c93-496a-9f7a-ad3a5271cd8b",
+  "prevIds": ["dacacf62-c905-402b-9ecb-0bf4ecc33870"],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": ["table", "public", "host_jobs"],
+      "writes": [
+        "s|fk|public.host_jobs.host_jobs_host_id_hosts_id_fkey",
+        "n|fk|public.host_jobs.host_jobs_host_id_hosts_id_fkey",
+        "e|fk|public.host_jobs.host_jobs_host_id_hosts_id_fkey",
+        "n|con|public.host_jobs.host_jobs_host_id_hosts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "e|col|public.host_jobs.host_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": ["table", "public", "host_jobs"],
+      "writes": [
+        "s|fk|public.host_jobs.host_jobs_command_id_host_commands_id_fkey",
+        "n|fk|public.host_jobs.host_jobs_command_id_host_commands_id_fkey",
+        "e|fk|public.host_jobs.host_jobs_command_id_host_commands_id_fkey",
+        "n|con|public.host_jobs.host_jobs_command_id_host_commands_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "e|col|public.host_jobs.command_id"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "host_jobs",
+        "host_jobs_host_id_status_queued_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.host_jobs_host_id_status_queued_at_idx",
+        "n|idx|public.host_jobs_host_id_status_queued_at_idx",
+        "e|idx|public.host_jobs_host_id_status_queued_at_idx",
+        "n|rel|public.host_jobs_host_id_status_queued_at_idx"
+      ],
+      "reads": [
+        "e|tbl|public.host_jobs",
+        "n|sch|public",
+        "e|col|public.host_jobs.host_id",
+        "e|col|public.host_jobs.status",
+        "e|col|public.host_jobs.queued_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "host_jobs",
+        "host_jobs_host_id_queued_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.host_jobs_host_id_queued_at_idx",
+        "n|idx|public.host_jobs_host_id_queued_at_idx",
+        "e|idx|public.host_jobs_host_id_queued_at_idx",
+        "n|rel|public.host_jobs_host_id_queued_at_idx"
+      ],
+      "reads": [
+        "e|tbl|public.host_jobs",
+        "n|sch|public",
+        "e|col|public.host_jobs.host_id",
+        "e|col|public.host_jobs.queued_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "host_jobs", "host_id"],
+      "writes": [
+        "s|col|public.host_jobs.host_id",
+        "n|col|public.host_jobs.host_id",
+        "e|col|public.host_jobs.host_id"
+      ],
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "host_jobs",
+        "host_jobs_machine_id_status_queued_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.host_jobs_machine_id_status_queued_at_idx",
+        "n|idx|public.host_jobs_machine_id_status_queued_at_idx",
+        "e|idx|public.host_jobs_machine_id_status_queued_at_idx",
+        "n|rel|public.host_jobs_machine_id_status_queued_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "n|col|public.host_jobs.machine_id",
+        "n|col|public.host_jobs.status",
+        "n|col|public.host_jobs.queued_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "host_jobs",
+        "host_jobs_machine_id_queued_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.host_jobs_machine_id_queued_at_idx",
+        "n|idx|public.host_jobs_machine_id_queued_at_idx",
+        "e|idx|public.host_jobs_machine_id_queued_at_idx",
+        "n|rel|public.host_jobs_machine_id_queued_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "n|col|public.host_jobs.machine_id",
+        "n|col|public.host_jobs.queued_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "host_jobs_machine_id_status_queued_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "queued_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "host_jobs_machine_id_queued_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "queued_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"host_jobs\",\"host_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_jobs_host_id_status_queued_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"host_jobs_host_id_queued_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_jobs\",\"host_jobs_host_id_hosts_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"host_jobs\",\"host_jobs_command_id_host_commands_id_fkey\"]"
+    }
+  ]
+}

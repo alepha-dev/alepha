@@ -18,15 +18,15 @@ const PNG = Buffer.from(
 );
 
 /**
- * Chat agents, end to end (#E170, #Q4201, moved to Settings > Hosts > Bots in
- * #Q4935): the owner creates `@jarvis` on Settings > Hosts > Bots with a
+ * Chat agents, end to end (#E170, #Q4201, moved to Settings > Machines > Bots
+ * in #Q4935): the owner creates `@jarvis` on Settings > Machines > Bots with a
  * playbook, a model and an avatar; a Member sees it and its playbook but
  * cannot create one, by the page or by the API.
  *
  * The e2e server runs with no Agent host attached here, so no agent answers in
  * this spec and the composer offers none: that is asserted too. Host-backed
  * runs, streaming, tool traces and server-held confirmation cards are covered
- * by `apps/e2e/web/assistant.spec.ts` against a scripted Bay host.
+ * by `apps/e2e/web/assistant.spec.ts` against a scripted machine.
  */
 test.describe("Chat agents", () => {
   test("the owner creates an agent with a playbook and an avatar, a member reads it and cannot create one", async ({

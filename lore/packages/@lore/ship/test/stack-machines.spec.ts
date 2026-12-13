@@ -9,7 +9,6 @@ import {
   bootStackSpec,
   createEnvironment,
   createStack,
-  lentBayHost,
   stackWorld,
   type StackWorld,
 } from "./support/stackWorld.ts";
@@ -17,9 +16,8 @@ import {
 /**
  * Stacks on machines, the TypeScript Bay (#Q4953): a stack environment
  * whose machine is set deploys, deploys a member, asks for logs, runs a
- * service verb and is removed through the machine's queue, with the same
- * payloads a host gets, and only on a machine lent to the project that runs
- * apps.
+ * service verb and is removed through the machine's queue, and only on a
+ * machine lent to the project that runs apps.
  */
 class MachineRows {
   machines = $repository(machines);
@@ -275,36 +273,5 @@ describe("stacks on machines", () => {
           user: w.user,
         }),
     ).rejects.toThrow(/Cloudflare tunnel only/);
-  });
-
-  it("keeps one target: a machine replaces the host, and both at once is refused", async ({
-    expect,
-  }) => {
-    const w = await stackWorld(alepha);
-    const host = await lentBayHost(w);
-    const box = await machine(w);
-    const stacks = alepha.inject(StackController);
-    const stack = await createStack(alepha, w, {
-      name: "shop",
-      hostId: host.id,
-    });
-    const updated = (
-      await stacks.updateStack.fetch(
-        {
-          params: { projectId: w.project.id, stackId: stack.id },
-          body: { machineId: box.id },
-        },
-        { user: w.user },
-      )
-    ).data;
-    expect(updated.machineId).toBe(box.id);
-    expect(updated.hostId).toBeUndefined();
-    await expect(
-      createEnvironment(alepha, w, stack.id, {
-        env: "staging",
-        hostId: host.id,
-        machineId: box.id,
-      } as never),
-    ).rejects.toThrow(/host or a machine/);
   });
 });

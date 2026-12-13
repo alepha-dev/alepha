@@ -175,12 +175,9 @@ describe("Lore's rank resource", () => {
       "member:read",
       "stats:read",
       "folio:read",
-      // Hosts are Core since #E166: a Viewer reads them with Ship off.
-      "host:read",
+      // Machines and accounts are Core (#E206): a Viewer reads them with Ship
+      // off.
       "machine:read",
-      // Agent accounts are Core like hosts (#Q4635).
-      "agent_account:read",
-      // Accounts are Core like hosts (#E206).
       "account:read",
       "subscription:read",
     ]);
@@ -204,7 +201,7 @@ describe("Lore's rank resource", () => {
     );
 
     // Viewer is every `:read` and nothing else (#Q3833): the member list,
-    // subscriptions, apps, errors, hosts, reports and feedback included.
+    // subscriptions, apps, errors, machines, reports and feedback included.
     const viewer = everything.find((it) => it.key === "viewer")!;
     expect([...viewer.permissions].sort()).toEqual(
       [...LorePermissions.MEMBER_DEFAULT, ...LorePermissions.OWNER_TODAY]
@@ -546,19 +543,17 @@ describe("Lore's rank resource", () => {
     const admin = items.find((it) => it.key === "admin")!;
     expect(admin.permissions).toContain("folio:write");
     expect(admin.permissions).toContain("quest:create");
-    // Viewer reads Core's own groups (members, stats, hosts, subscriptions) and the
-    // one capability's folios, nothing of a capability that is off.
+    // Viewer reads Core's own groups (members, stats, machines, accounts,
+    // subscriptions) and the one capability's folios, nothing of a capability
+    // that is off.
     expect(items.find((it) => it.key === "viewer")?.permissions).toEqual([
       "project:read",
       "member:read",
       "stats:read",
       "folio:read",
-      // Hosts are Core since #E166: a Viewer reads them with Ship off.
-      "host:read",
+      // Machines and accounts are Core (#E206): a Viewer reads them with Ship
+      // off.
       "machine:read",
-      // Agent accounts are Core like hosts (#Q4635).
-      "agent_account:read",
-      // Accounts are Core like hosts (#E206).
       "account:read",
       "subscription:read",
     ]);

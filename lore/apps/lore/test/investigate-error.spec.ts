@@ -2,10 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostCommandTransport, HostJobService } from "@lore/core/api";
-import { hostJobs, hosts, jobKeys } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
-import { AgentHostService, PromptController } from "@lore/prompts/api";
+import { HostJobService, MachineCommandTransport } from "@lore/core/api";
+import { hostJobs, jobKeys } from "@lore/core/schemas";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+} from "@lore/core/testing/machines";
+import { PromptController } from "@lore/prompts/api";
 import {
   ProjectErrorController,
   ProjectErrorThreadController,
@@ -21,6 +24,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import {
   createTestMemberByProjectId,
@@ -28,20 +32,13 @@ import {
 } from "./fixtures/entities.ts";
 
 /**
- * "Ask an agent" on an error (#Q4471): `investigate-error` run on a host,
+ * "Ask an agent" on an error (#Q4471): `investigate-error` run on a machine,
  * and what the job's own key may then do over MCP. The agent is played
  * here: each case mints the job's real key from its spec and makes the
  * calls the prompt asks for, through the HTTP transport an agent uses.
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
   jobs = $repository(hostJobs);
-  hosts = $repository(hosts);
   errors = $repository(projectErrors);
   keys = $repository(jobKeys);
 }
@@ -58,7 +55,10 @@ const setup = async () => {
       DATA_DIR: dataDir,
     },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -68,23 +68,26 @@ const setup = async () => {
   bootLore(alepha, ["api", "mcp"]);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
-    jobsTools: [
-      { name: "claude", kind: "agent", found: true, version: "2.1.7" },
-    ],
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
+    runners: {
+      tools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2.1.7",
+          signedIn: true,
+        },
+      ],
+    },
   });
-  await alepha
-    .inject(AgentHostService)
-    .setAgentHost(
-      await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-      true,
-    );
-  const projectId = host.projectId;
+  const projectId = machine.projectId;
   const file = (over: Record<string, unknown> = {}) =>
     repos.errors.create({
       projectId,

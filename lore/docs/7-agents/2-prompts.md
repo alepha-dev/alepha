@@ -51,7 +51,7 @@ Its toolbar holds **Copy**, **Run** and, for whoever manages prompts,
 
 Every member can read and copy a prompt. Changing one, setting its trigger
 and pinning it needs **Manage the project's prompts**, which the Admin rank
-holds. Running one needs to see the project's hosts, and the permission the
+holds. Running one needs to see the project's machines, and the permission the
 prompt itself asks for (working a quest needs to update quests).
 
 ## The built-in prompts
@@ -337,9 +337,7 @@ lore prompt update nightly-build --idle-seconds 3600
 ```
 
 `--idle-seconds 0` returns to the default. Under ten minutes, a long build or
-test command that prints nothing may be taken for a stuck agent. The window
-needs an Agent host
-whose Bay is recent enough; an older one keeps waiting until the run's time.
+test command that prints nothing may be taken for a stuck agent.
 
 ## Writing your own
 
@@ -451,7 +449,7 @@ A triggered prompt runs unattended, so it stops by itself:
   disabled** says why. A successful run resets the count. A trigger that is
   off says **off** in the **Trigger** column; **Enable trigger** in the row's
   menu turns it back on, and **Disable trigger** turns one off by hand.
-- **A host that cannot take a run** skips it without counting a failure.
+- **An Agent host that cannot take a run** skips it without counting a failure.
 - **Several at once**: tick the prompts' checkboxes, then **Enable trigger** or
   **Disable trigger** in the bar that appears. A prompt run by hand is left
   alone.
@@ -593,7 +591,7 @@ that names the capability.
 
 ## Next
 
-- [Agent jobs](/lore/docs/agents-jobs): the hosts a prompt runs on, and a
+- [Agent jobs](/lore/docs/agents-jobs): the machines a prompt runs on, and a
   job's page.
 - [Connecting an agent](/lore/docs/agents-connecting): what an agent needs
   before a pasted prompt can do anything.

@@ -56,10 +56,10 @@ test.describe("Account dialog", () => {
       ).toBeVisible();
     }
     await expect(nav.locator("a")).toHaveCount(0);
-    // Hosts belong to a project since #E126: the account has no section
-    // for them.
+    // Machines belong to a project (#E126): the account has no section for
+    // them.
     await expect(
-      nav.getByRole("button", { name: "Hosts", exact: true }),
+      nav.getByRole("button", { name: "Machines", exact: true }),
     ).toHaveCount(0);
 
     // One section current at a time, switched without moving the URL.

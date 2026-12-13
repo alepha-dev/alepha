@@ -39,7 +39,7 @@ import PromptJobsRow from "./PromptJobsRow.tsx";
 /**
  * The header's jobs button (#Q4514), registered from `PromptsShell` on
  * core's `ShellExtensionRegistry`, beside the bell: inside a project with
- * Prompts on, for a member with `host:read`, which the jobs API asks.
+ * Prompts on, for a member with `machine:read`, which the jobs API asks.
  *
  * - **The button**: a robot, a ring turning around it while a job runs, and
  *   the count of jobs in flight (queued and running). With none, the icon.
@@ -72,7 +72,7 @@ const PromptJobsButton = () => {
   const shown =
     project?.id !== undefined &&
     hasCapability(project, "prompts") &&
-    can("host:read");
+    can("machine:read");
   const slug = project?.slug ?? String(project?.id ?? "");
 
   const list = useQuery(

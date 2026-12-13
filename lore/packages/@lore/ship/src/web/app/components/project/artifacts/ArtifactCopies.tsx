@@ -69,7 +69,9 @@ const ArtifactCopies = (props: ArtifactCopiesProps) => {
                 </Badge>
               )}
               <span className="text-muted-foreground ml-auto flex flex-wrap items-center gap-x-3 text-xs">
-                {copy.host && <span>{copy.host.label ?? copy.host.slug}</span>}
+                {copy.machine && (
+                  <span>{copy.machine.label ?? copy.machine.slug}</span>
+                )}
                 {copy.account && <span>{copy.account.name}</span>}
                 {copy.deployed ? (
                   <span title={copy.deployed.sha256}>

@@ -1,4 +1,4 @@
-import { HostCommandService } from "@lore/core/api";
+import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { createTestQuest } from "@lore/plan/testing";
 import { PromptRunService } from "@lore/prompts/api";
 import { DateTimeProvider } from "alepha/datetime";
@@ -71,8 +71,10 @@ describe("a member removed from a project", () => {
       .inject(PromptRunService)
       .run(w.projectId, w.owner, "work-loose-quests", {});
     const job = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
-    const commands = w.alepha.inject(HostCommandService);
-    await commands.ack(job.hostId, { id: job.commandId!, status: "running" });
+    await ackMachineCommand(w.alepha, job.machineId!, {
+      id: job.commandId!,
+      status: "running",
+    });
     const startedAt = iso(60_000);
     await w.repos.quests.updateById(quest.id, {
       acceptedBy: member,
@@ -86,7 +88,9 @@ describe("a member removed from a project", () => {
 
     // The job times out: the hand-back frees the quest, rather than keep the
     // member from the `assigned` line written before the removal.
-    await commands.ack(job.hostId, { id: job.commandId!, status: "timed_out" });
+    await endTestJob(w.alepha, job.machineId!, job.commandId!, {
+      status: "timed_out",
+    });
     const handedBack = await w.repos.quests.getOne({
       where: { id: { eq: quest.id } },
     });

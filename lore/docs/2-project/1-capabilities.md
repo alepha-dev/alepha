@@ -11,12 +11,12 @@ General**, and its commits link there.
 
 ## The general capabilities
 
-| Capability   | Sidebar entry | What it is for                                                     |
-| ------------ | ------------- | ------------------------------------------------------------------ |
-| **Activity** | Activity      | Every change made in the project, newest first. On by default.     |
-| **Chat**     | Chat          | The talk: project rooms, mentions, and Lore's assistant.           |
-| **Prompts**  | (in Settings) | Prompts and the agent jobs they run on your hosts. Off by default. |
-| **Reports**  | Reports       | Figures over a period, one tab per pillar. On by default.          |
+| Capability   | Sidebar entry | What it is for                                                        |
+| ------------ | ------------- | --------------------------------------------------------------------- |
+| **Activity** | Activity      | Every change made in the project, newest first. On by default.        |
+| **Chat**     | Chat          | The talk: project rooms, mentions, and Lore's assistant.              |
+| **Prompts**  | (in Settings) | Prompts and the agent jobs they run on your machines. Off by default. |
+| **Reports**  | Reports       | Figures over a period, one tab per pillar. On by default.             |
 
 ## The three pillars
 
@@ -120,8 +120,8 @@ Only the owner can do it.
 
 **Plan** and **Prompts** then have their own settings section, named after
 them. The others add a tab to another section: Ship adds **Errors** under
-**Plan**, Chat adds **Bots** under **Hosts**, and Reports' Quality option adds
-**Quality** under **General**.
+**Plan**, Chat adds **Bots** under **Machines**, and Reports' Quality option
+adds **Quality** under **General**.
 
 ## From the command line
 

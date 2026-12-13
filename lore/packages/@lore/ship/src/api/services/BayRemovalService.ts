@@ -1,31 +1,11 @@
-import { HostCommandService, HostInventoryService } from "@lore/core/api";
-import {
-  type HostCommand,
-  hostCommands,
-  hostProjects,
-  type Host,
-  hosts,
-  type Machine,
-} from "@lore/core/schemas";
+import type { HostCommand, Machine } from "@lore/core/schemas";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
 import type { StackEnvironment } from "../entities/stackEnvironments.ts";
 import type { Stack } from "../entities/stacks.ts";
 import { StackMachines } from "./StackMachines.ts";
-
-/**
- * Where a copy lives on a Bay, when it does: the host, and the name the
- * machine knows it by.
- */
-export type BayCopyTarget =
-  | { status: "ok"; host: Host; machineApp: string }
-  | {
-      status: "no-host" | "not-lent" | "not-bay" | "not-deployed";
-      host?: Host;
-    };
 
 /**
  * Where a copy lives on a machine (the TypeScript Bay, #Q5091), when it
@@ -36,79 +16,31 @@ export type MachineCopyTarget =
   | { status: "no-host" | "not-lent" | "not-deployed"; machine?: Machine };
 
 /**
- * Undeploying from a Bay host (#Q3153, folio #F1455): asking the machine to
+ * Undeploying from a machine (#Q3153, folio #F1455; machines only since
+ * #Q4968): asking the machine to
  * stop serving a copy, or a stack environment, and forget it.
  *
  * ## ⚠️ Never the data
  *
  * The `remove` and `stack-remove` verbs carry no purge, and this service has
  * no way to ask for one. A copy's database, uploads and `.env`, and a stack's
- * volumes, stay on the machine; deleting them is `bay remove --purge` (or
- * `bay stack destroy --purge`) run there, before the removal, by someone who
- * can reach the host. Both verbs are held to the host's deploy switch, in
- * `HostCommandService.assertAccepts` and again by Bay from its `welcome`.
+ * volumes, stay on the machine; deleting them is `bay apps remove`, then deleting its folder (or
+ * `bay stacks destroy --purge`) run there, before the removal, by someone who
+ * can reach the machine.
  *
  * ## The name is the stored one
  *
  * A removal is aimed the way a backup is: at the name the copy was deployed
- * under, on the host it was deployed to (`resourceName`,
+ * under, on the machine it was deployed to (`resourceName`,
  * `resourceHostId`), never at a name the caller chose and never at one
  * recomputed from the project's current slug. A project can only remove what
  * it deployed.
  */
 export class BayRemovalService {
   protected readonly onMachines = $inject(StackMachines);
-  protected readonly hosts = $repository(hosts);
-  protected readonly grants = $repository(hostProjects);
-  protected readonly rows = $repository(hostCommands);
-  protected readonly commands = $inject(HostCommandService);
-  protected readonly inventories = $inject(HostInventoryService);
 
   /**
-   * The Bay instance a copy is, checked the way `DeployGate` checks a deploy:
-   * a host, still there, still lent, a Bay, and a name the copy was
-   * deployed under ON THAT host.
-   *
-   * ⚠️ Reads the STORED name and never `ResourceNameService.resolve`, which
-   * stores one: asking must not name a copy that never deployed.
-   */
-  public async target(instance: AppInstance): Promise<BayCopyTarget> {
-    if (!instance.hostId) {
-      return { status: "no-host" };
-    }
-    const host = await this.hosts.findById(instance.hostId);
-    if (!host) {
-      return { status: "no-host" };
-    }
-    const grant = await this.grants.findOne({
-      where: {
-        hostId: { eq: host.id },
-        projectId: { eq: instance.projectId },
-      },
-    });
-    if (!grant) {
-      return { status: "not-lent" };
-    }
-    if (host.type !== "bay") {
-      return { status: "not-bay", host };
-    }
-    const suffix = `-${instance.env}`;
-    const name = instance.resourceName;
-    // ⚠️ The name is only this copy's on the host it was deployed to under
-    // it. Moved since, the same name on the new host may be another
-    // project's instance.
-    if (
-      instance.resourceHostId !== host.id ||
-      !name?.endsWith(suffix) ||
-      name.length <= suffix.length
-    ) {
-      return { status: "not-deployed", host };
-    }
-    return { status: "ok", host, machineApp: name.slice(0, -suffix.length) };
-  }
-
-  /**
-   * The machine twin of {@link target} (#Q5091): a machine, still lent to
+   * Where a copy lives (#Q5091): a machine, still lent to
    * the copy's project, and a name the copy was deployed under ON THAT
    * machine (`resourceHostId` holds the machine's id, written when its
    * `deploy` came back done).
@@ -165,29 +97,16 @@ export class BayRemovalService {
       // A member goes with its stack environment, never on its own.
       return false;
     }
-    if (instance.machineId) {
-      const onMachine = await this.machineTarget(instance);
-      if (onMachine.status !== "ok") {
-        return false;
-      }
-      const reported = await this.onMachines.appsOf(onMachine.machine.id);
-      if (!reported) {
-        return true;
-      }
-      return reported.apps.some(
-        (app) => app.name === onMachine.machineApp && app.env === instance.env,
-      );
-    }
-    const target = await this.target(instance);
-    if (target.status !== "ok") {
+    const onMachine = await this.machineTarget(instance);
+    if (onMachine.status !== "ok") {
       return false;
     }
-    const inventory = await this.inventories.findFor(target.host.id);
-    if (!inventory) {
+    const reported = await this.onMachines.appsOf(onMachine.machine.id);
+    if (!reported) {
       return true;
     }
-    return inventory.apps.some(
-      (app) => app.app === target.machineApp && app.env === instance.env,
+    return reported.apps.some(
+      (app) => app.name === onMachine.machineApp && app.env === instance.env,
     );
   }
 
@@ -207,50 +126,31 @@ export class BayRemovalService {
         `${instance.app}/${instance.env} is a member of a stack: it is removed with its stack environment (\`lore stack destroy\`), never on its own.`,
       );
     }
-    if (instance.machineId) {
-      const onMachine = await this.machineTarget(instance);
-      if (onMachine.status !== "ok") {
-        throw new BadRequestError(
-          onMachine.status === "not-deployed"
-            ? `${instance.app}/${instance.env} has not been deployed to its machine, so there is nothing on it to remove.`
-            : `${instance.app}/${instance.env} runs on no machine lent to this project, so Lore has no machine to ask.`,
-        );
-      }
-      const command = await this.onMachines.enqueue(
-        onMachine.machine,
-        {
-          kind: "remove",
-          payload: { app: onMachine.machineApp, environment: instance.env },
-        },
-        requestedBy,
-      );
-      return {
-        command: this.onMachines.asHostCommand(command),
-        host: onMachine.machine,
-        machineApp: onMachine.machineApp,
-      };
-    }
-    const target = await this.target(instance);
-    if (target.status !== "ok") {
+    const onMachine = await this.machineTarget(instance);
+    if (onMachine.status !== "ok") {
       throw new BadRequestError(
-        target.status === "not-deployed"
-          ? `${instance.app}/${instance.env} has not been deployed to its Bay, so there is nothing on the machine to remove.`
-          : `${instance.app}/${instance.env} runs on no Bay lent to this project, so Lore has no machine to ask.`,
+        onMachine.status === "not-deployed"
+          ? `${instance.app}/${instance.env} has not been deployed to its machine, so there is nothing on it to remove.`
+          : `${instance.app}/${instance.env} runs on no machine lent to this project, so Lore has no machine to ask.`,
       );
     }
-    const command = await this.commands.enqueue(
-      target.host,
+    const command = await this.onMachines.enqueue(
+      onMachine.machine,
       {
         kind: "remove",
-        payload: { app: target.machineApp, environment: instance.env },
+        payload: { app: onMachine.machineApp, environment: instance.env },
       },
       requestedBy,
     );
-    return { command, host: target.host, machineApp: target.machineApp };
+    return {
+      command: this.onMachines.asHostCommand(command),
+      host: onMachine.machine,
+      machineApp: onMachine.machineApp,
+    };
   }
 
   /**
-   * A copy's own removal command, scoped on the host AND the copy's machine
+   * A copy's own removal command, scoped on the machine AND the copy's
    * name, so a project cannot read another project's commands on a shared
    * machine by guessing ids.
    */
@@ -258,44 +158,22 @@ export class BayRemovalService {
     instance: AppInstance,
     commandId: string,
   ): Promise<HostCommand> {
-    if (instance.machineId) {
-      const onMachine = await this.machineTarget(instance);
-      const found =
-        onMachine.status === "ok"
-          ? await this.onMachines.command(commandId)
-          : undefined;
-      if (
-        !found ||
-        onMachine.status !== "ok" ||
-        found.machineId !== onMachine.machine.id ||
-        found.kind !== "remove" ||
-        found.payload.app !== onMachine.machineApp ||
-        found.payload.environment !== instance.env
-      ) {
-        throw new NotFoundError("No such removal for this app");
-      }
-      return this.onMachines.asHostCommand(found);
-    }
-    const target = await this.target(instance);
-    const command =
-      target.status === "ok"
-        ? await this.rows.findOne({
-            where: {
-              id: { eq: commandId },
-              hostId: { eq: target.host.id },
-            },
-          })
+    const onMachine = await this.machineTarget(instance);
+    const found =
+      onMachine.status === "ok"
+        ? await this.onMachines.command(commandId)
         : undefined;
     if (
-      !command ||
-      target.status !== "ok" ||
-      command.kind !== "remove" ||
-      command.payload.app !== target.machineApp ||
-      command.payload.environment !== instance.env
+      !found ||
+      onMachine.status !== "ok" ||
+      found.machineId !== onMachine.machine.id ||
+      found.kind !== "remove" ||
+      found.payload.app !== onMachine.machineApp ||
+      found.payload.environment !== instance.env
     ) {
       throw new NotFoundError("No such removal for this app");
     }
-    return command;
+    return this.onMachines.asHostCommand(found);
   }
 
   /**
@@ -313,36 +191,25 @@ export class BayRemovalService {
       return undefined;
     }
     const machineId = this.onMachines.machineIdOf(stack, environment);
-    if (machineId) {
-      const machine = await this.onMachines.machineFor(
-        stack.projectId,
-        machineId,
-        `${stack.name}/${environment.env}`,
+    if (!machineId) {
+      throw new BadRequestError(
+        `${stack.name}/${environment.env} runs on no machine lent to this project, so Lore has no machine to ask.`,
       );
-      const command = await this.onMachines.enqueue(
-        machine,
-        {
-          kind: "stack-remove",
-          payload: { app: "", environment: environment.env, stack: stack.name },
-        },
-        requestedBy,
-      );
-      return { command: this.onMachines.asHostCommand(command), host: machine };
     }
-    const host = await this.stackHost(stack, environment);
-    const command = await this.commands.enqueue(
-      host,
+    const machine = await this.onMachines.machineFor(
+      stack.projectId,
+      machineId,
+      `${stack.name}/${environment.env}`,
+    );
+    const command = await this.onMachines.enqueue(
+      machine,
       {
         kind: "stack-remove",
-        payload: {
-          app: "",
-          environment: environment.env,
-          stack: stack.name,
-        },
+        payload: { app: "", environment: environment.env, stack: stack.name },
       },
       requestedBy,
     );
-    return { command, host };
+    return { command: this.onMachines.asHostCommand(command), host: machine };
   }
 
   /**
@@ -357,15 +224,9 @@ export class BayRemovalService {
     const onMachine = machineId
       ? await this.onMachines.command(commandId)
       : undefined;
-    const hostId = environment.hostId ?? stack.hostId;
-    const command = machineId
-      ? onMachine && onMachine.machineId === machineId
+    const command =
+      onMachine && onMachine.machineId === machineId
         ? this.onMachines.asHostCommand(onMachine)
-        : undefined
-      : hostId
-        ? await this.rows.findOne({
-            where: { id: { eq: commandId }, hostId: { eq: hostId } },
-          })
         : undefined;
     if (
       !command ||
@@ -376,27 +237,5 @@ export class BayRemovalService {
       throw new NotFoundError("No such removal for this stack environment");
     }
     return command;
-  }
-
-  protected async stackHost(
-    stack: Stack,
-    environment: StackEnvironment,
-  ): Promise<Host> {
-    const hostId = environment.hostId ?? stack.hostId;
-    const host = hostId ? await this.hosts.findById(hostId) : undefined;
-    const grant = host
-      ? await this.grants.findOne({
-          where: {
-            hostId: { eq: host.id },
-            projectId: { eq: stack.projectId },
-          },
-        })
-      : undefined;
-    if (!host || !grant || host.type !== "bay") {
-      throw new BadRequestError(
-        `${stack.name}/${environment.env} runs on no Bay lent to this project, so Lore has no machine to ask.`,
-      );
-    }
-    return host;
   }
 }

@@ -10,7 +10,10 @@ import {
   Label,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { ProjectHostController } from "@lore/core/api";
+import type {
+  AccountController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import { APP_NAME_MAX_LENGTH } from "@lore/core/schemas";
 import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { z } from "alepha";
@@ -39,7 +42,13 @@ export interface ArtifactNewCopyDialogProps {
 }
 
 /**
- * A copy of this build's app, on a host that can run it.
+ * The prefix an account's value carries in the select; a machine's is its id.
+ */
+const ACCOUNT = "account:";
+
+/**
+ * A copy of this build's app, on a target that can run it: a machine for a
+ * Node or Bun build, a Cloudflare account serving `deploy` for a Worker.
  *
  * ## The app is not a field
  *
@@ -52,7 +61,7 @@ export interface ArtifactNewCopyDialogProps {
  *
  * ## ⚠️ Three calls, and D1 has no transaction
  *
- * Create, point at the host, deploy. A refused deploy leaves the copy
+ * Create, point at the target, deploy. A refused deploy leaves the copy
  * standing, which is the right half: the secrets it needs are set on that
  * copy, so the reader lands on it with the refusal rather than back here with
  * nothing to fix. A failure before that stays in the dialog, on values still
@@ -63,7 +72,8 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
   const { tr } = useI18n<I18n, "en">();
   const appApi = useClient<AppController>();
   const deployApi = useClient<DeployController>();
-  const hostApi = useClient<ProjectHostController>();
+  const machineApi = useClient<ProjectMachineController>();
+  const accountApi = useClient<AccountController>();
   const [project] = useStore(currentProjectAtom);
   const [instances, setInstances] = useStore(currentInstancesAtom);
 
@@ -74,10 +84,10 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
   const { data } = useQuery(
     {
       enabled: Boolean(project) && props.open,
-      key: ["project-hosts", project?.id],
+      key: ["project-machines", project?.id],
       handler: async () => {
         if (!project) return undefined;
-        return await hostApi.listProjectHosts({
+        return await machineApi.listMachines({
           params: { projectId: project.id },
         });
       },
@@ -85,17 +95,50 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
     [project?.id, props.open],
   );
 
-  const hosts = (data?.items ?? []).filter((host) =>
-    host.acceptedRuntimes.some((runtime) => variant.runtimes.includes(runtime)),
+  const { data: accountData } = useQuery(
+    {
+      enabled: Boolean(project) && props.open,
+      key: ["project-deploy-accounts", project?.id],
+      handler: async () => {
+        if (!project) return undefined;
+        return await accountApi
+          .listAccounts({
+            params: { projectId: project.id },
+            query: { capability: "deploy" },
+          })
+          .catch(() => ({ items: [] }));
+      },
+    },
+    [project?.id, props.open],
   );
+
+  // A machine runs Node and Bun builds, never a Worker; an account, a Worker.
+  const onMachine = variant.runtimes.some(
+    (runtime) => runtime === "node" || runtime === "bun",
+  );
+  const onCloudflare = variant.runtimes.includes("workerd");
+  const targets = [
+    ...(onMachine ? (data?.items ?? []) : []).map((machine) => ({
+      value: machine.id,
+      label: machine.label
+        ? `${machine.slug} (${machine.label})`
+        : machine.slug,
+    })),
+    ...(onCloudflare ? (accountData?.items ?? []) : [])
+      .filter((account) => account.status !== "revoked")
+      .map((account) => ({
+        value: `${ACCOUNT}${account.id}`,
+        label: account.name,
+      })),
+  ];
 
   const form = useForm({
     id: "artifact-new-copy",
     schema: z.object({
       env: z.string().min(1).max(APP_NAME_MAX_LENGTH),
-      hostId: z.string().min(1),
+      target: z.string().min(1),
     }),
-    initialValues: { env: "", hostId: "" },
+    initialValues: { env: "", target: "" },
     handler: async (input) => {
       if (!project) return;
       const env = input.env.trim().toLowerCase();
@@ -110,7 +153,9 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
         setInstances([...(instances ?? []), created]);
         await appApi.updateApp({
           params: { projectId: project.id, app: detail.app, env },
-          body: { hostId: input.hostId },
+          body: input.target.startsWith(ACCOUNT)
+            ? { accountId: input.target.slice(ACCOUNT.length) }
+            : { machineId: input.target },
         });
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -169,15 +214,12 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
           <Control input={form.input.env} label={tr("apps.create.env")} />
           <Control
             select
-            input={form.input.hostId}
+            input={form.input.target}
             label={tr("artifact.newCopy.host")}
             description={
-              hosts.length ? undefined : tr("artifact.newCopy.noHost")
+              targets.length ? undefined : tr("artifact.newCopy.noHost")
             }
-            items={hosts.map((host) => ({
-              value: host.id,
-              label: host.label ? `${host.slug} (${host.label})` : host.slug,
-            }))}
+            items={targets}
           />
 
           <Label className="flex items-start gap-2 font-normal">
@@ -224,7 +266,11 @@ const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
             >
               {tr("common.cancel")}
             </Button>
-            <Button type="submit" disabled={!hosts.length} loading={submitting}>
+            <Button
+              type="submit"
+              disabled={!targets.length}
+              loading={submitting}
+            >
               {tr("artifact.newCopy.submit")}
             </Button>
           </DialogFooter>

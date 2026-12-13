@@ -11,7 +11,6 @@ import {
   Textarea,
 } from "@alepha/ui";
 import type {
-  HostEvent,
   HostBackupCommandBody,
   HostBackupsListResult,
   HostCommandResource,
@@ -29,6 +28,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useState } from "react";
+
+import type { AppBackupEvent } from "../../../../api/schemas/appBackupEventSchema.ts";
 
 type Tr = ReturnType<typeof useI18n<I18n, "en">>["tr"];
 type TrKey = Parameters<Tr>[0];
@@ -51,7 +52,7 @@ export interface BackupSource {
    * the machine's report.
    */
   notice?: string;
-  events: HostEvent[];
+  events: AppBackupEvent[];
   online: boolean;
   deployAllowed: boolean;
   canManage: boolean;
@@ -793,7 +794,7 @@ const eventVariant = (kind: string) =>
       : "secondary";
 
 /** The one line worth showing from an event's data, Bay's words verbatim. */
-export const eventSummary = (event: Pick<HostEvent, "data">) => {
+export const eventSummary = (event: Pick<AppBackupEvent, "data">) => {
   const data = event.data ?? {};
   for (const name of ["error", "message", "reason", "key", "policy"]) {
     const value = data[name];

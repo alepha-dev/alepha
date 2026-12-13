@@ -96,7 +96,7 @@ export class JobCommand {
             handle: job.id,
             title: `${job.kind} ${job.status}`,
             fields: [
-              job.hostSlug ? `on ${job.hostSlug}` : "",
+              job.machineSlug ? `on ${job.machineSlug}` : "",
               job.subjectType ? `${job.subjectType} ${job.subjectId}` : "",
               job.startedByName ? `by ${job.startedByName}` : "",
               job.queuedAt,
@@ -111,7 +111,7 @@ export class JobCommand {
 
   public readonly get = $command({
     name: "get",
-    description: "One host job: what it ran, its status and its result",
+    description: "One job: what it ran, its status and its result",
     args: z.text({ title: "id", description: "The job's id." }),
     flags: z.object({
       log: z
@@ -139,7 +139,7 @@ export class JobCommand {
             ["Job", job.id],
             ["Kind", job.kind],
             ["Status", job.status],
-            ["Host", job.hostSlug],
+            ["Machine", job.machineSlug],
             ["Agent", job.input.agent],
             // The model that ran (#Q4304): the run's, or the one its agent
             // CLI reported, as the job page names it.
@@ -266,7 +266,7 @@ export class JobCommand {
           job,
           job.status === "cancelled"
             ? `Cancelled job ${job.id}`
-            : `Asked ${job.hostSlug ?? "its host"} to stop job ${job.id}`,
+            : `Asked ${job.machineSlug ?? "its machine"} to stop job ${job.id}`,
         );
       });
     },
@@ -301,7 +301,7 @@ export class JobCommand {
           print,
           flags.output,
           job,
-          `Sent a message to job ${job.id} on ${job.hostSlug ?? "its host"}`,
+          `Sent a message to job ${job.id} on ${job.machineSlug ?? "its machine"}`,
         );
       });
     },

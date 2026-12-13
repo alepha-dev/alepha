@@ -1,4 +1,3 @@
-import type { ProjectHostController } from "@lore/core/api";
 import { reportsUrlSchema } from "@lore/core/schemas";
 import {
   $pageProject,
@@ -7,7 +6,6 @@ import {
   ProjectPageSkeleton,
   RedirectPage,
   CoreRouter,
-  HostRouter,
   ReportsTabRegistry,
   ReportsUrlQuery,
   hasCapability,
@@ -32,13 +30,12 @@ import { appInsightsFiltersSchema } from "./components/project/apps/appInsightsF
 export { ANALYTICS_DIMENSIONS };
 
 /**
- * Deploy's pages (#E75): apps and their tabs, artifacts, errors, the Bay console and the Apps and Hosts settings tabs.
+ * Deploy's pages (#E75): apps and their tabs, artifacts, errors and the Apps settings tab.
  * Each page mounts under core with `$pageProject` or `parent:`, so no
  * router names another module's page.
  */
 export class DeployRouter {
   core = $inject(CoreRouter);
-  hosts = $inject(HostRouter);
   alepha = $inject(Alepha);
   deliveryApi = $client<DeliveryReportsController>();
   reportsUrl = $inject(ReportsUrlQuery);
@@ -46,63 +43,7 @@ export class DeployRouter {
   appApi = $client<AppController>();
   monitorApi = $client<MonitorController>();
   errorApi = $client<ProjectErrorController>();
-  lendingApi = $client<ProjectHostController>();
   router = $inject(ReactRouter);
-  /**
-   * What runs on the machine. Labelled "Processes" (#Q3748), since "Apps"
-   * read as the project's own apps; the name and the `/apps` path stay, so
-   * existing links keep working.
-   */
-  bayApps = $page({
-    // A tab of core's host console (#E166), shown while Ship is on.
-    parent: this.hosts.bay,
-    name: "bayApps",
-    nav: { hidden: true, label: "Processes" },
-    path: "/apps",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Processes`,
-    }),
-    lazy: () => import("./components/bay/BayApps.tsx"),
-  });
-
-  /**
-   * The host's front door (#E200, #Q4861): its Cloudflare Tunnel, its public
-   * ports, and the domains it serves through the tunnel.
-   */
-  bayFrontDoor = $page({
-    parent: this.hosts.bay,
-    name: "bayFrontDoor",
-    nav: { hidden: true, label: "Front door" },
-    path: "/front-door",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Front door`,
-    }),
-    lazy: () => import("./components/bay/BayFrontDoor.tsx"),
-  });
-
-  /**
-   * One instance on the machine.
-   *
-   * ⚠️ `:app` and `:env` repeat the names `projectApp` uses, deliberately.
-   * `ReactRouter.path` merges the CURRENT route's params with the caller's by
-   * NAME, so two trees that mean the same thing by `app` and `env` may share
-   * them. A link from here to a project's app page has to pass `projectSlug`
-   * explicitly, because this route holds `hostId` and nothing else - and
-   * naming these two differently is what breaks, silently, with the value
-   * arriving missing.
-   */
-  bayApp = $page({
-    parent: this.hosts.bay,
-    name: "bayApp",
-    nav: { hidden: true, label: "Instance" },
-    path: "/apps/:app/:env",
-    schema: { params: z.object({ app: z.string(), env: z.string() }) },
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Instance`,
-    }),
-    lazy: () => import("./components/bay/BayInstance.tsx"),
-  });
-
   /**
    * Every build this project has, across every app (feedback #2111).
    *

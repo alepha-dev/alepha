@@ -1,5 +1,5 @@
 import { ProjectRoster } from "@lore/core/api";
-import { accounts, hosts } from "@lore/core/schemas";
+import { accounts, machines } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -24,7 +24,7 @@ export class ArtifactDetailService {
 
   protected readonly instances = $repository(appInstances);
   protected readonly deployments = $repository(deployments);
-  protected readonly hosts = $repository(hosts);
+  protected readonly machines = $repository(machines);
   protected readonly accounts = $repository(accounts);
   protected readonly builds = $inject(DeployedBuildService);
   protected readonly roster = $inject(ProjectRoster);
@@ -38,53 +38,60 @@ export class ArtifactDetailService {
       where: { projectId: { eq: projectId }, app: { eq: app } },
     });
 
-    const hostIds = [
-      ...new Set(instances.flatMap((it) => (it.hostId ? [it.hostId] : []))),
+    const machineIds = [
+      ...new Set(
+        instances.flatMap((it) => (it.machineId ? [it.machineId] : [])),
+      ),
     ];
     const accountIds = [
       ...new Set(
         instances.flatMap((it) => (it.accountId ? [it.accountId] : [])),
       ),
     ];
-    const [hostRows, accountRows, builds, runs, members] = await Promise.all([
-      hostIds.length
-        ? this.hosts.findMany({ where: { id: { inArray: hostIds } } })
-        : Promise.resolve([]),
-      accountIds.length
-        ? this.accounts.findMany({
-            where: { id: { inArray: accountIds } },
-            columns: ["id", "name", "provider"],
-          })
-        : Promise.resolve([]),
-      this.builds.latest(instances.map((it) => it.id)),
-      this.deployments.findMany({
-        // ⚠️ Named columns: `log` is left behind on purpose (#Q2682).
-        columns: [
-          "id",
-          "instanceId",
-          "sha256",
-          "status",
-          "url",
-          "error",
-          "createdAt",
-          "startedAt",
-          "finishedAt",
-          "createdBy",
-        ],
-        where: {
-          projectId: { eq: projectId },
-          app: { eq: app },
-          tag: { eq: tag },
-        },
-        orderBy: [{ column: "createdAt", direction: "desc" }],
-        limit: ArtifactDetailService.MAX_RUNS,
-      }),
-      // The Deployments tab's Author column (#Q3669): one read of the
-      // project's members, rather than a user lookup per run.
-      this.roster.of(projectId),
-    ]);
+    const [machineRows, accountRows, builds, runs, members] = await Promise.all(
+      [
+        machineIds.length
+          ? this.machines.findMany({
+              where: { id: { inArray: machineIds } },
+              columns: ["id", "slug", "label"],
+            })
+          : Promise.resolve([]),
+        accountIds.length
+          ? this.accounts.findMany({
+              where: { id: { inArray: accountIds } },
+              columns: ["id", "name", "provider"],
+            })
+          : Promise.resolve([]),
+        this.builds.latest(instances.map((it) => it.id)),
+        this.deployments.findMany({
+          // ⚠️ Named columns: `log` is left behind on purpose (#Q2682).
+          columns: [
+            "id",
+            "instanceId",
+            "sha256",
+            "status",
+            "url",
+            "error",
+            "createdAt",
+            "startedAt",
+            "finishedAt",
+            "createdBy",
+          ],
+          where: {
+            projectId: { eq: projectId },
+            app: { eq: app },
+            tag: { eq: tag },
+          },
+          orderBy: [{ column: "createdAt", direction: "desc" }],
+          limit: ArtifactDetailService.MAX_RUNS,
+        }),
+        // The Deployments tab's Author column (#Q3669): one read of the
+        // project's members, rather than a user lookup per run.
+        this.roster.of(projectId),
+      ],
+    );
 
-    const byHost = new Map(hostRows.map((row) => [row.id, row]));
+    const byMachine = new Map(machineRows.map((row) => [row.id, row]));
     const byAccount = new Map(accountRows.map((row) => [row.id, row]));
     const envs = new Map(instances.map((row) => [row.id, row.env]));
     const names = new Map(members.map((it) => [it.userId, it.label]));
@@ -92,8 +99,8 @@ export class ArtifactDetailService {
     return {
       copies: instances
         .map((instance) => {
-          const host = instance.hostId
-            ? byHost.get(instance.hostId)
+          const machine = instance.machineId
+            ? byMachine.get(instance.machineId)
             : undefined;
           const account = instance.accountId
             ? byAccount.get(instance.accountId)
@@ -102,14 +109,8 @@ export class ArtifactDetailService {
           return {
             id: instance.id,
             env: instance.env,
-            ...(host
-              ? {
-                  host: {
-                    slug: host.slug,
-                    type: host.type,
-                    label: host.label,
-                  },
-                }
+            ...(machine
+              ? { machine: { slug: machine.slug, label: machine.label } }
               : {}),
             ...(account
               ? { account: { name: account.name, provider: account.provider } }

@@ -1,12 +1,12 @@
 import {
   AgentAccountService,
-  AgentHostService,
   AgentJobs,
   type AgentJobRequest,
   type HostJobSummary,
   LorePermissions,
   ProjectRankPresets,
 } from "@lore/core/api";
+import { createTestMachine } from "@lore/core/testing/machines";
 import { HttpError, ValidationError } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
@@ -35,34 +35,30 @@ describe("chat agents", () => {
     const rows = kit.alepha.inject(ChatRows);
     const startedJobs: AgentJobRequest[] = [];
     if (engineOn) {
-      const host = await rows.hosts.create({
+      const host = await createTestMachine(kit.alepha, {
         projectId: kit.projectId,
-        ownerUserId: kit.owner.id,
-        type: "bay",
-        label: "Dev Host",
         slug: "dev-host",
-        lastSeenAt: new Date().toISOString(),
-        jobsAllowed: true,
-        jobsMaxChatJobs: 4,
-        jobsSources: true,
-        jobsAgentAccounts: true,
-        jobsTools: [
-          {
-            name: "claude",
-            kind: "agent",
-            found: true,
-            version: "2",
-            messages: true,
-          },
-        ],
+        createdBy: kit.owner.id,
+        runners: {
+          lanes: { write: 1, read: 1, chat: 4 },
+          tools: [
+            {
+              name: "claude",
+              kind: "agent",
+              found: true,
+              signedIn: true,
+              version: "2",
+              messages: true,
+            },
+          ],
+        },
       });
-      await kit.alepha.inject(AgentHostService).setAgentHost(host, true);
       kit.alepha.inject(AgentJobs).register({
         start: async (request): Promise<HostJobSummary> => {
           startedJobs.push(request);
           return {
             id: crypto.randomUUID(),
-            hostId: host.id,
+            machineId: host.id,
             projectId: request.projectId,
             kind: "agent",
             status: "queued",

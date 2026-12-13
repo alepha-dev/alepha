@@ -112,20 +112,18 @@ start, re-run or cancel a workflow through Lore.
 ## Agent jobs
 
 An [agent job](/lore/docs/agents-jobs) of a connected project carries its own
-GitHub token, made when its host picks the job up and renewed while it runs:
+GitHub token, made when its machine picks the job up and renewed while it runs:
 
 - it reaches the project's repository only;
 - a read job reads the code; a write job also pushes; both can open pull
   requests, post reviews, and read checks, statuses and workflow runs;
 - its commits and pull requests are made by the App's bot,
   `<app-name>[bot]`;
-- nothing needs signing in on the host: the jobs user's own git credentials
+- nothing needs signing in on the machine: the jobs user's own git credentials
   are used only for projects that are not connected.
 
 The job's page says which credential it ran with: **The GitHub App's token**,
-or **The host's gh login**, which means the jobs user's own credentials. The
-host needs a Bay recent enough to take job tokens; an older one runs jobs on
-the jobs user's own `gh` login, as before.
+or **The host's gh login**, which means the jobs user's own credentials.
 
 ### How a job's pull request lands
 

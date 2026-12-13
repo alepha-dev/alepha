@@ -3,7 +3,7 @@ import {
   ProjectController,
   LoreAudits,
 } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
+import { accountProjects, accounts } from "@lore/core/schemas";
 import {
   AppController,
   CredentialSealService,
@@ -34,8 +34,8 @@ const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 class TestRows {
   public readonly instances = $repository(appInstances);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
+  public readonly accounts = $repository(accounts);
+  public readonly loans = $repository(accountProjects);
 }
 
 /**
@@ -130,27 +130,28 @@ describe("tearing a copy's resources down", () => {
     ).data;
 
     const rows = alepha.inject(TestRows);
-    const host = await rows.hosts.create({
+    // The rows, directly: `AccountService.create` would verify the invented
+    // token against Cloudflare.
+    const account = await rows.accounts.create({
       projectId: project.id,
-      ownerUserId: user.id,
-      type: "cloudflare",
-      slug: `cf-${crypto.randomUUID().slice(0, 6)}`,
-      deployAllowed: true,
-      credentialStatus: "valid",
-      accountId: "acct",
+      name: `cf-${crypto.randomUUID().slice(0, 6)}`,
+      provider: "cloudflare",
+      capabilities: ["deploy"],
+      config: { accountId: "0123456789abcdef0123456789abcdef" },
       // ⚠️ Sealed for real. `destroy` OPENS this, so a literal string fails as
       // "Invalid ciphertext format" - which reads like a teardown bug and is a
       // fixture bug.
-      credential: await alepha
+      secret: await alepha
         .inject(CredentialSealService)
-        .seal("cf-token", CredentialSealService.HOST_PURPOSE),
-    } as never);
-    await rows.grants.create({
-      hostId: host.id,
+        .seal("cf-token", CredentialSealService.ACCOUNTS_PURPOSE),
+      secretKeyVersion: CredentialSealService.KEY_VERSION,
+    });
+    await rows.loans.create({
+      accountId: account.id,
       projectId: project.id,
     });
     await rows.instances.updateById(instance.id, {
-      hostId: host.id,
+      accountId: account.id,
       ...(resources === undefined
         ? {}
         : { resources: JSON.stringify(resources) }),
@@ -215,7 +216,7 @@ describe("tearing a copy's resources down", () => {
     });
   });
 
-  describe("driving the host", () => {
+  describe("driving the account", () => {
     /**
      * ⚠️ The case every other test in this file misses, and it is why a broken
      * injection reached production: the refusals return before the adapter is
@@ -349,7 +350,7 @@ describe("tearing a copy's resources down", () => {
      * ⚠️ Deleting the row does not orphan the resources - it makes them
      * UNREACHABLE, since the row is the only place their names are written.
      */
-    it("refuses while the host still holds what Lore made", async ({
+    it("refuses while the account still holds what Lore made", async ({
       expect,
     }) => {
       const w = await world({ worker: "my-app-production" });

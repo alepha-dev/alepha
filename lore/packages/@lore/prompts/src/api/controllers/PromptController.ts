@@ -262,7 +262,7 @@ export class PromptController {
       $ownsProject({
         param: "projectId",
         capability: "prompts",
-        requires: "host:read",
+        requires: "machine:read",
       }),
     ],
     method: "GET",
@@ -355,14 +355,14 @@ export class PromptController {
   /**
    * Run a prompt on an Agent host (#Q4275): a value per arg, and where it
    * runs. No source and no ref: they are the prompt's. The starter needs
-   * the prompt's own permission besides `host:read`.
+   * the prompt's own permission besides `machine:read`.
    */
   runPrompt = $action({
     use: [
       $ownsProject({
         param: "projectId",
         capability: "prompts",
-        requires: "host:read",
+        requires: "machine:read",
       }),
     ],
     method: "POST",

@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostInventoryService } from "@lore/core/api";
-import { hostInventoryFrameSchema } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
 import type { Alepha } from "alepha";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -12,6 +9,7 @@ import {
   bootStackSpec,
   createEnvironment,
   createStack,
+  lentMachine,
   newUser,
   stackWorld,
 } from "./support/stackWorld.ts";
@@ -21,13 +19,35 @@ import {
  * with what the machine last reported, volume coverage, and the per-service
  * verbs, which Bay keys on `<stack>.<service>`.
  */
-const inventoryFixture = () =>
-  JSON.parse(
-    readFileSync(
-      join(import.meta.dirname, "fixtures/bay/wire-v2/inventory-stacks.json"),
-      "utf8",
-    ),
-  );
+/**
+ * The `stacks` part of a machine's inventory, as Bay writes it: one entry per
+ * stack environment, keyed `<stack>/<env>`, with its member services.
+ */
+const stacksPart = {
+  list: [
+    {
+      key: "umami/production",
+      revision: 1,
+      stopped: false,
+      services: [
+        {
+          service: "db",
+          kind: "service",
+          state: "running",
+          domains: [],
+        },
+        {
+          service: "umami",
+          kind: "service",
+          state: "running",
+          domains: ["analytics.bob.dev"],
+        },
+      ],
+      tcp: [],
+      notBackedUp: ["umami-db-data"],
+    },
+  ],
+};
 
 describe("the stack console", () => {
   let alepha: Alepha;
@@ -42,17 +62,10 @@ describe("the stack console", () => {
 
   const arrange = async () => {
     const w = await stackWorld(alepha);
-    const minted = await createTestHost(
-      alepha,
-      w.user,
-      { slug: `bay-${crypto.randomUUID().slice(0, 6)}` },
-      {
-        projectId: w.project.id,
-      },
-    );
+    const machine = await lentMachine(w);
     const stack = await createStack(alepha, w, {
       name: "umami",
-      hostId: minted.id,
+      machineId: machine.id,
     });
     const env = await createEnvironment(alepha, w, stack.id, {
       env: "production",
@@ -82,29 +95,13 @@ describe("the stack console", () => {
       stackId: stack.id,
       environmentId: env.id,
     };
-    return { w, hostId: minted.id, stack, env, params };
+    return { w, machineId: machine.id, stack, env, params };
   };
-
-  it("keeps Bay's stacks and member fields when an inventory is read", ({
-    expect,
-  }) => {
-    const frame = hostInventoryFrameSchema.parse(inventoryFixture());
-    expect(frame.stacks?.[0]).toMatchObject({
-      stack: "umami",
-      env: "production",
-      notBackedUp: ["umami-db-data"],
-    });
-    expect(frame.apps[0]).toMatchObject({
-      stack: "umami",
-      service: "umami",
-      serviceKind: "service",
-    });
-  });
 
   it("joins each service with what the machine reported, and says which volumes no backup covers", async ({
     expect,
   }) => {
-    const { w, hostId, params } = await arrange();
+    const { w, machineId, params } = await arrange();
     const before = (
       await alepha
         .inject(StackDeployController)
@@ -113,12 +110,11 @@ describe("the stack console", () => {
     expect(before.services.map((s) => s.name)).toEqual(["db", "umami"]);
     expect(before.volumes).toEqual([{ name: "umami-db-data" }]);
 
-    const host = await w.rows.hosts.getOne({
-      where: { id: { eq: hostId } },
+    await w.rows.inventories.create({
+      machineId,
+      at: new Date().toISOString(),
+      data: { stacks: stacksPart },
     });
-    await alepha
-      .inject(HostInventoryService)
-      .record(host, hostInventoryFrameSchema.parse(inventoryFixture()));
     const after = (
       await alepha
         .inject(StackDeployController)
@@ -126,7 +122,7 @@ describe("the stack console", () => {
     ).data;
     expect(after.services.find((s) => s.name === "umami")).toMatchObject({
       running: true,
-      state: "active",
+      state: "running",
       domains: ["analytics.bob.dev"],
     });
     expect(after.volumes).toEqual([{ name: "umami-db-data", backedUp: false }]);

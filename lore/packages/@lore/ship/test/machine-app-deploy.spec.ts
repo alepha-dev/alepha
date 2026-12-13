@@ -10,9 +10,9 @@ import {
   AppController,
   ArtifactController,
   BackupController,
-  BayRemovalService,
   DeployService,
 } from "../src/api/index.ts";
+import { BayRemovalService } from "../src/api/services/BayRemovalService.ts";
 import { packedArtifact } from "../src/testing/index.ts";
 import {
   bootStackSpec,
@@ -128,13 +128,13 @@ describe("an app deploy to a machine", () => {
 
     const set = await point(w, { machineId: box.id });
     expect(set.data).toMatchObject({ machineId: box.id });
-    expect(set.data.hostId).toBeUndefined();
+    expect(set.data).not.toHaveProperty("hostId");
     await expect(point(w, { machineId: stranger.id })).rejects.toThrow(
       "no such machine",
     );
     await expect(
       point(w, { machineId: box.id, accountId: crypto.randomUUID() }),
-    ).rejects.toThrow("not several");
+    ).rejects.toThrow("not both");
     const cleared = await point(w, { machineId: null });
     expect(cleared.data.machineId).toBeUndefined();
   });

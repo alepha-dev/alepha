@@ -124,6 +124,29 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // The Go Bay's hosts are retired (#Q4968): leaves, emptied by the delete
+  // above them in the same migration. `host_job_logs` is created again two
+  // migrations later, so that `host_jobs` can be rebuilt without `host_id`
+  // while no table hangs off it, empty since every job went with its host.
+  "20261213163659_retire_go_hosts": [
+    "analytics_host_stats_raw",
+    "analytics_host_stats_rolled",
+    "front_door_dns_records",
+    "host_events",
+    "host_inventories",
+    "host_job_logs",
+    "host_projects",
+  ],
+  "20261213163746_retire_go_hosts": [
+    "analytics_host_stats_raw",
+    "analytics_host_stats_rolled",
+    "front_door_dns_records",
+    "host_events",
+    "host_inventories",
+    "host_job_logs",
+    "host_projects",
+  ],
+  "20261213163803_rebuild_host_jobs": ["host_jobs"],
   // Telegram chat gateway removed: two FK-free leaves, referenced by nothing.
   "20261210111343_drop_chat_telegram": [
     "chat_telegram_bots",

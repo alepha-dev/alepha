@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { type Browser, expect, type Page } from "@playwright/test";
+import WebSocket from "ws";
 
 /**
  * Where the running instance writes mail.
@@ -817,53 +818,240 @@ export const saveRank = async (
 };
 
 /**
- * Create a `bay` host in a project, from its Settings ▸ Apps ▸ Hosts page:
- * hosts belong to a project and have no account page (#E126). The host is
- * homed in that project and lent to it in the same step. Answers its id and
- * the one-time secret, read off the reveal before it is dismissed: the column
- * stores a hash, so this is the only moment the cleartext exists.
+ * Call one `$action` by name over the page's session, answering its status
+ * and body rather than throwing: a spec asserts refusals as much as
+ * successes.
  */
-export const createHostInProject = async (
+export const callApi = async (
   page: Page,
-  projectSlug: string,
-  slug: string,
-): Promise<{ id: string; secret: string }> => {
-  await page.goto(`/${projectSlug}/settings/hosts`);
-  await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Add a host", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible({ timeout: 15_000 });
-  await dialog
-    .getByRole("button", { name: "Create a new one", exact: true })
-    .click();
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(slug);
-  await dialog
-    .getByRole("button", { name: "Create and lend", exact: true })
-    .click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
-  await releasePointerEvents(page);
-  const secret = (
-    await page
-      .getByText(/est_[A-Za-z0-9_-]{16,}/)
-      .first()
-      .innerText()
-  ).trim();
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await releasePointerEvents(page);
-
-  const url = await apiPath(page, "listMyHosts");
-  const items = (await page.evaluate(async (url) => {
-    const r = await fetch(url, { credentials: "include" });
-    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
-    return ((await r.json()) as { items: unknown[] }).items;
-  }, url)) as Array<{ id: string; slug: string; project?: { slug?: string } }>;
-  const created = items.find(
-    (it) => it.slug === slug && it.project?.slug === projectSlug,
-  );
-  if (!created) {
-    throw new Error(`host ${projectSlug}/${slug} not listed after create`);
+  action: string,
+  method: string,
+  params: Record<string, string | number> = {},
+  body?: unknown,
+): Promise<{ status: number; body: any }> => {
+  let url = await apiPath(page, action);
+  for (const [key, value] of Object.entries(params)) {
+    url = url.replace(`:${key}`, String(value));
   }
-  return { id: created.id, secret };
+  return page.evaluate(
+    async ({ url, method, body }) => {
+      const r = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const text = await r.text();
+      let parsed: unknown = text;
+      try {
+        parsed = JSON.parse(text);
+      } catch {}
+      return { status: r.status, body: parsed };
+    },
+    { url, method, body },
+  );
+};
+
+/**
+ * A machine in a project, created over the API and enrolled the way its Bay
+ * does it: the one-time token traded for the machine's own bearer. Nothing
+ * connects, so it reads offline until a spec plays it with
+ * {@link playMachine}.
+ */
+export const createMachineInProject = async (
+  page: Page,
+  baseURL: string,
+  projectId: number,
+  slug: string,
+): Promise<{ id: string; token: string }> => {
+  const created = await page.request.post(
+    `/api/projects/${projectId}/machines`,
+    { data: { slug } },
+  );
+  expect(created.ok(), await created.text()).toBe(true);
+  const { machine, enrolmentToken } = (await created.json()) as {
+    machine: { id: string };
+    enrolmentToken: string;
+  };
+  const enrolled = await fetch(`${baseURL}/api/machines/enrol`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${enrolmentToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      version: "1.2.0",
+      platform: "linux",
+      arch: "x64",
+    }),
+  });
+  expect(enrolled.ok, await enrolled.clone().text()).toBe(true);
+  const { token } = (await enrolled.json()) as { token: string };
+  return { id: machine.id, token };
+};
+
+/** One command Lore sends a machine down its link. */
+export interface MachineCommandFrame {
+  id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+}
+
+/** A machine a spec is playing, connected on `/ws/machines`. */
+export interface PlayedMachine {
+  /** Any client frame: an ack, a log slice. */
+  send: (frame: Record<string, unknown>) => void;
+  /** A running job's spec, pulled with the machine's bearer as Bay does. */
+  jobSpec: (commandId: string) => Promise<{ key: string; mcpUrl: string }>;
+  /** A job's `outcome.json`, uploaded before its terminal ack. */
+  outcome: (
+    commandId: string,
+    outcome: Record<string, unknown>,
+  ) => Promise<void>;
+  /** Drops the link: the machine reads offline from then on. */
+  close: () => Promise<void>;
+}
+
+/**
+ * Play an enrolled machine over its real link: say hello, and on Lore's
+ * welcome report an inventory whose jobs user has Claude Code (what makes a
+ * machine one that runs agent jobs), and the gauges when given some.
+ * `onCommand` answers what Lore asks of it; without it a command stays
+ * unanswered.
+ */
+export const playMachine = async (
+  baseURL: string,
+  token: string,
+  options: {
+    gauges?: Record<string, number>;
+    inventory?: Record<string, unknown>;
+    onCommand?: (
+      command: MachineCommandFrame,
+      machine: PlayedMachine,
+    ) => unknown;
+  } = {},
+): Promise<PlayedMachine> => {
+  const socket = new WebSocket(
+    `${baseURL.replace(/^http/, "ws")}/ws/machines`,
+    { headers: { authorization: `Bearer ${token}` } },
+  );
+  const send = (frame: Record<string, unknown>): void => {
+    socket.send(JSON.stringify(frame));
+  };
+  const machineApi = (commandId: string, leaf: string): string =>
+    `${baseURL}/api/machines/commands/${commandId}/${leaf}`;
+
+  const played: PlayedMachine = {
+    send,
+    jobSpec: async (commandId) => {
+      // Refused until the `running` ack has been recorded.
+      let refusal = "";
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const response = await fetch(machineApi(commandId, "job"), {
+          headers: { authorization: `Bearer ${token}` },
+        });
+        if (response.ok) {
+          return (await response.json()) as { key: string; mcpUrl: string };
+        }
+        refusal = `${response.status} ${await response.text()}`;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error(`the job spec was never served: ${refusal}`);
+    },
+    outcome: async (commandId, outcome) => {
+      const form = new FormData();
+      form.append(
+        "file",
+        new File([JSON.stringify(outcome)], "outcome.json", {
+          type: "application/json",
+        }),
+      );
+      const response = await fetch(machineApi(commandId, "result"), {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: form,
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status} ${await response.text()}`);
+      }
+    },
+    close: () =>
+      new Promise<void>((done) => {
+        if (socket.readyState === WebSocket.CLOSED) {
+          done();
+          return;
+        }
+        socket.on("close", () => done());
+        socket.close();
+      }),
+  };
+
+  await new Promise<void>((done, fail) => {
+    const timer = setTimeout(
+      () => fail(new Error("the played machine never completed its handshake")),
+      20_000,
+    );
+    socket.on("error", (error) => {
+      clearTimeout(timer);
+      fail(error);
+    });
+    socket.on("open", () =>
+      send({
+        type: "hello",
+        version: "1.2.0",
+        platform: "linux",
+        arch: "x64",
+        modules: ["runners", "apps", "metrics"],
+        configRevision: 0,
+      }),
+    );
+    socket.on("message", (raw) => {
+      const frame = JSON.parse((raw as Buffer).toString("utf8")) as {
+        type: string;
+      } & MachineCommandFrame;
+      if (frame.type === "command") {
+        void options.onCommand?.(frame, played);
+        return;
+      }
+      if (frame.type !== "welcome") return;
+      send({
+        type: "inventory",
+        at: new Date().toISOString(),
+        // The shape Bay sends: the host's own facts at the top level, each
+        // module under its name.
+        data: {
+          runners: {
+            user: "bay-jobs",
+            asSelf: false,
+            running: [],
+            lanes: { write: 1, read: 1, chat: 2 },
+            tools: [
+              {
+                name: "claude",
+                kind: "agent",
+                found: true,
+                version: "2.1.0",
+                signedIn: true,
+                messages: true,
+              },
+            ],
+          },
+          ...options.inventory,
+        },
+      });
+      if (options.gauges) {
+        send({
+          type: "stats",
+          at: new Date().toISOString(),
+          gauges: options.gauges,
+        });
+      }
+      clearTimeout(timer);
+      done();
+    });
+  });
+
+  return played;
 };
 
 /**

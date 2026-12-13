@@ -7,8 +7,6 @@ import { ArtifactController } from "./controllers/ArtifactController.ts";
 import { BackupController } from "./controllers/BackupController.ts";
 import { DeliveryReportsController } from "./controllers/DeliveryReportsController.ts";
 import { DeployController } from "./controllers/DeployController.ts";
-import { HostFrontDoorController } from "./controllers/HostFrontDoorController.ts";
-import { HostPullController } from "./controllers/HostPullController.ts";
 import { InsightsController } from "./controllers/InsightsController.ts";
 import { LiveQuestController } from "./controllers/LiveQuestController.ts";
 import { MachinePullController } from "./controllers/MachinePullController.ts";
@@ -26,7 +24,6 @@ import { UptimePushController } from "./controllers/UptimePushController.ts";
 import { WorkflowController } from "./controllers/WorkflowController.ts";
 import { AppRedeployJobs } from "./jobs/AppRedeployJobs.ts";
 import { DeployJobs } from "./jobs/DeployJobs.ts";
-import { HostCredentialJobs } from "./jobs/HostCredentialJobs.ts";
 import { ProjectErrorJobs } from "./jobs/ProjectErrorJobs.ts";
 import { SigilJobs } from "./jobs/SigilJobs.ts";
 import { UptimeJobs } from "./jobs/UptimeJobs.ts";
@@ -43,7 +40,6 @@ import { ArtifactPushCaps } from "./services/ArtifactPushCaps.ts";
 import { ArtifactService } from "./services/ArtifactService.ts";
 import { ArtifactTarReader } from "./services/ArtifactTarReader.ts";
 import { BackupFreshnessMetric } from "./services/BackupFreshnessMetric.ts";
-import { BayRemovalService } from "./services/BayRemovalService.ts";
 import { CertExpiryMetric } from "./services/CertExpiryMetric.ts";
 import { CloudflareAccountProvider } from "./services/CloudflareAccountProvider.ts";
 import { CloudflareAccountService } from "./services/CloudflareAccountService.ts";
@@ -60,8 +56,8 @@ import { DeployDashboard } from "./services/DeployDashboard.ts";
 import { DeployDashboardMetrics } from "./services/DeployDashboardMetrics.ts";
 import { DeployedBuildService } from "./services/DeployedBuildService.ts";
 import { DeployGate } from "./services/DeployGate.ts";
-import { DeployHostUsage } from "./services/DeployHostUsage.ts";
 import { DeployLimits } from "./services/DeployLimits.ts";
+import { DeployMachineUsage } from "./services/DeployMachineUsage.ts";
 import { DeployProjectCounts } from "./services/DeployProjectCounts.ts";
 import { DeployProjectDeletion } from "./services/DeployProjectDeletion.ts";
 import { DeployProjectMerge } from "./services/DeployProjectMerge.ts";
@@ -75,8 +71,6 @@ import { FrontDoorProber } from "./services/FrontDoorProber.ts";
 export { MachineIngressProber } from "./services/MachineIngressProber.ts";
 export { MachineIngressService } from "./services/MachineIngressService.ts";
 import { HostCloudflareService } from "./services/HostCloudflareService.ts";
-import { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
-import { HostFrontDoorSync } from "./services/HostFrontDoorSync.ts";
 import { IncidentsMetric } from "./services/IncidentsMetric.ts";
 import { LiveQuestService } from "./services/LiveQuestService.ts";
 import { MachineIngressProber } from "./services/MachineIngressProber.ts";
@@ -93,7 +87,6 @@ import { RegistryCredentialService } from "./services/RegistryCredentialService.
 import { RollbackService } from "./services/RollbackService.ts";
 import { RunErrorService } from "./services/RunErrorService.ts";
 import { ShipErrorPrompts } from "./services/ShipErrorPrompts.ts";
-import { ShipHostCommands } from "./services/ShipHostCommands.ts";
 import { ShipProjectEvents } from "./services/ShipProjectEvents.ts";
 import { ShipPromptChecks } from "./services/ShipPromptChecks.ts";
 import { SigilIngestRefusals } from "./services/SigilIngestRefusals.ts";
@@ -180,7 +173,6 @@ export const LoreShipApi = $module({
     UptimeHttpProber,
     UptimeSocketProber,
     SigilJobs,
-    HostCredentialJobs,
     ArtifactTarReader,
     ArtifactDetailService,
     ArtifactService,
@@ -231,8 +223,6 @@ export const LoreShipApi = $module({
     // Stack deploys over the host connector (#Q2694).
     StackDeployService,
     StackConsoleService,
-    // Undeploying from a Bay, data kept (#Q3153).
-    BayRemovalService,
     ProjectErrorRuleService,
     OpenErrorCounter,
     DailyVisitorsService,
@@ -261,24 +251,20 @@ export const LoreShipApi = $module({
     // over `globalThis.fetch`, and the seam every spec substitutes.
     CloudflareProbeService,
     HostCloudflareService,
-    // What Ship deploys to a host and the commands it sends one, told to
-    // core's host registries (#E166); nothing injects either.
-    DeployHostUsage,
+    // What Ship deploys through an account or to a machine, told to core's
+    // usage registries; nothing injects either.
     DeployAccountUsage,
+    DeployMachineUsage,
     CloudflareAccountProvider,
     CloudflareAccountService,
-    ShipHostCommands,
     // A host's front door (#E200): the Cloudflare side, told to core's
     // front-door registry; the controller turns it on, off and rotates it.
     CloudflareTunnelApi,
-    HostFrontDoorService,
     FrontDoorProber,
     // A machine's cloudflare ingress (#Q4952): registers its tunnel
     // provisioner with core, so it is listed.
     MachineIngressProber,
     MachineIngressService,
-    HostFrontDoorSync,
-    HostFrontDoorController,
     // The command and job queues are core's since #E166 (`HostCommandService`,
     // `HostJobService`).
     DeliveryReportsController,
@@ -298,7 +284,6 @@ export const LoreShipApi = $module({
     SigilIngestRefusals,
     UptimePushController,
     BackupController,
-    HostPullController,
     MachinePullController,
     SigilAnalyticsController,
     InsightsController,
@@ -326,17 +311,14 @@ export { SigilAnalyticsController } from "./controllers/SigilAnalyticsController
 export { SigilController } from "./controllers/SigilController.ts";
 export { StackController } from "./controllers/StackController.ts";
 export { StackVariableController } from "./controllers/StackVariableController.ts";
-export { HostFrontDoorController } from "./controllers/HostFrontDoorController.ts";
 export {
   CloudflareApiError,
   CloudflareTunnelApi,
 } from "./services/CloudflareTunnelApi.ts";
-export { HostFrontDoorService } from "./services/HostFrontDoorService.ts";
 export {
   FrontDoorProber,
   type FrontDoorReach,
 } from "./services/FrontDoorProber.ts";
-export { HostFrontDoorSync } from "./services/HostFrontDoorSync.ts";
 export { StackDeployController } from "./controllers/StackDeployController.ts";
 export { RegistryCredentialController } from "./controllers/RegistryCredentialController.ts";
 export { WorkflowController } from "./controllers/WorkflowController.ts";
@@ -390,7 +372,6 @@ export * from "./services/SigilInsightsService.ts";
 export * from "./services/SigilVisitService.ts";
 export { SigilTokenService } from "./services/SigilTokenService.ts";
 export { TeardownService } from "./services/TeardownService.ts";
-export { BayRemovalService } from "./services/BayRemovalService.ts";
 
 export { UptimeHttpProber } from "./services/UptimeHttpProber.ts";
 
@@ -414,4 +395,4 @@ export { ErrorThreshold } from "./services/ErrorThreshold.ts";
 export { CloudflareAccountProvider } from "./services/CloudflareAccountProvider.ts";
 export { CloudflareAccountService } from "./services/CloudflareAccountService.ts";
 export { DeployAccountUsage } from "./services/DeployAccountUsage.ts";
-export { DeployHostUsage } from "./services/DeployHostUsage.ts";
+export { DeployMachineUsage } from "./services/DeployMachineUsage.ts";

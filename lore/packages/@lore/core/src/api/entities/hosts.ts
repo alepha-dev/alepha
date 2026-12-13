@@ -320,7 +320,7 @@ export const hosts = $entity({
      * `bay` only: how the host's HTTP apps reach the world (#E200, #Q4859).
      * `none` is Bay on 80 and 443 with its own certificates; `cloudflare` is
      * a Cloudflare Tunnel Lore created and the machine runs. Changed by
-     * someone holding `host:update`, through `HostFrontDoorService`.
+     * someone holding `machine:update`, through `HostFrontDoorService`.
      */
     frontDoor: db.default(z.enum(HOST_FRONT_DOORS), "none"),
     /**

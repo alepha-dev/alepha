@@ -1,5 +1,5 @@
 import { ProjectCapabilityController } from "@lore/core/api";
-import { hostProjects, hosts, projects } from "@lore/core/schemas";
+import { machineProjects, machines, projects } from "@lore/core/schemas";
 import {
   PersonaController,
   PersonaSnapshotService,
@@ -18,14 +18,14 @@ import {
 class Rows {
   public readonly copies = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
+  public readonly machines = $repository(machines);
+  public readonly loans = $repository(machineProjects);
   public readonly projects = $repository(projects);
 }
 
 /**
  * `LORE_PERSONAS` (#Q4605): built at each deploy of a public demo copy from
- * the personas bound to it, carried by both hosts as a Lore-managed row,
+ * the personas bound to it, carried by both targets as a Lore-managed row,
  * removed in any other mode, refused over its cap rather than truncated.
  * And the public avatar route its cards load.
  */
@@ -54,7 +54,7 @@ describe("the personas snapshot of a public demo copy", () => {
   });
 
   /**
-   * `shop/staging` on a Bay host lent to the project, with a build to ship.
+   * `shop/staging` on a Bay machine lent to the project, with a build to ship.
    */
   const aCopy = async () => {
     const rows = ctx.alepha.inject(Rows);
@@ -67,16 +67,16 @@ describe("the personas snapshot of a public demo copy", () => {
         ctx.as(ctx.owner),
       )
     ).data;
-    const host = await rows.hosts.create({
-      ownerUserId: ctx.owner,
+    const machine = await rows.machines.create({
       projectId: ctx.projectId,
       slug: `bay-${crypto.randomUUID().slice(0, 6)}`,
-      type: "bay",
-      deployAllowed: true,
-      credentialStatus: "valid",
-    } as never);
-    await rows.grants.create({ hostId: host.id, projectId: ctx.projectId });
-    await rows.copies.updateById(copy.id, { hostId: host.id });
+      config: { apps: { enabled: true } },
+    });
+    await rows.loans.create({
+      machineId: machine.id,
+      projectId: ctx.projectId,
+    });
+    await rows.copies.updateById(copy.id, { machineId: machine.id });
     await rows.artifacts.create({
       projectId: ctx.projectId,
       app: "shop",
@@ -121,7 +121,7 @@ describe("the personas snapshot of a public demo copy", () => {
       )
     ).data;
 
-  it("carries card and sign-in fields only, on both hosts' paths", async ({
+  it("carries card and sign-in fields only, on both targets' paths", async ({
     expect,
   }) => {
     const copy = await aCopy();

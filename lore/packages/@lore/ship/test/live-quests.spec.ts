@@ -4,7 +4,6 @@ import {
   ProjectController,
   type RecordedQuestCommits,
 } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { CloudflareDeployClient } from "alepha/cli/infra-lib";
@@ -34,6 +33,7 @@ import {
   deployments,
 } from "../src/schemas/index.ts";
 import { packedArtifact } from "../src/testing/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * Live quests (#E154, folio #F1516): a pushed commit keeps the quests its
@@ -48,8 +48,6 @@ const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 class TestRows {
   public readonly deployments = $repository(deployments);
-  public readonly hosts = $repository(hosts);
-  public readonly grants = $repository(hostProjects);
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly sets = $repository(commitQuestSets);
@@ -81,6 +79,7 @@ const setup = async () => {
   alepha.with(AlephaFake);
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.with(DeployTargetRows);
   alepha.with(TestRecordedCommits);
   await alepha.start();
   const recorded = alepha.inject(TestRecordedCommits);
@@ -803,22 +802,18 @@ describe("live quests", () => {
   });
 
   describe("a deployment's commit", () => {
-    const onHost = async (type: "cloudflare" | "bay") => {
+    const onTarget = async (type: "cloudflare" | "bay") => {
       const w = await world();
       const rows = alepha.inject(TestRows);
-      const host = await rows.hosts.create({
-        projectId: w.project.id,
-        ownerUserId: w.user.id,
-        type,
-        slug: `${type}-${crypto.randomUUID().slice(0, 6)}`,
-        deployAllowed: true,
-        credentialStatus: "valid",
-        ...(type === "cloudflare"
-          ? { accountId: "acct", credential: "sealed" }
-          : {}),
-      } as never);
-      await rows.grants.create({ hostId: host.id, projectId: w.project.id });
-      await rows.instances.updateById(w.instance.id, { hostId: host.id });
+      const targets = alepha.inject(DeployTargetRows);
+      await rows.instances.updateById(
+        w.instance.id,
+        type === "cloudflare"
+          ? {
+              accountId: (await targets.cloudflareAccount(w.project.id)).id,
+            }
+          : { machineId: (await targets.machine(w.project.id)).id },
+      );
       return w;
     };
 
@@ -827,7 +822,7 @@ describe("live quests", () => {
     }) => {
       // A UI deploy of a CI push: the deploy runs no git, the commit follows
       // the bytes.
-      const w = await onHost("cloudflare");
+      const w = await onTarget("cloudflare");
       await push(w, { commitSha: sha("a"), dirty: true });
 
       const row = await alepha.inject(DeployService).queue({
@@ -845,7 +840,7 @@ describe("live quests", () => {
     it("is snapshotted from the artifact on a Bay machine", async ({
       expect,
     }) => {
-      const w = await onHost("bay");
+      const w = await onTarget("bay");
       await alepha.inject(ArtifactController).pushArtifact.fetch(
         {
           params: { projectId: w.project.id },
@@ -874,7 +869,7 @@ describe("live quests", () => {
     it("is copied from the TARGET run by a fast rollback", async ({
       expect,
     }) => {
-      const w = await onHost("cloudflare");
+      const w = await onTarget("cloudflare");
       const rows = alepha.inject(TestRows);
       await rows.instances.updateById(w.instance.id, {
         resourceName: "acme-my-app",

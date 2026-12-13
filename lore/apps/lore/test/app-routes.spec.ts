@@ -56,8 +56,8 @@ const NAV_ROUTE_NAMES = [
   "projectFolios",
   "projectReports",
   "projectSettingsBanner",
-  "projectSettingsHosts",
-  // Settings > Hosts > Accounts: its tab, and the run dialog's link
+  "projectSettingsMachines",
+  // Settings > Machines > Accounts: its tab, and the run dialog's link
   // when a project has none (#Q4637, #Q4935).
   "projectSettingsAccounts",
   // Reports' Quality tab (#Q4217): QualityShell.ts.
@@ -98,14 +98,6 @@ const NAV_ROUTE_NAMES = [
   "projectSettingsRequirements",
   "projectSettingsQuality",
   "projectSettingsPrompts",
-  // The bay console's rail - BayLayout.tsx, plus the instance page the Apps
-  // entry stays lit for; a page of the host's home project since #E126.
-  "bay",
-  "bayOverview",
-  "bayApps",
-  "bayApp",
-  "bayCommands",
-  "baySettings",
   // A machine's console (#Q5091): MachineLayout.tsx's tabs, and the host
   // tiles' row links (`HostsMetric`, `HostStatsMetric`, ...).
   "machine",
@@ -289,19 +281,6 @@ describe("the route table", () => {
     expect(clashes).toEqual([]);
   });
 
-  it("puts a host's console under its home project", ({ expect }) => {
-    // #E126: hosts belong to a project and have no account page.
-    const params = { projectSlug: "demo", hostSlug: "ovh-1" };
-
-    expect(router.path("bay", { params })).toBe("/demo/hosts/ovh-1");
-    expect(router.path("baySettings", { params })).toBe(
-      "/demo/hosts/ovh-1/settings",
-    );
-    expect(router.path("bayApp", { params: { ...params, app, env } })).toBe(
-      `/demo/hosts/ovh-1/apps/${app}/${env}`,
-    );
-  });
-
   it("puts a machine's console under its project (#Q5091)", ({ expect }) => {
     const params = { projectSlug: "demo", machineSlug: "ovh-2" };
 
@@ -327,7 +306,6 @@ describe("the route table", () => {
       areaId: 1,
       analyticsDimension: "path",
       monitorId: "b0a1c2d3-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
-      hostSlug: "ovh-1",
       machineSlug: "ovh-2",
       repoSlug: "api",
       stack: "shop",

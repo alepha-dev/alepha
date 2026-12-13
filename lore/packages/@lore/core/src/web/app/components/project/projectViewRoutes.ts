@@ -65,23 +65,6 @@ export const ROUTES_STACK = [
 ];
 
 /**
- * A host's console and its tabs, a page of its home project since #E126
- * (`DeployRouter.bay`). They read "Hosts" in the crumb and climb back to
- * the project's hosts list, where every host of the project is.
- */
-export const ROUTES_HOST = [
-  "bay",
-  "bayOverview",
-  "bayApps",
-  "bayApp",
-  "bayCommands",
-  "bayStats",
-  "bayAgent",
-  "bayJobs",
-  "baySettings",
-];
-
-/**
  * A machine's console and its tabs (#Q5091), a page of the project: they
  * read "Machines" in the crumb and climb back to Settings > Machines.
  */
@@ -115,7 +98,6 @@ const ROUTES_SETTINGS = [
   "projectSettingsPrompts",
   "projectSettingsPromptJobs",
   "projectSettingsKnowledge",
-  "projectSettingsHosts",
   "projectSettingsMachines",
   "projectSettingsAccounts",
   // The old Accounts path, a redirect since #Q4961, still a settings page.
@@ -133,8 +115,6 @@ export const ROUTES_FULL_WIDTH = new Set([
   // the space they are given.
   "projectStacks",
   ...ROUTES_STACK,
-  // A host's console (#E126): a plate over route tabs, as an app's is.
-  ...ROUTES_HOST,
   ...ROUTES_MACHINE,
   // The project's landing page since #Q2104. Full width because it is a grid
   // that lays its own columns out from the space it is given (`auto-fill` over
@@ -253,7 +233,6 @@ export const SECTION_HREF_ROUTES: Record<
   | "projectSettingsPromptJobs"
   | "projectSettingsPrompts"
   | "projectReleases"
-  | "projectSettingsHosts"
   | "projectRequirements"
   | "projectUseCases"
   | "projectPersonas"
@@ -279,7 +258,7 @@ export const SECTION_HREF_ROUTES: Record<
   ...Object.fromEntries(
     ROUTES_STACK.map((route) => [route, "projectStacks" as const]),
   ),
-  // A host job's and a prompt's first crumb climb back to Settings >
+  // A job's and a prompt's first crumb climb back to Settings >
   // Prompts (#Q4281, #Q4326); their whole trail is `SECTION_TRAILS` below.
   projectJob: "projectSettingsPrompts",
   projectPrompt: "projectSettingsPrompts",
@@ -297,9 +276,6 @@ export const SECTION_HREF_ROUTES: Record<
   appBackups: "projectApps",
   appEnvironment: "projectApps",
   appSettings: "projectApps",
-  ...Object.fromEntries(
-    ROUTES_HOST.map((route) => [route, "projectSettingsHosts" as const]),
-  ),
   ...Object.fromEntries(
     ROUTES_MACHINE.map((route) => [route, "projectSettingsMachines" as const]),
   ),
@@ -386,9 +362,6 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   appSettings: "project.menu.apps",
   ...Object.fromEntries(
     ROUTES_SETTINGS.map((route) => [route, "project.menu.settings"]),
-  ),
-  ...Object.fromEntries(
-    ROUTES_HOST.map((route) => [route, "hosts.project.title"]),
   ),
   ...Object.fromEntries(
     ROUTES_MACHINE.map((route) => [route, "project.settings.nav.machines"]),

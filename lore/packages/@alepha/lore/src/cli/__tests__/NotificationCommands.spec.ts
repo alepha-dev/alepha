@@ -67,7 +67,7 @@ describe("lore event and lore subscription", () => {
               label: "Host offline",
               resource: "hosts",
               fields: { host: "text" },
-              permission: "host:read",
+              permission: "machine:read",
               needs: { capability: "ship" },
               filter: { field: "host_id", resource: "host" },
               available: true,

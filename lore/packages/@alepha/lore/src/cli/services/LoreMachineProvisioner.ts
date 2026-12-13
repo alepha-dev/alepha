@@ -1,11 +1,10 @@
 import type { ProjectMachineController } from "@lore/core/api";
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { CommandError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
 
 import { LoreClientService } from "./LoreClientService.ts";
-import { LoreHostProvisioner } from "./LoreHostProvisioner.ts";
 import { LoreRefusals } from "./LoreRefusals.ts";
 import type { HostProvider } from "./providers/HostProvider.ts";
 
@@ -33,8 +32,7 @@ export interface ProvisionedMachine {
 /**
  * `lore machine provision` (#Q4951): buys a server from a provider, installs
  * the TypeScript Bay on it through cloud-init with a one-time enrolment
- * token, and waits until the machine is online. The host's provisioner,
- * `LoreHostProvisioner`, is left as it is for the Go Bay.
+ * token, and waits until the machine is online.
  *
  * The order keeps a server from billing unseen: the provider is checked,
  * the machine is created (its token minted), the server is created, and a
@@ -48,7 +46,6 @@ export class LoreMachineProvisioner {
 
   protected readonly client = $inject(LoreClientService);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly names = $inject(LoreHostProvisioner);
 
   /** How often the wait reads the machine again; a spec shortens it. */
   public pollMillis = 2_000;
@@ -66,7 +63,7 @@ export class LoreMachineProvisioner {
       params: { projectId: plan.projectId },
     });
     const taken = new Set(items.filter((it) => it.home).map((it) => it.slug));
-    const slug = plan.name ?? (await this.names.generateName(taken));
+    const slug = plan.name ?? (await this.generateName(taken));
     if (taken.has(slug)) {
       throw this.refusal(
         `The project already has a machine named ${slug}: pick another --name, or omit it for a generated one.`,
@@ -180,5 +177,129 @@ export class LoreMachineProvisioner {
       { exitCode: LoreRefusals.EXIT_FAILURE },
       { message },
     );
+  }
+  /**
+   * The words a generated name is made of: two adjectives and a noun,
+   * `small-skilled-pie`. Short, lowercase, unambiguous when read aloud.
+   */
+  protected readonly adjectives = [
+    "amber",
+    "brave",
+    "calm",
+    "clever",
+    "cosy",
+    "crisp",
+    "eager",
+    "fair",
+    "gentle",
+    "glad",
+    "grand",
+    "happy",
+    "jolly",
+    "keen",
+    "kind",
+    "lively",
+    "lucky",
+    "mellow",
+    "merry",
+    "mild",
+    "neat",
+    "nimble",
+    "noble",
+    "plain",
+    "proud",
+    "quick",
+    "quiet",
+    "rapid",
+    "rosy",
+    "shy",
+    "skilled",
+    "sleek",
+    "small",
+    "smart",
+    "snug",
+    "solid",
+    "steady",
+    "sunny",
+    "swift",
+    "tidy",
+    "vivid",
+    "warm",
+    "wise",
+    "witty",
+    "young",
+    "zesty",
+  ];
+
+  protected readonly nouns = [
+    "acorn",
+    "anchor",
+    "badger",
+    "beacon",
+    "bridge",
+    "brook",
+    "cactus",
+    "canyon",
+    "cedar",
+    "cloud",
+    "comet",
+    "cove",
+    "delta",
+    "dune",
+    "falcon",
+    "fern",
+    "field",
+    "fjord",
+    "garden",
+    "harbor",
+    "heron",
+    "island",
+    "lagoon",
+    "lantern",
+    "maple",
+    "meadow",
+    "mesa",
+    "orchard",
+    "otter",
+    "pebble",
+    "pie",
+    "pine",
+    "pond",
+    "prairie",
+    "quarry",
+    "raven",
+    "reef",
+    "ridge",
+    "river",
+    "sparrow",
+    "summit",
+    "thicket",
+    "tulip",
+    "valley",
+    "willow",
+    "wren",
+  ];
+
+  /**
+   * A fresh name the project's machines do not use yet.
+   */
+  async generateName(taken: Set<string>): Promise<string> {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const name = [
+        this.pick(this.adjectives),
+        this.pick(this.adjectives),
+        this.pick(this.nouns),
+      ].join("-");
+      if (!taken.has(name)) {
+        return name;
+      }
+    }
+    throw new AlephaError(
+      "Could not find a free generated name; pass --name <slug>.",
+    );
+  }
+
+  protected pick(words: string[]): string {
+    return words[Math.floor(Math.random() * words.length)]!;
   }
 }

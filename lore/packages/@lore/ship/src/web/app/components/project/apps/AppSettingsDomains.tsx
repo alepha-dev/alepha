@@ -73,7 +73,7 @@ const AppSettingsDomains = () => {
   if (
     !project ||
     !instance ||
-    instance.host?.type !== "bay" ||
+    !instance.machineId ||
     instance.stackEnvironmentId
   ) {
     return null;

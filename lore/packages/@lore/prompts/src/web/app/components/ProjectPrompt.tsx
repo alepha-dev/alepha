@@ -45,7 +45,7 @@ type Open =
 /**
  * One prompt on its own page (#Q4326), on the detail shell a job uses: its
  * properties in the aside, and three tabs kept in the URL (#Q4355): Prompt,
- * its words; Jobs (`host:read`), the prompt jobs table on this prompt alone;
+ * its words; Jobs (`machine:read`), the prompt jobs table on this prompt alone;
  * Settings (`prompt:manage`), its pins and its source, each saved on change
  * (#Q4409, #Q4580), and its trigger in place (#Q4581). The toolbar keeps the
  * actions: Copy, Run with a ready Agent host, and for `prompt:manage`
@@ -82,7 +82,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
   );
   const hosts = useQuery(
     {
-      enabled: projectId !== undefined && can("host:read"),
+      enabled: projectId !== undefined && can("machine:read"),
       key: ["prompt-hosts", projectId],
       staleTime: PROMPT_HOSTS_STALE_TIME,
       handler: () =>
@@ -100,7 +100,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
   );
   const last = useQuery(
     {
-      enabled: !!prompt?.lastJobId && can("host:read"),
+      enabled: !!prompt?.lastJobId && can("machine:read"),
       key: ["project-job", prompt?.lastJobId],
       handler: () =>
         jobsApi.getJob({ params: { jobId: prompt?.lastJobId as string } }),
@@ -150,7 +150,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
 
   const tabs: DetailTab[] = [
     { value: "text", label: tr("prompts.tab.text") },
-    ...(can("host:read")
+    ...(can("machine:read")
       ? [{ value: "jobs", label: tr("prompts.tab.jobs") }]
       : []),
     ...(manage

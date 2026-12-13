@@ -9,7 +9,7 @@ import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
 import { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
 import { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
-import { PromptHostPins } from "./services/PromptHostPins.ts";
+import { PromptMachinePins } from "./services/PromptMachinePins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
 import { PromptReplyChat } from "./services/PromptReplyChat.ts";
 import { PromptReplyMail } from "./services/PromptReplyMail.ts";
@@ -50,6 +50,9 @@ export const LorePromptsApi = $module({
     AgentRunController,
     // A job that ends tells its subscribers (#Q4276).
     AgentJobProjectEvents,
+    // A machine a project lost unpins its prompts (#Q4652); nothing
+    // injects it.
+    PromptMachinePins,
     // A prompt's triggers (#Q4277): events, schedule, check, ceilings.
     PromptTriggers,
     // Automatic fresh-session continuation on context-size cutoffs (#Q4982).
@@ -61,7 +64,6 @@ export const LorePromptsApi = $module({
     // Prompts move with a merged project (#Q4274); nothing injects it.
     PromptMerge,
     // A host the project lost unpins its prompts (#Q4652); nothing injects it.
-    PromptHostPins,
     // The Running jobs dashboard card (#Q4342): its catalogue entry, its rows.
     PromptsDashboardMetrics,
     RunningJobsMetric,
@@ -76,11 +78,11 @@ export { PromptController } from "./controllers/PromptController.ts";
 export { type PromptQueueEntry, promptQueue } from "./entities/promptQueue.ts";
 export { type Prompt, prompts } from "./entities/prompts.ts";
 export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
+export { PromptMachinePins } from "./services/PromptMachinePins.ts";
 export { AgentJobService } from "./services/AgentJobService.ts";
 export { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 export { AgentRunService } from "./services/AgentRunService.ts";
 export { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
-export { PromptHostPins } from "./services/PromptHostPins.ts";
 export { PromptMerge } from "./services/PromptMerge.ts";
 export { PromptReplyChat } from "./services/PromptReplyChat.ts";
 export { PromptReplyMail } from "./services/PromptReplyMail.ts";

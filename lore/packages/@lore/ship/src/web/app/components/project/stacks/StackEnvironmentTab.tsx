@@ -17,7 +17,8 @@ import { useStackEnvironment } from "./useStackEnvironment.ts";
  */
 const StackEnvironmentTab = () => {
   const routerState = useRouterState();
-  const { project, stack, environment, target, hosts } = useStackEnvironment();
+  const { project, stack, environment, target, machines } =
+    useStackEnvironment();
   if (!project || !stack || !environment || !target) {
     return null;
   }
@@ -60,7 +61,7 @@ const StackEnvironmentTab = () => {
             target={target}
             stack={stack}
             environment={environment}
-            hosts={hosts}
+            machines={machines}
             projectSlug={project.slug ?? ""}
           />
         </div>

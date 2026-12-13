@@ -137,7 +137,7 @@ describe("Webhook channels", () => {
       .list()
       .map((it) => it.name);
     expect(declared).toContain("deploy.failed");
-    expect(declared).toContain("host.offline");
+    expect(declared).toContain("machine.offline");
   });
 
   it("drives one project-scoped endpoint: created with its secret once, renamed, rotated, deleted", async ({

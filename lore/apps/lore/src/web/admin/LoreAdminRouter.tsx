@@ -4,7 +4,6 @@ import type {
   AdminGitHubController,
   AdminMcpController,
   AdminProjectController,
-  AdminHostController,
   AdminMachineController,
 } from "@lore/core/api";
 import { z } from "alepha";
@@ -15,7 +14,6 @@ import {
   Cpu,
   KeyRound,
   Plug,
-  Server,
 } from "lucide-react";
 
 /**
@@ -33,7 +31,6 @@ import {
  */
 export class LoreAdminRouter {
   protected readonly projectApi = $client<AdminProjectController>();
-  protected readonly hostApi = $client<AdminHostController>();
   protected readonly machineApi = $client<AdminMachineController>();
   protected readonly accountApi = $client<AdminAccountController>();
   protected readonly mcpApi = $client<AdminMcpController>();
@@ -58,26 +55,8 @@ export class LoreAdminRouter {
   });
 
   /**
-   * Every host on the instance, the backstop for one whose owner is gone
-   * (#1838). Same gate as above: the action, so the entry never sits over a
-   * dead API. Reads no credential; the admin role gets no exception.
-   */
-  adminHosts = $pageAdmin({
-    path: "/hosts",
-    head: { title: "Hosts" },
-    nav: {
-      label: "Hosts",
-      icon: <Server />,
-      group: "Lore",
-      order: 102,
-    },
-    can: () => this.hostApi.findHosts.can(),
-    lazy: () => import("./AdminHosts.tsx"),
-  });
-
-  /**
-   * Every machine on the instance (#Q5091), the TypeScript Bay, beside
-   * Hosts until #E207. Read-only. Same gate as above: the action.
+   * Every machine on the instance (#Q5091), the backstop for one whose
+   * owner is gone. Read-only. Same gate as above: the action.
    */
   adminMachines = $pageAdmin({
     path: "/machines",
@@ -86,7 +65,7 @@ export class LoreAdminRouter {
       label: "Machines",
       icon: <Cpu />,
       group: "Lore",
-      order: 103,
+      order: 102,
     },
     can: () => this.machineApi.findMachines.can(),
     lazy: () => import("./AdminMachines.tsx"),

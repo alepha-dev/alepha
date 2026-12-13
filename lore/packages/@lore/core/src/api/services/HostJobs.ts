@@ -1,7 +1,5 @@
 import { AlephaError } from "alepha";
 
-import type { Host } from "../entities/hosts.ts";
-import { AgentJobsUnavailableError } from "../errors/AgentJobsUnavailableError.ts";
 import type {
   HostJobToolModel,
   HostJobToolQuota,
@@ -48,7 +46,8 @@ export interface HostJobRequest {
    */
   id?: string;
   projectId: number;
-  hostId: string;
+  /** The machine that runs it (#Q4968). */
+  machineId: string;
   kind: HostJobKind;
   input: HostJobInput;
   /** The member who started it; their rank bounds the job's key. */
@@ -174,7 +173,7 @@ export interface HostJobKeyScope {
 export interface HostJobSummary {
   id: string;
   projectId: number;
-  hostId?: string;
+  machineId?: string;
   kind: HostJobKind;
   status: HostJobStatus;
   startedBy?: string;
@@ -306,29 +305,6 @@ export interface AgentHostRef {
    */
   agentAccounts?: boolean;
   /**
-   * The host's Bay clones any git remote with its jobs user's credentials
-   * (#Q4644): a job of a project whose repository is not on GitHub runs only
-   * there.
-   */
-  gitRemotes?: boolean;
-  /**
-   * The host's Bay prepares a job's source (#E173). A read or write job is
-   * refused on a host that does not say so.
-   */
-  sources?: boolean;
-  /**
-   * The jobs user, and whether its `gh` says it is signed out (#Q4256): a
-   * read or write job is refused before it is queued then.
-   */
-  jobsUser?: string;
-  ghSignedOut?: boolean;
-  /**
-   * The host's Bay runs a job with the GitHub token its spec carries
-   * (#Q4361, #Q4365): a job of a project connected to GitHub needs no `gh`
-   * sign-in there.
-   */
-  githubTokens?: boolean;
-  /**
    * The host's chat lane width (`--max-chat-jobs`, #Q4892): absent on an
    * older Bay that has no chat lane yet.
    */
@@ -351,15 +327,6 @@ export interface AgentHostDirectory {
 }
 
 /**
- * What turns a host's Agent role on or off (#E175): registered by the
- * Agent host service, which checks the host when the role comes on.
- * `HostController` sets the role through {@link HostJobs.setAgentHost}.
- */
-export interface AgentHostRole {
-  set(host: Host, on: boolean, userId?: string): Promise<void>;
-}
-
-/**
  * Job fields inspected by {@link HostJobVisibilityGuard} (#Q4893).
  */
 export interface HostJobVisibilityRef {
@@ -373,7 +340,7 @@ export interface HostJobVisibilityRef {
 }
 
 /**
- * Decides whether a `host:read` viewer may see a restricted job (such as a
+ * Decides whether a `machine:read` viewer may see a restricted job (such as a
  * private or personal chat session job, #Q4893).
  */
 export interface HostJobVisibilityGuard {
@@ -381,11 +348,10 @@ export interface HostJobVisibilityGuard {
 }
 
 /**
- * The port other modules start a host job through (#Q3984): jobs live in
- * Ship, beside `hosts` and `host_commands`, and no feature module imports
- * another, so the queue registers here and the agent kind (core's
- * `AgentJobService`) reaches it through this class. With Ship absent, starting a job throws:
- * there is no host to run it on.
+ * The port other modules start a job through (#Q3984): the queue
+ * (`HostJobService`) runs each job on a machine (#Q4968) and registers here,
+ * so the agent kind (core's `AgentJobService`) reaches it through this
+ * class. With no queue registered, starting a job throws.
  *
  * The key issuer is core's own (#Q3995), registered beside it.
  */
@@ -393,7 +359,6 @@ export class HostJobs {
   protected queue?: HostJobQueue;
   protected issuer?: HostJobKeyIssuer;
   protected agents?: AgentHostDirectory;
-  protected agentRole?: AgentHostRole;
   protected visibilityGuards: HostJobVisibilityGuard[] = [];
 
   public registerAgentHosts(agents: AgentHostDirectory): void {
@@ -401,30 +366,6 @@ export class HostJobs {
       throw new AlephaError("An Agent host directory is already registered");
     }
     this.agents = agents;
-  }
-
-  public registerAgentHostRole(role: AgentHostRole): void {
-    if (this.agentRole) {
-      throw new AlephaError("An Agent host role is already registered");
-    }
-    this.agentRole = role;
-  }
-
-  /**
-   * Turns a host's Agent role on or off (#E175). Without a registered role
-   * (no `@lore/prompts`), turning it on is refused and turning it off has
-   * nothing to do.
-   */
-  public async setAgentHost(
-    host: Host,
-    on: boolean,
-    userId?: string,
-  ): Promise<void> {
-    if (!this.agentRole) {
-      if (on) throw new AgentJobsUnavailableError();
-      return;
-    }
-    await this.agentRole.set(host, on, userId);
   }
 
   /**
@@ -443,11 +384,11 @@ export class HostJobs {
    */
   public async defaultAgentHost(
     projectId: number,
-    defaultHostId?: string | null,
+    defaultMachineId?: string | null,
   ): Promise<AgentHostRef | undefined> {
     const hosts = await this.agentHosts(projectId);
     return (
-      hosts.find((host) => host.id === defaultHostId) ??
+      hosts.find((host) => host.id === defaultMachineId) ??
       [...hosts].sort(
         (a, b) => Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
       )[0]
@@ -488,7 +429,7 @@ export class HostJobs {
   }
 
   /**
-   * Registers a visibility guard restricting which `host:read` viewers may see
+   * Registers a visibility guard restricting which `machine:read` viewers may see
    * sensitive jobs such as private/personal chat sessions (#Q4893).
    */
   public registerVisibilityGuard(guard: HostJobVisibilityGuard): void {
@@ -497,7 +438,7 @@ export class HostJobs {
 
   /**
    * Returns whether `userId` may read `job` (#Q4893). Non-chat jobs are open
-   * to any `host:read` member unless a guard denies them; `chat`-lane jobs
+   * to any `machine:read` member unless a guard denies them; `chat`-lane jobs
    * fail closed for everyone except `startedBy` unless a registered guard
    * grants room access.
    */

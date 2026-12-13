@@ -112,11 +112,11 @@ export class CoreDashboardMetrics {
       presentation: "list",
       scopeKinds: ["projects"],
       filters: hostsCardFiltersSchema,
-      requires: "host:read",
+      requires: "machine:read",
       link: (_scope, target) =>
         target.projectSlug
           ? {
-              route: "projectSettingsHosts",
+              route: "projectSettingsMachines",
               params: { projectSlug: target.projectSlug },
             }
           : undefined,
@@ -134,12 +134,12 @@ export class CoreDashboardMetrics {
       presentation: "chart",
       scopeKinds: ["projects"],
       filters: hostStatsCardFiltersSchema,
-      requires: "host:read",
+      requires: "machine:read",
       // The project's hosts; the resolver links the host's own page.
       link: (_scope, target) =>
         target.projectSlug
           ? {
-              route: "projectSettingsHosts",
+              route: "projectSettingsMachines",
               params: { projectSlug: target.projectSlug },
             }
           : undefined,
@@ -155,11 +155,11 @@ export class CoreDashboardMetrics {
       presentation: "status",
       scopeKinds: ["projects"],
       filters: hostUnitsCardFiltersSchema,
-      requires: "host:read",
+      requires: "machine:read",
       link: (_scope, target) =>
         target.projectSlug
           ? {
-              route: "projectSettingsHosts",
+              route: "projectSettingsMachines",
               params: { projectSlug: target.projectSlug },
             }
           : undefined,

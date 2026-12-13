@@ -164,7 +164,7 @@ export class PlanPrompts {
         "Write the week's status from the project's reports, changing nothing, and email it to a member.",
       args: [{ name: "member", type: "member" }],
       source: "none",
-      permission: "host:read",
+      permission: "machine:read",
       text: weeklyStatusPromptText,
       prepare: async () => ({ workspace: "status" }),
       oneShot: true,

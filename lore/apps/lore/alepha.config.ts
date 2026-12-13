@@ -312,9 +312,6 @@ export default defineConfig({
         "assistant.tool.",
         // The assistant's confirmation cards (#Q3210), titled by tool.
         "assistant.confirm.",
-        // A host's Stats tab (#Q4528): the range picker and the chart's title.
-        "bay.stats.range.",
-        "bay.chart.title.",
         // A machine's console (#Q5091): its Metrics range and chart titles,
         // and its Ingress modes, by value.
         "machine.stats.range.",

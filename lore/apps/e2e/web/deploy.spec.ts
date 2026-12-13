@@ -18,9 +18,9 @@ import { createProjectViaWizard, registerAndVerify } from "./_helpers.ts";
  * ## Two gates, one above the other
  *
  * The project's `ship.deploy` option decides whether this project has the
- * surface at all; the copy's own host decides whether THIS copy has anywhere
- * to send anything. Both tabs need both, and each half is asserted on its own
- * so a pass cannot come from the other one.
+ * surface at all; the copy's own deploy target decides whether THIS copy has
+ * anywhere to send anything. Both tabs need both, and each half is asserted on
+ * its own so a pass cannot come from the other one.
  *
  * ⚠️ Neither is the security boundary: `$ownsProject`'s `capability` option
  * refuses server-side, and a hidden tab refuses nothing.
@@ -56,14 +56,13 @@ const createInstance = async (
 };
 
 /**
- * Create a host and lend it to this project in one call, then point the
- * copy at it.
+ * Create a machine in this project, then point the copy at it.
  *
- * A `bay` host because it takes nothing but a slug: a cloudflare one needs an
- * account id and an API token, and what is under test is the tab appearing,
- * which only reads `hostId`.
+ * A machine because it takes nothing but a slug: an account needs a
+ * provider and a credential, and what is under test is the tab appearing,
+ * which only reads that the copy has a target.
  */
-const giveAnHost = async (
+const giveAMachine = async (
   page: Page,
   projectId: number,
   app: string,
@@ -72,14 +71,16 @@ const giveAnHost = async (
 ): Promise<void> => {
   const ok = await page.evaluate(
     async ({ projectId, app, env, slug }) => {
-      const created = await fetch(`/api/projects/${projectId}/hosts/new`, {
+      const created = await fetch(`/api/projects/${projectId}/machines`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ slug }),
       });
       if (!created.ok) return false;
-      const host = (await created.json()) as { id: string };
+      const { machine } = (await created.json()) as {
+        machine: { id: string };
+      };
 
       const linked = await fetch(
         `/api/projects/${projectId}/apps/${app}/${env}`,
@@ -87,7 +88,7 @@ const giveAnHost = async (
           method: "PATCH",
           credentials: "include",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ hostId: host.id }),
+          body: JSON.stringify({ machineId: machine.id }),
         },
       );
       return linked.ok;
@@ -98,7 +99,7 @@ const giveAnHost = async (
 };
 
 test.describe("deploying through Lore", () => {
-  test("the deploy switch works, and the tabs it gates need a host too", async ({
+  test("the deploy switch works, and the tabs it gates need a deploy target too", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -134,7 +135,7 @@ test.describe("deploying through Lore", () => {
       await expect(deploy).toHaveAttribute("aria-checked", "true");
     });
 
-    await test.step("a copy with no host has neither tab", async () => {
+    await test.step("a copy with no deploy target has neither tab", async () => {
       // The lower gate. The project can deploy; this copy has nowhere to send
       // anything, so there is no history to show and nothing to configure.
       await createInstance(page, projectId, appName, envName);
@@ -157,7 +158,7 @@ test.describe("deploying through Lore", () => {
     });
 
     await test.step("both tabs arrive once the copy has one", async () => {
-      await giveAnHost(page, projectId, appName, envName, `est-${ts}`);
+      await giveAMachine(page, projectId, appName, envName, `ovh-${ts}`);
       await page.goto(`/${slug}/apps/${appName}/${envName}`);
       await page.waitForLoadState("networkidle");
 

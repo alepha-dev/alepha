@@ -2,16 +2,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostCommandTransport } from "@lore/core/api";
-import { comments, hostJobs, hosts, projects } from "@lore/core/schemas";
-import { createTestHost } from "@lore/core/testing/hosts";
+import { MachineCommandTransport } from "@lore/core/api";
+import { comments, hostJobs, projects } from "@lore/core/schemas";
+import {
+  ConnectedMachineTransport,
+  createTestMachine,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { FeedbackAgentService } from "@lore/plan/api";
 import { feedback } from "@lore/plan/schemas";
-import {
-  AgentRunPreamble,
-  AgentHostService,
-  PromptRunService,
-} from "@lore/prompts/api";
+import { AgentRunPreamble, PromptRunService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -21,6 +21,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
 
@@ -30,15 +31,8 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
  * trusted is read by no agent, on any runner (#Q4216). The inbox is one
  * global job over the items an agent may read (#Q4183).
  */
-class ConnectedTransport extends HostCommandTransport {
-  override async push(): Promise<boolean> {
-    return true;
-  }
-}
-
 class Repos {
   jobs = $repository(hostJobs);
-  hosts = $repository(hosts);
   feedback = $repository(feedback);
   comments = $repository(comments);
   projects = $repository(projects);
@@ -49,7 +43,10 @@ const setup = async () => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", DATA_DIR: dataDir },
   });
-  alepha.with({ provide: HostCommandTransport, use: ConnectedTransport });
+  alepha.with({
+    provide: MachineCommandTransport,
+    use: ConnectedMachineTransport,
+  });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -58,26 +55,23 @@ const setup = async () => {
   bootLore(alepha);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  await registerTestMachines(alepha);
   await alepha.start();
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
-  const host = await createTestHost(alepha, owner, { slug: "agent-1" });
-  const agents = alepha.inject(AgentHostService);
-  await repos.hosts.updateById(host.id, {
-    jobsAllowed: true,
+  // One machine running jobs, Claude Code signed in on it.
+  const machine = await createTestMachine(alepha, {
+    slug: "agent-1",
+    createdBy: user.id,
   });
-  await agents.setAgentHost(
-    await repos.hosts.getOne({ where: { id: { eq: host.id } } }),
-    true,
-  );
   return {
     alepha,
     dataDir,
     repos,
     triage: alepha.inject(FeedbackAgentService),
     runs: alepha.inject(PromptRunService),
-    projectId: host.projectId,
-    hostId: host.id,
+    projectId: machine.projectId,
+    hostId: machine.id,
     owner,
   };
 };
@@ -170,7 +164,6 @@ describe("feedback triaged by an agent job", () => {
     await w.repos.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
-    await w.repos.hosts.updateById(w.hostId, { jobsSources: true });
     const out = await triageInbox(w);
     const job = await w.repos.jobs.getOne({ where: { id: { eq: out.jobId } } });
     expect(job.input.source).toEqual({ mode: "read" });
@@ -254,19 +247,18 @@ describe("feedback triaged by an agent job", () => {
   it("offers the Agent host only while an agent CLI answers on it, with the agent its account runs (#Q4223, #Q4636)", async ({
     expect,
   }) => {
-    // No inventory yet: still checking, so not offered.
+    // No tools reported yet: still checking, so not offered.
+    await setTestRunners(w.alepha, w.hostId, { tools: undefined });
     expect(await w.triage.agentChoices(w.projectId)).toEqual([]);
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsTools: [
-        { name: "claude", kind: "agent", found: true, version: "2.1.7" },
-      ],
+    await setTestRunners(w.alepha, w.hostId, {
+      tools: [{ name: "claude", kind: "agent", found: true, version: "2.1.7" }],
     });
     expect(await w.triage.agentChoices(w.projectId)).toEqual([
       { host: "agent-1", agent: "claude" },
     ]);
     // Its agent CLI fails its version command: unavailable, not offered.
-    await w.repos.hosts.updateById(w.hostId, {
-      jobsTools: [
+    await setTestRunners(w.alepha, w.hostId, {
+      tools: [
         {
           name: "claude",
           kind: "agent",

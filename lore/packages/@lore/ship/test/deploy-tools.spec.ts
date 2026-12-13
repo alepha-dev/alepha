@@ -1,5 +1,4 @@
 import { ProjectController, ProjectSecurityService } from "@lore/core/api";
-import { hostProjects, hosts } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
@@ -19,19 +18,18 @@ import {
 } from "../src/mcp/index.ts";
 import { appInstances, artifacts, deployments } from "../src/schemas/index.ts";
 import { createTestMemberByProjectId } from "../src/testing/index.ts";
+import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
  * Shipping from a conversation.
  *
- * ⚠️ **The load-bearing property is what these tools do NOT take.** No host
- * argument, on any of them: an agent that could name a host could deploy
- * into somebody else's cloud account, which is the hole folio #96 named. And
+ * ⚠️ **The load-bearing property is what these tools do NOT take.** No target
+ * argument, on any of them: an agent that could name a machine or an account
+ * could deploy into somebody else's, which is the hole folio #96 named. And
  * no tool creates an instance as a side effect of naming one.
  */
 class Probe {
   deployments = $repository(deployments);
-  hosts = $repository(hosts);
-  grants = $repository(hostProjects);
   instances = $repository(appInstances);
   artifacts = $repository(artifacts);
 }
@@ -56,6 +54,7 @@ const setup = async () => {
   alepha.with(LoreShipMcp);
 
   const probe = alepha.inject(Probe);
+  const targets = alepha.inject(DeployTargetRows);
   const deployTools = alepha.inject(DeployTools);
   const instanceTools = alepha.inject(AppInstanceTools);
   const projectApi = alepha.inject(ProjectController);
@@ -96,6 +95,7 @@ const setup = async () => {
   return {
     alepha,
     probe,
+    targets,
     deployTools,
     instanceTools,
     project,
@@ -110,11 +110,11 @@ const setup = async () => {
 describe("Lore MCP - deploys", () => {
   describe("who may deploy", () => {
     /**
-     * A copy on a lent Bay host, with one stored build and one run that
+     * A copy on a lent machine, with one stored build and one run that
      * succeeded, so `deploy_start` and `deploy_rollback` both reach their
      * write. Bay keeps no version history, so a rollback redeploys that build.
      *
-     * ⚠️ Without the host the rollback's plan refuses first, for a caller who
+     * ⚠️ Without the machine the rollback's plan refuses first, for a caller who
      * holds `app:read` alone: the spec would pass and prove nothing about
      * `deploy:manage`.
      */
@@ -122,16 +122,10 @@ describe("Lore MCP - deploys", () => {
       const world = await setup();
       const { alepha, probe, project, instance, owner, users } = world;
 
-      const host = await probe.hosts.create({
-        projectId: project.id,
-        ownerUserId: owner.id,
-        type: "bay",
-        slug: "bay-shipyard",
-        deployAllowed: true,
-        credentialStatus: "valid",
-      } as never);
-      await probe.grants.create({ hostId: host.id, projectId: project.id });
-      await probe.instances.updateById(instance.id, { hostId: host.id });
+      const machine = await world.targets.machine(project.id);
+      await probe.instances.updateById(instance.id, {
+        machineId: machine.id,
+      });
       await probe.artifacts.create({
         projectId: project.id,
         app: "acme",
@@ -228,9 +222,9 @@ describe("Lore MCP - deploys", () => {
   });
 
   describe("what the surface is, and is not", () => {
-    it("adds three deploy tools and no host tool", async () => {
-      // ⚠️ A host is owned by a USER and lent to projects, so it is not a
-      // project resource an agent lists - and `app_instance_list` already
+    it("adds three deploy tools and no target tool", async () => {
+      // ⚠️ A machine is homed in one project and lent to others, so it is not
+      // a resource an agent lists here - and `app_instance_list` already
       // answers which one a copy deploys to. A credential grant was never to
       // be initiated from MCP, and no tool here goes near one.
       const { deployTools } = await setup();
@@ -243,12 +237,14 @@ describe("Lore MCP - deploys", () => {
         "deploy_start",
         "deploy_status",
       ]);
-      expect(names.some((name) => name.includes("host"))).toBe(false);
+      expect(names.some((name) => /machine|account/.test(name))).toBe(false);
       // And no second artifact tool: `ArtifactTools` already ships the pair.
       expect(names.some((name) => name.includes("artifact"))).toBe(false);
     });
 
-    it("takes no host argument on any tool", async ({ expect }) => {
+    it("takes no machine or account argument on any tool", async ({
+      expect,
+    }) => {
       const { deployTools } = await setup();
 
       for (const tool of [
@@ -262,8 +258,10 @@ describe("Lore MCP - deploys", () => {
         // ⚠️ Asserted non-empty first, or every check below passes for a
         // schema this test failed to reach.
         expect(keys).toContain("project");
-        expect(keys).not.toContain("host");
-        expect(keys.some((key) => key.includes("host"))).toBe(false);
+        expect(keys).not.toContain("machine");
+        expect(keys.some((key) => /machine|account|host/i.test(key))).toBe(
+          false,
+        );
       }
     });
 
@@ -304,7 +302,7 @@ describe("Lore MCP - deploys", () => {
       ).toEqual(["production"]);
     });
 
-    it("refuses a copy with no host, naming what is missing", async () => {
+    it("refuses a copy with nowhere to go, naming what is missing", async () => {
       // The gate's own words. The instance exists; it has nowhere to go.
       const { deployTools, project, call } = await setup();
 
@@ -314,7 +312,7 @@ describe("Lore MCP - deploys", () => {
           app: "acme",
           env: "production",
         }),
-      ).rejects.toThrow(/has no host/);
+      ).rejects.toThrow(/has no machine or account/);
     });
   });
 

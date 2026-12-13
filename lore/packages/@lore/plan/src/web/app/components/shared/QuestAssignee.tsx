@@ -57,7 +57,7 @@ export interface QuestAssigneeProps {
  *
  * Since #Q4410 it does not pulse: hovering it opens a card naming the agent,
  * the job, the member it works for and the job's state, read from the job
- * for a reader who may see it (`host:read`). Once the job has ended, the
+ * for a reader who may see it (`machine:read`). Once the job has ended, the
  * quest still shows it until it goes back to To do, so the avatar turns grey
  * and the card says that this is expected.
  */
