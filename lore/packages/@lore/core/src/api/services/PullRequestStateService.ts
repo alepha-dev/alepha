@@ -67,6 +67,15 @@ export interface PushChange {
 }
 
 /**
+ * The pull requests a check delivery names at its head, and when GitHub last
+ * moved the check (#Q5092).
+ */
+export interface DeliveredHead {
+  numbers: number[];
+  at?: string;
+}
+
+/**
  * A workflow run that ended, for `workflow_run.failed` (#Q4368).
  */
 export interface WorkflowRunChange {
@@ -493,7 +502,7 @@ export class PullRequestStateService {
     const base = this.text.object(data.base);
     const user = this.text.object(data.user);
     const headSha = this.text.text(head?.sha, 64) ?? "";
-    const before = await this.byNumber(connection.repositoryId, number);
+    let before = await this.byNumber(connection.repositoryId, number);
     const merged = Boolean(data.merged) || Boolean(data.merged_at);
     const state: PullRequestRow["state"] =
       data.state === "closed"
@@ -503,7 +512,6 @@ export class PullRequestStateService {
         : data.draft === true
           ? "draft"
           : "open";
-    const newHead = before !== undefined && before.headSha !== headSha;
     const mergeable = this.text.text(data.mergeable_state, 20);
     const fields = {
       projectId: connection.projectId,
@@ -551,10 +559,10 @@ export class PullRequestStateService {
     const authorPermission = before?.authorPermission
       ? undefined
       : await this.permissionOf(connection, fields.authorLogin);
-    const row = await this.write(
-      connection,
-      before,
-      before
+    let row: PullRequestRow | undefined;
+    for (let attempt = 0; !row; attempt++) {
+      const newHead = before !== undefined && before.headSha !== headSha;
+      const patch = before
         ? {
             ...fields,
             ...(newHead
@@ -578,9 +586,29 @@ export class PullRequestStateService {
                 ? ("requested" as const)
                 : ("none" as const),
             ...(authorPermission ? { authorPermission } : {}),
-          },
-      meta,
-    );
+          };
+      if (!before || !newHead) {
+        row = await this.write(connection, before, patch, meta);
+        break;
+      }
+      // A new head empties the checks, but only from the head this read
+      // (#Q5092): a check that moved the row to this head meanwhile
+      // (`adoptHead`) and counted there is kept, the row read again.
+      if (attempt >= PullRequestStateService.HEAD_ATTEMPTS) {
+        throw new ConflictError(
+          `Pull request ${number} kept changing under a ${meta.event} delivery`,
+        );
+      }
+      row = await this.writeIfUnchanged(connection, before, patch, meta);
+      if (row) break;
+      const id: string = before.id;
+      const found: PullRequestRow[] = await this.database.primary(
+        (): Promise<PullRequestRow[]> =>
+          this.rows.findMany({ where: { id: { eq: id } }, limit: 1 }),
+      );
+      before = found[0];
+    }
+    if (!row) return undefined;
     await this.notify({
       row,
       ...(before ? { before } : {}),
@@ -805,9 +833,14 @@ export class PullRequestStateService {
     const headSha = this.text.text(suite.head_sha, 64);
     if (id === undefined || !headSha) return;
     const value = `${this.text.text(suite.status, 20) ?? "queued"}:${this.text.text(suite.conclusion, 20) ?? ""}`;
-    await this.forHead(context, headSha, (row) => ({
-      suites: { ...row.suites, [String(id)]: value },
-    }));
+    await this.forHead(
+      context,
+      headSha,
+      (row) => ({
+        suites: { ...row.suites, [String(id)]: value },
+      }),
+      this.headOf(suite, headSha, suite.updated_at ?? suite.created_at),
+    );
   }
 
   protected async checkRun(context: GitHubWebhookContext): Promise<void> {
@@ -824,44 +857,53 @@ export class PullRequestStateService {
       status === "completed" &&
       PullRequestStateService.FAILING.includes(conclusion);
     const name = this.text.text(run.name, 200) ?? `check ${id}`;
-    await this.forHead(context, headSha, (row) => {
-      // One entry per check name, the latest run's (#Q4695): a re-run, or
-      // the same workflow on both `push` and `pull_request`, makes a new
-      // run id under the same name. Run ids grow, so a delivery older than
-      // the entry already kept for its name changes nothing, and a newer
-      // one replaces it, or clears it when it passed. A new head starts
-      // from an empty list (`upsertFrom`). Keyed on the bare name, so two
-      // checks sharing one across workflows read as one: the rollup, from
-      // `suites`, still says failing, and only the named list is short. A
-      // passing run leaves no entry, so an older failure delivered after it
-      // comes back until the next run of that name.
-      const before = row.failingChecks ?? [];
-      const stale = before.some((it) => it.name === name && it.id > id);
-      const list = stale
-        ? [...before]
-        : before.filter((it) => it.id !== id && it.name !== name);
-      if (failing && !stale) {
-        list.push({
-          id,
-          name,
-          ...(this.text.text(run.html_url, 500)
-            ? { url: this.text.text(run.html_url, 500) }
+    await this.forHead(
+      context,
+      headSha,
+      (row) => {
+        // One entry per check name, the latest run's (#Q4695): a re-run, or
+        // the same workflow on both `push` and `pull_request`, makes a new
+        // run id under the same name. Run ids grow, so a delivery older than
+        // the entry already kept for its name changes nothing, and a newer
+        // one replaces it, or clears it when it passed. A new head starts
+        // from an empty list (`upsertFrom`). Keyed on the bare name, so two
+        // checks sharing one across workflows read as one: the rollup, from
+        // `suites`, still says failing, and only the named list is short. A
+        // passing run leaves no entry, so an older failure delivered after it
+        // comes back until the next run of that name.
+        const before = row.failingChecks ?? [];
+        const stale = before.some((it) => it.name === name && it.id > id);
+        const list = stale
+          ? [...before]
+          : before.filter((it) => it.id !== id && it.name !== name);
+        if (failing && !stale) {
+          list.push({
+            id,
+            name,
+            ...(this.text.text(run.html_url, 500)
+              ? { url: this.text.text(run.html_url, 500) }
+              : {}),
+          });
+        }
+        return {
+          failingChecks: list.slice(-20),
+          // A run's suite is pending until the suite itself completes.
+          ...(suiteId !== undefined && !(row.suites ?? {})[String(suiteId)]
+            ? {
+                suites: {
+                  ...row.suites,
+                  [String(suiteId)]: "in_progress:",
+                },
+              }
             : {}),
-        });
-      }
-      return {
-        failingChecks: list.slice(-20),
-        // A run's suite is pending until the suite itself completes.
-        ...(suiteId !== undefined && !(row.suites ?? {})[String(suiteId)]
-          ? {
-              suites: {
-                ...row.suites,
-                [String(suiteId)]: "in_progress:",
-              },
-            }
-          : {}),
-      };
-    });
+        };
+      },
+      this.headOf(
+        run,
+        headSha,
+        run.completed_at ?? run.started_at ?? suite?.updated_at,
+      ),
+    );
   }
 
   protected async status(context: GitHubWebhookContext): Promise<void> {
@@ -930,14 +972,25 @@ export class PullRequestStateService {
    * from (`writeIfUnchanged`), and a delivery that finds it moved reads it
    * again and recomputes. No transaction: one guarded statement, on D1 as on
    * Postgres.
+   *
+   * GitHub does not order deliveries (#Q5092): a check of a new head may be
+   * handled before the `synchronize` that moves the row to it. No row has
+   * that head yet, so a check delivery naming its pull requests at that head
+   * (`head`) moves them there first ({@link adoptHead}), and the
+   * `synchronize` that follows finds the head already its own and resets
+   * nothing.
    */
   protected async forHead(
     context: GitHubWebhookContext,
     sha: string,
     patch: (row: PullRequestRow) => Partial<PullRequestRow>,
+    head?: DeliveredHead,
   ): Promise<void> {
     const connection = context.connection!;
-    const rows = await this.heads(connection.repositoryId, sha);
+    let rows = await this.heads(connection.repositoryId, sha);
+    if (rows.length === 0 && head && head.numbers.length > 0) {
+      rows = await this.adoptHead(connection, sha, head);
+    }
     for (const read of rows) {
       let row: PullRequestRow | undefined = read;
       for (let attempt = 0; row; attempt++) {
@@ -980,6 +1033,77 @@ export class PullRequestStateService {
   }
 
   /**
+   * The pull requests a check delivery names at its head, and when GitHub
+   * last moved the check (#Q5092): its `pull_requests` entries whose head is
+   * the check's own, which GitHub lists only while the pull request's head
+   * is that sha.
+   */
+  protected headOf(
+    check: Record<string, unknown>,
+    sha: string,
+    at: unknown,
+  ): DeliveredHead {
+    const pulls = Array.isArray(check.pull_requests)
+      ? check.pull_requests.slice(0, 20)
+      : [];
+    const numbers = pulls.flatMap((it) => {
+      const pull = this.text.object(it);
+      const number = this.text.integer(pull?.number);
+      const head = this.text.text(this.text.object(pull?.head)?.sha, 64);
+      return number !== undefined && head === sha ? [number] : [];
+    });
+    const time = this.text.text(at, 40);
+    return { numbers, ...(time ? { at: time } : {}) };
+  }
+
+  /**
+   * Moves the open pull requests a check delivery names to its head, when
+   * no row has that head yet (#Q5092): what the `synchronize` still on its
+   * way would do, the new head starting from no checks. Only a check newer
+   * than the row's own last word from GitHub (`githubUpdatedAt`) moves it:
+   * a check of an older head, delivered late, finds the row's later update
+   * and leaves it on its head. Answers the rows now at `sha`, read on the
+   * primary.
+   */
+  protected async adoptHead(
+    connection: ProjectRepository,
+    sha: string,
+    head: DeliveredHead,
+  ): Promise<PullRequestRow[]> {
+    const at = head.at ? Date.parse(head.at) : Number.NaN;
+    if (Number.isNaN(at)) return [];
+    for (const number of head.numbers) {
+      const row = await this.byNumber(connection.repositoryId, number);
+      if (!row || row.headSha === sha) continue;
+      if (row.state !== "open" && row.state !== "draft") continue;
+      const known = row.githubUpdatedAt
+        ? Date.parse(row.githubUpdatedAt)
+        : Number.NaN;
+      if (Number.isNaN(known) || at <= known) continue;
+      // Guarded like any check write: a `synchronize` landing first wins,
+      // and the read below finds where it left the row.
+      await this.writeIfUnchanged(
+        connection,
+        row,
+        {
+          headSha: sha,
+          checks: "pending",
+          suites: {},
+          statuses: {},
+          failingChecks: [],
+          // The row's last word from GitHub is now this check: a check of
+          // an older head, stamped before it, no longer moves the row.
+          githubUpdatedAt: head.at,
+        },
+        {},
+      );
+    }
+    return await this.database.primary(() =>
+      this.heads(connection.repositoryId, sha),
+    );
+  }
+
+  /**
    * How many times `forHead` reads a row again that moved under it: each
    * round lets one writer through, so this is about how many deliveries for
    * one head may race (a CI matrix completing at once) before the rest fail
@@ -1016,20 +1140,21 @@ export class PullRequestStateService {
     connection: ProjectRepository,
     before: PullRequestRow,
     data: Partial<PullRequestRow>,
-    meta: { action?: string },
+    meta: { action?: string; silent?: boolean },
   ): Promise<PullRequestRow | undefined> {
     const now = new Date(
       Math.max(this.dateTime.nowMillis(), Date.parse(before.updatedAt) + 1),
     ).toISOString();
     const next = { ...before, ...data } as PullRequestRow;
-    const event = this.transitions
-      ? await this.transitions({
-          before,
-          row: next,
-          connection,
-          ...(meta.action ? { action: meta.action } : {}),
-        })
-      : undefined;
+    const event =
+      !meta.silent && this.transitions
+        ? await this.transitions({
+            before,
+            row: next,
+            connection,
+            ...(meta.action ? { action: meta.action } : {}),
+          })
+        : undefined;
     // The head too: a synchronize stamped in the same millisecond as the
     // read would otherwise let the old head's checks onto the new one.
     const where = {

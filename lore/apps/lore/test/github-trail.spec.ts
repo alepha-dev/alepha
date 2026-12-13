@@ -84,6 +84,25 @@ class RacingStates extends PullRequestStateService {
   }
 }
 
+/**
+ * Holds the next pull request read until released (#Q5092): a synchronize
+ * that read the row before a check moved it, and writes after.
+ */
+class SlowReadStates extends PullRequestStateService {
+  hold?: { reached: () => void; release: Promise<void> };
+
+  override async byNumber(repositoryId: number, number: number) {
+    const row = await super.byNumber(repositoryId, number);
+    const hold = this.hold;
+    if (hold) {
+      this.hold = undefined;
+      hold.reached();
+      await hold.release;
+    }
+    return row;
+  }
+}
+
 const SECRET = "webhook-secret";
 
 const pkcs1 = generateKeyPairSync("rsa", {
@@ -481,6 +500,186 @@ describe("pull requests from GitHub", () => {
     });
     expect(row!.checks).toBe("passing");
     expect(row!.failingChecks!.map((it) => it.name)).toEqual(["test"]);
+  });
+
+  it("counts a check of a new head delivered before the synchronize that moves the row to it, and never moves a row back to an older head (#Q5092)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const head = "a".repeat(40);
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    const next = "c".repeat(40);
+    const named = (sha: string) => [
+      { number: 118, head: { ref: "fix/login", sha }, base: { ref: "main" } },
+    ];
+    // The new head's only suite completes, and its delivery is handled
+    // before the synchronize.
+    await ctx.deliver("check_run", {
+      action: "completed",
+      check_run: {
+        id: 3,
+        name: "test",
+        head_sha: next,
+        status: "completed",
+        conclusion: "success",
+        completed_at: "2026-12-13T10:05:00Z",
+        check_suite: { id: 11 },
+        pull_requests: named(next),
+      },
+    });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 11,
+        head_sha: next,
+        status: "completed",
+        conclusion: "success",
+        updated_at: "2026-12-13T10:05:00Z",
+        pull_requests: named(next),
+      },
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "passing",
+      suites: { "11": "completed:success" },
+    });
+    // A check of the old head GitHub stamped after the row's last pull
+    // request event, but before the check that moved it, delivered late:
+    // the row stays on its head.
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 9,
+        head_sha: head,
+        status: "completed",
+        conclusion: "failure",
+        updated_at: "2026-12-13T10:03:00Z",
+        pull_requests: named(head),
+      },
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "passing",
+    });
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: next },
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "passing",
+      suites: { "11": "completed:success" },
+    });
+
+    // A suite of the old head, delivered late: GitHub stamped it before the
+    // row's last update, so the row stays on its head.
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 10,
+        head_sha: head,
+        status: "completed",
+        conclusion: "failure",
+        updated_at: "2026-12-13T09:59:00Z",
+        pull_requests: named(head),
+      },
+    });
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "passing",
+    });
+
+    // A check naming no pull request at its head moves nothing either.
+    const other = "d".repeat(40);
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 12,
+        head_sha: other,
+        status: "completed",
+        conclusion: "success",
+        updated_at: "2026-12-13T11:00:00Z",
+        pull_requests: named(next),
+      },
+    });
+    expect((await ctx.row())!.headSha).toBe(next);
+  });
+
+  it("keeps a check that moved the row to its head while a synchronize that read the old head was still writing (#Q5092)", async ({
+    expect,
+  }) => {
+    const ctx = await setup({ states: SlowReadStates });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    const next = "c".repeat(40);
+    const connection = (await ctx.rows.repositories.findMany({}))[0]!;
+    const handlers = ctx.alepha.inject(GitHubWebhookHandlers);
+    const handle = (
+      event: string,
+      action: string,
+      payload: Record<string, unknown>,
+    ) =>
+      Promise.all(
+        handlers.handlersOf(event).map((it) =>
+          it.handle({
+            delivery: crypto.randomUUID(),
+            event,
+            action,
+            installationId: 7,
+            payload,
+            connection,
+          }),
+        ),
+      );
+    let release!: () => void;
+    const reached = new Promise<void>((resolve) => {
+      (ctx.states as SlowReadStates).hold = {
+        reached: resolve,
+        release: new Promise<void>((done) => {
+          release = done;
+        }),
+      };
+    });
+    // The synchronize reads the row on the old head, and waits.
+    const synchronize = handle("pull_request", "synchronize", {
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: next },
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+    });
+    await reached;
+    // The new head's only suite completes, moves the row and counts.
+    await handle("check_suite", "completed", {
+      check_suite: {
+        id: 11,
+        head_sha: next,
+        status: "completed",
+        conclusion: "success",
+        updated_at: "2026-12-13T10:05:00Z",
+        pull_requests: [
+          {
+            number: 118,
+            head: { ref: "fix/login", sha: next },
+            base: { ref: "main" },
+          },
+        ],
+      },
+    });
+    release();
+    await synchronize;
+    expect(await ctx.row()).toMatchObject({
+      headSha: next,
+      checks: "passing",
+      suites: { "11": "completed:success" },
+    });
   });
 
   it("keeps one failing check per name, the latest run's (#Q4695)", async ({
