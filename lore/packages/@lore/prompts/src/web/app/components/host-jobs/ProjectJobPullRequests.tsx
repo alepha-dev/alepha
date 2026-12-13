@@ -255,6 +255,23 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
                 ) : (
                   tr("jobs.land.busy")
                 )}
+                {/* The batch's landing pull request, once opened (#Q5103). */}
+                {(() => {
+                  const via = landing.find(
+                    (it) => it.number === pr.number,
+                  )?.landingPullRequest;
+                  return via ? (
+                    <a
+                      href={via.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={textLinkClassName}
+                      data-testid="job-pull-request-landing-pr"
+                    >
+                      {tr("jobs.land.via", { args: [String(via.number)] })}
+                    </a>
+                  ) : null;
+                })()}
               </span>
             ) : (
               <Button

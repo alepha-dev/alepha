@@ -177,6 +177,8 @@ export class HostJobController {
       )
         ? await this.lander.landingOf(row)
         : [];
+      // A landing run's batch (#Q5103).
+      const landingBatch = await this.lander.batchOf(row);
       // A job with no steps reads its prompt's usual time (#Q4435).
       const usual = job?.steps ? undefined : await this.service.usualOf(row);
       const runners = row.machineId
@@ -191,6 +193,7 @@ export class HostJobController {
         ...(pokes.length ? { pokes } : {}),
         ...(usual ? { usual } : {}),
         ...(landing.length ? { landing } : {}),
+        ...(landingBatch ? { landingBatch } : {}),
       };
     },
   });
@@ -364,6 +367,30 @@ export class HostJobController {
         projectId: params.projectId,
         ...(user?.id ? { startedBy: user.id } : {}),
       });
+    },
+  });
+
+  /**
+   * The project's open landing batch (#Q5103), for Land now's button in
+   * Settings, disabled while one lands: its landing job and its landing
+   * pull request, once opened. `{}` when none is open.
+   */
+  getLanding = $action({
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
+    method: "GET",
+    path: "/projects/:projectId/landing",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.object({
+        open: z.boolean(),
+        jobId: z.uuid().optional(),
+        landingPullRequest: z
+          .object({ number: z.integer(), url: z.string() })
+          .optional(),
+      }),
+    },
+    handler: async ({ params }) => {
+      return await this.lander.openLanding(params.projectId);
     },
   });
 

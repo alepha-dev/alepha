@@ -14,6 +14,7 @@ import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
 } from "../schemas/jobMergePolicy.ts";
+import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubTokenService } from "./GitHubTokenService.ts";
@@ -1036,9 +1037,13 @@ export class JobPullRequestLander {
    * page shows instead of Land the PR, linked. Read for one job's page,
    * never for a list.
    */
-  async landingOf(
-    job: HostJob,
-  ): Promise<Array<{ number: number; jobId: string }>> {
+  async landingOf(job: HostJob): Promise<
+    Array<{
+      number: number;
+      jobId: string;
+      landingPullRequest?: { number: number; url: string };
+    }>
+  > {
     const branch =
       job.input.source?.mode === "write" ? job.input.source.branch : undefined;
     if (!branch) return [];
@@ -1053,13 +1058,93 @@ export class JobPullRequestLander {
     );
     if (rows.length === 0) return [];
     const atWork = await this.atWorkOn(job.projectId, [branch]);
-    const out: Array<{ number: number; jobId: string }> = [];
+    const out: Array<{
+      number: number;
+      jobId: string;
+      landingPullRequest?: { number: number; url: string };
+    }> = [];
     for (const row of rows) {
       const batch = await this.batches.holding(row.id);
       const at = batch?.jobId ?? atWork.get(row.headRef);
-      if (at) out.push({ number: row.number, jobId: at });
+      if (!at) continue;
+      const landing = batch?.landingPullRequestId
+        ? await this.rows.findById(batch.landingPullRequestId)
+        : undefined;
+      out.push({
+        number: row.number,
+        jobId: at,
+        ...(landing
+          ? {
+              landingPullRequest: { number: landing.number, url: landing.url },
+            }
+          : {}),
+      });
     }
     return out;
+  }
+
+  /**
+   * The project's open batch, if any (#Q5103): its landing job and its
+   * landing pull request once opened. What Land now's button reads.
+   */
+  async openLanding(projectId: number): Promise<{
+    open: boolean;
+    jobId?: string;
+    landingPullRequest?: { number: number; url: string };
+  }> {
+    const batch = await this.batches.openOf(projectId);
+    if (!batch) return { open: false };
+    const landing = batch.landingPullRequestId
+      ? await this.rows.findById(batch.landingPullRequestId)
+      : undefined;
+    return {
+      open: true,
+      ...(batch.jobId ? { jobId: batch.jobId } : {}),
+      ...(landing
+        ? { landingPullRequest: { number: landing.number, url: landing.url } }
+        : {}),
+    };
+  }
+
+  /**
+   * The batch a landing run stacks (#Q5103), for its page: what it took,
+   * what came of each, its runs and its landing pull request. Undefined for
+   * any other job, and for a landing run a later rerun replaced.
+   */
+  async batchOf(job: HostJob): Promise<LandingBatchView | undefined> {
+    if (job.subjectType !== JobPullRequestLander.LANDING_SUBJECT) {
+      return undefined;
+    }
+    const batch = await this.batches.ofJob(job.id);
+    if (!batch) return undefined;
+    const ref = async (id: string) => {
+      const row = await this.rows.findById(id);
+      return row
+        ? { number: row.number, title: row.title, url: row.url }
+        : undefined;
+    };
+    const sources: LandingBatchView["sources"] = [];
+    for (const source of await this.batches.sourcesOf(batch.id)) {
+      const pr = await ref(source.pullRequestId);
+      if (!pr) continue;
+      sources.push({
+        ...pr,
+        outcome: source.outcome,
+        ...(source.reason ? { reason: source.reason } : {}),
+        ...(source.note ? { note: source.note } : {}),
+      });
+    }
+    const landing = batch.landingPullRequestId
+      ? await ref(batch.landingPullRequestId)
+      : undefined;
+    return {
+      id: batch.id,
+      status: batch.status,
+      runs: batch.runs,
+      ...(batch.reason ? { reason: batch.reason } : {}),
+      ...(landing ? { landingPullRequest: landing } : {}),
+      sources,
+    };
   }
 
   /**

@@ -1,10 +1,18 @@
+import { Button } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow } from "@alepha/ui/settings";
 import { z } from "alepha";
-import { useAction, useAlepha, useClient, useStore } from "alepha/react";
+import {
+  useAction,
+  useAlepha,
+  useClient,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
+import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
 import {
   JOB_MERGE_POLICIES,
@@ -18,9 +26,15 @@ import { canInProject } from "../../../services/projectRank.ts";
 
 /**
  * Settings > General > GitHub: how an agent job's pull request lands
- * (#Q4690). Lore merges it once green (the default), GitHub's auto-merge
- * does, or nobody does and it waits for review. A one-field form whose
- * change is the write; the default is stored as no value.
+ * (#Q4690). No job merges (#Q5102): Lore lands the ready ones, and the
+ * policy says what it does once one is green: merge it through its App (the
+ * default), turn on GitHub's auto-merge, or nothing, leaving it for review.
+ * A one-field form whose change is the write; the default is stored as no
+ * value. The row's description is the chosen policy's.
+ *
+ * Land now (#Q5101, #Q5103) lands the ready job pull requests without the
+ * five-minute wait; disabled with its reason while a batch lands, and
+ * absent under review.
  */
 const ProjectSettingsJobMergePolicy = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -45,6 +59,36 @@ const ProjectSettingsJobMergePolicy = () => {
     },
     [projectApi, project?.id],
   );
+  const jobApi = useClient<HostJobController>();
+  const landing = useQuery(
+    {
+      key: ["project-landing", project?.id],
+      handler: async () =>
+        project
+          ? await jobApi.getLanding({ params: { projectId: project.id } })
+          : { open: false },
+      enabled: !!project && jobApi.getLanding.can(),
+      onError: () => {},
+    },
+    [jobApi, project?.id],
+  );
+  const landNow = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        await jobApi.landNow({ params: { projectId: project.id } });
+        await landing.refetch();
+      },
+    },
+    [jobApi, project?.id],
+  );
+  const busy = landing.data?.open === true;
+  const busyReason = landing.data?.landingPullRequest
+    ? tr("project.github.landNow.busyPr", {
+        args: [String(landing.data.landingPullRequest.number)],
+      })
+    : tr("project.github.landNow.busy");
+
   const form = useForm(
     {
       schema: z.object({ policy: z.enum(JOB_MERGE_POLICIES) }),
@@ -63,24 +107,45 @@ const ProjectSettingsJobMergePolicy = () => {
   return (
     <SettingsRow
       label={tr("project.github.mergePolicy")}
-      description={tr("project.github.mergePolicy.description")}
+      description={
+        {
+          lore: tr("project.github.mergePolicy.lore.description"),
+          github: tr("project.github.mergePolicy.github.description"),
+          review: tr("project.github.mergePolicy.review.description"),
+        }[policy]
+      }
     >
-      <Control
-        select
-        input={form.input.policy}
-        label=""
-        disabled={save.loading || !canEdit}
-        triggerClassName="w-full sm:w-64"
-        inputProps={{
-          "aria-label": tr("project.github.mergePolicy"),
-          "data-testid": "project-settings-job-merge-policy",
-        }}
-        items={[
-          { value: "lore", label: tr("project.github.mergePolicy.lore") },
-          { value: "github", label: tr("project.github.mergePolicy.github") },
-          { value: "review", label: tr("project.github.mergePolicy.review") },
-        ]}
-      />
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+        <Control
+          select
+          input={form.input.policy}
+          label=""
+          disabled={save.loading || !canEdit}
+          triggerClassName="w-full sm:w-64"
+          inputProps={{
+            "aria-label": tr("project.github.mergePolicy"),
+            "data-testid": "project-settings-job-merge-policy",
+          }}
+          items={[
+            { value: "lore", label: tr("project.github.mergePolicy.lore") },
+            { value: "github", label: tr("project.github.mergePolicy.github") },
+            { value: "review", label: tr("project.github.mergePolicy.review") },
+          ]}
+        />
+        {policy !== "review" && jobApi.landNow.can() && (
+          <Button
+            type="button"
+            variant="outlined"
+            data-testid="project-settings-land-now"
+            disabled={busy}
+            title={busy ? busyReason : undefined}
+            loading={landNow.loading}
+            onClick={() => void landNow.run()}
+          >
+            {tr("project.github.landNow")}
+          </Button>
+        )}
+      </div>
     </SettingsRow>
   );
 };

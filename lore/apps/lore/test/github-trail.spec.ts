@@ -1805,8 +1805,8 @@ describe("the land-pull-requests prompt (#Q5100)", () => {
   });
 });
 
-describe("a job's pull request left open (#Q4691)", () => {
-  it("lists a job's pull request still open once its job ended, with its checks and mergeable state", async ({
+describe("a job's pull request waiting on a person (#Q4691, #Q5103)", () => {
+  it("lists a job's pull request only once a person must act: skipped, under review, or of an abandoned batch", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -1852,12 +1852,24 @@ describe("a job's pull request left open (#Q4691)", () => {
       status: "succeeded",
       endedAt: "2026-12-01T10:00:00.000Z",
     });
+    // Ended and open, under the lore policy: Lore lands it, nobody is
+    // needed.
+    expect((await attention.read(ctx.project)).total).toBe(0);
+
+    // Left out of a batch: a person's, with the landing job's reason.
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const row = await ctx.row();
+    const opened = await batches.open(ctx.project.id, [
+      { pullRequestId: row!.id, headSha: row!.headSha!, questIds: [] },
+    ]);
+    await batches.skip(opened!.batch.id, row!.id, "conflicts with #119");
+    await batches.end(opened!.batch.id, "merged");
     const read = await attention.read(ctx.project);
     expect(read.total).toBe(1);
     expect(read.items[0]?.row).toMatchObject({
       id: "#118",
-      badge: "jobPullRequestOpen",
-      meta: "pending · dirty",
+      badge: "jobPullRequestSkipped",
+      meta: "conflicts with #119 · pending · dirty",
       state: "bad",
       at: "2026-12-01T10:00:00.000Z",
       link: {
@@ -1865,6 +1877,28 @@ describe("a job's pull request left open (#Q4691)", () => {
         params: { projectSlug: ctx.project.slug, jobId: job.id },
         query: { land: "118" },
       },
+    });
+
+    // Its skip cleared, the batch that took it abandoned: a person's too.
+    await batches.clearSkip(row!.id);
+    const again = await batches.open(ctx.project.id, [
+      { pullRequestId: row!.id, headSha: row!.headSha!, questIds: [] },
+    ]);
+    await batches.end(again!.batch.id, "abandoned", "the landing job ended");
+    expect((await attention.read(ctx.project)).items[0]?.row).toMatchObject({
+      badge: "jobPullRequestAbandoned",
+      meta: "the landing job ended · pending · dirty",
+    });
+
+    // Under the review policy, every open job pull request waits on one.
+    const fresh = await batches.open(ctx.project.id, [
+      { pullRequestId: row!.id, headSha: row!.headSha!, questIds: [] },
+    ]);
+    await batches.end(fresh!.batch.id, "merged");
+    expect((await attention.read(ctx.project)).total).toBe(0);
+    const review = { ...ctx.project, jobMergePolicy: "review" as const };
+    expect((await attention.read(review)).items[0]?.row).toMatchObject({
+      badge: "jobPullRequestReview",
     });
   });
 });

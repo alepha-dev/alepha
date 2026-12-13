@@ -1169,6 +1169,15 @@ export default {
   "quest.status.completed": "Terminée",
   "quest.status.shelved": "Mise de côté",
   "quest.status.landing": "En cours de fusion",
+  "landing.markLanded.action": "Marquer comme fusionné",
+  "landing.markLanded.title": "Marquer $1 comme fusionné ?",
+  "landing.markLanded.confirm":
+    "$1 est terminé maintenant, sans attendre la fusion de $2. La pull request reste telle quelle : fermez-la sur GitHub si elle ne sert plus.",
+  "landing.markLanded.confirmNone":
+    "$1 est terminé maintenant, sans attendre la fusion de sa pull request.",
+  "kanban.column.landing": "En cours de fusion",
+  "kanban.error.landingDrop":
+    "Lore termine cette quête quand sa pull request est fusionnée. Déposez-la sur Terminées pour la marquer comme fusionnée à la main.",
   "quest.status.onHold": "En attente",
   "quest.rail.estimate": "Estimation",
   "quest.rail.assign.unassigned": "Non assignée",
@@ -1234,6 +1243,16 @@ export default {
   "jobs.land.close": "Annuler",
   "jobs.land.started": "Job de suivi lancé",
   "jobs.land.busy": "Un job travaille sur sa branche",
+  "jobs.land.via": "dans la pull request de fusion #$1",
+  "jobs.field.landingBatch": "Lot de fusion",
+  "jobs.landingBatch.runs": "Runs : $1",
+  "jobs.landingBatch.status.open": "En cours de fusion",
+  "jobs.landingBatch.status.merged": "Fusionné",
+  "jobs.landingBatch.status.closed": "Fermé",
+  "jobs.landingBatch.status.abandoned": "Abandonné",
+  "jobs.landingBatch.outcome.taken": "Pris",
+  "jobs.landingBatch.outcome.landed": "Fusionné",
+  "jobs.landingBatch.outcome.skipped": "Écarté",
   "project.github.title": "GitHub",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",
@@ -1242,11 +1261,20 @@ export default {
   "project.github.installed": "App déjà installée sur GitHub",
   "project.github.disconnect": "Déconnecter",
   "project.github.mergePolicy": "Pull requests des jobs",
-  "project.github.mergePolicy.description":
-    "Comment une pull request ouverte par un job d'agent est fusionnée une fois ses vérifications au vert.",
   "project.github.mergePolicy.lore": "Lore fusionne au vert",
   "project.github.mergePolicy.github": "Auto-merge de GitHub",
   "project.github.mergePolicy.review": "Laisser en revue",
+  "project.github.mergePolicy.lore.description":
+    "Lore fusionne la pull request d’un job avec son application GitHub une fois au vert, et active l’auto-merge quand une file de fusion la refuse.",
+  "project.github.mergePolicy.github.description":
+    "Lore active l’auto-merge de GitHub une fois la pull request d’un job prête, et GitHub la fusionne.",
+  "project.github.mergePolicy.review.description":
+    "Personne ne fusionne la pull request d’un job : elle vous attend.",
+  "project.github.landNow": "Fusionner maintenant",
+  "project.github.landNow.busy":
+    "Un lot est en cours de fusion : Lore prend le suivant une fois celui-ci terminé.",
+  "project.github.landNow.busyPr":
+    "Un lot est en cours de fusion dans la pull request #$1 : Lore prend le suivant une fois celui-ci terminé.",
   "project.github.disconnect.confirm": "Déconnecter $1 ?",
   "project.github.defaultBranch": "Branche par défaut $1",
   "project.github.connectedBy": "connecté par $1",
@@ -4222,6 +4250,8 @@ export default {
   "epic.start.blocked": "Bloquée par l'épopée $1",
   "epic.start.blockedWhy":
     "Son épopée précédente n’est pas terminée : aucune quête de cette épopée ne peut être acceptée avant qu’elle le soit.",
+  "epic.start.blockedWhyLanding":
+    "Son prédécesseur est en cours de fusion : son travail est fait, mais sa pull request n’est pas encore fusionnée. Aucune quête de cette épopée ne peut être acceptée avant.",
   "epic.start.blockedOpen": "Ouvrir l’épopée $1",
   "epic.status.actions.markReady": "Marquer comme prête",
   "epic.status.actions.backToDraft": "Repasser en brouillon",
@@ -4519,7 +4549,10 @@ export default {
   "dashboard.badge.unassigned": "sans responsable",
   "dashboard.badge.error": "plantage",
   "dashboard.badge.untriaged": "à trier",
-  "dashboard.badge.jobPullRequestOpen": "PR ouverte, job terminé",
+  "dashboard.badge.jobPullRequestSkipped": "Écartée d’une fusion",
+  "dashboard.badge.jobPullRequestReview": "PR en attente de revue",
+  "dashboard.badge.jobPullRequestAbandoned": "Fusion abandonnée",
+  "dashboard.badge.jobPullRequestLanding": "PR de fusion ouverte, run terminé",
   "dashboard.badge.online": "en ligne",
   "dashboard.badge.offline": "hors ligne",
   "dashboard.badge.connected": "connecté",

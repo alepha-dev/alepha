@@ -7,7 +7,11 @@ import type { KanbanColumnSettings } from "@lore/core/schemas";
  */
 export interface ResolvedKanbanColumn {
   name: string;
-  status: NonNullable<KanbanColumnSettings["status"]>;
+  /**
+   * `landing` only on the column the board synthesizes for it (#Q5103):
+   * no project configures one, since only the server sets the status.
+   */
+  status: NonNullable<KanbanColumnSettings["status"]> | "landing";
   wipLimit?: number;
   /**
    * The operator's chosen dot colour, when they chose one. Absent leaves the
@@ -54,7 +58,17 @@ export interface ResolvedKanbanColumn {
 export class KanbanColumnConfig {
   resolve(
     project: Pick<Project, "kanbanColumns" | "kanbanColumnConfig">,
-    labels: { draft: string; todo: string; completed: string },
+    labels: {
+      draft: string;
+      todo: string;
+      completed: string;
+      /**
+       * The board's label for its Landing lane (#Q5103). Absent, no lane is
+       * synthesized: the settings page and the board metric configure and
+       * count the project's own frame, which never carries one.
+       */
+      landing?: string;
+    },
   ): ResolvedKanbanColumn[] {
     const names = project.kanbanColumns ?? [];
     const config = project.kanbanColumnConfig ?? {};
@@ -78,12 +92,23 @@ export class KanbanColumnConfig {
     ): ResolvedKanbanColumn[] =>
       has(status) ? [] : [{ name: labels[status], status, synthesized: true }];
 
-    return [
+    const frame = [
       ...synthesized("draft"),
       ...synthesized("todo"),
       ...configured,
       ...synthesized("completed"),
     ];
+    // Landing (#Q5103) is always synthesized, right before the first done
+    // column, whatever the project configured: a landing card never falls
+    // into an in-progress column, nor off the board.
+    if (labels.landing === undefined) return frame;
+    const done = frame.findIndex((column) => column.status === "completed");
+    frame.splice(done, 0, {
+      name: labels.landing,
+      status: "landing",
+      synthesized: true,
+    });
+    return frame;
   }
 
   /**

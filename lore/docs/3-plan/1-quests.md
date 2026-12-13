@@ -288,6 +288,15 @@ assignee, as up next. To free it, unassign it from the assignee picker. A
 quest still to do has to be accepted before it
 can be completed, and a completed card cannot be moved.
 
+While a quest is landing, a **Landing** column sits right before the first
+Done one, whatever columns you configured: it holds the quests
+[landing](/lore/docs/plan-epics#the-statuses), done and waiting on their pull
+request to merge. Nothing is dropped into it, since only the merge puts a
+quest there and takes it out. A landing card dropped on Completed asks **Mark
+Q12 landed?**, naming its pull request: confirmed, the quest completes without
+waiting for the merge, and its pull request is left as it is. Any other drop
+of a landing card is refused.
+
 The **Draft** column holds the [drafts](#drafts), held ones included, and its
 one door is To do:
 

@@ -103,8 +103,10 @@ completes once its last landing quest is cleared:
   **To do**, with a comment, since their work is not on the default branch,
   and the epic goes back to **In progress**;
 - a member marks it landed, when the work reached the default branch another
-  way: `lore quest landed 12`, or `lore quest landed E3` for every landing
-  quest of an epic. An agent job cannot.
+  way: **Mark landed** on the quest's or the epic's page, a landing card
+  dropped on the board's Completed column, `lore quest landed 12`, or
+  `lore quest landed E3` for every landing quest of an epic. Each asks first,
+  naming the pull request, which it leaves as it is. An agent job cannot.
 
 A landing epic is refused, like a completed one, by delete, shelve, a status
 move and a new quest. This needs the project connected to GitHub.

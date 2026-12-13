@@ -17,7 +17,9 @@ const PAGE_SIZE = 20;
  * The lifecycle state a column collapses to: core's column `status`, which
  * the board always resolves (absent means `in_progress`).
  */
-export type ColumnKind = NonNullable<KanbanColumnSettings["status"]>;
+export type ColumnKind =
+  | NonNullable<KanbanColumnSettings["status"]>
+  | "landing";
 
 export interface ColumnDescriptor {
   /**

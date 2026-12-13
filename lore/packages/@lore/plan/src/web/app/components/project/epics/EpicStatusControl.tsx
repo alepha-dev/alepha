@@ -1,10 +1,11 @@
 import { Button, useDialog } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
+import { formatReference, type I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { EpicController } from "../../../../../api/controllers/EpicController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
+import { useConfirmMarkLanded } from "../../shared/useConfirmMarkLanded.ts";
 
 export interface EpicStatusControlProps {
   epic: EpicResource;
@@ -152,6 +153,41 @@ const EpicStatusControl = (props: EpicStatusControlProps) => {
     ],
   );
   const submitting = changeAction.loading;
+
+  // A landing epic (#Q5103) offers one verb, Mark landed: its landing
+  // quests complete, and the epic with them, without the pull request.
+  const confirmLanded = useConfirmMarkLanded();
+  const markLandedAction = useAction<[], void>(
+    {
+      handler: async () => {
+        const confirmed = await confirmLanded(
+          formatReference("epic", props.epic.number),
+          props.epic.pullRequests ?? [],
+        );
+        if (!confirmed) return;
+        props.onChange(
+          await epicApi.markEpicLanded({ params: { id: props.epic.id } }),
+        );
+      },
+    },
+    [epicApi, confirmLanded, props.epic, props.onChange],
+  );
+
+  if (props.epic.status === "landing") {
+    if (!epicApi.markEpicLanded.can()) return null;
+    return (
+      <Button
+        type="button"
+        size="lg"
+        variant="outlined"
+        data-testid="epic-mark-landed"
+        loading={markLandedAction.loading}
+        onClick={() => void markLandedAction.run()}
+      >
+        {tr("landing.markLanded.action")}
+      </Button>
+    );
+  }
 
   if (props.epic.status !== "draft" && props.epic.status !== "ready") {
     return null;

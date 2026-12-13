@@ -26,6 +26,7 @@ import {
   ArrowLeft,
   CalendarClock,
   FileText,
+  GitPullRequestArrow,
   ListChecks,
   Paperclip,
   PlayCircle,
@@ -39,6 +40,7 @@ import type { QuestController } from "../../../../../api/controllers/QuestContro
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentQuestAtom } from "../../../atoms/currentQuestAtom.ts";
 import { isRefresh, liveRefresh } from "../../shared/liveRefresh.ts";
+import { useConfirmMarkLanded } from "../../shared/useConfirmMarkLanded.ts";
 import { useQuestMutations } from "../../shared/useQuestMutations.ts";
 import { useCurrentEpicRefs } from "../epics/useCurrentEpicRefs.ts";
 import { questPromptItem } from "../prompts/questPromptItem.ts";
@@ -568,6 +570,23 @@ const QuestView = (props: QuestViewProps) => {
   );
   const completing = completeAction.loading;
 
+  // Mark landed (#Q5103): a landing quest completes without its pull
+  // request merging, confirmed with that pull request named.
+  const confirmLanded = useConfirmMarkLanded();
+  const markLandedAction = useAction<[], void>(
+    {
+      handler: async () => {
+        const confirmed = await confirmLanded(
+          formatReference("quest", quest.shortId),
+          quest.pullRequests ?? [],
+        );
+        if (!confirmed) return;
+        applyLifecycle(await questMutations.markLanded(quest.id));
+      },
+    },
+    [questMutations, quest, confirmLanded, props.onQuestChange],
+  );
+
   /**
    * The attachment row's write. A refused save is toasted by the root
    * listener, where it used to be an unhandled rejection.
@@ -1017,6 +1036,24 @@ const QuestView = (props: QuestViewProps) => {
                 )}
               </div>
             )}
+            {quest.metadata.status === "landing" &&
+              context !== "dialog" &&
+              questMutations.can.markLanded && (
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    data-testid="quest-mark-landed"
+                    loading={markLandedAction.loading}
+                    onClick={() => void markLandedAction.run()}
+                  >
+                    <GitPullRequestArrow className="size-4" />
+                    <span className="hidden sm:inline">
+                      {tr("landing.markLanded.action")}
+                    </span>
+                  </Button>
+                </div>
+              )}
           </header>
 
           {/* Body, and below it the rail on the one mount that keeps the

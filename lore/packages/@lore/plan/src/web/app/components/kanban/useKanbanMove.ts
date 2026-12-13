@@ -12,6 +12,7 @@ import type { EpicRefResource } from "../../../../api/schemas/epicRefResourceSch
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicCountAtom } from "../../atoms/currentEpicCountAtom.ts";
 import { currentEpicsAtom } from "../../atoms/currentEpicsAtom.ts";
+import { useConfirmMarkLanded } from "../shared/useConfirmMarkLanded.ts";
 import { useQuestMutations } from "../shared/useQuestMutations.ts";
 import type { ColumnDescriptor, ColumnKind } from "./KanbanColumn.tsx";
 import { KanbanGrouping } from "./kanbanGrouping.ts";
@@ -85,6 +86,7 @@ export const useKanbanMove = (input: KanbanMoveInput) => {
   const questMutations = useQuestMutations();
   const toaster = useToast();
   const dialog = useDialog();
+  const confirmLanded = useConfirmMarkLanded();
   const { tr } = useI18n<I18n, "en">();
 
   return useAction<[event: DragEndEvent], void>(
@@ -383,6 +385,25 @@ export const useKanbanMove = (input: KanbanMoveInput) => {
           if (quest.kanbanColumn === toSubColumn) return;
         }
 
+        // Landing (#Q5103): only the server sets it, so its lane takes no
+        // card, and a landing card goes to one place, Completed, where its
+        // drop is Mark landed, confirmed and for members only.
+        if (fromLane === "landing" || toKind === "landing") {
+          if (fromLane !== "landing" || toKind !== "completed") {
+            toaster.show(tr("kanban.error.landingDrop"), "warning");
+            return;
+          }
+          if (!questMutations.can.markLanded) return;
+          const confirmed = await confirmLanded(
+            formatReference("quest", quest.shortId),
+            quest.pullRequests ?? [],
+          );
+          if (!confirmed) return;
+          await questMutations.markLanded(quest.id);
+          await reload();
+          return;
+        }
+
         if (fromLane === "draft" || toKind === "draft") {
           await handleDraftDrop(quest, toKind);
           return;
@@ -489,6 +510,7 @@ export const useKanbanMove = (input: KanbanMoveInput) => {
       questMutations,
       toaster,
       dialog,
+      confirmLanded,
       tr,
       input,
     ],

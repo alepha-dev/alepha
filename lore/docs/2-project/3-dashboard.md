@@ -139,16 +139,16 @@ The **Add card** panel lists them in these groups.
 
 **Project**
 
-| Card              | What it shows                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| **Needs you**     | Held, stale and overdue work, crashes, feedback, and pull requests an agent job left open, in one list |
-| **Activity**      | The project's last recorded writes                                                                     |
-| **Momentum**      | Recorded writes per day, as bars                                                                       |
-| **Note**          | Markdown you write, for everyone who reads the dashboard                                               |
-| **Hosts**         | The project's machines, its own and lent ones: online or offline, and last heard                       |
-| **Host usage**    | One machine's CPU, memory, disk or load now, and its daily means                                       |
-| **Watched units** | The systemd units a machine watches, and their state now                                               |
-| **Running jobs**  | The agent jobs queued or running now, their machine and since when. Needs Prompts                      |
+| Card              | What it shows                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Needs you**     | Held, stale and overdue work, crashes, feedback, and the job pull requests waiting on a person, in one list |
+| **Activity**      | The project's last recorded writes                                                                          |
+| **Momentum**      | Recorded writes per day, as bars                                                                            |
+| **Note**          | Markdown you write, for everyone who reads the dashboard                                                    |
+| **Hosts**         | The project's machines, its own and lent ones: online or offline, and last heard                            |
+| **Host usage**    | One machine's CPU, memory, disk or load now, and its daily means                                            |
+| **Watched units** | The systemd units a machine watches, and their state now                                                    |
+| **Running jobs**  | The agent jobs queued or running now, their machine and since when. Needs Prompts                           |
 
 **Quests**
 

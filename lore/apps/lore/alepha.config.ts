@@ -407,6 +407,10 @@ export default defineConfig({
         // DECLARATIONS: a new parameter is labelled by its title-cased last
         // segment until somebody writes an entry here.
         "parameters.",
+        // A landing batch's status and each source's outcome, by value, on a
+        // landing job's page (#Q5103).
+        "jobs.landingBatch.status.",
+        "jobs.landingBatch.outcome.",
       ],
     }),
     // `alepha rehearse`: the pending migrations applied to a throwaway copy

@@ -9,6 +9,7 @@ import { hostJobInputSchema } from "./hostJobInputSchema.ts";
 import { hostJobPokeSchema } from "./hostJobPokeSchema.ts";
 import { hostJobUsualSchema } from "./hostJobUsualSchema.ts";
 import { HOST_JOB_KINDS, HOST_JOB_STATUSES } from "./hostJobValues.ts";
+import { landingBatchViewSchema } from "./landingBatchViewSchema.ts";
 import { promptJobArgSchema } from "./promptJobArgSchema.ts";
 import { promptJobCauseSchema } from "./promptJobCauseSchema.ts";
 import { pullRequestStateSchema } from "./pullRequestStateSchema.ts";
@@ -91,8 +92,25 @@ export const hostJobResourceSchema = z.object({
    * never by a list.
    */
   landing: z
-    .array(z.object({ number: z.integer(), jobId: z.uuid() }))
+    .array(
+      z.object({
+        number: z.integer(),
+        jobId: z.uuid(),
+        /**
+         * The landing pull request of the batch holding it (#Q5103), once
+         * its landing job opened one.
+         */
+        landingPullRequest: z
+          .object({ number: z.integer(), url: z.string() })
+          .optional(),
+      }),
+    )
     .optional(),
+  /**
+   * On a landing run's page (#Q5103): the batch it stacks. Answered by one
+   * job's read, never by a list.
+   */
+  landingBatch: landingBatchViewSchema.optional(),
   pokes: z.array(hostJobPokeSchema).optional(),
   /**
    * The job's steps (#Q4433): the quests its key accepted, done of total,

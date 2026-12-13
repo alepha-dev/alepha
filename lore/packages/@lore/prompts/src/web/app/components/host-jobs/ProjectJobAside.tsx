@@ -21,6 +21,7 @@ import { Link } from "alepha/react/router";
 import JobStatusBadge from "./JobStatusBadge.tsx";
 import { durationText } from "./jobText.ts";
 import JobUsualBar from "./JobUsualBar.tsx";
+import ProjectJobLandingBatch from "./ProjectJobLandingBatch.tsx";
 import ProjectJobPullRequests from "./ProjectJobPullRequests.tsx";
 import { useJobFacts } from "./useJobFacts.ts";
 
@@ -132,6 +133,13 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
           projectSlug={props.projectSlug}
           {...(props.land ? { land: props.land } : {})}
         />
+      ) : undefined,
+    ),
+    // A landing run's batch (#Q5103).
+    ...row(
+      tr("jobs.field.landingBatch"),
+      job.landingBatch ? (
+        <ProjectJobLandingBatch batch={job.landingBatch} />
       ) : undefined,
     ),
     // An exit code says something only when it is not 0.

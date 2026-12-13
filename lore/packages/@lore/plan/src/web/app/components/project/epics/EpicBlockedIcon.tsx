@@ -13,6 +13,11 @@ export interface EpicBlockedIconProps {
    * Where that epic's page is.
    */
   href: string;
+  /**
+   * The predecessor is `landing` (#Q5103): its work is done and its pull
+   * request not merged yet, which the card says rather than "not completed".
+   */
+  landing?: boolean;
 }
 
 /**
@@ -46,7 +51,11 @@ const EpicBlockedIcon = (props: EpicBlockedIconProps) => {
       >
         <span className="text-sm font-semibold">{label}</span>
         <span className="text-muted-foreground">
-          {tr("epic.start.blockedWhy")}
+          {tr(
+            props.landing
+              ? "epic.start.blockedWhyLanding"
+              : "epic.start.blockedWhy",
+          )}
         </span>
         <Link
           href={props.href}

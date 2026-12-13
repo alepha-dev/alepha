@@ -567,6 +567,7 @@ const ProjectEpic = (props: ProjectEpicProps) => {
             (epic.status === "draft" || epic.status === "ready") && (
               <EpicBlockedIcon
                 blockedBy={blockedBy}
+                landing={epic.dependsOnStatus === "landing"}
                 href={router.path("projectEpic", {
                   params: {
                     projectSlug: project.slug,
