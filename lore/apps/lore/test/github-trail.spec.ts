@@ -749,6 +749,123 @@ describe("pull requests from GitHub", () => {
     });
   });
 
+  it("never reopens a merged row on a late synchronize from before the merge (#Q5105)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "enqueued",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:02:00Z" }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        state: "closed",
+        merged: true,
+        merged_at: "2026-12-13T10:05:00Z",
+        title: "Fix the login #Q5, merged",
+        mergeable_state: "clean",
+        updated_at: "2026-12-13T10:05:00Z",
+      }),
+    });
+    const merged = await ctx.row();
+    expect(merged).toMatchObject({
+      state: "merged",
+      queued: false,
+      mergeableState: "clean",
+    });
+
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({
+        head: { ref: "fix/login", sha: "b".repeat(40) },
+        title: "Fix the login #Q5, older title",
+        mergeable_state: "blocked",
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      state: "merged",
+      queued: false,
+      title: merged!.title,
+      headSha: merged!.headSha,
+      mergeableState: "clean",
+      githubUpdatedAt: "2026-12-13T10:05:00Z",
+    });
+    const events = (
+      await ctx.rows.events.findMany({
+        where: { name: { startsWith: "pull_request." } },
+      })
+    ).map((it) => it.name);
+    expect(events.filter((it) => it === "pull_request.opened")).toHaveLength(1);
+    expect(events).toContain("pull_request.merged");
+
+    // What does not depend on order is still written: a requested review.
+    await ctx.deliver("pull_request", {
+      action: "review_requested",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:03:00Z" }),
+    });
+    expect(await ctx.row()).toMatchObject({
+      state: "merged",
+      review: "requested",
+    });
+
+    // A delivery of the merge's own second is not older: it writes.
+    await ctx.deliver("pull_request", {
+      action: "reopened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:05:00Z" }),
+    });
+    expect((await ctx.row())!.state).toBe("open");
+  });
+
+  it("writes a read of GitHub now over a row a check stamped later than the pull request's own updated_at (#Q5105)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ updated_at: "2026-12-13T10:00:00Z" }),
+    });
+    const c = "c".repeat(40);
+    // The check of a new head, stamped after the push it belongs to.
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 11,
+        head_sha: c,
+        status: "completed",
+        conclusion: "success",
+        updated_at: "2026-12-13T10:05:00Z",
+        pull_requests: [
+          { number: 118, head: { ref: "fix/login", sha: c }, base: {} },
+        ],
+      },
+    });
+    expect((await ctx.row())!.githubUpdatedAt).toBe("2026-12-13T10:05:00Z");
+
+    // The lander's refresh: GitHub's word now, stamped with the push.
+    const [connection] = await ctx.rows.repositories.findMany({});
+    await ctx.states.upsertFrom(
+      connection!,
+      ctx.pr({
+        head: { ref: "fix/login", sha: c },
+        mergeable_state: "dirty",
+        updated_at: "2026-12-13T10:01:00Z",
+      }),
+      { event: "pull_request", action: "refreshed", silent: true },
+    );
+    expect(await ctx.row()).toMatchObject({
+      state: "open",
+      headSha: c,
+      mergeableState: "dirty",
+      githubUpdatedAt: "2026-12-13T10:05:00Z",
+    });
+  });
+
   it("counts a commit status of a new head delivered before the synchronize, read once from GitHub on the move (#Q5096)", async ({
     expect,
   }) => {
